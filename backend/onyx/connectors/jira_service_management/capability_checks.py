@@ -24,6 +24,8 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
 )
+from onyx.connectors.jira_service_management.connector import build_jsm_jql
+from onyx.connectors.jira_service_management.models import JsmCustomerRequest
 from onyx.connectors.jira_service_management.source_operations import (
     JiraServiceManagementSourceOperations,
     JsmApiError,
@@ -37,6 +39,7 @@ from onyx.connectors.models import CheckRowText
 from onyx.connectors.source_operations import SourceOperations
 
 SIGN_IN_CHECK_IDS: tuple[str, str] = ("jsm_auth", "jsm_scoped_token_auth")
+_DOCS_LINK = "https://docs.onyx.app/admins/connectors/official/jira_service_management"
 _SITE_FIELDS: frozenset[str] = frozenset({"jira_base_url"})
 _PROJECT_FIELDS: frozenset[str] = frozenset({"jira_base_url", "project_key"})
 _CLOUD_HOST_SUFFIX = ".atlassian.net"
@@ -44,6 +47,7 @@ _SCOPE_MISMATCH_TEXT = "scope does not match"
 _TENANT_INFO_PATH = "/_edge/tenant_info"
 _SIGN_IN_REFUSED_STATUSES = frozenset({401, 403, 404})
 _ERROR_DETAIL_CHARS = 300
+_SAMPLE_PROJECT_ISSUES = 5
 
 _TIMEOUT_TEXT = CheckRowText(
     summary="Timed out",
@@ -102,11 +106,11 @@ def _raise_for_api_error(
 
     if status == 401 and _SCOPE_MISMATCH_TEXT in (error.body or ""):
         raise InsufficientPermissionsError(
-            f"{denied}. The scoped API token lacks the required JSM scope (HTTP 401).",
-            summary="Token lacks a scope for Jira Service Management",
+            f"{denied}. The scoped API token lacks a required Jira / JSM scope (HTTP 401).",
+            summary="Token lacks a required scope",
             description=(
-                "The scoped token signed in but lacks the JSM read scope. (HTTP 401)\n"
-                "Create a token with Jira Service Management read scopes."
+                "The scoped token signed in but lacks a required read scope. (HTTP 401)\n"
+                "Grant both read:servicedesk-request and read:jira-work scopes."
             ),
         ) from error
     if status == 401:
@@ -139,6 +143,15 @@ def _raise_for_api_error(
                 "Wait a minute, then re-run."
             ),
         ) from error
+    if status is not None and 200 <= status < 300:
+        raise UnreachableValidationError(
+            f"Jira Service Management API was not found at this URL (HTTP {status}): {detail}",
+            summary="Site did not answer like Jira Service Management",
+            description=(
+                "The site returned a non-API response instead of JSM JSON.\n"
+                "Check Jira Base URL."
+            ),
+        ) from error
     raise UnexpectedValidationError(
         f"Unexpected Jira Service Management response (HTTP {status}): {detail}",
         summary="Unexpected response from Jira Service Management",
@@ -160,6 +173,7 @@ class _JsmSignInCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
             display_name="Sign in to Jira Service Management",
             requires_connector_instance=False,
             requires_fields=_SITE_FIELDS,
+            docs_link=_DOCS_LINK,
             validates_binding=True,
             fails_when_unreachable=True,
             timeout_text=_SIGN_IN_TIMEOUT_TEXT,
@@ -283,6 +297,7 @@ class _ServiceDeskCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
             requires_connector_instance=False,
             requires_fields=_PROJECT_FIELDS,
             depends_on=SIGN_IN_CHECK_IDS,
+            docs_link=_DOCS_LINK,
             reports_field="project_key",
             timeout_text=_TIMEOUT_TEXT,
             remediation=(
@@ -336,10 +351,12 @@ class _TicketsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
             requires_connector_instance=False,
             requires_fields=_PROJECT_FIELDS,
             depends_on=("jsm_service_desk",),
+            docs_link=_DOCS_LINK,
             timeout_text=_TIMEOUT_TEXT,
             remediation=(
-                "Verify the account has permission to browse tickets, comments, "
-                "and SLAs in the configured Jira Service Management project."
+                "Verify the account has permission to search issues and read "
+                "tickets, comments, and SLAs in the configured Jira Service "
+                "Management project."
             ),
         )
 
@@ -352,12 +369,12 @@ class _TicketsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
                 project_key_or_id=project_key,
                 fast=True,
             )
-            page = gateway.list_requests(
-                service_desk_id=desk.id,
-                limit=1,
+            page = gateway.search_project_issues(
+                jql=build_jsm_jql(project_key=desk.project_key),
+                max_results=_SAMPLE_PROJECT_ISSUES,
                 fast=True,
             )
-            if not page.values:
+            if not page.issues:
                 raise NothingToCheckError(
                     f"Service desk '{desk.project_key}' currently has no tickets.",
                     summary="No tickets found to check",
@@ -365,7 +382,23 @@ class _TicketsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
                         f"Service desk {desk.project_key} has no visible tickets yet."
                     ),
                 )
-            sample = page.values[0]
+            sample: JsmCustomerRequest | None = None
+            for issue in page.issues:
+                try:
+                    sample = gateway.get_request(issue_key=issue.key, fast=True)
+                    break
+                except JsmApiError as e:
+                    if e.status_code == 404:
+                        continue
+                    raise
+            if sample is None:
+                raise NothingToCheckError(
+                    f"Service desk '{desk.project_key}' has no customer requests to check.",
+                    summary="No customer requests found to check",
+                    description=(
+                        f"Service desk {desk.project_key} has no visible customer requests."
+                    ),
+                )
             gateway.list_request_comments(
                 issue_key=sample.issue_key,
                 include_internal=config.include_internal_comments,

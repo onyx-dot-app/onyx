@@ -14,7 +14,7 @@ from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeInclude
 class JiraServiceManagementCredentialBinding(CredentialBinding):
     site_url_fields: ClassVar[frozenset[str]] = frozenset({"jira_base_url"})
 
-    # Document ids are issue URLs on this base URL.
+    # Document ids are source-prefixed issue URLs on this base URL.
     jira_base_url: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
     # Only selects the API gateway: document ids keep jira_base_url.
     scoped_token: Annotated[bool, FieldPolicy(FieldClass.COSMETIC)] = False

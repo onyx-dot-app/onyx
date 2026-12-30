@@ -150,12 +150,21 @@ class JsmCustomerRequest(BaseModel):
         ):
             if key in normalized and normalized[key] is not None:
                 normalized[key] = str(normalized[key])
-        if "participants" not in normalized:
+        raw_participants = normalized.get("participants")
+        if isinstance(raw_participants, dict) and isinstance(
+            raw_participants.get("values"), list
+        ):
+            normalized["participants"] = raw_participants["values"]
+        elif raw_participants is None:
             participant = normalized.get("participant")
             if isinstance(participant, dict) and isinstance(
                 participant.get("values"), list
             ):
                 normalized["participants"] = participant["values"]
+            elif isinstance(participant, list):
+                normalized["participants"] = participant
+            elif "participants" in normalized:
+                normalized["participants"] = []
         return normalized
 
 
@@ -242,13 +251,46 @@ class JsmServiceDeskPage(BaseModel):
     is_last_page: bool = Field(default=True, alias="isLastPage")
 
 
-class JsmRequestPage(BaseModel):
+class JsmProjectIssue(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    values: list[JsmCustomerRequest] = Field(default_factory=list)
-    start: int = 0
-    limit: int = 50
-    is_last_page: bool = Field(default=True, alias="isLastPage")
+    id: str
+    key: str
+    created: datetime | None = None
+    updated: datetime | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_issue(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        normalized = dict(data)
+        if "id" in normalized and normalized["id"] is not None:
+            normalized["id"] = str(normalized["id"])
+        fields = normalized.get("fields")
+        if isinstance(fields, dict):
+            for field_name in ("created", "updated"):
+                if field_name not in normalized and field_name in fields:
+                    raw_value = fields[field_name]
+                    if isinstance(raw_value, str) and raw_value.strip():
+                        try:
+                            normalized[field_name] = time_str_to_utc(raw_value)
+                        except ValueError:
+                            normalized[field_name] = None
+                    elif isinstance(raw_value, datetime):
+                        normalized[field_name] = raw_value
+        return normalized
+
+
+class JsmProjectIssuePage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    issues: list[JsmProjectIssue] = Field(default_factory=list)
+    next_page_token: str | None = Field(default=None, alias="nextPageToken")
+    is_last: bool | None = Field(default=None, alias="isLast")
+    start_at: int = Field(default=0, alias="startAt")
+    max_results: int = Field(default=50, alias="maxResults")
+    total: int | None = None
 
 
 class JsmCommentPage(BaseModel):
@@ -274,4 +316,8 @@ class JsmCheckpoint(ConnectorCheckpoint):
     service_desk_name: str | None = None
     service_desk_project_key: str | None = None
     start_at: int = 0
+    next_page_token: str | None = None
+    last_seen_issue_key: str | None = None
+    last_seen_issue_id: str | None = None
+    last_seen_issue_created: datetime | None = None
     yielded_hierarchy_node: bool = False

@@ -1,0 +1,130 @@
+---
+title: "Jira Service Management"
+description: "Access customer requests, comments, and SLA status from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes customer requests from one service desk project. Onyx checks Jira Service Management for new and changed tickets on the connector's refresh schedule. The default is every **30** minutes.
+
+For every customer request, this connector pulls:
+
+- Summary and description
+- Portal form fields
+- Public customer comments
+- Internal agent comments, when you enable **Include Internal Comments**
+- SLA status, breach state, and goal durations, when you enable **Include SLA Metrics**
+- [Indexed metadata](#indexed-metadata)
+
+The connector enumerates tickets across the configured project using Jira issue search and fetches each customer request from the Jira Service Management REST API. Issues in the project that are not customer requests are skipped.
+
+Documents use Jira Service Management specific IDs, so you can run the [Jira](/admins/connectors/official/jira) and Jira Service Management connectors against the same site without ID conflicts.
+
+Incremental refreshes filter tickets by Jira's issue `updated` timestamp. Edits to ticket descriptions, portal fields, status, and comments trigger an incremental refresh. Background SLA clock updates that do not change the Jira issue's `updated` timestamp refresh on the next ticket edit or **Full Re-index**.
+
+The connector can index only the content that its Atlassian account can access. An API token does not grant extra permissions.
+
+## Jira Service Management Cloud setup
+
+Jira Service Management Cloud is hosted by Atlassian. Its site URL usually ends in `atlassian.net`. If your organization hosts Jira Service Management on its own servers, use the [Jira Service Management Data Center setup](#jira-service-management-data-center-setup).
+
+### 1. Choose a connector account
+
+Use a dedicated Atlassian account for the connector. A dedicated account keeps access easy to audit and avoids interruptions from personal account changes.
+
+### 2. Grant project access
+
+Grant the connector account:
+
+- Jira Service Management product access on the site.
+- **Browse Projects** permission on the service desk project to index.
+- Service desk agent access on the project if you enable **Include Internal Comments**.
+
+### 3. Create an API token
+
+Create an API token for the connector account. Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx. Grant both of these read scopes to the token:
+
+- `read:servicedesk-request` to read service desks, customer requests, comments, and SLAs.
+- `read:jira-work` to search project issues and read issue modification timestamps.
+
+Token scopes limit what the token can call. They do not replace the account permissions in step 2.
+
+## Jira Service Management Data Center setup
+
+### 1. Choose a connector account
+
+Use a dedicated Jira Service Management account for the connector.
+
+### 2. Grant project access
+
+Grant the connector account:
+
+- Jira Service Management access on the instance.
+- **Browse Projects** permission on the service desk project to index.
+- Service desk agent access on the project if you enable **Include Internal Comments**.
+
+### 3. Create a personal access token
+
+Create a personal access token (PAT) for the connector account. Follow Atlassian's [personal access token instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+
+Data Center personal access tokens do not use Atlassian Cloud API scopes. Leave **Scoped API Token** disabled in Onyx.
+
+## Configure the connector
+
+<Steps>
+  <Step title="Open the connector form">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**.
+  </Step>
+  <Step title="Enter the site URL">
+    Enter the Jira Service Management site in **Site URL**, such as `https://your-domain.atlassian.net`. Enable **Scoped API Token** if you use an Atlassian Cloud token with scopes.
+  </Step>
+  <Step title="Provide credentials">
+    Select **New Jira Service Management Account** or reuse a saved Atlassian account.
+
+    - For Jira Service Management Cloud, enter the account email address and API token.
+    - For Jira Service Management Data Center, leave the email field empty and enter the personal access token.
+
+    Select **Create**.
+  </Step>
+  <Step title="Configure project and content options">
+    Complete the connector fields:
+
+    - **Project Key**: Enter the service desk project key to index, such as `ITSD`.
+    - **Include Internal Comments**: Enable this option to index agent-only internal notes alongside public customer replies. Off by default.
+    - **Include SLA Metrics**: Enable this option to include SLA status, breach state, and goal durations. On by default.
+    - **Comment Email Blacklist**: Optionally add email addresses whose comments should be skipped, such as automated notification bots.
+
+    <Warning>
+      If you enable **Include Internal Comments**, restrict **Document Access** to the groups allowed to read internal agent notes.
+    </Warning>
+  </Step>
+  <Step title="Choose document access">
+    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Only Me**.
+
+    **Specific Groups** and **Only Me** require Onyx Cloud or Enterprise Edition.
+  </Step>
+  <Step title="Create the connector">
+    Select **Create Connector**. Onyx runs connection, service desk, and ticket read checks before indexing starts.
+  </Step>
+</Steps>
+
+### Indexed metadata
+
+```text
+- Issue Key
+- Project Key
+- Project Name
+- Service Desk ID
+- Request Type
+- Status
+- Status Category
+- Portal URL
+- SLA Breached
+- Reporter
+- Reporter Email
+- Participants
+- Created
+- Updated
+```

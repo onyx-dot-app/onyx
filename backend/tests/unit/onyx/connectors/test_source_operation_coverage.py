@@ -66,7 +66,8 @@ from onyx.connectors.jira.models import JiraGroupPage
 from onyx.connectors.jira_service_management.models import (
     JsmCommentPage,
     JsmCustomerRequest,
-    JsmRequestPage,
+    JsmProjectIssue,
+    JsmProjectIssuePage,
     JsmServiceDesk,
     JsmServiceDeskPage,
     JsmSlaPage,
@@ -607,8 +608,8 @@ def _configure_smb_spy(spy: MagicMock) -> None:
 
 
 def _configure_jsm_spy(spy: MagicMock) -> None:
-    """A JSM site with one service desk and one ticket so comment and SLA
-    operations are exercised."""
+    """A JSM site with one service desk and one ticket so search, request,
+    comment, and SLA operations are exercised."""
     desk = JsmServiceDesk(
         id="10",
         project_id="10001",
@@ -620,17 +621,14 @@ def _configure_jsm_spy(spy: MagicMock) -> None:
         values=[desk], start=0, limit=1, is_last_page=True
     )
     spy.get_service_desk.return_value = desk
-    spy.list_requests.return_value = JsmRequestPage(
-        values=[
-            JsmCustomerRequest(
-                issue_id="10010",
-                issue_key="ITSD-1",
-                service_desk_id="10",
-            )
-        ],
-        start=0,
-        limit=1,
-        is_last_page=True,
+    spy.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[JsmProjectIssue(id="10010", key="ITSD-1")],
+        is_last=True,
+    )
+    spy.get_request.return_value = JsmCustomerRequest(
+        issue_id="10010",
+        issue_key="ITSD-1",
+        service_desk_id="10",
     )
     spy.list_request_comments.return_value = JsmCommentPage(
         values=[], start=0, limit=1, is_last_page=True

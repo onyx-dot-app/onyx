@@ -8,6 +8,7 @@ import requests
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
+from onyx.connectors.jira_service_management.models import JsmCustomerRequest
 from onyx.connectors.jira_service_management.source_operations import (
     JiraServiceManagementSourceOperations,
     JsmApiError,
@@ -185,60 +186,72 @@ def test_missing_api_token_raises_missing_credential_error() -> None:
         gateway.list_service_desks(fast=True)
 
 
-def test_list_requests_comments_and_slas_parse_full_payloads() -> None:
+def test_search_project_issues_cloud_and_server_and_get_request_comments_slas() -> None:
     gateway = _make_gateway(
         {"jira_user_email": "agent@acme.com", "jira_api_token": "tok"}
+    )
+    cloud_search_resp = _mock_response(
+        200,
+        {
+            "issues": [
+                {
+                    "id": 2001,
+                    "key": "ITSD-101",
+                    "fields": {
+                        "created": "2024-12-30T00:00:00.000+0000",
+                        "updated": "2024-12-30T03:30:00.000+0000",
+                    },
+                }
+            ],
+            "isLast": False,
+            "nextPageToken": "tok-page-2",
+        },
     )
     req_resp = _mock_response(
         200,
         {
-            "start": 0,
-            "limit": 50,
-            "isLastPage": True,
-            "values": [
+            "issueId": 2001,
+            "issueKey": "ITSD-101",
+            "serviceDeskId": 12,
+            "requestTypeId": 3,
+            "requestType": {"id": 3, "name": "Get IT Help"},
+            "createdDate": {"epochMillis": 1735516800000},
+            "reporter": {
+                "accountId": "acc-1",
+                "displayName": "Alice Customer",
+                "emailAddress": "alice@example.com",
+            },
+            # Documented Cloud expanded shape: plural `participants` paged object.
+            "participants": {
+                "size": 1,
+                "values": [
+                    {
+                        "displayName": "Bob Watcher",
+                        "emailAddress": "bob@example.com",
+                    }
+                ],
+            },
+            "currentStatus": {
+                "status": "Waiting for support",
+                "statusCategory": "NEW",
+                "statusDate": {"epochMillis": 1735520400000},
+            },
+            "requestFieldValues": [
                 {
-                    "issueId": 2001,
-                    "issueKey": "ITSD-101",
-                    "serviceDeskId": 12,
-                    "requestTypeId": 3,
-                    "requestType": {"id": 3, "name": "Get IT Help"},
-                    "createdDate": {"epochMillis": 1735516800000},
-                    "reporter": {
-                        "accountId": "acc-1",
-                        "displayName": "Alice Customer",
-                        "emailAddress": "alice@example.com",
-                    },
-                    "participant": {
-                        "values": [
-                            {
-                                "displayName": "Bob Watcher",
-                                "emailAddress": "bob@example.com",
-                            }
-                        ]
-                    },
-                    "currentStatus": {
-                        "status": "Waiting for support",
-                        "statusCategory": "NEW",
-                        "statusDate": {"epochMillis": 1735520400000},
-                    },
-                    "requestFieldValues": [
-                        {
-                            "fieldId": "summary",
-                            "label": "Summary",
-                            "value": "VPN broken",
-                        },
-                        {
-                            "fieldId": "description",
-                            "label": "Description",
-                            "value": "Cannot connect to VPN.",
-                        },
-                    ],
-                    "_links": {
-                        "web": "https://acme.atlassian.net/servicedesk/customer/portal/12/ITSD-101",
-                        "agent": "https://acme.atlassian.net/browse/ITSD-101",
-                    },
-                }
+                    "fieldId": "summary",
+                    "label": "Summary",
+                    "value": "VPN broken",
+                },
+                {
+                    "fieldId": "description",
+                    "label": "Description",
+                    "value": "Cannot connect to VPN.",
+                },
             ],
+            "_links": {
+                "web": "https://acme.atlassian.net/servicedesk/customer/portal/12/ITSD-101",
+                "agent": "https://acme.atlassian.net/browse/ITSD-101",
+            },
         },
     )
     comment_resp = _mock_response(
@@ -285,23 +298,117 @@ def test_list_requests_comments_and_slas_parse_full_payloads() -> None:
 
     with patch(
         "onyx.connectors.jira_service_management.source_operations.ssrf_safe_request",
-        side_effect=[req_resp, comment_resp, sla_resp],
+        side_effect=[cloud_search_resp, req_resp, comment_resp, sla_resp],
     ) as mock_req:
-        requests_page = gateway.list_requests(service_desk_id="12")
+        issues_page = gateway.search_project_issues(
+            jql='project = "ITSD" ORDER BY created ASC, id ASC',
+            next_page_token="tok-page-1",
+            max_results=50,
+        )
+        request_obj = gateway.get_request(issue_key="ITSD-101")
         comments_page = gateway.list_request_comments(
             issue_key="ITSD-101", include_internal=True
         )
         slas_page = gateway.list_request_slas(issue_key="ITSD-101")
 
-    assert requests_page.values[0].issue_key == "ITSD-101"
-    assert len(requests_page.values[0].participants) == 1
-    assert requests_page.values[0].participants[0].display_name == "Bob Watcher"
+    assert len(issues_page.issues) == 1
+    assert issues_page.issues[0].id == "2001"
+    assert issues_page.issues[0].key == "ITSD-101"
+    assert issues_page.issues[0].updated is not None
+    assert issues_page.next_page_token == "tok-page-2"
+    assert issues_page.is_last is False
+    assert (
+        mock_req.call_args_list[0].args[0]
+        == "https://acme.atlassian.net/rest/api/3/search/jql"
+    )
+    assert mock_req.call_args_list[0].kwargs["params"]["nextPageToken"] == "tok-page-1"
+    assert "X-ExperimentalApi" not in mock_req.call_args_list[0].kwargs["headers"]
+
+    assert request_obj.issue_key == "ITSD-101"
+    assert len(request_obj.participants) == 1
+    assert request_obj.participants[0].display_name == "Bob Watcher"
+    assert (
+        mock_req.call_args_list[1].args[0]
+        == "https://acme.atlassian.net/rest/servicedeskapi/request/ITSD-101"
+    )
+    assert (
+        mock_req.call_args_list[1].kwargs["params"]["expand"]
+        == "requestType,status,participant"
+    )
     assert comments_page.values[0].id == "9001"
     assert comments_page.values[0].public is True
-    assert mock_req.call_args_list[1].kwargs["params"]["internal"] == "true"
+    assert mock_req.call_args_list[2].kwargs["params"]["internal"] == "true"
     assert slas_page.values[0].name == "Time to first response"
     assert slas_page.values[0].ongoing_cycle is not None
     assert slas_page.values[0].ongoing_cycle.remaining_time_friendly == "3h"
+
+    # Server / Data Center uses v2 search with startAt.
+    dc_gateway = _make_gateway(
+        {"jira_api_token": "dc-pat"},
+        jira_base_url="https://jsm.internal.example.com/jira",
+    )
+    dc_search_resp = _mock_response(
+        200,
+        {
+            "startAt": 50,
+            "maxResults": 50,
+            "total": 75,
+            "issues": [{"id": "3001", "key": "SUP-51", "fields": {}}],
+        },
+    )
+    with patch(
+        "onyx.connectors.jira_service_management.source_operations.ssrf_safe_request",
+        return_value=dc_search_resp,
+    ) as dc_mock:
+        dc_page = dc_gateway.search_project_issues(
+            jql='project = "SUP" ORDER BY created ASC, id ASC',
+            start_at=50,
+            max_results=50,
+        )
+    assert dc_page.total == 75
+    assert dc_page.issues[0].key == "SUP-51"
+    assert (
+        dc_mock.call_args.args[0]
+        == "https://jsm.internal.example.com/jira/rest/api/2/search"
+    )
+    assert dc_mock.call_args.kwargs["params"]["startAt"] == 50
+
+
+def test_customer_request_normalizes_all_participant_shapes() -> None:
+    base = {"issueId": "1", "issueKey": "ITSD-1", "serviceDeskId": "10"}
+
+    # Cloud documented shape: plural `participants` paged object.
+    cloud_paged = JsmCustomerRequest.model_validate(
+        {
+            **base,
+            "participants": {
+                "size": 1,
+                "values": [{"displayName": "Cloud User", "emailAddress": "c@acme.com"}],
+            },
+        }
+    )
+    assert [p.display_name for p in cloud_paged.participants] == ["Cloud User"]
+
+    # Singular `participant` paged object.
+    singular_paged = JsmCustomerRequest.model_validate(
+        {
+            **base,
+            "participant": {"values": [{"displayName": "Singular User"}]},
+        }
+    )
+    assert [p.display_name for p in singular_paged.participants] == ["Singular User"]
+
+    # Already-normalized list.
+    already_list = JsmCustomerRequest.model_validate(
+        {**base, "participants": [{"displayName": "List User"}]}
+    )
+    assert [p.display_name for p in already_list.participants] == ["List User"]
+
+    # Explicit null participants.
+    null_participants = JsmCustomerRequest.model_validate(
+        {**base, "participants": None}
+    )
+    assert null_participants.participants == []
 
 
 def test_http_error_does_not_leak_secret_and_fast_mode_does_not_retry() -> None:

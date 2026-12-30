@@ -4,7 +4,8 @@ Indexes customer requests (tickets), portal fields, public/internal comments,
 and SLA status from a specified Jira Service Management service desk project.
 """
 
-from datetime import datetime, timezone
+from collections.abc import Iterator
+from datetime import datetime
 from typing import Any
 
 from typing_extensions import override
@@ -20,7 +21,9 @@ from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
     InsufficientPermissionsError,
+    TimedOutValidationError,
     UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.interfaces import (
     CheckpointedConnector,
@@ -34,6 +37,8 @@ from onyx.connectors.jira_service_management.models import (
     JsmCheckpoint,
     JsmComment,
     JsmCustomerRequest,
+    JsmProjectIssue,
+    JsmProjectIssuePage,
     JsmRequestFieldValue,
     JsmServiceDesk,
     JsmSlaCycle,
@@ -42,6 +47,9 @@ from onyx.connectors.jira_service_management.models import (
 from onyx.connectors.jira_service_management.source_operations import (
     JiraServiceManagementSourceOperations,
     JsmApiError,
+    JsmConnectionError,
+    JsmTimeoutError,
+    is_cloud_gateway,
 )
 from onyx.connectors.models import (
     BasicExpertInfo,
@@ -61,7 +69,59 @@ from onyx.utils.url import SSRFException
 logger = setup_logger()
 
 _JSM_PAGE_SIZE = 50
+_JSM_DOC_ID_PREFIX = "jsm:"
+_MAX_OFFSET_SHIFT_RECOVERIES = 5
 _RUN_FAILING_STATUS_CODES = frozenset({401, 403, 429})
+
+
+def _issue_sort_key(
+    created: datetime | None, issue_id: str | None
+) -> tuple[float, int, str] | None:
+    if created is None or issue_id is None:
+        return None
+    numeric_id = int(issue_id) if issue_id.isdigit() else -1
+    return (created.timestamp(), numeric_id, issue_id)
+
+
+def _issue_is_at_or_before_cursor(
+    issue: JsmProjectIssue,
+    *,
+    cursor_key: str | None,
+    cursor_id: str | None,
+    cursor_created: datetime | None,
+) -> bool:
+    if cursor_key is not None and issue.key == cursor_key:
+        return True
+    issue_key = _issue_sort_key(issue.created, issue.id)
+    cursor_sort = _issue_sort_key(cursor_created, cursor_id)
+    if issue_key is not None and cursor_sort is not None:
+        return issue_key <= cursor_sort
+    return False
+
+
+def build_jsm_document_id(jira_base_url: str, issue_key: str) -> str:
+    """Source-specific document ID that never collides with the Jira connector."""
+    return f"{_JSM_DOC_ID_PREFIX}{build_jira_url(jira_base_url, issue_key)}"
+
+
+def _escape_jql_string(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_jsm_jql(
+    *,
+    project_key: str,
+    start: SecondsSinceUnixEpoch | None = None,
+    end: SecondsSinceUnixEpoch | None = None,
+) -> str:
+    """Project-scoped JQL ordered by immutable ``(created, id)`` for stable
+    pagination and filtered by Jira's authoritative ``updated`` timestamp."""
+    clauses: list[str] = [f'project = "{_escape_jql_string(project_key)}"']
+    if start is not None and start > 0:
+        clauses.append(f"updated >= {int(start * 1000)}")
+    if end is not None:
+        clauses.append(f"updated <= {int(end * 1000)}")
+    return f"{' AND '.join(clauses)} ORDER BY created ASC, id ASC"
 
 
 def _fails_whole_run(error: Exception) -> bool:
@@ -182,8 +242,12 @@ def _format_comment_lines(
 def _compute_updated_at(
     request: JsmCustomerRequest,
     comments: list[JsmComment],
+    *,
+    issue_updated_at: datetime | None = None,
 ) -> datetime | None:
     timestamps: list[datetime] = []
+    if issue_updated_at is not None:
+        timestamps.append(issue_updated_at)
     if request.created_date and (created := request.created_date.to_utc()):
         timestamps.append(created)
     if (
@@ -208,6 +272,8 @@ def build_jsm_document(
     request: JsmCustomerRequest,
     comments: list[JsmComment],
     slas: list[JsmSlaMetric],
+    issue_updated_at: datetime | None = None,
+    issue_created_at: datetime | None = None,
     comment_email_blacklist: frozenset[str] = frozenset(),
 ) -> Document | None:
     summary, description, extra_fields = _extract_summary_description_and_fields(
@@ -238,8 +304,9 @@ def build_jsm_document(
         )
         return None
 
-    doc_id = build_jira_url(jira_base_url, request.issue_key)
-    link = request.links.web or request.links.agent or doc_id
+    issue_url = build_jira_url(jira_base_url, request.issue_key)
+    doc_id = build_jsm_document_id(jira_base_url, request.issue_key)
+    link = request.links.web or request.links.agent or issue_url
 
     metadata: dict[str, str | list[str]] = {
         "key": request.issue_key,
@@ -273,8 +340,14 @@ def build_jsm_document(
     if participant_names:
         metadata["participants"] = participant_names
 
-    created_at = request.created_date.to_utc() if request.created_date else None
-    updated_at = _compute_updated_at(request, comments)
+    created_at = (
+        request.created_date.to_utc() if request.created_date else None
+    ) or issue_created_at
+    updated_at = _compute_updated_at(
+        request,
+        comments,
+        issue_updated_at=issue_updated_at,
+    )
     if created_at is not None:
         metadata["created"] = created_at.isoformat()
     if updated_at is not None:
@@ -303,6 +376,8 @@ class JiraServiceManagementConnector(
     CheckpointedConnector[JsmCheckpoint],
     SlimConnector,
 ):
+    slim_listing_honors_indexing_start = True
+
     def __init__(
         self,
         jira_base_url: str,
@@ -390,6 +465,104 @@ class JiraServiceManagementConnector(
             start += len(page.values)
         return slas
 
+    def _server_has_more_pages(
+        self,
+        page: JsmProjectIssuePage,
+        *,
+        offset: int,
+        page_size: int,
+    ) -> bool:
+        if not page.issues:
+            return False
+        if page.total is not None:
+            return offset + len(page.issues) < page.total
+        return len(page.issues) >= page_size
+
+    def _fetch_checkpoint_issue_page(
+        self,
+        *,
+        jql: str,
+        checkpoint: JsmCheckpoint,
+        page_size: int,
+    ) -> tuple[list[JsmProjectIssue], bool]:
+        if is_cloud_gateway(self.source_operations):
+            page = self.source_operations.search_project_issues(
+                jql=jql,
+                next_page_token=checkpoint.next_page_token,
+                max_results=page_size,
+            )
+            next_token = page.next_page_token
+            if next_token is not None and next_token == checkpoint.next_page_token:
+                raise RuntimeError(
+                    "Jira Service Management search returned a repeated nextPageToken."
+                )
+            checkpoint.next_page_token = next_token
+            has_more = bool(next_token) and page.is_last is not True
+            return page.issues, has_more
+
+        offset = checkpoint.start_at
+        anchor_key = checkpoint.last_seen_issue_key
+        anchor_id = checkpoint.last_seen_issue_id
+        anchor_created = checkpoint.last_seen_issue_created
+        shift_recoveries = 0
+
+        while True:
+            page = self.source_operations.search_project_issues(
+                jql=jql,
+                start_at=offset,
+                max_results=page_size,
+            )
+            issues = page.issues
+            if anchor_key is not None and offset > 0:
+                if issues and _issue_is_at_or_before_cursor(
+                    issues[0],
+                    cursor_key=anchor_key,
+                    cursor_id=anchor_id,
+                    cursor_created=anchor_created,
+                ):
+                    issues_to_process = [
+                        item
+                        for item in issues
+                        if not _issue_is_at_or_before_cursor(
+                            item,
+                            cursor_key=anchor_key,
+                            cursor_id=anchor_id,
+                            cursor_created=anchor_created,
+                        )
+                    ]
+                else:
+                    shift_recoveries += 1
+                    if shift_recoveries > _MAX_OFFSET_SHIFT_RECOVERIES:
+                        raise RuntimeError(
+                            "Jira Service Management offset listing shifted repeatedly "
+                            "during checkpointed crawl."
+                        )
+                    rewind = page_size * (1 << (shift_recoveries - 1))
+                    offset = max(0, offset - rewind)
+                    if offset == 0:
+                        anchor_key = None
+                        anchor_id = None
+                        anchor_created = None
+                    continue
+            else:
+                issues_to_process = issues
+
+            has_more = self._server_has_more_pages(
+                page, offset=offset, page_size=page_size
+            )
+            if has_more and len(page.issues) >= 2:
+                last_issue = page.issues[-1]
+                checkpoint.start_at = offset + len(page.issues) - 1
+                checkpoint.last_seen_issue_key = last_issue.key
+                checkpoint.last_seen_issue_id = last_issue.id
+                checkpoint.last_seen_issue_created = last_issue.created
+            else:
+                checkpoint.start_at = offset + len(page.issues)
+                checkpoint.last_seen_issue_key = None
+                checkpoint.last_seen_issue_id = None
+                checkpoint.last_seen_issue_created = None
+            return issues_to_process, has_more
+
     @override
     def load_from_checkpoint(
         self,
@@ -412,29 +585,56 @@ class JiraServiceManagementConnector(
                 yield self._service_desk_hierarchy_node(desk)
                 next_checkpoint.yielded_hierarchy_node = True
 
-        service_desk_id = next_checkpoint.service_desk_id
         project_key = next_checkpoint.service_desk_project_key
         project_name = next_checkpoint.service_desk_name or project_key
+        jql = build_jsm_jql(project_key=project_key, start=start, end=end)
 
-        page = self.source_operations.list_requests(
-            service_desk_id=service_desk_id,
-            start=next_checkpoint.start_at,
-            limit=_JSM_PAGE_SIZE,
+        issues_to_process, has_more = self._fetch_checkpoint_issue_page(
+            jql=jql,
+            checkpoint=next_checkpoint,
+            page_size=_JSM_PAGE_SIZE,
         )
 
-        start_dt = datetime.fromtimestamp(start, tz=timezone.utc) if start > 0 else None
-        end_dt = datetime.fromtimestamp(end, tz=timezone.utc)
         blacklist = self.comment_email_blacklist
 
-        for request in page.values:
+        for issue in issues_to_process:
+            try:
+                request = self.source_operations.get_request(issue_key=issue.key)
+            except JsmApiError as e:
+                if e.status_code == 404:
+                    logger.debug(
+                        "Skipping issue %s: not a JSM customer request or deleted (HTTP 404).",
+                        issue.key,
+                    )
+                    continue
+                if _fails_whole_run(e):
+                    raise
+                logger.exception("Failed to fetch JSM ticket %s: %s", issue.key, e)
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(
+                        document_id=build_jsm_document_id(self.jira_base, issue.key),
+                        document_link=build_jira_url(self.jira_base, issue.key),
+                    ),
+                    failure_message=f"Failed to fetch JSM ticket {issue.key}: {e}",
+                    exception=e,
+                )
+                continue
+            except Exception as e:
+                if _fails_whole_run(e):
+                    raise
+                logger.exception("Failed to fetch JSM ticket %s: %s", issue.key, e)
+                yield ConnectorFailure(
+                    failed_document=DocumentFailure(
+                        document_id=build_jsm_document_id(self.jira_base, issue.key),
+                        document_link=build_jira_url(self.jira_base, issue.key),
+                    ),
+                    failure_message=f"Failed to fetch JSM ticket {issue.key}: {e}",
+                    exception=e,
+                )
+                continue
+
             try:
                 comments = self._fetch_all_comments(request.issue_key)
-                updated_at = _compute_updated_at(request, comments)
-                if updated_at is not None:
-                    if start_dt is not None and updated_at < start_dt:
-                        continue
-                    if updated_at > end_dt:
-                        continue
                 slas = self._fetch_all_slas(request.issue_key)
                 doc = build_jsm_document(
                     jira_base_url=self.jira_base,
@@ -443,6 +643,8 @@ class JiraServiceManagementConnector(
                     request=request,
                     comments=comments,
                     slas=slas,
+                    issue_updated_at=issue.updated,
+                    issue_created_at=issue.created,
                     comment_email_blacklist=blacklist,
                 )
             except Exception as e:
@@ -453,7 +655,10 @@ class JiraServiceManagementConnector(
                 )
                 yield ConnectorFailure(
                     failed_document=DocumentFailure(
-                        document_id=build_jira_url(self.jira_base, request.issue_key)
+                        document_id=build_jsm_document_id(
+                            self.jira_base, request.issue_key
+                        ),
+                        document_link=build_jira_url(self.jira_base, request.issue_key),
                     ),
                     failure_message=f"Failed to process JSM ticket {request.issue_key}: {e}",
                     exception=e,
@@ -463,9 +668,95 @@ class JiraServiceManagementConnector(
             if doc is not None:
                 yield doc
 
-        next_checkpoint.start_at += len(page.values)
-        next_checkpoint.has_more = not page.is_last_page and bool(page.values)
+        next_checkpoint.has_more = has_more
         return next_checkpoint
+
+    def _iter_cloud_project_issues(
+        self,
+        *,
+        jql: str,
+        callback: IndexingHeartbeatInterface | None,
+    ) -> Iterator[JsmProjectIssue]:
+        next_page_token: str | None = None
+        seen_tokens: set[str] = set()
+        seen_keys: set[str] = set()
+        while True:
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("JSM slim retrieval: stop signal detected")
+            page = self.source_operations.search_project_issues(
+                jql=jql,
+                next_page_token=next_page_token,
+                max_results=_JSM_PAGE_SIZE,
+            )
+            if callback is not None:
+                callback.progress("jsm_slim_docs", len(page.issues))
+            for issue in page.issues:
+                if issue.key in seen_keys:
+                    continue
+                seen_keys.add(issue.key)
+                yield issue
+            if page.is_last is True or not page.next_page_token:
+                return
+            if page.next_page_token in seen_tokens:
+                raise RuntimeError(
+                    "JSM slim retrieval: repeated nextPageToken detected; "
+                    "refusing to report an incomplete listing."
+                )
+            seen_tokens.add(page.next_page_token)
+            next_page_token = page.next_page_token
+
+    def _iter_server_project_issues(
+        self,
+        *,
+        jql: str,
+        callback: IndexingHeartbeatInterface | None,
+    ) -> Iterator[JsmProjectIssue]:
+        offset = 0
+        anchor_key: str | None = None
+        shift_recoveries = 0
+        seen_keys: set[str] = set()
+        while True:
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("JSM slim retrieval: stop signal detected")
+            page = self.source_operations.search_project_issues(
+                jql=jql,
+                start_at=offset,
+                max_results=_JSM_PAGE_SIZE,
+            )
+            if callback is not None:
+                callback.progress("jsm_slim_docs", len(page.issues))
+
+            if anchor_key is not None and offset > 0:
+                if not page.issues or page.issues[0].key not in seen_keys:
+                    shift_recoveries += 1
+                    if shift_recoveries > _MAX_OFFSET_SHIFT_RECOVERIES:
+                        raise RuntimeError(
+                            "JSM slim retrieval: listing shifted repeatedly during "
+                            "offset pagination; refusing to report an incomplete listing."
+                        )
+                    rewind = _JSM_PAGE_SIZE * (1 << (shift_recoveries - 1))
+                    offset = max(0, offset - rewind)
+                    if offset == 0:
+                        anchor_key = None
+                    continue
+
+            for issue in page.issues:
+                if issue.key in seen_keys:
+                    continue
+                seen_keys.add(issue.key)
+                yield issue
+
+            if not self._server_has_more_pages(
+                page, offset=offset, page_size=_JSM_PAGE_SIZE
+            ):
+                return
+
+            if len(page.issues) >= 2:
+                anchor_key = page.issues[-1].key
+                offset = offset + len(page.issues) - 1
+            else:
+                anchor_key = None
+                offset += len(page.issues)
 
     @override
     def retrieve_all_slim_docs(
@@ -479,56 +770,25 @@ class JiraServiceManagementConnector(
         )
         yield [self._service_desk_hierarchy_node(desk)]
 
-        start_dt = (
-            datetime.fromtimestamp(start, tz=timezone.utc)
-            if start is not None and start > 0
-            else None
-        )
-        end_dt = (
-            datetime.fromtimestamp(end, tz=timezone.utc) if end is not None else None
+        jql = build_jsm_jql(project_key=desk.project_key, start=start, end=end)
+        issues_iter = (
+            self._iter_cloud_project_issues(jql=jql, callback=callback)
+            if is_cloud_gateway(self.source_operations)
+            else self._iter_server_project_issues(jql=jql, callback=callback)
         )
 
-        offset = 0
         slim_batch: list[SlimDocument | HierarchyNode] = []
-        while True:
-            if callback is not None and callback.should_stop():
-                raise RuntimeError("JSM slim retrieval: stop signal detected")
-            page = self.source_operations.list_requests(
-                service_desk_id=desk.id,
-                start=offset,
-                limit=_JSM_PAGE_SIZE,
+        for issue in issues_iter:
+            slim_batch.append(
+                SlimDocument(
+                    id=build_jsm_document_id(self.jira_base, issue.key),
+                    parent_hierarchy_raw_node_id=desk.project_key,
+                    doc_created_at=issue.created,
+                )
             )
-            if callback is not None:
-                callback.progress("jsm_slim_docs", len(page.values))
-            for request in page.values:
-                created_at = (
-                    request.created_date.to_utc() if request.created_date else None
-                )
-                status_dt = (
-                    request.current_status.status_date.to_utc()
-                    if request.current_status and request.current_status.status_date
-                    else None
-                )
-                ref_dt = status_dt or created_at
-                if ref_dt is not None:
-                    if start_dt is not None and ref_dt < start_dt:
-                        continue
-                    if end_dt is not None and ref_dt > end_dt:
-                        continue
-                slim_batch.append(
-                    SlimDocument(
-                        id=build_jira_url(self.jira_base, request.issue_key),
-                        parent_hierarchy_raw_node_id=desk.project_key,
-                        doc_created_at=created_at,
-                    )
-                )
-                if len(slim_batch) >= JIRA_SLIM_PAGE_SIZE:
-                    yield slim_batch
-                    slim_batch = []
-
-            if page.is_last_page or not page.values:
-                break
-            offset += len(page.values)
+            if len(slim_batch) >= JIRA_SLIM_PAGE_SIZE:
+                yield slim_batch
+                slim_batch = []
 
         if slim_batch:
             yield slim_batch
@@ -550,7 +810,19 @@ class JiraServiceManagementConnector(
             ) from e
 
     def _raise_validation_error(self, error: JsmApiError) -> None:
+        if isinstance(error, JsmTimeoutError):
+            raise TimedOutValidationError(
+                f"Jira Service Management timed out during validation: {error}"
+            ) from error
+        if isinstance(error, JsmConnectionError):
+            raise UnreachableValidationError(
+                f"Cannot reach Jira Service Management: {error}"
+            ) from error
         status = error.status_code
+        if status is not None and 200 <= status < 300:
+            raise UnreachableValidationError(
+                f"Jira Service Management returned a non-API response (HTTP {status}): {error}"
+            ) from error
         if status == 401:
             raise CredentialExpiredError(
                 "Jira Service Management credential appears to be expired or invalid (HTTP 401)."

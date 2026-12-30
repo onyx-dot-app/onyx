@@ -18,6 +18,7 @@ from onyx.connectors.exceptions import (
     CredentialExpiredError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
@@ -25,6 +26,8 @@ from onyx.connectors.jira_service_management.config import (
 from onyx.connectors.jira_service_management.connector import (
     JiraServiceManagementConnector,
     build_jsm_document,
+    build_jsm_document_id,
+    build_jsm_jql,
 )
 from onyx.connectors.jira_service_management.models import (
     JsmCheckpoint,
@@ -32,9 +35,10 @@ from onyx.connectors.jira_service_management.models import (
     JsmCommentPage,
     JsmCustomerRequest,
     JsmDateValue,
+    JsmProjectIssue,
+    JsmProjectIssuePage,
     JsmRequestFieldValue,
     JsmRequestLinks,
-    JsmRequestPage,
     JsmRequestStatus,
     JsmRequestType,
     JsmServiceDesk,
@@ -65,6 +69,21 @@ def _sample_desk() -> JsmServiceDesk:
         project_name="IT Help Desk",
         project_key="ITSD",
         portal_url="https://acme.atlassian.net/servicedesk/customer/portal/10",
+    )
+
+
+def _sample_issue(
+    issue_key: str,
+    *,
+    issue_id: str | None = None,
+    created_ts: float = 1735516800.0,
+    updated_ts: float = 1735520400.0,
+) -> JsmProjectIssue:
+    return JsmProjectIssue(
+        id=issue_id or issue_key.split("-")[-1],
+        key=issue_key,
+        created=datetime.fromtimestamp(created_ts, tz=timezone.utc),
+        updated=datetime.fromtimestamp(updated_ts, tz=timezone.utc),
     )
 
 
@@ -156,7 +175,7 @@ def test_config_strips_project_key_and_rejects_blank() -> None:
         )
 
 
-def test_build_jsm_document_includes_adf_fields_comments_blacklist_and_slas() -> None:
+def test_build_jsm_document_uses_source_specific_id_and_authoritative_updated() -> None:
     adf_description = {
         "type": "doc",
         "version": 1,
@@ -206,6 +225,8 @@ def test_build_jsm_document_includes_adf_fields_comments_blacklist_and_slas() ->
             ),
         )
     ]
+    # Authoritative Jira issue updated time after a description edit (newer than comments).
+    authoritative_updated = datetime.fromtimestamp(1735530000, tz=timezone.utc)
 
     doc = build_jsm_document(
         jira_base_url="https://acme.atlassian.net",
@@ -214,11 +235,13 @@ def test_build_jsm_document_includes_adf_fields_comments_blacklist_and_slas() ->
         request=req,
         comments=comments,
         slas=slas,
+        issue_updated_at=authoritative_updated,
         comment_email_blacklist=frozenset({"bot@acme.com"}),
     )
 
     assert doc is not None
-    assert doc.id == "https://acme.atlassian.net/browse/ITSD-42"
+    assert doc.id == "jsm:https://acme.atlassian.net/browse/ITSD-42"
+    assert doc.id == build_jsm_document_id("https://acme.atlassian.net", "ITSD-42")
     assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
     assert doc.semantic_identifier == "ITSD-42: Laptop cannot join Wi-Fi"
     assert doc.title == "ITSD-42 Laptop cannot join Wi-Fi"
@@ -239,7 +262,7 @@ def test_build_jsm_document_includes_adf_fields_comments_blacklist_and_slas() ->
     assert doc.metadata["sla_breached"] == "true"
     assert doc.metadata["reporter"] == "Alice Customer"
     assert doc.metadata["participants"] == ["Bob Manager"]
-    assert doc.doc_updated_at == datetime.fromtimestamp(1735526000, tz=timezone.utc)
+    assert doc.doc_updated_at == authoritative_updated
 
 
 def test_build_jsm_document_skips_oversized_ticket() -> None:
@@ -259,35 +282,49 @@ def test_build_jsm_document_skips_oversized_ticket() -> None:
     assert doc is None
 
 
-def test_load_from_checkpoint_paginates_and_filters_time_window() -> None:
+def test_build_jsm_jql_uses_project_scope_updated_bounds_and_stable_order() -> None:
+    assert (
+        build_jsm_jql(project_key="ITSD")
+        == 'project = "ITSD" ORDER BY created ASC, id ASC'
+    )
+    assert (
+        build_jsm_jql(project_key="ITSD", start=1735500000.0, end=1735600000.0)
+        == 'project = "ITSD" AND updated >= 1735500000000 AND updated <= 1735600000000 '
+        "ORDER BY created ASC, id ASC"
+    )
+    assert (
+        build_jsm_jql(project_key="ITSD", start=0.0, end=1735600000.0)
+        == 'project = "ITSD" AND updated <= 1735600000000 ORDER BY created ASC, id ASC'
+    )
+
+
+def test_load_from_checkpoint_cloud_uses_project_jql_skips_non_jsm_404_and_keeps_field_edits() -> (
+    None
+):
     ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+    ops._is_cloud.return_value = True
     ops.get_service_desk.return_value = _sample_desk()
 
-    # Ticket 1 is inside [start, end]; Ticket 2 is older than start (filtered out);
-    # Ticket 3 was created early but has a fresh comment inside [start, end].
-    t1 = _sample_request("ITSD-1", created_ms=1735516800000, status_ms=1735520400000)
-    t2 = _sample_request("ITSD-2", created_ms=1700000000000, status_ms=1700001000000)
-    t3 = _sample_request("ITSD-3", created_ms=1700000000000, status_ms=1700001000000)
+    # ITSD-1 has an old created/status timestamp, zero new comments, but its
+    # Jira `updated` timestamp is inside [start, end] (e.g. description edit).
+    # ITSD-2 is an internal non-portal Jira issue in the same project (JSM 404).
+    # ITSD-3 is on page 2 via nextPageToken.
+    i1 = _sample_issue("ITSD-1", created_ts=1700000000.0, updated_ts=1735550000.0)
+    i2 = _sample_issue("ITSD-2", created_ts=1700000100.0, updated_ts=1735550100.0)
+    i3 = _sample_issue("ITSD-3", created_ts=1700000200.0, updated_ts=1735550200.0)
 
-    ops.list_requests.side_effect = [
-        JsmRequestPage(values=[t1, t2], start=0, limit=50, is_last_page=False),
-        JsmRequestPage(values=[t3], start=2, limit=50, is_last_page=True),
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(issues=[i1, i2], next_page_token="tok-2", is_last=False),
+        JsmProjectIssuePage(issues=[i3], next_page_token=None, is_last=True),
     ]
-    ops.list_request_comments.side_effect = [
-        JsmCommentPage(values=[], is_last_page=True),
-        JsmCommentPage(values=[], is_last_page=True),
-        JsmCommentPage(
-            values=[
-                JsmComment(
-                    id="c3",
-                    body="Recent follow-up",
-                    public=True,
-                    created=JsmDateValue(epoch_millis=1735525000000),
-                )
-            ],
-            is_last_page=True,
-        ),
+    ops.get_request.side_effect = [
+        _sample_request("ITSD-1", created_ms=1700000000000, status_ms=1700001000000),
+        JsmApiError("Not a customer request", status_code=404),
+        _sample_request("ITSD-3", created_ms=1700000200000, status_ms=1700001000000),
     ]
+    ops.list_request_comments.return_value = JsmCommentPage(
+        values=[], is_last_page=True
+    )
     ops.list_request_slas.return_value = JsmSlaPage(values=[], is_last_page=True)
 
     connector = JiraServiceManagementConnector(
@@ -304,36 +341,48 @@ def test_load_from_checkpoint_paginates_and_filters_time_window() -> None:
 
     items1, cp1 = _run_checkpoint_step(connector, start, end, cp)
     assert cp1.has_more is True
-    assert cp1.start_at == 2
+    assert cp1.next_page_token == "tok-2"
     assert cp1.yielded_hierarchy_node is True
-    # Round-trip checkpoint through JSON
     cp1 = connector.validate_checkpoint_json(cp1.model_dump_json())
 
     items2, cp2 = _run_checkpoint_step(connector, start, end, cp1)
     assert cp2.has_more is False
-    assert cp2.start_at == 3
+    assert cp2.next_page_token is None
 
     hierarchy_nodes = [i for i in items1 + items2 if isinstance(i, HierarchyNode)]
     docs = [i for i in items1 + items2 if isinstance(i, Document)]
+    failures = [i for i in items1 + items2 if isinstance(i, ConnectorFailure)]
     assert len(hierarchy_nodes) == 1
     assert hierarchy_nodes[0].raw_node_id == "ITSD"
     assert hierarchy_nodes[0].node_type == HierarchyNodeType.PROJECT
+    assert failures == []
     assert [d.metadata["key"] for d in docs] == ["ITSD-1", "ITSD-3"]
-    # Service desk lookup happened only once across both checkpoint calls
+    assert docs[0].doc_updated_at == datetime.fromtimestamp(
+        1735550000.0, tz=timezone.utc
+    )
+    assert docs[0].id == "jsm:https://acme.atlassian.net/browse/ITSD-1"
     ops.get_service_desk.assert_called_once()
+    assert (
+        ops.search_project_issues.call_args_list[0].kwargs["jql"]
+        == 'project = "ITSD" AND updated >= 1735500000000 AND updated <= 1735600000000 '
+        "ORDER BY created ASC, id ASC"
+    )
 
 
 def test_load_from_checkpoint_handles_per_ticket_failure_and_raises_auth_errors() -> (
     None
 ):
     ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+    ops._is_cloud.return_value = True
     ops.get_service_desk.return_value = _sample_desk()
-    ops.list_requests.return_value = JsmRequestPage(
-        values=[_sample_request("ITSD-10"), _sample_request("ITSD-11")],
-        start=0,
-        limit=50,
-        is_last_page=True,
+    ops.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[_sample_issue("ITSD-10"), _sample_issue("ITSD-11")],
+        is_last=True,
     )
+    ops.get_request.side_effect = [
+        _sample_request("ITSD-10"),
+        _sample_request("ITSD-11"),
+    ]
     ops.list_request_comments.side_effect = [
         JsmApiError("Server error", status_code=500),
         JsmCommentPage(values=[], is_last_page=True),
@@ -357,6 +406,10 @@ def test_load_from_checkpoint_handles_per_ticket_failure_and_raises_auth_errors(
     assert failures[0].failed_document is not None
     assert (
         failures[0].failed_document.document_id
+        == "jsm:https://acme.atlassian.net/browse/ITSD-10"
+    )
+    assert (
+        failures[0].failed_document.document_link
         == "https://acme.atlassian.net/browse/ITSD-10"
     )
     assert len(docs) == 1
@@ -364,12 +417,14 @@ def test_load_from_checkpoint_handles_per_ticket_failure_and_raises_auth_errors(
     ops.list_request_slas.assert_not_called()
 
     # Run-failing errors (401 / SSRFException) propagate immediately
+    ops.get_request.side_effect = [_sample_request("ITSD-10")]
     ops.list_request_comments.side_effect = JsmApiError("Unauthorized", status_code=401)
     with pytest.raises(JsmApiError):
         _run_checkpoint_step(
             connector, 0.0, 1800000000.0, connector.build_dummy_checkpoint()
         )
 
+    ops.get_request.side_effect = [_sample_request("ITSD-10")]
     ops.list_request_comments.side_effect = SSRFException("blocked")
     with pytest.raises(SSRFException):
         _run_checkpoint_step(
@@ -377,15 +432,22 @@ def test_load_from_checkpoint_handles_per_ticket_failure_and_raises_auth_errors(
         )
 
 
-def test_retrieve_all_slim_docs_and_heartbeat_stop() -> None:
+def test_retrieve_all_slim_docs_cloud_cursor_and_repeated_token_abort() -> None:
     ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+    ops._is_cloud.return_value = True
     ops.get_service_desk.return_value = _sample_desk()
-    ops.list_requests.return_value = JsmRequestPage(
-        values=[_sample_request("ITSD-1"), _sample_request("ITSD-2")],
-        start=0,
-        limit=50,
-        is_last_page=True,
-    )
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-1"), _sample_issue("ITSD-2")],
+            next_page_token="tok-2",
+            is_last=False,
+        ),
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-3")],
+            next_page_token=None,
+            is_last=True,
+        ),
+    ]
 
     connector = JiraServiceManagementConnector(
         jira_base_url="https://acme.atlassian.net",
@@ -394,12 +456,17 @@ def test_retrieve_all_slim_docs_and_heartbeat_stop() -> None:
     connector._source_operations = ops
 
     batches = list(connector.retrieve_all_slim_docs())
-    assert len(batches) == 2
     assert isinstance(batches[0][0], HierarchyNode)
-    slim_docs = [item for item in batches[1] if isinstance(item, SlimDocument)]
+    slim_docs = [
+        item
+        for batch in batches[1:]
+        for item in batch
+        if isinstance(item, SlimDocument)
+    ]
     assert [d.id for d in slim_docs] == [
-        "https://acme.atlassian.net/browse/ITSD-1",
-        "https://acme.atlassian.net/browse/ITSD-2",
+        "jsm:https://acme.atlassian.net/browse/ITSD-1",
+        "jsm:https://acme.atlassian.net/browse/ITSD-2",
+        "jsm:https://acme.atlassian.net/browse/ITSD-3",
     ]
 
     callback = MagicMock()
@@ -407,10 +474,160 @@ def test_retrieve_all_slim_docs_and_heartbeat_stop() -> None:
     with pytest.raises(RuntimeError, match="stop signal"):
         list(connector.retrieve_all_slim_docs(callback=callback))
 
+    # Repeated nextPageToken must fail rather than report an incomplete listing.
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-1")], next_page_token="stuck", is_last=False
+        ),
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-2")], next_page_token="stuck", is_last=False
+        ),
+    ]
+    with pytest.raises(RuntimeError, match="repeated nextPageToken"):
+        list(connector.retrieve_all_slim_docs())
+
+
+def test_retrieve_all_slim_docs_server_recovers_from_deletion_shift_and_aborts_if_unstable() -> (
+    None
+):
+    ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+    ops._is_cloud.return_value = False
+    ops.get_service_desk.return_value = _sample_desk()
+
+    t1 = _sample_issue("ITSD-1", issue_id="1", created_ts=1735500001.0)
+    t2 = _sample_issue("ITSD-2", issue_id="2", created_ts=1735500002.0)
+    t3 = _sample_issue("ITSD-3", issue_id="3", created_ts=1735500003.0)
+    t4 = _sample_issue("ITSD-4", issue_id="4", created_ts=1735500004.0)
+    t5 = _sample_issue("ITSD-5", issue_id="5", created_ts=1735500005.0)
+
+    # Simulate page_size=3:
+    # 1. startAt=0 returns [t1, t2, t3] (total=5). Next request asks overlap startAt=2.
+    # 2. Before page 2, t1 and t2 are deleted -> live list is [t3, t4, t5] (total=3).
+    #    startAt=2 returns [t5] (t5 not in seen -> shift detected! t4 would have been dropped!).
+    # 3. Connector rewinds to startAt=0 -> returns [t3, t4, t5] (total=3), recovering t4 and t5.
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(issues=[t1, t2, t3], start_at=0, max_results=3, total=5),
+        JsmProjectIssuePage(issues=[t5], start_at=2, max_results=3, total=3),
+        JsmProjectIssuePage(issues=[t3, t4, t5], start_at=0, max_results=3, total=3),
+    ]
+
+    connector = JiraServiceManagementConnector(
+        jira_base_url="https://jsm.internal.example.com",
+        project_key="ITSD",
+    )
+    connector._source_operations = ops
+
+    with patch(
+        "onyx.connectors.jira_service_management.connector._JSM_PAGE_SIZE",
+        3,
+    ):
+        batches = list(connector.retrieve_all_slim_docs())
+
+    slim_docs = [
+        item
+        for batch in batches[1:]
+        for item in batch
+        if isinstance(item, SlimDocument)
+    ]
+    assert [d.id for d in slim_docs] == [
+        "jsm:https://jsm.internal.example.com/browse/ITSD-1",
+        "jsm:https://jsm.internal.example.com/browse/ITSD-2",
+        "jsm:https://jsm.internal.example.com/browse/ITSD-3",
+        "jsm:https://jsm.internal.example.com/browse/ITSD-4",
+        "jsm:https://jsm.internal.example.com/browse/ITSD-5",
+    ]
+
+    # Repeated unrecoverable shifts abort so pruning never deletes live tickets.
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(issues=[t1, t2, t3], start_at=0, max_results=3, total=20),
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-99", issue_id="99")],
+            start_at=2,
+            max_results=3,
+            total=20,
+        ),
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-100", issue_id="100")],
+            start_at=0,
+            max_results=3,
+            total=20,
+        ),
+        JsmProjectIssuePage(
+            issues=[_sample_issue("ITSD-101", issue_id="101")],
+            start_at=0,
+            max_results=3,
+            total=20,
+        ),
+    ]
+    with (
+        patch(
+            "onyx.connectors.jira_service_management.connector._JSM_PAGE_SIZE",
+            3,
+        ),
+        patch(
+            "onyx.connectors.jira_service_management.connector._MAX_OFFSET_SHIFT_RECOVERIES",
+            0,
+        ),
+        pytest.raises(RuntimeError, match="shifted repeatedly"),
+    ):
+        list(connector.retrieve_all_slim_docs())
+
+
+def test_load_from_checkpoint_server_recovers_from_deletion_shift() -> None:
+    ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+    ops._is_cloud.return_value = False
+    ops.get_service_desk.return_value = _sample_desk()
+
+    t1 = _sample_issue("ITSD-1", issue_id="1", created_ts=1735500001.0)
+    t2 = _sample_issue("ITSD-2", issue_id="2", created_ts=1735500002.0)
+    t3 = _sample_issue("ITSD-3", issue_id="3", created_ts=1735500003.0)
+    t4 = _sample_issue("ITSD-4", issue_id="4", created_ts=1735500004.0)
+    t5 = _sample_issue("ITSD-5", issue_id="5", created_ts=1735500005.0)
+
+    ops.search_project_issues.side_effect = [
+        JsmProjectIssuePage(issues=[t1, t2, t3], start_at=0, max_results=3, total=5),
+        # t1 and t2 deleted before step 2 -> offset=2 returns [t5] -> shift -> rewind to 0 -> [t3, t4, t5]
+        JsmProjectIssuePage(issues=[t5], start_at=2, max_results=3, total=3),
+        JsmProjectIssuePage(issues=[t3, t4, t5], start_at=0, max_results=3, total=3),
+    ]
+    ops.get_request.side_effect = lambda *, issue_key, **_kwargs: _sample_request(
+        issue_key
+    )
+    ops.list_request_comments.return_value = JsmCommentPage(
+        values=[], is_last_page=True
+    )
+    ops.list_request_slas.return_value = JsmSlaPage(values=[], is_last_page=True)
+
+    connector = JiraServiceManagementConnector(
+        jira_base_url="https://jsm.internal.example.com",
+        project_key="ITSD",
+    )
+    connector._source_operations = ops
+
+    with patch(
+        "onyx.connectors.jira_service_management.connector._JSM_PAGE_SIZE",
+        3,
+    ):
+        items1, cp1 = _run_checkpoint_step(
+            connector, 0.0, 1800000000.0, connector.build_dummy_checkpoint()
+        )
+        assert cp1.has_more is True
+        assert cp1.start_at == 2
+        assert cp1.last_seen_issue_key == "ITSD-3"
+        cp1 = connector.validate_checkpoint_json(cp1.model_dump_json())
+
+        items2, cp2 = _run_checkpoint_step(connector, 0.0, 1800000000.0, cp1)
+        assert cp2.has_more is False
+
+    doc_keys = [d.metadata["key"] for d in items1 + items2 if isinstance(d, Document)]
+    assert "ITSD-4" in doc_keys
+    assert "ITSD-5" in doc_keys
+
 
 @pytest.mark.parametrize(
     ("status_code", "expected_error"),
     [
+        (200, UnreachableValidationError),
         (401, CredentialExpiredError),
         (403, InsufficientPermissionsError),
         (404, ConnectorValidationError),

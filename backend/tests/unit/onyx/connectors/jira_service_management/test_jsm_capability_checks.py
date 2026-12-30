@@ -9,7 +9,9 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
     CapabilityCheck,
     CapabilityCheckContext,
+    CapabilityCheckStatus,
 )
+from onyx.connectors.capability_checks.runner import run_capability_checks
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -17,6 +19,7 @@ from onyx.connectors.exceptions import (
     NothingToCheckError,
     RateLimitedValidationError,
     TimedOutValidationError,
+    UnexpectedValidationError,
     UnreachableValidationError,
 )
 from onyx.connectors.jira_service_management.capability_checks import (
@@ -25,7 +28,8 @@ from onyx.connectors.jira_service_management.capability_checks import (
 from onyx.connectors.jira_service_management.models import (
     JsmCommentPage,
     JsmCustomerRequest,
-    JsmRequestPage,
+    JsmProjectIssue,
+    JsmProjectIssuePage,
     JsmServiceDesk,
     JsmServiceDeskPage,
     JsmSlaPage,
@@ -75,13 +79,12 @@ def _ops() -> MagicMock:
         values=[desk], start=0, limit=1, is_last_page=True
     )
     ops.get_service_desk.return_value = desk
-    ops.list_requests.return_value = JsmRequestPage(
-        values=[
-            JsmCustomerRequest(issue_id="100", issue_key="ITSD-1", service_desk_id="10")
-        ],
-        start=0,
-        limit=1,
-        is_last_page=True,
+    ops.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[JsmProjectIssue(id="100", key="ITSD-1")],
+        is_last=True,
+    )
+    ops.get_request.return_value = JsmCustomerRequest(
+        issue_id="100", issue_key="ITSD-1", service_desk_id="10"
     )
     ops.list_request_comments.return_value = JsmCommentPage(
         values=[], start=0, limit=1, is_last_page=True
@@ -104,7 +107,7 @@ def test_sign_in_check_passes_and_validates_binding() -> None:
     ops.list_service_desks.assert_called_once_with(limit=1, fast=True)
 
 
-def test_sign_in_check_maps_auth_scope_timeout_and_cloud_errors() -> None:
+def test_sign_in_check_maps_auth_scope_timeout_non_api_html_and_cloud_errors() -> None:
     check = _check_by_id("jsm_auth")
     scoped_check = _check_by_id("jsm_scoped_token_auth")
     ops = _ops()
@@ -130,6 +133,36 @@ def test_sign_in_check_maps_auth_scope_timeout_and_cloud_errors() -> None:
     ops.list_service_desks.side_effect = JsmApiError("HTTP 429", status_code=429)
     with pytest.raises(RateLimitedValidationError):
         check.run(_context(ops))
+
+    ops.list_service_desks.side_effect = JsmApiError("HTTP 503", status_code=503)
+    with pytest.raises(UnexpectedValidationError):
+        check.run(_context(ops))
+
+    # HTTP 200 HTML login page must classify as UnreachableValidationError and
+    # produce FAILED (not INCOMPLETE) for form sign-in.
+    ops.list_service_desks.side_effect = JsmApiError(
+        "Jira Service Management returned a non-JSON response",
+        status_code=200,
+        body="<html><body>Sign in</body></html>",
+    )
+    with pytest.raises(UnreachableValidationError):
+        check.run(_context(ops))
+
+    (form_result,) = run_capability_checks(
+        [check],
+        _context(ops, {"jira_base_url": "https://not-jsm.example.com"}),
+        form_run=True,
+    )
+    assert form_result.status == CapabilityCheckStatus.FAILED
+
+    # Rate limits and 5xx remain INCOMPLETE on form sign-in.
+    ops.list_service_desks.side_effect = JsmApiError("HTTP 503", status_code=503)
+    (server_err_result,) = run_capability_checks(
+        [check],
+        _context(ops, {"jira_base_url": "https://acme.atlassian.net"}),
+        form_run=True,
+    )
+    assert server_err_result.status == CapabilityCheckStatus.INCOMPLETE
 
     ops.list_service_desks.side_effect = JsmTimeoutError("timed out", status_code=None)
     with pytest.raises(TimedOutValidationError):
@@ -175,13 +208,28 @@ def test_service_desk_check_passes_and_maps_404_and_403() -> None:
         check.run(_context(ops))
 
 
-def test_tickets_check_probes_comments_slas_and_empty_desk() -> None:
+def test_tickets_check_probes_search_request_comments_slas_and_skips_non_jsm_404() -> (
+    None
+):
     check = _check_by_id("jsm_tickets")
     ops = _ops()
+    ops.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[
+            JsmProjectIssue(id="100", key="ITSD-1"),
+            JsmProjectIssue(id="101", key="ITSD-2"),
+        ],
+        is_last=True,
+    )
+    ops.get_request.side_effect = [
+        JsmApiError("Not a customer request", status_code=404),
+        JsmCustomerRequest(issue_id="101", issue_key="ITSD-2", service_desk_id="10"),
+    ]
 
     output = check.run(_context(ops))
     assert output is not None
-    assert "ITSD-1" in (output.summary or "")
+    assert "ITSD-2" in (output.summary or "")
+    ops.search_project_issues.assert_called_once()
+    assert ops.get_request.call_count == 2
     ops.list_request_comments.assert_called_once()
     ops.list_request_slas.assert_called_once()
 
@@ -199,10 +247,18 @@ def test_tickets_check_probes_comments_slas_and_empty_desk() -> None:
     )
     ops2.list_request_slas.assert_not_called()
 
-    # Empty desk raises NothingToCheckError
+    # Empty project raises NothingToCheckError
     ops3 = _ops()
-    ops3.list_requests.return_value = JsmRequestPage(
-        values=[], start=0, limit=1, is_last_page=True
+    ops3.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[], is_last=True
     )
     with pytest.raises(NothingToCheckError):
         check.run(_context(ops3))
+
+    # Project with only non-JSM issues (all 404) raises NothingToCheckError
+    ops4 = _ops()
+    ops4.get_request.side_effect = JsmApiError(
+        "Not a customer request", status_code=404
+    )
+    with pytest.raises(NothingToCheckError):
+        check.run(_context(ops4))

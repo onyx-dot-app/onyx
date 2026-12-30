@@ -28,7 +28,8 @@ from onyx.connectors.jira_service_management.config import (
 )
 from onyx.connectors.jira_service_management.models import (
     JsmCommentPage,
-    JsmRequestPage,
+    JsmCustomerRequest,
+    JsmProjectIssuePage,
     JsmServiceDesk,
     JsmServiceDeskPage,
     JsmSlaPage,
@@ -53,6 +54,8 @@ JIRA_USER_EMAIL_KEY = "jira_user_email"
 JIRA_API_TOKEN_KEY = "jira_api_token"
 
 _JSM_API_PREFIX = "/rest/servicedeskapi"
+_JIRA_CLOUD_API_PREFIX = "/rest/api/3"
+_JIRA_SERVER_API_PREFIX = "/rest/api/2"
 _FAST_TIMEOUT: tuple[int, int] = (5, 10)
 _INDEXING_TIMEOUT: tuple[int, int] = (10, 60)
 _MAX_INDEXING_ATTEMPTS = 4
@@ -61,6 +64,7 @@ _MAX_RATE_LIMIT_WAIT_SECONDS = 120.0
 _DEFAULT_RATE_LIMIT_WAIT_SECONDS = 2.0
 _ERROR_DETAIL_CHARS = 500
 _REQUEST_EXPAND = "requestType,status,participant"
+_ISSUE_SEARCH_FIELDS = "key,created,updated"
 
 
 class JsmCloudIdError(Exception):
@@ -111,6 +115,8 @@ def jsm_error_message(text: str | None) -> str | None:
 
 def _build_auth(
     credentials: Mapping[str, Any],
+    *,
+    experimental_api: bool = True,
 ) -> tuple[tuple[str, str] | None, dict[str, str]]:
     api_token = credentials.get(JIRA_API_TOKEN_KEY)
     if not isinstance(api_token, str) or not api_token:
@@ -118,8 +124,9 @@ def _build_auth(
 
     headers: dict[str, str] = {
         "Accept": "application/json",
-        "X-ExperimentalApi": "opt-in",
     }
+    if experimental_api:
+        headers["X-ExperimentalApi"] = "opt-in"
     email = credentials.get(JIRA_USER_EMAIL_KEY)
     if isinstance(email, str) and email.strip():
         return (email.strip(), api_token), headers
@@ -252,12 +259,16 @@ class JiraServiceManagementSourceOperations(SourceOperations):
         self,
         path: str,
         *,
+        api_prefix: str = _JSM_API_PREFIX,
         params: dict[str, str | int] | None = None,
         fast: bool = False,
     ) -> dict[str, Any]:
         api_url = self._resolve_api_url()
-        url = f"{api_url}{_JSM_API_PREFIX}{path}"
-        auth, headers = _build_auth(self._credentials())
+        url = f"{api_url}{api_prefix}{path}"
+        auth, headers = _build_auth(
+            self._credentials(),
+            experimental_api=api_prefix == _JSM_API_PREFIX,
+        )
         timeout = _FAST_TIMEOUT if fast else _INDEXING_TIMEOUT
         max_attempts = 1 if fast else _MAX_INDEXING_ATTEMPTS
 
@@ -360,27 +371,68 @@ class JiraServiceManagementSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.BOTH,
     )
-    def list_requests(
+    def search_project_issues(
         self,
         *,
-        service_desk_id: str,
-        start: int = 0,
-        limit: int = 50,
+        jql: str,
+        start_at: int = 0,
+        next_page_token: str | None = None,
+        max_results: int = 50,
         fast: bool = False,
-    ) -> JsmRequestPage:
-        """Lists customer requests belonging to a service desk."""
+    ) -> JsmProjectIssuePage:
+        """Searches project issues via Jira JQL for project-wide enumeration.
+
+        Cloud uses enhanced token-paginated search (``/rest/api/3/search/jql``);
+        Server / Data Center uses v2 search (``/rest/api/2/search``).
+        """
+        if self._is_cloud():
+            params: dict[str, str | int] = {
+                "jql": jql,
+                "maxResults": max_results,
+                "fields": _ISSUE_SEARCH_FIELDS,
+            }
+            if next_page_token is not None:
+                params["nextPageToken"] = next_page_token
+            payload = self._get_json(
+                "/search/jql",
+                api_prefix=_JIRA_CLOUD_API_PREFIX,
+                params=params,
+                fast=fast,
+            )
+            return JsmProjectIssuePage.model_validate(payload)
+
         payload = self._get_json(
-            "/request",
+            "/search",
+            api_prefix=_JIRA_SERVER_API_PREFIX,
             params={
-                "serviceDeskId": service_desk_id,
-                "requestStatus": "ALL_REQUESTS",
-                "expand": _REQUEST_EXPAND,
-                "start": start,
-                "limit": limit,
+                "jql": jql,
+                "startAt": start_at,
+                "maxResults": max_results,
+                "fields": _ISSUE_SEARCH_FIELDS,
             },
             fast=fast,
         )
-        return JsmRequestPage.model_validate(payload)
+        return JsmProjectIssuePage.model_validate(payload)
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.BOTH,
+    )
+    def get_request(
+        self,
+        *,
+        issue_key: str,
+        fast: bool = False,
+    ) -> JsmCustomerRequest:
+        """Returns one customer request with expanded requestType, status, and
+        participants."""
+        encoded = quote(issue_key.strip(), safe="")
+        payload = self._get_json(
+            f"/request/{encoded}",
+            params={"expand": _REQUEST_EXPAND},
+            fast=fast,
+        )
+        return JsmCustomerRequest.model_validate(payload)
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
