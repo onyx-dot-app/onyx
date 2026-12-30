@@ -1,3 +1,5 @@
+@reference "#reference.css";
+
 /* The strip has the look of the `contained` list of `Tabs`: a tinted bar, and
    one surface that slides to the selected option. */
 .opal-input-choice {
@@ -78,8 +80,9 @@
     opacity 200ms ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .opal-input-choice-surface {
+/* The Opal variant: it also matches the Motion setting of Appearance. */
+.opal-input-choice-surface {
+  @variant motion-reduce {
     transition: none !important;
   }
 }
