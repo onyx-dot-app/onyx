@@ -11,6 +11,8 @@ from urllib3.response import HTTPResponse
 from onyx.auth import oauth_token_manager
 from onyx.db.enums import OAuthTokenEndpointAuthMethod
 from onyx.oauth.protocol import OAuthFlowParams
+from onyx.server.security.models import SSRFProtectionLevel
+from onyx.utils.url import SSRFException
 
 
 def _response(status: int, body: bytes = b"") -> requests.Response:
@@ -201,3 +203,32 @@ def test_exchange_turns_a_dropped_token_answer_into_a_failed_request(
             "code",
             "https://onyx.example/callback",
         )
+
+
+@pytest.mark.parametrize("level", list(SSRFProtectionLevel))
+@pytest.mark.parametrize("allow_http_when_unprotected", [False, True])
+def test_oauth_endpoint_http_only_for_manual_clients_when_unprotected(
+    monkeypatch: pytest.MonkeyPatch,
+    level: SSRFProtectionLevel,
+    allow_http_when_unprotected: bool,
+) -> None:
+    monkeypatch.setattr(
+        oauth_token_manager,
+        "get_security_settings",
+        lambda: Mock(ssrf_protection_level=level),
+    )
+    http_allowed = allow_http_when_unprotected and level == SSRFProtectionLevel.DISABLED
+
+    def validate(url: str) -> None:
+        oauth_token_manager.validate_oauth_endpoint_url(
+            url,
+            resolve_dns=False,
+            allow_http_when_unprotected=allow_http_when_unprotected,
+        )
+
+    validate("https://oauth.example.com/token")
+    if http_allowed:
+        validate("http://oauth.example.com/token")
+    else:
+        with pytest.raises(SSRFException):
+            validate("http://oauth.example.com/token")

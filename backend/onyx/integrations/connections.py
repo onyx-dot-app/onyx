@@ -780,7 +780,9 @@ def _send_token_request(
     refresh trusts the same certificates and follows the same redirects as
     the sign-in. Another token endpoint must be https and gets no redirects."""
     if not mcp:
-        validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+        validate_oauth_endpoint_url(
+            str(request.url), resolve_dns=False, allow_http_when_unprotected=True
+        )
     sent = (
         request
         if isinstance(request, httpx2.Request)

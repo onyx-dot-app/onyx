@@ -802,7 +802,9 @@ def _complete_manual(
     # The exchange raises ValueError both for a blocked URL and for a bad
     # answer; the check here keeps the two apart.
     try:
-        validate_oauth_endpoint_url(token_url, resolve_dns=False)
+        validate_oauth_endpoint_url(
+            token_url, resolve_dns=False, allow_http_when_unprotected=True
+        )
     except (SSRFException, ValueError) as error:
         raise TokenExchangeFailed("the token URL is not allowed") from error
     try:
@@ -819,6 +821,7 @@ def _complete_manual(
             code,
             integration_oauth_redirect_uri(integration),
             code_verifier=payload.code_verifier,
+            allow_http_when_unprotected=True,
         )
     except TokenEndpointError as error:
         oauth_error, _ = oauth_error_from_response(error.content, error.content_type)

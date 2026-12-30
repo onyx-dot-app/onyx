@@ -13,6 +13,7 @@ import urllib3
 from graphql import get_introspection_query
 from sqlalchemy.orm import Session
 
+from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
 from onyx.auth.permissions import has_global_permission, has_permission
 from onyx.cache.factory import get_cache_backend
 from onyx.db.connector import fetch_connector_names_for_integration
@@ -1046,10 +1047,23 @@ def _validate_sign_in(
                 OnyxErrorCode.INVALID_INPUT,
                 "Add the authorization URL and the token URL.",
             )
-        validate_mcp_url(
-            oauth_client.authorization_url, "authorization_url", require_https=True
+        _validate_manual_oauth_url(oauth_client.authorization_url, "authorization_url")
+        _validate_manual_oauth_url(oauth_client.token_url, "token_url")
+
+
+def _validate_manual_oauth_url(url: str, field: str) -> None:
+    """Store-time check of a manual OAuth client's URL, with the rule the
+    token exchange and refresh use: https, unless SSRF protection is
+    DISABLED."""
+    try:
+        validate_oauth_endpoint_url(
+            url, resolve_dns=False, allow_http_when_unprotected=True
         )
-        validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
+    except (SSRFException, ValueError) as e:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Invalid {field}: {e}{ssrf_error_hint(url, e)}",
+        ) from e
 
 
 def _validate_client_credentials(
@@ -1097,7 +1111,7 @@ def _validate_client_credentials(
             OnyxErrorCode.INVALID_INPUT,
             "Add the token URL, the client ID and the client secret.",
         )
-    validate_mcp_url(oauth_client.token_url, "token_url", require_https=True)
+    _validate_manual_oauth_url(oauth_client.token_url, "token_url")
 
 
 def _write_oauth_client(

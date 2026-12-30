@@ -11,7 +11,7 @@ from onyx.oauth.protocol import (
     authenticate_token_request,
     build_authorization_code_token_body,
 )
-from onyx.server.security.models import outbound_ssrf_params
+from onyx.server.security.models import SSRFProtectionLevel, outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import (
@@ -22,19 +22,31 @@ from onyx.utils.url import (
 )
 
 
-def validate_oauth_endpoint_url(url: str, *, resolve_dns: bool = True) -> None:
+def validate_oauth_endpoint_url(
+    url: str,
+    *,
+    resolve_dns: bool = True,
+    allow_http_when_unprotected: bool = False,
+) -> None:
     """SSRF guard for admin-configured OAuth endpoints, shared by store-time
     (MCP upsert) and fetch-time (token exchange/refresh) so the policy can't
     drift. Validation is driven by the admin ``SSRF Protection`` setting: at the
     VALIDATE_* levels private/internal targets are blocked; when DISABLED,
     private + loopback become reachable while cloud-metadata stays blocked.
     ``https_only`` since OAuth endpoints must be TLS. ``resolve_dns=False`` skips
-    the DNS lookup at store time; fetch time still resolves."""
-    params = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
+    the DNS lookup at store time; fetch time still resolves.
+
+    ``allow_http_when_unprotected``: an integration's manual OAuth client may
+    use http only when the admin set SSRF protection to DISABLED (a test or
+    lab server). Every other level stays https-only."""
+    level = get_security_settings().ssrf_protection_level
+    params = outbound_ssrf_params(level)
     validate_outbound_http_url(
         url,
         allow_private_network=params.allow_private_network,
-        https_only=True,
+        https_only=not (
+            allow_http_when_unprotected and level == SSRFProtectionLevel.DISABLED
+        ),
         block_loopback_and_link_local=params.block_loopback_and_link_local,
         block_link_local_only=params.block_link_local_only,
         resolve_dns=resolve_dns,
@@ -53,6 +65,7 @@ def exchange_oauth_code_for_token(
     redirect_uri: str,
     *,
     code_verifier: str | None = None,
+    allow_http_when_unprotected: bool = False,
 ) -> dict[str, Any]:
     """Exchange an authorization code for tokens at the token endpoint. Sends
     `code_verifier` when provided (PKCE). Returns the raw provider payload with
@@ -70,7 +83,12 @@ def exchange_oauth_code_for_token(
         client_secret=params.client_secret,
     )
 
-    return _post_oauth_token_request(params.token_url, data, headers)
+    return _post_oauth_token_request(
+        params.token_url,
+        data,
+        headers,
+        allow_http_when_unprotected=allow_http_when_unprotected,
+    )
 
 
 class TokenEndpointError(requests.HTTPError):
@@ -85,11 +103,19 @@ class TokenEndpointError(requests.HTTPError):
 
 
 def _post_oauth_token_request(
-    token_url: str, data: dict[str, str], headers: dict[str, str]
+    token_url: str,
+    data: dict[str, str],
+    headers: dict[str, str],
+    *,
+    allow_http_when_unprotected: bool = False,
 ) -> dict[str, Any]:
     """Validate the endpoint and token response before callers persist tokens.
     The request connects only to an address the SSRF setting allows."""
-    validate_oauth_endpoint_url(token_url, resolve_dns=False)
+    validate_oauth_endpoint_url(
+        token_url,
+        resolve_dns=False,
+        allow_http_when_unprotected=allow_http_when_unprotected,
+    )
     policy = outbound_ssrf_params(get_security_settings().ssrf_protection_level)
     with mount_ssrf_guard(requests.Session(), policy) as session:
         response = session.post(
