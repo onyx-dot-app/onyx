@@ -67,7 +67,7 @@ export default function PerUserUsagePanel({
 
   return (
     <Section alignItems="stretch" gap={8} height="fit">
-      <Section alignItems="stretch" gap={4} height="fit">
+      <Section alignItems="stretch" gap={3} height="fit">
         <Content
           font="heading-section"
           headingLevel={2}
@@ -111,7 +111,7 @@ export default function PerUserUsagePanel({
       </Section>
 
       {!isLoading && !error && (
-        <Section alignItems="stretch" gap={4} height="fit">
+        <Section alignItems="stretch" gap={3} height="fit">
           <Content
             font="heading-section"
             headingLevel={2}

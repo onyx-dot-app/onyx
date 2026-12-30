@@ -219,7 +219,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
 
   if (isLoading || error) {
     return (
-      <Section alignItems="stretch" gap={4} height="fit">
+      <Section alignItems="stretch" gap={3} height="fit">
         {header}
         {isLoading ? (
           <PageLoader />
@@ -231,81 +231,83 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   }
 
   return (
-    <Section alignItems="stretch" gap={4} height="fit">
+    <Section alignItems="stretch" gap={3} height="fit">
       {header}
-      <UsageStats
-        stats={[
-          {
-            label: t("summary.spend.label"),
-            value: formatCost(totalCostCents, locale),
-          },
-          {
-            label: t("summary.tokens.label"),
-            value: formatTokens(totalTokens, locale),
-          },
-          {
-            label: t("summary.unattributed.label"),
-            value: formatCost(unattributedCostCents, locale),
-          },
-        ]}
-      />
+      <Section alignItems="stretch" gap={4} height="fit">
+        <UsageStats
+          stats={[
+            {
+              label: t("summary.spend.label"),
+              value: formatCost(totalCostCents, locale),
+            },
+            {
+              label: t("summary.tokens.label"),
+              value: formatTokens(totalTokens, locale),
+            },
+            {
+              label: t("summary.unattributed.label"),
+              value: formatCost(unattributedCostCents, locale),
+            },
+          ]}
+        />
 
-      <Section
-        flexDirection="row"
-        justifyContent="end"
-        alignItems="center"
-        wrap
-        gap={2}
-        height="fit"
-      >
-        {models.length > 0 && (
-          <Section width={12} height="fit">
-            <InputSingleComboBox
-              readingAid
-              value={model}
-              onValueChange={setModel}
-              placeholder={t("filters.allModels.label")}
-              options={[
-                { value: ALL_FILTER, title: t("filters.allModels.label") },
-                ...models.map((option) => ({
-                  value: option,
-                  title: option,
-                })),
-              ]}
-            />
-          </Section>
-        )}
-        {providers.length > 0 && (
-          <Section width={12} height="fit">
-            <InputSingleComboBox
-              readingAid
-              value={provider}
-              onValueChange={setProvider}
-              placeholder={t("filters.allProviders.label")}
-              options={[
-                { value: ALL_FILTER, title: t("filters.allProviders.label") },
-                ...providers.map((option) => ({
-                  value: option,
-                  title: option,
-                })),
-              ]}
-            />
-          </Section>
-        )}
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          alignItems="center"
+          wrap
+          gap={2}
+          height="fit"
+        >
+          {models.length > 0 && (
+            <Section width={12} height="fit">
+              <InputSingleComboBox
+                readingAid
+                value={model}
+                onValueChange={setModel}
+                placeholder={t("filters.allModels.label")}
+                options={[
+                  { value: ALL_FILTER, title: t("filters.allModels.label") },
+                  ...models.map((option) => ({
+                    value: option,
+                    title: option,
+                  })),
+                ]}
+              />
+            </Section>
+          )}
+          {providers.length > 0 && (
+            <Section width={12} height="fit">
+              <InputSingleComboBox
+                readingAid
+                value={provider}
+                onValueChange={setProvider}
+                placeholder={t("filters.allProviders.label")}
+                options={[
+                  { value: ALL_FILTER, title: t("filters.allProviders.label") },
+                  ...providers.map((option) => ({
+                    value: option,
+                    title: option,
+                  })),
+                ]}
+              />
+            </Section>
+          )}
+        </Section>
+
+        <Table
+          key={`${model}-${provider}`}
+          items={rows}
+          columns={columns}
+          getRowId={(row) => row.category}
+          initialSorting={[{ id: "cost_cents", desc: true }]}
+          emptyState={
+            <Text font="main-ui-body" color="text-03">
+              {t("table.empty.description")}
+            </Text>
+          }
+        />
       </Section>
-
-      <Table
-        key={`${model}-${provider}`}
-        items={rows}
-        columns={columns}
-        getRowId={(row) => row.category}
-        initialSorting={[{ id: "cost_cents", desc: true }]}
-        emptyState={
-          <Text font="main-ui-body" color="text-03">
-            {t("table.empty.description")}
-          </Text>
-        }
-      />
     </Section>
   );
 }
