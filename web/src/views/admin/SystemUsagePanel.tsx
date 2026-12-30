@@ -5,22 +5,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import {
-  Card,
   type DateRange,
   InputSingleComboBox,
-  MessageCard,
   Table,
   Text,
   type TableColumn,
 } from "@opal/components";
-import { SvgCpu, SvgX } from "@opal/icons";
-import { Section } from "@opal/layouts";
+import { SvgCpu } from "@opal/icons";
+import { Content, Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
-import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type { SystemUsageCategory } from "@/lib/usage/systemUsage";
-
 import { formatCost, formatTokens } from "@/lib/utils";
+import { LoadFailed } from "@/lib/common/components";
+import UsageStats from "@/sections/usage/UsageStats";
 
 const ALL_FILTER = "__all__";
 const UNATTRIBUTED_CATEGORY = "unattributed";
@@ -211,37 +209,23 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
     rows.find((row) => row.category === UNATTRIBUTED_CATEGORY)?.cost_cents ?? 0;
 
   const header = (
-    <Section alignItems="stretch" gap={0.5} height="fit">
-      <Text font="heading-section">{t("panel.title")}</Text>
-      <Text font="secondary-body" color="text-03">
-        {usage
-          ? t("panel.description", {
-              start: formatCalendarDay(usage.start, locale, { withYear: true }),
-              end: formatCalendarDay(usage.end, locale, { withYear: true }),
-              appName,
-            })
-          : t("panel.emptyDescription", { appName })}
-      </Text>
-    </Section>
+    <Content
+      font="heading-section"
+      headingLevel={2}
+      title={t("panel.title")}
+      description={t("panel.description", { appName })}
+    />
   );
 
-  if (isLoading) {
+  if (isLoading || error) {
     return (
       <Section alignItems="stretch" gap={4} height="fit">
         {header}
-        <PageLoader />
-      </Section>
-    );
-  }
-  if (error) {
-    return (
-      <Section alignItems="stretch" gap={4} height="fit">
-        {header}
-        <MessageCard
-          variant="error"
-          icon={SvgX}
-          title={t("panel.error.title")}
-        />
+        {isLoading ? (
+          <PageLoader />
+        ) : (
+          <LoadFailed item={t("panel.title")} fillPage={false} />
+        )}
       </Section>
     );
   }
@@ -249,41 +233,22 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   return (
     <Section alignItems="stretch" gap={4} height="fit">
       {header}
-      <Card border="solid" rounding={4} padding={3}>
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="start"
-          wrap
-          gap={8}
-          height="fit"
-        >
-          <Section alignItems="start" gap={0.5} width="fit" height="fit">
-            <Text font="secondary-body" color="text-03">
-              {t("summary.spend.label")}
-            </Text>
-            <Text font="heading-section">
-              {formatCost(totalCostCents, locale)}
-            </Text>
-          </Section>
-          <Section alignItems="start" gap={0.5} width="fit" height="fit">
-            <Text font="secondary-body" color="text-03">
-              {t("summary.tokens.label")}
-            </Text>
-            <Text font="heading-section">
-              {formatTokens(totalTokens, locale)}
-            </Text>
-          </Section>
-          <Section alignItems="start" gap={0.5} width="fit" height="fit">
-            <Text font="secondary-body" color="text-03">
-              {t("summary.unattributed.label")}
-            </Text>
-            <Text font="heading-section">
-              {formatCost(unattributedCostCents, locale)}
-            </Text>
-          </Section>
-        </Section>
-      </Card>
+      <UsageStats
+        stats={[
+          {
+            label: t("summary.spend.label"),
+            value: formatCost(totalCostCents, locale),
+          },
+          {
+            label: t("summary.tokens.label"),
+            value: formatTokens(totalTokens, locale),
+          },
+          {
+            label: t("summary.unattributed.label"),
+            value: formatCost(unattributedCostCents, locale),
+          },
+        ]}
+      />
 
       <Section
         flexDirection="row"

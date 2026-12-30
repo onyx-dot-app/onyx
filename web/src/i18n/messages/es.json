@@ -6854,11 +6854,7 @@
         }
       },
       "panel": {
-        "description": "{start} – {end} · El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
-        "emptyDescription": "El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
-        "error": {
-          "title": "No se pudo cargar el uso del sistema de este periodo."
-        },
+        "description": "El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
         "title": "Uso del sistema"
       },
       "summary": {
@@ -6897,11 +6893,7 @@
     },
     "perUserUsage": {
       "panel": {
-        "description": "{start} – {end} · Los costes se calculan a partir del uso registrado de los modelos.",
-        "emptyDescription": "Gasto y uso de tokens por usuario en el periodo seleccionado.",
-        "error": {
-          "title": "No se pudo cargar el uso de este periodo."
-        },
+        "description": "Los costes se calculan a partir del uso registrado de los modelos.",
         "title": "Resumen de uso"
       },
       "summary": {

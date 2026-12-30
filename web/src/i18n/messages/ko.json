@@ -6854,11 +6854,7 @@
         }
       },
       "panel": {
-        "description": "{start} – {end} · 시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
-        "emptyDescription": "시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
-        "error": {
-          "title": "이 기간의 시스템 사용량을 불러오지 못했습니다."
-        },
+        "description": "시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
         "title": "시스템 사용량"
       },
       "summary": {
@@ -6897,11 +6893,7 @@
     },
     "perUserUsage": {
       "panel": {
-        "description": "{start} – {end} · 비용은 기록된 모델 사용량을 기준으로 계산됩니다.",
-        "emptyDescription": "선택한 기간의 사용자별 지출과 token 사용량입니다.",
-        "error": {
-          "title": "이 기간의 사용량을 불러오지 못했습니다."
-        },
+        "description": "비용은 기록된 모델 사용량을 기준으로 계산됩니다.",
         "title": "사용량 개요"
       },
       "summary": {

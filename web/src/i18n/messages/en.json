@@ -6854,22 +6854,18 @@
         }
       },
       "panel": {
-        "description": "{start} – {end} · System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
-        "emptyDescription": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
-        "error": {
-          "title": "Failed to load system usage for this period."
-        },
-        "title": "System usage"
+        "description": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
+        "title": "System Usage"
       },
       "summary": {
         "spend": {
-          "label": "System spend"
+          "label": "System Spend"
         },
         "tokens": {
-          "label": "Total tokens"
+          "label": "Total Tokens"
         },
         "unattributed": {
-          "label": "Unattributed spend"
+          "label": "Unattributed Spend"
         }
       },
       "table": {
@@ -6897,29 +6893,25 @@
     },
     "perUserUsage": {
       "panel": {
-        "description": "{start} – {end} · Costs are calculated from recorded model usage.",
-        "emptyDescription": "Per-user spend and token usage for the selected period.",
-        "error": {
-          "title": "Failed to load usage for this period."
-        },
-        "title": "Usage overview"
+        "description": "Costs are calculated from recorded model usage.",
+        "title": "Usage Overview"
       },
       "summary": {
         "activeUsers": {
           "detail": "{count, number} users with records",
-          "label": "Active users"
+          "label": "Active Users"
         },
         "topSpender": {
-          "label": "Top spender",
+          "label": "Top Spender",
           "noSpend": "No spend recorded"
         },
         "totalTokens": {
           "detail": "Input (including cache reads) and output",
-          "label": "Total tokens"
+          "label": "Total Tokens"
         },
         "workspaceSpend": {
           "detail": "Across all listed users",
-          "label": "Workspace spend"
+          "label": "Workspace Spend"
         }
       },
       "users": {

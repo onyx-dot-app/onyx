@@ -6854,11 +6854,7 @@
         }
       },
       "panel": {
-        "description": "{start} – {end} · 系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "emptyDescription": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "error": {
-          "title": "无法加载此期间的系统用量。"
-        },
+        "description": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
         "title": "系统用量"
       },
       "summary": {
@@ -6897,11 +6893,7 @@
     },
     "perUserUsage": {
       "panel": {
-        "description": "{start} – {end} · 费用根据记录的模型用量计算。",
-        "emptyDescription": "所选期间内每位用户的支出和 token 用量。",
-        "error": {
-          "title": "加载此期间的用量失败。"
-        },
+        "description": "费用根据记录的模型用量计算。",
         "title": "用量概览"
       },
       "summary": {

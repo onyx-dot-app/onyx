@@ -6854,11 +6854,7 @@
         }
       },
       "panel": {
-        "description": "{start} – {end} · L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
-        "emptyDescription": "L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
-        "error": {
-          "title": "Échec du chargement de l'utilisation système pour cette période."
-        },
+        "description": "L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
         "title": "Utilisation système"
       },
       "summary": {
@@ -6897,11 +6893,7 @@
     },
     "perUserUsage": {
       "panel": {
-        "description": "{start} – {end} · Les coûts sont calculés à partir de l'utilisation enregistrée des modèles.",
-        "emptyDescription": "Dépenses et consommation de jetons par utilisateur pour la période sélectionnée.",
-        "error": {
-          "title": "Échec du chargement de l'utilisation pour cette période."
-        },
+        "description": "Les coûts sont calculés à partir de l'utilisation enregistrée des modèles.",
         "title": "Vue d'ensemble de l'utilisation"
       },
       "summary": {
