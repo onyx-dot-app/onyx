@@ -968,74 +968,50 @@ def _recent_sync_outcomes(
 ) -> dict[Any, list[tuple[PermissionSyncStatus, datetime]]]:
     """Up to ``REPEATED_SYNC_FAILURE_THRESHOLD`` newest terminal outcomes per
     pair (when ``cc_pair_ids`` is given) or per source (when ``sources`` is
-    given)."""
+    given). Each pair reads only its newest attempts through the index on its
+    history, which grows without a limit."""
+    newest = (
+        select(model.id, model.status, model.time_created)
+        .where(
+            model.connector_credential_pair_id == ConnectorCredentialPair.id,
+            model.status.in_(_SYNC_OUTCOME_STATUSES),
+        )
+        .order_by(model.time_created.desc(), model.id.desc())
+        .limit(REPEATED_SYNC_FAILURE_THRESHOLD)
+    )
+    key_col: Any
     if cc_pair_ids is not None:
         if not cc_pair_ids:
             return {}
-        key_col: Any = model.connector_credential_pair_id
-        stmt = (
-            select(
-                key_col.label("group_key"),
-                model.status.label("status"),
-                model.time_created.label("time_created"),
-                func.row_number()
-                .over(
-                    partition_by=key_col,
-                    order_by=(model.time_created.desc(), model.id.desc()),
-                )
-                .label("rn"),
-            )
-            .join(
-                ConnectorCredentialPair,
-                ConnectorCredentialPair.id == model.connector_credential_pair_id,
-            )
-            .where(
-                model.connector_credential_pair_id.in_(cc_pair_ids),
-                model.status.in_(_SYNC_OUTCOME_STATUSES),
-                or_(
-                    ConnectorCredentialPair.perm_sync_pending_since.is_(None),
-                    model.time_created
-                    >= ConnectorCredentialPair.perm_sync_pending_since,
-                ),
+        key_col = ConnectorCredentialPair.id
+        in_scope = key_col.in_(cc_pair_ids)
+        newest = newest.where(
+            or_(
+                ConnectorCredentialPair.perm_sync_pending_since.is_(None),
+                model.time_created >= ConnectorCredentialPair.perm_sync_pending_since,
             )
         )
     elif sources:
         key_col = Connector.source
-        stmt = (
-            select(
-                key_col.label("group_key"),
-                model.status.label("status"),
-                model.time_created.label("time_created"),
-                func.row_number()
-                .over(
-                    partition_by=key_col,
-                    order_by=(model.time_created.desc(), model.id.desc()),
-                )
-                .label("rn"),
-            )
-            .join(
-                ConnectorCredentialPair,
-                ConnectorCredentialPair.id == model.connector_credential_pair_id,
-            )
-            .join(ConnectorCredentialPair.connector)
-            .where(
-                Connector.source.in_(sources),
-                model.status.in_(_SYNC_OUTCOME_STATUSES),
-            )
-        )
+        in_scope = key_col.in_(sources)
     else:
         return {}
-
-    ranked = stmt.subquery()
+    recent = newest.lateral("recent")
     rows = db_session.execute(
-        select(ranked.c.group_key, ranked.c.status, ranked.c.time_created)
-        .where(ranked.c.rn <= REPEATED_SYNC_FAILURE_THRESHOLD)
-        .order_by(ranked.c.group_key, ranked.c.rn)
+        select(key_col, recent.c.status, recent.c.time_created)
+        .select_from(ConnectorCredentialPair)
+        .join(ConnectorCredentialPair.connector)
+        .join(recent, true())
+        .where(in_scope)
+        .order_by(recent.c.time_created.desc(), recent.c.id.desc())
     ).all()
 
     grouped: dict[Any, list[tuple[PermissionSyncStatus, datetime]]] = {}
     for key, status, time_created in rows:
-        grouped.setdefault(key, []).append((status, time_created))
+        outcomes = grouped.setdefault(key, [])
+        # A source has the newest attempts of each of its pairs.
+        if len(outcomes) < REPEATED_SYNC_FAILURE_THRESHOLD:
+            outcomes.append((status, time_created))
     return grouped
 
 

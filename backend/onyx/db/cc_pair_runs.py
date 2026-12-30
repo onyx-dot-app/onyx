@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
+    CompoundSelect,
     Select,
     Text,
     and_,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    true,
     tuple_,
     union_all,
 )
@@ -147,8 +149,8 @@ def _runs_with_no_newer_success_or_failure(
     superseders: ColumnElement[bool] | None = None,
 ) -> Select:
     """The runs within ``scope`` that no newer succeeded or failed run matching
-    ``superseders`` follows on the same ``history``. One set for every row,
-    since a shared source's history has no index."""
+    ``superseders`` follows on the same ``history``. It reads the whole history,
+    so it is for the kinds that keep few runs."""
     superseding: ColumnElement[bool] = status.in_(
         _statuses_in(statuses, _SUPERSEDING_GROUPS)
     )
@@ -171,6 +173,95 @@ def _runs_with_no_newer_success_or_failure(
     )
     # An equality keeps Postgres's row estimate low enough to hash the NOT IN.
     return select(runs.c.id).where(runs.c.newer == 0)
+
+
+def _open_permission_syncs(
+    sync: type[DocPermissionSyncAttempt] | type[ExternalGroupPermissionSyncAttempt],
+    cc_pair_ids: list[int],
+    shared_sources: Collection[DocumentSource] = (),
+) -> CompoundSelect:
+    """The syncs of ``cc_pair_ids`` and of every pair of ``shared_sources`` that
+    no newer succeeded or failed sync superseded on the same history: the
+    pair's, or the source's for a shared source. These are the queued and
+    running syncs, the newest succeeded or failed sync of each history, and the
+    canceled syncs after it. A pair keeps every sync, so each part goes through
+    an index and none reads the whole history."""
+    superseding = _statuses_in(PermissionSyncStatus, _SUPERSEDING_GROUPS)
+    # Own aliases: the feed already joins the pair and connector tables, and an
+    # unaliased reference would correlate this set to the outer row's pair.
+    pair = aliased(ConnectorCredentialPair)
+    connector = aliased(Connector)
+    settled = aliased(sync)
+    newest_of_pair = (
+        select(settled.id, settled.time_created)
+        .where(
+            settled.connector_credential_pair_id == pair.id,
+            settled.status.in_(superseding),
+        )
+        .order_by(settled.time_created.desc(), settled.id.desc())
+        .limit(1)
+        .lateral("newest_of_pair")
+    )
+    is_shared = connector.source.in_(shared_sources)
+    history: dict[str, Any] = {
+        "partition_by": [
+            case((is_shared, connector.source)),
+            case((~is_shared, pair.id)),
+        ],
+        "order_by": [
+            newest_of_pair.c.time_created.desc().nulls_last(),
+            newest_of_pair.c.id.desc().nulls_last(),
+        ],
+    }
+    newest = (
+        select(
+            pair.id.label("cc_pair_id"),
+            func.first_value(newest_of_pair.c.id).over(**history).label("id"),
+            func.first_value(newest_of_pair.c.time_created)
+            .over(**history)
+            .label("time_created"),
+        )
+        .select_from(pair)
+        .join(connector, connector.id == pair.connector_id)
+        .outerjoin(newest_of_pair, true())
+        .where(or_(pair.id.in_(cc_pair_ids), is_shared))
+        .cte()
+    )
+    unsettled = aliased(sync)
+    return union_all(
+        select(newest.c.id).where(newest.c.id.is_not(None)),
+        select(unsettled.id)
+        .join(newest, newest.c.cc_pair_id == unsettled.connector_credential_pair_id)
+        .where(
+            unsettled.status.in_(
+                [status for status in PermissionSyncStatus if status not in superseding]
+            ),
+            or_(
+                unsettled.status.in_(
+                    _statuses_in(PermissionSyncStatus, _ACTIVE_GROUPS)
+                ),
+                newest.c.id.is_(None),
+                tuple_(unsettled.time_created, unsettled.id)
+                > tuple_(newest.c.time_created, newest.c.id),
+            ),
+        ),
+    )
+
+
+def _lists_only_open_runs(
+    run_filter: CCPairRunFilter, with_status_filter: bool
+) -> bool:
+    """Whether every run the filter keeps failed or holds open errors, and no
+    newer run superseded it. A kind can then read only its open runs."""
+    if run_filter.superseded is not False:
+        return False
+    if with_status_filter and run_filter.status_groups == {CCPairRunStatusGroup.FAILED}:
+        return True
+    # ``resolved`` True adds runs without errors to the ones ``errors`` keeps.
+    return (
+        run_filter.errors is CCPairRunErrors.UNRESOLVED
+        and run_filter.resolved is not True
+    )
 
 
 def _no_item_errors(run_filter: CCPairRunFilter) -> ColumnElement[bool] | None:
@@ -198,8 +289,8 @@ def _narrowed(
     # True when a newer succeeded or failed run of the kind follows the run on its
     # history, and the run failed or ended with item_errors. Index attempts pass none,
     # so their document errors stay open until they index or an admin resolves the run.
+    # Postgres checks in this order, so most runs stop at the status.
     superseded = and_(
-        has_newer_run,
         or_(
             status.in_(_statuses_in(statuses, {CCPairRunStatusGroup.FAILED})),
             and_(
@@ -207,6 +298,7 @@ def _narrowed(
                 false() if item_errors is None else item_errors,
             ),
         ),
+        has_newer_run,
     )
     # A True closed-item axis widens what ``errors`` keeps, a False one narrows it.
     widened = [] if matches_errors is None else [matches_errors]
@@ -283,10 +375,10 @@ def _pairs_of_sources(sources: set[DocumentSource]) -> Select:
     )
 
 
-def _group_sync_has_newer_run(run_filter: CCPairRunFilter) -> ColumnElement[bool]:
-    """A newer group sync that succeeded or failed on the run's history: its
-    pair's, or its source's when the source logs one sync for all its pairs, as
-    ``_group_sync_scope`` reads."""
+def _open_group_syncs(run_filter: CCPairRunFilter) -> CompoundSelect:
+    """The group syncs within ``_group_sync_scope`` that no newer sync
+    superseded on the pair's history, or on the source's when the source logs
+    one sync for all its pairs."""
     ids = run_filter.cc_pair_ids
     if len(ids) == 1 and run_filter.source is not None:
         shared = (
@@ -296,39 +388,7 @@ def _group_sync_has_newer_run(run_filter: CCPairRunFilter) -> ColumnElement[bool
         )
     else:
         shared = run_filter.shared_sources
-    run = ExternalGroupPermissionSyncAttempt
-    newest = aliased(ExternalGroupPermissionSyncAttempt)
-    no_newer_on_pair = _runs_with_no_newer_success_or_failure(
-        newest.id,
-        newest.time_created,
-        newest.status,
-        PermissionSyncStatus,
-        [newest.connector_credential_pair_id],
-        newest.connector_credential_pair_id.in_(ids),
-    )
-    if not shared:
-        return ~run.id.in_(no_newer_on_pair)
-    # Own aliases: the feed already joins the pair and connector tables, and an
-    # unaliased reference would correlate this set to the outer row's pair.
-    pair = aliased(ConnectorCredentialPair)
-    connector = aliased(Connector)
-    no_newer_on_source = _runs_with_no_newer_success_or_failure(
-        newest.id,
-        newest.time_created,
-        newest.status,
-        PermissionSyncStatus,
-        [connector.source],
-        pair.id == newest.connector_credential_pair_id,
-        connector.id == pair.connector_id,
-        connector.source.in_(shared),
-    )
-    return case(
-        (
-            run.connector_credential_pair_id.in_(_pairs_of_sources(shared)),
-            ~run.id.in_(no_newer_on_source),
-        ),
-        else_=~run.id.in_(no_newer_on_pair),
-    )
+    return _open_permission_syncs(ExternalGroupPermissionSyncAttempt, ids, shared)
 
 
 def _index_attempt_runs(
@@ -414,17 +474,11 @@ def _doc_permission_sync_runs(
             matches_errors = unreadable == 0
         case None:
             matches_errors = None
-    newest = aliased(DocPermissionSyncAttempt)
-    has_newer_run = ~DocPermissionSyncAttempt.id.in_(
-        _runs_with_no_newer_success_or_failure(
-            newest.id,
-            newest.time_created,
-            newest.status,
-            PermissionSyncStatus,
-            [newest.connector_credential_pair_id],
-            newest.connector_credential_pair_id.in_(run_filter.cc_pair_ids),
-        )
+    open_syncs = _open_permission_syncs(
+        DocPermissionSyncAttempt, run_filter.cc_pair_ids
     )
+    if _lists_only_open_runs(run_filter, with_status_filter):
+        stmt = stmt.where(DocPermissionSyncAttempt.id.in_(open_syncs))
     return _narrowed(
         stmt,
         run_filter,
@@ -436,7 +490,7 @@ def _doc_permission_sync_runs(
         PermissionSyncStatus,
         with_status_filter,
         matches_errors,
-        has_newer_run,
+        DocPermissionSyncAttempt.id.not_in(open_syncs),
         unreadable > 0,
         run_is_resolved(CCPairRunKind.DOC_PERMISSION_SYNC, DocPermissionSyncAttempt.id),
     )
@@ -489,6 +543,18 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
             own_errors.where(sync_attempt_error_matches(query)),
         )
 
+    open_syncs = _open_group_syncs(run_filter)
+    if _lists_only_open_runs(run_filter, with_status_filter):
+        stmt = stmt.where(
+            ExternalGroupPermissionSyncAttempt.id.in_(
+                union_all(
+                    open_syncs,
+                    select(SyncAttemptError.external_group_sync_attempt_id).where(
+                        sync_attempt_error_is_open()
+                    ),
+                )
+            )
+        )
     return _narrowed(
         stmt,
         run_filter,
@@ -498,7 +564,7 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
         PermissionSyncStatus,
         with_status_filter,
         matches_errors,
-        and_(_group_sync_has_newer_run(run_filter), ~unresolved),
+        and_(ExternalGroupPermissionSyncAttempt.id.not_in(open_syncs), ~unresolved),
         None,
         run_is_resolved(
             CCPairRunKind.GROUP_SYNC, ExternalGroupPermissionSyncAttempt.id
