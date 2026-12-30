@@ -123,8 +123,8 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
     )
     assert [message.text for message in result[:4]] == [
         "System instructions",
-        "Task instructions",
         "Agent role",
+        "Task instructions",
         "Files in this chat",
     ]
     assert '"title": "project.txt"' in result[4].text

@@ -246,6 +246,19 @@ def merge_leading_system_messages(
     return [SystemMessage(content="\n\n".join(contents)), *messages[leading:]], prefix
 
 
+def later_system_messages_as_user(
+    messages: list[ChatCompletionMessage],
+) -> list[ChatCompletionMessage]:
+    """Send each system message after the first message, such as a compaction
+    summary, as a user message in the same place."""
+    return [
+        UserMessage(content=message.content)
+        if index and isinstance(message, SystemMessage)
+        else message
+        for index, message in enumerate(messages)
+    ]
+
+
 def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     """Serialize message content, replaying thinking only when provider signatures exist."""
     if isinstance(message, app.SystemMessage):

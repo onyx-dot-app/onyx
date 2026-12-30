@@ -352,6 +352,40 @@ def test_invoke_merges_leading_system_messages_unless_cached_separately(
     assert prompt[-1].content == "question"
 
 
+@pytest.mark.parametrize(
+    "model_provider,model_name,expected_type",
+    [
+        ("openai_compatible", "qwen", ProviderUserMessage),
+        ("anthropic", "claude-sonnet-4-6", ProviderSystemMessage),
+    ],
+)
+def test_invoke_sends_a_later_system_message_as_user(
+    model_provider: str,
+    model_name: str,
+    expected_type: type[ProviderUserMessage] | type[ProviderSystemMessage],
+) -> None:
+    provider = RecordingProvider(config=_config(model_provider, model_name))
+    provider.invoke(
+        GenerationRequest(
+            system_prompt="base",
+            messages=[
+                UserMessage(content="custom prompt"),
+                SystemMessage(content="Conversation summary"),
+                UserMessage(content="question"),
+            ],
+        )
+    )
+
+    prompt = provider.calls[0]["prompt"]
+    assert [m.content for m in prompt][1:] == [
+        "custom prompt",
+        "Conversation summary",
+        "question",
+    ]
+    assert isinstance(prompt[0], ProviderSystemMessage)
+    assert isinstance(prompt[2], expected_type)
+
+
 def test_serialize_request_reenables_formatting_for_openai_reasoning_models() -> None:
     request = GenerationRequest(
         messages=[
