@@ -212,6 +212,8 @@ interface ConnectorValidationMessages {
   confluenceScopeRequired?: string;
   /** Confluence's CQL Query tab with no query. */
   confluenceCqlRequired?: string;
+  /** JSM's JQL Query tab with no query. */
+  jsmJqlRequired?: string;
   /** Sync with Restrict on and no group picked. */
   restrictionGroupsRequired?: string;
   /** A string-pair row with an empty left key. */
@@ -397,6 +399,15 @@ export function createConnectorValidationSchema(
         schema
           .trim()
           .required(messages.confluenceCqlRequired ?? "Add a CQL query."),
+    });
+  }
+
+  if (connector === ValidSources.Jsm) {
+    // A blank query would index every request the desks can see.
+    fieldSchemas.jql_query = Yup.string().when("indexing_scope", {
+      is: "jql",
+      then: (schema) =>
+        schema.trim().required(messages.jsmJqlRequired ?? "Add a JQL query."),
     });
   }
 

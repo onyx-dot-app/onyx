@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jsm": {
+          "description": "Atlassian Service Management"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3107,6 +3110,49 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jsm": {
+          "description": "Jira Service Management–Konnektor konfigurieren",
+          "subtext": "Legen Sie fest, welche Jira Service Management–Anfragen indexiert werden. Sie können alles, ein einzelnes Projekt oder eine benutzerdefinierte JQL-Abfrage indexieren.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site-URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "Alles"
+                },
+                "project": {
+                  "label": "Projekt"
+                },
+                "jql": {
+                  "label": "JQL-Abfrage"
+                }
+              }
+            },
+            "everything": {
+              "label": "Indexiert jede Anfrage, das Konto lesen kann",
+              "description": "Onyx indexiert Anfragen aus jedem Projekt hinter einem Service Desk, das das ausgewählte Konto lesen kann. Um weniger zu indexieren, wählen Sie einen anderen Tab."
+            },
+            "project_key": {
+              "label": "Projektschlüssel",
+              "description": "Der Schlüssel eines bestimmten Projekts, das indexiert werden soll (z. B. 'PROJ'). Leer lassen, um jedes Projekt hinter einem Service Desk zu indexieren."
+            },
+            "jql_query": {
+              "label": "JQL-Abfrage",
+              "description": "Eine benutzerdefinierte JQL-Abfrage zum Filtern von Anfragen.\n\nWICHTIG: Nehmen Sie keine zeitbasierten Filter in die JQL-Abfrage auf, sonst widersprechen sie der Logik des Konnektors. Nehmen Sie auch keine ORDER BY–Klauseln auf.\n\nSiehe Atlassians [JQL–Dokumentation](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) für Details zur Syntax.",
+              "required": "Fügen Sie eine JQL-Abfrage hinzu."
+            },
+            "comment_email_blacklist": {
+              "label": "E-Mail-Ausschlussliste für Kommentare",
+              "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            },
+            "include_attachments": {
+              "description": "Indexiert die Dateinamen der Anfrageanhänge, eine Zeile pro Datei. Jira Service Management listet die Dateinamen auf; der Konnektor lädt die Dateien nicht herunter und indexiert nicht ihren Inhalt."
             }
           }
         },

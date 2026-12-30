@@ -52,6 +52,14 @@ export interface JiraConfig {
   jql_query?: string;
 }
 
+export interface JsmConfig {
+  jira_project_url: string;
+  project_key?: string;
+  comment_email_blacklist?: string[];
+  jql_query?: string;
+  include_attachments?: boolean;
+}
+
 export interface SalesforceConfig {
   requested_objects?: string[];
 }

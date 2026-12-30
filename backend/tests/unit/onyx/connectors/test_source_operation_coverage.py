@@ -62,7 +62,12 @@ from onyx.connectors.google_drive.models import (
     GoogleGroupMember,
 )
 from onyx.connectors.google_utils.shared_constants import GoogleCredentialKind
-from onyx.connectors.jira.models import JiraGroupPage
+from onyx.connectors.jira.models import JiraGroupPage, JiraIssueIdPage, JiraSampledIssue
+from onyx.connectors.jsm.models import (
+    JsmAttachmentPage,
+    JsmCommentPage,
+    JsmServiceDeskPage,
+)
 from onyx.connectors.microsoft_utils.drive_delta import (
     DriveDeltaFetchResult,
     DriveDeltaPage,
@@ -253,6 +258,46 @@ def _configure_jira_server_spy(spy: MagicMock) -> None:
     """A Data Center credential: the checks search with the v2 search."""
     _configure_jira_site(spy)
     spy._is_cloud.return_value = False
+
+
+def _configure_jsm_site(spy: MagicMock) -> None:
+    """One service desk behind project ``IT`` holding one request with one
+    comment, so the content checks reach every read."""
+    spy.list_projects.return_value = [{"key": "IT"}]
+    spy.list_service_desks.return_value = JsmServiceDeskPage(
+        desks=[{"id": "1", "projectKey": "IT"}], is_last_page=True
+    )
+    spy.list_service_desk_project_keys.return_value = ["IT"]
+    spy.get_project.return_value = {"key": "IT", "name": "IT Help"}
+    spy.sample_issue.return_value = JiraSampledIssue(
+        issue={"key": "IT-1", "fields": {"summary": "s", "project": {"key": "IT"}}},
+        issue_ids=["IT-1"],
+    )
+    spy.list_request_comments.return_value = JsmCommentPage(
+        comments=[{"id": "1", "body": "c"}], is_last_page=True
+    )
+    spy.list_request_attachments.return_value = JsmAttachmentPage(
+        attachments=[], is_last_page=True
+    )
+    spy.list_request_types.return_value = [{"serviceDeskId": "1", "requestTypeId": "1"}]
+
+
+def _configure_jsm_cloud_spy(spy: MagicMock) -> None:
+    """A Cloud credential: the checks search with enhanced search and bulk
+    fetch."""
+    _configure_jsm_site(spy)
+    spy.is_cloud.return_value = True
+    spy.search_issue_ids.return_value = JiraIssueIdPage(
+        issue_ids=["IT-1"], next_page_token=None
+    )
+    spy.bulk_fetch_issues.return_value = [{"key": "IT-1", "fields": {}}]
+
+
+def _configure_jsm_server_spy(spy: MagicMock) -> None:
+    """A Data Center credential: the checks search with the v2 search."""
+    _configure_jsm_site(spy)
+    spy.is_cloud.return_value = False
+    spy.search_issues.return_value = [{"key": "IT-1", "fields": {}}]
 
 
 def _configure_sharepoint_spy(spy: MagicMock) -> None:
@@ -608,6 +653,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     ],
     DocumentSource.GOOGLE_DRIVE: [_configure_google_drive_spy],
     DocumentSource.JIRA: [_configure_jira_cloud_spy, _configure_jira_server_spy],
+    DocumentSource.JSM: [_configure_jsm_cloud_spy, _configure_jsm_server_spy],
     DocumentSource.SHAREPOINT: [_configure_sharepoint_spy],
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
@@ -642,6 +688,15 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     ],
     # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],
+    # The project check reads a project only when one is set, the JQL check
+    # only when a query is set, and the attachment probe only when
+    # attachments are on.
+    DocumentSource.JSM: [
+        {},
+        {"project_key": "IT"},
+        {"jql_query": "project = IT"},
+        {"include_attachments": True},
+    ],
     # The selected-scope checks read teams and projects only when some are set.
     DocumentSource.LINEAR: [{"team_keys": ["ENG"], "projects": ["Roadmap"]}],
     DocumentSource.AZURE_DATALAKE: [

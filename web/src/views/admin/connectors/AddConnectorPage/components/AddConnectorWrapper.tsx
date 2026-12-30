@@ -759,6 +759,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           confluenceCqlRequired: t(
             "connectors.confluence.fields.cql_query.required"
           ),
+          jsmJqlRequired: t("connectors.jsm.fields.jql_query.required"),
           confluenceScopeRequired: t(
             "connectors.confluence.fields.space.required"
           ),

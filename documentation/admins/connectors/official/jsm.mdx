@@ -1,0 +1,120 @@
+---
+title: "Jira Service Management"
+description: "Access requests, comments, and attachments from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes the requests from the projects behind the service desks you select. Onyx checks Jira for new and changed requests on the connector's refresh schedule. The default is every **30** minutes.
+
+For every Jira Service Management request, this connector pulls:
+
+- Title
+- Description
+- [Common fields](#indexed-metadata)
+- Comments (public and internal)
+- Attachments (file names, listed one line per file when **Include Attachments** is on)
+
+The connector can index only the content that its Jira account can access. An API token does not give its owner additional Jira permissions.
+
+## Jira Cloud setup
+
+Jira Cloud is hosted and updated by Atlassian. Its site URL usually ends in `atlassian.net`. If your organization manages its Jira deployment and version, use the [Jira Data Center setup](#jira-data-center-setup).
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account for the connector. This makes its access easier to review and prevents a personal account change from stopping the connector.
+
+### 2. Grant indexing access
+
+Ask a Jira administrator to grant the connector account:
+
+- Jira product access.
+- **Browse Projects** for every project behind a service desk that you want to index.
+- Agent or customer access to the requests of each service desk that you want to index, so the connector can read request comments and attachments.
+- Access to each issue security level used by the indexed requests.
+
+A standard Jira user can run the connector if the user has all required access.
+
+### 3. Create the API token
+
+Create an API token from the connector account. Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
+
+For indexing, grant the token the `read:jira-work` and `read:servicedesk-request` scopes. Alternatively, grant the complete granular read scopes listed for these JSM APIs:
+
+- [Issue search and fetch](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
+- [Customer-facing service desk requests](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-servicedesk-requests/)
+
+Token scopes limit the token. They do not replace the connector account access from the previous step.
+
+## Jira Data Center setup
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account for the connector. This makes its access easier to review and prevents a personal account change from stopping the connector.
+
+### 2. Grant indexing access
+
+Ask a Jira administrator to grant the connector account:
+
+- Jira product access.
+- **Browse Projects** for every project behind a service desk that you want to index.
+- Agent or customer access to the requests of each service desk that you want to index, so the connector can read request comments and attachments.
+- Access to each issue security level used by the indexed requests.
+
+### 3. Create the personal access token
+
+Create a personal access token from the connector account. Follow Atlassian's [Jira Data Center token instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
+
+The token has the same access as its Jira account. Jira Data Center personal access tokens do not use Jira Cloud API scopes.
+
+## Configure the connector
+
+<Steps>
+  <Step title="Provide credentials">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account**. For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
+
+    Running a check with the entered credentials saves them as a private draft; the credentials are saved with the account itself when you select **Create Connector** in the last step. Drafts left without a connector become eligible for cleanup seven days after their last update; a later cleanup run removes them.
+  </Step>
+  <Step title="Configure the JSM source">
+    Enter the Jira site in **Site URL**. It must start with `https://`: the connector sends the credential with every request, and Jira Cloud and Jira Data Center both need an HTTPS endpoint. For Jira Cloud, the URL is usually `https://your-domain.atlassian.net`. Enable **Scoped API Token** if you created a Jira Cloud token with scopes.
+  </Step>
+  <Step title="Choose what to index">
+    Select one indexing mode:
+
+    - **Everything** indexes requests from every project behind a service desk that the connector account can access.
+    - **Project** indexes one project. Enter its project key, such as `PROJ`.
+    - **JQL Query** indexes requests that match a custom JQL query. Do not include time filters or an `ORDER BY` clause.
+
+    To exclude comments from specified accounts, add their email addresses to **Comment Email Blacklist**.
+
+    To index the attachment file names of requests, enable **Include Attachments**. It is off by default. JSM lists one line per attachment; the connector does not download the files or index their contents.
+  </Step>
+  <Step title="Create the connector">
+    Select **Create Connector**. It is enabled when the required checks pass.
+  </Step>
+</Steps>
+
+## Indexed metadata
+
+```text
+- Issue Key
+- Priority
+- Status
+- Resolution
+- Labels
+- Created
+- Updated
+- Due Date
+- Issue Type
+- Resolution Date
+- Parent Issue Key
+- Project Name
+- Project Key
+- Reporter
+- Reporter Email
+- Assignee
+- Assignee Email
+```

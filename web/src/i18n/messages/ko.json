@@ -401,6 +401,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jsm": {
+          "description": "Atlassian 서비스 관리"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3107,6 +3110,49 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jsm": {
+          "description": "Jira Service Management 커넥터 구성",
+          "subtext": "인덱싱할 Jira Service Management 요청을 구성합니다. 전체, 단일 프로젝트 또는 사용자 지정 JQL 쿼리를 인덱싱할 수 있습니다.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "사이트 URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "전체"
+                },
+                "project": {
+                  "label": "프로젝트"
+                },
+                "jql": {
+                  "label": "JQL 쿼리"
+                }
+              }
+            },
+            "everything": {
+              "label": "계정이 읽을 수 있는 모든 요청을 색인합니다",
+              "description": "Onyx는 선택한 계정이 읽을 수 있는 서비스 데스크 뒤의 모든 프로젝트에서 요청을 색인합니다. 범위를 줄이려면 다른 탭을 선택하세요."
+            },
+            "project_key": {
+              "label": "프로젝트 키",
+              "description": "인덱싱할 특정 프로젝트의 키입니다 (예: 'PROJ'). 비워 두면 서비스 데스크 뒤의 모든 프로젝트가 색인됩니다."
+            },
+            "jql_query": {
+              "label": "JQL 쿼리",
+              "description": "요청을 필터링하는 사용자 지정 JQL 쿼리입니다.\n\n중요: 커넥터의 로직과 충돌하므로 JQL 쿼리에 시간 기반 필터를 포함하지 마세요. 또한 ORDER BY 절도 포함하지 마세요.\n\n구문에 대한 자세한 내용은 Atlassian의 [JQL 문서](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/)를 참조하세요.",
+              "required": "JQL 쿼리를 추가하세요."
+            },
+            "comment_email_blacklist": {
+              "label": "댓글 이메일 블랙리스트",
+              "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            },
+            "include_attachments": {
+              "description": "요청 첨부 파일의 파일명을 색인합니다. 파일당 한 줄씩입니다. Jira Service Management가 파일명을 나열하며, 커넥터는 파일을 다운로드하거나 내용을 색인하지 않습니다."
             }
           }
         },

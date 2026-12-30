@@ -1223,6 +1223,78 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  jsm: {
+    description: "connectors.jsm.description",
+    subtext: "connectors.jsm.subtext",
+    values: [
+      {
+        type: "text",
+        label: "connectors.jsm.fields.jsm_base_url.label",
+        name: "jsm_base_url",
+        optional: false,
+        placeholder: "connectors.jsm.fields.jsm_base_url.placeholder",
+        subDescription: "siteUrl",
+      },
+      ATLASSIAN_SCOPED_TOKEN_FIELD,
+      {
+        type: "tab",
+        name: "indexing_scope",
+        optional: true,
+        tabs: [
+          {
+            value: "everything",
+            label: "connectors.jsm.fields.indexing_scope.tabs.everything.label",
+            fields: [
+              {
+                type: "string_tab",
+                label: "connectors.jsm.fields.everything.label",
+                name: "everything",
+                description: "connectors.jsm.fields.everything.description",
+              },
+            ],
+          },
+          {
+            value: "project",
+            label: "connectors.jsm.fields.indexing_scope.tabs.project.label",
+            fields: [
+              {
+                type: "text",
+                label: "connectors.jsm.fields.project_key.label",
+                name: "project_key",
+                description: "connectors.jsm.fields.project_key.description",
+              },
+            ],
+          },
+          {
+            value: "jql",
+            label: "connectors.jsm.fields.indexing_scope.tabs.jql.label",
+            fields: [
+              {
+                type: "text",
+                label: "connectors.jsm.fields.jql_query.label",
+                name: "jql_query",
+                description: "connectors.jsm.fields.jql_query.description",
+              },
+            ],
+          },
+        ],
+        defaultTab: "everything",
+      },
+      {
+        type: "list",
+        label: "connectors.jsm.fields.comment_email_blacklist.label",
+        name: "comment_email_blacklist",
+        description:
+          "connectors.jsm.fields.comment_email_blacklist.description",
+        optional: true,
+      },
+      buildIncludeAttachmentsOption(
+        false,
+        "connectors.jsm.fields.include_attachments.description"
+      ),
+    ],
+    advanced_values: [],
+  },
   salesforce: {
     description: "connectors.salesforce.description",
     values: [

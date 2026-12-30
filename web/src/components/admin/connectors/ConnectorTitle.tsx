@@ -5,6 +5,7 @@ import type {
   GithubConfig,
   GitlabConfig,
   JiraConfig,
+  JsmConfig,
   SlackConfig,
   ZulipConfig,
 } from "@/lib/connectors/types";
@@ -68,6 +69,12 @@ export const ConnectorTitle = ({
     }
   } else if (connector.source === "jira") {
     const typedConnector = connector as Connector<JiraConfig>;
+    additionalMetadata.set(
+      t("jiraProjectUrl"),
+      typedConnector.connector_specific_config.jira_project_url
+    );
+  } else if (connector.source === "jsm") {
+    const typedConnector = connector as Connector<JsmConfig>;
     additionalMetadata.set(
       t("jiraProjectUrl"),
       typedConnector.connector_specific_config.jira_project_url

@@ -401,6 +401,9 @@
         "jira": {
           "description": "Rastreador de issues da Atlassian"
         },
+        "jsm": {
+          "description": "Gerenciamento de serviço da Atlassian"
+        },
         "productboard": {
           "description": "Gestão de produto"
         },
@@ -3107,6 +3110,49 @@
             "comment_email_blacklist": {
               "label": "Lista de bloqueio de e-mails de comentários",
               "description": "Em geral é útil para ignorar determinados bots. Adicione os e-mails dos usuários cujos comentários NÃO devem ser indexados."
+            }
+          }
+        },
+        "jsm": {
+          "description": "Configurar o conector do Jira Service Management",
+          "subtext": "Configure quais solicitações do Jira Service Management indexar. Você pode indexar tudo, um único projeto ou uma consulta JQL personalizada.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL do site",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "Tudo"
+                },
+                "project": {
+                  "label": "Projeto"
+                },
+                "jql": {
+                  "label": "Consulta JQL"
+                }
+              }
+            },
+            "everything": {
+              "label": "Indexa todas as solicitações que a conta pode ler",
+              "description": "O Onyx indexa as solicitações de cada projeto atrás de um service desk que a conta selecionada pode ler. Para indexar menos, escolha outra aba."
+            },
+            "project_key": {
+              "label": "Chave do projeto",
+              "description": "A chave de um projeto específico a indexar (por exemplo, 'PROJ'). Deixe vazio para indexar cada projeto atrás de um service desk."
+            },
+            "jql_query": {
+              "label": "Consulta JQL",
+              "description": "Uma consulta JQL personalizada para filtrar solicitações.\n\nIMPORTANTE: Não inclua filtros baseados em tempo na consulta JQL, porque entrarão em conflito com a lógica do conector. Tampouco inclua cláusulas ORDER BY.\n\nConsulte a [documentação de JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) da Atlassian para conhecer a sintaxe.",
+              "required": "Adicione uma consulta JQL."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista de exclusão de e-mails de comentários",
+              "description": "Em geral é útil para ignorar determinados bots. Adicione os e-mails dos usuários cujos comentários NÃO devem ser indexados."
+            },
+            "include_attachments": {
+              "description": "Indexa os nomes de arquivo dos anexos das solicitações, uma linha por arquivo. O Jira Service Management lista os nomes de arquivo; o conector não baixa os arquivos nem indexa o conteúdo deles."
             }
           }
         },

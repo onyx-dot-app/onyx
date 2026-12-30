@@ -20,6 +20,7 @@ _BITBUCKET_WORKSPACE = {"workspace": "onyx"}
 _DRUPAL_SITE = {"base_url": "https://wiki.example.com"}
 _ASANA_WORKSPACE = {"asana_workspace_id": "w"}
 _JIRA_SITE = {"jira_base_url": "https://example.atlassian.net"}
+_JSM_SITE = {"jsm_base_url": "https://jsm.example.com"}
 _NOTION_PAGE_ID = "17ab3186873d418fb899c3f6a43f68de"
 
 
@@ -260,6 +261,27 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             DocumentSource.JIRA,
             _JIRA_SITE | {"project_key": "A"},
             _JIRA_SITE | {"project_key": "B"},
+            {"project_key": ScopeDirection.BOTH},
+        ),
+        # JSM: the JQL query takes the project field out of the scope, so a
+        # project change under a JQL query is not a scope change.
+        (
+            DocumentSource.JSM,
+            _JSM_SITE | {"jql_query": "q", "project_key": "A"},
+            _JSM_SITE | {"jql_query": "q", "project_key": "B"},
+            {},
+        ),
+        (
+            DocumentSource.JSM,
+            _JSM_SITE | {"project_key": "A"},
+            _JSM_SITE | {"project_key": "B"},
+            {"project_key": ScopeDirection.BOTH},
+        ),
+        # A whitespace-only JQL is no JQL: the override must not fire on it.
+        (
+            DocumentSource.JSM,
+            _JSM_SITE | {"jql_query": "  ", "project_key": "A"},
+            _JSM_SITE | {"jql_query": "  ", "project_key": "B"},
             {"project_key": ScopeDirection.BOTH},
         ),
         (

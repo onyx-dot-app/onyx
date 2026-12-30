@@ -401,6 +401,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jsm": {
+          "description": "إدارة خدمات Atlassian"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3107,6 +3110,49 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jsm": {
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "حدّد طلبات Jira Service Management المراد فهرستها. يمكنك فهرسة كل شيء أو مشروع واحد أو استعلام JQL مخصص.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "عنوان الموقع",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "indexing_scope": {
+              "tabs": {
+                "everything": {
+                  "label": "الكل"
+                },
+                "project": {
+                  "label": "المشروع"
+                },
+                "jql": {
+                  "label": "استعلام JQL"
+                }
+              }
+            },
+            "everything": {
+              "label": "يفهرس كل طلب يمكن للحساب قراءته",
+              "description": "يفهرس Onyx الطلبات من كل مشروع خلف مكتب خدمة يمكن للحساب المحدد قراءته. لفهرسة عدد أقل، اختر علامة تبويب أخرى."
+            },
+            "project_key": {
+              "label": "مفتاح المشروع",
+              "description": "مفتاح مشروع محدد للفهرسة (مثل \"PROJ\"). اتركه فارغًا لفهرسة كل مشروع خلف مكتب خدمة."
+            },
+            "jql_query": {
+              "label": "استعلام JQL",
+              "description": "استعلام JQL مخصص لتصفية الطلبات.\n\nمهم: لا تضمّن أي مرشحات زمنية في استعلام JQL لأنها تتعارض مع منطق الموصل. كذلك لا تضمّن جمل ORDER BY.\n\nراجع [وثائق JQL](https://support.atlassian.com/jira-software-cloud/docs/advanced-search-reference-jql-fields/) في Atlassian لمزيد من التفاصيل حول الصياغة.",
+              "required": "أضف استعلام JQL."
+            },
+            "comment_email_blacklist": {
+              "label": "قائمة بريد التعليقات المستبعدة",
+              "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            },
+            "include_attachments": {
+              "description": "يفهرس أسماء ملفات مرفقات الطلبات، سطرًا لكل ملف. يعرض Jira Service Management أسماء الملفات؛ ولا ينزّل الموصل الملفات أو يفهرس محتواها."
             }
           }
         },
