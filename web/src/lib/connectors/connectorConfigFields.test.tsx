@@ -1,6 +1,6 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import { Formik } from "formik";
+import { Form, Formik } from "formik";
 import ConnectorConfigFields, {
   visibleConnectorFields,
 } from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
@@ -10,6 +10,7 @@ import {
 } from "@/lib/connectors/connectors";
 import {
   createConnectorInitialValues,
+  createConnectorValidationSchema,
   splitCredentialBoundFields,
 } from "@/lib/connectors/utils";
 import CredentialBoundFields from "@/views/admin/connectors/AddConnectorPage/form/CredentialBoundFields";
@@ -337,4 +338,36 @@ describe("the S3 endpoint fields above the account section", () => {
     expect(screen.queryByText("Endpoint URL")).not.toBeInTheDocument();
     expect(screen.getByText("Region")).toBeInTheDocument();
   });
+});
+
+test("Jira Service Management requires a project key before submission", async () => {
+  const source = ValidSources.JiraServiceManagement;
+  const user = setupUser();
+  const submit = jest.fn();
+  render(
+    <Formik
+      initialValues={createConnectorInitialValues(source)}
+      validationSchema={createConnectorValidationSchema(source)}
+      onSubmit={submit}
+    >
+      <Form>
+        <SourceFields source={source} />
+        <button type="submit">Submit configuration</button>
+      </Form>
+    </Formik>
+  );
+  const site = "https://example.atlassian.net";
+  await user.type(
+    screen.getByPlaceholderText("https://your-domain.atlassian.net"),
+    site
+  );
+  const save = screen.getByRole("button", { name: "Submit configuration" });
+  await user.click(save);
+  expect(submit).not.toHaveBeenCalled();
+  await user.type(screen.getByRole("textbox", { name: /project key/i }), "DEV");
+  await user.click(save);
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ jira_base_url: site, project_key: "DEV" }),
+    expect.anything()
+  );
 });

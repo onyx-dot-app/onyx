@@ -14,18 +14,18 @@ from tests.utils.secret_names import TestSecret
 @pytest.mark.secrets(
     TestSecret.JIRA_BASE_URL,
     TestSecret.JIRA_USER_EMAIL,
-    TestSecret.JIRA_API_TOKEN,
+    TestSecret.JIRA_API_TOKEN_SCOPED,
     TestSecret.JSM_PROJECT_KEY,
 )
 def test_service_project(test_secrets: dict[TestSecret, str]) -> None:
     key = test_secrets[TestSecret.JSM_PROJECT_KEY]
     connector = JiraServiceManagementConnector(
-        test_secrets[TestSecret.JIRA_BASE_URL], key
+        test_secrets[TestSecret.JIRA_BASE_URL], key, scoped_token=True
     )
     connector.load_credentials(
         {
             "jira_user_email": test_secrets[TestSecret.JIRA_USER_EMAIL],
-            "jira_api_token": test_secrets[TestSecret.JIRA_API_TOKEN],
+            "jira_api_token": test_secrets[TestSecret.JIRA_API_TOKEN_SCOPED],
         }
     )
     connector.validate_connector_settings()
