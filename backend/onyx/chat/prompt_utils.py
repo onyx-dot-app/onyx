@@ -983,11 +983,12 @@ def prepare_prompt(
             )
             if text
         )
+    if agent_instructions is not None:
+        # Before the custom prompt, a user message: some chat templates refuse
+        # a system message after a user message.
+        result.append(SystemMessage(content=agent_instructions))
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
-    if agent_instructions is not None:
-        # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
-        result.append(SystemMessage(content=agent_instructions))
     if session_files_message is not None:
         # After the instructions, so a new file leaves their cache prefix intact.
         result.append(session_files_message.model_copy())

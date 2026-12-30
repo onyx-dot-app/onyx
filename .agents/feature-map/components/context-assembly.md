@@ -16,8 +16,8 @@
   few turns. Inside a project, the project instructions also apply. When the two
   conflict, the agent instructions win.
 - **Subagent role.** Child chat agents add fixed delegation instructions after the shared
-  system, user, and custom instructions, before files and history. The block contains
-  no agent identity or task text, preserving the reusable prompt prefix.
+  system and user instructions, before the custom instructions, files and history. The
+  block contains no agent identity or task text, preserving the reusable prompt prefix.
 - **Personal context.** The assistant knows the user's name, email, role,
   directory profile, preferred language, preferences and memories. An agent
   author can write `{{user.<key>}}` in an agent prompt, and each user sees their
@@ -90,6 +90,7 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block, MEMORY.md of the snapshot    stable while warm
 [skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
 [deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
+[agent role]                SYSTEM message: subagent role, or how a root uses its agents  stable
 [custom agent prompt]       USER message, fixed before conversation history               stable
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
@@ -109,8 +110,10 @@ compaction candidate. The list on each model call:
 `llm/multi_llm.py:prepare_request_messages` joins the leading SYSTEM
 messages into one unless the cache adapter's
 `caches_leading_system_messages_separately` is true (only the Anthropic
-adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
-message with a 400.
+adapter). For the same providers it sends a later SYSTEM message, such as the
+conversation summary after a custom agent prompt, as a USER message. Some chat
+templates, such as Qwen's on vLLM, reject a system message that is not first
+with a 400.
 
 The notices and reminders change between steps, so they stay after the stable
 prefix. Claude models that bind thinking to the conversation (Fable and Mythos
