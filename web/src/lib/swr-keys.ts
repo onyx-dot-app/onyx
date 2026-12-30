@@ -135,6 +135,7 @@ export const SWR_KEYS = {
     `/api/chat/pages/${encodeURIComponent(artifactId)}/comments?page_num=${pageNum}&page_size=${pageSize}`,
   adminHostedPages: "/api/chat/admin/pages",
   editableHostedPages: "/api/chat/pages",
+  pinnedHostedPages: "/api/chat/pinned-pages",
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,

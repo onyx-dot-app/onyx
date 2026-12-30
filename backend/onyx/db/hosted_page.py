@@ -53,6 +53,7 @@ from onyx.db.models import (
     HostedPageComment,
     Notification,
     User,
+    User__PinnedHostedPage,
     User__UserGroup,
     UserGroup,
 )
@@ -70,6 +71,7 @@ from onyx.server.query_and_chat.models import (
     HostedPageGroupShare,
     HostedPageShares,
     HostedPageUserShare,
+    PinnedHostedPage,
     SharedHostedPage,
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
@@ -850,6 +852,76 @@ def list_pages_editable_by_user(
         )
         for row in rows
     ], total
+
+
+def _user_can_open(user_id: UUID) -> ColumnElement[bool]:
+    """`get_hosted_page_role` gives a role, for the ChatArtifact row of a
+    statement over hosted pages. It does not read the setting."""
+    shared = _shared_roles(user_id).subquery()
+    return or_(
+        ChatArtifact.user_id == user_id,
+        ChatArtifact.id.in_(select(shared.c.artifact_id)),
+    )
+
+
+def pin_hosted_page__no_commit(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> None:
+    """Pins the hosted page to the user's sidebar. A second call changes
+    nothing. NOT_FOUND for a page that is gone. The caller checks that the
+    user can open the page."""
+    with _missing_row_is_not_found(db_session, "Page not found"):
+        db_session.execute(
+            insert(User__PinnedHostedPage)
+            .values(user_id=user_id, artifact_id=artifact_id)
+            .on_conflict_do_nothing()
+        )
+
+
+def unpin_hosted_page__no_commit(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> None:
+    db_session.execute(
+        delete(User__PinnedHostedPage).where(
+            User__PinnedHostedPage.user_id == user_id,
+            User__PinnedHostedPage.artifact_id == artifact_id,
+        )
+    )
+
+
+def is_hosted_page_pinned(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> bool:
+    return (
+        db_session.scalar(
+            select(User__PinnedHostedPage.artifact_id).where(
+                User__PinnedHostedPage.user_id == user_id,
+                User__PinnedHostedPage.artifact_id == artifact_id,
+            )
+        )
+        is not None
+    )
+
+
+def list_pinned_hosted_pages(
+    db_session: Session, user_id: UUID
+) -> list[PinnedHostedPage]:
+    """The hosted pages that the user pinned and can open now
+    (`_user_can_open`), earliest pin first. A pin of a page that the user
+    lost access to stays, and shows again when the access comes back."""
+    rows = db_session.execute(
+        select_hosted_pages()
+        .join(
+            User__PinnedHostedPage,
+            User__PinnedHostedPage.artifact_id == ChatArtifact.id,
+        )
+        .where(User__PinnedHostedPage.user_id == user_id, _user_can_open(user_id))
+        .order_by(User__PinnedHostedPage.created_at, ChatArtifact.id)
+    )
+    return [
+        PinnedHostedPage(artifact_id=row.id, name=row.name, title=row.title)
+        for row in rows
+    ]
 
 
 def get_automation_page_names(

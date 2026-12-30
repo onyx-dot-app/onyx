@@ -682,6 +682,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pinned-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pinned Pages
+         * @description The hosted pages that the user pinned to their sidebar and can open
+         *     now, earliest pin first.
+         */
+        get: operations["list_pinned_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin Hosted Page
+         * @description Pins a hosted page that the user can open to their sidebar. A second
+         *     call changes nothing.
+         */
+        put: operations["pin_hosted_page"];
+        post?: never;
+        /**
+         * Unpin Hosted Page
+         * @description A second call changes nothing. A user who lost access to the page can
+         *     still remove their own pin.
+         */
+        delete: operations["unpin_hosted_page"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/shares": {
         parameters: {
             query?: never;
@@ -19415,6 +19462,8 @@ export interface components {
             role: components["schemas"]["HostedPageRole"];
             /** Has Shares */
             has_shares: boolean;
+            /** Pinned */
+            pinned: boolean;
             /**
              * Requests Wait For Owner
              * @default false
@@ -23243,6 +23292,22 @@ export interface components {
             search_past_chats?: boolean | null;
             /** User Preferences */
             user_preferences?: string | null;
+        };
+        /**
+         * PinnedHostedPage
+         * @description A hosted page that the user pinned and can open
+         *     (GET /chat/pinned-pages).
+         */
+        PinnedHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
         };
         /**
          * Placement
@@ -30811,6 +30876,7 @@ export type PersonaUpsertRequest = components['schemas']['PersonaUpsertRequest']
 export type PersonaUserShare = components['schemas']['PersonaUserShare'];
 export type PersonaUserShareRequest = components['schemas']['PersonaUserShareRequest'];
 export type PersonalizationUpdateRequest = components['schemas']['PersonalizationUpdateRequest'];
+export type PinnedHostedPage = components['schemas']['PinnedHostedPage'];
 export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlaygroundCaps = components['schemas']['PlaygroundCaps'];
@@ -32382,6 +32448,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedReturn_SharedHostedPage_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pinned_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PinnedHostedPage"][];
+                };
+            };
+        };
+    };
+    pin_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpin_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -14069,6 +14069,14 @@
         "copied": "リンクをコピーしました",
         "error": "リンクをコピーできませんでした。"
       },
+      "pinItem": {
+        "title": "ピン留め",
+        "error": "ピン留めできませんでした"
+      },
+      "unpinItem": {
+        "title": "ピン留めを解除",
+        "error": "ピン留めを解除できませんでした"
+      },
       "openChatButton": {
         "label": "チャットを開く"
       },
@@ -16820,6 +16828,9 @@
       },
       "shared": {
         "title": "共有"
+      },
+      "pinned": {
+        "title": "ピン留め"
       }
     },
     "chatButton": {

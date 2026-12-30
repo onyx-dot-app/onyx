@@ -14069,6 +14069,14 @@
         "copied": "링크가 복사되었습니다",
         "error": "링크를 복사하지 못했습니다."
       },
+      "pinItem": {
+        "title": "고정",
+        "error": "고정하지 못했습니다"
+      },
+      "unpinItem": {
+        "title": "고정 해제",
+        "error": "고정을 해제하지 못했습니다"
+      },
       "openChatButton": {
         "label": "채팅 열기"
       },
@@ -16820,6 +16828,9 @@
       },
       "shared": {
         "title": "공유됨"
+      },
+      "pinned": {
+        "title": "고정됨"
       }
     },
     "chatButton": {

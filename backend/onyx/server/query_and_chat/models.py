@@ -733,6 +733,8 @@ class HostedPageView(BaseModel):
     role: HostedPageRole
     # Whether anyone but the owner can open the page.
     has_shares: bool
+    # Whether the user who reads the page pinned it to their sidebar.
+    pinned: bool
     # For the owner: the page's data requests were published for another
     # owner's login, and run only after this owner turns them on.
     requests_wait_for_owner: bool = False
@@ -788,6 +790,15 @@ class SharedHostedPage(BaseModel):
     role: HostedPageRole
     # The latest publish or rename of the file.
     updated_at: datetime
+
+
+class PinnedHostedPage(BaseModel):
+    """A hosted page that the user pinned and can open
+    (GET /chat/pinned-pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
 
 
 class EditableHostedPage(BaseModel):

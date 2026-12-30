@@ -14069,6 +14069,14 @@
         "copied": "Link copied",
         "error": "Could not copy the link."
       },
+      "pinItem": {
+        "title": "Pin",
+        "error": "Could not pin"
+      },
+      "unpinItem": {
+        "title": "Unpin",
+        "error": "Could not unpin"
+      },
       "openChatButton": {
         "label": "Open chat"
       },
@@ -16820,6 +16828,9 @@
       },
       "shared": {
         "title": "Shared"
+      },
+      "pinned": {
+        "title": "Pinned"
       }
     },
     "chatButton": {

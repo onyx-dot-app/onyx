@@ -14069,6 +14069,14 @@
         "copied": "链接已复制",
         "error": "无法复制链接。"
       },
+      "pinItem": {
+        "title": "固定",
+        "error": "无法固定"
+      },
+      "unpinItem": {
+        "title": "取消固定",
+        "error": "无法取消固定"
+      },
       "openChatButton": {
         "label": "打开聊天"
       },
@@ -16820,6 +16828,9 @@
       },
       "shared": {
         "title": "已共享"
+      },
+      "pinned": {
+        "title": "已固定"
       }
     },
     "chatButton": {

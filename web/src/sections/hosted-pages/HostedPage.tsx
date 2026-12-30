@@ -20,6 +20,8 @@ import {
   SvgLink,
   SvgMessageCircle,
   SvgMoreHorizontal,
+  SvgPin,
+  SvgPinned,
   SvgRefreshCw,
   SvgShare,
   SvgStopCircle,
@@ -48,6 +50,7 @@ import {
   usePageData,
   useRecordHostedPageOpen,
   useSetChatArtifactHosted,
+  useSetHostedPagePinned,
 } from "@/lib/hostedPages/hooks";
 import { hostedPagePath } from "@/lib/hostedPages/svc";
 import { routeWithQuery } from "@/lib/routes";
@@ -119,6 +122,7 @@ interface SharedPage {
 
 interface HostedPageContentProps extends HostedPageProps {
   setHosted: ReturnType<typeof useSetChatArtifactHosted>;
+  setPinned: ReturnType<typeof useSetHostedPagePinned>;
   appName: string;
   /** Opens the share dialog of the page, for its owner. `onSaved` runs after
    * each change of a share. */
@@ -132,6 +136,7 @@ function HostedPageContent({
   artifactId,
   appName,
   setHosted,
+  setPinned,
   onShare,
   onReview,
 }: HostedPageContentProps) {
@@ -200,6 +205,21 @@ function HostedPageContent({
       toast.success(t("copyLinkItem.copied"));
     } catch {
       toast.error(t("copyLinkItem.error"));
+    }
+  };
+  // The page's own copy and the sidebar's list both show the change at once.
+  const togglePin = async () => {
+    const pinned = !page.pinned;
+    const showPinned = (shown: boolean) =>
+      void mutate((current) => current && { ...current, pinned: shown }, {
+        revalidate: false,
+      });
+    showPinned(pinned);
+    try {
+      await setPinned(page, pinned);
+    } catch {
+      showPinned(!pinned);
+      toast.error(pinned ? t("pinItem.error") : t("unpinItem.error"));
     }
   };
   const stop = async () => {
@@ -276,6 +296,13 @@ function HostedPageContent({
       icon: SvgEdit,
       ...navigation.linkTo(editHref),
     });
+  options.push({
+    kind: "action",
+    id: "pin",
+    title: page.pinned ? t("unpinItem.title") : t("pinItem.title"),
+    icon: page.pinned ? SvgPinned : SvgPin,
+    onSelect: () => void togglePin(),
+  });
   options.push({
     kind: "action",
     id: "copy-link",
@@ -463,6 +490,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   // the chat panel reads the hosted state from the app's.
   const { appName } = useSettings();
   const setHosted = useSetChatArtifactHosted();
+  const setPinned = useSetHostedPagePinned();
   // The dialog is outside the page's cache too: it reads the app's users
   // and groups. The page stays set on close so the dialog stays mounted
   // while it animates out.
@@ -484,6 +512,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
             artifactId={artifactId}
             appName={appName}
             setHosted={setHosted}
+            setPinned={setPinned}
             onShare={(page, onSaved) => {
               setShared({ page, onSaved });
               shareModal.toggle(true);

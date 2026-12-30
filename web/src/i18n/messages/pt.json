@@ -14069,6 +14069,14 @@
         "copied": "Link copiado",
         "error": "Não foi possível copiar o link."
       },
+      "pinItem": {
+        "title": "Fixar",
+        "error": "Não foi possível fixar"
+      },
+      "unpinItem": {
+        "title": "Desafixar",
+        "error": "Não foi possível desafixar"
+      },
       "openChatButton": {
         "label": "Abrir chat"
       },
@@ -16820,6 +16828,9 @@
       },
       "shared": {
         "title": "Compartilhados"
+      },
+      "pinned": {
+        "title": "Fixados"
       }
     },
     "chatButton": {

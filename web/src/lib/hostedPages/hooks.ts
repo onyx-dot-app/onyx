@@ -6,6 +6,7 @@ import type {
   HostedPageRole,
   HostedPageState,
   PageRequestStopCause,
+  PinnedHostedPage,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
@@ -17,7 +18,9 @@ import {
   fetchEditableHostedPages,
   recordHostedPageOpen,
   setChatArtifactHosted,
+  setHostedPagePinned,
 } from "@/lib/hostedPages/svc";
+import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 const ROLE_LABEL_KEYS = {
@@ -58,6 +61,50 @@ export function useEditableHostedPages(enabled: boolean) {
   return useSWR<EditableHostedPage[], Error>(
     enabled ? SWR_KEYS.editableHostedPages : null,
     fetchEditableHostedPages
+  );
+}
+
+/** The hosted pages that the user pinned and can open, earliest pin first.
+ * No request while hosted pages are off. */
+export function usePinnedHostedPages() {
+  const enabled = useSettings().hosted_pages_enabled ?? false;
+  return useSWR<PinnedHostedPage[], Error>(
+    enabled ? SWR_KEYS.pinnedHostedPages : null,
+    errorHandlingFetcher
+  );
+}
+
+/** Pins a hosted page to the user's sidebar, or removes the pin. The list
+ * that `usePinnedHostedPages` reads changes at once, and goes back when the
+ * server refuses. Call it outside a `FilePreviewScope`, whose cache the
+ * sidebar does not read. */
+export function useSetHostedPagePinned(): (
+  page: PinnedHostedPage,
+  pinned: boolean
+) => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(
+    async (page, pinned) => {
+      await mutate<PinnedHostedPage[]>(
+        SWR_KEYS.pinnedHostedPages,
+        async () => {
+          await setHostedPagePinned(page.artifact_id, pinned);
+          return undefined;
+        },
+        {
+          optimisticData: (current) => {
+            const others = (current ?? []).filter(
+              (other) => other.artifact_id !== page.artifact_id
+            );
+            return pinned ? [...others, page] : others;
+          },
+          rollbackOnError: true,
+          populateCache: false,
+          revalidate: true,
+        }
+      );
+    },
+    [mutate]
   );
 }
 

@@ -29,6 +29,7 @@ const PAGE: HostedPageView = {
   owner_email: "ana@example.com",
   role: "OWNER",
   has_shares: false,
+  pinned: false,
   requests_wait_for_owner: false,
 };
 const UNAVAILABLE = "This page is not available";
@@ -497,6 +498,69 @@ describe("HostedPage", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Link copied");
   });
 
+  test("Pin, above Copy link, pins the page for the user who reads it", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared));
+    fetchMock.mockImplementation(async (url) =>
+      json(url === "/api/chat/pinned-pages" ? [] : null)
+    );
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    const items = (await screen.findAllByRole("menuitem")).map(
+      (item) => item.textContent
+    );
+    expect(items.indexOf("Pin")).toBe(items.indexOf("Copy link") - 1);
+    await setupUser().click(screen.getByRole("menuitem", { name: "Pin" }));
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/pin`,
+      {
+        method: "PUT",
+      }
+    );
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Unpin" })
+    ).toBeVisible();
+  });
+
+  test("Unpin removes the pin", async () => {
+    await renderPage(json({ ...PAGE, pinned: true }));
+    fetchMock.mockImplementation(async () => json(null));
+    await selectOption("Unpin");
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/pin`,
+      {
+        method: "DELETE",
+      }
+    );
+  });
+
+  test.each([
+    [false, "Pin", "Could not pin"],
+    [true, "Unpin", "Could not unpin"],
+  ])(
+    "a pin change that the server refuses says so and goes back (pinned %s)",
+    async (pinned, item, message) => {
+      const toastError = jest.spyOn(toast, "error");
+      await renderPage(json({ ...PAGE, pinned }));
+      fetchMock.mockImplementation(async () =>
+        json({ error_code: "NOT_FOUND", detail: "Page not found" }, 404)
+      );
+      await selectOption(item);
+      await act(async () => {});
+      expect(toastError).toHaveBeenCalledWith(message);
+      await setupUser().click(
+        bar().getByRole("button", { name: "Page options" })
+      );
+      expect(await screen.findByRole("menuitem", { name: item })).toBeVisible();
+    }
+  );
+
   test("a copy that the browser refuses says so", async () => {
     const toastError = jest.spyOn(toast, "error");
     jest.mocked(copyText).mockRejectedValueOnce(new Error("denied"));
@@ -582,7 +646,7 @@ describe("HostedPage", () => {
       await screen.findByRole("menuitem", { name: "Copy link" });
       expect(
         screen.getAllByRole("menuitem").map((item) => item.textContent)
-      ).toEqual(["Copy link"]);
+      ).toEqual(["Pin", "Copy link"]);
     }
   );
 

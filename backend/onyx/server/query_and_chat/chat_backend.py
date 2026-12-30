@@ -200,12 +200,15 @@ from onyx.db.hosted_page import (
     hand_over_hosted_page__no_commit,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
+    is_hosted_page_pinned,
     list_hosted_pages,
     list_page_comments,
     list_pages_editable_by_user,
     list_pages_shared_with_user,
+    list_pinned_hosted_pages,
     lock_hosted_page_for_delete__no_commit,
     page_has_shares,
+    pin_hosted_page__no_commit,
     record_page_open__no_commit,
     remove_page_group_share__no_commit,
     remove_page_user_share__no_commit,
@@ -214,6 +217,7 @@ from onyx.db.hosted_page import (
     resolve_page_comment__no_commit,
     set_page_user_share__no_commit,
     stop_hosting_chat_artifact__no_commit,
+    unpin_hosted_page__no_commit,
     user_can_edit_hosted_page,
 )
 from onyx.db.hosted_page_data import (
@@ -342,6 +346,7 @@ from onyx.server.query_and_chat.models import (
     PageRequestRun,
     PageRequestsTurnOn,
     PendingChatMessageRequest,
+    PinnedHostedPage,
     QuestionAnswersResponse,
     RenameChatSessionResponse,
     SendMessageRequest,
@@ -1818,6 +1823,43 @@ def list_shared_hosted_pages(
     return PaginatedReturn(items=pages, total_items=total)
 
 
+@router.get("/pinned-pages")
+def list_pinned_pages(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[PinnedHostedPage]:
+    """The hosted pages that the user pinned to their sidebar and can open
+    now, earliest pin first."""
+    require_hosted_pages()
+    return list_pinned_hosted_pages(db_session, user.id)
+
+
+@router.put("/pages/{artifact_id}/pin")
+def pin_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Pins a hosted page that the user can open to their sidebar. A second
+    call changes nothing."""
+    _page_for_reader(artifact_id, user, db_session)
+    pin_hosted_page__no_commit(db_session, artifact_id, user.id)
+    db_session.commit()
+
+
+@router.delete("/pages/{artifact_id}/pin")
+def unpin_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing. A user who lost access to the page can
+    still remove their own pin."""
+    require_hosted_pages()
+    unpin_hosted_page__no_commit(db_session, artifact_id, user.id)
+    db_session.commit()
+
+
 @router.get("/pages/{artifact_id}/shares")
 def list_hosted_page_shares(
     artifact_id: UUID,
@@ -2029,6 +2071,7 @@ def get_hosted_page(
         published_by_email = get_page_publisher_email(
             db_session, artifact_id, file.version
         )
+        pinned = is_hosted_page_pinned(db_session, artifact_id, user.id)
     if owner_email is None:
         raise RuntimeError("Bug: a hosted page has no owner")
     # A newer version can be larger than the one that was hosted.
@@ -2048,6 +2091,7 @@ def get_hosted_page(
         owner_email=owner_email,
         role=page.role,
         has_shares=has_shares,
+        pinned=pinned,
         requests_wait_for_owner=requests_wait_for_owner,
     )
 

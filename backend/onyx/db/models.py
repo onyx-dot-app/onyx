@@ -6304,6 +6304,27 @@ class HostedPage__UserGroup(Base):
     )
 
 
+class User__PinnedHostedPage(Base):
+    """A hosted page that a user pinned to their sidebar. The row stays when
+    the user loses access to the page, and the sidebar leaves it out."""
+
+    __tablename__ = "user__pinned_hosted_page"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_user__pinned_hosted_page_artifact_id", "artifact_id"),)
+
+
 class HostedPageRequest(Base):
     """One data request of one version of a hosted page: a read action of an
     integration with fixed arguments. The page asks for it by `name`, and it

@@ -63,6 +63,19 @@ export function recordHostedPageOpen(artifactId: string): void {
   );
 }
 
+/** Pins the hosted page to the user's sidebar, or removes the pin. A
+ * second call changes nothing. A failed response throws a `FetchError`. */
+export async function setHostedPagePinned(
+  artifactId: string,
+  pinned: boolean
+): Promise<void> {
+  const response = await fetch(`${SWR_KEYS.hostedPage(artifactId)}/pin`, {
+    method: pinned ? "PUT" : "DELETE",
+  });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to change the pin.");
+}
+
 /** Every page of the list route `listPath`, latest change first. It reads
  * the list in batches until it has all of it. A failed response throws a
  * `FetchError`. */
