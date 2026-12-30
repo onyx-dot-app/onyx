@@ -238,13 +238,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    files_section: str | None = None,
     timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. `renders_diagrams`: the turn's
-    client renders Mermaid code blocks. The date is on the clock of
+    client renders Mermaid code blocks. `files_section`: as
+    `build_system_prompt` takes it. The date is on the clock of
     `timezone`, the user's. `memory_reader` is the name of the memory read
     function that the prompt's memory section names, as the chat context
     snapshot recorded it (`memory_read_name`). The user details and memory are a system message
@@ -299,6 +301,7 @@ def build_chat_prompt(
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
             renders_diagrams=renders_diagrams,
+            files_section=files_section,
             timezone=timezone,
         )
         user_info = build_user_information_prompt(
@@ -372,6 +375,7 @@ def calculate_reserved_tokens(
     token_counter: Callable[[str], int],
     tool_family: ToolFamily,
     sandbox_tools: bool,
+    files_section: str | None,
     browser_target: BrowserTarget | None,
     files: list[FileDescriptor] | None = None,
     user_memory_context: UserMemoryContext | None = None,
@@ -392,6 +396,7 @@ def calculate_reserved_tokens(
         token_counter: Function that counts tokens in text
         tool_family: The tool family whose tool names the estimate uses
         sandbox_tools: Whether the turn gets the family's sandbox tools
+        files_section: As `build_system_prompt` takes it
         browser_target: The browser that the turn's browser tools drive, if any
         files: List of file descriptors from the chat message (optional)
         user_memory_context: User memory context (optional)
@@ -407,6 +412,7 @@ def calculate_reserved_tokens(
         should_cite_documents=True,
         all_guidance_family=tool_family,
         all_guidance_sandbox=sandbox_tools,
+        files_section=files_section,
     )
 
     custom_agent_prompt = persona_system_prompt or ""
@@ -603,6 +609,7 @@ def build_system_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    files_section: str | None = None,
     timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
@@ -618,7 +625,8 @@ def build_system_prompt(
     tool family names them, and with `all_guidance_sandbox` the family's
     environment section and sandbox tools' lines. `renders_diagrams`: the
     turn's client renders Mermaid code blocks (the estimate counts that
-    guidance too).
+    guidance too). `files_section` says why the turn has no sandbox to create
+    files in; None when it has one.
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -654,7 +662,8 @@ def build_system_prompt(
     # description. The search guidance covers every search tool, so it has no
     # heading and opens the tools section, followed by URL reading after a web
     # search, the sandbox tools' lines and the code mode section. The
-    # environment section, the only text that names one chat, ends the prompt.
+    # environment section, the only text that names one chat, ends the prompt;
+    # in a turn without a sandbox, the files section takes its place.
     leading: list[str] = []
     # The sandbox tools' names as the prompt calls them: the file tools, in
     # the tool order, and the command tool; and the chat's working directory.
@@ -726,11 +735,13 @@ def build_system_prompt(
 
     if leading:
         system_prompt += TOOL_SECTION_HEADER + "\n".join(leading)
-    if workdir is not None:
-        system_prompt = (
-            f"{system_prompt.rstrip()}\n\n"
-            f"{ENVIRONMENT_SECTION.format(workdir=workdir)}\n"
-        )
+    last_section = (
+        files_section
+        if workdir is None
+        else ENVIRONMENT_SECTION.format(workdir=workdir)
+    )
+    if last_section is not None:
+        system_prompt = f"{system_prompt.rstrip()}\n\n{last_section}\n"
     return system_prompt
 
 

@@ -214,6 +214,7 @@ def _definitions(
     setup.chat_skills = chat.skills
     setup.skill_authoring = True
     setup.sandbox_tools = sandbox
+    setup.files_section = None
     setup.vm_chat_files = []
     setup.copy_vm_chat_files = False
     setup.request_rebuild = False

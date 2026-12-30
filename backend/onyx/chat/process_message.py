@@ -164,6 +164,10 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
 from onyx.prompts.prompt_utils import substitute_user_placeholders
+from onyx.prompts.sandbox_tools import (
+    FILES_NEED_ADMIN_SECTION,
+    FILES_NEED_REGULAR_CHAT_SECTION,
+)
 from onyx.server.query_and_chat.models import (
     OTHER_SURFACE_ORIGINS,
     MessageOrigin,
@@ -780,6 +784,12 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else sandbox_tools_available()
             )
+            if sandbox_tools:
+                files_section = None
+            elif not owned_turn and sandbox_tools_available():
+                files_section = FILES_NEED_REGULAR_CHAT_SECTION
+            else:
+                files_section = FILES_NEED_ADMIN_SECTION
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
             # to its window. Elsewhere the chat's "Your Chrome" switch
@@ -1308,6 +1318,7 @@ def prepare_chat_turn(
                 token_counter=token_counter,
                 tool_family=tool_family,
                 sandbox_tools=sandbox_tools,
+                files_section=files_section,
                 browser_target=browser_target,
                 files=new_msg_req.file_descriptors,
                 user_memory_context=memory
@@ -1536,6 +1547,7 @@ def prepare_chat_turn(
             base_system_prompt=base_system_prompt,
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
+            files_section=files_section,
             browser_target=browser_target,
             browser_switch=browser_switch,
             chat_auto=chat_auto,
