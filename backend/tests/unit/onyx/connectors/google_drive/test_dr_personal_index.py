@@ -39,11 +39,13 @@ from onyx.connectors.models import InputType, TextSection
 from onyx.connectors.personal_index.build import (
     build_recheck_connector,
     is_personal_index_eligible,
+    reports_workspace,
 )
 from onyx.connectors.personal_index.models import (
     AccessResult,
     DocumentAccessCheck,
 )
+from onyx.db.enums import CCPairRole
 from onyx.db.models import Connector
 from tests.external_dependency_unit.personal_index.pi_fixtures import StaticTokenSource
 
@@ -547,6 +549,52 @@ def test_token_user_reads_docs_without_suggestions() -> None:
 
 def test_admin_doc_read_is_unchanged() -> None:
     assert _fetched_doc_params(_admin_ops()) == {"includeTabsContent": "true"}
+
+
+def _admin_connector(role: CCPairRole, *, role_first: bool) -> GoogleDriveConnector:
+    """A connector on an admin credential, with the role set before or after
+    the credential loads."""
+    connector = GoogleDriveConnector(include_shared_drives=True)
+    if role_first:
+        connector.set_personal_index_role(role)
+    with patch.object(
+        GoogleDriveSourceOperations,
+        "authenticate",
+        autospec=True,
+        return_value=GoogleDriveAuth(
+            kind=GoogleCredentialKind.SERVICE_ACCOUNT,
+            primary_admin_email="admin@Example.com",
+        ),
+    ):
+        connector.load_credentials({"google_primary_admin": "admin@Example.com"})
+    if not role_first:
+        connector.set_personal_index_role(role)
+    return connector
+
+
+@pytest.mark.parametrize("role_first", [True, False])
+def test_content_pair_reads_docs_without_suggestions(role_first: bool) -> None:
+    """The content pair's admin credential can be an editor of a Doc. Its
+    copy is shared by every user whose listing has the file."""
+    connector = _admin_connector(CCPairRole.CONTENT, role_first=role_first)
+
+    assert _fetched_doc_params(connector.ops) == {
+        "includeTabsContent": "true",
+        "suggestionsViewMode": "PREVIEW_WITHOUT_SUGGESTIONS",
+    }
+
+
+def test_standard_pair_doc_read_is_unchanged() -> None:
+    connector = _admin_connector(CCPairRole.STANDARD, role_first=False)
+
+    assert _fetched_doc_params(connector.ops) == {"includeTabsContent": "true"}
+
+
+def test_the_workspace_is_the_google_domain() -> None:
+    connector = _admin_connector(CCPairRole.CONTENT, role_first=False)
+
+    assert connector.personal_index_workspace() == "example.com"
+    assert reports_workspace(DocumentSource.GOOGLE_DRIVE)
 
 
 def _google_doc() -> dict[str, Any]:

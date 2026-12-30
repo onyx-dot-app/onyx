@@ -501,13 +501,29 @@ def reads_as_token_user(ops: "GoogleDriveSourceOperations") -> bool:
     return _TOKEN_SOURCE_ATTRIBUTE in vars(ops)
 
 
-def _docs_get_params(token_user: bool) -> dict[str, str]:
+_TEMPLATE_CONTENT_ATTRIBUTE = "_reads_template_content"
+
+
+def read_template_content(ops: "GoogleDriveSourceOperations") -> None:
+    """Makes the gateway read what every reader of a file sees, for a pair
+    of a personal index template. A CONTENT pair needs it: its admin
+    credential is no token source, and its copy is shared by every user
+    whose listing has the file."""
+    vars(ops)[_TEMPLATE_CONTENT_ATTRIBUTE] = True
+
+
+def reads_reader_neutral_content(ops: "GoogleDriveSourceOperations") -> bool:
+    return reads_as_token_user(ops) or _TEMPLATE_CONTENT_ATTRIBUTE in vars(ops)
+
+
+def _docs_get_params(reader_neutral: bool) -> dict[str, str]:
     """The documents.get parameters. Without suggestionsViewMode, Docs shows
     suggested edits inline to an editor and hides them from a viewer. A
-    personal index copy is shared by every reader, so a token user reads
-    the document with no suggestions. Comments are left out by default."""
+    personal index copy is shared by every reader, so a token user and a
+    template's content pair read the document with no suggestions. Comments
+    are left out by default."""
     params = {"includeTabsContent": "true"}
-    if token_user:
+    if reader_neutral:
         params["suggestionsViewMode"] = "PREVIEW_WITHOUT_SUGGESTIONS"
     return params
 
@@ -1672,7 +1688,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             api=DriveQuotaApi.DOCS.value,
             user_email=user_email,
             url=_DOCS_API_DOCUMENT_URL.format(doc_id=doc_id),
-            params=_docs_get_params(reads_as_token_user(self)),
+            params=_docs_get_params(reads_reader_neutral_content(self)),
             max_response_bytes=max_response_bytes,
             report_rate_limit=report_rate_limit,
         )

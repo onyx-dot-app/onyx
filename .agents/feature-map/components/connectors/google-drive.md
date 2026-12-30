@@ -54,7 +54,13 @@ time, and each user pair only lists with the user's token: My Drive, shared
 with me, and the user's shared drives (`drives.list` as the user). The lister
 adds the user's row for each listed file that the content pair indexed. A
 share does not change `modifiedTime`, so the framework lists these pairs from
-the start.
+the start. The CONTENT pair reads a Google Doc with no suggested edits
+(`set_personal_index_role`,
+`connectors/google_drive/source_operations.py:read_template_content`),
+because every user whose listing has the file shares its copy.
+`personal_index_workspace` is the Google Workspace domain: a sign-in of
+another domain is refused. A file that a PUBLIC standard connector also
+indexes stays public; this is not a leak of the template.
 
 **Crawl.** Indexing, the stub listing, pruning and permission sync share one
 listing, the shard engine (see **Shard engine**), for a service account and

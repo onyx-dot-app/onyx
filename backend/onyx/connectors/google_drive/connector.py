@@ -104,6 +104,7 @@ from onyx.connectors.google_drive.source_operations import (
     attach_integration_token_source,
     attach_source_api_limiter,
     is_transient_google_error,
+    read_template_content,
 )
 from onyx.connectors.google_utils.google_utils import (
     TRANSIENT_CONNECTION_ERRORS,
@@ -144,7 +145,7 @@ from onyx.connectors.models import (
     SlimDocument,
 )
 from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
-from onyx.db.enums import HierarchyNodeType
+from onyx.db.enums import CCPairRole, HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -713,6 +714,8 @@ class GoogleDriveConnector(
         self.exclude_domain_link_only = exclude_domain_link_only
 
         self._primary_admin_email: str | None = None
+        # A pair of a personal index template (set_personal_index_role).
+        self._template_pair = False
 
         self._ops: GoogleDriveSourceOperations | None = None
         self._is_service_account = False
@@ -829,6 +832,8 @@ class GoogleDriveConnector(
         )
         if self.source_api_limiter is not None:
             attach_source_api_limiter(self._ops, self.source_api_limiter)
+        if self._template_pair:
+            read_template_content(self._ops)
         auth = self._ops.authenticate()
         self._is_service_account = auth.kind == GoogleCredentialKind.SERVICE_ACCOUNT
 
@@ -840,6 +845,23 @@ class GoogleDriveConnector(
             self.include_files_shared_with_me = True
 
         return auth.refreshed_credential_json
+
+    @override
+    def set_personal_index_role(self, role: CCPairRole) -> None:
+        """A template pair reads what every reader of a file sees. The
+        CONTENT pair runs on an admin credential, which can be an editor:
+        without this it would store the suggested edits of a Google Doc,
+        which a viewer does not see."""
+        self._template_pair = role in (CCPairRole.USER, CCPairRole.CONTENT)
+        if self._template_pair and self._ops is not None:
+            read_template_content(self._ops)
+
+    @override
+    def personal_index_workspace(self) -> str | None:
+        """The Google Workspace domain of the credential's admin, or of the
+        user of a sign-in. A user of another domain lists nothing that the
+        content pair indexed."""
+        return self.google_domain.lower()
 
     @override
     def set_integration_token_source(
