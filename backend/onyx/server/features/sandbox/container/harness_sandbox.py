@@ -89,6 +89,7 @@ from onyx.server.features.sandbox.harness_base import (
     BrowserStream,
     HarnessSandboxError,
 )
+from onyx.server.features.sandbox.harness_selection import keep_container_choice
 from onyx.server.features.sandbox.models import (
     HarnessSandboxKey,
     HarnessSandboxRef,
@@ -286,10 +287,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             set_container_record(
                 tenant_cache, sandbox_id, record, confirm_held=confirm_held
             )
-        except BaseException:
-            self._discard(tenant_cache, sandbox_id, name, attempt)
-            raise
-        try:
             instance = self._initialize(
                 tenant_cache, sandbox_id, record, deadline, lock
             )
@@ -299,8 +296,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     "Run the call again."
                 )
         except BaseException:
-            # The record names the container now, so the next lock holder may
-            # use it.
+            # Without the lock, a container that the record names stays: the
+            # next lock holder may use it.
             self._discard(tenant_cache, sandbox_id, name, attempt, confirm_held)
             raise
         return instance
@@ -311,23 +308,22 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         sandbox_id: UUID,
         name: str,
         attempt: int,
-        confirm_unused: Callable[[], None] | None = None,
+        confirm_unused: Callable[[], None],
     ) -> None:
         """Delete a container and its records; a failed delete leaves an
-        orphan for the sweep. `confirm_unused` raises when the container must
-        stay. The record goes first then: from there on no call can use the
-        container, also when this process is frozen before the delete."""
-        if confirm_unused is not None:
-            clear_container_record(
-                tenant_cache, sandbox_id, name=name, confirm_held=confirm_unused
-            )
+        orphan for the sweep. `confirm_unused` raises when a container that
+        the record names must stay. The record goes first: from then on no
+        call can use the container, also when this process is frozen before
+        the delete."""
+        clear_container_record(
+            tenant_cache, sandbox_id, name=name, confirm_held=confirm_unused
+        )
         try:
             self.runtime.delete(name)
         except Exception:
             logger.warning(
                 "sandbox_container_delete_failed name=%s", name, exc_info=True
             )
-        clear_container_record(tenant_cache, sandbox_id, name=name)
         clear_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=attempt)
 
     def _start(
@@ -377,6 +373,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                         sandbox_id,
                         record.name,
                     )
+                    keep_container_choice(tenant_cache, sandbox_id)
                     self._discard(
                         tenant_cache,
                         sandbox_id,

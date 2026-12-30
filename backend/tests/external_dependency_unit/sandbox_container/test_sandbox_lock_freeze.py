@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import nullcontext
 from datetime import UTC, datetime
-from typing import IO, cast
+from typing import IO, Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -20,7 +20,7 @@ import grpc
 import pytest
 
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.cache.interface import CacheBackend
 from onyx.cache.renewed_lock import LEASE_SECONDS, RenewedCacheLock
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.daemon_client import SandboxDaemonClient
@@ -30,12 +30,14 @@ from onyx.microvm.models import (
     FileEntry,
     FileListing,
     FileType,
+    HarnessBackend,
 )
 from onyx.microvm.registry import get_sandbox_daemon_key
 from onyx.server.features.sandbox import daemon_harness
 from onyx.server.features.sandbox.container import harness_sandbox
 from onyx.server.features.sandbox.container.harness_sandbox import (
     ContainerHarnessSandbox,
+    ContainerInstance,
     IdleStopOutcome,
 )
 from onyx.server.features.sandbox.container.models import (
@@ -58,7 +60,11 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
     get_session_save,
     sessions_on_instance,
 )
+from onyx.server.features.sandbox.firecracker.session_saves import (
+    SESSION_SAVE_MAX_SECONDS,
+)
 from onyx.server.features.sandbox.harness_base import HarnessSandboxError
+from onyx.server.features.sandbox.harness_selection import choose_backend
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     SandboxProvisionContentionError,
@@ -226,6 +232,28 @@ class _Sandbox(ContainerHarnessSandbox):
         )
         self._world = world
         self._steps = steps
+        self.after_busy_check: Callable[[], None] = lambda: None
+
+    def start(self, ref: HarnessSandboxRef) -> ContainerInstance:
+        return self._instance(ref)
+
+    def mark(
+        self, cache: CacheBackend, ref: HarnessSandboxRef, instance: ContainerInstance
+    ) -> None:
+        self._mark_session_set_up(cache, ref, instance)
+
+    def probe(
+        self, cache: CacheBackend, ref: HarnessSandboxRef
+    ) -> ContainerInstance | None:
+        record = get_container_record(cache, ref.sandbox_id)
+        if record is None:
+            return None
+        return self._probe(cache, ref.sandbox_id, record)
+
+    def is_busy(self, *, tenant_id: str, sandbox_id: UUID) -> bool:
+        busy = super().is_busy(tenant_id=tenant_id, sandbox_id=sandbox_id)
+        self.after_busy_check()
+        return busy
 
     def _daemon(
         self, tenant_cache: CacheBackend, sandbox_id: UUID, record: ContainerRecord
@@ -265,8 +293,8 @@ class _World:
         """A turn of the user: the call finds or starts the sandbox and
         writes a file."""
         self.sandbox.begin_turn(self.ref)
-        instance = self.sandbox._instance(self.ref)
-        self.sandbox._mark_session_set_up(self.cache, self.ref, instance)
+        instance = self.sandbox.start(self.ref)
+        self.sandbox.mark(self.cache, self.ref, instance)
         daemon = cast(_Daemon, instance.daemon)
         daemon.container().content = content
         self.used = daemon.container()
@@ -294,8 +322,7 @@ class _World:
         assert list(self.runtime.containers.values()) == [self.used]
         assert self.container() is self.used
         assert self.used.content == b"new work"
-        record = self.record()
-        instance = self.sandbox._probe(self.cache, self.ref.sandbox_id, record)
+        instance = self.sandbox.probe(self.cache, self.ref)
         assert instance is not None
         assert self.ref.session_id in sessions_on_instance(
             self.cache, self.ref.sandbox_id, instance.files_identity
@@ -350,7 +377,7 @@ def _freeze_everywhere(
 
 
 def _start(world: _World) -> None:
-    world.sandbox._instance(world.ref)
+    world.sandbox.start(world.ref)
 
 
 def _stop(world: _World) -> None:
@@ -436,12 +463,10 @@ def test_a_frozen_session_mark_keeps_the_marks_of_the_new_container() -> None:
         world.work(b"old work")
 
     def mark(world: _World) -> None:
-        instance = harness_sandbox.ContainerInstance(
-            world.record(), cast(SandboxDaemonClient, None)
-        )
+        instance = ContainerInstance(world.record(), cast(SandboxDaemonClient, None))
         stepped = cast(CacheBackend, SteppedCache(world.cache, world.steps))
         other = world.ref.model_copy(update={"session_id": uuid4()})
-        world.sandbox._mark_session_set_up(stepped, other, instance)
+        world.sandbox.mark(stepped, other, instance)
 
     def replace_and_take_over(world: _World) -> None:
         world.container().running = False
@@ -454,37 +479,71 @@ def test_an_idle_stop_keeps_a_container_that_a_turn_touches_at_the_end() -> None
     """The turn begins after the last busy check, before the record goes."""
     world = _World()
     _idle(world)
-    real_held = harness_sandbox._confirm_held
-    began: list[bool] = []
+    checks: list[int] = []
 
-    def begin_turn_after_the_checks(lock: CacheLock) -> None:
-        real_held(lock)
-        if not began:
-            began.append(True)
+    def begin_turn_after_the_last_check() -> None:
+        checks.append(1)
+        if len(checks) == 2:
             world.sandbox.begin_turn(world.ref)
 
-    with patch.object(harness_sandbox, "_confirm_held", begin_turn_after_the_checks):
-        with patch.object(
-            harness_sandbox, "_renew_lock", lambda lock, _seconds: real_held(lock)
-        ):
-            outcome = world.sandbox.stop_if_idle(
-                world.ref.tenant_id, world.ref.sandbox_id
-            )
+    world.sandbox.after_busy_check = begin_turn_after_the_last_check
+    outcome = world.sandbox.stop_if_idle(world.ref.tenant_id, world.ref.sandbox_id)
 
-    assert began
+    assert len(checks) == 3
     assert outcome is IdleStopOutcome.BUSY
     assert world.container().content == b"old work"
+
+
+def test_a_start_keeps_a_recorded_container_that_its_successor_uses() -> None:
+    """The write of the record takes effect, but its answer is lost."""
+    world = _World()
+    real_set = harness_sandbox.set_container_record
+
+    def lose_the_answer(*args: Any, **kwargs: Any) -> None:
+        real_set(*args, **kwargs)
+        with patch.object(harness_sandbox, "set_container_record", real_set):
+            world.take_over()
+        raise ConnectionError("no answer")
+
+    with (
+        patch.object(harness_sandbox, "set_container_record", lose_the_answer),
+        pytest.raises(SandboxProvisionContentionError),
+    ):
+        world.sandbox.start(world.ref)
+    world.assert_the_user_keeps_the_sandbox()
+
+
+def test_calls_stay_on_the_container_backend_during_a_replacement() -> None:
+    world = _World()
+    _dead_container(world)
+    chosen: list[HarnessBackend] = []
+    real_delete = world.runtime.delete
+
+    def delete(name: str) -> None:
+        assert get_container_record(world.cache, world.ref.sandbox_id) is None
+        chosen.append(
+            choose_backend(
+                world.ref.tenant_id,
+                world.ref.sandbox_id,
+                firecracker_available=lambda: True,
+            )
+        )
+        real_delete(name)
+
+    with patch.object(world.runtime, "delete", delete):
+        world.sandbox.start(world.ref)
+    assert chosen == [HarnessBackend.CONTAINER]
 
 
 def test_the_container_lock_of_a_killed_holder_ends_with_its_lease() -> None:
     cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
     sandbox_id = uuid4()
-    lock = container_lock(cache, sandbox_id, harness_sandbox._LOCK_HOLD_SECONDS)
+    lock = container_lock(cache, sandbox_id, 600)
     assert isinstance(lock, RenewedCacheLock)
     assert lock.acquire(blocking=False)
     try:
         assert cache.ttl(_LOCK_KEY + str(sandbox_id)) <= LEASE_SECONDS
-        harness_sandbox._renew_lock(lock, harness_sandbox.SESSION_SAVE_MAX_SECONDS)
+        lock.extend(SESSION_SAVE_MAX_SECONDS)
         assert cache.ttl(_LOCK_KEY + str(sandbox_id)) <= LEASE_SECONDS
     finally:
         lock.release()

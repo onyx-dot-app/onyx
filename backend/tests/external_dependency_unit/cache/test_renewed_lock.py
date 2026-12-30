@@ -1,20 +1,47 @@
 """RenewedCacheLock against the real cache."""
 
 import threading
-import time
 from collections.abc import Iterator
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
 from onyx.cache import renewed_lock
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheBackend, CacheLockLostError
+from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.cache.renewed_lock import LEASE_SECONDS, RenewedCacheLock
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 
 _WAIT_SECONDS = 10
+
+
+class _WatchedLock(CacheLock):
+    """A real lock that tells when it was renewed or found lost."""
+
+    def __init__(self, lock: CacheLock) -> None:
+        self._real = lock
+        self.renewed = threading.Event()
+        self.lost = threading.Event()
+
+    def acquire(
+        self, blocking: bool = True, blocking_timeout: float | None = None
+    ) -> bool:
+        return self._real.acquire(blocking, blocking_timeout)
+
+    def release(self) -> None:
+        self._real.release()
+
+    def owned(self) -> bool:
+        return self._real.owned()
+
+    def extend(self, ttl_seconds: float) -> None:
+        try:
+            self._real.extend(ttl_seconds)
+        except CacheLockLostError:
+            self.lost.set()
+            raise
+        self.renewed.set()
 
 
 @pytest.fixture
@@ -31,15 +58,15 @@ def name(cache: CacheBackend) -> Iterator[str]:
 
 @pytest.fixture
 def quick_renewals() -> Iterator[None]:
-    with patch.object(renewed_lock, "_RENEW_INTERVAL_SECONDS", 0.01):
+    with patch.object(renewed_lock, "RENEW_INTERVAL_SECONDS", 0.01):
         yield
 
 
-def _shorten(cache: CacheBackend, name: str) -> None:
-    """Most of the lease is over."""
-    raw = cache.get(name)
-    assert raw is not None
-    assert cache.renew_if_value(name, raw, 20)
+def _watched(cache: CacheBackend, name: str) -> tuple[RenewedCacheLock, _WatchedLock]:
+    watched = _WatchedLock(cache.lock(name, timeout=LEASE_SECONDS))
+    source = MagicMock(spec=CacheBackend)
+    source.lock.return_value = watched
+    return RenewedCacheLock(source, name, 3600), watched
 
 
 def test_a_long_hold_starts_with_one_short_lease(
@@ -56,50 +83,43 @@ def test_a_long_hold_starts_with_one_short_lease(
 
 @pytest.mark.usefixtures("quick_renewals")
 def test_the_lease_is_renewed_until_the_release(cache: CacheBackend, name: str) -> None:
-    lock = RenewedCacheLock(cache, name, 3600)
-    renewed = threading.Event()
-    real_extend = lock._lock.extend
+    threads = threading.active_count()
+    lock, watched = _watched(cache, name)
+    assert lock.acquire(blocking=False)
+    raw = cache.get(name)
+    assert raw is not None
+    # Most of the lease is over.
+    assert cache.renew_if_value(name, raw, 20)
+    watched.renewed.clear()
+    assert watched.renewed.wait(_WAIT_SECONDS)
+    assert cache.ttl(name) > 20
 
-    def extend(seconds: float) -> None:
-        real_extend(seconds)
-        renewed.set()
-
-    with patch.object(lock._lock, "extend", extend):
-        assert lock.acquire(blocking=False)
-        _shorten(cache, name)
-        renewed.clear()
-        assert renewed.wait(_WAIT_SECONDS)
-        assert cache.ttl(name) > 20
-        heartbeat = lock._heartbeat
-        lock.release()
-    assert heartbeat is not None and heartbeat._thread is not None
-    assert not heartbeat._thread.is_alive()
-    assert RenewedCacheLock(cache, name, 1).acquire(blocking=False)
+    lock.release()
+    assert threading.active_count() == threads
+    assert cache.get(name) is None
 
 
 @pytest.mark.usefixtures("quick_renewals")
-def test_a_holder_that_hangs_is_not_renewed_past_its_limit(
+def test_a_holder_that_hangs_loses_the_lock_at_its_limit(
     cache: CacheBackend, name: str
 ) -> None:
-    lock = RenewedCacheLock(cache, name, 3600)
-    assert lock.acquire(blocking=False)
-    heartbeat = lock._heartbeat
-    assert heartbeat is not None
-    lock._hold_until = time.monotonic()
-    assert heartbeat.lost.wait(_WAIT_SECONDS)
-    lock.release()
+    with patch.object(renewed_lock, "LEASE_SECONDS", 1):
+        hanging = RenewedCacheLock(cache, name, 1.5)
+        assert hanging.acquire(blocking=False)
+        successor = RenewedCacheLock(cache, name, 1)
+        assert successor.acquire(blocking_timeout=_WAIT_SECONDS)
+    assert not hanging.owned()
 
 
 @pytest.mark.usefixtures("quick_renewals")
 def test_a_lost_lock_is_not_taken_back(cache: CacheBackend, name: str) -> None:
-    lock = RenewedCacheLock(cache, name, 3600)
+    lock, watched = _watched(cache, name)
     assert lock.acquire(blocking=False)
-    heartbeat = lock._heartbeat
-    assert heartbeat is not None
     cache.delete(name)
-    successor = RenewedCacheLock(cache, name, 1)
+    successor = RenewedCacheLock(cache, name, LEASE_SECONDS)
     assert successor.acquire(blocking=False)
-    assert heartbeat.lost.wait(_WAIT_SECONDS)
+
+    assert watched.lost.wait(_WAIT_SECONDS)
     assert not lock.owned()
     with pytest.raises(CacheLockLostError):
         lock.extend(3600)
@@ -110,7 +130,8 @@ def test_a_lost_lock_is_not_taken_back(cache: CacheBackend, name: str) -> None:
 
 
 def test_a_short_hold_starts_no_thread(cache: CacheBackend, name: str) -> None:
+    threads = threading.active_count()
     lock = RenewedCacheLock(cache, name, LEASE_SECONDS)
     assert lock.acquire(blocking=False)
-    assert lock._heartbeat is None
+    assert threading.active_count() == threads
     lock.release()

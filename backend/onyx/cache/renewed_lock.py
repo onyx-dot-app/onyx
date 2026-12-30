@@ -4,7 +4,7 @@ from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.utils.lease_heartbeat import LeaseHeartbeat
 
 LEASE_SECONDS = 90.0
-_RENEW_INTERVAL_SECONDS = 20.0
+RENEW_INTERVAL_SECONDS = 20.0
 
 
 class RenewedCacheLock(CacheLock):
@@ -53,7 +53,7 @@ class RenewedCacheLock(CacheLock):
         self._heartbeat = LeaseHeartbeat(
             name=self._name,
             renew=self._renew,
-            interval=_RENEW_INTERVAL_SECONDS,
+            interval=RENEW_INTERVAL_SECONDS,
             max_silence=LEASE_SECONDS,
             # `_renew` ends the hold.
             max_duration=None,

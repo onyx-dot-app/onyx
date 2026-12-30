@@ -6,8 +6,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from onyx.cache.interface import CacheBackend
-from onyx.microvm import placement
 from onyx.microvm.lifecycle import NoCheckpointSupport, evict_idle_sandbox_vm
+from onyx.microvm.placement import sandbox_placement_lock
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.server.features.sandbox import daemon_harness
 from onyx.server.features.sandbox.firecracker import harness_state, session_saves
@@ -26,6 +26,7 @@ from tests.external_dependency_unit.microvm.test_firecracker_session_saves impor
     FakeArchiveStore,
 )
 
+_LOCK_KEY = "sandbox_fc:place_lock:"
 _MAX_STEPS = 200
 
 
@@ -56,7 +57,7 @@ def test_a_frozen_idle_stop_does_not_harm_the_running_vm(
         frozen: list[int] = []
 
         def take_over(ref: HarnessSandboxRef = ref, frozen: list[int] = frozen) -> None:
-            tenant_cache.delete(placement._PLACEMENT_LOCK_PREFIX + str(ref.sandbox_id))
+            tenant_cache.delete(_LOCK_KEY + str(ref.sandbox_id))
             sandbox.write_file(ref, "src/work.txt", b"new work")
             placed = get_sandbox_placement(tenant_cache, ref.sandbox_id)
             assert placed is not None
@@ -96,10 +97,8 @@ def test_the_lock_of_a_killed_stop_ends_with_its_lease(
     tenant_cache: CacheBackend, new_sandbox_id: NewSandboxId
 ) -> None:
     sandbox_id = new_sandbox_id()
-    with placement.sandbox_placement_lock(
-        tenant_cache, sandbox_id, blocking=False
-    ) as lock:
+    with sandbox_placement_lock(tenant_cache, sandbox_id, blocking=False) as lock:
         assert lock is not None
         lock.extend(session_saves.SESSION_SAVE_MAX_SECONDS + 60)
-        key = placement._PLACEMENT_LOCK_PREFIX + str(sandbox_id)
+        key = _LOCK_KEY + str(sandbox_id)
         assert tenant_cache.ttl(key) <= 90

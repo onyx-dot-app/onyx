@@ -90,10 +90,10 @@ def clear_container_record(
         return
     for _ in range(_CAS_TRIES):
         raw = tenant_cache.get(key)
-        if confirm_held is not None:
-            confirm_held()
         if raw is None or ContainerRecord.model_validate_json(raw).name != name:
             return
+        if confirm_held is not None:
+            confirm_held()
         if tenant_cache.delete_if_value(key, raw):
             return
     raise StateContentionError(key)
