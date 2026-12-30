@@ -1,12 +1,12 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { endOfDay, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { Calendar } from "@opal/components/calendar/components";
 import { Popover } from "@opal/components/popover/components";
 import {
-  InputChoiceButton,
-  InputChoiceStrip,
+  InputChoice,
+  type InputChoiceOption,
 } from "@opal/components/inputs/input-choice/components";
 import { SvgCalendar } from "@opal/icons";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
@@ -15,7 +15,6 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-import { InputLoader } from "@opal/components/inputs/loading";
 
 export const THIRTY_DAYS = "1M";
 
@@ -41,6 +40,9 @@ interface DatePreset {
   label: string;
   inclusiveDays: number;
 }
+
+/** The value of the option that opens the calendar. */
+const CUSTOM = "custom";
 
 const PRESETS: DatePreset[] = [
   { label: "1D", inclusiveDays: 1 },
@@ -124,6 +126,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   // A date range filters what is shown, so a read-only page keeps it.
   const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
+  const anchorRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [draftRange, setDraftRange] = useState<DraftDateRange>(value);
   const [pendingStart, setPendingStart] = useState<Date>();
@@ -158,119 +161,120 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
     onValueChange(range);
   }
 
+  const options: InputChoiceOption<string>[] = [
+    ...PRESETS.map((preset) => ({
+      value: preset.label,
+      label: presetDisplayLabel(strings, preset),
+    })),
+    {
+      value: CUSTOM,
+      label: customLabel,
+      rightIcon: hasCustomRange ? undefined : SvgCalendar,
+      ariaLabel: value
+        ? strings.dateRangeCustomRange(
+            format(value.from, "MMM d, y"),
+            format(value.to, "MMM d, y")
+          )
+        : strings.dateRangeChooseCustom,
+      "data-testid": "admin-date-range-selector-button",
+    },
+  ];
+
+  function setOpen(open: boolean) {
+    setIsOpen(open);
+    setPendingStart(undefined);
+    setHoveredEnd(undefined);
+    setDraftRange(open && customActive ? value : undefined);
+  }
+
   return (
     <InputTooltip tooltip={tooltip}>
-      <InputChoiceStrip
-        aria-label={strings.dateRange}
-        data-testid="admin-date-range-selector"
-        aria-busy={loading || undefined}
-      >
-        {PRESETS.map((preset) => {
-          const active = !isOpen && activePreset?.label === preset.label;
-
-          return (
-            <InputChoiceButton
-              key={preset.label}
+      <Popover open={isOpen} onOpenChange={setOpen}>
+        <Popover.Anchor asChild>
+          <span ref={anchorRef} className="inline-flex max-w-full">
+            <InputChoice
+              label={strings.dateRange}
+              data-testid="admin-date-range-selector"
               size={size}
-              selected={active}
-              disabled={disabled}
-              onClick={() => selectPreset(preset)}
-            >
-              {presetDisplayLabel(strings, preset)}
-            </InputChoiceButton>
-          );
-        })}
+              disabled={disabledProp}
+              readingAid
+              loading={loading}
+              options={options}
+              value={isOpen ? CUSTOM : (activePreset?.label ?? CUSTOM)}
+              onValueChange={(next) => {
+                if (next === CUSTOM) {
+                  setOpen(!isOpen);
+                  return;
+                }
+                const preset = PRESETS.find((item) => item.label === next);
+                if (preset) selectPreset(preset);
+              }}
+            />
+          </span>
+        </Popover.Anchor>
 
-        <Popover
-          open={isOpen}
-          onOpenChange={(open) => {
-            setIsOpen(open);
-            setPendingStart(undefined);
-            setHoveredEnd(undefined);
-            setDraftRange(open && customActive ? value : undefined);
+        <Popover.Content
+          align="end"
+          // A click on the strip is the strip's to handle: the custom option
+          // closes the calendar, and a preset selects its range.
+          onInteractOutside={(event) => {
+            if (
+              event.target instanceof Node &&
+              anchorRef.current?.contains(event.target)
+            )
+              event.preventDefault();
           }}
         >
-          <Popover.Trigger asChild>
-            <InputChoiceButton
-              size={size}
-              selected={customActive || isOpen}
-              rightIcon={hasCustomRange ? undefined : SvgCalendar}
-              aria-label={
-                value
-                  ? strings.dateRangeCustomRange(
-                      format(value.from, "MMM d, y"),
-                      format(value.to, "MMM d, y")
-                    )
-                  : strings.dateRangeChooseCustom
-              }
-              aria-pressed={customActive}
-              disabled={disabled}
-              aria-haspopup="dialog"
-              aria-expanded={isOpen}
-              data-testid="admin-date-range-selector-button"
-            >
-              {customLabel}
-            </InputChoiceButton>
-          </Popover.Trigger>
-
-          <Popover.Content align="end">
-            <div className="flex w-full justify-center">
-              <Calendar
-                mode="range"
-                defaultMonth={customActive ? value?.from : undefined}
-                selected={draftRange}
-                modifiers={
-                  pendingStart && hoveredEnd
-                    ? {
-                        range_preview_start:
+          <div className="flex w-full justify-center">
+            <Calendar
+              mode="range"
+              defaultMonth={customActive ? value?.from : undefined}
+              selected={draftRange}
+              modifiers={
+                pendingStart && hoveredEnd
+                  ? {
+                      range_preview_start:
+                        pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
+                      range_preview_middle: {
+                        after:
                           pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
-                        range_preview_middle: {
-                          after:
-                            pendingStart < hoveredEnd
-                              ? pendingStart
-                              : hoveredEnd,
-                          before:
-                            pendingStart < hoveredEnd
-                              ? hoveredEnd
-                              : pendingStart,
-                        },
-                        range_preview_end:
+                        before:
                           pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
-                      }
-                    : undefined
-                }
-                onDayMouseEnter={(day) => {
-                  if (pendingStart) setHoveredEnd(day);
-                }}
-                onDayClick={(day) => {
-                  if (disabled) return;
-                  if (!pendingStart) {
-                    setDraftRange({ from: day });
-                    setPendingStart(day);
-                    setHoveredEnd(undefined);
-                    return;
-                  }
-
-                  const from = startOfDay(
-                    day < pendingStart ? day : pendingStart
-                  );
-                  const to = endOfDay(day < pendingStart ? pendingStart : day);
-
-                  setPendingStart(undefined);
+                      },
+                      range_preview_end:
+                        pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
+                    }
+                  : undefined
+              }
+              onDayMouseEnter={(day) => {
+                if (pendingStart) setHoveredEnd(day);
+              }}
+              onDayClick={(day) => {
+                if (disabled) return;
+                if (!pendingStart) {
+                  setDraftRange({ from: day });
+                  setPendingStart(day);
                   setHoveredEnd(undefined);
-                  setDraftRange({ from, to });
-                  onValueChange({ from, to });
-                  setIsOpen(false);
-                }}
-                numberOfMonths={1}
-                disabled={(date) => disabled || date > new Date()}
-              />
-            </div>
-          </Popover.Content>
-        </Popover>
-        {/* At the group's end; the presets stay usable. */}
-        {loading && <InputLoader />}
-      </InputChoiceStrip>
+                  return;
+                }
+
+                const from = startOfDay(
+                  day < pendingStart ? day : pendingStart
+                );
+                const to = endOfDay(day < pendingStart ? pendingStart : day);
+
+                setPendingStart(undefined);
+                setHoveredEnd(undefined);
+                setDraftRange({ from, to });
+                onValueChange({ from, to });
+                setIsOpen(false);
+              }}
+              numberOfMonths={1}
+              disabled={(date) => disabled || date > new Date()}
+            />
+          </div>
+        </Popover.Content>
+      </Popover>
     </InputTooltip>
   );
 });

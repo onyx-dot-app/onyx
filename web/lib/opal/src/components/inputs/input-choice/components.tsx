@@ -1,14 +1,11 @@
 "use client";
 
-import {
-  Button,
-  type ButtonProps,
-} from "@opal/components/buttons/button/components";
+import { Button } from "@opal/components/buttons/button/components";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { mergeRefs } from "@opal/utils";
 import { useRef } from "react";
 import { useTabIndicator } from "@opal/components/tabs/hooks";
 import "@opal/components/inputs/input-choice/styles.css";
@@ -17,8 +14,13 @@ export interface InputChoiceOption<T extends string> {
   value: T;
   label: string | RichStr;
   icon?: IconFunctionComponent;
+  /** An icon after the label. */
+  rightIcon?: IconFunctionComponent;
   description?: string | RichStr;
   disabled?: boolean;
+  /** The accessible name, when the label alone does not say enough. */
+  ariaLabel?: string;
+  "data-testid"?: string;
 }
 
 export type InputChoiceProps<T extends string> = {
@@ -35,39 +37,106 @@ export type InputChoiceProps<T extends string> = {
       disabled?: boolean;
       iconOnly?: boolean;
       readingAid?: boolean;
+      /**
+       * Work behind the choice is running. A spinner shows at the end of the
+       * strip, and the options stay usable. @default false
+       */
+      loading?: boolean;
     }
   | { readOnly: true }
 );
 
-type InputChoiceStripProps = Omit<
-  React.ComponentPropsWithRef<"div">,
-  "className" | "role" | "style"
->;
-
 const OPTION_SELECTOR = ".opal-input-choice-option";
 
+function optionAttributes(selected: boolean, size: "md" | "sm") {
+  return {
+    className: "opal-input-choice-option",
+    "data-state": selected ? "active" : "inactive",
+    "data-size": size === "sm" ? "sm" : undefined,
+  };
+}
+
+/** The step that a key asks for, or null for a key that does not move. */
+function keyStep(
+  key: string,
+  rtl: boolean
+): "next" | "previous" | "first" | "last" | null {
+  switch (key) {
+    case "ArrowRight":
+      return rtl ? "previous" : "next";
+    case "ArrowLeft":
+      return rtl ? "next" : "previous";
+    case "ArrowDown":
+      return "next";
+    case "ArrowUp":
+      return "previous";
+    case "Home":
+      return "first";
+    case "End":
+      return "last";
+    default:
+      return null;
+  }
+}
+
 /**
- * The strip, and the surface of the selected option. The surface slides from
- * option to option, as the surface of `Tabs` does.
+ * Picks one of a few options in a tinted strip. One surface slides from the
+ * selected option to the next, as the surface of `Tabs` does, and the keys
+ * are those of `Tabs`: the strip is one tab stop, and the arrow keys, Home
+ * and End move to an option and select it.
  */
-export function InputChoiceStrip({
-  ref,
-  children,
-  ...props
-}: InputChoiceStripProps) {
+export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
+  const { options, value, label } = props;
+  const disabled = useInputDisabled(
+    !props.readOnly && props.disabled,
+    !props.readOnly && props.readingAid
+  );
   const stripRef = useRef<HTMLDivElement>(null);
   const { style, animate } = useTabIndicator(
     stripRef,
     stripRef,
-    undefined,
+    value ?? undefined,
     OPTION_SELECTOR
   );
+  const size = props.readOnly ? "md" : (props.size ?? "md");
+  const usable = options.filter((option) => !disabled && !option.disabled);
+  // The one option that Tab reaches: the selected one, or the first.
+  const tabStop =
+    usable.find((option) => option.value === value)?.value ?? usable[0]?.value;
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLElement>, from: T) {
+    if (props.readOnly) return;
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const step = keyStep(event.key, rtl);
+    const index = usable.findIndex((option) => option.value === from);
+    if (step === null || index === -1) return;
+    const target =
+      step === "first"
+        ? usable[0]
+        : step === "last"
+          ? usable[usable.length - 1]
+          : usable[
+              (index + (step === "next" ? 1 : -1) + usable.length) %
+                usable.length
+            ];
+    if (!target) return;
+    event.preventDefault();
+    stripRef.current
+      ?.querySelector<HTMLElement>(
+        `[data-choice-value="${CSS.escape(target.value)}"] .interactive`
+      )
+      ?.focus();
+    if (target.value !== from) props.onValueChange(target.value);
+  }
+
   return (
     <div
-      ref={mergeRefs(stripRef, ref)}
+      ref={stripRef}
       className="opal-input-choice"
       role="group"
-      {...props}
+      aria-label={label}
+      aria-busy={(!props.readOnly && props.loading) || undefined}
+      data-testid={props["data-testid"]}
     >
       <div
         className="opal-input-choice-surface"
@@ -79,49 +148,11 @@ export function InputChoiceStrip({
           opacity: style.opacity,
         }}
       />
-      {children}
-    </div>
-  );
-}
-
-function optionAttributes(selected: boolean, size: ButtonProps["size"]) {
-  return {
-    className: "opal-input-choice-option",
-    "data-state": selected ? "active" : "inactive",
-    "data-size": size === "sm" ? "sm" : undefined,
-  };
-}
-
-export function InputChoiceButton({
-  selected,
-  ...props
-}: ButtonProps & { selected: boolean }) {
-  return (
-    <span {...optionAttributes(selected, props.size)}>
-      <Button
-        prominence="internal"
-        interaction={selected ? "active" : undefined}
-        aria-pressed={selected}
-        {...props}
-      />
-    </span>
-  );
-}
-
-export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
-  const { options, value, label } = props;
-  const disabled = useInputDisabled(
-    !props.readOnly && props.disabled,
-    !props.readOnly && props.readingAid
-  );
-
-  return (
-    <InputChoiceStrip aria-label={label} data-testid={props["data-testid"]}>
       {options.map((option) => {
         const selected = option.value === value;
         if (props.readOnly) {
           return selected ? (
-            <span key={option.value} {...optionAttributes(true, "md")}>
+            <span key={option.value} {...optionAttributes(true, size)}>
               <Section width="auto" height="auto" padding={[1, 1.5]}>
                 <Content
                   icon={option.icon}
@@ -135,30 +166,45 @@ export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
           ) : null;
         }
         const shared = {
-          size: props.size ?? "md",
-          selected,
+          prominence: "internal",
+          size,
+          interaction: selected ? "active" : undefined,
+          "aria-pressed": selected,
+          tabIndex: option.value === tabStop ? 0 : -1,
           disabled: disabled || option.disabled,
           onClick: () => props.onValueChange(option.value),
-        };
-        return props.iconOnly && option.icon ? (
-          <InputChoiceButton
+          onKeyDown: (event: React.KeyboardEvent<HTMLElement>) =>
+            onKeyDown(event, option.value),
+          "data-testid": option["data-testid"],
+        } as const;
+        return (
+          <span
             key={option.value}
-            {...shared}
-            icon={option.icon}
-            aria-label={toPlainString(option.label)}
-            tooltip={option.description ?? option.label}
-          />
-        ) : (
-          <InputChoiceButton
-            key={option.value}
-            {...shared}
-            icon={option.icon}
-            tooltip={option.description}
+            data-choice-value={option.value}
+            {...optionAttributes(selected, size)}
           >
-            {option.label}
-          </InputChoiceButton>
+            {props.iconOnly && option.icon ? (
+              <Button
+                {...shared}
+                icon={option.icon}
+                aria-label={option.ariaLabel ?? toPlainString(option.label)}
+                tooltip={option.description ?? option.label}
+              />
+            ) : (
+              <Button
+                {...shared}
+                icon={option.icon}
+                rightIcon={option.rightIcon}
+                aria-label={option.ariaLabel}
+                tooltip={option.description}
+              >
+                {option.label}
+              </Button>
+            )}
+          </span>
         );
       })}
-    </InputChoiceStrip>
+      {!props.readOnly && props.loading && <InputLoader />}
+    </div>
   );
 }
