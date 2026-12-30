@@ -62,7 +62,7 @@ export default function UsageStats({
                 <Text
                   as="p"
                   font="figure-small-label"
-                  color="text-01"
+                  color="text-02"
                   maxLines={1}
                   overflowTooltip
                 >
