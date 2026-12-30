@@ -118,6 +118,109 @@ See Notion's [page connection instructions](https://www.notion.com/help/add-and-
   </Step>
 </Steps>
 
+## Index each user's own Notion pages
+
+{/* Release gate: do not publish this section until live check L2 (a Notion connection loses access when its member does) passes and product decisions P1 (which user token) and P2 (page-picker coverage) are made. See the personal index Notion plan. */}
+
+A per-user Notion connector shows each user only the Notion pages that the user shares with Onyx. Each user connects their own Notion account. An admin Notion connection reads the page content one time for all users. Per-user connectors are available on Onyx Cloud and Enterprise Edition.
+
+### How per-user indexing works
+
+- **Content:** The admin connection reads each page that is shared with it, one time. Onyx stores one copy of a page, also when many users share it.
+- **Access:** Each user signs in to Notion through Onyx. In Notion's sign-in screen, the user picks the pages to share. A user finds a page in Onyx only when the user shared it and the admin connection can read it.
+- **New pages:** Onyx lists the pages that each user shared. The first listing runs when the user connects. Later listings run once a day by default.
+- **Removed pages:** When a user searches, Onyx asks Notion again if the user's connection can read each Notion page in the results. A page that Notion refuses drops out of the results, and Onyx removes the user's access to it.
+
+### Before you begin
+
+- An Onyx admin account with permission to manage connectors and actions.
+- A Notion internal connection with **Read content**, shared with every page that users can index. See [Create an internal connection](#create-an-internal-connection) and [Give the connection access to pages](#give-the-connection-access-to-pages).
+- A Notion workspace owner who can create a public (OAuth) connection.
+
+### Set up per-user Notion indexing
+
+<Steps>
+  <Step title="Get the redirect URI">
+    Call `GET /api/admin/integrations/index-presets` with an admin API key. The `notion` entry gives the `redirect_uri` of your Onyx deployment and the setup steps in Notion.
+  </Step>
+  <Step title="Create a public connection in Notion">
+    In the [Notion developer portal](https://app.notion.com/developers/connections), select **New connection**. Select **OAuth** as the authentication method. Under capabilities, turn on **Read content** only. Under the OAuth settings, add the redirect URI from the previous step. Copy the OAuth client ID and the OAuth client secret.
+  </Step>
+  <Step title="Add the Notion sign-in to Onyx">
+    Create an index-only integration with the client ID and the client secret. Onyx adds Notion's authorization URL, token URL and other OAuth settings.
+
+    ```bash
+    curl -X POST "https://<your-onyx-domain>/api/admin/integrations" \
+      -H "Authorization: Bearer <admin-api-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Notion",
+        "auth_mode": "individual",
+        "auth_method": "oauth2",
+        "oauth_client": {
+          "provider_mode": "manual",
+          "client_id": "<notion-oauth-client-id>",
+          "client_secret": "<notion-oauth-client-secret>"
+        },
+        "config": {"shape": "index_only", "source": "notion"}
+      }'
+    ```
+
+    Keep the `id` of the integration from the response.
+  </Step>
+  <Step title="Add the admin Notion credential">
+    Create a credential with the token of the internal connection. Keep its `id`.
+
+    ```bash
+    curl -X POST "https://<your-onyx-domain>/api/manage/credential" \
+      -H "Authorization: Bearer <admin-api-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "source": "notion",
+        "name": "Notion admin connection",
+        "admin_public": true,
+        "credential_json": {"notion_integration_token": "<internal-connection-token>"}
+      }'
+    ```
+  </Step>
+  <Step title="Create the per-user connector">
+    Create the per-user connector with the integration and the credential. `connect_public: true` lets every user connect. To limit who can connect, set `connect_public` to `false` and list the user groups in `connect_group_ids`.
+
+    ```bash
+    curl -X POST "https://<your-onyx-domain>/api/manage/admin/personal-index/templates" \
+      -H "Authorization: Bearer <admin-api-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Notion",
+        "source": "notion",
+        "input_type": "poll",
+        "connector_specific_config": {},
+        "integration_id": <integration-id>,
+        "content_credential_id": <credential-id>,
+        "connect_public": true
+      }'
+    ```
+
+    Onyx starts to index the pages that the admin connection can read.
+  </Step>
+</Steps>
+
+### What users see
+
+A user connects Notion one time. Onyx opens Notion's sign-in screen. The user selects the workspace and picks the pages to share with Onyx, then returns to Onyx. Onyx lists the picked pages and their child pages. Search and chat then include those pages for that user only.
+
+To share more pages or stop sharing a page, the user changes the connection in Notion: **Settings → Connections**. If the user removes the connection in Notion, Onyx asks the user to connect again.
+
+### Limits
+
+| Limit | What it means |
+| --- | --- |
+| Only pages with full access | Notion's page picker shows only pages where the user has full access. A user with view, comment or edit access cannot share a page, so Onyx never shows that page to the user. |
+| New shares appear late | A page that a user shares after the last listing appears after the next listing, by default within one day. Notion's search can also omit a new page for a short time. |
+| Pages the admin connection cannot read | Onyx indexes only pages that the admin connection can read. A page that a user shares, but the admin connection cannot read, does not appear. |
+| One workspace for each user | Each user connects one Notion workspace to the per-user connector. |
+| Notion rate limits | Notion allows about three requests each second for each connection. Large first listings can take longer. |
+
 ## Troubleshooting
 
 | Problem | What to check |
