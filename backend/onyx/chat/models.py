@@ -1138,6 +1138,8 @@ class ChatFeatureState(BaseModel):
     reminders_enabled: bool
     # A checkpoint without this field resumes without the diagram line.
     renders_diagrams: bool = False
+    # A checkpoint without this field resumes without the files section.
+    files_section: str | None = None
     timezone: str = "UTC"
     # The root offers the scheduled task tools. A checkpoint without this
     # field has them when its saved step offered them.
@@ -1178,6 +1180,9 @@ class ChatTurnSetup(BaseModel):
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
     sandbox_tools: bool
+    # Why the turn has no sandbox to create files in, for the system prompt;
+    # None when it has one.
+    files_section: str | None
     # The browser that the turn's browser tools drive; None: no browser
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None

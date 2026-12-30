@@ -46,6 +46,19 @@ ENVIRONMENT_SECTION = f"""
 - Long tool results: the result shows part of the text and the path of a file in the VM that holds the text.
 """.strip()
 
+# The system prompt's last section when the turn offers no sandbox tools, so
+# that the model names the real cause when the user asks for a file.
+# FILES_NEED_ADMIN_SECTION: the workspace cannot use sandboxes now.
+# FILES_NEED_REGULAR_CHAT_SECTION: it can, but this turn gets none.
+FILES_NEED_ADMIN_SECTION = """
+# Files
+You cannot create files such as PDF, Word, Excel or PowerPoint documents, because chat sandboxes are not available in this Onyx workspace. When the user asks for a file that none of your tools can create, say this first and tell them to ask an Onyx admin to enable chat sandboxes or check that they run. Then offer the content as text in the chat.
+""".strip()
+FILES_NEED_REGULAR_CHAT_SECTION = """
+# Files
+You cannot create files such as PDF, Word, Excel or PowerPoint documents here, because this chat has no sandbox. When the user asks for a file that none of your tools can create, say this first and tell them to ask in their own regular chat in the Onyx web app, not incognito, with one model selected that supports tools. Then offer the content as text in the chat.
+""".strip()
+
 # The tools section's lines for the sandbox tools that the turn offers.
 # `{edit_tools}` names the file tools; FILE_EDIT_SHELL_USE follows when the
 # turn offers the command tool `{shell}`, then SHELL_SEPARATOR_GUIDANCE.
