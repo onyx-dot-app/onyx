@@ -17,10 +17,13 @@ import httpx
 import pytest
 from fastapi import FastAPI, Response
 from httpx_oauth.clients.google import GoogleOAuth2
+from httpx_oauth.clients.openid import OpenIDConfigurationError
 from httpx_oauth.exceptions import GetIdEmailError
 from sqlalchemy.orm import Session
 
 from onyx.auth import users
+from onyx.auth.oidc_client import OpenIDConfigurationIssuerMismatch
+from onyx.auth.sso_url_guard import UnsafeSSOUrl
 from onyx.auth.users import (
     CSRF_TOKEN_COOKIE_NAME,
     CSRF_TOKEN_KEY,
@@ -759,6 +762,7 @@ class _SignInRush:
         self.holders: set[int] = set()
         self.sessions_on_event_loop = 0
         self.fetches_with_a_session: list[bool] = []
+        self.fetch_error: Exception | None = None
         oidc_multi._CLIENT_CACHE.clear()
         monkeypatch.setattr(oidc_multi, "get_session_with_current_tenant", self.session)
         monkeypatch.setattr(
@@ -780,6 +784,8 @@ class _SignInRush:
     def build_client(self, provider: SSOProvider, _config: dict[str, Any]) -> Any:
         time.sleep(0.05)  # test-flakes: allow the provider answers slowly
         self.fetches_with_a_session.append(_SIGN_IN.get() in self.holders)
+        if self.fetch_error is not None:
+            raise self.fetch_error
         return GoogleOAuth2("cid", "secret", name=provider.name)
 
 
@@ -789,7 +795,7 @@ async def _authorize(client: httpx.AsyncClient, number: int) -> int:
 
 
 @pytest.mark.asyncio
-async def test_sign_in_rush_holds_no_session_during_the_fetch(
+async def test_sign_in_rush_holds_no_session_during_one_shared_fetch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rush = _SignInRush(monkeypatch)
@@ -801,8 +807,7 @@ async def test_sign_in_rush_holds_no_session_during_the_fetch(
         statuses = await asyncio.gather(*[_authorize(client, n) for n in range(20)])
 
     assert statuses == [200] * 20
-    assert rush.fetches_with_a_session
-    assert not any(rush.fetches_with_a_session)
+    assert rush.fetches_with_a_session == [False]
     assert rush.sessions_on_event_loop == 0
     oidc_multi._CLIENT_CACHE.clear()
 
@@ -817,4 +822,114 @@ async def test_callback_flow_holds_no_session_during_the_fetch(
     assert flow.enforce_verified_domain is True
     assert rush.fetches_with_a_session == [False]
     assert rush.sessions_on_event_loop == 0
+    oidc_multi._CLIENT_CACHE.clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fetch_error", "raised"),
+    [
+        (UnsafeSSOUrl("blocked"), OnyxError),
+        (OpenIDConfigurationError("no answer"), OpenIDConfigurationError),
+        (OpenIDConfigurationIssuerMismatch("other"), OpenIDConfigurationIssuerMismatch),
+    ],
+)
+async def test_failed_fetch_reaches_each_waiter_and_is_not_kept(
+    monkeypatch: pytest.MonkeyPatch, fetch_error: Exception, raised: type[Exception]
+) -> None:
+    rush = _SignInRush(monkeypatch)
+    rush.fetch_error = fetch_error
+    results = await asyncio.gather(
+        *[
+            oidc_multi._get_oauth_client(_provider(), dict(_OIDC_CONFIG))
+            for _ in range(3)
+        ],
+        return_exceptions=True,
+    )
+    assert [type(result) for result in results] == [raised] * 3
+    # One shared exception would collect the traceback of each waiter.
+    assert len({id(result) for result in results}) == 3
+    assert len(rush.fetches_with_a_session) == 1
+
+    rush.fetch_error = None
+    await oidc_multi._get_oauth_client(_provider(), dict(_OIDC_CONFIG))
+    assert len(rush.fetches_with_a_session) == 2
+    oidc_multi._CLIENT_CACHE.clear()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_sign_in_does_not_cancel_the_shared_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rush = _SignInRush(monkeypatch)
+    first = asyncio.create_task(
+        oidc_multi._get_oauth_client(_provider(), dict(_OIDC_CONFIG))
+    )
+    await asyncio.sleep(0)  # test-flakes: allow one turn of the event loop, no wait
+    second = asyncio.create_task(
+        oidc_multi._get_oauth_client(_provider(), dict(_OIDC_CONFIG))
+    )
+    await asyncio.sleep(0)  # test-flakes: allow one turn of the event loop, no wait
+    first.cancel()
+    assert (await second).name == "okta"
+    assert first.cancelled()
+    assert rush.fetches_with_a_session == [False]
+    oidc_multi._CLIENT_CACHE.clear()
+
+
+@pytest.mark.asyncio
+async def test_stuck_fetch_fails_its_sign_ins_and_holds_few_threads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _SignInRush(monkeypatch)
+    release = threading.Event()
+    fetches: list[bool] = []
+    stuck = True
+    # The fetch thread must start within the limit, also on a busy machine.
+    limit = 0.5
+
+    def build_client(provider: SSOProvider, _config: dict[str, Any]) -> Any:
+        fetches.append(stuck)
+        if stuck:
+            assert release.wait(10)
+        return GoogleOAuth2("cid", "secret", name=provider.name)
+
+    async def sign_ins(count: int) -> list[Any]:
+        return await asyncio.gather(
+            *[
+                oidc_multi._get_oauth_client(_provider(), dict(_OIDC_CONFIG))
+                for _ in range(count)
+            ],
+            return_exceptions=True,
+        )
+
+    monkeypatch.setattr(oidc_multi, "_build_client", build_client)
+    monkeypatch.setattr(oidc_multi, "_CLIENT_FETCH_LIMIT_SECONDS", limit)
+    try:
+        failed = await sign_ins(3)
+        assert [type(result) for result in failed] == [OpenIDConfigurationError] * 3
+        assert fetches == [True]
+
+        # The provider recovers while the first fetch is still stuck.
+        stuck = False
+        monkeypatch.setattr(oidc_multi, "_CLIENT_FETCH_LIMIT_SECONDS", 5)
+        assert [client.name for client in await sign_ins(1)] == ["okta"]
+        assert fetches == [True, False]
+
+        oidc_multi._CLIENT_CACHE.clear()
+        stuck = True
+        monkeypatch.setattr(oidc_multi, "_CLIENT_FETCH_LIMIT_SECONDS", limit)
+        for _ in range(5):
+            assert isinstance((await sign_ins(1))[0], OpenIDConfigurationError)
+        assert fetches.count(True) == oidc_multi._MAX_FETCH_THREADS_PER_PROVIDER
+    finally:
+        release.set()
+    for _ in range(500):
+        if not oidc_multi._FETCH_THREADS:
+            break
+        await asyncio.sleep(0.01)  # test-flakes: allow the threads end
+    # A fetch that ends late still serves the next sign-in.
+    started = len(fetches)
+    assert [client.name for client in await sign_ins(1)] == ["okta"]
+    assert len(fetches) == started
     oidc_multi._CLIENT_CACHE.clear()
