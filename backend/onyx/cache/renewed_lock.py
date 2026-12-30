@@ -1,3 +1,4 @@
+import threading
 import time
 
 from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
@@ -25,6 +26,8 @@ class RenewedCacheLock(CacheLock):
         self._hold_until = 0.0
         self._lock = cache.lock(name, timeout=min(hold_seconds, LEASE_SECONDS))
         self._heartbeat: LeaseHeartbeat | None = None
+        # Keeps a slow renewal from putting an older limit over a new one.
+        self._extending = threading.Lock()
 
     def acquire(
         self, blocking: bool = True, blocking_timeout: float | None = None
@@ -40,8 +43,9 @@ class RenewedCacheLock(CacheLock):
 
     def extend(self, ttl_seconds: float) -> None:
         self._stop_heartbeat()
-        self._lock.extend(min(ttl_seconds, LEASE_SECONDS))
-        self._start_hold(ttl_seconds)
+        with self._extending:
+            self._lock.extend(min(ttl_seconds, LEASE_SECONDS))
+            self._start_hold(ttl_seconds)
 
     def owned(self) -> bool:
         return self._lock.owned()
@@ -66,11 +70,12 @@ class RenewedCacheLock(CacheLock):
             self._heartbeat = None
 
     def _renew(self) -> bool:
-        left = self._hold_until - time.monotonic()
-        if left <= 0:
-            return False
-        try:
-            self._lock.extend(min(left, LEASE_SECONDS))
-        except CacheLockLostError:
-            return False
-        return True
+        with self._extending:
+            left = self._hold_until - time.monotonic()
+            if left <= 0:
+                return False
+            try:
+                self._lock.extend(min(left, LEASE_SECONDS))
+            except CacheLockLostError:
+                return False
+            return True
