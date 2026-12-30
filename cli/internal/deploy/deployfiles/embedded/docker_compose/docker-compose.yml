@@ -545,15 +545,14 @@ services:
     # 2. Uncomment the ports below
     # ports:
     #   - "6379:6379"
-    # docker silently mounts /data even without an explicit volume mount, which enables
-    # persistence. explicitly setting save and appendonly forces ephemeral behavior.
-    command: redis-server --save "" --appendonly no
+    # Sandbox session saves and container records live in Redis without a TTL, so the
+    # cache must survive restarts. Persist the append-only file on a named volume.
+    command: redis-server --appendonly yes --appendfsync everysec --save ""
     env_file:
       - path: .env
         required: false
-    # Use tmpfs to prevent creation of anonymous volumes for /data
-    tmpfs:
-      - /data
+    volumes:
+      - cache_data:/data
 
   object-store:
     # SeaweedFS behind an S3 API. Only the S3 gateway listens beyond loopback,
@@ -686,6 +685,8 @@ services:
 volumes:
   # Necessary for persisting data for use
   db_volume:
+  # Persistent Redis data (AOF), including durable sandbox state.
+  cache_data:
   object_store_data:
   minio_data:
   # Caches to prevent re-downloading models, not strictly necessary
