@@ -2,12 +2,15 @@
    one surface that slides to the selected option. */
 .opal-input-choice {
   --choice-radius: var(--radius-08);
+  --choice-size: 2.25rem;
 
   position: relative;
   display: inline-flex;
   max-width: 100%;
   flex-shrink: 0;
-  align-items: stretch;
+  align-items: center;
+  gap: 0;
+  padding: 0;
   overflow-x: auto;
   border-radius: var(--choice-radius);
   background-color: var(--background-tint-03);
@@ -18,19 +21,28 @@
   z-index: 1;
   display: flex;
   flex-shrink: 0;
-  align-items: stretch;
-  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  /* An option is never narrower than it is tall, and its label is one line. */
+  height: var(--choice-size);
+  min-width: var(--choice-size);
+  white-space: nowrap;
   border-radius: var(--choice-radius);
 }
 
 .opal-input-choice-option[data-size="sm"] {
-  min-height: 1.75rem;
+  --choice-size: 1.75rem;
 }
 
-/* The button fills its option, so a click anywhere in the option selects it. */
+/* The button fills its option, so a click anywhere in the option selects it,
+   and its content sits in the middle. */
 .opal-input-choice-option .interactive {
   display: flex;
   align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex: 1 1 auto;
+  min-width: var(--choice-size);
   padding-inline: 0.25rem;
   border-radius: var(--choice-radius);
 }
