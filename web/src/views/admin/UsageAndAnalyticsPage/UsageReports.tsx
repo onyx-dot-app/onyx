@@ -95,13 +95,15 @@ function requestorOf(report: UsageReportMetadata, systemLabel: string): string {
 interface ReportRowProps {
   report: UsageReportMetadata;
   justArrived: boolean;
+  /** Called after the report is deleted, when its row and its buttons are gone. */
+  onDeleted?: () => void;
 }
 
 /**
  * A finished report. Its download button saves the ZIP, its title takes a
  * name, and its trash button deletes the report. The row itself does nothing.
  */
-function ReportRow({ report, justArrived }: ReportRowProps) {
+function ReportRow({ report, justArrived, onDeleted }: ReportRowProps) {
   const t = useTranslations("admin.analytics");
   const locale = useLocale();
   const { mutate } = useSWRConfig();
@@ -112,9 +114,19 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
   const downloadLabel = t("reports.row.downloadButton.ariaLabel", { label });
   const downloadUrl = usageReportDownloadUrl(report.report_name);
 
+  // One rename at a time, in the order of the edits. Two requests that are
+  // open together can arrive in the other order, and the older name would
+  // stay.
+  const renames = useRef<Promise<void>>(Promise.resolve());
   async function rename(next: string) {
+    const earlier = renames.current;
+    const sent = earlier.then(() =>
+      renameUsageReport(report.report_name, next)
+    );
+    // A rename that fails must not stop the ones after it.
+    renames.current = sent.catch(() => undefined);
     try {
-      await renameUsageReport(report.report_name, next);
+      await sent;
       await mutate(SWR_KEYS.usageReport);
     } catch (error) {
       console.error("Failed to rename the usage report:", error);
@@ -128,6 +140,7 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
       await deleteUsageReport(report.report_name);
       await mutate(SWR_KEYS.usageReport);
       deleteModal.toggle(false);
+      onDeleted?.();
     } catch (error) {
       console.error("Failed to delete the usage report:", error);
       toast.error(t("reports.toasts.deleteFailed"));
@@ -619,6 +632,8 @@ export default function UsageReports() {
                   key={report.report_name}
                   report={report}
                   justArrived={report.report_name === arrivedReportName}
+                  // The trash button that had the focus is gone.
+                  onDeleted={() => search.focusSearch()}
                 />
               ))}
             </Section>
