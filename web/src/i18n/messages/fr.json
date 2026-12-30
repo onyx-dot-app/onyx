@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "Dépense la plus élevée en une journée",
           "label": "Jour le plus actif"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "Tokens écrits dans le cache",
           "label": "Écritures du cache"
         },
-        "noSpend": {
-          "detail": "Aucune dépense enregistrée"
-        },
         "spend": {
           "detail": "Activité LLM en arrière-plan",
           "label": "Dépenses système"
@@ -6881,9 +6879,11 @@
           "label": "Total des jetons"
         },
         "topCategory": {
+          "detail": "Dépense la plus élevée par catégorie",
           "label": "Catégorie principale"
         },
         "topModel": {
+          "detail": "Dépense la plus élevée par modèle",
           "label": "Modèle principal"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} utilisateurs avec des enregistrements",
+          "detail": "Utilisateurs avec une utilisation enregistrée",
           "label": "Utilisateurs actifs"
         },
         "topSpender": {
-          "label": "Utilisateur le plus dépensier",
-          "noSpend": "Aucune dépense enregistrée"
+          "detail": "Dépense la plus élevée sur cette période",
+          "label": "Utilisateur le plus dépensier"
         },
         "totalTokens": {
           "detail": "Entrée (y compris les lectures du cache) et sortie",

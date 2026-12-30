@@ -256,7 +256,6 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
     (sum, row) => sum + row.cache_creation_tokens,
     0
   );
-  const noSpend = t("summary.noSpend.detail");
   const totalCostCents = rows.reduce((sum, row) => sum + row.cost_cents, 0);
   const totalTokens = rows.reduce((sum, row) => sum + row.total_tokens, 0);
   const unattributedCostCents =
@@ -315,25 +314,19 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
             {
               label: t("summary.topCategory.label"),
               value: topCategory ? categoryLabel(topCategory.key, t) : "—",
-              detail: topCategory
-                ? formatCost(topCategory.costCents, locale)
-                : noSpend,
+              detail: t("summary.topCategory.detail"),
             },
             {
               label: t("summary.topModel.label"),
               value: topModel?.key ?? "—",
-              detail: topModel
-                ? formatCost(topModel.costCents, locale)
-                : noSpend,
+              detail: t("summary.topModel.detail"),
             },
             {
               label: t("summary.busiestDay.label"),
               value: busiestDay
                 ? formatCalendarDay(busiestDay.key, locale, { withYear: true })
                 : "—",
-              detail: busiestDay
-                ? formatCost(busiestDay.costCents, locale)
-                : noSpend,
+              detail: t("summary.busiestDay.detail"),
             },
           ]}
         />

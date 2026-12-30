@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "单日支出最高",
           "label": "用量最高的一天"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "写入缓存的令牌",
           "label": "缓存写入"
         },
-        "noSpend": {
-          "detail": "没有支出记录"
-        },
         "spend": {
           "detail": "后台 LLM 活动",
           "label": "系统支出"
@@ -6881,9 +6879,11 @@
           "label": "总 Token 数"
         },
         "topCategory": {
+          "detail": "按类别支出最高",
           "label": "最高类别"
         },
         "topModel": {
+          "detail": "按模型支出最高",
           "label": "最高模型"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} 位用户有记录",
+          "detail": "有用量记录的用户",
           "label": "活跃用户"
         },
         "topSpender": {
-          "label": "支出最高的用户",
-          "noSpend": "未记录支出"
+          "detail": "此期间支出最高",
+          "label": "支出最高的用户"
         },
         "totalTokens": {
           "detail": "输入（含缓存读取）和输出",

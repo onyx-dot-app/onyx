@@ -93,16 +93,12 @@ export default function PerUserUsagePanel({
               {
                 label: t("summary.activeUsers.label"),
                 value: formatTokens(activeUsers, locale),
-                detail: t("summary.activeUsers.detail", {
-                  count: users.length,
-                }),
+                detail: t("summary.activeUsers.detail"),
               },
               {
                 label: t("summary.topSpender.label"),
-                value: topSpender
-                  ? formatCost(topSpender.totals.cost_cents, locale)
-                  : "—",
-                detail: topSpender?.email ?? t("summary.topSpender.noSpend"),
+                value: topSpender?.email ?? "—",
+                detail: t("summary.topSpender.detail"),
               },
             ]}
           />

@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "하루 최고 지출",
           "label": "가장 사용량이 많은 날"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "캐시에 기록한 토큰",
           "label": "캐시 쓰기"
         },
-        "noSpend": {
-          "detail": "기록된 지출 없음"
-        },
         "spend": {
           "detail": "백그라운드 LLM 활동",
           "label": "시스템 비용"
@@ -6881,9 +6879,11 @@
           "label": "총 토큰"
         },
         "topCategory": {
+          "detail": "카테고리별 최고 지출",
           "label": "최다 카테고리"
         },
         "topModel": {
+          "detail": "모델별 최고 지출",
           "label": "최다 모델"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "기록이 있는 사용자 {count, number}명",
+          "detail": "사용량이 기록된 사용자",
           "label": "활성 사용자"
         },
         "topSpender": {
-          "label": "최다 지출 사용자",
-          "noSpend": "기록된 지출 없음"
+          "detail": "이 기간의 최고 지출",
+          "label": "최다 지출 사용자"
         },
         "totalTokens": {
           "detail": "입력(캐시 읽기 포함) 및 출력",

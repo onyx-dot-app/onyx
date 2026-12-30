@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "Höchste Ausgaben an einem Tag",
           "label": "Aktivster Tag"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "In den Cache geschriebene Tokens",
           "label": "Cache-Schreibzugriffe"
         },
-        "noSpend": {
-          "detail": "Keine Ausgaben erfasst"
-        },
         "spend": {
           "detail": "LLM-Aktivität im Hintergrund",
           "label": "Systemausgaben"
@@ -6881,9 +6879,11 @@
           "label": "Token insgesamt"
         },
         "topCategory": {
+          "detail": "Höchste Ausgaben nach Kategorie",
           "label": "Top-Kategorie"
         },
         "topModel": {
+          "detail": "Höchste Ausgaben nach Modell",
           "label": "Top-Modell"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} Benutzer mit Einträgen",
+          "detail": "Nutzer mit erfasster Nutzung",
           "label": "Aktive Benutzer"
         },
         "topSpender": {
-          "label": "Höchste Ausgaben",
-          "noSpend": "Keine Ausgaben erfasst"
+          "detail": "Höchste Ausgaben in diesem Zeitraum",
+          "label": "Höchste Ausgaben"
         },
         "totalTokens": {
           "detail": "Eingabe (einschließlich Cache-Lesevorgängen) und Ausgabe",

@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "1日で最も支出が多い",
           "label": "最も利用の多い日"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "キャッシュに書き込んだトークン",
           "label": "キャッシュ書き込み"
         },
-        "noSpend": {
-          "detail": "支出の記録はありません"
-        },
         "spend": {
           "detail": "バックグラウンドのLLMアクティビティ",
           "label": "システム費用"
@@ -6881,9 +6879,11 @@
           "label": "合計トークン"
         },
         "topCategory": {
+          "detail": "カテゴリ別で最も支出が多い",
           "label": "最多カテゴリ"
         },
         "topModel": {
+          "detail": "モデル別で最も支出が多い",
           "label": "最多モデル"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "記録のあるユーザー {count, number} 人",
+          "detail": "利用が記録されたユーザー",
           "label": "アクティブユーザー"
         },
         "topSpender": {
-          "label": "支出が最も多いユーザー",
-          "noSpend": "支出の記録はありません"
+          "detail": "この期間で最も支出が多い",
+          "label": "支出が最も多いユーザー"
         },
         "totalTokens": {
           "detail": "入力（キャッシュ読み取りを含む）と出力",

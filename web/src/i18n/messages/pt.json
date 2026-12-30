@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "Maior gasto em um dia",
           "label": "Dia de maior uso"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "Tokens gravados no cache",
           "label": "Gravações de cache"
         },
-        "noSpend": {
-          "detail": "Nenhum gasto registrado"
-        },
         "spend": {
           "detail": "Atividade de LLM em segundo plano",
           "label": "Gastos do sistema"
@@ -6881,9 +6879,11 @@
           "label": "Total de tokens"
         },
         "topCategory": {
+          "detail": "Maior gasto por categoria",
           "label": "Categoria principal"
         },
         "topModel": {
+          "detail": "Maior gasto por modelo",
           "label": "Modelo principal"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} usuários com registros",
+          "detail": "Usuários com uso registrado",
           "label": "Usuários ativos"
         },
         "topSpender": {
-          "label": "Quem mais gastou",
-          "noSpend": "Nenhum gasto registrado"
+          "detail": "Maior gasto neste período",
+          "label": "Quem mais gastou"
         },
         "totalTokens": {
           "detail": "Entrada (incluindo leituras de cache) e saída",

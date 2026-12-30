@@ -6859,6 +6859,7 @@
       },
       "summary": {
         "busiestDay": {
+          "detail": "Highest spend in one day",
           "label": "Busiest Day"
         },
         "cacheReads": {
@@ -6869,9 +6870,6 @@
           "detail": "Tokens written to the cache",
           "label": "Cache Writes"
         },
-        "noSpend": {
-          "detail": "No spend recorded"
-        },
         "spend": {
           "detail": "Background LLM activity",
           "label": "System Spend"
@@ -6881,9 +6879,11 @@
           "label": "Total Tokens"
         },
         "topCategory": {
+          "detail": "Highest spend by category",
           "label": "Top Category"
         },
         "topModel": {
+          "detail": "Highest spend by model",
           "label": "Top Model"
         },
         "unattributed": {
@@ -6921,12 +6921,12 @@
       },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} users with records",
+          "detail": "Users with recorded usage",
           "label": "Active Users"
         },
         "topSpender": {
-          "label": "Top Spender",
-          "noSpend": "No spend recorded"
+          "detail": "Highest spend in this period",
+          "label": "Top Spender"
         },
         "totalTokens": {
           "detail": "Input (including cache reads) and output",
