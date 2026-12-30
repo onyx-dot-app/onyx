@@ -35,6 +35,12 @@ permissions:
   contents: read
 
 env:
+  # Some downloads from GitHub run at less than 0.5 MB/s and use up the time
+  # limit of the job. Git stops such a download after 20 seconds, and
+  # actions/checkout tries again. The usual speed is more than 20 MB/s.
+  GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
   # Test Environment Variables
   SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
   SLACK_BOT_TOKEN_TEST_SPACE: ${{ secrets.SLACK_BOT_TOKEN_TEST_SPACE }}

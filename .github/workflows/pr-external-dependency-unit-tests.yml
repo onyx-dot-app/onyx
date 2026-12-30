@@ -31,6 +31,12 @@ permissions:
   contents: read
 
 env:
+  # Some downloads from GitHub run at less than 0.5 MB/s and use up the time
+  # limit of the job. Git stops such a download after 20 seconds, and
+  # actions/checkout tries again. The usual speed is more than 20 MB/s.
+  GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
   SANDBOX_BACKEND: "docker"
 
   # AWS credentials for S3-specific test. Other test secrets come from AWS
@@ -62,6 +68,9 @@ jobs:
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    env:
+      # The checkout of the full history can be slow, and it is not at fault.
+      GIT_HTTP_LOW_SPEED_LIMIT: "0"
     # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
     permissions:
       contents: read
