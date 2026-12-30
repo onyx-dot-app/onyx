@@ -12,10 +12,12 @@ and TLS files (a Secret per pod, deleted with the pod), the sizes
 limited only by the kubelet's `podPidsLimit`.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from kubernetes import client
 from kubernetes.client.rest import ApiException
+from urllib3.exceptions import HTTPError
 
 from onyx.configs.sandbox_configs import (
     SANDBOX_HARNESS_DAEMON_PORT,
@@ -247,7 +249,7 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
     ) -> str:
         pod = self.build_pod(spec)
         secret_name = daemon_secret_name(spec.name)
-        self._core_api.create_namespaced_secret(
+        secret: client.V1Secret = self._core_api.create_namespaced_secret(
             namespace=self._namespace,
             body=client.V1Secret(
                 metadata=client.V1ObjectMeta(
@@ -261,8 +263,9 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
                 },
             ),
         )
+        created: client.V1Pod | None = None
         try:
-            created: client.V1Pod = self._core_api.create_namespaced_pod(
+            created = self._core_api.create_namespaced_pod(
                 namespace=self._namespace, body=pod
             )
             # The Secret goes with its pod (garbage collection).
@@ -271,6 +274,7 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
                 namespace=self._namespace,
                 body={
                     "metadata": {
+                        "resourceVersion": secret.metadata.resource_version,
                         "ownerReferences": [
                             {
                                 "apiVersion": "v1",
@@ -278,7 +282,7 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
                                 "name": spec.name,
                                 "uid": created.metadata.uid,
                             }
-                        ]
+                        ],
                     }
                 },
             )
@@ -287,13 +291,51 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
             ready: client.V1Pod = self._core_api.read_namespaced_pod(
                 name=spec.name, namespace=self._namespace
             )
+            if ready.metadata.uid != created.metadata.uid:
+                raise RuntimeError(
+                    f"sandbox pod {spec.name} was replaced during creation"
+                )
             if not ready.status.pod_ip:
                 raise RuntimeError(f"sandbox pod {spec.name} has no IP")
         except BaseException:
-            self.delete(spec.name)
+            # Only roll back objects whose creation this call acknowledged.
+            # Keep the daemon files if the Pod could still be using them.
+            if created is None or self._delete_created_resource(
+                self._core_api.delete_namespaced_pod, spec.name, created.metadata.uid
+            ):
+                self._delete_created_resource(
+                    self._core_api.delete_namespaced_secret,
+                    secret_name,
+                    secret.metadata.uid,
+                )
             raise
         logger.info("sandbox_pod_created name=%s", spec.name)
         return f"{ready.status.pod_ip}:{self._port}"
+
+    def _delete_created_resource(
+        self, delete: Callable[..., object], name: str, uid: str | None
+    ) -> bool:
+        if not uid:
+            return False
+        options = client.V1DeleteOptions(
+            grace_period_seconds=0, preconditions=client.V1Preconditions(uid=uid)
+        )
+        for attempt in range(2):
+            try:
+                delete(name=name, namespace=self._namespace, body=options)
+                return True
+            except (ApiException, HTTPError) as exc:
+                status = exc.status if isinstance(exc, ApiException) else None
+                if status == 404:
+                    return True
+                transient = status is None or status in (0, 429) or 500 <= status < 600
+                if attempt == 0 and transient:
+                    continue
+                logger.warning(
+                    "Failed to roll back sandbox resource %s", name, exc_info=True
+                )
+                return False
+        return False
 
     def _runtime_container(self, pod: client.V1Pod) -> RuntimeContainer:
         tenant_id, sandbox_id, attempt = parse_labels(pod.metadata.labels or {})

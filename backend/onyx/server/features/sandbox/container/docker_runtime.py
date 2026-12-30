@@ -16,7 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from docker import DockerClient
+from docker import APIClient, DockerClient
 from docker.errors import APIError, NotFound
 from docker.models.containers import Container
 from pydantic import TypeAdapter
@@ -124,6 +124,7 @@ def _daemon_files_tar(credentials: DaemonCredentials) -> bytes:
 
 
 def build_harness_container_kwargs(
+    api: APIClient,
     spec: ContainerSpec,
     *,
     image: str,
@@ -138,7 +139,7 @@ def build_harness_container_kwargs(
     compose_project: str | None,
     daemon_port: int = SANDBOX_HARNESS_DAEMON_PORT,
 ) -> dict[str, Any]:
-    """`DockerClient.containers.create` arguments of one harness container,
+    """`APIClient.create_container` arguments of one harness container,
     with the Craft container's security posture."""
     labels = {
         **build_sandbox_labels(
@@ -151,7 +152,29 @@ def build_harness_container_kwargs(
         **harness_labels(spec),
         LABEL_DOCKER_NETWORK: network,
     }
-    kwargs: dict[str, Any] = {
+    port_bindings = (
+        {f"{daemon_port}/tcp": ("127.0.0.1", None)} if publish_daemon_port else None
+    )
+    host_config = api.create_host_config(
+        cap_drop=["ALL"],
+        cap_add=list(_INIT_CAPABILITIES),
+        security_opt=["no-new-privileges:true"],
+        privileged=False,
+        read_only=False,
+        network_mode=network,
+        binds={proxy_ca_volume: {"bind": PROXY_CA_SOURCE_DIR, "mode": "ro"}},
+        tmpfs={"/tmp": _TMPFS_OPTIONS},  # noqa: S108 - the sandbox's /tmp.
+        shm_size=_SHM_SIZE,
+        mem_limit=memory_limit,
+        nano_cpus=int(cpu_limit * 1_000_000_000),
+        pids_limit=pids_limit,
+        # A daemon that exits restarts with its container; calls on its old
+        # executions then end (ExecSessionEndedError).
+        restart_policy={"Name": "unless-stopped"},
+        runtime=oci_runtime or None,
+        port_bindings=port_bindings,
+    )
+    return {
         "name": spec.name,
         "image": image,
         "entrypoint": [_ENTRYPOINT],
@@ -159,28 +182,12 @@ def build_harness_container_kwargs(
         "labels": labels,
         # firewall-init starts as root and drops to UID 1000 itself.
         "user": "0:0",
-        "cap_drop": ["ALL"],
-        "cap_add": list(_INIT_CAPABILITIES),
-        "security_opt": ["no-new-privileges:true"],
-        "privileged": False,
-        "read_only": False,
-        "network": network,
         "environment": proxy_env_vars(sandbox_proxy_host=proxy_host),
-        "volumes": {proxy_ca_volume: {"bind": PROXY_CA_SOURCE_DIR, "mode": "ro"}},
-        "tmpfs": {"/tmp": _TMPFS_OPTIONS},  # noqa: S108 - the sandbox's /tmp.
-        "shm_size": _SHM_SIZE,
-        "mem_limit": memory_limit,
-        "nano_cpus": int(cpu_limit * 1_000_000_000),
-        "pids_limit": pids_limit,
-        # A daemon that exits restarts with its container; calls on its old
-        # executions then end (ExecSessionEndedError).
-        "restart_policy": {"Name": "unless-stopped"},
+        "host_config": host_config,
+        "networking_config": {network: None} if network else None,
+        "volumes": [PROXY_CA_SOURCE_DIR],
+        "ports": [(daemon_port, "tcp")] if publish_daemon_port else None,
     }
-    if oci_runtime:
-        kwargs["runtime"] = oci_runtime
-    if publish_daemon_port:
-        kwargs["ports"] = {f"{daemon_port}/tcp": ("127.0.0.1", None)}
-    return kwargs
 
 
 class DockerRuntime(DockerSandboxOps, ContainerRuntime):
@@ -229,6 +236,7 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
     ) -> str:
         self.prepare()
         kwargs = build_harness_container_kwargs(
+            self._docker.api,
             spec,
             image=self._image,
             network=self._network_name,
@@ -242,8 +250,11 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
             compose_project=self._compose_project,
             daemon_port=self._port,
         )
-        container: Container = self._docker.containers.create(**kwargs)
+        # The collection's create() also inspects the container. Keep the ID
+        # from the create response so a failed inspect can still be cleaned up.
+        container_id = self._docker.api.create_container(**kwargs)["Id"]
         try:
+            container = self._docker.containers.get(container_id)
             if not container.put_archive("/", _daemon_files_tar(credentials)):
                 raise RuntimeError(f"could not write the daemon files of {spec.name}")
             container.start()
@@ -251,7 +262,7 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
                 raise TimeoutError(f"sandbox container {spec.name} did not start")
             address = self._address(container, deadline)
         except BaseException:
-            self._remove_incomplete_container(container)
+            self._remove_incomplete_container(container_id)
             raise
         logger.info("sandbox_container_created name=%s", spec.name)
         return address
