@@ -41,13 +41,19 @@ spec:
       owner: postgres
       secret:
         name: {{ $pgSecretName }}
-  {{- with .Values.postgresql.cluster.parameters }}
   postgresql:
     parameters:
-      {{- range $name, $value := . }}
+      {{- /* The defaults are here, not in values.yaml, because `helm upgrade
+      --reuse-values` does not read new defaults from values.yaml.
+      jit: the planner overestimates the access checks, so Postgres compiles code
+      for longer than the query runs.
+      max_connections: each api-server process keeps up to 80 connections open,
+      and a rolling upgrade runs the old and the new pod at the same time. With
+      the Postgres default of 100, the new pod cannot start. */}}
+      {{- $defaults := dict "jit" "off" "max_connections" "300" }}
+      {{- range $name, $value := merge (dict) (.Values.postgresql.cluster.parameters | default dict) $defaults }}
       {{ $name }}: {{ $value | toString | quote }}
       {{- end }}
-  {{- end }}
   {{- with .Values.postgresql.cluster.resources }}
   resources:
     {{- toYaml . | nindent 4 }}

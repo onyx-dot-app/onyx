@@ -31,6 +31,13 @@ def test_default_parameters() -> None:
     }
 
 
+def test_reused_values_without_the_parameters_key_get_the_defaults() -> None:
+    parameters = _cluster_spec("--set", "postgresql.cluster.parameters=null")[
+        "postgresql"
+    ]["parameters"]
+    assert parameters == {"jit": "off", "max_connections": "300"}
+
+
 def test_own_parameters_are_added_as_strings() -> None:
     parameters = _cluster_spec(
         "--set",
