@@ -39,7 +39,8 @@ export function useUsageExport(range?: { from: Date; to: Date } | undefined) {
   const { data, error, isLoading, mutate } = useSWR<UsageExportResponse>(
     url,
     errorHandlingFetcher,
-    { revalidateOnFocus: false }
+    // The figures of the last period stay in view while a new period loads.
+    { revalidateOnFocus: false, keepPreviousData: true }
   );
 
   return { usage: data, isLoading, error, refetch: mutate };

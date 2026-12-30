@@ -271,15 +271,11 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
     />
   );
 
-  if (isLoading || error) {
+  if (error) {
     return (
       <Section alignItems="stretch" gap={3} height="fit">
         {header}
-        {isLoading ? (
-          <PageLoader />
-        ) : (
-          <LoadFailed item={t("panel.title")} fillPage={false} />
-        )}
+        <LoadFailed item={t("panel.title")} fillPage={false} />
       </Section>
     );
   }
@@ -289,6 +285,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
       {header}
       <Section alignItems="stretch" gap={4} height="fit">
         <UsageStats
+          loading={isLoading}
           stats={[
             {
               label: t("summary.spend.label"),
@@ -385,18 +382,22 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
           )}
         </Section>
 
-        <Table
-          key={`${model}-${provider}`}
-          items={rows}
-          columns={columns}
-          getRowId={(row) => row.category}
-          initialSorting={[{ id: "cost_cents", desc: true }]}
-          emptyState={
-            <Text font="main-ui-body" color="text-03">
-              {t("table.empty.description")}
-            </Text>
-          }
-        />
+        {!usage ? (
+          <PageLoader />
+        ) : (
+          <Table
+            key={`${model}-${provider}`}
+            items={rows}
+            columns={columns}
+            getRowId={(row) => row.category}
+            initialSorting={[{ id: "cost_cents", desc: true }]}
+            emptyState={
+              <Text font="main-ui-body" color="text-03">
+                {t("table.empty.description")}
+              </Text>
+            }
+          />
+        )}
       </Section>
     </Section>
   );

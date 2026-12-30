@@ -1,6 +1,7 @@
 import { Card, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { CardGrid, Section } from "@opal/layouts";
+import { LineLoader } from "@opal/loaders";
 import type { RichStr } from "@opal/types";
 
 export interface UsageStat {
@@ -13,10 +14,18 @@ export interface UsageStat {
 
 interface UsageStatsProps {
   stats: UsageStat[];
+  /**
+   * The values are not known yet. Each value is a shimmer line, and the
+   * labels and the lines under the values stay. @default false
+   */
+  loading?: boolean;
 }
 
 /** The totals of a usage panel, as one card of labelled figures, four across. */
-export default function UsageStats({ stats }: UsageStatsProps) {
+export default function UsageStats({
+  stats,
+  loading = false,
+}: UsageStatsProps) {
   return (
     <Card border="solid" rounding={4} padding={3}>
       <CardGrid columns="two-to-four" gap={4} columnGap={6}>
@@ -34,22 +43,26 @@ export default function UsageStats({ stats }: UsageStatsProps) {
               {stat.label}
             </Text>
             <Section alignItems="stretch" gap={0} height="fit">
-              {/* Text has no setting for digits of one width. */}
-              <div className="tabular-nums">
-                <Text
-                  as="p"
-                  font="heading-section"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {stat.value}
-                </Text>
-              </div>
+              {loading ? (
+                <LineLoader width="1/2" height={7} />
+              ) : (
+                // Text has no setting for digits of one width.
+                <div className="tabular-nums">
+                  <Text
+                    as="p"
+                    font="heading-section"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {stat.value}
+                  </Text>
+                </div>
+              )}
               {stat.detail !== undefined && (
                 <Text
                   as="p"
                   font="figure-small-label"
-                  color="text-02"
+                  color="text-01"
                   maxLines={1}
                   overflowTooltip
                 >

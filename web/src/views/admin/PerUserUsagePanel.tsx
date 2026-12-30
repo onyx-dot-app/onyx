@@ -74,12 +74,11 @@ export default function PerUserUsagePanel({
           title={t("panel.title")}
           description={t("panel.description")}
         />
-        {isLoading ? (
-          <PageLoader />
-        ) : error ? (
+        {error ? (
           <LoadFailed item={t("panel.title")} fillPage={false} />
         ) : (
           <UsageStats
+            loading={isLoading}
             stats={[
               {
                 label: t("summary.workspaceSpend.label"),
@@ -110,7 +109,7 @@ export default function PerUserUsagePanel({
         )}
       </Section>
 
-      {!isLoading && !error && (
+      {!error && (
         <Section alignItems="stretch" gap={3} height="fit">
           <Content
             font="heading-section"
@@ -118,7 +117,9 @@ export default function PerUserUsagePanel({
             title={t("users.title")}
             description={t("users.description")}
           />
-          {users.length === 0 ? (
+          {!usage ? (
+            <PageLoader />
+          ) : users.length === 0 ? (
             <Card border="solid" rounding={4} padding={3}>
               <Text as="p" font="main-ui-body" color="text-03">
                 {t("users.empty.description")}
