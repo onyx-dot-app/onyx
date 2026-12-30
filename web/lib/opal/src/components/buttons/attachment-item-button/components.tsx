@@ -92,16 +92,32 @@ type AttachmentItemButtonContentProps = (
   onTitleChange?: (newTitle: string) => void | Promise<void>;
 };
 
+/**
+ * The look of the row. The union keeps `state` off a `danger` row: the
+ * `danger` surface has no selected look.
+ */
+type AttachmentItemButtonVariantProps =
+  | {
+      /**
+       * - `"default"` — a row that can be selected (`Surface`'s `select-heavy`)
+       * - `"danger"` — a row for an item that failed (`Surface`'s `danger`):
+       *   the title and the icon take the danger colour, on the background
+       *   that `prominence` gives. Give it `borderColor="error"` for a border
+       *   of the same meaning.
+       *
+       * @default "default"
+       */
+      variant?: "default";
+      state?: SurfaceSelectProps["state"];
+    }
+  | {
+      variant: "danger";
+      state?: never;
+    };
+
 type AttachmentItemButtonOwnProps = Pick<
   SurfaceSelectProps,
-  | "state"
-  | "interaction"
-  | "onClick"
-  | "href"
-  | "target"
-  | "group"
-  | "ref"
-  | "disabled"
+  "interaction" | "onClick" | "href" | "target" | "group" | "ref" | "disabled"
 > & {
   /**
    * Surface intensity at rest — hover, selected and disabled palettes
@@ -165,11 +181,13 @@ type AttachmentItemButtonOwnProps = Pick<
  * its content comes from `title` and friends.
  */
 type AttachmentItemButtonProps = AttachmentItemButtonOwnProps &
+  AttachmentItemButtonVariantProps &
   AttachmentItemButtonTileProps &
   AttachmentItemButtonContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "children">;
 
 function AttachmentItemButton({
+  variant = "default",
   prominence = "tertiary",
   state,
   interaction,
@@ -226,82 +244,89 @@ function AttachmentItemButton({
           onKeyUp: composeKeyHandler(onKeyUp, handleRowKeyUp),
         };
 
-  const item = (
-    <Surface
-      variant="select-heavy"
-      prominence={prominence}
-      state={state}
-      interaction={interaction}
-      onClick={guardNestedInteractiveClick(onClick)}
-      href={href}
-      target={target}
-      group={group}
-      ref={ref}
-      disabled={disabled}
+  const box = (
+    <Container
+      width="full"
+      size="fit"
+      rounding={3}
+      border={border}
+      borderColor={borderColor}
+      {...rowProps}
+      {...rowButtonProps}
     >
-      <Container
-        width="full"
-        size="fit"
-        rounding={3}
-        border={border}
-        borderColor={borderColor}
-        {...rowProps}
-        {...rowButtonProps}
+      <div
+        className="opal-attachment-item-button"
+        data-inside-border={border !== "none" || undefined}
       >
-        <div
-          className="opal-attachment-item-button"
-          data-inside-border={border !== "none" || undefined}
-        >
-          <div className="opal-attachment-item-button-title">
-            <div className="opal-attachment-item-button-tile">
-              {state === "selected" ? (
-                <span inert aria-hidden className="contents">
-                  <InputCheckbox checked readOnly />
-                </span>
-              ) : imageSrc ? (
-                <img
-                  src={imageSrc}
-                  alt={imageAlt}
-                  className="opal-attachment-item-button-image"
-                />
-              ) : (
-                Icon && <Icon className="opal-attachment-item-button-icon" />
-              )}
-            </div>
-            {loading ? (
-              <div className="opal-attachment-item-button-loading">
-                <LineLoader />
-                <LineLoader height={4} width="2/3" />
-              </div>
-            ) : (
-              <Content
-                font="main-ui-action"
-                color="interactive"
-                title={title ?? ""}
-                titleMaxLines={titleMaxLines}
-                description={description}
-                descriptionMaxLines={descriptionMaxLines}
-                editable={editable}
-                onTitleChange={onTitleChange}
-                width="full"
+        <div className="opal-attachment-item-button-title">
+          <div className="opal-attachment-item-button-tile">
+            {state === "selected" ? (
+              <span inert aria-hidden className="contents">
+                <InputCheckbox checked readOnly />
+              </span>
+            ) : imageSrc ? (
+              <img
+                src={imageSrc}
+                alt={imageAlt}
+                className="opal-attachment-item-button-image"
               />
+            ) : (
+              Icon && <Icon className="opal-attachment-item-button-icon" />
             )}
           </div>
-          {centerChildren != null && (
-            <div
-              className="opal-attachment-item-button-center"
-              style={gap ? { paddingInlineStart: `${gap / 4}rem` } : undefined}
-            >
-              {centerChildren}
+          {loading ? (
+            <div className="opal-attachment-item-button-loading">
+              <LineLoader />
+              <LineLoader height={4} width="2/3" />
             </div>
+          ) : (
+            <Content
+              font="main-ui-action"
+              color="interactive"
+              title={title ?? ""}
+              titleMaxLines={titleMaxLines}
+              description={description}
+              descriptionMaxLines={descriptionMaxLines}
+              editable={editable}
+              onTitleChange={onTitleChange}
+              width="full"
+            />
           )}
-          <div className="opal-attachment-item-button-action">
-            {rightChildren}
-          </div>
         </div>
-      </Container>
-    </Surface>
+        {centerChildren != null && (
+          <div
+            className="opal-attachment-item-button-center"
+            style={gap ? { paddingInlineStart: `${gap / 4}rem` } : undefined}
+          >
+            {centerChildren}
+          </div>
+        )}
+        <div className="opal-attachment-item-button-action">
+          {rightChildren}
+        </div>
+      </div>
+    </Container>
   );
+  const surfaceProps = {
+    prominence,
+    interaction,
+    onClick: guardNestedInteractiveClick(onClick),
+    href,
+    target,
+    group,
+    ref,
+    disabled,
+  };
+  const item =
+    variant === "danger" ? (
+      <Surface variant="danger" {...surfaceProps}>
+        {box}
+      </Surface>
+    ) : (
+      <Surface variant="select-heavy" state={state} {...surfaceProps}>
+        {box}
+      </Surface>
+    );
 
   return (
     <Tooltip tooltip={tooltip} side={tooltipSide}>

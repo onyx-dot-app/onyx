@@ -793,9 +793,6 @@
           "label": "Gerar relatório",
           "pendingTooltip": "Um relatório está sendo gerado. Aguarde até que esteja pronto."
         },
-        "listError": {
-          "title": "Falha ao carregar os relatórios de uso."
-        },
         "period": {
           "allTime": {
             "label": "Todo o período"
@@ -14872,6 +14869,11 @@
       "slogan": "Plataforma de IA de código aberto"
     },
     "states": {
+      "loadFailed": {
+        "description": "Atualize a página para tentar novamente.",
+        "itemTitle": "Não foi possível carregar: {item}",
+        "title": "Não foi possível carregar esta lista"
+      },
       "noItems": {
         "itemTitle": "Não há {item}",
         "title": "Nenhum item"

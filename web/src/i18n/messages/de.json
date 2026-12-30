@@ -793,9 +793,6 @@
           "label": "Bericht erstellen",
           "pendingTooltip": "Ein Bericht wird erstellt. Warten Sie, bis er bereit ist."
         },
-        "listError": {
-          "title": "Nutzungsberichte konnten nicht geladen werden."
-        },
         "period": {
           "allTime": {
             "label": "Gesamter Zeitraum"
@@ -14872,6 +14869,11 @@
       "slogan": "Open-Source-KI-Plattform"
     },
     "states": {
+      "loadFailed": {
+        "description": "Laden Sie die Seite neu, um es erneut zu versuchen.",
+        "itemTitle": "{item} konnten nicht geladen werden",
+        "title": "Diese Liste konnte nicht geladen werden"
+      },
       "noItems": {
         "itemTitle": "Keine {item}",
         "title": "Keine Elemente"

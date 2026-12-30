@@ -793,9 +793,6 @@
           "label": "보고서 생성",
           "pendingTooltip": "보고서를 생성하는 중입니다. 준비될 때까지 기다리세요."
         },
-        "listError": {
-          "title": "사용량 보고서를 불러오지 못했습니다."
-        },
         "period": {
           "allTime": {
             "label": "전체 기간"
@@ -14872,6 +14869,11 @@
       "slogan": "오픈 소스 AI 플랫폼"
     },
     "states": {
+      "loadFailed": {
+        "description": "페이지를 새로 고쳐 다시 시도하세요.",
+        "itemTitle": "{item}을(를) 불러오지 못했습니다",
+        "title": "이 목록을 불러오지 못했습니다"
+      },
       "noItems": {
         "itemTitle": "{item} 없음",
         "title": "항목이 없습니다"

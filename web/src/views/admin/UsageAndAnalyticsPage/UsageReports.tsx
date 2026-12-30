@@ -17,7 +17,6 @@ import {
   Calendar,
   Card,
   Dropdown,
-  MessageCard,
   Text,
   useCreateModal,
   type DropdownMenuItem,
@@ -37,7 +36,11 @@ import {
   SvgX,
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
-import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import {
+  GridSearchInput,
+  LoadFailed,
+  SearchableListBody,
+} from "@/lib/common/components";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportJob, UsageReportMetadata } from "@onyx-ai/shared/api";
@@ -648,11 +651,7 @@ export default function UsageReports() {
         </Section>
 
         {listError || jobsError ? (
-          <MessageCard
-            variant="error"
-            icon={SvgX}
-            title={t("reports.listError.title")}
-          />
+          <LoadFailed item={t("reports.search.item")} fillPage={false} />
         ) : listLoading || jobsLoading ? (
           <PageLoader />
         ) : (
@@ -674,9 +673,12 @@ export default function UsageReports() {
             >
               {shownJobs.map((job) =>
                 job.status === "FAILURE" ? (
-                  <MessageCard
+                  <AttachmentItemButton
                     key={job.report_id}
-                    variant="error"
+                    variant="danger"
+                    prominence="secondary"
+                    border="solid"
+                    borderColor="error"
                     icon={SvgX}
                     title={t("reports.failedRow.title")}
                     description={t("reports.failedRow.description", {

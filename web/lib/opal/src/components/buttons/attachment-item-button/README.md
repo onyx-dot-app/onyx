@@ -47,6 +47,28 @@ A row that reacts to hover is a row that a click acts on:
 `"tertiary"` (default) is transparent. Hover / selected / disabled palettes
 come from `Surface` and are shared across all three.
 
+## Variant
+
+- `"default"` (default) — a row that can be selected. It is `Surface`'s
+  `select-heavy`, and it takes `state`.
+- `"danger"` — a row for an item that failed. It is `Surface`'s `danger`: the
+  title and the icon take the danger colour, on the background that
+  `prominence` gives. It takes no `state`, because the `danger` surface has no
+  selected look. Give it `border="solid" borderColor="error"` for a border of
+  the same meaning.
+
+```tsx
+<AttachmentItemButton
+  variant="danger"
+  prominence="secondary"
+  border="solid"
+  borderColor="error"
+  icon={SvgX}
+  title="Report generation failed"
+  description="Generate a new report to try again."
+/>
+```
+
 `border` (`"none"` by default, `"solid"` or `"dashed"`) draws a 1px border inside
 the row. The padding gives up that 1px, so the tile keeps its place and a
 bordered row is 44px tall, the same as one without a border. `borderColor` gives

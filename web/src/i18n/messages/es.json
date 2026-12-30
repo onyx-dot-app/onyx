@@ -793,9 +793,6 @@
           "label": "Generar informe",
           "pendingTooltip": "Se está generando un informe. Espera a que esté listo."
         },
-        "listError": {
-          "title": "No se pudieron cargar los informes de uso."
-        },
         "period": {
           "allTime": {
             "label": "Todo el tiempo"
@@ -14872,6 +14869,11 @@
       "slogan": "Plataforma de IA de código abierto"
     },
     "states": {
+      "loadFailed": {
+        "description": "Actualiza la página para volver a intentarlo.",
+        "itemTitle": "No se pudo cargar: {item}",
+        "title": "No se pudo cargar esta lista"
+      },
       "noItems": {
         "itemTitle": "No hay {item}",
         "title": "No hay elementos"
