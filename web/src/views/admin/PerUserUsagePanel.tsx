@@ -2,14 +2,14 @@
 
 import React, { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCreateModal } from "@opal/components";
+import { Card, Text, useCreateModal } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
-import { LoadFailed, NoItems } from "@/lib/common/components";
+import { LoadFailed } from "@/lib/common/components";
 import SpendByUserTable from "@/sections/usage/SpendByUserTable";
 import UsageStats from "@/sections/usage/UsageStats";
 import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
@@ -119,11 +119,11 @@ export default function PerUserUsagePanel({
             description={t("users.description")}
           />
           {users.length === 0 ? (
-            <NoItems
-              item={t("users.title")}
-              description={t("users.empty.description")}
-              fillPage={false}
-            />
+            <Card border="solid" rounding={4} padding={3}>
+              <Text font="main-ui-body" color="text-03">
+                {t("users.empty.description")}
+              </Text>
+            </Card>
           ) : (
             <SpendByUserTable
               users={users}
