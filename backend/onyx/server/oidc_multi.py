@@ -10,9 +10,12 @@ explicitly: authorize takes the signed pin discovery issued, and the callback
 reads it back out of the OAuth state Onyx signed on the way out.
 """
 
+import asyncio
+import copy
 import hashlib
 import json
 import uuid
+from collections import Counter
 from collections.abc import AsyncGenerator, Generator
 from contextlib import contextmanager
 from enum import Enum
@@ -113,9 +116,18 @@ _PROVIDER_ANSWER_MAX_ENCODED_BYTES = 1800
 # an account-takeover vector when two IdPs can assert one domain.
 _ALLOW_AUTO_LINK = False
 
-_CLIENT_CACHE: TTLCache[tuple[str, str, SSOProviderType, str], BaseOAuth2[Any]] = (
-    TTLCache(maxsize=128, ttl=_CLIENT_CACHE_TTL_SECONDS)
+_ClientKey = tuple[str, str, SSOProviderType, str]
+_CLIENT_CACHE: TTLCache[_ClientKey, BaseOAuth2[Any]] = TTLCache(
+    maxsize=128, ttl=_CLIENT_CACHE_TTL_SECONDS
 )
+_CLIENT_BUILDS: dict[_ClientKey, asyncio.Task[BaseOAuth2[Any]]] = {}
+# The HTTP timeout starts again with each byte, so a provider that sends its
+# document very slowly needs a limit for the whole fetch.
+_CLIENT_FETCH_LIMIT_SECONDS = 15.0
+# A thread cannot be cancelled, so a fetch over the limit keeps its thread until
+# the provider ends it. This bounds the threads that one provider can hold.
+_MAX_FETCH_THREADS_PER_PROVIDER = 3
+_FETCH_THREADS: Counter[_ClientKey] = Counter()
 _COOKIE_SECURE = WEB_DOMAIN.startswith("https")
 
 
@@ -263,15 +275,38 @@ def _build_client(provider: SSOProvider, config: dict[str, Any]) -> BaseOAuth2[A
     raise OnyxError(OnyxErrorCode.NOT_FOUND, "unknown OIDC provider")
 
 
-def _get_cache_key(
-    provider: SSOProvider, config: dict[str, Any]
-) -> tuple[str, str, SSOProviderType, str]:
+def _get_cache_key(provider: SSOProvider, config: dict[str, Any]) -> _ClientKey:
     config_hash = hashlib.sha256(
         json.dumps(config, sort_keys=True).encode("utf-8")
     ).hexdigest()
     # Tenant-scope the key so two tenants with a same-named provider never share
     # a client.
     return get_current_tenant_id(), provider.name, provider.provider_type, config_hash
+
+
+async def _build_and_cache_client(
+    cache_key: _ClientKey, provider: SSOProvider, config: dict[str, Any]
+) -> BaseOAuth2[Any]:
+    if _FETCH_THREADS[cache_key] >= _MAX_FETCH_THREADS_PER_PROVIDER:
+        raise OpenIDConfigurationError("Earlier fetches of this provider still run")
+    _FETCH_THREADS[cache_key] += 1
+    fetch = asyncio.create_task(run_in_threadpool(_build_client, provider, config))
+
+    def finish(done: asyncio.Task[BaseOAuth2[Any]]) -> None:
+        _FETCH_THREADS[cache_key] -= 1
+        if not _FETCH_THREADS[cache_key]:
+            del _FETCH_THREADS[cache_key]
+        # asyncio logs an exception that nobody reads, as after the limit.
+        if not done.cancelled():
+            done.exception()
+
+    fetch.add_done_callback(finish)
+    done, _ = await asyncio.wait({fetch}, timeout=_CLIENT_FETCH_LIMIT_SECONDS)
+    if not done:
+        raise OpenIDConfigurationError("The provider did not answer in time")
+    client = fetch.result()
+    _CLIENT_CACHE[cache_key] = client
+    return client
 
 
 async def _get_oauth_client(
@@ -285,18 +320,39 @@ async def _get_oauth_client(
     if cached_client is not None:
         return cached_client
 
-    try:
-        client = await run_in_threadpool(_build_client, provider, config)
-    except UnsafeSSOUrl as e:
+    # Concurrent sign-ins share one fetch, so a slow IdP takes one thread and not
+    # one for each sign-in. A failed fetch is not kept.
+    build = _CLIENT_BUILDS.get(cache_key)
+    if build is None:
+        build = asyncio.create_task(
+            _build_and_cache_client(cache_key, provider, config)
+        )
+        _CLIENT_BUILDS[cache_key] = build
+
+        def finish(done: asyncio.Task[BaseOAuth2[Any]]) -> None:
+            _CLIENT_BUILDS.pop(cache_key, None)
+            # asyncio logs an exception that nobody reads, as when all waiting
+            # sign-ins were cancelled.
+            if not done.cancelled():
+                done.exception()
+
+        build.add_done_callback(finish)
+    # `wait` does not cancel the fetch when one of the sign-ins is cancelled.
+    await asyncio.wait({build})
+    error = build.exception()
+    if isinstance(error, UnsafeSSOUrl):
         # A row stored before the write guard, or a discovery doc that started
         # naming a rejected endpoint, reaches this browser-facing path. Surface a
         # clean error rather than letting the ValueError escape as a raw 400.
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             "This provider's sign-in URL is not reachable.",
-        ) from e
-    _CLIENT_CACHE[cache_key] = client
-    return client
+        ) from error
+    if error is not None:
+        # Each sign-in raises its own copy. The traceback of a shared exception
+        # grows with each of them, and each one logs it.
+        raise copy.copy(error) from error
+    return build.result()
 
 
 def _set_oauth_cookie(
