@@ -274,12 +274,6 @@ def create_notion_integration(admin: DATestUser, mock_url: str) -> int:
     return body["id"]
 
 
-def delete_integration(admin: DATestUser, integration_id: int) -> None:
-    client.delete(
-        f"{API_SERVER_URL}/admin/integrations/{integration_id}", headers=admin.headers
-    ).raise_for_status()
-
-
 class NotionTemplate(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -347,6 +341,30 @@ def wait_for_successful_attempts(pair_id: int, count: int) -> None:
         lambda: successful_attempts(pair_id),
         lambda done: done >= count,
         f"Pair {pair_id} did not finish {count} successful attempts",
+    )
+    wait_for_metadata_sync(pair_id)
+
+
+def wait_for_metadata_sync(pair_id: int) -> None:
+    """A page that another pair indexed first gets this pair's row with no
+    new chunks; the metadata sync then writes the user's access to them."""
+
+    def unsynced() -> list[str]:
+        with get_session_with_current_tenant() as db_session:
+            return [
+                document.id
+                for document in get_documents_for_cc_pair(db_session, pair_id)
+                if document.last_modified is not None
+                and (
+                    document.last_synced is None
+                    or document.last_synced < document.last_modified
+                )
+            ]
+
+    poll(
+        unsynced,
+        lambda ids: not ids,
+        f"The metadata sync did not write the access of pair {pair_id}",
     )
     refresh_search_index()
 

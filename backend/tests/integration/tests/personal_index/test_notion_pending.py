@@ -16,7 +16,6 @@ from tests.integration.common_utils.notion_mock import (
     NotionTemplate,
     create_notion_integration,
     create_notion_template,
-    delete_integration,
     ee_tests_on,
     finish_sign_in,
     normalize_id,
@@ -97,12 +96,11 @@ def notion(mock_notion_url: str) -> MockNotion:
 
 @pytest.fixture
 def template(admin_user: DATestUser, notion: MockNotion) -> Iterator[NotionTemplate]:
+    """The reset of the next test removes the template and its integration:
+    the integration cannot go while the template uses it."""
     with ssrf_protection_disabled(admin_user):
         integration_id = create_notion_integration(admin_user, notion.url)
-        try:
-            yield create_notion_template(admin_user, integration_id)
-        finally:
-            delete_integration(admin_user, integration_id)
+        yield create_notion_template(admin_user, integration_id)
 
 
 @pytest.mark.xfail(

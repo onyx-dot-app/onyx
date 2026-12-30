@@ -15,7 +15,6 @@ from tests.integration.common_utils.notion_mock import (
     NotionTemplate,
     create_notion_integration,
     create_notion_template,
-    delete_integration,
     document_exists,
     ee_tests_on,
     finish_sign_in,
@@ -104,12 +103,11 @@ def notion(mock_notion_url: str) -> MockNotion:
 
 @pytest.fixture
 def template(admin_user: DATestUser, notion: MockNotion) -> Iterator[NotionTemplate]:
+    """The reset of the next test removes the template and its integration:
+    the integration cannot go while the template uses it."""
     with ssrf_protection_disabled(admin_user):
         integration_id = create_notion_integration(admin_user, notion.url)
-        try:
-            yield create_notion_template(admin_user, integration_id)
-        finally:
-            delete_integration(admin_user, integration_id)
+        yield create_notion_template(admin_user, integration_id)
 
 
 def _reader(
@@ -337,16 +335,13 @@ def test_listing_cost(admin_user: DATestUser, mock_notion_url: str) -> None:
 
     with ssrf_protection_disabled(admin_user):
         integration_id = create_notion_integration(admin_user, notion.url)
-        try:
-            template = create_notion_template(admin_user, integration_id)
-            user = UserManager.create(name="pi_notion_cost")
-            pair_id = sign_in_and_connect(notion, template, user, "member-0", top)
-            wait_for_successful_attempts(pair_id, 1)
+        template = create_notion_template(admin_user, integration_id)
+        user = UserManager.create(name="pi_notion_cost")
+        pair_id = sign_in_and_connect(notion, template, user, "member-0", top)
+        wait_for_successful_attempts(pair_id, 1)
 
-            by_route = notion.stats("member-0")["by_route"]
-            searches = by_route.get("POST /v1/search", 0)
-            assert searches <= pages // 100 + 5, by_route
-            assert "GET /v1/blocks/{block_id}/children" not in by_route
-            assert len(pair_page_ids(pair_id)) == pages
-        finally:
-            delete_integration(admin_user, integration_id)
+        by_route = notion.stats("member-0")["by_route"]
+        searches = by_route.get("POST /v1/search", 0)
+        assert searches <= pages // 100 + 5, by_route
+        assert "GET /v1/blocks/{block_id}/children" not in by_route
+        assert len(pair_page_ids(pair_id)) == pages
