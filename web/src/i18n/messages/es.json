@@ -14047,12 +14047,12 @@
         "error": "No se pudo abrir la página. Inténtalo de nuevo."
       },
       "stopButton": {
-        "label": "Dejar de alojar",
-        "error": "No se pudo dejar de alojar la página. Inténtalo de nuevo."
+        "label": "Eliminar",
+        "error": "No se pudo eliminar el artefacto. Inténtalo de nuevo."
       },
       "stopModal": {
-        "title": "Dejar de alojar",
-        "description": "El enlace de la página deja de funcionar para todos. Se quitan sus usos compartidos. Se eliminan sus comentarios. Los datos guardados de la página se eliminan y no se pueden restaurar. El archivo permanece en tu chat."
+        "title": "Eliminar artefacto",
+        "description": "El enlace del artefacto deja de funcionar para todos, sus usos compartidos, comentarios, datos guardados y fijaciones se eliminan, y su archivo permanece en tu chat."
       },
       "unavailable": {
         "title": "Esta página no está disponible",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "Quitar fijación",
         "error": "No se pudo quitar la fijación"
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "No se pudo duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalles"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalles",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Guardar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "No se pudieron guardar los detalles"
+      },
+      "exportItem": {
+        "title": "Exportar"
       },
       "openChatButton": {
         "label": "Abrir chat"

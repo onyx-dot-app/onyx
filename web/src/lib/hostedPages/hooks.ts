@@ -216,6 +216,8 @@ export function useSetChatArtifactHosted(): (
         void mutate(SWR_KEYS.hostedPageShares(artifactId), undefined, {
           revalidate: false,
         });
+      // A stop removes every pin of the page.
+      if (!hosted) void mutate(SWR_KEYS.pinnedHostedPages);
     },
     [mutate]
   );

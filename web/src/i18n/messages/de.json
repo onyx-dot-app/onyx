@@ -14047,12 +14047,12 @@
         "error": "Die Seite konnte nicht geöffnet werden. Versuchen Sie es erneut."
       },
       "stopButton": {
-        "label": "Hosting beenden",
-        "error": "Das Hosting der Seite konnte nicht beendet werden. Versuchen Sie es erneut."
+        "label": "Löschen",
+        "error": "Das Artefakt konnte nicht gelöscht werden. Versuchen Sie es erneut."
       },
       "stopModal": {
-        "title": "Hosting beenden",
-        "description": "Der Link der Seite funktioniert dann für niemanden mehr. Die Freigaben der Seite werden entfernt. Die Kommentare der Seite werden gelöscht. Die gespeicherten Daten der Seite werden gelöscht und lassen sich nicht wiederherstellen. Die Datei bleibt in Ihrem Chat."
+        "title": "Artefakt löschen",
+        "description": "Der Link des Artefakts funktioniert dann für niemanden mehr, seine Freigaben, Kommentare, gespeicherten Daten und Anheftungen werden gelöscht, und seine Datei bleibt in Ihrem Chat."
       },
       "unavailable": {
         "title": "Diese Seite ist nicht verfügbar",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "Lösen",
         "error": "Konnte nicht gelöst werden"
+      },
+      "duplicateItem": {
+        "title": "Duplizieren",
+        "error": "Konnte nicht dupliziert werden"
+      },
+      "editDetailsItem": {
+        "title": "Details bearbeiten"
+      },
+      "editDetailsModal": {
+        "title": "Details bearbeiten",
+        "titleField": {
+          "label": "Titel"
+        },
+        "saveButton": {
+          "label": "Speichern"
+        },
+        "cancelButton": {
+          "label": "Abbrechen"
+        },
+        "error": "Die Details konnten nicht gespeichert werden"
+      },
+      "exportItem": {
+        "title": "Exportieren"
       },
       "openChatButton": {
         "label": "Chat öffnen"

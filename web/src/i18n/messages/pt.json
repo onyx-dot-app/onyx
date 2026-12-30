@@ -14047,12 +14047,12 @@
         "error": "Não foi possível abrir a página. Tente novamente."
       },
       "stopButton": {
-        "label": "Parar de hospedar",
-        "error": "Não foi possível parar de hospedar a página. Tente novamente."
+        "label": "Excluir",
+        "error": "Não foi possível excluir o artefato. Tente novamente."
       },
       "stopModal": {
-        "title": "Parar de hospedar",
-        "description": "O link da página para de funcionar para todos. Os compartilhamentos dela são removidos. Os comentários dela são excluídos. Os dados salvos da página são excluídos e não podem ser restaurados. O arquivo continua no seu chat."
+        "title": "Excluir artefato",
+        "description": "O link do artefato para de funcionar para todos, os compartilhamentos, os comentários, os dados salvos e as fixações dele são excluídos, e o arquivo dele continua no seu chat."
       },
       "unavailable": {
         "title": "Esta página não está disponível",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "Desafixar",
         "error": "Não foi possível desafixar"
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "Não foi possível duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalhes"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalhes",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Salvar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "Não foi possível salvar os detalhes"
+      },
+      "exportItem": {
+        "title": "Exportar"
       },
       "openChatButton": {
         "label": "Abrir chat"

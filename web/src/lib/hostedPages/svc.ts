@@ -3,6 +3,8 @@ import type {
   EditableHostedPage,
   HostedPageCommentRequest,
   HostedPageCommentView,
+  HostedPageCopy,
+  HostedPageDetails,
   HostedPageGroupShare,
   HostedPageHandOver,
   HostedPageShareRequest,
@@ -24,6 +26,8 @@ export const SHARED_PAGES_PATH = "/pages";
 const LIST_BATCH = 100;
 /** The most characters of a comment, as the server checks. */
 export const HOSTED_PAGE_COMMENT_MAX_CHARS = 2000;
+/** The most characters of a hosted page's title, as the server checks. */
+export const HOSTED_PAGE_TITLE_MAX_CHARS = 200;
 
 /** `artifactId` is a UUID, so the path needs no encoding. */
 export function hostedPagePath<Id extends string>(
@@ -74,6 +78,33 @@ export async function setHostedPagePinned(
   });
   if (!response.ok)
     throw await fetchErrorFrom(response, "Failed to change the pin.");
+}
+
+/** Makes the user's own copy of the hosted page and gives the copy's ID. A
+ * failed response throws a `FetchError`. */
+export async function duplicateHostedPage(artifactId: string): Promise<string> {
+  const response = await fetch(`${SWR_KEYS.hostedPage(artifactId)}/duplicate`, {
+    method: "POST",
+  });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to duplicate.");
+  const copy: HostedPageCopy = await response.json();
+  return copy.artifact_id;
+}
+
+/** The owner changes the details of a hosted page. A failed response
+ * throws a `FetchError`. */
+export async function setHostedPageDetails(
+  artifactId: string,
+  details: HostedPageDetails
+): Promise<void> {
+  const response = await fetch(`${SWR_KEYS.hostedPage(artifactId)}/details`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(details),
+  });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to save the details.");
 }
 
 /** Every page of the list route `listPath`, latest change first. It reads

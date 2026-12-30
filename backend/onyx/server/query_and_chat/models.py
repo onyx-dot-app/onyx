@@ -38,6 +38,7 @@ from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.tools.tool_implementations.sandbox.models import (
+    PUBLISH_FILES_MAX_TITLE_CHARS,
     BrowserTarget,
     PublishedFileView,
 )
@@ -799,6 +800,26 @@ class PinnedHostedPage(BaseModel):
     artifact_id: UUID
     name: str
     title: str | None
+
+
+class HostedPageCopy(BaseModel):
+    """The user's own copy of a hosted page
+    (POST /chat/pages/{artifact_id}/duplicate)."""
+
+    artifact_id: UUID
+
+
+class HostedPageDetails(BaseModel):
+    """The details that the owner of a hosted page changes
+    (PUT /chat/pages/{artifact_id}/details)."""
+
+    title: str = Field(min_length=1, max_length=PUBLISH_FILES_MAX_TITLE_CHARS)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def storable_text(cls, value: object) -> object:
+        # The limits count the text that is stored.
+        return sanitize_string(value).strip() if isinstance(value, str) else value
 
 
 class EditableHostedPage(BaseModel):

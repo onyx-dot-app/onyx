@@ -729,6 +729,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages/{artifact_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Hosted Page
+         * @description Makes the user's own hosted copy of the newest version of a page that
+         *     the user can open. The copy starts with no shares, comments, pins or
+         *     saved data, and its data requests wait for the user unless the user
+         *     approved them as the page's owner.
+         */
+        post: operations["duplicate_hosted_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Hosted Page Details
+         * @description The owner gives the page's newest version a title. The page's
+         *     "Updated" time is the time of that version, so it stays.
+         */
+        put: operations["edit_hosted_page_details"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/shares": {
         parameters: {
             query?: never;
@@ -19310,6 +19354,18 @@ export interface components {
             can_delete: boolean;
         };
         /**
+         * HostedPageCopy
+         * @description The user's own copy of a hosted page
+         *     (POST /chat/pages/{artifact_id}/duplicate).
+         */
+        HostedPageCopy: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+        };
+        /**
          * HostedPageDataEntry
          * @description A named value of a hosted page's saved data, without the value
          *     (GET /chat/pages/{artifact_id}/data).
@@ -19355,6 +19411,15 @@ export interface components {
             value: components["schemas"]["JsonValue"];
             /** Revision */
             revision: number | null;
+        };
+        /**
+         * HostedPageDetails
+         * @description The details that the owner of a hosted page changes
+         *     (PUT /chat/pages/{artifact_id}/details).
+         */
+        HostedPageDetails: {
+            /** Title */
+            title: string;
         };
         /** HostedPageGroupShare */
         HostedPageGroupShare: {
@@ -30596,9 +30661,11 @@ export type HookValidateResponse = components['schemas']['HookValidateResponse']
 export type HookValidateStatus = components['schemas']['HookValidateStatus'];
 export type HostedPageCommentRequest = components['schemas']['HostedPageCommentRequest'];
 export type HostedPageCommentView = components['schemas']['HostedPageCommentView'];
+export type HostedPageCopy = components['schemas']['HostedPageCopy'];
 export type HostedPageDataEntry = components['schemas']['HostedPageDataEntry'];
 export type HostedPageDataValue = components['schemas']['HostedPageDataValue'];
 export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
+export type HostedPageDetails = components['schemas']['HostedPageDetails'];
 export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
 export type HostedPageHandOver = components['schemas']['HostedPageHandOver'];
 export type HostedPageRole = components['schemas']['HostedPageRole'];
@@ -32522,6 +32589,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageCopy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_hosted_page_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageDetails"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

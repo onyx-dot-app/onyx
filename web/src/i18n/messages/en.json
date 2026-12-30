@@ -14047,12 +14047,12 @@
         "error": "Could not open the page. Try again."
       },
       "stopButton": {
-        "label": "Stop hosting",
-        "error": "Could not stop hosting the page. Try again."
+        "label": "Delete",
+        "error": "Could not delete the artifact. Try again."
       },
       "stopModal": {
-        "title": "Stop Hosting",
-        "description": "The page's link stops working for everyone. Its shares are removed. Its comments are deleted. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
+        "title": "Delete Artifact",
+        "description": "The artifact's link stops working for everyone, its shares, comments, saved data and pins are deleted, and its file stays in your chat."
       },
       "unavailable": {
         "title": "This page is not available",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "Unpin",
         "error": "Could not unpin"
+      },
+      "duplicateItem": {
+        "title": "Duplicate",
+        "error": "Could not duplicate"
+      },
+      "editDetailsItem": {
+        "title": "Edit details"
+      },
+      "editDetailsModal": {
+        "title": "Edit Details",
+        "titleField": {
+          "label": "Title"
+        },
+        "saveButton": {
+          "label": "Save"
+        },
+        "cancelButton": {
+          "label": "Cancel"
+        },
+        "error": "Could not save the details"
+      },
+      "exportItem": {
+        "title": "Export"
       },
       "openChatButton": {
         "label": "Open chat"

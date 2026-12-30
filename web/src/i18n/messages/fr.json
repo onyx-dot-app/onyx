@@ -14047,12 +14047,12 @@
         "error": "Impossible d'ouvrir la page. Réessayez."
       },
       "stopButton": {
-        "label": "Arrêter l'hébergement",
-        "error": "Impossible d'arrêter l'hébergement de la page. Réessayez."
+        "label": "Supprimer",
+        "error": "Impossible de supprimer l'artefact. Réessayez."
       },
       "stopModal": {
-        "title": "Arrêter l'hébergement",
-        "description": "Le lien de la page cesse de fonctionner pour tout le monde. Ses partages sont retirés. Ses commentaires sont supprimés. Les données enregistrées de la page sont supprimées et ne peuvent pas être restaurées. Le fichier reste dans votre chat."
+        "title": "Supprimer l'artefact",
+        "description": "Le lien de l'artefact cesse de fonctionner pour tout le monde, ses partages, ses commentaires, ses données enregistrées et ses épingles sont supprimés, et son fichier reste dans votre chat."
       },
       "unavailable": {
         "title": "Cette page n'est pas disponible",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "Détacher",
         "error": "Impossible de détacher"
+      },
+      "duplicateItem": {
+        "title": "Dupliquer",
+        "error": "Impossible de dupliquer"
+      },
+      "editDetailsItem": {
+        "title": "Modifier les détails"
+      },
+      "editDetailsModal": {
+        "title": "Modifier les détails",
+        "titleField": {
+          "label": "Titre"
+        },
+        "saveButton": {
+          "label": "Enregistrer"
+        },
+        "cancelButton": {
+          "label": "Annuler"
+        },
+        "error": "Impossible d'enregistrer les détails"
+      },
+      "exportItem": {
+        "title": "Exporter"
       },
       "openChatButton": {
         "label": "Ouvrir le chat"

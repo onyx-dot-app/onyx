@@ -8,13 +8,17 @@ import {
 } from "@tests/setup/test-utils";
 import type { HostedPageView, PageRequestsReview } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
+import { Navigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
+import { downloadFile } from "@/lib/download";
 import HostedPage from "@/sections/hosted-pages/HostedPage";
 
 jest.mock("@opal/utils", () => ({
   ...jest.requireActual<typeof import("@opal/utils")>("@opal/utils"),
   copyText: jest.fn(() => Promise.resolve()),
 }));
+
+jest.mock("@/lib/download", () => ({ downloadFile: jest.fn() }));
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const PAGE: HostedPageView = {
@@ -45,6 +49,7 @@ describe("HostedPage", () => {
   beforeEach(() => {
     fetchMock = jest.spyOn(global, "fetch");
     jest.mocked(copyText).mockClear();
+    jest.mocked(downloadFile).mockClear();
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -66,17 +71,15 @@ describe("HostedPage", () => {
     await user.click(await screen.findByRole("menuitem", { name }));
   }
 
-  // Stop hosting asks first: this opens the question and gives its dialog.
+  // Delete asks first: this opens the question and gives its dialog.
   async function askToStop() {
-    await selectOption("Stop hosting");
+    await selectOption("Delete");
     return within(await screen.findByRole("dialog"));
   }
 
   async function stopHosting() {
     const dialog = await askToStop();
-    await setupUser().click(
-      dialog.getByRole("button", { name: "Stop hosting" })
-    );
+    await setupUser().click(dialog.getByRole("button", { name: "Delete" }));
   }
 
   test("shows the page's name, last change and ways out in the bar over its frame", async () => {
@@ -139,7 +142,7 @@ describe("HostedPage", () => {
       await screen.findByRole("menuitem", { name: "Copy link" })
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Stop hosting" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 
   /** The page's frame, the answers that it got, and a way for it to ask. */
@@ -510,7 +513,7 @@ describe("HostedPage", () => {
     const items = (await screen.findAllByRole("menuitem")).map(
       (item) => item.textContent
     );
-    expect(items.indexOf("Pin")).toBe(items.indexOf("Copy link") - 1);
+    expect(items.indexOf("Pin")).toBeLessThan(items.indexOf("Copy link"));
     await setupUser().click(screen.getByRole("menuitem", { name: "Pin" }));
     await act(async () => {});
     expect(fetchMock).toHaveBeenCalledWith(
@@ -561,6 +564,171 @@ describe("HostedPage", () => {
     }
   );
 
+  describe("Duplicate", () => {
+    const COPY_ID = "7c2e3d4f-0000-4000-8000-000000000000";
+    const DUPLICATE = `/api/chat/pages/${ARTIFACT_ID}/duplicate`;
+    let go: jest.SpiedFunction<Navigation["go"]>;
+
+    beforeEach(() => {
+      go = jest.spyOn(Navigation.prototype, "go").mockImplementation(() => {});
+    });
+
+    const duplicateCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => url === DUPLICATE);
+
+    test("under Pin, makes the reader's own copy and goes to it", async () => {
+      const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+      await renderPage(json(shared));
+      fetchMock.mockImplementation(async () => json({ artifact_id: COPY_ID }));
+      await setupUser().click(
+        bar().getByRole("button", { name: "Page options" })
+      );
+      const items = (await screen.findAllByRole("menuitem")).map(
+        (item) => item.textContent
+      );
+      expect(items.indexOf("Duplicate")).toBeGreaterThan(items.indexOf("Pin"));
+      expect(items.indexOf("Duplicate")).toBe(items.indexOf("Copy link") - 1);
+      await setupUser().click(
+        screen.getByRole("menuitem", { name: "Duplicate" })
+      );
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledWith(DUPLICATE, { method: "POST" });
+      expect(go).toHaveBeenCalledWith(`/pages/${COPY_ID}`);
+    });
+
+    test("a copy that the server refuses says so and stays on the page", async () => {
+      const toastError = jest.spyOn(toast, "error");
+      await renderPage(json(PAGE));
+      fetchMock.mockImplementation(async () =>
+        json({ error_code: "NOT_FOUND", detail: "Page not found" }, 404)
+      );
+      await selectOption("Duplicate");
+      await act(async () => {});
+      expect(toastError).toHaveBeenCalledWith("Could not duplicate");
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    test("the item is off while a copy runs, so a second select makes no second copy", async () => {
+      await renderPage(json(PAGE));
+      let finish: (response: Response) => void = () => {};
+      fetchMock.mockImplementation(
+        () => new Promise<Response>((resolve) => (finish = resolve))
+      );
+      await selectOption("Duplicate");
+      await setupUser().click(
+        bar().getByRole("button", { name: "Page options" })
+      );
+      const item = await screen.findByRole("menuitem", { name: "Duplicate" });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      await setupUser().click(item);
+      expect(duplicateCalls()).toHaveLength(1);
+      await act(async () => finish(json({ artifact_id: COPY_ID })));
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test("the owner's menu has its items in order, and Delete last in a group of its own", async () => {
+    await renderPage(json(PAGE));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    const deleteItem = await screen.findByRole("menuitem", { name: "Delete" });
+    const items = screen
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    const ordered = [
+      "Open chat",
+      "Pin",
+      "Edit details",
+      "Copy link",
+      "Export",
+      "Delete",
+    ];
+    expect(items.filter((item) => ordered.includes(item ?? ""))).toEqual(
+      ordered
+    );
+    expect(items.at(-1)).toBe("Delete");
+    // The line of Delete's own group is between Export and Delete.
+    const line = [...document.querySelectorAll(".opal-divider")].at(-1);
+    const follows = (node: Element | undefined, other: Element) =>
+      !!node &&
+      !!(
+        other.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    expect(
+      follows(line, screen.getByRole("menuitem", { name: "Export" }))
+    ).toBe(true);
+    expect(follows(deleteItem, line ?? deleteItem)).toBe(true);
+  });
+
+  test("a menu with no Delete has no line at its end", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    const exportItem = await screen.findByRole("menuitem", { name: "Export" });
+    for (const line of document.querySelectorAll(".opal-divider"))
+      expect(
+        exportItem.compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBe(0);
+  });
+
+  test("Edit details saves a new title, and the bar and the tab show it at once", async () => {
+    await renderPage(json(PAGE));
+    const frame = document.querySelector("iframe");
+    await selectOption("Edit details");
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByRole("textbox", { name: "Title" });
+    expect(field).toHaveValue("Sales dashboard");
+    const user = setupUser();
+    await user.clear(field);
+    await user.type(field, " Sales board ");
+    fetchMock.mockResolvedValueOnce(json(null));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/details`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Sales board" }),
+      }
+    );
+    expect(bar().getByText("Sales board")).toBeVisible();
+    expect(document.title).toBe("Sales board | Onyx");
+    // The page keeps its state: the same frame shows it.
+    expect(document.querySelector("iframe")).toBe(frame);
+    // The next open starts from the saved title.
+    await selectOption("Edit details");
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("textbox", {
+        name: "Title",
+      })
+    ).toHaveValue("Sales board");
+  });
+
+  test("only the owner edits the details", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "EDITOR" }));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Page options" })
+    );
+    await screen.findByRole("menuitem", { name: "Copy link" });
+    expect(screen.queryByRole("menuitem", { name: "Edit details" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  test("Export downloads the published HTML under the file's name, for a viewer too", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
+    await selectOption("Export");
+    expect(downloadFile).toHaveBeenCalledWith("dashboard.html", {
+      content: PAGE.html,
+      mimeType: "text/html",
+    });
+    // The page and its open: the export asks the server for nothing.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("a copy that the browser refuses says so", async () => {
     const toastError = jest.spyOn(toast, "error");
     jest.mocked(copyText).mockRejectedValueOnce(new Error("denied"));
@@ -579,12 +747,12 @@ describe("HostedPage", () => {
     expect(document.title).toBe("Onyx");
   });
 
-  test("Stop hosting says that it removes the shares, the comments and the saved data, and waits for the answer", async () => {
+  test("Delete says what it deletes and what stays, and waits for the answer", async () => {
     await renderPage(json(PAGE));
     const dialog = await askToStop();
     expect(
       dialog.getByText(
-        "The page's link stops working for everyone. Its shares are removed. Its comments are deleted. The page's saved data is deleted, and you cannot restore it. The file stays in your chat."
+        "The artifact's link stops working for everyone, its shares, comments, saved data and pins are deleted, and its file stays in your chat."
       )
     ).toBeVisible();
     // The page and its open: no stop goes out before the answer.
@@ -596,7 +764,10 @@ describe("HostedPage", () => {
     expect(document.querySelector("iframe")).not.toBeNull();
   });
 
-  test("a confirmed Stop hosting ends the hosting and closes the page", async () => {
+  test("a confirmed Delete ends the hosting, closes the page and goes home", async () => {
+    const go = jest
+      .spyOn(Navigation.prototype, "go")
+      .mockImplementation(() => {});
     await renderPage(json(PAGE));
     fetchMock.mockResolvedValueOnce(json(null));
     await stopHosting();
@@ -606,19 +777,24 @@ describe("HostedPage", () => {
     );
     expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
     expect(document.querySelector("iframe")).toBeNull();
+    expect(go).toHaveBeenCalledWith("/app");
   });
 
   test("a stop that fails says so and keeps the page open", async () => {
+    const go = jest
+      .spyOn(Navigation.prototype, "go")
+      .mockImplementation(() => {});
     const toastError = jest.spyOn(toast, "error");
     await renderPage(json(PAGE));
     fetchMock.mockResolvedValueOnce(json({ detail: "" }, 500));
     await stopHosting();
     await act(async () => {});
     expect(toastError).toHaveBeenCalledWith(
-      "Could not stop hosting the page. Try again."
+      "Could not delete the artifact. Try again."
     );
     expect(document.querySelector("iframe")).not.toBeNull();
     expect(bar().getByRole("button", { name: "Page options" })).toBeEnabled();
+    expect(go).not.toHaveBeenCalled();
   });
 
   // The server gives a reader no chat. An older server still names it.
@@ -646,7 +822,7 @@ describe("HostedPage", () => {
       await screen.findByRole("menuitem", { name: "Copy link" });
       expect(
         screen.getAllByRole("menuitem").map((item) => item.textContent)
-      ).toEqual(["Pin", "Copy link"]);
+      ).toEqual(["Pin", "Duplicate", "Copy link", "Export"]);
     }
   );
 

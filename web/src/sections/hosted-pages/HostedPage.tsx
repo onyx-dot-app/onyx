@@ -15,6 +15,8 @@ import {
 } from "@opal/components";
 import {
   SvgBubbleText,
+  SvgCopy,
+  SvgDownload,
   SvgEdit,
   SvgHome,
   SvgLink,
@@ -24,7 +26,7 @@ import {
   SvgPinned,
   SvgRefreshCw,
   SvgShare,
-  SvgStopCircle,
+  SvgTrash,
   SvgUsers,
 } from "@opal/icons";
 import {
@@ -38,6 +40,7 @@ import { useNavigation } from "@opal/navigation";
 import { timeAgo } from "@opal/time";
 import { copyText } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { downloadFile } from "@/lib/download";
 import {
   errorHandlingFetcher,
   fetchErrorDetail,
@@ -52,13 +55,14 @@ import {
   useSetChatArtifactHosted,
   useSetHostedPagePinned,
 } from "@/lib/hostedPages/hooks";
-import { hostedPagePath } from "@/lib/hostedPages/svc";
+import { duplicateHostedPage, hostedPagePath } from "@/lib/hostedPages/svc";
 import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import EditPageDetailsModal from "@/sections/hosted-pages/EditPageDetailsModal";
 import PageComments from "@/sections/hosted-pages/PageComments";
 import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
@@ -120,6 +124,13 @@ interface SharedPage {
   onSaved: () => void;
 }
 
+interface EditedPage {
+  title: string;
+  onSaved: (title: string) => void;
+  /** Counts the opens, so each one starts from the page's title. */
+  opened: number;
+}
+
 interface HostedPageContentProps extends HostedPageProps {
   setHosted: ReturnType<typeof useSetChatArtifactHosted>;
   setPinned: ReturnType<typeof useSetHostedPagePinned>;
@@ -127,6 +138,12 @@ interface HostedPageContentProps extends HostedPageProps {
   /** Opens the share dialog of the page, for its owner. `onSaved` runs after
    * each change of a share. */
   onShare: (page: HostedPageView, onSaved: () => void) => void;
+  /** Opens the details dialog of the page, for its owner. `onSaved` runs
+   * with the title that the server took. */
+  onEditDetails: (
+    page: HostedPageView,
+    onSaved: (title: string) => void
+  ) => void;
   /** Opens the review of the page's data requests, for an owner whose login
    * they do not run on yet. `onTurnedOn` runs after the owner turns them on. */
   onReview: (onTurnedOn: () => void) => void;
@@ -138,6 +155,7 @@ function HostedPageContent({
   setHosted,
   setPinned,
   onShare,
+  onEditDetails,
   onReview,
 }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
@@ -153,6 +171,7 @@ function HostedPageContent({
   );
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   // Counts the loads of the same version in a new frame: a refresh, and a
   // turn-on of the data requests.
   const [run, setRun] = useState(0);
@@ -222,11 +241,23 @@ function HostedPageContent({
       toast.error(pinned ? t("pinItem.error") : t("unpinItem.error"));
     }
   };
+  const duplicate = async () => {
+    if (duplicating) return;
+    setDuplicating(true);
+    try {
+      navigation.go(hostedPagePath(await duplicateHostedPage(artifactId)));
+    } catch {
+      toast.error(t("duplicateItem.error"));
+    } finally {
+      setDuplicating(false);
+    }
+  };
   const stop = async () => {
     setStopping(true);
     try {
       await setHosted(artifactId, false);
       setStopped(true);
+      navigation.go("/app");
     } catch (cause) {
       toast.error(fetchErrorDetail(cause) ?? t("stopButton.error"));
       setStopping(false);
@@ -303,6 +334,29 @@ function HostedPageContent({
     icon: page.pinned ? SvgPinned : SvgPin,
     onSelect: () => void togglePin(),
   });
+  if (isOwner)
+    options.push({
+      kind: "action",
+      id: "edit-details",
+      title: t("editDetailsItem.title"),
+      icon: SvgEdit,
+      onSelect: () =>
+        onEditDetails(
+          page,
+          (title) =>
+            void mutate((current) => current && { ...current, title }, {
+              revalidate: false,
+            })
+        ),
+    });
+  options.push({
+    kind: "action",
+    id: "duplicate",
+    title: t("duplicateItem.title"),
+    icon: SvgCopy,
+    disabled: duplicating,
+    onSelect: () => void duplicate(),
+  });
   options.push({
     kind: "action",
     id: "copy-link",
@@ -310,15 +364,26 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
-  if (isOwner)
-    options.push({
-      kind: "action",
-      id: "stop-hosting",
-      title: t("stopButton.label"),
-      icon: SvgStopCircle,
-      danger: true,
-      onSelect: () => stopModal.toggle(true),
-    });
+  options.push({
+    kind: "action",
+    id: "export",
+    title: t("exportItem.title"),
+    icon: SvgDownload,
+    onSelect: () =>
+      downloadFile(page.name, { content: page.html, mimeType: "text/html" }),
+  });
+  const ownerOptions: DropdownMenuRow[] = isOwner
+    ? [
+        {
+          kind: "action",
+          id: "stop-hosting",
+          title: t("stopButton.label"),
+          icon: SvgTrash,
+          danger: true,
+          onSelect: () => stopModal.toggle(true),
+        },
+      ]
+    : [];
   return (
     <>
       <HostedPageBar
@@ -401,7 +466,14 @@ function HostedPageContent({
           </Dropdown.Trigger>
           <Dropdown.Data
             label={t("optionsMenu.label")}
-            items={[{ kind: "group", title: menuTitle, items: options }]}
+            maxHeight="none"
+            items={[
+              { kind: "group", title: menuTitle, items: options },
+              // An empty group would still draw its line.
+              ...(isOwner
+                ? [{ kind: "group" as const, items: ownerOptions }]
+                : []),
+            ]}
           />
         </Dropdown>
       </HostedPageBar>
@@ -460,7 +532,7 @@ function HostedPageContent({
       </Section>
       <stopModal.Provider>
         <ConfirmationModalLayout
-          icon={SvgStopCircle}
+          icon={SvgTrash}
           title={t("stopModal.title")}
           onClose={() => stopModal.toggle(false)}
           submit={
@@ -496,6 +568,8 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   // while it animates out.
   const shareModal = useCreateModal();
   const [shared, setShared] = useState<SharedPage | null>(null);
+  const detailsModal = useCreateModal();
+  const [edited, setEdited] = useState<EditedPage | null>(null);
   const reviewModal = useCreateModal();
   // Null until the owner opens the review.
   const [onTurnedOn, setOnTurnedOn] = useState<(() => void) | null>(null);
@@ -517,6 +591,14 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
               setShared({ page, onSaved });
               shareModal.toggle(true);
             }}
+            onEditDetails={(page, onSaved) => {
+              setEdited((last) => ({
+                title: publishedFileLabel(page),
+                onSaved,
+                opened: (last?.opened ?? 0) + 1,
+              }));
+              detailsModal.toggle(true);
+            }}
             onReview={(turnedOn) => {
               setOnTurnedOn(() => turnedOn);
               reviewModal.toggle(true);
@@ -534,6 +616,16 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
           />
         )}
       </shareModal.Provider>
+      <detailsModal.Provider>
+        {edited && (
+          <EditPageDetailsModal
+            key={edited.opened}
+            artifactId={artifactId}
+            title={edited.title}
+            onSaved={edited.onSaved}
+          />
+        )}
+      </detailsModal.Provider>
       <reviewModal.Provider>
         {onTurnedOn && (
           <PageRequestsReviewModal

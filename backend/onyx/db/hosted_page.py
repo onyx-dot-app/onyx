@@ -29,14 +29,17 @@ from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.chat import (
     create_chat_session__no_commit,
+    delete_chat_session,
     find_chat_artifact_file_messages,
     get_chat_artifact_file,
     move_chat_artifact__no_commit,
+    save_chat_artifact,
     select_hosted_pages,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hosted_page_request import (
+    copy_page_requests_to_page__no_commit,
     delete_page_requests__no_commit,
     get_page_integration_names,
     get_page_owner_id,
@@ -64,6 +67,7 @@ from onyx.db.notification import (
 from onyx.db.utils import is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
     EditableHostedPage,
@@ -76,6 +80,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactAtPath,
     PublishedFileView,
     artifact_extension,
 )
@@ -1035,6 +1040,68 @@ def hand_over_hosted_page__no_commit(
         autocommit=False,
     )
     return old_owner_id
+
+
+def duplicate_page_for_user(
+    source: PublishedFileView,
+    content: bytes,
+    thumbnail: bytes | None,
+    user_id: UUID,
+) -> UUID:
+    """Hosts `content`, the file of the page version `source`, as version 1
+    of a new page in a new, empty chat of the user, and returns the new page.
+    The copy has its own file, and no shares, comments, pins or saved data.
+    Its data requests wait for the user, except those that the user approved
+    as the owner of `source`. The caller checks that the user can open
+    `source`. The file store commits the file with its version, so the chat,
+    the file and the hosting are three commits: a failure deletes the chat
+    with what it has, and a process that stops between them leaves the user
+    a chat that is empty or has the file, not hosted."""
+    if source.artifact_id is None or source.version is None:
+        raise RuntimeError("Bug: a hosted page has no artifact or version number")
+    title = f"{source.title or source.name} (copy)"
+    with get_session_with_current_tenant() as db_session:
+        chat_id = create_chat_session__no_commit(
+            db_session,
+            description=title,
+            user_id=user_id,
+            persona_id=DEFAULT_PERSONA_ID,
+        ).id
+        db_session.commit()
+    try:
+        copy = save_chat_artifact(
+            content,
+            name=source.name,
+            mime_type=source.mime_type,
+            title=title,
+            thumbnail=thumbnail,
+            preview_pdf=None,
+            target=ArtifactAtPath(chat_session_id=chat_id, path=source.path),
+            published_by=user_id,
+        )
+        if copy.artifact_id is None or copy.version is None:
+            raise RuntimeError("Bug: a saved artifact has no ID or version number")
+        with get_session_with_current_tenant() as db_session:
+            host_own_chat_artifact__no_commit(
+                db_session, copy.artifact_id, user_id, chat_id=chat_id
+            )
+            copy_page_requests_to_page__no_commit(
+                db_session,
+                from_artifact_id=source.artifact_id,
+                from_version=source.version,
+                to_artifact_id=copy.artifact_id,
+                to_version=copy.version,
+                owner_id=user_id,
+            )
+            db_session.commit()
+    except BaseException:
+        with get_session_with_current_tenant() as db_session:
+            artifact_ids = delete_chat_session(
+                user_id, chat_id, db_session, hard_delete=True
+            )
+        delete_chat_artifacts_from_index(artifact_ids)
+        raise
+    return copy.artifact_id
 
 
 def _may_delete_comment(

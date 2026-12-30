@@ -14047,12 +14047,12 @@
         "error": "无法打开页面。请重试。"
       },
       "stopButton": {
-        "label": "停止托管",
-        "error": "无法停止托管页面。请重试。"
+        "label": "删除",
+        "error": "无法删除产物。请重试。"
       },
       "stopModal": {
-        "title": "停止托管",
-        "description": "页面的链接将对所有人失效。页面的共享将被移除。页面的评论将被删除。页面的已保存数据将被删除，且无法恢复。文件仍保留在您的聊天中。"
+        "title": "删除产物",
+        "description": "产物的链接将对所有人失效，其共享、评论、已保存数据和固定将被删除，其文件仍保留在您的聊天中。"
       },
       "unavailable": {
         "title": "此页面不可用",
@@ -14076,6 +14076,29 @@
       "unpinItem": {
         "title": "取消固定",
         "error": "无法取消固定"
+      },
+      "duplicateItem": {
+        "title": "复制",
+        "error": "无法复制"
+      },
+      "editDetailsItem": {
+        "title": "编辑详情"
+      },
+      "editDetailsModal": {
+        "title": "编辑详情",
+        "titleField": {
+          "label": "标题"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "error": "无法保存详情"
+      },
+      "exportItem": {
+        "title": "导出"
       },
       "openChatButton": {
         "label": "打开聊天"

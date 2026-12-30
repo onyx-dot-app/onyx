@@ -142,6 +142,7 @@ from onyx.db.chat import (
     lock_chat_session_for_edit,
     response_invocation_chain,
     set_as_latest_chat_message,
+    set_chat_artifact_title,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
     translate_db_message_to_chat_message_detail,
@@ -192,6 +193,7 @@ from onyx.db.hosted_page import (
     add_page_comment__no_commit,
     check_page_size,
     delete_page_comment__no_commit,
+    duplicate_page_for_user,
     get_hosted_page_role,
     get_listed_hosted_page,
     get_own_page_file,
@@ -332,9 +334,11 @@ from onyx.server.query_and_chat.models import (
     EditableHostedPage,
     HostedPageCommentRequest,
     HostedPageCommentView,
+    HostedPageCopy,
     HostedPageDataEntry,
     HostedPageDataValue,
     HostedPageDataWrite,
+    HostedPageDetails,
     HostedPageForReader,
     HostedPageHandOver,
     HostedPageShareRequest,
@@ -387,6 +391,7 @@ from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactNotFound,
     BrowserTarget,
     PublishedFileView,
 )
@@ -1858,6 +1863,59 @@ def unpin_hosted_page(
     require_hosted_pages()
     unpin_hosted_page__no_commit(db_session, artifact_id, user.id)
     db_session.commit()
+
+
+@router.post("/pages/{artifact_id}/duplicate")
+def duplicate_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> HostedPageCopy:
+    """Makes the user's own hosted copy of the newest version of a page that
+    the user can open. The copy starts with no shares, comments, pins or
+    saved data, and its data requests wait for the user unless the user
+    approved them as the page's owner."""
+    # A short session: the file reads and the copy hold no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file = _page_for_reader(artifact_id, user, db_session).file
+    check_page_size(file)
+    file_store = get_default_file_store()
+    content = file_store.read_file(file.file_id, mode="b").read()
+    thumbnail: bytes | None = None
+    if file.thumbnail_file_id is not None:
+        try:
+            thumbnail = file_store.read_file(file.thumbnail_file_id, mode="b").read()
+        except Exception:
+            logger.warning(
+                "Could not read the thumbnail of hosted page %s for its copy",
+                artifact_id,
+                exc_info=True,
+            )
+    copy_id = duplicate_page_for_user(file, content, thumbnail, user.id)
+    send_chat_artifact_index_tasks([copy_id])
+    return HostedPageCopy(artifact_id=copy_id)
+
+
+@router.put("/pages/{artifact_id}/details")
+def edit_hosted_page_details(
+    artifact_id: UUID,
+    details: HostedPageDetails,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """The owner gives the page's newest version a title. The page's
+    "Updated" time is the time of that version, so it stays."""
+    role = _page_for_reader(artifact_id, user, db_session).role
+    if role is not HostedPageRole.OWNER:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only the owner of a page changes its details.",
+        )
+    try:
+        set_chat_artifact_title(db_session, artifact_id, details.title)
+    except ArtifactNotFound as e:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Page not found") from e
+    db_session.commit()
+    send_chat_artifact_index_tasks([artifact_id])
 
 
 @router.get("/pages/{artifact_id}/shares")

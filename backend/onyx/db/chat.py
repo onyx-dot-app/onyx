@@ -1968,6 +1968,48 @@ def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> N
     )
 
 
+def set_chat_artifact_title(db_session: Session, artifact_id: UUID, title: str) -> None:
+    """Give the newest available version of the artifact `artifact_id` the
+    title `title`, which a later publish without a title keeps
+    (KeptTitle.NEWEST), and make the artifact PENDING for the search index.
+    The artifact's updated_at stays, because no file changed. An artifact
+    that is gone, or whose chat is deleted, raises ArtifactNotFound. The
+    caller checks the user's access and the title, commits, and sends its
+    indexing task. It locks the artifact before its versions, as a rename
+    does."""
+    locked = db_session.execute(
+        select(ChatArtifact.id)
+        .where(ChatArtifact.id == artifact_id, _ARTIFACT_CHAT_NOT_DELETED)
+        .with_for_update()
+    ).one_or_none()
+    newest = _newest_available_version()
+    version = (
+        None
+        if locked is None
+        else db_session.scalar(
+            select(newest.c.version)
+            .select_from(ChatArtifact)
+            .join(newest, true())
+            .where(ChatArtifact.id == artifact_id)
+        )
+    )
+    if version is None:
+        raise ArtifactNotFound(artifact_id)
+    db_session.execute(
+        update(ChatArtifactVersion)
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+        .values(title=title)
+    )
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == artifact_id)
+        .values(**_INDEX_PENDING)
+    )
+
+
 def _newest_available_version(
     version: int | None = None, *, file_id: str | None = None, alias: str = "newest"
 ) -> LateralFromClause:
