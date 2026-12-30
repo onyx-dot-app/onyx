@@ -1,8 +1,11 @@
 /* The strip has the look of the `contained` list of `Tabs`: a tinted bar, and
    one surface that slides to the selected option. */
 .opal-input-choice {
-  --choice-radius: var(--radius-08);
-  --choice-size: 2.25rem;
+  /* The strip is 36px tall. An option sits 2px inside it, and its corners
+     follow the corners of the strip. */
+  --choice-inset: 0.125rem;
+  --choice-radius: calc(var(--radius-12) - var(--choice-inset));
+  --choice-size: calc(2.25rem - 2 * var(--choice-inset));
 
   position: relative;
   display: inline-flex;
@@ -10,9 +13,9 @@
   flex-shrink: 0;
   align-items: center;
   gap: 0;
-  padding: 0;
+  padding: var(--choice-inset);
   overflow-x: auto;
-  border-radius: var(--choice-radius);
+  border-radius: var(--radius-12);
   background-color: var(--background-tint-03);
 }
 
@@ -31,7 +34,7 @@
 }
 
 .opal-input-choice-option[data-size="sm"] {
-  --choice-size: 1.75rem;
+  --choice-size: calc(1.75rem - 2 * var(--choice-inset));
 }
 
 /* The button fills its option, so a click anywhere in the option selects it,

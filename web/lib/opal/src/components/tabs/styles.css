@@ -4,8 +4,15 @@
   @apply relative w-full rounded-08;
 }
 
+/* The contained list has the look of `InputChoice`: a bar 36px tall with
+   12px corners, and tabs that sit 2px inside it. */
 .opal-tabs-list[data-variant="contained"] {
+  --tabs-inset: 0.125rem;
+  --tabs-radius: calc(var(--radius-12) - var(--tabs-inset));
+
   display: grid;
+  padding: var(--tabs-inset);
+  border-radius: var(--radius-12);
   @apply bg-background-tint-03;
 }
 
@@ -31,7 +38,8 @@
 }
 
 .opal-tabs-trigger[data-variant="contained"] {
-  @apply min-h-9 min-w-0 whitespace-normal px-2 py-2;
+  @apply min-h-8 min-w-0 whitespace-normal px-2 py-1.5;
+  border-radius: var(--tabs-radius);
 }
 
 .opal-tabs-trigger[data-variant="pill"] {
@@ -85,6 +93,7 @@
 
 .opal-tabs-surface[data-variant="contained"] {
   @apply bg-background-neutral-00 border border-border-01;
+  border-radius: var(--tabs-radius);
   box-shadow: var(--shadow-box-00);
 }
 

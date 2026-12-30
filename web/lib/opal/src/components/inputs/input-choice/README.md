@@ -6,7 +6,7 @@ Picks one of a few options that show side by side in a tinted strip. Use it for 
 short options. `InputSingleSelect` holds a longer set.
 
 The strip has the look of the `contained` list of `Tabs`: a tinted bar, and one surface that slides
-from the selected option to the next. An option is 36px tall (`size="md"`) or 28px (`size="sm"`),
+from the selected option to the next. The strip is 36px tall (`size="md"`) or 28px (`size="sm"`), with 12px corners, and an option sits 2px inside it;
 and a click anywhere in an option selects it. Reduced motion turns the slide off.
 
 ## Props
