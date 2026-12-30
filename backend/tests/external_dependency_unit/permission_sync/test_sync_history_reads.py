@@ -1,15 +1,18 @@
 """A pair keeps every permission sync and group sync, so the admin pages that
-poll the state of the syncs must not read more rows when the history grows."""
+poll the state of the syncs must not read more rows when the history grows. The
+tests compare the reads before and after it grows, because other tests leave
+syncs in the shared database and a query can read those too."""
 
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from sqlalchemy import event, insert, text
+from sqlalchemy import case, event, func, insert, literal, or_, select, text
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.models import InputType
 from onyx.db.cc_pair_runs import count_matching_runs, get_cc_pair_run_page
 from onyx.db.cc_pair_runs_models import CCPairRunFilter
 from onyx.db.enums import (
@@ -17,10 +20,12 @@ from onyx.db.enums import (
     CCPairRunErrors,
     CCPairRunKind,
     CCPairRunStatusGroup,
+    ConnectorCredentialPairStatus,
     ConnectorSyncState,
     PermissionSyncStatus,
 )
 from onyx.db.models import (
+    Connector,
     ConnectorCredentialPair,
     DocPermissionSyncAttempt,
     ExternalGroupPermissionSyncAttempt,
@@ -28,8 +33,11 @@ from onyx.db.models import (
 from onyx.db.permission_sync_attempt import get_sync_health_by_pair
 from tests.external_dependency_unit.indexing_helpers import make_cc_pair
 
-_HISTORY = 1000
-_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+_SHORT_HISTORY = 100
+_LONG_HISTORY = 5100
+_QUIET_PAIRS = 500
+_QUIET_HISTORY = 4
+_NEWEST = datetime(2026, 1, 1, tzinfo=timezone.utc)
 # No other test syncs this source, so no committed row joins its shared history.
 _SHARED_SOURCE = DocumentSource.WIKIPEDIA
 _SHARED_SOURCES = {_SHARED_SOURCE}
@@ -37,11 +45,87 @@ _KINDS = [CCPairRunKind.DOC_PERMISSION_SYNC, CCPairRunKind.GROUP_SYNC]
 _SYNC_MODELS = (DocPermissionSyncAttempt, ExternalGroupPermissionSyncAttempt)
 
 
+def _add_history(
+    db_session: Session, cc_pairs: list[ConnectorCredentialPair], ages: range
+) -> None:
+    """A sync of each kind for each pair and age, where age 0 is the newest. The
+    newest one failed for the first pair of each source, and so did a few old
+    ones of each pair."""
+    age = func.generate_series(ages.start, ages.stop - 1).column_valued("age")
+    for position, pair in enumerate(cc_pairs):
+        failed = age % 100 == 99
+        if position % 2 == 0:
+            failed = or_(failed, age == 0)
+        for model in _SYNC_MODELS:
+            db_session.execute(
+                insert(model).from_select(
+                    ["connector_credential_pair_id", "status", "time_created"],
+                    select(
+                        literal(pair.id),
+                        case(
+                            (failed, PermissionSyncStatus.FAILED.name),
+                            else_=PermissionSyncStatus.SUCCESS.name,
+                        ),
+                        # The first pair of a source syncs last.
+                        literal(_NEWEST - timedelta(seconds=position))
+                        - age * timedelta(minutes=5),
+                    ),
+                )
+            )
+    for model in _SYNC_MODELS:
+        db_session.execute(text(f"ANALYZE {model.__tablename__}"))
+
+
+def _add_quiet_pairs(db_session: Session) -> None:
+    """Many pairs with a few canceled syncs. Postgres then expects each pair to
+    have a short history, and that there are many canceled syncs. So it finds the
+    canceled syncs of a pair through the history of the pair, and reads all of a
+    long history if the query gives the index no time to start at."""
+    quiet = make_cc_pair(db_session, commit=False)
+    connector_ids = db_session.scalars(
+        insert(Connector).returning(Connector.id),
+        [
+            {
+                "name": "quiet connector",
+                "source": DocumentSource.MOCK_CONNECTOR,
+                "input_type": InputType.POLL,
+                "connector_specific_config": {},
+            }
+            for _ in range(_QUIET_PAIRS)
+        ],
+    ).all()
+    pair_ids = db_session.scalars(
+        insert(ConnectorCredentialPair).returning(ConnectorCredentialPair.id),
+        [
+            {
+                "connector_id": connector_id,
+                "credential_id": quiet.credential_id,
+                "name": "quiet pair",
+                "status": ConnectorCredentialPairStatus.ACTIVE,
+                "access_type": AccessType.SYNC,
+            }
+            for connector_id in connector_ids
+        ],
+    ).all()
+    for model in _SYNC_MODELS:
+        db_session.execute(
+            insert(model),
+            [
+                {
+                    "connector_credential_pair_id": pair_id,
+                    "status": PermissionSyncStatus.CANCELED,
+                    "time_created": _NEWEST - timedelta(days=age),
+                }
+                for pair_id in pair_ids
+                for age in range(_QUIET_HISTORY)
+            ],
+        )
+
+
 @pytest.fixture
 def cc_pairs(db_session: Session) -> list[ConnectorCredentialPair]:
-    """Two pairs that sync groups on their own and two of a shared source. Each
-    has a long history in which only the newest sync of the first of each two
-    is an open failure. Not committed, so the session's rollback removes them."""
+    """Two pairs that sync groups on their own and two of a shared source, with
+    a short history, among many quiet pairs. Not committed, so the session's rollback removes them."""
     pairs = [
         make_cc_pair(db_session, source, commit=False)
         for source in (
@@ -51,33 +135,13 @@ def cc_pairs(db_session: Session) -> list[ConnectorCredentialPair]:
             _SHARED_SOURCE,
         )
     ]
-    for position, pair in enumerate(pairs):
+    for pair in pairs:
         pair.access_type = AccessType.SYNC
-        pair.last_time_perm_sync = _START
-        pair.last_time_external_group_sync = _START
-        newest_fails = position % 2 == 0
-        for model in _SYNC_MODELS:
-            db_session.execute(
-                insert(model),
-                [
-                    {
-                        "connector_credential_pair_id": pair.id,
-                        "status": (
-                            PermissionSyncStatus.FAILED
-                            if number % 100 == 0
-                            or (newest_fails and number == _HISTORY - 1)
-                            else PermissionSyncStatus.SUCCESS
-                        ),
-                        # The first pair of a source syncs last.
-                        "time_created": _START
-                        + timedelta(minutes=5 * number, seconds=-position),
-                    }
-                    for number in range(_HISTORY)
-                ],
-            )
+        pair.last_time_perm_sync = _NEWEST
+        pair.last_time_external_group_sync = _NEWEST
     db_session.flush()
-    for model in _SYNC_MODELS:
-        db_session.execute(text(f"ANALYZE {model.__tablename__}"))
+    _add_quiet_pairs(db_session)
+    _add_history(db_session, pairs, range(_SHORT_HISTORY))
     return pairs
 
 
@@ -116,6 +180,24 @@ def _history_rows_read_by(db_session: Session, read: Callable[[], object]) -> in
     )
 
 
+def _assert_reads_do_not_grow_with_the_history(
+    db_session: Session,
+    cc_pairs: list[ConnectorCredentialPair],
+    reads: list[Callable[[], object]],
+) -> None:
+    results = [read() for read in reads]
+    before = [_history_rows_read_by(db_session, read) for read in reads]
+    _add_history(db_session, cc_pairs, range(_SHORT_HISTORY, _LONG_HISTORY))
+    after = [_history_rows_read_by(db_session, read) for read in reads]
+
+    # A plan may read the old failures and, up to two times, the canceled syncs of
+    # the quiet pairs. That is far less than one read of the history of a kind.
+    added_per_kind = (_LONG_HISTORY - _SHORT_HISTORY) * len(cc_pairs)
+    for rows_before, rows_after in zip(before, after, strict=True):
+        assert rows_after - rows_before < added_per_kind / 2
+    assert [read() for read in reads] == results
+
+
 def _open_filter(
     cc_pairs: list[ConnectorCredentialPair],
     status_groups: set[CCPairRunStatusGroup],
@@ -150,11 +232,11 @@ def test_sync_health_reads_only_the_newest_syncs(
         shared_sibling: failed,
     }
 
-    rows = _history_rows_read_by(
+    _assert_reads_do_not_grow_with_the_history(
         db_session,
-        lambda: get_sync_health_by_pair(db_session, cc_pairs, _SHARED_SOURCES),
+        cc_pairs,
+        [lambda: get_sync_health_by_pair(db_session, cc_pairs, _SHARED_SOURCES)],
     )
-    assert rows < _HISTORY / 10
 
 
 @pytest.mark.parametrize(
@@ -188,5 +270,4 @@ def test_the_open_runs_are_read_without_the_history(
         return count_matching_runs(db_session, _KINDS, [run_filter])
 
     assert len(page()) == count() == open_per_kind * len(_KINDS)
-    for read in (page, count):
-        assert _history_rows_read_by(db_session, read) < _HISTORY / 10
+    _assert_reads_do_not_grow_with_the_history(db_session, cc_pairs, [page, count])

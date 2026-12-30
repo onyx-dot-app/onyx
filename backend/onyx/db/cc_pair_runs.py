@@ -15,6 +15,7 @@ from sqlalchemy import (
     Select,
     Text,
     and_,
+    any_,
     case,
     cast,
     exists,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     true,
     tuple_,
     union_all,
@@ -227,25 +229,36 @@ def _open_permission_syncs(
         .where(or_(pair.id.in_(cc_pair_ids), is_shared))
         .cte()
     )
-    unsettled = aliased(sync)
+    active = aliased(sync)
+    canceled = aliased(sync)
     return union_all(
         select(newest.c.id).where(newest.c.id.is_not(None)),
-        select(unsettled.id)
-        .join(newest, newest.c.cc_pair_id == unsettled.connector_credential_pair_id)
+        select(active.id)
+        .join(newest, newest.c.cc_pair_id == active.connector_credential_pair_id)
+        .where(active.status.in_(_statuses_in(PermissionSyncStatus, _ACTIVE_GROUPS))),
+        select(canceled.id)
+        .join(newest, newest.c.cc_pair_id == canceled.connector_credential_pair_id)
         .where(
-            unsettled.status.in_(
-                [status for status in PermissionSyncStatus if status not in superseding]
+            canceled.status.in_(
+                _statuses_in(PermissionSyncStatus, {CCPairRunStatusGroup.CANCELED})
             ),
-            or_(
-                unsettled.status.in_(
-                    _statuses_in(PermissionSyncStatus, _ACTIVE_GROUPS)
-                ),
-                newest.c.id.is_(None),
-                tuple_(unsettled.time_created, unsettled.id)
-                > tuple_(newest.c.time_created, newest.c.id),
+            # One comparison, without an OR for a history that has no newest sync,
+            # so the index on the history can start at that time.
+            tuple_(canceled.time_created, canceled.id)
+            > tuple_(
+                func.coalesce(newest.c.time_created, text("'-infinity'::timestamptz")),
+                func.coalesce(newest.c.id, 0),
             ),
         ),
     )
+
+
+def _id_is_one_of(
+    run_id: InstrumentedAttribute[int], ids: CompoundSelect
+) -> ColumnElement[bool]:
+    """``run_id IN ids`` that always reads by primary key. Postgres expects far too
+    many open runs, and for a plain IN it can then choose to scan the history."""
+    return run_id == any_(func.array(ids.scalar_subquery()))
 
 
 def _lists_only_open_runs(
@@ -478,7 +491,7 @@ def _doc_permission_sync_runs(
         DocPermissionSyncAttempt, run_filter.cc_pair_ids
     )
     if _lists_only_open_runs(run_filter, with_status_filter):
-        stmt = stmt.where(DocPermissionSyncAttempt.id.in_(open_syncs))
+        stmt = stmt.where(_id_is_one_of(DocPermissionSyncAttempt.id, open_syncs))
     return _narrowed(
         stmt,
         run_filter,
@@ -546,13 +559,14 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
     open_syncs = _open_group_syncs(run_filter)
     if _lists_only_open_runs(run_filter, with_status_filter):
         stmt = stmt.where(
-            ExternalGroupPermissionSyncAttempt.id.in_(
+            _id_is_one_of(
+                ExternalGroupPermissionSyncAttempt.id,
                 union_all(
                     open_syncs,
                     select(SyncAttemptError.external_group_sync_attempt_id).where(
                         sync_attempt_error_is_open()
                     ),
-                )
+                ),
             )
         )
     return _narrowed(
