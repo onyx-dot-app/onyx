@@ -19,6 +19,10 @@ From this page, you can:
 - **Set as Featured** or **Remove Featured**. Featured Agents appear at the top of the Explore Agents list. Onyx also pins them to the sidebar for new users who have access.
 - **Unlist** or **Relist** an Agent. Unlisted Agents do not appear in Explore Agents, but users who have the link can still use them.
 
+### Agent activity
+
+On Enterprise and Onyx Cloud, the **Activity** tab of an Agent's page shows the number of messages and unique users for each day. Select a date range above the chart. The tab shows only to users who can see the statistics of the Agent. Users with the **View Agent Analytics** permission see it for the Agents they own. Users with **Manage Agents** see it for every Agent.
+
 <img
   className="rounded-image"
   src="/assets/admins/agents/agents_dashboard.webp"
@@ -28,6 +32,34 @@ From this page, you can:
 <Tip>
   Use **Admin Panel > Chat Preferences** to pick the default Agent for new chats, or to require every chat to start in an Agent.
 </Tip>
+
+## Agent Availability
+
+Availability controls which Agents are on for each user. An Agent that is on shows under **Your agents** in **Customize → Agents**. Availability does not give access. Sharing gives access.
+
+To set availability, open **Admin Panel > Agents**, open the Agent's menu, and click **Share**. You must have the **Manage Agents** permission for the whole organization.
+
+For an Agent that is shared with **Anyone in your organization**, select an **Availability**:
+
+| Availability | Effect |
+| --- | --- |
+| **Required** | On for every member. Members cannot turn it off. |
+| **On by default** | On for every member. Members can turn it off. |
+| **Available** | Members find it in **Customize → Agents** and turn it on if they want it. This is the default. |
+
+An Agent has no **Not available** setting. To hide an Agent from members, make it private or share it only with specific users and groups.
+
+### Availability for a group
+
+Each shared group can have its own setting. Open the group's menu in the **Share** dialog and select a value under **Availability for** the group. **Same as everyone** gives the group the setting of the Agent. When you set availability for a group that the Agent is not shared with, Onyx shares the Agent with that group.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/agents/agent_availability.webp"
+  alt="Onyx Share dialog of an Agent with the Availability select and the Availability for Engineering menu"
+/>
+
+When a user is in more than one group, the most open setting applies. **Required** is the most open, then **On by default**, then **Available**. The owners of an Agent and the users and groups it is shared with can always turn on the Agent.
 
 ## Creating Agents
 
@@ -104,17 +136,17 @@ From this page, you can:
 
 ## Action settings
 
-Each integration of an Agent lists its actions. Each action has one setting:
+Each integration of an Agent is a card with the integration logo and name. A card of a saved Agent starts folded. Click the action count to open it. The card lists the actions in the same table as the **Actions** tab of the integration. Each action has one setting. Pick **Allow**, **Ask** or **Blocked** in the **Permission** column, or open the **…** menu of the action for the two other settings:
 
 | Setting | Effect |
 | --- | --- |
-| **Use the agent default** | The action uses the **Default for Other Actions** row of the integration. This is the default. |
+| **Use the agent default** | The action uses the **Default for New Actions** row of the integration. This is the default. |
 | **Use the integration setting** | The action follows the policy that an admin set on the integration. |
 | **Allow** | The action runs without a prompt in this Agent. |
 | **Ask** | Onyx asks the user before the action runs. |
 | **Blocked** | The Agent cannot use the action. |
 
-The first row of each integration, **Default for Other Actions**, applies to each action set to **Use the agent default**. It also applies to actions that the integration adds later. Its own default is **Use the integration setting**.
+The first row of each card, **Default for New Actions**, applies to each action set to **Use the agent default**. It also applies to actions that the integration adds later. When it is not set, it uses the integration setting. **Clear** sets it back to the integration setting.
 
 **Allow** is not available when:
 
@@ -123,21 +155,21 @@ The first row of each integration, **Default for Other Actions**, applies to eac
 
 In a chat in the **Auto** approval mode, the Auto Approval Model decides each call of an action that asks. When the admin policy is final, an action that asks because of the integration setting or the Agent setting shows an approval card in each mode. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
 
-The Agent editor shows why **Allow** is not available. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
+The Agent's **Tools** tab shows why **Allow** is not available: in a note under the first row, in the description of an action that always asks, or in the tooltip of the information icon beside an action that an admin blocked. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
 
-Under each action, the editor shows the setting that applies, for example **Asks (integration setting)**. To run an action that asks with no prompt:
+The **Result** column shows the setting that applies to each action, for example **Asks (integration setting)**. Under the table, the card tells you one time how to run the actions that ask with no prompt:
 
 - If the integration setting asks, an admin sets the action to **Allow** on the integration, or each user picks **Always allow**. Admins see a link to the **Actions** tab of the integration.
 - If the Agent setting asks, change the Agent setting, or each user picks **Always allow**. An integration setting of **Allow** does not remove an Agent setting of **Ask**.
 
 Users can pick **Always allow** only when the integration lets them save it. See [Approvals](/admins/plugins/overview#approvals).
 
-After you save the Agent, users find it on the **Explore Agents** page of the **Agents** window in the left rail. The page groups Agents into Featured, Created by you, and Created by others. On Enterprise and Onyx Cloud, users with the **View Agent Analytics** permission can open usage statistics for the Agents they own. Users with **Manage Agents** can open them for every Agent.
+After you save the Agent, users find it in **Customize → Agents**. **Your agents** lists the user's own Agents and the Agents that are on for the user. **From your organization** lists the other Agents that are shared with them, and **From Onyx** lists the Agents that Onyx provides. On Enterprise and Onyx Cloud, the [Activity tab](#agent-activity) of an Agent's page shows its usage.
 
 <img
   className="rounded-image"
   src="/assets/admins/agents/explore_agents.webp"
-  alt="Onyx Explore Agents page with Agents grouped into Featured, Created by you, and Created by others"
+  alt="Onyx Customize Agents page with Agents under Your agents"
 />
 
 ## Who can create Agents

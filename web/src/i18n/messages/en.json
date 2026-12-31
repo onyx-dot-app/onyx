@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "Total Unique Users"
-      },
-      "unknownError": {
-        "message": "An unknown error occurred"
       }
     },
     "agents": {
@@ -10800,7 +10797,7 @@
   "agents": {
     "card": {
       "edit": {
-        "tooltip": "Edit Agent"
+        "tooltip": "Edit agent"
       },
       "pin": {
         "tooltip": "Pin to Sidebar"
@@ -10809,7 +10806,7 @@
         "message": "Couldn't update the pin. Try again."
       },
       "share": {
-        "tooltip": "Share Agent"
+        "tooltip": "Share"
       },
       "unpin": {
         "tooltip": "Unpin from Sidebar"
@@ -11154,6 +11151,7 @@
         "toasts": {
           "accessRemoved": "Access removed.",
           "ownershipTransferred": "Ownership transferred.",
+          "policyNotSaved": "Sharing updated, but availability was not saved: {error}",
           "sharingUpdated": "Sharing updated."
         },
         "transfer": {
@@ -11172,6 +11170,13 @@
         },
         "organizationAccess": {
           "title": "Everyone in the organization"
+        },
+        "policy": {
+          "title": "Availability",
+          "description": "Choose how members get this agent.",
+          "groupSection": "Availability for {name}",
+          "sameAsEveryone": "Same as everyone",
+          "groupSummary": "Availability: {setting}"
         }
       },
       "viewer": {
@@ -11217,6 +11222,10 @@
         },
         "public": {
           "label": "Available to your organization"
+        },
+        "links": {
+          "chat": "Chat",
+          "copyAgentId": "Copy agent ID"
         }
       }
     },
@@ -11254,8 +11263,43 @@
       }
     },
     "page": {
+      "loadFailed": "Could not load this agent.",
+      "files": "{count, plural, one {# uploaded file} other {# uploaded files}}",
+      "unusable": {
+        "label": "Not Available to You",
+        "value": "{names}. A chat with this agent runs without them."
+      },
+      "agentId": "Agent ID",
+      "avatar": {
+        "change": "Change avatar",
+        "saveFailed": "Couldn't save the avatar. Try again."
+      },
+      "tabs": {
+        "activity": "Activity",
+        "overview": "Overview",
+        "instructions": "Instructions",
+        "knowledge": "Knowledge",
+        "knowledgeCount": "Knowledge · {count}",
+        "tools": "Tools",
+        "toolsCount": "Tools · {count}",
+        "settings": "Settings"
+      },
       "edit": {
+        "save": "Save",
+        "saved": "Saved the agent.",
+        "failed": "Couldn't save the agent: {detail}",
+        "uploading": "Wait for the files to finish uploading.",
+        "reloadFailed": "The page did not reload. Reload it to see the saved changes.",
+        "unsaved": "Unsaved changes",
+        "invalid": "Fix the marked fields, then save.",
         "cancel": "Cancel"
+      },
+      "on": "On",
+      "knowledge": {
+        "documentSets": "Document Sets",
+        "sources": "Folders and Spaces",
+        "documents": "Documents",
+        "files": "Files"
       },
       "settings": {
         "labels": "Labels",
@@ -11265,6 +11309,7 @@
         "modelLoadFailed": "The model did not load",
         "globalDefaultModel": "Global Default ({model})"
       },
+      "nothingSet": "Nothing is set on this tab.",
       "create": {
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
         "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
@@ -18238,14 +18283,14 @@
       "description": "Description",
       "noDescription": "No description.",
       "notFound": "Not available",
-      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} other {item}} is not available to you, or it was removed.",
+      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} agent {agent} other {item}} is not available to you, or it was removed.",
       "source": {
         "label": "Source",
         "status": "Status"
       },
       "header": {
-        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} other {item}}",
-        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} other {item}}",
+        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} agent {agent} other {item}}",
+        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} agent {agent} other {item}}",
         "manageInAdmin": "Manage in Admin",
         "tryInChat": "Try in chat",
         "moreActions": "More actions"
@@ -18382,7 +18427,7 @@
           "managePlugin": "Manage plugin",
           "viewPlugin": "View plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} other {This integration is required by your organization.}}"
+        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} agent {This agent is required by your organization.} other {This integration is required by your organization.}}"
       }
     },
     "adminSource": {
