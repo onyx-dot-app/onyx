@@ -9,6 +9,8 @@ import { useLayoutEffect, useState } from "react";
  */
 function cutByLessThanOnePixel(element: HTMLElement): boolean {
   const range = document.createRange();
+  // An environment with no layout (jsdom) has no exact widths to read.
+  if (typeof range.getBoundingClientRect !== "function") return false;
   range.selectNodeContents(element);
   const style = getComputedStyle(element);
   const room =
