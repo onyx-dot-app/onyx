@@ -32,18 +32,26 @@ function parseVars(css: string, selector: string): Map<string, string> {
   return vars;
 }
 
+// `var(--a)` or `var(--a, fallback)`, where the fallback is a plain value or
+// one `var(--b)`.
+const CSS_VAR = /var\((--[\w-]+)(?:\s*,\s*(var\(--[\w-]+\)|[^()]+))?\)/;
+
 function makeResolver(theme: "light" | "dark"): (v: string) => string {
   const css = readFileSync(ROOT_CSS, "utf8");
   const vars = parseVars(css, ":root");
   if (theme === "dark")
     parseVars(css, ".dark").forEach((v, k) => vars.set(k, v));
   const resolveVar = (value: string, depth = 0): string =>
-    value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
-      const next = vars.get(name);
-      if (next === undefined || depth > 10)
-        throw new Error(`unknown CSS var ${name}`);
-      return resolveVar(next, depth + 1);
-    });
+    // A known variable wins over its fallback, as in CSS.
+    value.replace(
+      new RegExp(CSS_VAR.source, "g"),
+      (_, name: string, fallback: string | undefined) => {
+        const next = vars.get(name) ?? fallback;
+        if (next === undefined || depth > 10)
+          throw new Error(`unknown CSS var ${name}`);
+        return resolveVar(next, depth + 1);
+      }
+    );
   return resolveVar;
 }
 
@@ -66,7 +74,7 @@ function toStandalone(
     }
     return attrs.length ? " " + attrs.join(" ") : "";
   });
-  out = out.replace(/var\(--[\w-]+\)/g, (v) => resolveVar(v));
+  out = out.replace(new RegExp(CSS_VAR.source, "g"), (v) => resolveVar(v));
   out = out.replace(/currentColor/g, entry.color ?? "#000000");
   if (!out.includes('xmlns="http://www.w3.org/2000/svg"')) {
     out = out.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
