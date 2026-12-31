@@ -223,9 +223,15 @@ class SelectingHarnessSandbox(HarnessSandbox):
         workdir: str | None = None,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         return self.backend_for(ref).exec_command(
-            ref, cmd, workdir=workdir, yield_time_ms=yield_time_ms, hold=hold
+            ref,
+            cmd,
+            workdir=workdir,
+            yield_time_ms=yield_time_ms,
+            hold=hold,
+            agent_id=agent_id,
         )
 
     def write_stdin(
@@ -236,9 +242,15 @@ class SelectingHarnessSandbox(HarnessSandbox):
         *,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         return self.backend_for(ref).write_stdin(
-            ref, exec_session_id, chars, yield_time_ms=yield_time_ms, hold=hold
+            ref,
+            exec_session_id,
+            chars,
+            yield_time_ms=yield_time_ms,
+            hold=hold,
+            agent_id=agent_id,
         )
 
     def read_file(self, ref: HarnessSandboxRef, path: str, *, max_bytes: int) -> bytes:

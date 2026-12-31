@@ -103,7 +103,7 @@ from onyx.integrations.models import (
     CallCredentials,
     EffectivePolicy,
 )
-from onyx.integrations.policy import current_chat_action_policies
+from onyx.integrations.policy import KnownAgent, current_chat_action_policies
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
@@ -2573,6 +2573,7 @@ def test_a_deleted_action_is_blocked_and_its_call_opens_no_request(
         action_ids=[chat.action_id, deleted],
         user_id=chat.user.id,
         chat_session_id=chat.chat_session_id,
+        agent=KnownAgent(DEFAULT_PERSONA_ID),
     )
     called = _ask_for_request_tool(
         chat,

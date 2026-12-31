@@ -506,7 +506,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the
                                         browser is not a command: the browser_* tools call
                                         the VM's browser service, see browser_tools.py; each
-                                        command gets a command ID in its proxy URL user; the
+                                        command gets a command ID in its proxy URL user, and
+                                        the API server stores the calling agent with it
+                                        (SandboxTool's agent ID; only that agent's
+                                        write_stdin calls reach the command); the
                                         call's sandbox/command_approvals.py:CommandApprovals
                                         shows the egress proxy's held Ask requests of the
                                         command as approval cards and keeps the call open

@@ -281,7 +281,7 @@ from onyx.integrations.page_requests import (
     run_page_request,
     turn_on_page_requests__no_commit,
 )
-from onyx.integrations.policy import action_always_asks
+from onyx.integrations.policy import AgentOfResponse, action_always_asks
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -3609,6 +3609,7 @@ def decide_approval(
                     scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
+                    agent=AgentOfResponse(approval.chat_message_id),
                 )
             ),
         )

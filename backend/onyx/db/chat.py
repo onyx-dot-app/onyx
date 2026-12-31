@@ -2874,6 +2874,23 @@ def lock_agent(session: Session, agent_id: str) -> ChatSession:
     return agent
 
 
+def get_responding_agent_id(
+    db_session: Session, chat_session: ChatSession, response_id: int
+) -> int | None:
+    """The agent of response `response_id` of the chat's user: the agent of
+    the response's conversation, the chat's or a subagent's. None when the
+    user has no such response."""
+    return db_session.scalar(
+        select(ChatSession.persona_id)
+        .join(ChatMessage, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatMessage.id == response_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatSession.user_id == chat_session.user_id,
+        )
+    )
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,

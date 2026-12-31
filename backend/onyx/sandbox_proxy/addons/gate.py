@@ -46,6 +46,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, EffectivePolicy
 from onyx.integrations.policy import (
+    KnownAgent,
     always_asks,
     chat_session_integrations,
     resolve_chat_action_policies,
@@ -139,9 +140,10 @@ def resolve_gate_policies(
     recognized_actions: AllMatchedActions,
     user_id: UUID,
     chat_session_id: UUID,
+    agent_id: int,
 ) -> dict[str, EffectivePolicy]:
-    """The stored policy of each recognized action: the policies of the
-    agent of the chat, with no chat grant and no run mode, so an Ask stays
+    """The stored policy of each recognized action: the policies of agent
+    `agent_id` in the chat, with no chat grant and no run mode, so an Ask stays
     Ask and an Auto stays Auto. An action that the agent or a preset hook of
     the user's plugins sets arguments for is blocked: the proxy cannot
     replace the arguments of a request."""
@@ -159,10 +161,14 @@ def resolve_gate_policies(
         action_ids=set(action_ids.values()),
         user_id=user_id,
         chat_session_id=chat_session_id,
+        agent=KnownAgent(agent_id),
     )
-    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
-        integration.id
-    )
+    held = (
+        chat_session_integrations(
+            db_session, user_id, chat_session_id, KnownAgent(agent_id)
+        )
+        or {}
+    ).get(integration.id)
     overridden_ids = held.settings.argument_overrides if held is not None else {}
     overridden = {
         key for key, action_id in action_ids.items() if action_id in overridden_ids
@@ -625,7 +631,7 @@ class GateAddon:
             flow.request,
             ctx.tenant_id,
             ctx.user_id,
-            ctx.session_id,
+            lambda: (ctx.session_id, ctx.chat_agent_id),
         )
         if (
             not isinstance(recognized, AllMatchedActions)
@@ -792,8 +798,10 @@ class GateAddon:
                 flow.response = http_403(SandboxProxyError.INTERNAL_ERROR)
             return None
 
-        session_id, command_id = session
-        ctx = sandbox.with_session(session_id, chat_command_id=command_id)
+        session_id, command_id, agent_id = session
+        ctx = sandbox.with_session(
+            session_id, chat_command_id=command_id, chat_agent_id=agent_id
+        )
         try:
             matched_actions = await asyncio.to_thread(
                 self._resolve_request_policies, ctx, matched_actions
@@ -840,14 +848,31 @@ class GateAddon:
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
     ) -> AllMatchedActions | McpProtocolRequest | None:
         try:
-            session, command, _ = parse_session_tag(tag) if tag else (None, None, "")
+            session, command, secret = (
+                parse_session_tag(tag) if tag else (None, None, "")
+            )
         except ValueError:
-            session, command = None, None
-        # Only a chat's tag names a command; the chat's agent picks the
-        # integrations.
-        session_tag = session if command is not None else None
+            session, command, secret = None, None, ""
+
+        # The agent of a registered command picks the integrations. A tag that
+        # does not verify matches each integration that the user can use, and
+        # `_resolve_gated_session` then refuses the request.
+        def chat_command() -> tuple[UUID, int] | None:
+            if session is None or command is None:
+                return None
+            cache = self._cache_factory(sandbox.tenant_id)
+            if not approval_cache.command_is_registered(
+                command, session, secret, cache
+            ):
+                return None
+            agent_id = approval_cache.command_agent(command, cache)
+            return None if agent_id is None else (session, agent_id)
+
         return self._request_evaluator.evaluate(
-            flow.request, sandbox.tenant_id, sandbox.user_id, session_tag
+            flow.request,
+            sandbox.tenant_id,
+            sandbox.user_id,
+            chat_command if tag is not None else None,
         )
 
     def _resolve_request_policies(
@@ -864,6 +889,7 @@ class GateAddon:
                 recognized_actions=recognized_actions,
                 user_id=ctx.user_id,
                 chat_session_id=ctx.session_id,
+                agent_id=ctx.chat_agent_id,
             )
         if MCP_UNCLASSIFIABLE_ACTION_TYPE in effective_policies:
             effective_policies[MCP_UNCLASSIFIABLE_ACTION_TYPE] = EffectivePolicy.BLOCKED
@@ -1586,12 +1612,13 @@ class GateAddon:
 
     def _resolve_gated_session(
         self, flow: http.HTTPFlow, sandbox: ResolvedSandbox, tag: str | None
-    ) -> tuple[UUID, UUID] | None:
-        """Resolves the originating chat and chat VM command from the
-        Proxy-Authorization tag.
+    ) -> tuple[UUID, UUID, int] | None:
+        """Resolves the originating chat, chat VM command and the command's
+        agent from the Proxy-Authorization tag.
 
-        Returns None (caller fails closed) if the tag is absent, malformed, or
-        doesn't resolve to one of this user's sessions. DB errors propagate to
+        Returns None (caller fails closed) if the tag is absent, malformed,
+        doesn't resolve to one of this user's sessions, or its command has
+        no agent. DB errors propagate to
         the caller, which also fails closed.
         """
         if tag is None:
@@ -1613,16 +1640,22 @@ class GateAddon:
             )
             return None
         # A chat ID alone is no proof: a process can learn another chat's ID.
+        cache = self._cache_factory(sandbox.tenant_id)
+        registered = approval_cache.command_is_registered(
+            command_id, tagged_id, secret, cache
+        )
+        # A command with no agent key has no agent whose policies apply.
+        agent_id = (
+            approval_cache.command_agent(command_id, cache) if registered else None
+        )
         exact = (
             self._identity.resolve_chat_session(
                 tagged_id, sandbox.user_id, sandbox.tenant_id
             )
-            if approval_cache.command_is_registered(
-                command_id, tagged_id, secret, self._cache_factory(sandbox.tenant_id)
-            )
+            if agent_id is not None
             else None
         )
-        if exact is None:
+        if exact is None or agent_id is None:
             # Stale, foreign, or tampered tag. Fail closed — do not guess.
             logger.warning(
                 "session_unverified tenant=%s sandbox=%s session=%s host=%s",
@@ -1639,7 +1672,7 @@ class GateAddon:
             short_log_id(exact),
             flow.request.host,
         )
-        return exact, command_id
+        return exact, command_id, agent_id
 
     def _extract_session_tag(self, flow: http.HTTPFlow) -> str | None:
         """The originating session tag, or None.

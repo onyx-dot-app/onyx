@@ -248,6 +248,14 @@ class ExecSessionNotFoundError(HarnessSandboxError):
         )
 
 
+class ExecSessionOtherAgentError(HarnessSandboxError):
+    def __init__(self, exec_session_id: str) -> None:
+        super().__init__(
+            f"Exec session {exec_session_id!r} belongs to another agent in this "
+            "chat; you can only write to commands that you started"
+        )
+
+
 class ExecSessionEndedError(HarnessSandboxError):
     def __init__(self, exec_session_id: str) -> None:
         super().__init__(
@@ -426,9 +434,13 @@ class HarnessSandbox(abc.ABC):
         workdir: str | None = None,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         """Run `cmd` with bash in `workdir` (default: the session
-        directory)."""
+        directory). `agent_id` is the agent whose call starts the command:
+        the egress proxy applies its app policies, and only its calls can
+        write to the command. None: a command of no agent, whose app
+        requests the proxy refuses."""
 
     @abc.abstractmethod
     def write_stdin(
@@ -439,8 +451,10 @@ class HarnessSandbox(abc.ABC):
         *,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
-        """Write to a running command, or poll it with empty chars."""
+        """Write to a running command, or poll it with empty chars. Raises
+        ExecSessionOtherAgentError when another agent started it."""
 
     # Files: only what exec_command cannot do well. A publish needs exact
     # bytes (exec output is text), and apply_patch needs exact writes of any

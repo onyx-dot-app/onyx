@@ -569,7 +569,9 @@ desktop launcher's Ask send none (UTC).
 5. `task-choices-default-ask` **A run chat keeps the task's authority.**
    `chat_integrations` uses the task's current links in the chat of a run,
    also after the run ends, so a command that outlives the run never gains
-   the agent's integrations. A task edit applies to that chat too. Saved
+   the agent's integrations. This holds for each other agent of the chat
+   too; an action that such an agent's own link blocks stays
+   Blocked (`integrations/policy.py:_with_agent_blocks`). A task edit applies to that chat too. Saved
    user choices (Allow, Ask, Blocked) do not apply to a task link
    (`AgentIntegration.task_link`). The task's settings are link settings: an
    admin Blocked stays final

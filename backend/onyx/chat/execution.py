@@ -845,6 +845,7 @@ class ChatTurnExecution:
                         tenant_id=get_current_tenant_id(),
                         user_id=self.user.id,
                         chat_session_id=self.setup.chat_session_id,
+                        agent_id=self.setup.persona_id,
                         auto_approval_llm=partial(
                             get_auto_approval_client,
                             additional_headers=self.setup.litellm_additional_headers,
@@ -1384,7 +1385,7 @@ def construct_chat_tools(
                 shell=sandbox.shell,
                 takes_copy_generation=not setup.request_rebuild,
             )
-            sandbox_tools = [tool(turn) for tool in sandbox.tools]
+            sandbox_tools = [tool(turn, setup.persona_id) for tool in sandbox.tools]
         browser: BrowserBackend | None = None
         if setup.browser_target is BrowserTarget.CHROME:
             browser = ChromeBrowser(
@@ -1420,7 +1421,7 @@ def construct_chat_tools(
                 tool.approval = None
         tools += sandbox_tools
         if run_has_skills and turn is not None:
-            tools.append(LoadSkillTool(turn))
+            tools.append(LoadSkillTool(turn, setup.persona_id))
         tools += page_tools
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:

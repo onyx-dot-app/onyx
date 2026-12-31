@@ -52,6 +52,7 @@ RESERVED_NAME_DETAIL: Final = (
 UPLOADS_SOURCE: Final = "uploads"
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
+DELEGATED_AGENT_PREFIX: Final = "agent:"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
 _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
