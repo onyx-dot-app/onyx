@@ -102,10 +102,11 @@ process_slack_event                                  per event
     prefilter_requests                               disabled bot, self, greetings,
                                                      subtypes, non-root thread replies,
                                                      check_message_limit
-    build_request_details                            sender email via Slack API
     get_slack_channel_config_for_bot_and_channel     by channel name, else default
+    is_ignored_by_channel_config                     disabled, tag-only, thread replies
+    build_request_details                            sender email via Slack API
     handle_message                                   handlers/handle_message.py
-      allowlist gate, filters, tag-only
+      allowlist gate, filters
       provision Slack user (invite, domain, seat)
       handle_standard_answers -> True: stop
       handle_agent_answer                          handlers/handle_agent_answer.py
@@ -229,6 +230,10 @@ prefix. Deleting the channel config marks that persona deleted.
    every channel that has no config of its own. The delete endpoint does not
    block this. Lookup is by channel name, so a renamed Slack channel falls back
    to the default config.
+   `onyxbot/slack/utils.py:recall_channel_name` keeps the name for 5 minutes, so
+   that an ignored message costs no Slack call. An old name may only drop an
+   untagged message, and never a reply in a thread where the bot answers. Before
+   an answer, `onyxbot/slack/listener.py:_current_channel_config` asks Slack again.
 6. `failed-turn-silent` **A failed turn is silent unless it returns `True`.**
    `handle_message` returns `True` only for an answer failure. Policy refusals
    post their own message and return `False`.

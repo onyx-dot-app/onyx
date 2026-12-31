@@ -217,7 +217,9 @@ def handle_agent_answer(
         role=user_message.role,
     )
 
-    channel_name, _ = get_channel_name_from_id(client=client, channel_id=channel)
+    channel_name = message_info.channel_name
+    if channel_name is None:
+        channel_name, _ = get_channel_name_from_id(client=client, channel_id=channel)
 
     # A public answer runs as the anonymous user, so it reads only public documents.
     search_user = (

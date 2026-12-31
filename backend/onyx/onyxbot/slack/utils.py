@@ -14,6 +14,8 @@ from slack_sdk.models.blocks import Block, SectionBlock
 from slack_sdk.models.metadata import Metadata
 from slack_sdk.socket_mode import SocketModeClient
 
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
 from onyx.configs.constants import ID_SEPARATOR, MessageType
 from onyx.configs.onyxbot_configs import (
     ONYX_BOT_FEEDBACK_VISIBILITY,
@@ -38,6 +40,8 @@ _THREAD_PAGE_SIZE = 200
 slack_token_user_ids: dict[tuple[str, int], str | None] = {}
 slack_token_bot_ids: dict[tuple[str, int], str | None] = {}
 slack_token_lock = threading.Lock()
+
+_CHANNEL_NAME_TTL_SECONDS = 5 * 60
 
 _ONYX_BOT_MESSAGE_COUNT: int = 0
 _ONYX_BOT_COUNT_START_TIME: float = time.time()
@@ -90,33 +94,31 @@ def get_onyx_bot_auth_ids(
     return user_id, bot_id
 
 
+def get_channel_type(channel: dict[str, Any]) -> ChannelType:
+    """The type of a channel, from its `conversations.info` object."""
+    if channel.get("is_im"):
+        return ChannelType.IM  # Direct message
+    elif channel.get("is_mpim"):
+        return ChannelType.MPIM  # Multi-person direct message
+    elif channel.get("is_private"):
+        return ChannelType.PRIVATE_CHANNEL  # Private channel
+    elif channel.get("is_channel"):
+        return ChannelType.PUBLIC_CHANNEL  # Public channel
+
+    logger.warning(
+        "Could not determine channel type for %s, defaulting to unknown",
+        channel.get("id"),
+    )
+    return ChannelType.UNKNOWN
+
+
 def get_channel_type_from_id(web_client: WebClient, channel_id: str) -> ChannelType:
     """
     Get the channel type from a channel ID using Slack API.
     Returns: ChannelType enum value
     """
     try:
-        channel_info = web_client.conversations_info(channel=channel_id)
-        if channel_info.get("ok") and channel_info.get("channel"):
-            channel: dict[str, Any] = channel_info.get("channel", {})
-
-            if channel.get("is_im"):
-                return ChannelType.IM  # Direct message
-            elif channel.get("is_mpim"):
-                return ChannelType.MPIM  # Multi-person direct message
-            elif channel.get("is_private"):
-                return ChannelType.PRIVATE_CHANNEL  # Private channel
-            elif channel.get("is_channel"):
-                return ChannelType.PUBLIC_CHANNEL  # Public channel
-            else:
-                logger.warning(
-                    "Could not determine channel type for %s, defaulting to unknown",
-                    channel_id,
-                )
-                return ChannelType.UNKNOWN
-        else:
-            logger.warning("Invalid channel info response for %s", channel_id)
-            return ChannelType.UNKNOWN
+        return get_channel_type(get_channel_from_id(web_client, channel_id))
     except Exception as e:
         logger.warning(
             "Error getting channel info for %s, defaulting to unknown: %s",
@@ -415,6 +417,34 @@ def get_channel_name_from_id(
     except SlackApiError as e:
         logger.exception("Couldn't fetch channel name from id: %s", channel_id)
         raise e
+
+
+def _channel_name_key(slack_bot_id: int, channel_id: str) -> str:
+    return f"slack_channel_name:{slack_bot_id}:{channel_id}"
+
+
+def remember_channel_name(slack_bot_id: int, channel_id: str, name: str | None) -> None:
+    if not name:
+        return
+    try:
+        get_cache_backend().set(
+            _channel_name_key(slack_bot_id, channel_id),
+            name,
+            ex=_CHANNEL_NAME_TTL_SECONDS,
+        )
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning("Could not remember the name of channel %s: %s", channel_id, e)
+
+
+def recall_channel_name(slack_bot_id: int, channel_id: str) -> str | None:
+    """The channel name that Slack gave in the last few minutes. A rename can make
+    it old, so use it only to ignore a message, never to answer one."""
+    try:
+        name = get_cache_backend().get(_channel_name_key(slack_bot_id, channel_id))
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning("Could not recall the name of channel %s: %s", channel_id, e)
+        return None
+    return name.decode() if name else None
 
 
 def fetch_slack_user_ids_from_emails(

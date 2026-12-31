@@ -61,6 +61,7 @@ class SlackFile(BaseModel):
 class SlackMessageInfo(BaseModel):
     thread_messages: list[ThreadMessage]
     channel_to_respond: str
+    channel_name: str | None = None
     msg_to_respond: str | None
     thread_to_respond: str | None
     sender_id: str | None

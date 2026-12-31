@@ -140,9 +140,10 @@ def test_shortcut_message_becomes_the_question(selected_is_read: bool) -> None:
         remove_onyx_bot_tag=lambda _tenant, _bot, text, **_kwargs: text,
         fetch_user_semantic_id_from_id=MagicMock(return_value="Ann"),
         read_slack_thread=MagicMock(return_value=thread),
-        get_channel_type_from_id=MagicMock(return_value=ChannelType.PUBLIC_CHANNEL),
     ):
-        info = build_request_details(req, MagicMock(slack_bot_id=1))
+        info = build_request_details(
+            req, MagicMock(slack_bot_id=1), {"name": "general", "is_channel": True}
+        )
 
     assert [m.message for m in info.thread_messages] == ["Deploy is red", question]
     assert info.thread_messages[-1].sender == "Ann"
