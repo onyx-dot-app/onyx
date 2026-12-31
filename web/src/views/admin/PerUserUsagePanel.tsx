@@ -66,17 +66,17 @@ export default function PerUserUsagePanel({
   );
 
   return (
-    <Section alignItems="stretch" gap={8} height="fit">
-      <Section alignItems="stretch" gap={3} height="fit">
-        <Content
-          font="heading-section"
-          headingLevel={2}
-          title={t("panel.title")}
-          description={t("panel.description")}
-        />
-        {error ? (
-          <LoadFailed item={t("panel.title")} fillPage={false} />
-        ) : (
+    <Section alignItems="stretch" gap={3} height="fit">
+      <Content
+        font="heading-section"
+        headingLevel={2}
+        title={t("users.title")}
+        description={t("users.description")}
+      />
+      {error ? (
+        <LoadFailed item={t("users.title")} fillPage={false} />
+      ) : (
+        <Section alignItems="stretch" gap={4} height="fit">
           <UsageStats
             loading={isLoading}
             stats={[
@@ -101,17 +101,6 @@ export default function PerUserUsagePanel({
                 detail: t("summary.topSpender.detail"),
               },
             ]}
-          />
-        )}
-      </Section>
-
-      {!error && (
-        <Section alignItems="stretch" gap={3} height="fit">
-          <Content
-            font="heading-section"
-            headingLevel={2}
-            title={t("users.title")}
-            description={t("users.description")}
           />
           {!usage ? (
             <PageLoader />

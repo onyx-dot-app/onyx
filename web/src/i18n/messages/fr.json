@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "Les coûts sont calculés à partir de l'utilisation enregistrée des modèles.",
-        "title": "Vue d'ensemble"
-      },
       "summary": {
         "activeUsers": {
           "detail": "Utilisateurs avec une utilisation enregistrée",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "Entrée (y compris les lectures du cache) et sortie",
-          "label": "Total des jetons"
+          "label": "Jetons des utilisateurs"
         },
         "workspaceSpend": {
           "detail": "Pour tous les utilisateurs listés",
-          "label": "Dépenses de l'espace de travail"
+          "label": "Dépenses des utilisateurs"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "Désactivé",
           "description": "Aucun hook de plugin ne s’exécute."
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "Utilisateurs et système, d'après l'utilisation enregistrée des modèles",
+        "label": "Dépenses totales"
+      },
+      "system": {
+        "detail": "Travail en arrière-plan sans utilisateur précis",
+        "label": "Système"
+      },
+      "users": {
+        "detail": "Dépenses attribuées à un utilisateur",
+        "label": "Utilisateurs"
       }
     }
   },

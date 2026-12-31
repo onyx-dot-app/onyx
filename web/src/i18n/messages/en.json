@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "Costs are calculated from recorded model usage.",
-        "title": "Overview"
-      },
       "summary": {
         "activeUsers": {
           "detail": "Users with recorded usage",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "Input (including cache reads) and output",
-          "label": "Total Tokens"
+          "label": "User Tokens"
         },
         "workspaceSpend": {
           "detail": "Across all listed users",
-          "label": "Workspace Spend"
+          "label": "User Spend"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "Off",
           "description": "No plugin hook runs."
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "Users and system, from recorded model usage",
+        "label": "Total Spend"
+      },
+      "system": {
+        "detail": "Background work for no one user",
+        "label": "System"
+      },
+      "users": {
+        "detail": "Spend that belongs to a user",
+        "label": "Users"
       }
     }
   },

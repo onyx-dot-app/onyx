@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "コストは記録されたモデル使用量から算出されます。",
-        "title": "概要"
-      },
       "summary": {
         "activeUsers": {
           "detail": "利用が記録されたユーザー",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "入力（キャッシュ読み取りを含む）と出力",
-          "label": "token 合計"
+          "label": "ユーザーのトークン"
         },
         "workspaceSpend": {
           "detail": "一覧のすべてのユーザーの合計",
-          "label": "ワークスペースの支出"
+          "label": "ユーザーの支出"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "オフ",
           "description": "プラグインフックは実行されません。"
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "ユーザーとシステムの合計（記録されたモデル使用量から算出）",
+        "label": "合計支出"
+      },
+      "system": {
+        "detail": "特定のユーザーに属さないバックグラウンド処理",
+        "label": "システム"
+      },
+      "users": {
+        "detail": "ユーザーに属する支出",
+        "label": "ユーザー"
       }
     }
   },

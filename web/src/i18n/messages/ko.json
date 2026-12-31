@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "비용은 기록된 모델 사용량을 기준으로 계산됩니다.",
-        "title": "개요"
-      },
       "summary": {
         "activeUsers": {
           "detail": "사용량이 기록된 사용자",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "입력(캐시 읽기 포함) 및 출력",
-          "label": "총 token 수"
+          "label": "사용자 토큰"
         },
         "workspaceSpend": {
           "detail": "목록에 있는 모든 사용자 합계",
-          "label": "워크스페이스 지출"
+          "label": "사용자 지출"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "끔",
           "description": "플러그인 훅이 실행되지 않습니다."
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "사용자와 시스템 합계, 기록된 모델 사용량 기준",
+        "label": "총 지출"
+      },
+      "system": {
+        "detail": "특정 사용자에 속하지 않는 백그라운드 작업",
+        "label": "시스템"
+      },
+      "users": {
+        "detail": "사용자에게 속한 지출",
+        "label": "사용자"
       }
     }
   },

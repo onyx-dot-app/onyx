@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "Los costes se calculan a partir del uso registrado de los modelos.",
-        "title": "Resumen"
-      },
       "summary": {
         "activeUsers": {
           "detail": "Usuarios con uso registrado",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "Entrada (incluidas las lecturas de caché) y salida",
-          "label": "Tokens totales"
+          "label": "Tokens de usuarios"
         },
         "workspaceSpend": {
           "detail": "De todos los usuarios de la lista",
-          "label": "Gasto del espacio de trabajo"
+          "label": "Gasto de usuarios"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "Desactivado",
           "description": "No se ejecuta ningún hook de plugin."
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "Usuarios y sistema, según el uso de modelos registrado",
+        "label": "Gasto total"
+      },
+      "system": {
+        "detail": "Trabajo en segundo plano sin un usuario concreto",
+        "label": "Sistema"
+      },
+      "users": {
+        "detail": "Gasto que pertenece a un usuario",
+        "label": "Usuarios"
       }
     }
   },

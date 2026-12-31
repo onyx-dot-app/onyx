@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "Die Kosten werden aus der erfassten Modellnutzung berechnet.",
-        "title": "Übersicht"
-      },
       "summary": {
         "activeUsers": {
           "detail": "Nutzer mit erfasster Nutzung",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "Eingabe (einschließlich Cache-Lesevorgängen) und Ausgabe",
-          "label": "Token gesamt"
+          "label": "Benutzer-Tokens"
         },
         "workspaceSpend": {
           "detail": "Über alle aufgeführten Benutzer",
-          "label": "Ausgaben des Arbeitsbereichs"
+          "label": "Benutzerausgaben"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "Aus",
           "description": "Kein Plugin-Hook läuft."
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "Benutzer und System, aus erfasster Modellnutzung",
+        "label": "Gesamtausgaben"
+      },
+      "system": {
+        "detail": "Hintergrundarbeit ohne einzelnen Benutzer",
+        "label": "System"
+      },
+      "users": {
+        "detail": "Ausgaben, die einem Benutzer zugeordnet sind",
+        "label": "Benutzer"
       }
     }
   },

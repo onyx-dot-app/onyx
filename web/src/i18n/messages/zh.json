@@ -6907,10 +6907,6 @@
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "费用根据记录的模型用量计算。",
-        "title": "概览"
-      },
       "summary": {
         "activeUsers": {
           "detail": "有用量记录的用户",
@@ -6922,11 +6918,11 @@
         },
         "totalTokens": {
           "detail": "输入（含缓存读取）和输出",
-          "label": "token 总数"
+          "label": "用户令牌"
         },
         "workspaceSpend": {
           "detail": "所有列出用户的合计",
-          "label": "工作区支出"
+          "label": "用户支出"
         }
       },
       "users": {
@@ -10726,6 +10722,20 @@
           "label": "关闭",
           "description": "不运行任何插件钩子。"
         }
+      }
+    },
+    "usageTotals": {
+      "spend": {
+        "detail": "用户与系统合计，根据记录的模型用量计算",
+        "label": "总支出"
+      },
+      "system": {
+        "detail": "不属于任何单个用户的后台任务",
+        "label": "系统"
+      },
+      "users": {
+        "detail": "归属于用户的支出",
+        "label": "用户"
       }
     }
   },
