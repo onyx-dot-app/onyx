@@ -20,8 +20,9 @@ in-cluster S3 store that runs SeaweedFS. It replaces the bundled MinIO. When
 
 In chart 0.9.0 the MinIO subchart only gains a keep annotation on its PVC, so its
 pod does not restart. Chart 0.18.3 lowers its memory request from 16Gi to 1Gi,
-which restarts the pod one time. The app pods roll out as in a normal upgrade. There is no downtime and
-every file stays readable during the copy.
+which restarts the pod one time. During this restart, the app cannot read a file
+that is not yet in the object store. The app pods roll out as in a normal
+upgrade.
 
 Installs with `minio.enabled: false` (external S3, GCS or Azure) do not change.
 `objectStore.enabled` follows `minio.enabled` when you do not set it.
