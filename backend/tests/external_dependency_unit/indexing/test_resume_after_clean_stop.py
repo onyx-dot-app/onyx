@@ -27,7 +27,6 @@ from tests.external_dependency_unit.indexing_helpers import (
 
 _NOW = datetime.now(timezone.utc)
 _WINDOW = (_NOW - timedelta(days=30), _NOW - timedelta(hours=3))
-_DAY_S = 24 * 60 * 60
 
 
 @pytest.fixture
@@ -139,13 +138,6 @@ def test_a_cancelled_run_that_an_older_worker_stopped_stays_ended(
     assert not _is_due(db_session, pair)
 
 
-def test_a_stopped_full_reindex_stays_ended(
-    db_session: Session, pair: ConnectorCredentialPair
-) -> None:
-    _add_run(db_session, pair, IndexingStatus.INTERRUPTED, from_beginning=True)
-    assert not _is_due(db_session, pair)
-
-
 def test_a_paused_connector_waits(
     db_session: Session, pair: ConnectorCredentialPair
 ) -> None:
@@ -153,15 +145,3 @@ def test_a_paused_connector_waits(
     pair.status = ConnectorCredentialPairStatus.PAUSED
     db_session.commit()
     assert not _is_due(db_session, pair)
-
-
-def test_a_connector_with_an_interval_waits_for_it_as_before(
-    db_session: Session, pair: ConnectorCredentialPair
-) -> None:
-    pair.connector.refresh_freq = _DAY_S
-    attempt = _add_run(db_session, pair, IndexingStatus.INTERRUPTED)
-    assert not _is_due(db_session, pair)
-
-    attempt.time_updated = _NOW - timedelta(days=2)
-    db_session.commit()
-    assert _is_due(db_session, pair)

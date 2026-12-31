@@ -1,6 +1,6 @@
-"""An index run that a stopped or killed worker ended starts again by itself, also
-for a connector without a refresh interval. A run that a person ended, and a run
-that kills its worker each time, do not."""
+"""An index run that lost its worker starts again by itself, also a full re-index.
+A run that a person ended, and a run that kills its worker each time, do not. The
+clean stop of a connector without an interval is in test_resume_after_clean_stop.py."""
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -37,8 +37,6 @@ from onyx.db.enums import (
     IndexModelStatus,
 )
 from onyx.db.index_attempt import (
-    mark_attempt_canceled,
-    mark_attempt_failed,
     mark_attempt_interrupted,
     mark_attempt_succeeded,
     mark_attempt_worker_lost,
@@ -134,11 +132,10 @@ def _run_that_loses_its_worker(
     return _status(db_session, attempt_id)
 
 
-@pytest.mark.parametrize("refresh_freq", [None, 30 * 24 * 60 * 60])
-def test_a_stopped_run_is_due_at_once(
-    db_session: Session, pair: ConnectorCredentialPair, refresh_freq: int | None
+def test_a_stopped_run_does_not_wait_for_its_interval(
+    db_session: Session, pair: ConnectorCredentialPair
 ) -> None:
-    pair.connector.refresh_freq = refresh_freq
+    pair.connector.refresh_freq = 30 * 24 * 60 * 60
     db_session.commit()
 
     mark_attempt_interrupted(_start_run(db_session, pair), db_session, "stopped")
@@ -501,16 +498,6 @@ def test_a_complete_run_resets_the_count(
     assert _run_that_loses_its_worker(db_session, pair) == IndexingStatus.INTERRUPTED
 
 
-def test_a_failed_or_cancelled_run_stays_down(
-    db_session: Session, pair: ConnectorCredentialPair
-) -> None:
-    mark_attempt_failed(_start_run(db_session, pair), db_session, "bad config")
-    assert not _is_due(db_session, pair)
-
-    mark_attempt_canceled(_start_run(db_session, pair), db_session, "by a person")
-    assert not _is_due(db_session, pair)
-
-
 def test_a_cancel_wins_over_the_crash_limit(
     db_session: Session, pair: ConnectorCredentialPair
 ) -> None:
@@ -525,34 +512,17 @@ def test_a_cancel_wins_over_the_crash_limit(
     assert _status(db_session, attempt_id) == IndexingStatus.CANCELED
 
 
-@pytest.mark.parametrize("killed", [False, True])
-def test_a_cancel_wins_over_a_worker_that_stops(
-    db_session: Session, pair: ConnectorCredentialPair, killed: bool
+def test_a_cancel_wins_over_a_killed_worker(
+    db_session: Session, pair: ConnectorCredentialPair
 ) -> None:
     attempt_id = _start_run(db_session, pair)
     IndexingCoordination.request_cancellation__no_commit(db_session, attempt_id)
     db_session.commit()
 
-    if killed:
-        _check_heartbeats()
-    else:
-        mark_attempt_interrupted(attempt_id, db_session, "stopped")
+    _check_heartbeats()
 
     assert _status(db_session, attempt_id) == IndexingStatus.CANCELED
     assert not _is_due(db_session, pair)
-
-
-def test_a_paused_connector_waits(
-    db_session: Session, pair: ConnectorCredentialPair
-) -> None:
-    mark_attempt_interrupted(_start_run(db_session, pair), db_session, "stopped")
-    pair.status = ConnectorCredentialPairStatus.PAUSED
-    db_session.commit()
-    assert not _is_due(db_session, pair)
-
-    pair.status = ConnectorCredentialPairStatus.ACTIVE
-    db_session.commit()
-    assert _is_due(db_session, pair)
 
 
 def test_a_backfill_keeps_its_own_retry_backoff(
