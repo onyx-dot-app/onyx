@@ -221,6 +221,42 @@ def test_one_by_one_listing_does_not_skip_a_rate_limited_item() -> None:
     assert raised.value.response.status_code == 429
 
 
+@pytest.mark.usefixtures("fake_clock")
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError,
+        requests.ReadTimeout,
+        requests.ConnectionError,
+        requests.exceptions.ChunkedEncodingError,
+    ],
+)
+def test_one_by_one_listing_does_not_skip_an_item_without_an_answer(
+    error: type[Exception],
+) -> None:
+    """A prune deletes the documents that a listing lacks."""
+    sdk = _sdk_client()
+    items = [b'{"results": [{"id": "1"}]}', b'{"results": [{"id": "3"}]}']
+    answers = iter([_response(200, item) for item in items])
+
+    def get(path: str, **_: Any) -> requests.Response:
+        if "limit=1&" not in path:
+            return _response(500)
+        if "start=1" in path:
+            if error is not TimeoutError:
+                raise error("no answer")
+            # The call outlives the time budget, so the retry raises.
+            source_operations.time.sleep(601)
+            return _response(429)
+        return next(answers, _response(200, b'{"results": []}'))
+
+    sdk.get.side_effect = get
+    client = _transport(sdk)
+
+    with pytest.raises(error):
+        list(client.paginated_cql_retrieval("type=page", limit=5))
+
+
 def test_download_attachment_cloud_needs_parent_id() -> None:
     gateway = gateway_with_client(
         _transport(_sdk_client(), is_cloud=True), is_cloud=True

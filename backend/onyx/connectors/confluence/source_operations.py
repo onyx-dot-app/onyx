@@ -894,8 +894,8 @@ class _OnyxConfluence:
         Go through `limit` items, starting at `initial_start` one by one (e.g. using
         `limit=1` for each call).
 
-        If we encounter an error, we skip the item and try the next one. We will return
-        the items we were able to retrieve successfully.
+        If Confluence answers with an error for an item, we skip it and try the next
+        one. A rate limit, a timeout or a lost connection raises.
 
         Returns the expected next url_suffix. Returns None if it thinks we've hit the end.
 
@@ -929,10 +929,18 @@ class _OnyxConfluence:
                     )
                     found_empty_page = True
                     break
-            except SSRFException:
+            except (
+                SSRFException,
+                TimeoutError,
+                requests.Timeout,
+                requests.ConnectionError,
+                requests.exceptions.ChunkedEncodingError,
+            ):
+                # No answer says nothing about this item. A skip makes the
+                # listing short, and a prune deletes what a listing lacks.
                 raise
             except Exception as e:
-                # A rate limit says nothing about this item, so do not skip it.
+                # Nor does a rate limit.
                 if (
                     isinstance(e, HTTPError)
                     and e.response is not None
