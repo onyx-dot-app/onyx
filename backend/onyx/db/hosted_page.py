@@ -601,17 +601,28 @@ def get_hosted_page_role(
     return _hosted_page_role(db_session, artifact_id, user.id)
 
 
-def _hosted_page_role(
-    db_session: Session, artifact_id: UUID, user_id: UUID
-) -> HostedPageRole | None:
+def _open_page_owner_id(db_session: Session, artifact_id: UUID) -> UUID | None:
+    """The owner of a hosted page that a role opens now. None for a file that
+    is not hosted, for a deleted chat and while hosted pages are off."""
     if not load_hosted_pages_enabled():
         return None
-    owner_id = db_session.scalar(
+    return db_session.scalar(
         select(ChatArtifact.user_id)
         .join(HostedPage, HostedPage.artifact_id == ChatArtifact.id)
         .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
     )
+
+
+def hosted_page_opens(db_session: Session, artifact_id: UUID) -> bool:
+    """Whether the artifact is a hosted page that a role opens now."""
+    return _open_page_owner_id(db_session, artifact_id) is not None
+
+
+def _hosted_page_role(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> HostedPageRole | None:
+    owner_id = _open_page_owner_id(db_session, artifact_id)
     if owner_id is None:
         return None
     if owner_id == user_id:
@@ -936,21 +947,25 @@ def is_hosted_page_pinned(
 
 
 def list_pinned_hosted_pages(
-    db_session: Session, user_id: UUID
+    db_session: Session, user_id: UUID, *, opens_every_page: bool
 ) -> list[PinnedHostedPage]:
     """The hosted pages that the user pinned and can open now
-    (`_user_can_open`), earliest pin first. A pin of a page that the user
-    lost access to stays, and shows again when the access comes back."""
-    rows = db_session.execute(
+    (`_user_can_open`, or every page with `opens_every_page`), earliest pin
+    first. A pin of a page that the user lost access to stays, and shows
+    again when the access comes back."""
+    pinned = (
         select_hosted_pages()
         .add_columns(User__PinnedHostedPage.created_at.label("pinned_at"))
         .join(
             User__PinnedHostedPage,
             User__PinnedHostedPage.artifact_id == ChatArtifact.id,
         )
-        .where(User__PinnedHostedPage.user_id == user_id, _user_can_open(user_id))
+        .where(User__PinnedHostedPage.user_id == user_id)
         .order_by(User__PinnedHostedPage.created_at, ChatArtifact.id)
     )
+    if not opens_every_page:
+        pinned = pinned.where(_user_can_open(user_id))
+    rows = db_session.execute(pinned)
     return [
         PinnedHostedPage(
             artifact_id=row.id,

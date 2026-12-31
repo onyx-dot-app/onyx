@@ -6,7 +6,7 @@ icon: "globe"
 
 A published artifact is an HTML artifact from a chat that runs with its scripts at a link of its own. Its owner shares it with users and user groups. For what users do with an artifact, see [Artifacts](/overview/core_features/artifacts).
 
-As an admin, you set three options for the workspace. You also see every published artifact, and you can remove a share, delete an artifact, or hand an artifact to a new owner.
+As an admin, you set three options for the workspace. You also see every published artifact, and you can open an artifact, remove a share, delete an artifact, or hand an artifact to a new owner.
 
 ## Settings
 
@@ -84,6 +84,8 @@ Open **Admin Panel → Artifacts**. The list is under **All Artifacts**, below t
   alt="The All Artifacts list on the Artifacts page of the Admin Panel with the owner, shares, and integrations of each artifact"
 />
 
+Select a row to open its artifact. An admin with full access to the Admin Panel opens every artifact as a viewer, also one that is not shared with the admin. You see the file and the saved data of the artifact, and its live data loads on your own login after you allow it. You cannot change the artifact or write a comment. A row does not open while **Artifacts** is off.
+
 The list shows these columns for each artifact:
 
 | Column | What it shows |
@@ -148,6 +150,7 @@ On Enterprise plans, Onyx writes an [audit event](/admins/auditing/audit_logs) f
 
 | Action | Audit event |
 | --- | --- |
+| Open an artifact of a user that is not shared with you | `hosted_page.admin_open` |
 | Remove a share of an artifact of a user | `hosted_page.share_remove` |
 | Delete an artifact of a user | `hosted_page.delete` |
 | Hand an artifact of a user to another user | `hosted_page.hand_over` |

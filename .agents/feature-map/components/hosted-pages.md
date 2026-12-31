@@ -50,8 +50,8 @@ below is the code word for publish.
   panel: the switch for published artifacts and the switch for data requests,
   both on until an admin turns them off, and the retention period. The admin
   lists the pages of every user, removes a share, deletes a page and hands a
-  page to a new owner, also while published artifacts are off. An admin opens a
-  page of another user only through a share.
+  page to a new owner, also while published artifacts are off. A row of the
+  list opens its page: a full admin reads every page as a viewer.
 - **Operators.** A deployment without background workers (Onyx Lite) opens
   pages and runs the retention, and it runs no automation. A chat without the
   sandbox tools gets no page tools. Community Edition shares with users only
@@ -357,7 +357,19 @@ user's email or the group's name. The list names the first share of each
 page and counts the others, a group by its name, and their menu removes one
 after a confirmation.
 These routes need full admin access and answer while published artifacts are off.
-An admin opens a page of another user only through a share.
+A full admin with no role of a page reads it as a viewer
+(`server/query_and_chat/chat_backend.py:_page_for_reader`,
+`HostedPageForReader.admin_read`): every route of a reader answers, so the
+admin sees the file, the comments and the saved data, runs the data requests
+on the admin's own login, and pins or duplicates the page. The right is no
+role of the page (`backend/onyx/db/hosted_page.py:get_hosted_page_role` gives
+None), so the admin's own lists, search and agent tools do not have the
+page, except the admin's pins
+(`list_pinned_hosted_pages` with `opens_every_page`). `get_hosted_page`
+emits `hosted_page.admin_open` with the page's name and owner for such a
+read, one event for each admin and page in the dedup window. A row of the
+admin's list (`views/admin/HostedPagesPage.tsx`) opens its page while
+published artifacts are on.
 
 A published artifact has saved data: a store of named JSON values in
 `hosted_page_data`, keyed on the `hosted_page` row and not on a version, so a

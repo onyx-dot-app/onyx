@@ -207,6 +207,7 @@ from onyx.db.hosted_page import (
     get_page_shares,
     hand_over_hosted_page__no_commit,
     host_own_chat_artifact__no_commit,
+    hosted_page_opens,
     is_hosted_page,
     is_hosted_page_pinned,
     list_hosted_pages,
@@ -1630,9 +1631,17 @@ def _page_for_reader(
     artifact_id: UUID, user: User, db_session: Session
 ) -> HostedPageForReader:
     """Every route that a reader of a page calls checks the share here on
-    each call, so a removed share ends the access at once. A user with no
-    share gets the 404 of no page, so a link cannot probe."""
+    each call, so a removed share ends the access at once. A full admin with
+    no share reads every page as a viewer. Any other user with no share gets
+    the 404 of no page, so a link cannot probe."""
     role = get_hosted_page_role(db_session, artifact_id, user)
+    admin_read = (
+        role is None
+        and has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS)
+        and hosted_page_opens(db_session, artifact_id)
+    )
+    if admin_read:
+        role = HostedPageRole.VIEWER
     found = (
         None if role is None else get_chat_artifact_file(db_session, artifact_id, None)
     )
@@ -1641,7 +1650,9 @@ def _page_for_reader(
         # The role is also None while hosted pages are off.
         require_hosted_pages()
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
-    return HostedPageForReader(file=found[1], owner_id=owner_id, role=role)
+    return HostedPageForReader(
+        file=found[1], owner_id=owner_id, role=role, admin_read=admin_read
+    )
 
 
 def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None:
@@ -1906,7 +1917,13 @@ def list_pinned_pages(
     """The hosted pages that the user pinned to their sidebar and can open
     now, earliest pin first."""
     require_hosted_pages()
-    return list_pinned_hosted_pages(db_session, user.id)
+    return list_pinned_hosted_pages(
+        db_session,
+        user.id,
+        opens_every_page=has_global_permission(
+            user, Permission.FULL_ADMIN_PANEL_ACCESS
+        ),
+    )
 
 
 @router.put("/pages/{artifact_id}/pin")
@@ -2156,9 +2173,9 @@ def record_hosted_page_open(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    """Records that the user opened a hosted page, their own or one that is
-    shared with them, which keeps the page from the delete of unused pages.
-    The web app calls it when it runs the page."""
+    """Records that the user opened a hosted page that the user can read,
+    which keeps the page from the delete of unused pages. The web app calls
+    it when it runs the page."""
     _page_for_reader(artifact_id, user, db_session)
     # The record waits for a delete of the page that runs now, so the check
     # comes after it.
@@ -2230,6 +2247,17 @@ def get_hosted_page(
     # A newer version can be larger than the one that was hosted.
     check_page_size(file)
     html = get_default_file_store().read_file(file.file_id, mode="b").read()
+    if page.admin_read:
+        # An open page reads itself again, so one event stands for them.
+        emit_audit_event(
+            AuditAction.HOSTED_PAGE_ADMIN_OPEN,
+            AuditOutcome.SUCCESS,
+            actor=actor_from_user(user),
+            resource_type="hosted_page",
+            resource_id=str(artifact_id),
+            dedup_key=f"hosted_page.admin_open:{user.id}:{artifact_id}",
+            extra={"name": file.title or file.name, "owner_email": owner_email},
+        )
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Cookie"
     return HostedPageView(

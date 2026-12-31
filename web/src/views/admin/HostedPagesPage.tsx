@@ -49,6 +49,7 @@ import {
   deleteHostedPageAsAdmin,
   fetchHostedPagesAsAdmin,
   handOverHostedPageAsAdmin,
+  hostedPagePath,
   hostedPageShareKey,
   hostedPageShareName,
   removeHostedPageShareAsAdmin,
@@ -321,6 +322,8 @@ function HandOverModal({ page, onClose, onHandOver }: HandOverModalProps) {
 export default function HostedPagesPage() {
   const t = useTranslations("admin.hostedPages");
   const tList = useTranslations("admin.chatPreferences.hostedPages.manage");
+  const navigation = useNavigation();
+  const pagesOpen = useSettings().hosted_pages_enabled ?? false;
   const locale = useLocale();
   const format = useFormatter();
   const adminRouteTitle = useAdminRouteTitle();
@@ -569,6 +572,11 @@ export default function HostedPagesPage() {
                   getRowId={(row) => row.artifact_id}
                   columns={columns}
                   pageSize={PAGE_SIZE}
+                  // No artifact opens while artifacts are off.
+                  onRowClick={(row) =>
+                    navigation.go(hostedPagePath(row.artifact_id))
+                  }
+                  canClickRow={() => pagesOpen}
                   emptyState={
                     <IllustrationContent
                       illustration={SvgNoResult}

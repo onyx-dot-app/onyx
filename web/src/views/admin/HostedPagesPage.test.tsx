@@ -14,12 +14,21 @@ import {
 } from "@/lib/settings/types";
 import HostedPagesPage from "@/views/admin/HostedPagesPage";
 
-jest.mock("next/navigation", () => ({
-  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
-    "@tests/setup/mocks/nextNavigation"
-  ).nextNavigationMock,
-  usePathname: () => "/admin/artifacts",
-}));
+const mockReplace = jest.fn();
+
+jest.mock("next/navigation", () => {
+  const { nextNavigationMock } = jest.requireActual<
+    typeof import("@tests/setup/mocks/nextNavigation")
+  >("@tests/setup/mocks/nextNavigation");
+  return {
+    ...nextNavigationMock,
+    useRouter: () => ({
+      ...nextNavigationMock.useRouter(),
+      replace: mockReplace,
+    }),
+    usePathname: () => "/admin/artifacts",
+  };
+});
 
 jest.mock("@/lib/adminNavLabels", () => ({
   useAdminRouteTitle: () => () => "Artifacts",
@@ -121,6 +130,48 @@ describe("HostedPagesPage", () => {
     expect(fetchMock).toHaveBeenCalledWith(`${LIST}?page_num=0&page_size=100`);
     expect(screen.getByRole("heading", { name: "Artifacts" })).toBeVisible();
     expect(screen.getByText("All Artifacts")).toBeVisible();
+  });
+
+  describe("a click on a row", () => {
+    afterEach(() => {
+      delete settings.hosted_pages_enabled;
+      mockReplace.mockClear();
+      // A navigation writes the URL before the router has it.
+      window.history.replaceState(null, "", "/");
+    });
+
+    test("opens the artifact of that row", async () => {
+      settings.hosted_pages_enabled = true;
+      fetchMock.mockResolvedValueOnce(list([DASHBOARD, NOTES]));
+      const user = setupUser();
+      render(<HostedPagesPage />);
+
+      await user.click(await screen.findByText("ana@example.com"));
+      expect(mockReplace.mock.calls.map(([href]) => href)).toEqual([
+        `/artifacts/${DASHBOARD.artifact_id}`,
+      ]);
+    });
+
+    test("opens nothing while artifacts are off", async () => {
+      fetchMock.mockResolvedValueOnce(list([DASHBOARD]));
+      const user = setupUser();
+      render(<HostedPagesPage />);
+
+      await user.click(await screen.findByText("ana@example.com"));
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    test("a press on a control of the row opens nothing", async () => {
+      settings.hosted_pages_enabled = true;
+      fetchMock.mockResolvedValueOnce(list([DASHBOARD]));
+      const user = setupUser();
+      render(<HostedPagesPage />);
+
+      await user.click(
+        await screen.findByRole("button", { name: "Delete Sales dashboard" })
+      );
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
   });
 
   test("a list that cannot be read says so and keeps the settings", async () => {

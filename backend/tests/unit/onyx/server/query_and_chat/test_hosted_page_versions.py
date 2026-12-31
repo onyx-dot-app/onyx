@@ -56,7 +56,9 @@ def _file(version: int, size: int = 10) -> SimpleNamespace:
 
 
 def _reader(role: HostedPageRole, version: int = 5) -> SimpleNamespace:
-    return SimpleNamespace(file=_file(version), owner_id=uuid4(), role=role)
+    return SimpleNamespace(
+        file=_file(version), owner_id=uuid4(), role=role, admin_read=False
+    )
 
 
 @pytest.fixture

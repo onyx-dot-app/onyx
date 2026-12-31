@@ -774,6 +774,8 @@ class HostedPageForReader(BaseModel):
     file: PublishedFileView
     owner_id: UUID
     role: HostedPageRole
+    # The user has no role of their own and reads the page as a full admin.
+    admin_read: bool = False
 
 
 class HostedPageShareRequest(BaseModel):
