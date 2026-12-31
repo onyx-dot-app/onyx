@@ -22,11 +22,9 @@ def _make_db_session(
     return db_session
 
 
-@patch(f"{_MODULE}.delete_orphaned_search_docs")
 @patch(f"{_MODULE}.get_default_file_store")
 def test_user_files_are_not_deleted(
     mock_get_file_store: MagicMock,
-    _mock_orphan_cleanup: MagicMock,
 ) -> None:
     """User files (with user_file_id) must be skipped during cleanup."""
     file_store = MagicMock()
@@ -56,11 +54,9 @@ def test_user_files_are_not_deleted(
     )
 
 
-@patch(f"{_MODULE}.delete_orphaned_search_docs")
 @patch(f"{_MODULE}.get_default_file_store")
 def test_only_user_files_means_no_deletions(
     mock_get_file_store: MagicMock,
-    _mock_orphan_cleanup: MagicMock,
 ) -> None:
     """When every file in the session is a user file, nothing should be deleted."""
     file_store = MagicMock()
@@ -78,11 +74,9 @@ def test_only_user_files_means_no_deletions(
     file_store.delete_file.assert_not_called()
 
 
-@patch(f"{_MODULE}.delete_orphaned_search_docs")
 @patch(f"{_MODULE}.get_default_file_store")
 def test_messages_with_no_files(
     mock_get_file_store: MagicMock,
-    _mock_orphan_cleanup: MagicMock,
 ) -> None:
     """Messages with None or empty file lists should not trigger any deletions."""
     file_store = MagicMock()

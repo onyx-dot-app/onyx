@@ -39,6 +39,7 @@ def test_retention_continues_past_a_session_that_fails_to_delete(
         db_session: Session,
         include_deleted: bool = False,
         hard_delete: bool = False,
+        sweep_search_docs: bool = True,
     ) -> list[UUID]:
         if chat_session_id == failing_id:
             raise RuntimeError("Simulated delete failure")
@@ -48,6 +49,7 @@ def test_retention_continues_past_a_session_that_fails_to_delete(
             db_session,
             include_deleted=include_deleted,
             hard_delete=hard_delete,
+            sweep_search_docs=sweep_search_docs,
         )
 
     monkeypatch.setattr(ttl_tasks, "delete_chat_session", delete_or_fail)
