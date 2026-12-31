@@ -938,9 +938,9 @@ def is_hosted_page_pinned(
 def list_pinned_hosted_pages(
     db_session: Session, user_id: UUID, *, opens_every_page: bool
 ) -> list[PinnedHostedPage]:
-    """The hosted pages that the user pinned and can open now, which is each
-    one with `opens_every_page`, earliest pin first. A pin of a page that the
-    user lost access to stays, and shows again when the access comes back."""
+    """The hosted pages that the user pinned and can open now, earliest pin
+    first. With `opens_every_page`, that is each pinned page. A pin of a page
+    that the user lost access to stays, and shows again when access returns."""
     pinned = (
         select_hosted_pages()
         .add_columns(User__PinnedHostedPage.created_at.label("pinned_at"))

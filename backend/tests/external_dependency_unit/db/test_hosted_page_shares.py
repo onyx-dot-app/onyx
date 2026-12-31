@@ -830,7 +830,7 @@ def test_a_full_admin_reads_every_page_as_a_viewer(
     assert isinstance(shared, HostedPageView)
     assert (shared.role, shared.admin_read) == (HostedPageRole.EDITOR, False)
 
-    # Not an artifact that is no page, and not while published artifacts are off.
+    # No admin read of an unknown id, and none while published artifacts are off.
     assert _open(uuid4(), admin) is OnyxErrorCode.NOT_FOUND
     monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
     assert _open(page, admin) is OnyxErrorCode.FEATURE_DISABLED

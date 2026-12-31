@@ -1627,17 +1627,15 @@ def _own_artifact_for_page(
 
 
 def _reads_every_page(user: User) -> bool:
-    """Whether the user reads every hosted page with no share: a full admin."""
     return has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS)
 
 
 def _page_for_reader(
     artifact_id: UUID, user: User, db_session: Session
 ) -> HostedPageForReader:
-    """Every route that a reader of a page calls checks the share here on
-    each call, so a removed share ends the access at once. A user with no
-    share gets the 404 of no page, so a link cannot probe, except a full
-    admin, who reads every page as a viewer."""
+    """Each reader route checks the share here on each call, so a removed
+    share ends the access at once. A user with no share gets the 404 of no
+    page, so a link cannot probe, but a full admin reads it as a viewer."""
     role = get_hosted_page_role(db_session, artifact_id, user)
     admin_read = False
     if role is None and _reads_every_page(user):
@@ -1655,8 +1653,8 @@ def _page_for_reader(
         require_hosted_pages()
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     if admin_read:
-        # Each route of a reader comes here, so one event stands for the
-        # reads of one admin in the dedup window.
+        # Each reader route comes here, so one event stands for one admin's
+        # reads of one page in the dedup window.
         emit_audit_event(
             AuditAction.HOSTED_PAGE_ADMIN_OPEN,
             AuditOutcome.SUCCESS,
@@ -1676,8 +1674,8 @@ def _page_for_reader(
 
 def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None:
     """Checks that the user owns the hosted page `artifact_id`, for the routes
-    that manage its shares. INSUFFICIENT_PERMISSIONS for a user that the page
-    is shared with."""
+    that manage its shares. INSUFFICIENT_PERMISSIONS for any other reader of
+    the page."""
     role = _page_for_reader(artifact_id, user, db_session).role
     if role is not HostedPageRole.OWNER:
         raise OnyxError(
@@ -1692,7 +1690,7 @@ def _require_page_owner_for_versions(
     """Checks that the user owns the hosted page `artifact_id`, for the routes
     of its version history. A share opens the page as it is now: an earlier
     version can hold what the owner removed before the share.
-    INSUFFICIENT_PERMISSIONS for a user that the page is shared with."""
+    INSUFFICIENT_PERMISSIONS for any other reader of the page."""
     page = _page_for_reader(artifact_id, user, db_session)
     if page.role is not HostedPageRole.OWNER:
         raise OnyxError(
@@ -2191,7 +2189,7 @@ def record_hosted_page_open(
     """Records that the user opened a hosted page that the user has a role
     of, which keeps the page from the delete of unused pages. The web app
     calls it when it runs the page."""
-    # An admin who looks at a page of another user does not use it.
+    # An admin read is a look at the page, not a use of it.
     if _page_for_reader(artifact_id, user, db_session).admin_read:
         return
     # The record waits for a delete of the page that runs now, so the check
@@ -2230,10 +2228,9 @@ def get_hosted_page(
     version: Annotated[int | None, Query(ge=1)] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> HostedPageView:
-    """The newest version of a hosted page, for its owner and for a user
-    that it is shared with, or the earlier `version` that the page keeps,
-    for its owner only. No cache keeps it, so a page that stops being hosted
-    or shared stops being served."""
+    """The newest version of a hosted page, for a user who can open it, or
+    the earlier `version` that the page keeps, for its owner only. No cache
+    keeps it, so a page that stops being hosted or shared stops being served."""
     # A short session: the file read holds no database connection.
     with get_session_with_current_tenant() as db_session:
         if version is None:
@@ -2251,7 +2248,7 @@ def get_hosted_page(
         updated_at = get_chat_artifact_version_time(
             db_session, artifact_id, file.version
         )
-        # A reader with a role that is not the owner's reads through a share.
+        # Any reader but the owner reads through a share, except in an admin read.
         has_shares = (
             page.role is not HostedPageRole.OWNER and not page.admin_read
         ) or page_has_shares(db_session, artifact_id)
@@ -2337,7 +2334,7 @@ _PAGE_DATA_WRITE_MAX_BYTES = HOSTED_PAGE_DATA_VALUE_MAX_BYTES + 1024
 
 def _page_for_writer(artifact_id: UUID, user: User, db_session: Session) -> None:
     """As `_page_for_reader`, and INSUFFICIENT_PERMISSIONS for a user who can
-    open the page through a share but cannot edit it."""
+    open the page but cannot edit it."""
     _page_for_reader(artifact_id, user, db_session)
     if not user_can_edit_hosted_page(db_session, artifact_id, user):
         raise OnyxError(

@@ -994,10 +994,9 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with, or the earlier `version` that the page keeps,
-         *     for its owner only. No cache keeps it, so a page that stops being hosted
-         *     or shared stops being served.
+         * @description The newest version of a hosted page, for a user who can open it, or
+         *     the earlier `version` that the page keeps, for its owner only. No cache
+         *     keeps it, so a page that stops being hosted or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
@@ -20156,8 +20155,8 @@ export interface components {
         };
         /**
          * HostedPageView
-         * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with (GET /chat/pages/{artifact_id}).
+         * @description The newest version of a hosted page, for a user who can open it
+         *     (GET /chat/pages/{artifact_id}).
          */
         HostedPageView: {
             /**
