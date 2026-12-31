@@ -6,7 +6,7 @@ manage plugins write to it, and the check of an all-NULL column stops them for
 an instant. It runs once per tenant schema, with bounded lock waits.
 
 Revision ID: f1274dc03a55
-Revises: c4e8a1f2d9b3
+Revises: a3c9e17f5b42
 Create Date: 2026-12-22 00:00:00.000000
 
 """
@@ -18,7 +18,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "f1274dc03a55"
-down_revision = "c4e8a1f2d9b3"
+down_revision = "a3c9e17f5b42"
 branch_labels = None
 depends_on = None
 
