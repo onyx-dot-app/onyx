@@ -778,6 +778,7 @@ def _upsert_rows(
             )
             for doc_id in ids
         ],
+        keep_existing_parent=False,
     )
 
 
