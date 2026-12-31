@@ -86,7 +86,7 @@ import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
-import PinnedRows, { usePins } from "@/sections/sidebar/PinnedRows";
+import PinnedRows from "@/sections/sidebar/PinnedRows";
 import { useCreateModal } from "@opal/components";
 import {
   SvgBubbleText,
@@ -103,7 +103,7 @@ import ChatShortcuts, {
 } from "@/sections/sidebar/ChatShortcuts";
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
-import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
+import { usePins, useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
 import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";

@@ -198,11 +198,12 @@ async function moveDown(from: number) {
       const index = screen.getAllByTestId("PinnedAgentRow").indexOf(this);
       return new DOMRect(0, Math.max(index, 0) * 36, 200, 36);
     });
-  render(
+  const section = (
     <SidebarStateProvider>
       <KeyboardSection />
     </SidebarStateProvider>
   );
+  const { rerender } = render(section);
   const row = screen.getAllByTestId("PinnedAgentRow")[from];
   if (!row) throw new Error("No row.");
   act(() => row.focus());
@@ -211,6 +212,12 @@ async function moveDown(from: number) {
     // The keyboard sensor listens from the next task on.
     await act(() => jest.advanceTimersByTimeAsync(1));
   }
+  // The mocked pins do not redraw the list.
+  rerender(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
   rects.mockRestore();
   jest.useRealTimers();
 }
@@ -225,6 +232,20 @@ test("no agent moves onto the extra row, where it would hide", async () => {
   await moveDown(3);
   mockActive = undefined;
   expect(mockUpdatePins).toHaveBeenCalledTimes(1);
+});
+
+test("a drop in a full list does not collapse it", async () => {
+  const seven = many.slice(0, 7);
+  mockPinned = seven;
+  mockActive = many[5];
+  mockUpdatePins.mockImplementation((pins: MinimalAgent[]) => {
+    mockPinned = pins;
+    return Promise.resolve();
+  });
+  await moveDown(4);
+  mockActive = undefined;
+  expect(mockUpdatePins).toHaveBeenCalledTimes(1);
+  expect(shownNames()).toHaveLength(7);
 });
 
 test("a failed unpin shows an error", async () => {

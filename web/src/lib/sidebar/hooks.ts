@@ -9,11 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import useSWRInfinite from "swr/infinite";
+import type { PinnedHostedPage } from "@onyx-ai/shared/api";
+import { usePinnedHostedPages } from "@/lib/hostedPages/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useProjects } from "@/lib/projects/hooks";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { ChatSearchResponse } from "@/app/app/types";
+import { ChatSearchResponse, type ChatSession } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { Route } from "next";
@@ -420,4 +422,31 @@ export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
       ? homes[windowName]
       : navigation.linkTo(place, { scroll: false });
   };
+}
+
+export type Pin = { time: number } & (
+  | { kind: "chat"; chatSession: ChatSession }
+  | { kind: "page"; page: PinnedHostedPage }
+);
+
+function pinTime(pinnedAt: string | null | undefined): number {
+  return pinnedAt ? Date.parse(pinnedAt) : 0;
+}
+
+/** The chats and hosted pages that the user pinned, newest pin first. */
+export function usePins(): Pin[] {
+  const { data: pages } = usePinnedHostedPages();
+  const { pinnedChatSessions } = useChatSessions();
+  return [
+    ...(pages ?? []).map(
+      (page): Pin => ({ kind: "page", time: pinTime(page.pinned_at), page })
+    ),
+    ...pinnedChatSessions.map(
+      (chatSession): Pin => ({
+        kind: "chat",
+        time: pinTime(chatSession.pinned_at),
+        chatSession,
+      })
+    ),
+  ].sort((a, b) => b.time - a.time);
 }

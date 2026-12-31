@@ -10,7 +10,8 @@ import { ChatSessionSharedStatus, type ChatSession } from "@/app/app/types";
 import { hostedPagePath } from "@/lib/hostedPages/svc";
 import type { Project } from "@/lib/projects/types";
 import type { ChatButtonProps } from "@/sections/sidebar/ChatButton";
-import PinnedRows, { usePins } from "@/sections/sidebar/PinnedRows";
+import { usePins } from "@/lib/sidebar/hooks";
+import PinnedRows from "@/sections/sidebar/PinnedRows";
 
 function Rows() {
   return <PinnedRows pins={usePins()} />;

@@ -6,46 +6,15 @@ import { Button, Hoverable, SidebarTab } from "@opal/components";
 import { SvgX } from "@opal/icons";
 import { toast } from "@opal/layouts";
 import { CurrentUrl, useNavigation, usePathname } from "@opal/navigation";
-import type { ChatSession } from "@/app/app/types";
-import useChatSessions from "@/hooks/useChatSessions";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
-import {
-  usePinnedHostedPages,
-  useSetHostedPagePinned,
-} from "@/lib/hostedPages/hooks";
+import { useSetHostedPagePinned } from "@/lib/hostedPages/hooks";
 import { hostedPagePath } from "@/lib/hostedPages/svc";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import type { Pin } from "@/lib/sidebar/hooks";
 import { useProjects } from "@/lib/projects/hooks";
 import { getFileIcon, noProp } from "@/lib/utils";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import PinnedMarker from "@/sections/sidebar/PinnedMarker";
-
-type Pin = { time: number } & (
-  | { kind: "chat"; chatSession: ChatSession }
-  | { kind: "page"; page: PinnedHostedPage }
-);
-
-function pinTime(pinnedAt: string | null | undefined): number {
-  return pinnedAt ? Date.parse(pinnedAt) : 0;
-}
-
-/** The chats and hosted pages that the user pinned, newest pin first. */
-export function usePins(): Pin[] {
-  const { data: pages } = usePinnedHostedPages();
-  const { pinnedChatSessions } = useChatSessions();
-  return [
-    ...(pages ?? []).map(
-      (page): Pin => ({ kind: "page", time: pinTime(page.pinned_at), page })
-    ),
-    ...pinnedChatSessions.map(
-      (chatSession): Pin => ({
-        kind: "chat",
-        time: pinTime(chatSession.pinned_at),
-        chatSession,
-      })
-    ),
-  ].sort((a, b) => b.time - a.time);
-}
 
 function PinnedPageRow({ page }: { page: PinnedHostedPage }) {
   const t = useTranslations("sidebar.chatButton");

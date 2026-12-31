@@ -172,6 +172,8 @@ export default function PinnedAgentsSection({
     const from = ids.indexOf(Number(active.id));
     const to = over ? ids.indexOf(Number(over.id)) : -1;
     if (from === -1 || to === -1 || from === to) return;
+    // A drop can change which agents would hide, so a full list stays full.
+    if (!collapsed) setExpanded(true);
     // The server never saves the Assistant (id 0) as a pin.
     updatePinnedAgents(arrayMove(visibleAgents, from, to)).catch(pinFailed);
   }
