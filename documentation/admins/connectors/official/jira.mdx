@@ -13,6 +13,9 @@ For every Jira issue, this connector pulls:
 - Description
 - [Common fields](#indexed-metadata)
 - Comments
+- Additional fields you configure in **Additional Fields to Index**
+
+To index custom issue fields, enter their Jira field keys (for example, `customfield_10001`) in **Additional Fields to Index**, separated by commas. Their values are added to the indexed issue text, including both levels of cascading select fields.
 
 The connector can index only the content that its Jira account can access. An API token does not give its owner additional Jira permissions.
 
