@@ -13,10 +13,10 @@ import pytest
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.query_history import (
-    fetch_chat_sessions_eagerly_by_time,
     fetch_persisting_chat_session_by_id,
     get_page_of_chat_sessions,
 )
+from ee.onyx.db.usage_export import get_empty_chat_messages_entries__paginated
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_session,
@@ -165,17 +165,22 @@ def test_usage_report_still_meters_content_free_sessions(
         db_session, owner.id, "usage only chat", IncognitoRecordMode.USAGE_ONLY
     )
 
+    for session in (ordinary, usage_only):
+        create_new_chat_message(
+            chat_session_id=session.id,
+            parent_message=get_or_create_root_message(session.id, db_session),
+            message="",
+            token_count=1,
+            message_type=MessageType.USER,
+            db_session=db_session,
+        )
+
     window = timedelta(minutes=5)
     now = datetime.now(timezone.utc)
-    metered_ids = {
-        session.id
-        for session in fetch_chat_sessions_eagerly_by_time(
-            start=now - window,
-            end=now + window,
-            db_session=db_session,
-            limit=None,
-        )
-    }
+    _, entries = get_empty_chat_messages_entries__paginated(
+        db_session, (now - window, now + window), limit=None
+    )
+    metered_ids = {entry.chat_session_id for entry in entries}
     assert ordinary.id in metered_ids
     assert usage_only.id in metered_ids
 

@@ -1,7 +1,6 @@
 """Aggregates behind the usage report review pack."""
 
 from collections import defaultdict
-from collections.abc import Sequence
 from datetime import datetime
 
 from pydantic import BaseModel
@@ -96,116 +95,103 @@ def _top_n(spend_by_name: dict[str, NamedSpend], limit: int) -> list[NamedSpend]
     return head + [remainder]
 
 
-def build_usage_report_data(
-    db_session: Session,
-    rows: list[UsageExportRow],
-    period_start: datetime,
-    period_end: datetime,
-    system_rows: Sequence[SystemUsageExportRow] = (),
-) -> UsageReportData:
-    """Build totals from the same rows written to both usage CSV files."""
-    by_user: dict[str, NamedSpend] = {}
-    by_model: dict[str, NamedSpend] = {}
-    by_flow: dict[str, NamedSpend] = {}
-    system_by_flow: dict[str, NamedSpend] = {}
-    daily_cost: dict[str, float] = defaultdict(float)
-    daily_users: dict[str, set[str]] = defaultdict(set)
+def _add_spend(
+    spend_by_name: dict[str, NamedSpend],
+    name: str,
+    row: UsageExportRow | SystemUsageExportRow,
+) -> None:
+    entry = spend_by_name.get(name)
+    if entry is None:
+        entry = NamedSpend(name=name, cost_cents=0.0, input_tokens=0, output_tokens=0)
+        spend_by_name[name] = entry
+    entry.cost_cents += row.cost_cents
+    entry.input_tokens += row.input_tokens
+    entry.output_tokens += row.output_tokens
 
-    total_cost = 0.0
-    total_input = 0
-    total_output = 0
-    total_cache_read = 0
-    total_cache_creation = 0
-    active_emails: set[str] = set()
 
-    for row in rows:
-        for bucket, key in (
-            (by_user, row.email),
-            (by_model, row.model),
-            (by_flow, row.flow or UNLABELED_FLOW),
-        ):
-            entry = bucket.get(key)
-            if entry is None:
-                entry = NamedSpend(
-                    name=key, cost_cents=0.0, input_tokens=0, output_tokens=0
-                )
-                bucket[key] = entry
-            entry.cost_cents += row.cost_cents
-            entry.input_tokens += row.input_tokens
-            entry.output_tokens += row.output_tokens
+class UsageReportTotals:
+    """Sums the usage rows one at a time, so a report never holds all of them."""
 
-        total_cost += row.cost_cents
-        total_input += row.input_tokens
-        total_output += row.output_tokens
-        total_cache_read += row.cache_read_tokens
-        total_cache_creation += row.cache_creation_tokens
+    def __init__(self) -> None:
+        self.by_user: dict[str, NamedSpend] = {}
+        self.by_model: dict[str, NamedSpend] = {}
+        self.by_flow: dict[str, NamedSpend] = {}
+        self.system_by_flow: dict[str, NamedSpend] = {}
+        self.daily_cost: dict[str, float] = defaultdict(float)
+        self.daily_users: dict[str, set[str]] = defaultdict(set)
+        self.active_emails: set[str] = set()
+        self.cost_cents = 0.0
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.cache_read_tokens = 0
+        self.cache_creation_tokens = 0
 
-        daily_cost[row.day] += row.cost_cents
+    def add_user_row(self, row: UsageExportRow) -> None:
+        self._add_row(row, row.flow or UNLABELED_FLOW)
+        _add_spend(self.by_user, row.email, row)
         # Their spend still counts toward totals so the pack reconciles with the
         # CSV, but neither is a person.
         if row.email != DELETED_USER_EXPORT_EMAIL and not is_api_key_email_address(
             row.email
         ):
-            active_emails.add(row.email)
-            daily_users[row.day].add(row.email)
+            self.active_emails.add(row.email)
+            self.daily_users[row.day].add(row.email)
 
-    for row in system_rows:
+    def add_system_row(self, row: SystemUsageExportRow) -> None:
         flow = (
             UNATTRIBUTED_SYSTEM_USAGE_CATEGORY
             if row.attribution == SystemUsageAttribution.UNATTRIBUTED
             else row.flow or UNLABELED_FLOW
         )
-        for bucket, key in (
-            (by_model, row.model),
-            (by_flow, flow),
-            (system_by_flow, flow),
-        ):
-            entry = bucket.get(key)
-            if entry is None:
-                entry = NamedSpend(
-                    name=key, cost_cents=0.0, input_tokens=0, output_tokens=0
-                )
-                bucket[key] = entry
-            entry.cost_cents += row.cost_cents
-            entry.input_tokens += row.input_tokens
-            entry.output_tokens += row.output_tokens
+        self._add_row(row, flow)
+        _add_spend(self.system_by_flow, flow, row)
 
-        total_cost += row.cost_cents
-        total_input += row.input_tokens
-        total_output += row.output_tokens
-        total_cache_read += row.cache_read_tokens
-        total_cache_creation += row.cache_creation_tokens
-        daily_cost[row.day] += row.cost_cents
+    def _add_row(self, row: UsageExportRow | SystemUsageExportRow, flow: str) -> None:
+        _add_spend(self.by_model, row.model, row)
+        _add_spend(self.by_flow, flow, row)
+        self.daily_cost[row.day] += row.cost_cents
+        self.cost_cents += row.cost_cents
+        self.input_tokens += row.input_tokens
+        self.output_tokens += row.output_tokens
+        self.cache_read_tokens += row.cache_read_tokens
+        self.cache_creation_tokens += row.cache_creation_tokens
 
+
+def build_usage_report_data(
+    db_session: Session,
+    totals: UsageReportTotals,
+    period_start: datetime,
+    period_end: datetime,
+) -> UsageReportData:
     # Must match license enforcement, or this disagrees with what is billed.
     users = get_all_users(db_session, include_api_key_users=False)
     seat_emails = {user.email for user in users if user_counts_toward_seats(user)}
-    dormant = sorted(seat_emails - active_emails)
+    dormant = sorted(seat_emails - totals.active_emails)
 
     daily = [
         DailySpend(
             day=day,
-            cost_cents=daily_cost[day],
-            active_users=len(daily_users[day]),
+            cost_cents=totals.daily_cost[day],
+            active_users=len(totals.daily_users[day]),
         )
-        for day in sorted(daily_cost)
+        for day in sorted(totals.daily_cost)
     ]
 
     return UsageReportData(
         period_start=period_start,
         period_end=period_end,
-        total_cost_cents=total_cost,
-        total_input_tokens=total_input,
-        total_output_tokens=total_output,
-        total_cache_read_tokens=total_cache_read,
-        total_cache_creation_tokens=total_cache_creation,
+        total_cost_cents=totals.cost_cents,
+        total_input_tokens=totals.input_tokens,
+        total_output_tokens=totals.output_tokens,
+        total_cache_read_tokens=totals.cache_read_tokens,
+        total_cache_creation_tokens=totals.cache_creation_tokens,
         licensed_users=len(seat_emails),
-        active_users=len(active_emails),
-        seated_active_users=len(active_emails & seat_emails),
+        active_users=len(totals.active_emails),
+        seated_active_users=len(totals.active_emails & seat_emails),
         dormant_users=dormant,
-        top_users=_top_n(by_user, TOP_USER_LIMIT),
-        by_model=_top_n(by_model, TOP_ENTRY_LIMIT),
-        by_flow=_top_n(by_flow, TOP_ENTRY_LIMIT),
-        system_by_flow=_top_n(system_by_flow, TOP_ENTRY_LIMIT),
+        top_users=_top_n(totals.by_user, TOP_USER_LIMIT),
+        by_model=_top_n(totals.by_model, TOP_ENTRY_LIMIT),
+        by_flow=_top_n(totals.by_flow, TOP_ENTRY_LIMIT),
+        system_by_flow=_top_n(totals.system_by_flow, TOP_ENTRY_LIMIT),
         daily=daily,
     )

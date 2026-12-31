@@ -278,11 +278,12 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
 11. `usage-report-same-rows` **The usage CSVs and the PDF of the usage report
     read the same rows.**
     `ee/onyx/server/reporting/usage_export_generation.py:create_new_usage_report`
-    queries the user and system usage rows once and passes them to the usage
-    CSV writers and to
-    `ee/onyx/server/reporting/usage_report_data.py:build_usage_report_data` for
-    the PDF, so the totals agree. A new output must take those rows, not query
-    again. A failed PDF render is logged, and the ZIP ships without it.
+    reads the user and system usage rows once. Each usage CSV writer adds its
+    rows to `ee/onyx/server/reporting/usage_report_data.py:UsageReportTotals`,
+    and the PDF shows those totals, so they agree. No step keeps all rows,
+    because the primary worker builds the report. A new output must use the
+    same pass, not query again. A failed PDF render is logged, and the ZIP
+    ships without it.
 12. `redact-span-errors` **Redact a span error first.**
     `llm/multi_llm.py:LitellmLLM.invoke` and `stream` pass the error through
     `redact_error` before `span.set_error`, so no provider credential reaches a

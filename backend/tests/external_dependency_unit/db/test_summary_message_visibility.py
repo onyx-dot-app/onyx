@@ -10,10 +10,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.query_history import (
-    fetch_chat_sessions_eagerly_by_time,
-    get_page_of_chat_sessions,
-)
+from ee.onyx.db.query_history import get_page_of_chat_sessions
+from ee.onyx.db.usage_export import get_empty_chat_messages_entries__paginated
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_session,
@@ -134,17 +132,21 @@ def test_query_history_excludes_summaries(db_session: Session, owner: User) -> N
         page_num=0,
         page_size=1000,
     )
+    listed = next(s for s in page if s.id == chat_session.id)
+    message_ids = {message.id for message in listed.messages}
+    assert summary.id not in message_ids
+    assert visible[-1].id in message_ids
+
     window = timedelta(minutes=5)
     now = datetime.now(timezone.utc)
-    metered = fetch_chat_sessions_eagerly_by_time(
-        start=now - window, end=now + window, db_session=db_session, limit=None
+    _, entries = get_empty_chat_messages_entries__paginated(
+        db_session, (now - window, now + window), limit=None
     )
-
-    for sessions in (page, metered):
-        listed = next(s for s in sessions if s.id == chat_session.id)
-        message_ids = {message.id for message in listed.messages}
-        assert summary.id not in message_ids
-        assert visible[-1].id in message_ids
+    _, user_message, answer = visible
+    metered = [e for e in entries if e.chat_session_id == chat_session.id]
+    assert [(e.message_id, e.llm_model) for e in metered] == [
+        (user_message.id, answer.model_display_name)
+    ]
 
 
 def test_find_summary_for_branch_uses_nearest_ancestor_on_branch(
