@@ -10723,20 +10723,6 @@
           "description": "No plugin hook runs."
         }
       }
-    },
-    "usageTotals": {
-      "spend": {
-        "detail": "Users and system, from recorded model usage",
-        "label": "Total Spend"
-      },
-      "system": {
-        "detail": "Background work for no one user",
-        "label": "System"
-      },
-      "users": {
-        "detail": "Spend that belongs to a user",
-        "label": "Users"
-      }
     }
   },
   "agents": {

@@ -10723,20 +10723,6 @@
           "description": "플러그인 훅이 실행되지 않습니다."
         }
       }
-    },
-    "usageTotals": {
-      "spend": {
-        "detail": "사용자와 시스템 합계, 기록된 모델 사용량 기준",
-        "label": "총 지출"
-      },
-      "system": {
-        "detail": "특정 사용자에 속하지 않는 백그라운드 작업",
-        "label": "시스템"
-      },
-      "users": {
-        "detail": "사용자에게 속한 지출",
-        "label": "사용자"
-      }
     }
   },
   "agents": {

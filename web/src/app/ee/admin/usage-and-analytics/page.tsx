@@ -11,7 +11,6 @@ import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useSettings } from "@/lib/settings/hooks";
 import { useTimeRange } from "@/lib/usage/hooks";
 import { USAGE_TABS, parseUsageTab } from "@/lib/usage/tabs";
-import UsageTotals from "@/sections/usage/UsageTotals";
 import PerUserUsagePanel from "@/views/admin/PerUserUsagePanel";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
 import {
@@ -103,7 +102,6 @@ export default function UsagePage() {
                     description={t("playgroundNote.description")}
                   />
                 )}
-                <UsageTotals timeRange={timeRange} />
                 <PerUserUsagePanel timeRange={timeRange} />
                 <SystemUsagePanel timeRange={timeRange} />
               </>

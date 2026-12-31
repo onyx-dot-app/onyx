@@ -10723,20 +10723,6 @@
           "description": "Nenhum hook de plugin é executado."
         }
       }
-    },
-    "usageTotals": {
-      "spend": {
-        "detail": "Usuários e sistema, a partir do uso de modelos registrado",
-        "label": "Gasto total"
-      },
-      "system": {
-        "detail": "Trabalho em segundo plano sem um usuário específico",
-        "label": "Sistema"
-      },
-      "users": {
-        "detail": "Gasto que pertence a um usuário",
-        "label": "Usuários"
-      }
     }
   },
   "agents": {

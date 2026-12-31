@@ -10723,20 +10723,6 @@
           "description": "不运行任何插件钩子。"
         }
       }
-    },
-    "usageTotals": {
-      "spend": {
-        "detail": "用户与系统合计，根据记录的模型用量计算",
-        "label": "总支出"
-      },
-      "system": {
-        "detail": "不属于任何单个用户的后台任务",
-        "label": "系统"
-      },
-      "users": {
-        "detail": "归属于用户的支出",
-        "label": "用户"
-      }
     }
   },
   "agents": {

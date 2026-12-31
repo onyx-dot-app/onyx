@@ -10723,20 +10723,6 @@
           "description": "Kein Plugin-Hook läuft."
         }
       }
-    },
-    "usageTotals": {
-      "spend": {
-        "detail": "Benutzer und System, aus erfasster Modellnutzung",
-        "label": "Gesamtausgaben"
-      },
-      "system": {
-        "detail": "Hintergrundarbeit ohne einzelnen Benutzer",
-        "label": "System"
-      },
-      "users": {
-        "detail": "Ausgaben, die einem Benutzer zugeordnet sind",
-        "label": "Benutzer"
-      }
     }
   },
   "agents": {
