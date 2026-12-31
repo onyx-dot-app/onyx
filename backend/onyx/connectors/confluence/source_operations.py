@@ -268,6 +268,8 @@ class _OnyxConfluence:
 
         self._kwargs: Any = None
         self._client_token: str | None = None
+        # Capability checks call one client from several threads.
+        self._rebuild_lock = threading.Lock()
 
         self.shared_base_kwargs: dict[str, str | int | bool] = {
             "api_version": "cloud" if is_cloud else "latest",
@@ -711,11 +713,11 @@ class _OnyxConfluence:
     def _use_current_token(self) -> None:
         """Rebuilds the client when this or another process renewed the token."""
         credentials = self._current_credentials()
-        if (
-            self.static_credentials is None
-            and credentials["confluence_access_token"] != self._client_token
-        ):
-            self._connect(credentials, self._kwargs)
+        if self.static_credentials is not None:
+            return
+        with self._rebuild_lock:
+            if credentials["confluence_access_token"] != self._client_token:
+                self._connect(credentials, self._kwargs)
 
     def _initialize_connection_helper(
         self,
@@ -774,7 +776,8 @@ class _OnyxConfluence:
         ``_handle_http_error`` allows, and a connection that Confluence drops.
         ``retry_forbidden=False`` raises a 403 at once. Raises
         ``ConfluenceRetriesExhaustedError`` when every attempt failed with a
-        retryable error.
+        retryable error, or the ``HTTPError`` of the last answer when that is
+        a 429 that the call returned.
         """
         MAX_RETRIES = 5
 
@@ -790,6 +793,7 @@ class _OnyxConfluence:
 
             # we're relying more on the client to rate limit itself
             # and applying our own retries in a more specific set of circumstances
+            returned_rate_limit = False
             try:
                 self._use_current_token()
                 result = call(self._confluence)
@@ -799,6 +803,7 @@ class _OnyxConfluence:
                     isinstance(result, requests.Response)
                     and result.status_code == _RATE_LIMITED_STATUS
                 ):
+                    returned_rate_limit = True
                     result.raise_for_status()
                 return result
 
@@ -806,6 +811,8 @@ class _OnyxConfluence:
                 if e.response is not None:
                     last_status_code = e.response.status_code
                 if not retry_forbidden and last_status_code == _FORBIDDEN_STATUS:
+                    raise
+                if returned_rate_limit and attempt == MAX_RETRIES - 1:
                     raise
                 delay_until = _handle_http_error(e, attempt, MAX_RETRIES)
                 logger.warning(
@@ -924,7 +931,14 @@ class _OnyxConfluence:
                     break
             except SSRFException:
                 raise
-            except Exception:
+            except Exception as e:
+                # A rate limit says nothing about this item, so do not skip it.
+                if (
+                    isinstance(e, HTTPError)
+                    and e.response is not None
+                    and e.response.status_code == _RATE_LIMITED_STATUS
+                ):
+                    raise
                 logger.exception(
                     "Error in confluence call to %s. Continuing.",
                     temp_url_suffix,

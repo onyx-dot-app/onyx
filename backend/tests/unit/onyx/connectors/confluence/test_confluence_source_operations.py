@@ -186,6 +186,35 @@ def test_page_listing_waits_out_a_rate_limit_without_retry_after() -> None:
     assert source_operations.time.monotonic() >= 15
 
 
+@pytest.mark.usefixtures("fake_clock")
+def test_page_listing_that_stays_rate_limited_raises_the_429() -> None:
+    """The capability checks read the status from the ``HTTPError``."""
+    sdk = _sdk_client()
+    sdk.get.return_value = _response(429)
+    client = _transport(sdk)
+
+    with pytest.raises(requests.HTTPError) as raised:
+        list(client.paginated_cql_retrieval("type=page", "body.storage.value"))
+
+    assert raised.value.response is not None
+    assert raised.value.response.status_code == 429
+    assert sdk.get.call_count == 5
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_one_by_one_listing_does_not_skip_a_rate_limited_item() -> None:
+    client = _transport(_sdk_client())
+    client._confluence.get.side_effect = lambda path, **_: _response(  # ty: ignore[unresolved-attribute]
+        429 if "limit=1&" in path or path.endswith("limit=1") else 500
+    )
+
+    with pytest.raises(requests.HTTPError) as raised:
+        list(client.paginated_cql_retrieval("type=page", limit=5))
+
+    assert raised.value.response is not None
+    assert raised.value.response.status_code == 429
+
+
 def test_download_attachment_cloud_needs_parent_id() -> None:
     gateway = gateway_with_client(
         _transport(_sdk_client(), is_cloud=True), is_cloud=True
