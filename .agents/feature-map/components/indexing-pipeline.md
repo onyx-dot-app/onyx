@@ -21,12 +21,13 @@ inline when they are on.
   what changed since the last run. An unchanged document costs no embedding.
 - **A run that dies resumes.** After a deploy, a worker restart or a crash, the
   admin sees the interrupted attempt in the history. The next attempt starts by
-  itself. A checkpointed connector continues from its checkpoint, and the next
+  itself, also for a connector without a refresh interval. A checkpointed connector continues from its checkpoint, and the next
   attempt processes the batches that were staged but not processed. Other
   connectors start the extraction again.
-- **A stuck run fails.** A run whose workers stop sending heartbeats is marked
-  failed after 30 minutes, so the admin sees "failed", not a run that never
-  ends.
+- **A stuck run ends.** A run whose workers stop sending heartbeats ends after
+  30 minutes as "interrupted", and the next attempt starts. The third run that
+  loses its worker or fails in a row is "failed", so a run that kills its worker
+  each time stops. A clean stop does not count.
 - **A spreadsheet is findable, but not row by row.** A search finds a workbook
   or CSV by its name, its sheets, its columns and a summary of its values. A
   query that names one row of a large sheet has little to match. With
@@ -207,24 +208,33 @@ so they never miss an attempt that is being created.
 **Liveness and outside stops.** `background/celery/tasks/docprocessing/heartbeat.py:start_heartbeat`
 runs a thread in both phases that increments `IndexAttempt.heartbeat_counter`.
 `background/celery/tasks/docprocessing/tasks.py:validate_active_indexing_attempts`
-fails an attempt whose counter did not move for `HEARTBEAT_TIMEOUT_SECONDS`;
+ends an attempt whose counter did not move for `HEARTBEAT_TIMEOUT_SECONDS`;
 after fetch ends, it waits instead while batches are only queued
 (`RedisDocprocessing`, one counter pair per `BatchStage`: conversion and
-docprocessing). It also fails a `NOT_STARTED` attempt older than
-`NOT_STARTED_SCAN_THRESHOLD_HOURS` whose task Celery does not hold. An admin
+docprocessing). It also ends a `NOT_STARTED` attempt older than
+`NOT_STARTED_SCAN_THRESHOLD_HOURS` whose task Celery does not hold. Both, and
+the orphan check at primary worker startup, use
+`db/index_attempt.py:mark_attempt_worker_lost`: `INTERRUPTED`, or `FAILED` when
+the two runs before it, clean stops left out, also lost their worker or failed. A
+lost run keeps its `celery_task_id`, a cleanly stopped one does not. `should_index` makes a pair whose
+last attempt is `INTERRUPTED` due at once. An interrupted run from the beginning
+gives the pair its `REINDEX` trigger back, so the full run starts again, also after
+an index swap. The transaction that creates an attempt spends the trigger, so a
+check that creates none leaves it. An admin
 cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
 `INDEXING_WORKER_MEMORY_LIMIT_MB` (before the kernel OOM killer takes the pod)
 or another writer sets a terminal status. It marks the attempt `INTERRUPTED` on
-worker shutdown, or `CANCELED` when an admin had asked for a cancel. `should_index`
-makes a connector without a refresh interval due after an `INTERRUPTED` run, except
-a full re-index.
+worker shutdown, or `CANCELED` when an admin had asked for a cancel.
 
 **Checkpoints and reissue.** `background/indexing/checkpointing_utils.py:get_latest_valid_checkpoint`
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
 the same poll window. Docfetching starts fresh when the attempt is from the
-beginning, is a backfill, follows a success, or the connector config hash
-changed. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
+beginning and does not follow an `INTERRUPTED` run from the beginning that served
+the same requests, is a backfill, follows a success, or the connector config hash
+changed. A new request for a full re-index makes such an interrupted run `CANCELED`
+(`db/index_attempt.py:replace_interrupted_full_run__no_commit`), so it starts from
+zero. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
 batch still in storage for the cc-pair as a task of the new attempt. It runs
 when a checkpointed connector resumes, or when the previous attempt finished
 fetching. Otherwise docfetching throws those batches away, because it fetches
@@ -343,7 +353,7 @@ the error type on purpose in auth code.
 7. `heartbeat-must-advance` **A long new step must not stop the heartbeat.** A
    step that blocks the database write of
    `background/celery/tasks/docprocessing/heartbeat.py:start_heartbeat` for
-   `HEARTBEAT_TIMEOUT_SECONDS` gets its attempt failed while it still works.
+   `HEARTBEAT_TIMEOUT_SECONDS` gets its attempt ended while it still works.
 8. `dedup-gate-order` **Do not reorder or merge the two dedup gates** in
    `indexing/indexing_pipeline.py:get_docs_to_update`. A timestamp advance is
    authoritative. Some connectors replace image bytes in place under the same
@@ -563,7 +573,7 @@ the error type on purpose in auth code.
 - `reproduce-resume` **Reproduce a resume.** Start a run of a checkpointed
   connector, not the file connector; list them with
   `git grep -l CheckpointedConnector backend/onyx/connectors`. Kill the
-  docprocessing worker during the run. The attempt fails after the heartbeat timeout, and the next attempt resumes from
+  docprocessing worker during the run. The attempt ends as `INTERRUPTED` after the heartbeat timeout, and the next attempt resumes from
   the checkpoint and reissues the staged batches. At the end,
   `completed_batches` equals `total_batches`.
 

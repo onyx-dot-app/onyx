@@ -205,7 +205,8 @@ against rows earlier claims took. An event pair has no poll interval:
 `background/celery/tasks/docprocessing/utils.py:should_index` runs it when
 its inbox holds a due or unsettled row (`event_pair_has_work`), whatever its
 `refresh_freq`. After a failed attempt it waits a fixed backoff before the
-next run. The factory returns
+next run. An interrupted attempt resumes at once, with or without inbox work.
+The factory returns
 that drain for an
 `EVENT` pair, so the source's own connector class is never loaded, and the run
 injects the pair and attempt ids because neither is stored config. One

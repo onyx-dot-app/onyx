@@ -82,7 +82,6 @@ from onyx.db.backfill_models import PendingBackfill
 from onyx.db.cc_pair_run_resolution import (
     clear_resolved_repeated_error_states__no_commit,
 )
-from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.connector_alerts import (
     clear_connector_alerts__no_commit,
     notify_admins_of_connector_alert,
@@ -126,8 +125,10 @@ from onyx.db.index_attempt import (
     index_attempt_has_errors_without_document,
     mark_attempt_canceled,
     mark_attempt_failed,
+    mark_attempt_interrupted,
     mark_attempt_partially_succeeded,
     mark_attempt_succeeded,
+    mark_attempt_worker_lost,
     resolve_index_attempt_errors_for_documents,
 )
 from onyx.db.index_attempt_metrics import (
@@ -257,7 +258,7 @@ def validate_active_indexing_attempts(
 ) -> None:
     """
     Validates that active indexing attempts are still alive by checking heartbeat.
-    If no heartbeat has been received for a certain amount of time, mark the attempt as failed.
+    If no heartbeat has been received for a certain amount of time, end the attempt.
 
     This uses the heartbeat_counter field which is incremented by active worker threads
     every INDEXING_WORKER_HEARTBEAT_INTERVAL seconds.
@@ -434,19 +435,22 @@ def validate_active_indexing_attempts(
             )
 
             try:
-                mark_attempt_failed(
-                    fresh_attempt.id,
-                    db_session,
-                    failure_reason=failure_reason,
-                )
+                if chain_state == ConversionChainState.STUCK:
+                    mark_attempt_interrupted(
+                        fresh_attempt.id, db_session, failure_reason, resumable=False
+                    )
+                else:
+                    mark_attempt_worker_lost(
+                        fresh_attempt.id, db_session, failure_reason
+                    )
 
                 task_logger.error(
-                    f"Marked attempt {fresh_attempt.id} as failed due to heartbeat timeout"
+                    f"Ended attempt {fresh_attempt.id} due to heartbeat timeout"
                 )
 
             except Exception:
                 task_logger.exception(
-                    f"Failed to mark attempt {fresh_attempt.id} as failed due to heartbeat timeout"
+                    f"Failed to end attempt {fresh_attempt.id} due to heartbeat timeout"
                 )
 
         # Separately handle NOT_STARTED attempts. Their heartbeat_counter never
@@ -454,7 +458,7 @@ def validate_active_indexing_attempts(
         # be used. Docfetching tasks have no expires= so a task can legitimately
         # sit in the queue for hours under heavy load — we gate on
         # NOT_STARTED_SCAN_THRESHOLD_HOURS before scanning Redis, then confirm
-        # the Celery task is truly gone before marking failed.
+        # the Celery task is truly gone before ending the attempt.
         cutoff = datetime.now(timezone.utc) - timedelta(
             hours=NOT_STARTED_SCAN_THRESHOLD_HOURS
         )
@@ -481,17 +485,17 @@ def validate_active_indexing_attempts(
                 task_logger.error(
                     f"Attempt {attempt.id} has been NOT_STARTED for over "
                     f"{NOT_STARTED_SCAN_THRESHOLD_HOURS}h and its Celery task "
-                    f"{attempt.celery_task_id} no longer exists — marking failed."
+                    f"{attempt.celery_task_id} no longer exists."
                 )
                 try:
-                    mark_attempt_failed(
+                    mark_attempt_worker_lost(
                         attempt.id,
                         db_session,
-                        failure_reason="Task never started — Celery task lost before pickup",
+                        "Task never started — Celery task lost before pickup",
                     )
                 except Exception:
                     task_logger.exception(
-                        f"Failed to mark lost NOT_STARTED attempt {attempt.id} as failed"
+                        f"Failed to end lost NOT_STARTED attempt {attempt.id}"
                     )
 
 
@@ -1161,20 +1165,18 @@ def _kickoff_indexing_tasks(
             result.skipped_waiting_for_swap += 1
             continue
 
-        reindex = False
         # the indexing trigger is only checked and cleared with the current search settings
-        if search_settings.status.is_current() and cc_pair.indexing_trigger is not None:
-            if cc_pair.indexing_trigger == IndexingMode.REINDEX:
-                reindex = True
-
+        trigger = (
+            cc_pair.indexing_trigger if search_settings.status.is_current() else None
+        )
+        reindex = trigger == IndexingMode.REINDEX
+        if trigger is not None:
             task_logger.info(
                 f"_kickoff_indexing_tasks - Connector indexing manual trigger detected: "
                 f"cc_pair={cc_pair.id} "
                 f"search_settings={search_settings.id} "
-                f"indexing_mode={cc_pair.indexing_trigger}"
+                f"indexing_mode={trigger}"
             )
-
-            mark_ccpair_with_indexing_trigger(cc_pair.id, None, db_session)
 
         # Until a full re-index succeeds, each run serves the pending request
         # for one, or to prune after one.
@@ -1194,6 +1196,7 @@ def _kickoff_indexing_tasks(
             db_session,
             redis_client,
             tenant_id,
+            trigger=trigger,
         )
 
         if attempt_id is not None:

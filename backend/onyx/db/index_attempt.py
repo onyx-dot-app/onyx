@@ -17,7 +17,7 @@ from sqlalchemy import (
     select,
     update,
 )
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.models import ConnectorFailure
@@ -33,6 +33,7 @@ from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     IndexAttemptErrorOrder,
     IndexAttemptErrorResolvedReason,
+    IndexingMode,
     IndexingStatus,
     IndexModelStatus,
 )
@@ -53,6 +54,9 @@ logger = setup_logger()
 
 # Bounds stored failure text; a raw upstream error body can run to megabytes.
 MAX_INDEX_ATTEMPT_ERROR_MESSAGE_CHARS = 10_000
+
+# After this many runs in a row that did not finish, a lost worker fails the run.
+_MAX_UNFINISHED_RUNS_IN_A_ROW = 3
 
 _DOCUMENT_ERROR_LOCK_NAMESPACE = "index_attempt_error"
 
@@ -605,12 +609,42 @@ def mark_attempt_interrupted(
     index_attempt_id: int,
     db_session: Session,
     reason: str = "Unknown",
+    *,
+    resumable: bool = True,
+    worker_lost: bool = False,
 ) -> None:
     """Terminal-but-resumable: worker stopped mid-run by infrastructure, not by an
-    error. Distinct from FAILED (so it doesn't trip the repeated-error auto-pause)
-    and from CANCELED (so the UI doesn't imply a user did it). A run that a person had
-    asked to cancel becomes CANCELED instead."""
+    error. The indexing check starts the next run at once. Distinct from FAILED (so
+    it doesn't trip the repeated-error auto-pause) and from CANCELED (so the UI
+    doesn't imply a user did it). With ``resumable=False`` it is FAILED instead. A run
+    that a person had asked to cancel becomes CANCELED in both cases.
+
+    An interrupted run from the beginning gives the pair its spent REINDEX trigger
+    back. The full run is then still owed after an index swap, and a run of the
+    changes only cannot take its place.
+
+    ``worker_lost`` keeps the id of the task that never reported back. A run that a
+    clean stop ended has no task id, so mark_attempt_worker_lost can tell them apart."""
     try:
+        # The pair's row first, as an edit locks them.
+        full_run_pair = db_session.execute(
+            select(ConnectorCredentialPair)
+            .join(
+                IndexAttempt,
+                IndexAttempt.connector_credential_pair_id == ConnectorCredentialPair.id,
+            )
+            .join(SearchSettings, SearchSettings.id == IndexAttempt.search_settings_id)
+            .where(
+                IndexAttempt.id == index_attempt_id,
+                IndexAttempt.from_beginning.is_(True),
+                IndexAttempt.targeted_reindex_job_id.is_(None),
+                # The trigger is for the current index.
+                SearchSettings.status == IndexModelStatus.PRESENT,
+            )
+            .with_for_update(of=ConnectorCredentialPair)
+            # A stale REINDEX in the session would hide the change below.
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
         attempt = db_session.execute(
             select(IndexAttempt)
             .where(IndexAttempt.id == index_attempt_id)
@@ -622,19 +656,25 @@ def mark_attempt_interrupted(
         # SUCCESS) may have set a terminal status between the caller's pre-check
         # and this lock. Don't overwrite it.
         if attempt.status.is_terminal():
+            db_session.rollback()
             return
 
+        now = datetime.now(timezone.utc)
         if not attempt.time_started:
-            attempt.time_started = datetime.now(timezone.utc)
-        # A run that a person cancelled must not resume.
-        attempt.status = (
-            IndexingStatus.CANCELED
-            if attempt.cancellation_requested
-            else IndexingStatus.INTERRUPTED
-        )
-        attempt.time_finished = datetime.now(timezone.utc)
+            attempt.time_started = now
+        if attempt.cancellation_requested:
+            # A run that a person cancelled must not resume.
+            attempt.status = IndexingStatus.CANCELED
+        else:
+            attempt.status = (
+                IndexingStatus.INTERRUPTED if resumable else IndexingStatus.FAILED
+            )
+        attempt.time_finished = now
         attempt.error_msg = reason
-        attempt.celery_task_id = None
+        if not worker_lost:
+            attempt.celery_task_id = None
+        if full_run_pair and attempt.status == IndexingStatus.INTERRUPTED:
+            full_run_pair.indexing_trigger = IndexingMode.REINDEX
         db_session.commit()
 
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
@@ -650,6 +690,91 @@ def mark_attempt_interrupted(
     except Exception:
         db_session.rollback()
         raise
+
+
+def mark_attempt_worker_lost(
+    index_attempt_id: int, db_session: Session, reason: str
+) -> None:
+    """End a run whose worker or task is gone. It is INTERRUPTED, so the next run
+    resumes it, unless the runs just before it also lost their worker or failed. The
+    run may then kill its worker each time (e.g. out of memory), so it is FAILED. A
+    clean stop and a task that never started do not count."""
+    attempt = get_index_attempt(db_session, index_attempt_id)
+    if attempt is None:
+        return
+    if attempt.is_backfill or attempt.targeted_reindex_job_id is not None:
+        # They have their own retries.
+        resumable = False
+    elif attempt.status == IndexingStatus.NOT_STARTED:
+        resumable = True
+    else:
+        previous = db_session.scalars(
+            select(IndexAttempt.status)
+            .where(
+                IndexAttempt.connector_credential_pair_id
+                == attempt.connector_credential_pair_id,
+                IndexAttempt.search_settings_id == attempt.search_settings_id,
+                IndexAttempt.id != index_attempt_id,
+                IndexAttempt.targeted_reindex_job_id.is_(None),
+                IndexAttempt.is_backfill.is_(False),
+                or_(
+                    IndexAttempt.status != IndexingStatus.INTERRUPTED,
+                    IndexAttempt.celery_task_id.is_not(None),
+                ),
+            )
+            .order_by(IndexAttempt.time_created.desc())
+            .limit(_MAX_UNFINISHED_RUNS_IN_A_ROW - 1)
+        ).all()
+        resumable = len(previous) < _MAX_UNFINISHED_RUNS_IN_A_ROW - 1 or any(
+            status not in (IndexingStatus.INTERRUPTED, IndexingStatus.FAILED)
+            for status in previous
+        )
+    if resumable:
+        reason = f"{reason}. The next attempt resumes automatically."
+    mark_attempt_interrupted(
+        index_attempt_id,
+        db_session,
+        reason,
+        resumable=resumable,
+        worker_lost=attempt.status != IndexingStatus.NOT_STARTED,
+    )
+
+
+def replace_interrupted_full_run__no_commit(
+    db_session: Session, cc_pair_id: int
+) -> None:
+    """For a new request for a full re-index, which starts from zero. The next run
+    would resume an interrupted full run, so each one since the last success becomes
+    CANCELED. Not only the latest: docfetching looks past a run without a window."""
+    later = aliased(IndexAttempt)
+    db_session.execute(
+        update(IndexAttempt)
+        .where(
+            IndexAttempt.connector_credential_pair_id == cc_pair_id,
+            IndexAttempt.from_beginning.is_(True),
+            IndexAttempt.status == IndexingStatus.INTERRUPTED,
+            IndexAttempt.search_settings_id.in_(
+                select(SearchSettings.id).where(
+                    SearchSettings.status == IndexModelStatus.PRESENT
+                )
+            ),
+            ~exists().where(
+                later.connector_credential_pair_id == cc_pair_id,
+                later.search_settings_id == IndexAttempt.search_settings_id,
+                later.targeted_reindex_job_id.is_(None),
+                later.is_backfill.is_(False),
+                later.status.in_(
+                    [IndexingStatus.SUCCESS, IndexingStatus.COMPLETED_WITH_ERRORS]
+                ),
+                later.time_created > IndexAttempt.time_created,
+            ),
+        )
+        .values(
+            status=IndexingStatus.CANCELED,
+            error_msg="A new full re-index request replaced this interrupted run.",
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 def get_last_attempt(
