@@ -16705,6 +16705,12 @@
         "label": "Nouvelle session"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "Afficher moins"
+        },
+        "showMore": {
+          "label": "Afficher plus"
+        },
         "title": "Agents épinglés"
       },
       "projects": {
@@ -16727,9 +16733,6 @@
       },
       "shared": {
         "title": "Partagés"
-      },
-      "pinned": {
-        "title": "Épinglés"
       }
     },
     "chatButton": {
@@ -16766,6 +16769,9 @@
       },
       "pin": {
         "label": "Épingler"
+      },
+      "pinned": {
+        "label": "Épinglés"
       },
       "pinError": {
         "message": "Impossible d’épingler"

@@ -16705,6 +16705,12 @@
         "label": "جلسة جديدة"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "عرض أقل"
+        },
+        "showMore": {
+          "label": "عرض المزيد"
+        },
         "title": "الوكلاء المثبتون"
       },
       "projects": {
@@ -16727,9 +16733,6 @@
       },
       "shared": {
         "title": "مشتركة"
-      },
-      "pinned": {
-        "title": "المثبّتة"
       }
     },
     "chatButton": {
@@ -16766,6 +16769,9 @@
       },
       "pin": {
         "label": "تثبيت"
+      },
+      "pinned": {
+        "label": "المثبّتة"
       },
       "pinError": {
         "message": "تعذّر التثبيت"

@@ -4,7 +4,8 @@ import {
   SvgSpreadsheetFile,
   SvgAudioFile,
   SvgVideoFile,
-  SvgPowerpointFile,
+  SvgPresentation,
+  SvgBrowser,
   SvgCodeFile,
   SvgFileText,
 } from "@opal/icons";
@@ -243,8 +244,9 @@ export function getFileIcon(
   if (/\.(mp4|webm|mov|m4v|avi|mkv|wmv|mpeg|mpg)$/i.test(fileName))
     return SvgVideoFile;
   if (isImageFile(fileName)) return SvgImage;
-  if (/\.pptx?$/i.test(fileName)) return SvgPowerpointFile;
-  if (/\.pdf$/i.test(fileName)) return SvgFileText;
+  if (/\.pptx?$/i.test(fileName)) return SvgPresentation;
+  if (/\.(pdf|mdx?|markdown)$/i.test(fileName)) return SvgFileText;
+  if (/\.html?$/i.test(fileName)) return SvgBrowser;
   if (isCodeFile(fileName)) return SvgCodeFile;
   return SvgFileText;
 }

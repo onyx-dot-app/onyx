@@ -1,10 +1,20 @@
-import { act, render, screen } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import type { PinnedHostedPage } from "@onyx-ai/shared/api";
 import { ChatSessionSharedStatus, type ChatSession } from "@/app/app/types";
 import { hostedPagePath } from "@/lib/hostedPages/svc";
 import type { Project } from "@/lib/projects/types";
 import type { ChatButtonProps } from "@/sections/sidebar/ChatButton";
-import PinnedSection from "@/sections/sidebar/PinnedSection";
+import PinnedRows, { usePins } from "@/sections/sidebar/PinnedRows";
+
+function Rows() {
+  return <PinnedRows pins={usePins()} />;
+}
 
 let mockEnabled = true;
 let mockPathname = "/app";
@@ -34,12 +44,13 @@ jest.mock("@/lib/navigation/hooks", () => ({
 // The chat row has its own tests. This one shows which chat and project it got.
 jest.mock("@/sections/sidebar/ChatButton", () => ({
   __esModule: true,
-  default: ({ chatSession, project, nested }: ChatButtonProps) => (
+  default: ({ chatSession, project, nested, pinMarker }: ChatButtonProps) => (
     <a
       href={`/app?chatId=${chatSession.id}`}
       data-testid="ChatButton"
       data-project={project?.name}
       data-nested={String(nested)}
+      data-pin-marker={String(pinMarker)}
     >
       {chatSession.name}
     </a>
@@ -79,7 +90,7 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200 });
 }
 
-describe("PinnedSection", () => {
+describe("PinnedRows", () => {
   let fetchMock: jest.SpiedFunction<typeof fetch>;
 
   beforeEach(() => {
@@ -96,7 +107,7 @@ describe("PinnedSection", () => {
 
   async function renderSection(pages: PinnedHostedPage[]) {
     fetchMock.mockResolvedValueOnce(json(pages));
-    const view = render(<PinnedSection />);
+    const view = render(<Rows />);
     await act(async () => {});
     return view;
   }
@@ -104,9 +115,9 @@ describe("PinnedSection", () => {
   test("lists each pinned artifact, newest pin first, as a link with the file's label", async () => {
     await renderSection([BOARD, NOTES]);
     expect(fetchMock).toHaveBeenCalledWith("/api/chat/pinned-pages");
-    expect(screen.getByText("Pinned")).toBeVisible();
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(2);
+    expect(screen.getAllByRole("img", { name: "Pinned" })).toHaveLength(2);
     expect(links[0]).toHaveAccessibleName("notes.html");
     expect(links[1]).toHaveAccessibleName("Team board");
     expect(links[0]).toHaveAttribute("href", hostedPagePath(NOTES.artifact_id));
@@ -124,6 +135,7 @@ describe("PinnedSection", () => {
     expect(links[1]).toHaveAccessibleName("Quarterly plan");
     expect(links[2]).toHaveAccessibleName("Team board");
     expect(links[1]).toHaveAttribute("data-testid", "ChatButton");
+    expect(links[1]).toHaveAttribute("data-pin-marker", "true");
   });
 
   test("shows a pinned chat while hosted pages are off", async () => {
@@ -131,10 +143,9 @@ describe("PinnedSection", () => {
     mockPinnedChatSessions = [
       chat("chat-1", "Quarterly plan", "2026-12-30T11:00:00+00:00"),
     ];
-    render(<PinnedSection />);
+    render(<Rows />);
     await act(async () => {});
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByText("Pinned")).toBeVisible();
     expect(screen.getByRole("link")).toHaveAccessibleName("Quarterly plan");
   });
 
@@ -166,6 +177,21 @@ describe("PinnedSection", () => {
     expect(board).not.toHaveAttribute("aria-current", "true");
   });
 
+  test("unpins a page from its row", async () => {
+    const user = setupUser();
+    await renderSection([BOARD]);
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    fetchMock.mockResolvedValueOnce(json([]));
+    await user.click(screen.getByRole("button", { name: "Unpin" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${BOARD.artifact_id}/pin`,
+      expect.objectContaining({ method: "DELETE" })
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("link")).not.toBeInTheDocument()
+    );
+  });
+
   test("shows nothing with no pins", async () => {
     const { container } = await renderSection([]);
     expect(container).toBeEmptyDOMElement();
@@ -173,13 +199,13 @@ describe("PinnedSection", () => {
 
   test("shows nothing while the first read loads", () => {
     fetchMock.mockReturnValueOnce(new Promise(() => {}));
-    const { container } = render(<PinnedSection />);
+    const { container } = render(<Rows />);
     expect(container).toBeEmptyDOMElement();
   });
 
   test("asks for nothing and shows nothing while hosted pages are off", async () => {
     mockEnabled = false;
-    const { container } = render(<PinnedSection />);
+    const { container } = render(<Rows />);
     await act(async () => {});
     expect(fetchMock).not.toHaveBeenCalled();
     expect(container).toBeEmptyDOMElement();

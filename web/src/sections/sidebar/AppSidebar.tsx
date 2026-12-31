@@ -86,7 +86,7 @@ import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
-import PinnedSection from "@/sections/sidebar/PinnedSection";
+import PinnedRows, { usePins } from "@/sections/sidebar/PinnedRows";
 import { useCreateModal } from "@opal/components";
 import {
   SvgBubbleText,
@@ -133,6 +133,7 @@ function RecentsSection({
     ids: shownChatIds,
     leaving: leavingSlot,
   } = useChatList(DRAG_TYPES.RECENTS, chatSessions);
+  const pins = usePins();
   const { modifier: jumpHintModifier, isMac } = useChatJumpHint();
   const appPosition = useAppPosition();
   const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
@@ -188,7 +189,7 @@ function RecentsSection({
       <SidebarLayouts.Section title={t("appSidebar.recents.title")}>
         {isLoading ? (
           <SidebarLoader count={5} />
-        ) : shownChats.length === 0 ? (
+        ) : shownChats.length === 0 && pins.length === 0 ? (
           <SidebarLayouts.Empty
             icon={SvgBubbleText}
             message={t("appSidebar.recents.empty.text")}
@@ -199,6 +200,7 @@ function RecentsSection({
             items={shownChatIds}
             strategy={chatListSortingStrategy}
           >
+            <PinnedRows pins={pins} />
             {withLeavingSlot(
               shownChats.map((chatSession, index) => (
                 <CurrentUrl
@@ -629,8 +631,6 @@ export default function AppSidebar() {
                       )}
                     </SidebarLayouts.Section>
                   </div>
-
-                  <PinnedSection />
 
                   <SharedSection />
 

@@ -16705,6 +16705,12 @@
         "label": "Nueva sesión"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "Mostrar menos"
+        },
+        "showMore": {
+          "label": "Mostrar más"
+        },
         "title": "Agentes fijados"
       },
       "projects": {
@@ -16727,9 +16733,6 @@
       },
       "shared": {
         "title": "Compartidos"
-      },
-      "pinned": {
-        "title": "Fijados"
       }
     },
     "chatButton": {
@@ -16766,6 +16769,9 @@
       },
       "pin": {
         "label": "Fijar"
+      },
+      "pinned": {
+        "label": "Fijados"
       },
       "pinError": {
         "message": "No se pudo fijar"

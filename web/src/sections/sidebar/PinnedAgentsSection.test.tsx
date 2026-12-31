@@ -87,6 +87,33 @@ test.each([
   );
 });
 
+const many = Array.from({ length: 8 }, (_, index) =>
+  agent(20 + index, `Agent ${index + 1}`)
+);
+const shownNames = () =>
+  screen.getAllByTestId("PinnedAgentRow").map((row) => row.textContent);
+
+test("many pins show the first five until Show more", () => {
+  expect(rowNames(many)).toHaveLength(5);
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(shownNames()).toHaveLength(8);
+  fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(shownNames()).toHaveLength(5);
+});
+
+test("the agent in use keeps its row in the collapsed list", () => {
+  const names = rowNames(many, 27);
+  expect(names).toHaveLength(6);
+  expect(names[5]).toContain("Agent 8");
+});
+
+test("six pins all show, as Show more would take the sixth row", () => {
+  expect(rowNames(many.slice(0, 6))).toHaveLength(6);
+  expect(
+    screen.queryByRole("button", { name: "Show more" })
+  ).not.toBeInTheDocument();
+});
+
 function KeyboardSection() {
   const sensors = useSensors(
     useSensor(KeyboardSensor, {

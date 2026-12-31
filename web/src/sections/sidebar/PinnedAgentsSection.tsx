@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   DndContext,
@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button, Hoverable, SidebarTab } from "@opal/components";
-import { SvgX } from "@opal/icons";
+import { SvgChevronDown, SvgChevronUp, SvgX } from "@opal/icons";
 import { SidebarLayouts, toast } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import useOnMount from "@/hooks/useOnMount";
@@ -27,10 +27,23 @@ import {
   usePinnedAgents,
 } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { DEFAULT_AVATAR_SIZE_PX } from "@/lib/constants";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { noProp } from "@/lib/utils";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
+
+// How many pinned agents show before "Show more".
+const COLLAPSED_COUNT = 5;
+
+// The arrows have the avatars' size, so the label lines up with the names.
+function ShowMoreIcon() {
+  return <SvgChevronDown size={DEFAULT_AVATAR_SIZE_PX} />;
+}
+
+function ShowLessIcon() {
+  return <SvgChevronUp size={DEFAULT_AVATAR_SIZE_PX} />;
+}
 
 interface PinnedAgentRowProps {
   agent: MinimalAgent;
@@ -108,9 +121,10 @@ interface PinnedAgentsSectionProps {
   sensors: SensorDescriptor<SensorOptions>[];
 }
 
-/** The pinned agents. An agent in use that is not pinned has no row: the
- * chat's title names it, and only Pin pins. The Assistant (id 0) never
- * shows. */
+/** The pinned agents, the first ones until "Show more". The agent in use
+ * keeps its row while the list is collapsed. An agent in use that is not
+ * pinned has no row: the chat's title names it, and only Pin pins. The
+ * Assistant (id 0) never shows. */
 export default function PinnedAgentsSection({
   sensors,
 }: PinnedAgentsSectionProps) {
@@ -134,6 +148,15 @@ export default function PinnedAgentsSection({
 
   const visibleAgents = pinnedAgents.filter((agent) => agent.id !== 0);
   const ids = visibleAgents.map((agent) => agent.id);
+  const [expanded, setExpanded] = useState(false);
+  // "Show more" takes a row itself, so it never hides only one agent.
+  const collapsible = visibleAgents.length > COLLAPSED_COUNT + 1;
+  const shownAgents =
+    collapsible && !expanded
+      ? visibleAgents.filter(
+          (agent, index) => index < COLLAPSED_COUNT || agent.id === highlighted
+        )
+      : visibleAgents;
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     const from = ids.indexOf(Number(active.id));
@@ -173,11 +196,14 @@ export default function PinnedAgentsSection({
         <SidebarLayouts.Section
           title={t("sidebar.appSidebar.pinnedAgents.title")}
         >
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <SortableContext
+            items={shownAgents.map((agent) => agent.id)}
+            strategy={verticalListSortingStrategy}
+          >
             {isLoading ? (
               <SidebarLoader count={3} />
             ) : (
-              visibleAgents.map((agent) => (
+              shownAgents.map((agent) => (
                 <PinnedAgentRow
                   key={agent.id}
                   agent={agent}
@@ -188,6 +214,16 @@ export default function PinnedAgentsSection({
               ))
             )}
           </SortableContext>
+          {!isLoading && collapsible && (
+            <SidebarTab
+              icon={expanded ? ShowLessIcon : ShowMoreIcon}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded
+                ? t("sidebar.appSidebar.pinnedAgents.showLess.label")
+                : t("sidebar.appSidebar.pinnedAgents.showMore.label")}
+            </SidebarTab>
+          )}
         </SidebarLayouts.Section>
       </DndContext>
     </div>
