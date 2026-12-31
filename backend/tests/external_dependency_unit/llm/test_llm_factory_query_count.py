@@ -201,6 +201,7 @@ def test_a_turn_reads_its_model_on_the_connection_that_it_holds(
             [(llm, _)] = _select_models(
                 SendMessageRequest(message="Hello", llm_override=override),
                 ChatSession(id=uuid4(), persona=persona),
+                persona,
                 user,
                 UserChatDefaults(),
                 None,
