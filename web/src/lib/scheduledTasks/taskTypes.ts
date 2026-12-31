@@ -75,6 +75,9 @@ export interface ScheduledRunSummary {
   /** The version of the task's page that the run published; null for a run
    * that published none, and for a task without a page. */
   published_page_version?: RunSummary["published_page_version"];
+  /** The revision of the run's last write to the saved data of the task's
+   * page. Null for a run that made none. */
+  page_data_revision?: RunSummary["page_data_revision"];
 }
 
 /** Why a run cannot use an integration of the task now. Sign-in problems

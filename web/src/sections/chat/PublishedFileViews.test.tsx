@@ -317,11 +317,17 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
 describe("a file that the user can host as a page", () => {
   const STATE = "/api/chat/artifacts/artifact-2/page";
 
+  const VALUE = "/api/chat/pages/artifact-2/data/tasks";
+  let fetchMock: ReturnType<typeof mockFetch>;
+
   async function expectPreviewFrame(hosted: boolean) {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
-    const fetchMock = mockFetch({ [STATE]: { hosted } });
+    fetchMock = mockFetch({
+      [STATE]: { hosted },
+      [VALUE]: null,
+    });
     render(
       <PublishedFilePreview
         file={file("file-2", "report.html", "Q3 report")}
@@ -351,5 +357,24 @@ describe("a file that the user can host as a page", () => {
   test("stays a static preview while it is not hosted", async () => {
     const frame = await expectPreviewFrame(false);
     expect(frame).toHaveAttribute("sandbox", "");
+  });
+
+  test("a page that runs in the preview reads its saved data", async () => {
+    const frame = await expectPreviewFrame(true);
+    if (!(frame instanceof HTMLIFrameElement))
+      throw new Error("The preview has no frame");
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc") ?? ""
+    )?.[1];
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { secret, type: "getData", id: 1, name: "tasks" },
+          origin: "null",
+          source: frame.contentWindow,
+        })
+      );
+    });
+    expect(fetchMock).toHaveBeenCalledWith(VALUE);
   });
 });

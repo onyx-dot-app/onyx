@@ -26,11 +26,13 @@ import {
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
 import {
   useIsHostedPage,
+  usePageData,
   useRecordHostedPageOpen,
 } from "@/lib/hostedPages/hooks";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { PageDataContext } from "@/sections/chat/WidgetCard";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import {
   FilePreviewBody,
@@ -280,9 +282,12 @@ export const PublishedFilePreview = memo(function PublishedFilePreview({
   // Read outside the preview's own cache, so hosting the file updates it.
   const runsAsPage = useIsHostedPage(pageArtifactId);
   useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
+  const pageData = usePageData(runsAsPage ? pageArtifactId : null);
   return (
-    <FilePreviewScope key={file.file_id}>
-      <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
-    </FilePreviewScope>
+    <PageDataContext.Provider value={pageData}>
+      <FilePreviewScope key={file.file_id}>
+        <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
+      </FilePreviewScope>
+    </PageDataContext.Provider>
   );
 });

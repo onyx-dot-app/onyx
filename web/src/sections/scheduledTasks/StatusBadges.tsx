@@ -58,7 +58,7 @@ interface RunStatusDisplay {
 
 type ShownRun = Pick<
   ScheduledRunSummary,
-  "status" | "error_class" | "published_page_version"
+  "status" | "error_class" | "published_page_version" | "page_data_revision"
 >;
 
 /** The icon, color and words of a run status. A dropped run, a run that
@@ -86,7 +86,8 @@ function useRunStatusDisplay(): (run: ShownRun) => RunStatusDisplay {
     }
     if (
       status === "SUCCEEDED" &&
-      typeof run.published_page_version === "number"
+      (typeof run.published_page_version === "number" ||
+        typeof run.page_data_revision === "number")
     )
       return { ...RUN_STATUS_DISPLAY[status], label: t("runPageUpdated") };
     return { ...RUN_STATUS_DISPLAY[status], label: t("runStatus", { status }) };

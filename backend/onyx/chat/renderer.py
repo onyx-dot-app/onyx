@@ -120,9 +120,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     SandboxExecResult,
     SpilledOutput,
 )
-from onyx.tools.tool_implementations.sandbox.page_tools import (
-    PublishPageTool,
-)
+from onyx.tools.tool_implementations.sandbox.page_tools import PublishPageTool
 from onyx.tools.tool_implementations.sandbox.patch import (
     HUNK_HEADER_MARKERS,
     display_patch,
@@ -1378,6 +1376,7 @@ class ToolRenderer:
                     PublishedFileView.model_validate(file.model_dump())
                     for file in details.files
                 ],
+                page=details.page,
             )
         else:
             self._last_details = details

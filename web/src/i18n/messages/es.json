@@ -13092,6 +13092,12 @@
             "named": {
               "status": "{phase, select, running {Publicando **{name}**...} failed {No se pudo publicar **{name}**} other {**{name}** publicado}}"
             },
+            "page": {
+              "status": "Se publicó la versión {version} de **{name}**",
+              "openButton": {
+                "label": "Abrir artefacto"
+              }
+            },
             "failed": {
               "status": "No se pudieron publicar los archivos"
             }
@@ -14097,6 +14103,12 @@
         },
         "saveError": "No se pudo actualizar el uso compartido. Inténtalo de nuevo.",
         "saveFailedFor": "No se guardó para {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "tooMany": "Este artefacto pidió sus datos demasiadas veces a la vez.",
+          "unavailable": "Los datos no están disponibles ahora."
+        }
       },
       "sharedList": {
         "title": "Artefactos compartidos",
@@ -18366,6 +18378,7 @@
           "description": "Cada ejecución publica una nueva versión de este artefacto. Una ejecución solo se completa si actualiza el artefacto.",
           "placeholder": "Elige un artefacto",
           "none": "Ninguno",
+          "sharedBy": "Compartido por {owner}",
           "empty": "Aún no tienes artefactos publicados. Crea un artefacto en un chat, publícalo y luego elígelo aquí.",
           "gone": "Este artefacto ya no existe. Elige otro artefacto o Ninguno y luego guarda.",
           "loadFailed": "No se pudieron cargar tus artefactos publicados.",

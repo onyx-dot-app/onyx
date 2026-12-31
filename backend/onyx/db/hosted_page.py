@@ -81,6 +81,8 @@ _WARNING_GRACE = timedelta(days=2)
 _OPEN_RECORD_INTERVAL = timedelta(hours=1)
 # How many versions of a hosted page Onyx keeps, counted from the newest.
 HOSTED_PAGE_KEPT_VERSIONS = 20
+# The roles that publish a version of a page.
+_EDIT_ROLES = [role for role in HostedPageRole if role >= HostedPageRole.EDITOR]
 GROUP_SHARES_NEED_ENTERPRISE = (
     "Sharing an artifact with a group requires the Enterprise plan."
 )
@@ -480,8 +482,8 @@ def _hosted_page_role(
 def user_can_edit_hosted_page(
     db_session: Session, artifact_id: UUID, user: User
 ) -> bool:
-    """Whether `user` may publish a version of the hosted page: its owner.
-    Every check of who may edit one page
+    """Whether `user` may publish a version of the hosted page and write its
+    saved data: its owner or an editor. Every check of who may edit one page
     goes through here. False while hosted pages are off, as the role is."""
     return user_id_can_edit_hosted_page(db_session, artifact_id, user.id)
 
@@ -491,22 +493,51 @@ def user_id_can_edit_hosted_page(
 ) -> bool:
     """`user_can_edit_hosted_page` for a caller that has no User row."""
     role = _hosted_page_role(db_session, artifact_id, user_id)
-    return role is HostedPageRole.OWNER
+    return role is not None and role in _EDIT_ROLES
+
+
+def _user_can_edit(
+    user_id: UUID | SQLColumnExpression[UUID], *, group_shares: bool
+) -> ColumnElement[bool]:
+    """`user_can_edit_hosted_page` for the ChatArtifact row of a statement
+    over hosted pages, with the group shares or without them. It does not
+    read the setting."""
+    can_edit = [
+        ChatArtifact.user_id == user_id,
+        exists().where(
+            HostedPage__User.artifact_id == ChatArtifact.id,
+            HostedPage__User.user_id == user_id,
+            HostedPage__User.role.in_(_EDIT_ROLES),
+        ),
+    ]
+    if group_shares:
+        can_edit.append(
+            exists().where(
+                HostedPage__UserGroup.artifact_id == ChatArtifact.id,
+                HostedPage__UserGroup.role.in_(_EDIT_ROLES),
+                User__UserGroup.user_group_id == HostedPage__UserGroup.user_group_id,
+                User__UserGroup.user_id == user_id,
+            )
+        )
+    return or_(*can_edit)
 
 
 def select_editable_hosted_pages(user_id: UUID) -> Select:
     """`select_hosted_pages` for the pages that `user_can_edit_hosted_page`
     accepts while hosted pages are on. It does not read the setting. A change
     of who may edit a page changes both."""
-    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+    return select_hosted_pages().where(
+        _user_can_edit(user_id, group_shares=_group_shares_apply())
+    )
 
 
 def select_pages_kept_by_automations(
     user_id: UUID | SQLColumnExpression[UUID],
 ) -> Select:
-    """The pages that an automation of the user keeps: the editable pages.
-    It does not read the setting."""
-    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+    """The pages that an automation of the user keeps: the editable pages,
+    with each group share as its row has it, whatever the tier. A tier that
+    reads wrong for a time must pause no automation, as nothing resumes one."""
+    return select_hosted_pages().where(_user_can_edit(user_id, group_shares=True))
 
 
 @contextmanager
@@ -695,11 +726,13 @@ def list_pages_editable_by_user(
     db_session: Session, user_id: UUID, *, offset: int, limit: int
 ) -> tuple[list[EditableHostedPage], int]:
     """The hosted pages that the user can edit
-    (`select_editable_hosted_pages`),
+    (`select_editable_hosted_pages`), their own and those of other users,
     latest change first, and how many there are."""
     rows, total = _listed_rows(
         db_session,
-        select_editable_hosted_pages(user_id),
+        select_editable_hosted_pages(user_id).add_columns(
+            ChatArtifact.user_id.label("owner_id")
+        ),
         offset,
         limit,
     )
@@ -708,6 +741,10 @@ def list_pages_editable_by_user(
             artifact_id=row.id,
             name=row.name,
             title=row.title,
+            owner_email=row.email,
+            role=HostedPageRole.OWNER
+            if row.owner_id == user_id
+            else HostedPageRole.EDITOR,
         )
         for row in rows
     ], total

@@ -45,6 +45,16 @@ describe("the artifact skill's checker", () => {
     expect(status).toBe(0);
   });
 
+  test("passes the skill's saved data example without a warning", () => {
+    const example = /## Saved data[\s\S]*?```html\n([\s\S]*?)```/.exec(
+      readFileSync(join(SKILL, "SKILL.md"), "utf8")
+    )?.[1];
+    expect(example).toContain("onyx.data.set(");
+    const { status, output } = checkPage(example ?? "");
+    expect(output.trim()).toMatch(/^ok: page\.html is \d+ KB\.$/);
+    expect(status).toBe(0);
+  });
+
   test("passes a page in the page look, with tabs, without a warning", () => {
     const { status, output } = check(
       resolve(
@@ -169,7 +179,7 @@ describe("the artifact skill's checker", () => {
       "window.open opens nothing",
       "the JSON data does not parse",
       "fetch does not work in a published artifact",
-      "Browser storage throws in a published artifact. Keep state in script variables.",
+      "Browser storage throws in a published artifact. Keep state in script variables, or in the page's saved data with onyx.data.",
       "call onyx.applyChartTheme(Chart) once before the first chart",
       "A page that navigates stops",
       "sendPrompt does nothing in a published artifact",

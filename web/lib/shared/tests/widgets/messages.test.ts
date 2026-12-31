@@ -1,4 +1,8 @@
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import {
+  PAGE_DATA_NAME,
+  PAGE_DATA_VALUE_MAX_CHARACTERS,
   parseWidgetPayload,
   WIDGET_MAX_HEIGHT,
   WIDGET_MIN_HEIGHT,
@@ -150,4 +154,98 @@ test("only a true keyboard flag on a user action may request native confirmation
   ).toBeNull();
   expect(fromFrame({ type: "ready", keyboard: true })).toBeNull();
   expect(fromFrame({ type: "unavailable" })).toEqual({ type: "unavailable" });
+});
+
+describe("a hosted page's saved data requests", () => {
+  test("reads a hosted page's saved data requests", () => {
+    for (const request of [
+      { type: "listData", id: 0 },
+      { type: "getData", id: 1, name: "tasks" },
+      {
+        type: "setData",
+        id: 2,
+        name: "team.tasks:2026-Q4_a",
+        json: "[1]",
+        revision: null,
+      },
+      { type: "setData", id: 3, name: "a".repeat(128), json: "1", revision: 7 },
+      { type: "deleteData", id: 4, name: "tasks", revision: 7 },
+    ])
+      expect(fromFrame(request)).toEqual(request);
+    const largest = "x".repeat(PAGE_DATA_VALUE_MAX_CHARACTERS);
+    expect(
+      fromFrame({
+        type: "setData",
+        id: 5,
+        name: "tasks",
+        json: largest,
+        revision: null,
+      })
+    ).not.toBeNull();
+    expect(
+      fromFrame({
+        type: "setData",
+        id: 5,
+        name: "tasks",
+        json: `${largest}x`,
+        revision: null,
+      })
+    ).toBeNull();
+  });
+
+  test("refuses a saved data request with a wrong id, name or revision", () => {
+    for (const id of ["1", 1.5, -1, Number.MAX_SAFE_INTEGER + 1, NaN, null])
+      expect(fromFrame({ type: "listData", id })).toBeNull();
+    expect(fromFrame({ type: "listData" })).toBeNull();
+    expect(fromFrame({ type: "listData", id: 1, name: "tasks" })).toBeNull();
+    // A name is one path segment of the value's route, and no dot segment.
+    for (const name of [
+      "",
+      ".",
+      "..",
+      "../pages",
+      "a/b",
+      "a%2Fb",
+      "a b",
+      "-a",
+      "t\u00e2che",
+      "a".repeat(129),
+      5,
+    ]) {
+      expect(fromFrame({ type: "getData", id: 1, name })).toBeNull();
+      expect(
+        fromFrame({ type: "setData", id: 1, name, json: "1", revision: null })
+      ).toBeNull();
+      expect(
+        fromFrame({ type: "deleteData", id: 1, name, revision: 1 })
+      ).toBeNull();
+    }
+    const write = { type: "setData", id: 1, name: "tasks", json: "1" };
+    expect(fromFrame(write)).toBeNull();
+    expect(fromFrame({ ...write, json: [1], revision: null })).toBeNull();
+    for (const revision of ["1", 1.5, -1, undefined]) {
+      expect(fromFrame({ ...write, revision })).toBeNull();
+      expect(
+        fromFrame({ type: "deleteData", id: 1, name: "tasks", revision })
+      ).toBeNull();
+    }
+    // A delete names the revision that it deletes.
+    expect(
+      fromFrame({ type: "deleteData", id: 1, name: "tasks", revision: null })
+    ).toBeNull();
+    expect(fromFrame({ ...write, revision: null, value: 1 })).toBeNull();
+  });
+
+  test("checks a saved value's name and size as the server does", () => {
+    const server = readFileSync(
+      resolve(__dirname, "../../../../../backend/onyx/db/hosted_page_data.py"),
+      "utf8"
+    );
+    expect(server).toContain(
+      `_NAME = re.compile(r"${PAGE_DATA_NAME.source.slice(1, -1)}")`
+    );
+    expect(server).toContain(
+      `HOSTED_PAGE_DATA_VALUE_MAX_BYTES = ${PAGE_DATA_VALUE_MAX_CHARACTERS >> 20} * 1024 * 1024`
+    );
+  });
 });

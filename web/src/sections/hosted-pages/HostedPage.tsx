@@ -41,6 +41,7 @@ import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import {
   useHostedPageRoleLabel,
+  usePageData,
   useRecordHostedPageOpen,
   useSetChatArtifactHosted,
 } from "@/lib/hostedPages/hooks";
@@ -49,7 +50,7 @@ import { routeWithQuery } from "@/lib/routes";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
-import { WidgetCard } from "@/sections/chat/WidgetCard";
+import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
@@ -145,6 +146,7 @@ function HostedPageContent({
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
+  const pageData = usePageData(artifactId);
   // The tab reads as a chat's tab does: the page's name, then the app's.
   useLayoutEffect(() => {
     document.title = name ? `${name} | ${appName}` : appName;
@@ -195,8 +197,8 @@ function HostedPageContent({
       setStopping(false);
     }
   };
-  // The owner alone shares the page, stops its hosting and has its chat.
-  // A share of a page is no share of its chat.
+  // The owner alone shares the page, stops its hosting and has its chat. A
+  // share of a page is no share of its chat.
   const isOwner = page.role === "OWNER";
   const chatId: string | null = isOwner ? page.chat_id : null;
   const menuTitle = t("updatedOn.label", {
@@ -235,18 +237,15 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
-  const ownerOptions: DropdownMenuRow[] = isOwner
-    ? [
-        {
-          kind: "action",
-          id: "stop-hosting",
-          title: t("stopButton.label"),
-          icon: SvgTrash,
-          danger: true,
-          onSelect: () => stopModal.toggle(true),
-        },
-      ]
-    : [];
+  if (isOwner)
+    options.push({
+      kind: "action",
+      id: "stop-hosting",
+      title: t("stopButton.label"),
+      icon: SvgTrash,
+      danger: true,
+      onSelect: () => stopModal.toggle(true),
+    });
   return (
     <>
       <HostedPageBar
@@ -321,16 +320,12 @@ function HostedPageContent({
           <Dropdown.Data
             label={t("optionsMenu.label")}
             maxHeight="none"
-            items={[
-              { kind: "group", title: menuTitle, items: options },
-              // An empty group would still draw its line.
-              ...(isOwner
-                ? [{ kind: "group" as const, items: ownerOptions }]
-                : []),
-            ]}
+            items={[{ kind: "group", title: menuTitle, items: options }]}
           />
         </Dropdown>
       </HostedPageBar>
+      {/* The frame keeps its place in the row, so the panel does not load
+          the page again. */}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -338,14 +333,16 @@ function HostedPageContent({
         gap={0}
         className="relative"
       >
-        <WidgetCard
-          // A frame keeps the code that it started with.
-          key={`${page.version}:${run}`}
-          page
-          title={name}
-          code={page.html}
-          state="complete"
-        />
+        <PageDataContext.Provider value={pageData}>
+          <WidgetCard
+            // A frame keeps the code that it started with.
+            key={`${page.version}:${run}`}
+            page
+            title={name}
+            code={page.html}
+            state="complete"
+          />
+        </PageDataContext.Provider>
       </Section>
       <stopModal.Provider>
         <ConfirmationModalLayout

@@ -541,7 +541,8 @@ export interface paths {
         };
         /**
          * List Editable Hosted Pages
-         * @description The hosted pages that the user can edit, latest change first: the pages
+         * @description The hosted pages that the user can edit, their own and those that
+         *     another user shares with them as editor, latest change first: the pages
          *     that an automation of the user can refresh.
          */
         get: operations["list_editable_hosted_pages"];
@@ -784,13 +785,68 @@ export interface paths {
         /**
          * Get Hosted Page
          * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with. No cache keeps it, so a page that stops being hosted
-         *     or shared stops being served.
+         *     that it is shared with. No cache keeps it, so a page that stops being
+         *     hosted or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Page Data
+         * @description Every saved value of the hosted page by name, with its revision and
+         *     size. It leaves out the values, which together can pass what one
+         *     response holds.
+         */
+        get: operations["list_hosted_page_data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/data/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Hosted Page Data
+         * @description A saved value of the hosted page. It returns null when the page has
+         *     no value of this name.
+         */
+        get: operations["get_hosted_page_data"];
+        /**
+         * Write Hosted Page Data
+         * @description Saves a value of the hosted page and returns its new revision. The
+         *     write names the revision that its writer read, null for a new name:
+         *     CONFLICT when the value has another one now.
+         */
+        put: operations["write_hosted_page_data"];
+        post?: never;
+        /**
+         * Delete Hosted Page Data
+         * @description Deletes a saved value of the hosted page. `revision` is the revision
+         *     that the caller read: CONFLICT when the value has another one now. A
+         *     name with no value stays so.
+         */
+        delete: operations["delete_hosted_page_data"];
         options?: never;
         head?: never;
         patch?: never;
@@ -18129,6 +18185,9 @@ export interface components {
             name: string;
             /** Title */
             title: string | null;
+            /** Owner Email */
+            owner_email: string;
+            role: components["schemas"]["HostedPageRole"];
         };
         /**
          * EditorState
@@ -19287,6 +19346,53 @@ export interface components {
          * @enum {string}
          */
         HookValidateStatus: "passed" | "auth_failed" | "timeout" | "cannot_connect";
+        /**
+         * HostedPageDataEntry
+         * @description A named value of a hosted page's saved data, without the value
+         *     (GET /chat/pages/{artifact_id}/data).
+         */
+        HostedPageDataEntry: {
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Size */
+            size: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * HostedPageDataValue
+         * @description A named value of a hosted page's saved data
+         *     (GET /chat/pages/{artifact_id}/data/{name}).
+         */
+        HostedPageDataValue: {
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Size */
+            size: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            value: components["schemas"]["JsonValue"];
+        };
+        /**
+         * HostedPageDataWrite
+         * @description A write of a named value
+         *     (PUT /chat/pages/{artifact_id}/data/{name}).
+         */
+        HostedPageDataWrite: {
+            value: components["schemas"]["JsonValue"];
+            /** Revision */
+            revision: number | null;
+        };
         /** HostedPageGroupShare */
         HostedPageGroupShare: {
             /** Group Id */
@@ -23738,6 +23844,7 @@ export interface components {
              * @default []
              */
             files: components["schemas"]["PublishedFileView"][];
+            page?: components["schemas"]["PublishedPageVersion"] | null;
             /** Error */
             error?: string | null;
         };
@@ -23811,6 +23918,26 @@ export interface components {
             thumbnail_file_id?: string | null;
             /** Display Path */
             readonly display_path: string;
+        };
+        /**
+         * PublishedPageVersion
+         * @description The version that a publish to a hosted page made, for the model and
+         *     the publish card. It names no file and no chat: an editor gets neither.
+         */
+        PublishedPageVersion: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Version Number */
+            version_number: number;
+            /** Url */
+            url: string;
         };
         /** PythonToolDelta */
         PythonToolDelta: {
@@ -24329,6 +24456,8 @@ export interface components {
             viewed_revision: number | null;
             /** Published Page Version */
             published_page_version?: number | null;
+            /** Page Data Revision */
+            page_data_revision?: number | null;
         };
         /** RunningTask */
         RunningTask: {
@@ -30684,6 +30813,9 @@ export type HookResponse = components['schemas']['HookResponse'];
 export type HookUpdateRequest = components['schemas']['HookUpdateRequest'];
 export type HookValidateResponse = components['schemas']['HookValidateResponse'];
 export type HookValidateStatus = components['schemas']['HookValidateStatus'];
+export type HostedPageDataEntry = components['schemas']['HostedPageDataEntry'];
+export type HostedPageDataValue = components['schemas']['HostedPageDataValue'];
+export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
 export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
 export type HostedPageRole = components['schemas']['HostedPageRole'];
 export type HostedPageSearchResponse = components['schemas']['HostedPageSearchResponse'];
@@ -31004,6 +31136,7 @@ export type PublishFilesEnd = components['schemas']['PublishFilesEnd'];
 export type PublishFilesStart = components['schemas']['PublishFilesStart'];
 export type PublishedFile = components['schemas']['PublishedFile'];
 export type PublishedFileView = components['schemas']['PublishedFileView'];
+export type PublishedPageVersion = components['schemas']['PublishedPageVersion'];
 export type PythonToolDelta = components['schemas']['PythonToolDelta'];
 export type PythonToolStart = components['schemas']['PythonToolStart'];
 export type QaFeedbackType = components['schemas']['QAFeedbackType'];
@@ -32766,6 +32899,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostedPageView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_page_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageDataEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_hosted_page_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageDataValue"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_hosted_page_data: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageDataWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageDataEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_hosted_page_data: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                artifact_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

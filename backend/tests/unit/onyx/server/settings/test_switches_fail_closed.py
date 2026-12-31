@@ -1,5 +1,5 @@
-"""The browser and memory stay off when the settings cannot be read:
-`Settings()` defaults both switches to True."""
+"""The browser, memory and the data requests of hosted pages stay off when
+the settings cannot be read: `Settings()` defaults these switches to True."""
 
 from collections.abc import Callable
 

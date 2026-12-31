@@ -11,6 +11,7 @@ import type {
 } from "@onyx-ai/shared/api";
 import { useDebouncedValue } from "@opal/hooks";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
 import {
   fetchEditableHostedPages,
   recordHostedPageOpen,
@@ -65,6 +66,15 @@ export function useEditableHostedPages(enabled: boolean) {
 export function useRecordHostedPageOpen(artifactId: string | null): void {
   useEffect(() => {
     if (artifactId !== null) recordHostedPageOpen(artifactId);
+  }, [artifactId]);
+}
+
+/** Answers the hosted page `artifactId`, for a `PageDataContext` around its
+ * frame: its saved data. Null answers none. */
+export function usePageData(artifactId: string | null): PageDataHandler | null {
+  return useMemo(() => {
+    if (artifactId === null) return null;
+    return (request) => answerPageData(artifactId, request);
   }, [artifactId]);
 }
 

@@ -36,7 +36,14 @@ export default function TaskPagePicker({
   const pages: SelectOption[] = (data ?? []).map((page) => ({
     value: page.artifact_id,
     title: page.title ?? page.name,
-    suffix: page.title ? page.name : undefined,
+    // A page of another user names its owner, so two pages of one name
+    // read apart.
+    suffix:
+      page.role === "OWNER"
+        ? page.title
+          ? page.name
+          : undefined
+        : t("sharedBy", { owner: page.owner_email }),
   }));
   // The list has no page while hosted pages are off, so the saved page keeps
   // its row.

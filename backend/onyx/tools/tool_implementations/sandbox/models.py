@@ -316,11 +316,38 @@ class PublishedFileView(PublishedFile):
         return published_display_path(self.path)
 
 
+class PublishedPageVersion(BaseModel):
+    """The version that a publish to a hosted page made, for the model and
+    the publish card. It names no file and no chat: an editor gets neither."""
+
+    page_id: UUID
+    name: str
+    title: str | None
+    version_number: int
+    url: str
+
+
 class PublishedFiles(BaseModel):
     """Saved details of a call that published files: the publish card."""
 
     type: Literal["published_files"] = "published_files"
+    # Empty for a page that another user owns: the publisher's chat keeps no
+    # file of it, which would name the owner's chat and outlast the share.
     files: list[PublishedFile]
+    # Set by a publish to a hosted page.
+    page: PublishedPageVersion | None = None
+
+
+class CopiedPage(BaseModel):
+    """What a copy of a hosted page into the VM returns to the model."""
+
+    page_id: UUID
+    name: str
+    title: str | None
+    # The version to name as the expected current version of a publish.
+    version_number: int
+    # Relative to the working directory.
+    path: str
 
 
 ARTIFACTS_LIST_MAX_LIMIT = 50

@@ -1,9 +1,10 @@
 """An automation that names a hosted page: a run publishes only to the page
-that the automation named when the run started, it is a success only when it
-changed that page, and the automation pauses and cannot run while the page is
+that the automation named when the run started and writes only that page's
+saved data, it is a success only when it changed that page, and the automation pauses and cannot run while the page is
 gone. While hosted pages are off it starts no run and stays as it is. An
 automation without a page is as it was."""
 
+import json
 from collections.abc import Callable, Generator
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
@@ -34,6 +35,7 @@ from onyx.db.hosted_page import (
     user_can_edit_hosted_page,
 )
 from onyx.db.models import (
+    HostedPageData,
     Notification,
     ScheduledTask,
     ScheduledTaskRun,
@@ -50,6 +52,7 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.scheduled_tasks import operations
 from onyx.scheduled_tasks.executor import _page_context, _start_run
@@ -80,16 +83,31 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFiles,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    OTHER_PAGE_ERROR,
+    ReadPageDataTool,
+    WritePageDataTool,
+    build_page_data_tools,
+)
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    PAGE_CHANGED_ERROR as DATA_PAGE_CHANGED_ERROR,
+)
 from onyx.tools.tool_implementations.sandbox.page_tools import (
     NO_PAGE_ERROR,
     PAGE_CHANGED_ERROR,
+    CopyPageTool,
+    HostPageTool,
     PublishPageTool,
+    build_page_tools,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryManageLibraryTool,
     LibraryReplaceLibraryFileTool,
+    SandboxTool,
 )
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from tests.external_dependency_unit.background.test_hosted_page_retention import (
     _run as _run_page_retention,
 )
@@ -200,7 +218,7 @@ def _runs(db_session: Session, task: ScheduledTask) -> list[ScheduledTaskRun]:
     )
 
 
-def test_only_the_owner_of_a_hosted_page_can_edit_it(
+def test_the_owner_and_an_editor_of_a_hosted_page_can_edit_it(
     db_session: Session, owner: User, other: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     page = _page(db_session, owner)
@@ -217,6 +235,12 @@ def test_only_the_owner_of_a_hosted_page_can_edit_it(
     assert not user_can_edit_hosted_page(db_session, in_deleted_chat, owner)
     assert not user_can_edit_hosted_page(db_session, uuid4(), owner)
     assert get_hosted_page_role(db_session, shared, owner) is HostedPageRole.EDITOR
+    assert user_can_edit_hosted_page(db_session, shared, owner)
+    # A lower share gives no edit.
+    set_page_user_share__no_commit(
+        db_session, shared, owner.id, HostedPageRole.COMMENTER
+    )
+    db_session.commit()
     assert not user_can_edit_hosted_page(db_session, shared, owner)
 
     _set_hosted_pages(monkeypatch, False)
@@ -1126,6 +1150,33 @@ def test_an_automation_without_a_page_runs_as_before(
     )
 
 
+def _read_data(turn: MagicMock, page: UUID) -> ToolResult:
+    return _call(
+        ReadPageDataTool(turn), {"library_file_id": str(page), "name": "metrics"}
+    )
+
+
+def _write_data(turn: MagicMock, page: UUID, revision: int | None = None) -> ToolResult:
+    return _call(
+        WritePageDataTool(turn),
+        {
+            "library_file_id": str(page),
+            "name": "metrics",
+            "value": {"open": 4},
+            "revision": revision,
+        },
+    )
+
+
+def _saved_names(db_session: Session, page: UUID) -> list[str]:
+    db_session.expire_all()
+    return list(
+        db_session.scalars(
+            select(HostedPageData.name).where(HostedPageData.artifact_id == page)
+        )
+    )
+
+
 def _ended(
     db_session: Session, run: ScheduledTaskRun
 ) -> tuple[ScheduledTaskRunStatus, str | None]:
@@ -1134,6 +1185,163 @@ def _ended(
     sync_chat_run__no_commit(db_session, run)
     db_session.commit()
     return run.status, run.error_class
+
+
+def test_the_chat_of_a_page_run_gets_the_saved_data_tools_and_not_the_host_tool() -> (
+    None
+):
+    turn = MagicMock(spec=SandboxTurn)
+    turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
+
+    def offered(*, host: bool, publish: bool) -> set[type[SandboxTool]]:
+        return {
+            type(tool)
+            for build in (build_page_tools, build_page_data_tools)
+            for tool in build(turn, host=host, publish=publish)
+        }
+
+    data_tools = {ReadPageDataTool, WritePageDataTool}
+    assert (
+        offered(host=False, publish=True)
+        == {PublishPageTool, CopyPageTool} | data_tools
+    )
+    assert offered(host=True, publish=False) == {HostPageTool} | data_tools
+    # Hosted pages are off, or the turn has no sandbox tools.
+    assert offered(host=False, publish=False) == set()
+
+
+def test_a_saved_data_write_makes_a_page_run_a_success(
+    db_session: Session, owner: User
+) -> None:
+    page = _page(db_session, owner)
+    task = _task(db_session, owner, page)
+    run, _ = _page_run(db_session, task, RunStatus.COMPLETE, message="Refreshed.")
+    turn = _turn(owner, run.chat_session_id)
+
+    written = _write_data(turn, page)
+
+    assert not written.is_error, written.content
+    assert _saved_names(db_session, page) == ["metrics"]
+    assert _ended(db_session, run) == (ScheduledTaskRunStatus.SUCCEEDED, None)
+    assert run.published_page_version is None
+    [listed] = operations.list_tasks(db_session, owner)
+    assert listed.last_run is not None
+    assert listed.last_run.page_data_revision == run.page_data_revision
+    assert run.page_data_revision is not None
+    assert _versions(db_session, page) == [1]
+
+
+def test_a_page_run_that_only_reads_the_saved_data_did_not_update_the_page(
+    db_session: Session, owner: User
+) -> None:
+    page = _page(db_session, owner)
+    task = _task(db_session, owner, page)
+    earlier, _ = _page_run(db_session, task, RunStatus.COMPLETE)
+    assert not _write_data(_turn(owner, earlier.chat_session_id), page).is_error
+    run, _ = _page_run(db_session, task, RunStatus.COMPLETE, message="No news.")
+    turn = _turn(owner, run.chat_session_id)
+
+    assert not _read_data(turn, page).is_error
+    # A write that names no revision is stale now, and lands nothing.
+    assert _write_data(turn, page).is_error
+
+    assert _ended(db_session, run) == (
+        ScheduledTaskRunStatus.FAILED,
+        ScheduledTaskErrorClass.PAGE_NOT_UPDATED,
+    )
+    assert run.page_data_revision is None
+
+
+def test_a_page_run_uses_the_saved_data_of_its_page_and_of_no_other_page(
+    db_session: Session, owner: User
+) -> None:
+    page = _page(db_session, owner)
+    other_page = _page(db_session, owner, "other.html")
+    task = _task(db_session, owner, page)
+    run, _ = _page_run(db_session, task, RunStatus.COMPLETE, message="Done.")
+    turn = _turn(owner, run.chat_session_id)
+
+    for refused in (_read_data(turn, other_page), _write_data(turn, other_page)):
+        assert _refusal(refused) == OTHER_PAGE_ERROR
+    assert _saved_names(db_session, other_page) == []
+
+    # The owner takes the page out of the automation while the run works.
+    operations.update_task(db_session, owner, task.id, TaskUpdate(page_id=other_page))
+    for refused in (_read_data(turn, page), _write_data(turn, page)):
+        assert _refusal(refused) == DATA_PAGE_CHANGED_ERROR
+    assert _refusal(_write_data(turn, other_page)) == OTHER_PAGE_ERROR
+    assert (_saved_names(db_session, page), _saved_names(db_session, other_page)) == (
+        [],
+        [],
+    )
+    assert _ended(db_session, run) == (
+        ScheduledTaskRunStatus.FAILED,
+        ScheduledTaskErrorClass.PAGE_NOT_UPDATED,
+    )
+
+    # A chat that is no page run writes the data of each page of its user,
+    # and that is no update by a run.
+    assert not _write_data(_turn(owner, _chat(db_session, owner).id), page).is_error
+    plain_run, _ = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.RUNNING
+    )
+    entry = _read_data(_turn(owner, plain_run.chat_session_id), page)
+    revision = json.loads(str(entry.content))["revision"]
+    written = _write_data(_turn(owner, plain_run.chat_session_id), page, revision)
+    assert not written.is_error, written.content
+    for no_update in (run, plain_run):
+        db_session.refresh(no_update)
+        assert no_update.page_data_revision is None
+
+
+def test_a_page_run_gets_no_saved_data_of_a_page_that_its_owner_cannot_edit(
+    db_session: Session, owner: User, other: User
+) -> None:
+    theirs = _page(db_session, other)
+    set_page_user_share__no_commit(
+        db_session, theirs, owner.id, HostedPageRole.COMMENTER
+    )
+    db_session.commit()
+    mine = _page(db_session, owner)
+    of_their_page, _ = _page_run(
+        db_session, _task(db_session, owner, theirs), RunStatus.COMPLETE
+    )
+    run, _ = _page_run(db_session, _task(db_session, owner, mine), RunStatus.COMPLETE)
+    their_turn = _turn(owner, of_their_page.chat_session_id)
+    turn = _turn(owner, run.chat_session_id)
+    stop_hosting_chat_artifact(mine, user=owner, db_session=db_session)
+
+    # A share below editor does not let a run read or write, and a page whose
+    # hosting stopped has no data.
+    for refused in (
+        _read_data(their_turn, theirs),
+        _write_data(their_turn, theirs),
+        _read_data(turn, mine),
+        _write_data(turn, mine),
+    ):
+        assert _refusal(refused) == "Artifact not found"
+    assert _saved_names(db_session, theirs) == []
+    for ended in (of_their_page, run):
+        assert _ended(db_session, ended) == (
+            ScheduledTaskRunStatus.FAILED,
+            ScheduledTaskErrorClass.PAGE_NOT_UPDATED,
+        )
+        assert ended.page_data_revision is None
+
+
+def test_a_page_run_of_an_editor_writes_the_saved_data_of_the_shared_page(
+    db_session: Session, owner: User, other: User
+) -> None:
+    theirs = _page(db_session, other)
+    set_page_user_share__no_commit(db_session, theirs, owner.id, HostedPageRole.EDITOR)
+    db_session.commit()
+    run, _ = _page_run(db_session, _task(db_session, owner, theirs), RunStatus.COMPLETE)
+    turn = _turn(owner, run.chat_session_id)
+
+    assert not _write_data(turn, theirs).is_error
+    assert not _read_data(turn, theirs).is_error
+    assert _saved_names(db_session, theirs) == ["metrics"]
+    assert _ended(db_session, run) == (ScheduledTaskRunStatus.SUCCEEDED, None)
 
 
 def test_a_publish_in_the_chat_of_a_finished_page_run_does_not_change_the_run(
@@ -1161,3 +1369,33 @@ def test_a_publish_in_the_chat_of_a_finished_page_run_does_not_change_the_run(
         2,
     )
     assert failed.status is ScheduledTaskRunStatus.FAILED
+
+
+def test_a_write_in_the_chat_of_a_finished_page_run_does_not_change_the_run(
+    db_session: Session, owner: User
+) -> None:
+    """The owner can go on in the chat of a run that ended. A write there
+    lands, and the run keeps what it ended with."""
+    page = _page(db_session, owner)
+    task = _task(db_session, owner, page)
+    failed, _ = _page_run(db_session, task, RunStatus.COMPLETE)
+    assert _ended(db_session, failed)[0] is ScheduledTaskRunStatus.FAILED
+    succeeded, _ = _page_run(db_session, task, RunStatus.COMPLETE)
+    in_the_run = _turn(owner, succeeded.chat_session_id)
+    assert not _write_data(in_the_run, page).is_error
+    assert _ended(db_session, succeeded)[0] is ScheduledTaskRunStatus.SUCCEEDED
+    ended_with = succeeded.page_data_revision
+    assert ended_with is not None
+
+    for turn in (_turn(owner, failed.chat_session_id), in_the_run):
+        revision = json.loads(str(_read_data(turn, page).content))["revision"]
+        written = _write_data(turn, page, revision)
+        assert not written.is_error, written.content
+        assert json.loads(str(written.content))["revision"] > ended_with
+
+    for run in (failed, succeeded):
+        db_session.refresh(run)
+    assert (failed.page_data_revision, succeeded.page_data_revision) == (
+        None,
+        ended_with,
+    )

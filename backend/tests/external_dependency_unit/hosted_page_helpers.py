@@ -36,7 +36,7 @@ from onyx.scheduled_tasks import executor, operations
 from onyx.scheduled_tasks.models import TaskCreate
 from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.tools.models import ToolContext
-from onyx.tools.tool_implementations.sandbox import page_tools
+from onyx.tools.tool_implementations.sandbox import page_data_tools, page_tools
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
@@ -53,6 +53,7 @@ _SETTING_READERS = (
     executor,
     dispatch_tasks,
     page_tools,
+    page_data_tools,
 )
 
 

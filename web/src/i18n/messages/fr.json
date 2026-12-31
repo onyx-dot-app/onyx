@@ -13092,6 +13092,12 @@
             "named": {
               "status": "{phase, select, running {Publication de **{name}**...} failed {Impossible de publier **{name}**} other {**{name}** publié}}"
             },
+            "page": {
+              "status": "Version {version} de **{name}** publiée",
+              "openButton": {
+                "label": "Ouvrir l'artefact"
+              }
+            },
             "failed": {
               "status": "Impossible de publier les fichiers"
             }
@@ -14097,6 +14103,12 @@
         },
         "saveError": "Impossible de mettre à jour le partage. Réessayez.",
         "saveFailedFor": "Non enregistré pour {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "tooMany": "Cet artefact a demandé ses données trop de fois en même temps.",
+          "unavailable": "Les données ne sont pas disponibles pour le moment."
+        }
       },
       "sharedList": {
         "title": "Artefacts partagés",
@@ -18366,6 +18378,7 @@
           "description": "Chaque exécution publie une nouvelle version de cet artefact. Une exécution réussit uniquement si elle met l’artefact à jour.",
           "placeholder": "Choisissez un artefact",
           "none": "Aucun",
+          "sharedBy": "Partagé par {owner}",
           "empty": "Vous n’avez pas encore d’artefact publié. Créez un artefact dans un chat et publiez-le, puis choisissez-le ici.",
           "gone": "Cet artefact n’existe plus. Choisissez un autre artefact ou Aucun, puis enregistrez.",
           "loadFailed": "Impossible de charger vos artefacts publiés.",

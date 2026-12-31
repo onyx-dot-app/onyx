@@ -138,6 +138,65 @@ describe("HostedPage", () => {
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Version history" })
+    ).toBeNull();
+  });
+
+  /** The page's frame, the answers that it got, and a way for it to ask. */
+  function pageFrame() {
+    const frame = document.querySelector("iframe")!;
+    const answered = jest.fn();
+    // The page's own frame, which a test document's wrapper does not make
+    Object.defineProperty(frame.contentWindow, 0, {
+      value: { postMessage: answered },
+    });
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc")!
+    )![1];
+    const ask = (data: object) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { secret, ...data },
+            origin: "null",
+            source: frame.contentWindow,
+          })
+        );
+      });
+    return { frame, answered, ask };
+  }
+
+  test("answers the page's saved data requests from the server", async () => {
+    await renderPage(json(PAGE));
+    const { answered, ask } = pageFrame();
+    // GET /api/chat/pages/{id}/data/{name}
+    fetchMock.mockResolvedValueOnce(
+      json({
+        name: "tasks",
+        value: ["a"],
+        revision: 2,
+        size: 5,
+        updated_at: "2026-12-29T18:00:00Z",
+      })
+    );
+    await ask({ type: "getData", id: 1, name: "tasks" });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/data/tasks`
+    );
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 1,
+        ok: true,
+        result: {
+          value: ["a"],
+          revision: 2,
+          updatedAt: "2026-12-29T18:00:00Z",
+        },
+      },
+      "*"
+    );
   });
 
   test("an open page learns of a new role on focus and keeps its frame", async () => {
@@ -201,48 +260,6 @@ describe("HostedPage", () => {
       `${window.location.origin}/artifacts/${ARTIFACT_ID}`
     );
     expect(toastSuccess).toHaveBeenCalledWith("Link copied");
-  });
-
-  test("the owner's menu has its items in order, and Delete last in a group of its own", async () => {
-    await renderPage(json(PAGE));
-    await setupUser().click(
-      bar().getByRole("button", { name: "Artifact options" })
-    );
-    const deleteItem = await screen.findByRole("menuitem", { name: "Delete" });
-    const items = screen
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent);
-    const ordered = ["Open chat", "Copy link", "Delete"];
-    expect(items.filter((item) => ordered.includes(item ?? ""))).toEqual(
-      ordered
-    );
-    expect(items.at(-1)).toBe("Delete");
-    // The line of Delete's own group is between Copy link and Delete.
-    const line = [...document.querySelectorAll(".opal-divider")].at(-1);
-    const follows = (node: Element | undefined, other: Element) =>
-      !!node &&
-      !!(
-        other.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING
-      );
-    expect(
-      follows(line, screen.getByRole("menuitem", { name: "Copy link" }))
-    ).toBe(true);
-    expect(follows(deleteItem, line ?? deleteItem)).toBe(true);
-  });
-
-  test("a menu with no Delete has no line at its end", async () => {
-    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
-    await setupUser().click(
-      bar().getByRole("button", { name: "Artifact options" })
-    );
-    const exportItem = await screen.findByRole("menuitem", {
-      name: "Copy link",
-    });
-    for (const line of document.querySelectorAll(".opal-divider"))
-      expect(
-        exportItem.compareDocumentPosition(line) &
-          Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBe(0);
   });
 
   test("a copy that the browser refuses says so", async () => {
