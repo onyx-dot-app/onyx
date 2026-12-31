@@ -525,9 +525,12 @@ class JiraConnector(
 
     @property
     def additional_fields_to_index(self) -> tuple[str, ...]:
+        # Entries may be comma-separated (the form field is a single
+        # text input), so split each entry into individual keys.
         return tuple(
             field_key.strip()
-            for field_key in self._additional_fields_to_index
+            for entry in self._additional_fields_to_index
+            for field_key in entry.split(",")
             if field_key.strip()
         )
 
