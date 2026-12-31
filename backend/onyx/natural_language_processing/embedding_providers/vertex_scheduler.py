@@ -90,6 +90,12 @@ class _SlotRetries:
             or time.monotonic() >= self._rate_limit_deadline
         ):
             return None
+        file_limit = self._policy.provider_wait_limit
+        if (
+            file_limit is not None
+            and time.monotonic() - file_limit.refused_since() >= file_limit.max_seconds
+        ):
+            return None
         wait = self._settings.backoff(self._rate_limits)
         self._rate_limits += 1
         if self._policy.wait_totals is not None:

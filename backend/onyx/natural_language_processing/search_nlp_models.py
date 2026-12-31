@@ -58,6 +58,7 @@ from onyx.natural_language_processing.embedding_providers.vertex import (
 from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingWaitTimeoutError,
     EmbeddingWaitTotals,
+    ProviderWaitLimit,
     load_embedding_rate_limiter,
 )
 from onyx.natural_language_processing.embedding_request_policy import (
@@ -938,6 +939,7 @@ class EmbeddingModel:
         deployment_name: str | None = None,
         reduced_dimension: int | None = None,
         auth: CloudEmbeddingAuth | None = None,
+        max_provider_wait_seconds: float | None = None,
     ) -> None:
         self.query_embedding_cache_key: str | None = None
         self.api_key = api_key
@@ -960,6 +962,11 @@ class EmbeddingModel:
             model_name=model_name, provider_type=provider_type
         )
         self.callback = callback
+        self.provider_wait_limit = (
+            None
+            if max_provider_wait_seconds is None
+            else ProviderWaitLimit(max_provider_wait_seconds)
+        )
         # Time this model's requests spent waiting on rate limits.
         self.wait_totals = EmbeddingWaitTotals()
 
@@ -1131,6 +1138,7 @@ class EmbeddingModel:
                 rate_limiter=load_embedding_rate_limiter(),
                 should_stop=self.callback.should_stop if self.callback else None,
                 block_on_provider_rate_limit=True,
+                provider_wait_limit=self.provider_wait_limit,
                 wait_totals=self.wait_totals,
             )
             if text_type == EmbedTextType.PASSAGE
@@ -1373,6 +1381,7 @@ class EmbeddingModel:
         server_port: int,
         retrim_content: bool = False,
         callback: IndexingHeartbeatInterface | None = None,
+        max_provider_wait_seconds: float | None = None,
     ) -> "EmbeddingModel":
         model = cls(
             server_host=server_host,
@@ -1389,6 +1398,7 @@ class EmbeddingModel:
             deployment_name=search_settings.deployment_name,
             reduced_dimension=search_settings.reduced_dimension,
             callback=callback,
+            max_provider_wait_seconds=max_provider_wait_seconds,
             auth=(
                 build_embedding_auth(
                     search_settings.provider_type,

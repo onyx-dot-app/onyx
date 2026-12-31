@@ -32,6 +32,7 @@ from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxRedisLocks,
 )
 from onyx.context.search.models import IndexFilters, InferenceChunk
 from onyx.db import chat as chat_db
@@ -63,6 +64,8 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
 )
 from onyx.llm.cancellation import CancellationSignal
+from onyx.natural_language_processing.exceptions import ModelServerRateLimitError
+from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactAtPath,
@@ -74,6 +77,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.indexing_helpers import (
+    RateLimitedEmbedder,
+    no_credit_error,
+)
 
 pytestmark = pytest.mark.usefixtures(
     "tenant_context",
@@ -83,6 +90,8 @@ pytestmark = pytest.mark.usefixtures(
 )
 
 _TENANT = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+# Read before the fake_embeddings fixture replaces it.
+_REAL_MODEL_SERVER_REQUEST = EmbeddingModel._make_model_server_request
 
 
 @pytest.fixture
@@ -96,6 +105,20 @@ def indexed_artifacts() -> Generator[list[UUID], None, None]:
     artifact_ids: list[UUID] = []
     yield artifact_ids
     delete_chat_artifacts_from_index(artifact_ids)
+
+
+def _delete_provider_pause(*keys: str) -> None:
+    for key in keys:
+        get_cache_backend(tenant_id=_TENANT).delete(key)
+
+
+@pytest.fixture(autouse=True)
+def _no_provider_pause(tenant_context: None) -> Generator[None, None, None]:  # noqa: ARG001
+    yield
+    _delete_provider_pause(
+        OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE,
+        OnyxRedisLocks.USER_FILE_EMBEDDING_REFUSED,
+    )
 
 
 def _chat(db_session: Session, user: User) -> ChatSession:
@@ -329,6 +352,55 @@ def test_each_pickup_counts_and_the_last_one_marks_the_artifact_failed(
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.FAILED
     )
+
+
+def test_a_rate_limited_provider_holds_the_artifact_pending(
+    db_session: Session,
+    owner: User,
+    indexed_artifacts: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Report\n"))
+    indexed_artifacts.append(artifact_id)
+
+    with monkeypatch.context() as real_embedder:
+        real_embedder.setattr(
+            EmbeddingModel, "_make_model_server_request", _REAL_MODEL_SERVER_REQUEST
+        )
+        for pickup in range(CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS + 1):
+            _delete_provider_pause(OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE)
+            embedder = RateLimitedEmbedder(ModelServerRateLimitError("slow down"))
+            with embedder.patched():
+                _index(artifact_id)
+                # This one ends at the pause.
+                _index(artifact_id)
+            # Only the first one waits. The others send one request.
+            assert embedder.waited_seconds == (90 if pickup == 0 else 0)
+            artifact = _artifact(db_session, artifact_id)
+            assert (artifact.index_status, artifact.index_attempts) == (
+                ChatArtifactIndexStatus.PENDING,
+                0,
+            )
+
+    _delete_provider_pause(OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE)
+    _index(artifact_id)
+    assert _artifact(db_session, artifact_id).index_status == (
+        ChatArtifactIndexStatus.INDEXED
+    )
+
+
+def test_a_provider_account_with_no_credit_uses_up_the_pickups(
+    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Report\n"))
+    monkeypatch.setattr(
+        EmbeddingModel, "_make_model_server_request", _REAL_MODEL_SERVER_REQUEST
+    )
+
+    with RateLimitedEmbedder(no_credit_error()).patched(), pytest.raises(RuntimeError):
+        _index(artifact_id)
+
+    assert _artifact(db_session, artifact_id).index_attempts == 1
 
 
 def test_a_deleted_chat_removes_the_document_without_marking_it_indexed(

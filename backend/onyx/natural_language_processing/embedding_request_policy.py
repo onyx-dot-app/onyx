@@ -12,7 +12,9 @@ from onyx.natural_language_processing.embedding_providers.errors import (
 )
 from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingRateLimiter,
+    EmbeddingWaitTimeoutError,
     EmbeddingWaitTotals,
+    ProviderWaitLimit,
     wait_sleeps,
 )
 
@@ -47,6 +49,8 @@ class EmbeddingRequestPolicy(BaseModel):
     # Indexing blocks on a provider rate limit until the request goes
     # through, so rate limits never fail documents.
     block_on_provider_rate_limit: bool = False
+    # Lowers the time limit of that wait, for a caller that tries again later.
+    provider_wait_limit: ProviderWaitLimit | None = None
     wait_totals: EmbeddingWaitTotals | None = None
 
     def send(self, request: Callable[[], _T]) -> _T:
@@ -59,8 +63,11 @@ class EmbeddingRequestPolicy(BaseModel):
                 self.rate_limiter.acquire(
                     self.should_stop, started_at, self._add_rate_limit_wait
                 )
+            self._raise_if_provider_wait_ended()
             try:
-                return request()
+                result = request()
+                self._end_provider_wait()
+                return result
             except Exception as e:
                 if not (self.block_on_provider_rate_limit and is_rate_limit_error(e)):
                     raise
@@ -70,6 +77,11 @@ class EmbeddingRequestPolicy(BaseModel):
                         throttle_attempt, started_at
                     ):
                         time.sleep(sleep_seconds)
+                except EmbeddingWaitTimeoutError as timeout:
+                    if self.provider_wait_limit is not None:
+                        self.provider_wait_limit.end(e)
+                    # The context of an error can change on its way up, its cause not.
+                    raise timeout from e
                 finally:
                     self._add_provider_throttle_wait(time.monotonic() - start)
                 throttle_attempt += 1
@@ -90,8 +102,11 @@ class EmbeddingRequestPolicy(BaseModel):
                 await self.rate_limiter.acquire_async(
                     self.should_stop, started_at, self._add_rate_limit_wait
                 )
+            self._raise_if_provider_wait_ended()
             try:
-                return await request()
+                result = await request()
+                self._end_provider_wait()
+                return result
             except Exception as e:
                 if not (self.block_on_provider_rate_limit and is_rate_limit_error(e)):
                     raise
@@ -101,6 +116,11 @@ class EmbeddingRequestPolicy(BaseModel):
                         throttle_attempt, started_at
                     ):
                         await asyncio.sleep(sleep_seconds)
+                except EmbeddingWaitTimeoutError as timeout:
+                    if self.provider_wait_limit is not None:
+                        self.provider_wait_limit.end(e)
+                    # The context of an error can change on its way up, its cause not.
+                    raise timeout from e
                 finally:
                     self._add_provider_throttle_wait(time.monotonic() - start)
                 throttle_attempt += 1
@@ -129,9 +149,22 @@ class EmbeddingRequestPolicy(BaseModel):
         return wait_sleeps(
             "The embedding provider rate-limited the request",
             attempt,
-            started_at,
+            self.provider_wait_limit.refused_since()
+            if self.provider_wait_limit is not None
+            else started_at,
             self.should_stop,
+            max_wait_seconds=self.provider_wait_limit.max_seconds
+            if self.provider_wait_limit is not None
+            else None,
         )
+
+    def _raise_if_provider_wait_ended(self) -> None:
+        if self.provider_wait_limit is not None:
+            self.provider_wait_limit.raise_if_ended()
+
+    def _end_provider_wait(self) -> None:
+        if self.provider_wait_limit is not None:
+            self.provider_wait_limit.accepted()
 
     @property
     def counts_every_request(self) -> bool:

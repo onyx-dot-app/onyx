@@ -12,6 +12,12 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
     celery_get_queue_length,
 )
+from onyx.background.celery.tasks.shared.embedding_provider_pause import (
+    check_refused_embedding_provider,
+    embedding_provider_is_paused,
+    is_provider_rate_limit,
+    pause_embedding_provider,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.lease import cache_lease
 from onyx.configs.constants import (
@@ -24,7 +30,11 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
 )
 from onyx.connectors.models import Document, TextSection
-from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
+from onyx.db.chat import (
+    fetch_pending_chat_artifact_ids,
+    return_chat_artifact_pickup,
+    start_chat_artifact_indexing,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
@@ -40,6 +50,11 @@ from onyx.indexing.chat_artifact_index import (
 )
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
+from onyx.indexing.models import ChatArtifactIndexInput
+from onyx.natural_language_processing.embedding_rate_limit import (
+    USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
+    EmbeddingWaitTimeoutError,
+)
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -105,7 +120,8 @@ def process_single_chat_artifact(
 ) -> None:
     """Index the newest available version of one artifact. One pickup is
     counted before the slow work. A failure raises and leaves the artifact
-    PENDING for the beat, until its pickups run out and it is FAILED."""
+    PENDING for the beat, until its pickups run out and it is FAILED. A provider
+    that still rate-limits after the wait does not use up a pickup."""
     artifact_uuid = UUID(artifact_id)
     cache = get_cache_backend(tenant_id=tenant_id)
     cache.delete(chat_artifact_queued_key(artifact_uuid))
@@ -116,13 +132,32 @@ def process_single_chat_artifact(
             _index_chat_artifact(artifact_uuid, tenant_id)
 
 
+def _end_rate_limited_pickup(indexed: ChatArtifactIndexInput, tenant_id: str) -> None:
+    pause_embedding_provider(tenant_id)
+    with get_session_with_current_tenant() as db_session:
+        return_chat_artifact_pickup(db_session, indexed)
+    task_logger.warning(
+        "process_single_chat_artifact - rate-limited, the beat retries %s",
+        indexed.artifact_id,
+    )
+
+
 def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
+    if embedding_provider_is_paused(tenant_id):
+        return
     with get_session_with_current_tenant() as db_session:
         indexed = start_chat_artifact_indexing(db_session, artifact_uuid)
     if indexed == "remove":
         delete_chat_artifacts_from_index([artifact_uuid])
         return
     if indexed == "skip":
+        return
+    try:
+        check_refused_embedding_provider(tenant_id)
+    except EmbeddingWaitTimeoutError as error:
+        if not is_provider_rate_limit(error):
+            raise
+        _end_rate_limited_pickup(indexed, tenant_id)
         return
 
     text = get_or_extract_artifact_text(
@@ -150,7 +185,8 @@ def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
         try:
             result = run_indexing_pipeline(
                 embedder=DefaultIndexingEmbedder.from_db_search_settings(
-                    search_settings=search_settings
+                    search_settings=search_settings,
+                    max_provider_wait_seconds=USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
                 ),
                 document_index=get_default_document_index(search_settings, None),
                 ignore_time_skip=True,
@@ -169,6 +205,9 @@ def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
                 "process_single_chat_artifact - skipped %s: %s", artifact_uuid, skip
             )
             return
+    if any(is_provider_rate_limit(failure.exception) for failure in result.failures):
+        _end_rate_limited_pickup(indexed, tenant_id)
+        return
     if result.failures or result.total_docs != 1:
         raise RuntimeError(
             f"Indexing published file {artifact_uuid} failed: {result.failures}"

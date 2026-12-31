@@ -15,7 +15,10 @@ from tenacity import wait_none
 
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
-from onyx.natural_language_processing.embedding_rate_limit import EmbeddingRateLimiter
+from onyx.natural_language_processing.embedding_rate_limit import (
+    EmbeddingRateLimiter,
+    EmbeddingWaitTimeoutError,
+)
 from onyx.natural_language_processing.embedding_request_policy import (
     EmbeddingRequestPolicy,
     EmbeddingRetryBackoff,
@@ -877,6 +880,39 @@ async def test_openai_sdk_retries_are_off_when_the_policy_counts_requests(
             await embedding._embed_openai(["a"], "text-embedding-3-small", None)
 
     assert make_client.call_args.kwargs["max_retries"] == expected_retries
+
+
+def test_a_wait_that_ends_names_the_answer_of_the_provider() -> None:
+    """Uploads read from it whether the account has no money left."""
+    no_credit = openai.RateLimitError(
+        "no credit",
+        response=httpx.Response(429, request=httpx.Request("POST", "http://test")),
+        body={"code": "insufficient_quota"},
+    )
+    client = MagicMock()
+    client.embeddings.create = AsyncMock(side_effect=no_credit)
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=None)
+    model = EmbeddingModel(
+        server_host="unused",
+        server_port=0,
+        model_name="text-embedding-3-small",
+        normalize=True,
+        query_prefix=None,
+        passage_prefix=None,
+        api_key="fake-key",
+        api_url=None,
+        provider_type=EmbeddingProvider.OPENAI,
+        max_provider_wait_seconds=0,
+    )
+
+    with (
+        patch.object(openai, "AsyncOpenAI", return_value=client),
+        pytest.raises(EmbeddingWaitTimeoutError) as timeout,
+    ):
+        model.encode(texts=["text"], text_type=EmbedTextType.PASSAGE)
+
+    assert timeout.value.__cause__ is no_credit
 
 
 @pytest.mark.asyncio

@@ -10,13 +10,16 @@ the body is just `make_cc_pair` + `cleanup_cc_pair`. The index monitoring
 tests share `make_index_attempt` and `throughput_clock_at`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import httpx
+import openai
+import requests
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource, FileOrigin
@@ -371,3 +374,45 @@ def cleanup_cc_pair_and_future(
     )
     db_session.commit()
     cleanup_cc_pair(db_session, pair)
+
+
+def no_credit_error() -> openai.RateLimitError:
+    """OpenAI's 429 for an account with no money left."""
+    body = {"code": "insufficient_quota"}
+    request = httpx.Request("POST", "http://provider.test")
+    return openai.RateLimitError(
+        "no credit", response=httpx.Response(429, request=request), body=body
+    )
+
+
+class RateLimitedEmbedder:
+    """An embedding service that answers each request with 429. Waits move
+    `waited_seconds`, not the real clock."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+        self.waited_seconds = 0.0
+        self.requests = 0
+
+    def post(self, *_args: object, **_kwargs: object) -> requests.Response:
+        self.requests += 1
+        raise self.error
+
+    def sleep(self, seconds: float) -> None:
+        self.waited_seconds += seconds
+
+    @contextmanager
+    def patched(self) -> Generator[None, None, None]:
+        """A self-hosted install, whose wait is six hours by default."""
+        clock = MagicMock(
+            monotonic=lambda: 1000.0 + self.waited_seconds, sleep=self.sleep
+        )
+        nlp = "onyx.natural_language_processing"
+        with (
+            patch(f"{nlp}.embedding_rate_limit.time", clock),
+            patch(f"{nlp}.embedding_request_policy.time", clock),
+            patch(f"{nlp}.embedding_rate_limit.MULTI_TENANT", False),
+            patch(f"{nlp}.embedding_rate_limit._MAX_TOTAL_WAIT_SECONDS", 6 * 60 * 60),
+            patch(f"{nlp}.search_nlp_models.requests.post", self.post),
+        ):
+            yield

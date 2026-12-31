@@ -188,7 +188,11 @@ class DefaultIndexingEmbedder(IndexingEmbedder):
         cls,
         search_settings: SearchSettings,
         callback: IndexingHeartbeatInterface | None = None,
+        max_provider_wait_seconds: float | None = None,
     ) -> "DefaultIndexingEmbedder":
+        """`max_provider_wait_seconds` lowers how long the requests of this embedder
+        together wait for a provider that rate-limits them. Only for a caller that
+        makes one embedder for each file and tries again later."""
         return cls(
             model_name=search_settings.model_name,
             normalize=search_settings.normalize,
@@ -207,6 +211,7 @@ class DefaultIndexingEmbedder(IndexingEmbedder):
                 server_port=INDEXING_MODEL_SERVER_PORT,
                 retrim_content=True,
                 callback=callback,
+                max_provider_wait_seconds=max_provider_wait_seconds,
             ),
         )
 
