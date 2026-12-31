@@ -19,7 +19,7 @@ import {
 } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { Content, Section } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
+import { BlockLoader } from "@opal/loaders";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type {
@@ -316,7 +316,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         />
 
         {!usage ? (
-          <PageLoader />
+          <BlockLoader />
         ) : (
           <Table
             items={rows}

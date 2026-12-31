@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, Text, useCreateModal } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
+import { BlockLoader } from "@opal/loaders";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { type UsageExportRecord, useUsageExport } from "@/lib/usage/userUsage";
@@ -155,7 +155,7 @@ export default function PerUserUsagePanel({
             ]}
           />
           {!usage ? (
-            <PageLoader />
+            <BlockLoader />
           ) : users.length === 0 ? (
             <Card border="solid" rounding={4} padding={3}>
               <Text as="p" font="main-ui-body" color="text-03">
