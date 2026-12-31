@@ -45,6 +45,10 @@ PRELOADED_MODULES: tuple[str, ...] = (
 # supervisord sets these variables for each program. No code reads them at import.
 _SUPERVISOR_ENV_PREFIX = "SUPERVISOR_"
 
+# The places of arg_start and arg_end in /proc/<pid>/stat, counted after the process name.
+_STAT_ARG_START = 45
+_STAT_ARG_END = 46
+
 _random_generators: list[random.Random] = []
 
 
@@ -90,16 +94,12 @@ def _program_arguments(filename: str, argv: list[str]) -> list[str] | None:
     return None
 
 
-def _changed_variables(old: dict[str, str], new: dict[str, str]) -> set[str]:
-    return {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
-
-
 def _set_process_title(argv: list[str]) -> None:
     """monitor_process_memory and operators find a program by its command line."""
     with open("/proc/self/stat", "rb") as stat:
         # The process name can contain spaces, so count from its closing parenthesis.
         fields = stat.read().rpartition(b")")[2].split()
-    arg_start, arg_end = int(fields[45]), int(fields[46])
+    arg_start, arg_end = int(fields[_STAT_ARG_START]), int(fields[_STAT_ARG_END])
     size = arg_end - arg_start
     if arg_start and size > 0:
         title = "\0".join(argv).encode()[: size - 1]
@@ -128,7 +128,8 @@ def _reset_process_state(argv: list[str], program_argv: list[str]) -> None:
 
     sys.argv = program_argv
     sys.orig_argv = [sys.executable, *program_argv]
-    sys.path[0] = os.path.dirname(os.path.realpath(program_argv[0]))
+    if not sys.flags.safe_path:
+        sys.path[0] = os.path.dirname(os.path.realpath(program_argv[0]))
 
     try:
         _set_process_title(argv)
@@ -150,7 +151,7 @@ def _exit_code(error: SystemExit) -> int:
     if error.code is None:
         return 0
     if isinstance(error.code, int):
-        return error.code & 0xFF
+        return error.code
     print(error.code, file=sys.stderr)
     return 1
 
@@ -183,23 +184,17 @@ class PreloadedServerOptions(ServerOptions):
 
     def execve(self, filename: str, argv: list[str], env: dict[str, str]) -> None:
         """supervisord calls this in the forked child, as the last step of a start."""
-        # The preloaded modules read their settings from the environment at import.
-        has_same_settings = all(
-            name.startswith(_SUPERVISOR_ENV_PREFIX)
-            for name in _changed_variables(self.env_after_preload, env)
-        )
+        supervisor_env = {
+            name: value
+            for name, value in env.items()
+            if name.startswith(_SUPERVISOR_ENV_PREFIX)
+        }
         program_argv = _program_arguments(filename, argv)
-        if program_argv is not None and has_same_settings:
-            os.environ.update(env)
+        # The preloaded modules read their settings from the environment at import.
+        if program_argv is not None and env == self.env_before_preload | supervisor_env:
+            os.environ.clear()
+            os.environ.update(self.env_after_preload | supervisor_env)
             _run_program(argv, program_argv)
-
-        for name in _changed_variables(self.env_before_preload, self.env_after_preload):
-            if env.get(name) != self.env_after_preload.get(name):
-                continue
-            if name in self.env_before_preload:
-                env[name] = self.env_before_preload[name]
-            else:
-                env.pop(name, None)
         super().execve(filename, argv, env)
 
 
@@ -227,6 +222,9 @@ def main(modules: tuple[str, ...] = PRELOADED_MODULES) -> None:
 
     PreloadedServerOptions.env_before_preload = env_before
     PreloadedServerOptions.env_after_preload = dict(os.environ)
+    # Some modules set variables at import. A new interpreter must not get them.
+    os.environ.clear()
+    os.environ.update(env_before)
     supervisord.ServerOptions = PreloadedServerOptions  # ty: ignore[invalid-assignment]
     supervisord.main()
 

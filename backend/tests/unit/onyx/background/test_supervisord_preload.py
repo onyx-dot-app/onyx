@@ -89,7 +89,13 @@ def _wait_for(condition: Callable[[], Any], what: str) -> Any:
 
 
 class Supervisor:
-    def __init__(self, directory: Path, code: str, programs: str) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        code: str,
+        programs: str,
+        extra_env: dict[str, str] | None = None,
+    ) -> None:
         self.directory: Path = directory
         self.log: Path = directory / "supervisord.log"
         self.conf: Path = directory / "supervisord.conf"
@@ -121,6 +127,7 @@ class Supervisor:
             "PYTHONPATH": str(BACKEND_DIR),
             "HOME": str(directory),
             "LOG_TO_FILE": "false",
+            **(extra_env or {}),
         }
         with open(directory / "stdout.log", "w") as stdout:
             self.process: subprocess.Popen[bytes] = subprocess.Popen(
@@ -177,11 +184,13 @@ class Supervisor:
 @pytest.fixture
 def start(
     tmp_path_factory: pytest.TempPathFactory,
-) -> Iterator[Callable[[str, str], Supervisor]]:
+) -> Iterator[Callable[..., Supervisor]]:
     started: list[Supervisor] = []
 
-    def _start(code: str, programs: str) -> Supervisor:
-        supervisor = Supervisor(tmp_path_factory.mktemp("s"), code, programs)
+    def _start(
+        code: str, programs: str, extra_env: dict[str, str] | None = None
+    ) -> Supervisor:
+        supervisor = Supervisor(tmp_path_factory.mktemp("s"), code, programs, extra_env)
         started.append(supervisor)
         return supervisor
 
@@ -211,12 +220,13 @@ CELERY_PROBE = _program(
 )
 
 
+@pytest.mark.parametrize("extra_env", [{}, {"PYTHONSAFEPATH": "1"}])
 def test_a_program_sees_what_a_new_interpreter_sees(
-    start: Callable[[str, str], Supervisor],
+    start: Callable[..., Supervisor], extra_env: dict[str, str]
 ) -> None:
     programs = _probe("script") + CELERY_PROBE
-    plain = start(PLAIN, programs)
-    forked = start(_preload(), programs)
+    plain = start(PLAIN, programs, extra_env)
+    forked = start(_preload(), programs, extra_env)
 
     for name in ("script.json", "celery_probe.json"):
         expected, actual = plain.report(name), forked.report(name)
@@ -237,7 +247,7 @@ def test_a_program_sees_what_a_new_interpreter_sees(
 
 
 def test_programs_draw_different_random_numbers(
-    start: Callable[[str, str], Supervisor], tmp_path: Path
+    start: Callable[..., Supervisor], tmp_path: Path
 ) -> None:
     (tmp_path / "own_generator.py").write_text(
         "import random\ngenerator = random.Random()\n"
@@ -265,7 +275,7 @@ def test_programs_draw_different_random_numbers(
 
 
 def test_exit_statuses_do_not_change(
-    start: Callable[[str, str], Supervisor], tmp_path: Path
+    start: Callable[..., Supervisor], tmp_path: Path
 ) -> None:
     scripts = {
         "ok": "",
@@ -319,7 +329,7 @@ class _SentryServer(BaseHTTPRequestHandler):
 
 
 def test_sentry_gets_the_error_of_a_program_that_crashes_at_its_start(
-    start: Callable[[str, str], Supervisor],
+    start: Callable[..., Supervisor],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -346,7 +356,7 @@ def test_sentry_gets_the_error_of_a_program_that_crashes_at_its_start(
 
 
 def test_supervisord_restarts_and_stops_a_forked_program(
-    start: Callable[[str, str], Supervisor],
+    start: Callable[..., Supervisor],
 ) -> None:
     supervisor = start(_preload(), _probe("probe", "autorestart=true"))
     report_file = supervisor.directory / "probe.json"
@@ -371,14 +381,32 @@ def test_supervisord_restarts_and_stops_a_forked_program(
 
 
 def test_a_program_with_its_own_settings_is_a_new_interpreter(
-    start: Callable[[str, str], Supervisor],
+    start: Callable[..., Supervisor], tmp_path: Path
 ) -> None:
-    """A preloaded module read its settings before the fork."""
-    supervisor = start(_preload(), _probe("probe", 'environment=LOG_LEVEL="debug"'))
-    report = supervisor.report("probe.json")
+    """A preloaded module read its settings before the fork, and can also set some."""
+    (tmp_path / "sets_env.py").write_text(
+        "import os\nos.environ['FROM_IMPORT'] = '1'\n"
+    )
+    code = f"import sys; sys.path.append({str(tmp_path)!r}); " + _preload(
+        MARKER_MODULE, "sets_env"
+    )
+    supervisor = start(
+        code,
+        _probe("shared")
+        + _probe("other", 'environment=LOG_LEVEL="debug"')
+        + _probe("equal", 'environment=FROM_IMPORT="1"'),
+    )
+    shared, other, equal = (
+        supervisor.report(f"{name}.json") for name in ("shared", "other", "equal")
+    )
 
-    assert not report["forked"]
-    assert report["same"]["env"]["LOG_LEVEL"] == "debug"
+    assert shared["forked"]
+    assert shared["same"]["env"]["FROM_IMPORT"] == "1"
+    assert not other["forked"]
+    assert other["same"]["env"]["LOG_LEVEL"] == "debug"
+    assert "FROM_IMPORT" not in other["same"]["env"]
+    assert not equal["forked"]
+    assert equal["same"]["env"]["FROM_IMPORT"] == "1"
 
 
 @pytest.mark.parametrize(
@@ -392,7 +420,7 @@ def test_a_program_with_its_own_settings_is_a_new_interpreter(
     ],
 )
 def test_an_unsafe_preload_starts_the_plain_supervisord(
-    start: Callable[[str, str], Supervisor], tmp_path: Path, module: str
+    start: Callable[..., Supervisor], tmp_path: Path, module: str
 ) -> None:
     (tmp_path / "unsafe_module.py").write_text(
         f"import os\nos.environ['X']='1'\n{module}"
