@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "Category"
-          },
-          "input": {
-            "header": "Input"
-          },
-          "output": {
-            "header": "Output"
-          },
-          "spend": {
-            "header": "Spend"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "No usage matches the current filters."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "All flows"
-          },
-          "allModels": {
-            "label": "All models"
-          }
+          "description": "No users match this search."
         },
         "row": {
           "ariaLabel": "View usage details for {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# user} other {# users}}"
         },
         "search": {
           "ariaLabel": "Search users by email",

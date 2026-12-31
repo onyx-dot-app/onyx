@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "Categoría"
-          },
-          "input": {
-            "header": "Entrada"
-          },
-          "output": {
-            "header": "Salida"
-          },
-          "spend": {
-            "header": "Gasto"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "No hay uso que coincida con los filtros actuales."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Todos los flujos"
-          },
-          "allModels": {
-            "label": "Todos los modelos"
-          }
+          "description": "Ningún usuario coincide con esta búsqueda."
         },
         "row": {
           "ariaLabel": "Ver los detalles de uso de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# usuario} other {# usuarios}}"
         },
         "search": {
           "ariaLabel": "Buscar usuarios por correo",

@@ -4,12 +4,7 @@ import type { UsageExportTotals } from "@onyx-ai/shared/api";
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
-import {
-  type DateRange,
-  Table,
-  Text,
-  type TableColumn,
-} from "@opal/components";
+import type { DateRange } from "@opal/components";
 import {
   SvgBlocks,
   SvgFileText,
@@ -19,7 +14,6 @@ import {
 } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { Content, Section } from "@opal/layouts";
-import { BlockLoader } from "@opal/loaders";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type {
@@ -29,6 +23,7 @@ import type {
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
 import UsageStats from "@/sections/usage/UsageStats";
+import UsageTable from "@/sections/usage/UsageTable";
 
 const UNATTRIBUTED_CATEGORY = "unattributed";
 const OTHER_CATEGORY = "other";
@@ -131,75 +126,6 @@ function topSpend(
   return top;
 }
 
-function buildColumns(t: SystemUsageTranslate): TableColumn<SystemUsageRow>[] {
-  return [
-    {
-      kind: "qualifier",
-      content: "icon",
-      icon: (row) => categoryIcon(row.category),
-    },
-    {
-      kind: "data",
-      field: "category",
-      title: t("table.columns.category.header"),
-      weight: 40,
-      cell: (value) => (
-        <Text font="main-ui-body" color="text-05">
-          {categoryLabel(value, t)}
-        </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "cost_cents",
-      title: t("table.columns.spend.header"),
-      weight: 18,
-      alignment: "right",
-      cell: (value) => (
-        <Text font="main-ui-action" color="text-05">
-          {formatCost(value)}
-        </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "total_tokens",
-      title: t("table.columns.tokens.header"),
-      weight: 18,
-      alignment: "right",
-      cell: (value) => (
-        <Text font="main-ui-action" color="text-05">
-          {formatTokens(value)}
-        </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "input_tokens",
-      title: t("table.columns.input.header"),
-      weight: 12,
-      alignment: "right",
-      cell: (value) => (
-        <Text font="main-ui-body" color="text-03">
-          {formatTokens(value)}
-        </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "output_tokens",
-      title: t("table.columns.output.header"),
-      weight: 12,
-      alignment: "right",
-      cell: (value) => (
-        <Text font="main-ui-body" color="text-03">
-          {formatTokens(value)}
-        </Text>
-      ),
-    },
-  ];
-}
-
 interface SystemUsagePanelProps {
   timeRange?: DateRange;
 }
@@ -209,7 +135,6 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   const locale = useLocale();
   const { appName } = useSettings();
   const { usage, isLoading, error } = useSystemUsage(timeRange);
-  const columns = useMemo(() => buildColumns(t), [t]);
   const records = useMemo(
     () => usage?.categories.flatMap((category) => category.records) ?? [],
     [usage]
@@ -221,6 +146,19 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         return row ? [row] : [];
       }),
     [usage]
+  );
+  const tableRows = useMemo(
+    () =>
+      usage &&
+      rows.map((row) => ({
+        id: row.category,
+        name: categoryLabel(row.category, t),
+        cost_cents: row.cost_cents,
+        total_tokens: row.total_tokens,
+        input_tokens: row.input_tokens,
+        output_tokens: row.output_tokens,
+      })),
+    [usage, rows, t]
   );
   const topModel = topSpend(records, (record) => record.model);
   const busiestDay = topSpend(records, (record) => record.day);
@@ -315,21 +253,12 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
           ]}
         />
 
-        {!usage ? (
-          <BlockLoader />
-        ) : (
-          <Table
-            items={rows}
-            columns={columns}
-            getRowId={(row) => row.category}
-            initialSorting={[{ id: "cost_cents", desc: true }]}
-            emptyState={
-              <Text font="main-ui-body" color="text-03">
-                {t("table.empty.description")}
-              </Text>
-            }
-          />
-        )}
+        <UsageTable
+          rows={tableRows}
+          nameHeader={t("table.columns.category.header")}
+          icon={(row) => categoryIcon(row.id)}
+          emptyDescription={t("table.empty.description")}
+        />
       </Section>
     </Section>
   );

@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "Categoria"
-          },
-          "input": {
-            "header": "Entrada"
-          },
-          "output": {
-            "header": "Saída"
-          },
-          "spend": {
-            "header": "Gastos"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "Nenhum uso corresponde aos filtros atuais."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Todos os fluxos"
-          },
-          "allModels": {
-            "label": "Todos os modelos"
-          }
+          "description": "Nenhum usuário corresponde a esta pesquisa."
         },
         "row": {
           "ariaLabel": "Ver detalhes de uso de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# usuário} other {# usuários}}"
         },
         "search": {
           "ariaLabel": "Pesquisar usuários por e-mail",

@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "类别"
-          },
-          "input": {
-            "header": "输入"
-          },
-          "output": {
-            "header": "输出"
-          },
-          "spend": {
-            "header": "支出"
-          },
-          "tokens": {
-            "header": "Token"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "没有符合当前筛选条件的用量。"
-        },
-        "filters": {
-          "allFlows": {
-            "label": "所有流程"
-          },
-          "allModels": {
-            "label": "所有模型"
-          }
+          "description": "没有与此搜索匹配的用户。"
         },
         "row": {
           "ariaLabel": "查看 {email} 的用量详情"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# 位用户} other {# 位用户}}"
         },
         "search": {
           "ariaLabel": "按邮箱搜索用户",

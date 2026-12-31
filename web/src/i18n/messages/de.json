@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "Kategorie"
-          },
-          "input": {
-            "header": "Eingabe"
-          },
-          "output": {
-            "header": "Ausgabe"
-          },
-          "spend": {
-            "header": "Ausgaben"
-          },
-          "tokens": {
-            "header": "Token"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "Keine Nutzung entspricht den aktuellen Filtern."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Alle Flows"
-          },
-          "allModels": {
-            "label": "Alle Modelle"
-          }
+          "description": "Keine Benutzer entsprechen dieser Suche."
         },
         "row": {
           "ariaLabel": "Nutzungsdetails für {email} anzeigen"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# Benutzer} other {# Benutzer}}"
         },
         "search": {
           "ariaLabel": "Benutzer nach E-Mail-Adresse suchen",

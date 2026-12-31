@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "Catégorie"
-          },
-          "input": {
-            "header": "Entrée"
-          },
-          "output": {
-            "header": "Sortie"
-          },
-          "spend": {
-            "header": "Dépenses"
-          },
-          "tokens": {
-            "header": "Jetons"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "Aucune utilisation ne correspond aux filtres actuels."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Tous les flux"
-          },
-          "allModels": {
-            "label": "Tous les modèles"
-          }
+          "description": "Aucun utilisateur ne correspond à cette recherche."
         },
         "row": {
           "ariaLabel": "Voir les détails d'utilisation de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# utilisateur} other {# utilisateurs}}"
         },
         "search": {
           "ariaLabel": "Rechercher des utilisateurs par e-mail",

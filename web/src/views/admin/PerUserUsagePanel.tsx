@@ -2,16 +2,16 @@
 
 import React, { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Card, Text, useCreateModal } from "@opal/components";
+import { useCreateModal } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { BlockLoader } from "@opal/loaders";
+import { SvgUser } from "@opal/icons";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { type UsageExportRecord, useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
-import SpendByUserTable from "@/sections/usage/SpendByUserTable";
 import UsageStats from "@/sections/usage/UsageStats";
+import UsageTable from "@/sections/usage/UsageTable";
 import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
 
 function formatDate(value: string, locale: string): string {
@@ -47,6 +47,7 @@ export default function PerUserUsagePanel({
   timeRange,
 }: PerUserUsagePanelProps) {
   const t = useTranslations("admin.perUserUsage");
+  const tUsage = useTranslations("admin.usage");
   const locale = useLocale();
   const { usage, isLoading, error } = useUsageExport(timeRange);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
@@ -54,6 +55,18 @@ export default function PerUserUsagePanel({
   const detailModal = useCreateModal();
 
   const users = usage?.users ?? [];
+  const rows = useMemo(
+    () =>
+      usage?.users.map((user) => ({
+        id: user.email,
+        name: user.email,
+        cost_cents: user.totals.cost_cents,
+        total_tokens: user.totals.input_tokens + user.totals.output_tokens,
+        input_tokens: user.totals.input_tokens,
+        output_tokens: user.totals.output_tokens,
+      })),
+    [usage]
+  );
   const selectedUser =
     users.find((user) => user.email === selectedEmail) ?? null;
 
@@ -154,23 +167,24 @@ export default function PerUserUsagePanel({
               },
             ]}
           />
-          {!usage ? (
-            <BlockLoader />
-          ) : users.length === 0 ? (
-            <Card border="solid" rounding={4} padding={3}>
-              <Text as="p" font="main-ui-body" color="text-03">
-                {t("users.empty.description")}
-              </Text>
-            </Card>
-          ) : (
-            <SpendByUserTable
-              users={users}
-              onSelectUser={(email) => {
-                setSelectedEmail(email);
-                detailModal.toggle(true);
-              }}
-            />
-          )}
+          <UsageTable
+            rows={rows}
+            nameHeader={tUsage("spendByUser.columns.user.header")}
+            icon={() => SvgUser}
+            emptyDescription={t("users.empty.description")}
+            search={{
+              placeholder: tUsage("spendByUser.search.placeholder"),
+              ariaLabel: tUsage("spendByUser.search.ariaLabel"),
+              noResults: tUsage("spendByUser.empty.description"),
+            }}
+            onRowClick={(row) => {
+              setSelectedEmail(row.id);
+              detailModal.toggle(true);
+            }}
+            getRowLabel={(row) =>
+              tUsage("spendByUser.row.ariaLabel", { email: row.id })
+            }
+          />
         </Section>
       )}
 

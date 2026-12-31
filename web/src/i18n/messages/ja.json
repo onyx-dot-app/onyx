@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "カテゴリー"
-          },
-          "input": {
-            "header": "入力"
-          },
-          "output": {
-            "header": "出力"
-          },
-          "spend": {
-            "header": "費用"
-          },
-          "tokens": {
-            "header": "トークン"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "現在のフィルターに一致する使用状況はありません。"
-        },
-        "filters": {
-          "allFlows": {
-            "label": "すべてのフロー"
-          },
-          "allModels": {
-            "label": "すべてのモデル"
-          }
+          "description": "この検索に一致するユーザーはいません。"
         },
         "row": {
           "ariaLabel": "{email} の使用状況の詳細を表示"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# 人のユーザー} other {# 人のユーザー}}"
         },
         "search": {
           "ariaLabel": "メールアドレスでユーザーを検索",

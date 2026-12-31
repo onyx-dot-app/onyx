@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "الفئة"
-          },
-          "input": {
-            "header": "الإدخال"
-          },
-          "output": {
-            "header": "الإخراج"
-          },
-          "spend": {
-            "header": "الإنفاق"
-          },
-          "tokens": {
-            "header": "الرموز"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "لا استخدام مطابق للمرشحات الحالية."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "جميع التدفقات"
-          },
-          "allModels": {
-            "label": "جميع النماذج"
-          }
+          "description": "لا يوجد مستخدمون يطابقون هذا البحث."
         },
         "row": {
           "ariaLabel": "عرض تفاصيل الاستخدام لـ {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# مستخدم} other {# مستخدمين}}"
         },
         "search": {
           "ariaLabel": "البحث في المستخدمين بالبريد الإلكتروني",

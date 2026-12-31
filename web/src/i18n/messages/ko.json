@@ -6887,18 +6887,6 @@
         "columns": {
           "category": {
             "header": "카테고리"
-          },
-          "input": {
-            "header": "입력"
-          },
-          "output": {
-            "header": "출력"
-          },
-          "spend": {
-            "header": "비용"
-          },
-          "tokens": {
-            "header": "토큰"
           }
         },
         "empty": {
@@ -8893,21 +8881,10 @@
           }
         },
         "empty": {
-          "description": "현재 필터와 일치하는 사용 내역이 없습니다."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "모든 플로우"
-          },
-          "allModels": {
-            "label": "모든 모델"
-          }
+          "description": "이 검색과 일치하는 사용자가 없습니다."
         },
         "row": {
           "ariaLabel": "{email}의 사용 내역 보기"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {사용자 #명} other {사용자 #명}}"
         },
         "search": {
           "ariaLabel": "이메일로 사용자 검색",
