@@ -85,53 +85,80 @@ function VersionRow({
       version: version.version,
       other: compareWith.version,
     });
+  // The link holds the text, so a cut name or reason keeps its tooltip.
+  const summary = (
+    <>
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        gap={2}
+        height="auto"
+        className="min-h-7"
+      >
+        <div className="min-w-7 shrink-0">
+          <Text font="main-ui-action" color="text-04">
+            {t("versionLabel", { version: version.version })}
+          </Text>
+        </div>
+        <div className="min-w-0 flex-1">
+          <Text
+            as="p"
+            font="main-ui-body"
+            color="text-04"
+            maxLines={1}
+            overflowTooltip
+          >
+            {version.restored_from_version != null
+              ? t("restoredFrom", { version: version.restored_from_version })
+              : author}
+          </Text>
+        </div>
+        <div className="shrink-0">
+          <Text font="secondary-body" color="text-03">
+            {format.dateTime(new Date(version.created_at), {
+              timeStyle: "short",
+            })}
+          </Text>
+        </div>
+      </Section>
+      {version.reason && (
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          maxLines={1}
+          overflowTooltip
+        >
+          {version.reason}
+        </Text>
+      )}
+    </>
+  );
   return (
     <Hoverable.Root group={HOVER_GROUP}>
       <div
         data-testid="library-version-row"
         className={cn(
-          "relative rounded-08 px-2 py-1 transition-colors",
+          "rounded-08 pe-2 transition-colors",
           shown ? "bg-action-selection-01" : "hover:bg-background-tint-02"
         )}
       >
-        {!shown && (
-          <NavLink
-            href={libraryFileHref(
-              fileId,
-              version.version === newest ? null : version.version
-            )}
-            aria-label={t("openAriaLabel", { version: version.version })}
-            className="absolute inset-0 rounded-08 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
-          />
-        )}
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          gap={2}
-          height="auto"
-          className="min-h-7"
-        >
-          <div className="min-w-7 shrink-0">
-            <Text font="main-ui-action" color="text-04">
-              {t("versionLabel", { version: version.version })}
-            </Text>
-          </div>
-          <div className="min-w-0 flex-1">
-            <Text as="p" font="main-ui-body" color="text-04" maxLines={1}>
-              {version.restored_from_version != null
-                ? t("restoredFrom", { version: version.restored_from_version })
-                : author}
-            </Text>
-          </div>
+        <Section flexDirection="row" gap={2} height="auto">
+          {shown ? (
+            <div className="min-w-0 flex-1 py-1 ps-2">{summary}</div>
+          ) : (
+            <NavLink
+              href={libraryFileHref(
+                fileId,
+                version.version === newest ? null : version.version
+              )}
+              aria-label={t("openAriaLabel", { version: version.version })}
+              className="min-w-0 flex-1 rounded-08 py-1 ps-2 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
+            >
+              {summary}
+            </NavLink>
+          )}
           <div className="shrink-0">
-            <Text font="secondary-body" color="text-03">
-              {format.dateTime(new Date(version.created_at), {
-                timeStyle: "short",
-              })}
-            </Text>
-          </div>
-          {/* Above the row's link. A passive part lets the click through. */}
-          <div className="relative shrink-0">
             <Hoverable.Item group={HOVER_GROUP} variant="appear-on-hover">
               <Section
                 flexDirection="row"
@@ -187,11 +214,6 @@ function VersionRow({
             />
           )}
         </Section>
-        {version.reason && (
-          <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-            {version.reason}
-          </Text>
-        )}
       </div>
     </Hoverable.Root>
   );

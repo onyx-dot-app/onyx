@@ -3,13 +3,14 @@
 import type { ReactNode } from "react";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 import type { LibraryCrumb } from "@/lib/library/types";
 import LibraryBreadcrumb from "@/sections/library/LibraryBreadcrumb";
 import LibrarySearch from "@/sections/library/LibrarySearch";
 import LibraryViewSwitch from "@/sections/library/LibraryViewSwitch";
 
 interface LibraryPageHeaderProps {
-  title: string;
+  title: string | RichStr;
   /** The path to a folder below My files; it takes the title's place. */
   trail?: LibraryCrumb[];
   myRootId: string | null;

@@ -112,6 +112,20 @@ export class LibraryPage {
     };
   }
 
+  /** The title, the search and New share one row: their centers are level. */
+  async expectHeaderInOneRow(): Promise<void> {
+    const centers = await Promise.all(
+      [this.pageTitle, this.homeSearch, this.newMenuButton].map(
+        async (part) => {
+          const box = await part.boundingBox();
+          expect(box).not.toBeNull();
+          return (box?.y ?? 0) + (box?.height ?? 0) / 2;
+        }
+      )
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(4);
+  }
+
   get suggested(): Locator {
     return this.page.getByTestId("library-suggested");
   }

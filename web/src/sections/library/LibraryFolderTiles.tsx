@@ -39,20 +39,18 @@ export default function LibraryFolderTiles({
             onContextMenu={(event) => menu.openAt(folder, event)}
           >
             <SelectCard state="empty" border="solid" padding={0} rounding={3}>
-              <div className="relative">
-                {/* Over the whole tile, so a new tab and a drag work as on
-                    any link; the menu lies above it. */}
+              <Section
+                flexDirection="row"
+                gap={0}
+                height="auto"
+                padding={[0, 2, 0, 0]}
+              >
+                {/* The link holds the name, so the name keeps its tooltip,
+                    and a new tab and a drag work as on any link. */}
                 <NavLink
                   href={libraryFolderHref(folder.id)}
                   aria-label={t("open", { name: folder.name })}
-                  className="absolute inset-0 z-10 rounded-12 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
-                />
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  gap={2}
-                  height="auto"
-                  padding={[2, 2, 2, 3]}
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-12 py-3 ps-3 pe-2 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
                 >
                   <SvgFolder size={16} className="shrink-0 stroke-text-03" />
                   <div className="min-w-0 flex-1">
@@ -66,19 +64,13 @@ export default function LibraryFolderTiles({
                       {folder.name}
                     </Text>
                   </div>
-                  <div className="relative z-20 shrink-0">
-                    <Hoverable.Item
-                      group={HOVER_GROUP}
-                      variant="appear-on-hover"
-                    >
-                      <LibraryRowMenu
-                        row={folder}
-                        items={menu.itemsOf(folder)}
-                      />
-                    </Hoverable.Item>
-                  </div>
-                </Section>
-              </div>
+                </NavLink>
+                <div className="shrink-0">
+                  <Hoverable.Item group={HOVER_GROUP} variant="appear-on-hover">
+                    <LibraryRowMenu row={folder} items={menu.itemsOf(folder)} />
+                  </Hoverable.Item>
+                </div>
+              </Section>
             </SelectCard>
           </Hoverable.Root>
         ))}

@@ -38,8 +38,12 @@ export default function LibrarySidebarContent() {
   const navigation = useNavigation();
   const currentView = useCurrentLibraryView();
   const drives = useLibraryDrives();
-  const { folders, complete } = useLibrarySubfolders(drives.root?.id ?? null);
-  const topFolderId = useCurrentTopFolderId(folders);
+  const { folders, complete, isLoading } = useLibrarySubfolders(
+    drives.root?.id ?? null
+  );
+  const topFolderId = useCurrentTopFolderId(
+    drives.isLoading || isLoading ? undefined : folders
+  );
   // Folded, the folders would be a column of the same icon.
   const folded = useSidebarFolded();
   const isSelected = (view: LibraryView) =>

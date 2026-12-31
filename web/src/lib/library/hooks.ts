@@ -245,20 +245,23 @@ export function useCurrentLibraryView(): LibraryView | null {
 
 /**
  * The one of `topFolders` that is open or holds the open folder or file: null
- * when none does, undefined while the page's item loads.
+ * when none does, undefined while the page's item or `topFolders` (undefined)
+ * loads.
  */
 export function useCurrentTopFolderId(
-  topFolders: LibraryChild[]
+  topFolders: LibraryChild[] | undefined
 ): string | null | undefined {
   const item = parseLibraryItemPath(usePathname());
   const folder = useLibraryFolder(item?.kind === "folder" ? item.id : null);
   const file = useLibraryFile(item?.kind === "file" ? item.id : null, {
     revalidateOnFocus: false,
   });
-  const isTop = (id?: string) => topFolders.some((top) => top.id === id);
+  const isTop = (id?: string) =>
+    topFolders?.some((top) => top.id === id) ?? false;
   // Known from the URL, so a click on a folder selects it at once.
   if (item?.kind === "folder" && isTop(item.id)) return item.id;
-  if (folder.isLoading || file.isLoading) return undefined;
+  if (item === null) return null;
+  if (!topFolders || folder.isLoading || file.isLoading) return undefined;
   const trail = folder.data ? folderTrail(folder.data) : file.data?.breadcrumb;
   // The first crumb is My files.
   const top = trail?.[1]?.id;

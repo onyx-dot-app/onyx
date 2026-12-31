@@ -101,6 +101,7 @@ test.describe("Library home", () => {
 
     await library.gotoView("all");
     const home = await library.headerTops();
+    await library.expectHeaderInOneRow();
     await library.gotoMyFiles();
     expect(await library.headerTops()).toEqual(home);
     // A folder's path takes the place of the title.

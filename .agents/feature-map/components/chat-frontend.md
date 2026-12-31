@@ -1871,7 +1871,7 @@ the fold control, then Chats, Agents, Scheduled, Library (only with `LIBRARY_ENA
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Library (`/app/library/**`, `sections/library/LibrarySidebarContent.tsx`: All and My files), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Library (`/app/library/**`, `sections/library/LibrarySidebarContent.tsx`: Home, My files and the folders at its top), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
 The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and

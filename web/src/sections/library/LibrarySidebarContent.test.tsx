@@ -19,12 +19,16 @@ const TRAIL = [
 ];
 let mockTotalFolders = 1;
 let mockListed = true;
+let mockFoldersLoading = false;
 // What the server answers for each path.
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
   __esModule: true,
   default: (key: string | null) => ({
-    data: key ? mockCachedAnswer(key) : undefined,
+    data:
+      key && !(mockFoldersLoading && key.includes("/children"))
+        ? mockCachedAnswer(key)
+        : undefined,
     error: undefined,
     isLoading: false,
     mutate: jest.fn(),
@@ -61,6 +65,7 @@ beforeEach(() => {
   mockPathname = "/app/library";
   mockTotalFolders = 1;
   mockListed = true;
+  mockFoldersLoading = false;
 });
 
 describe("LibrarySidebarContent", () => {
@@ -100,6 +105,20 @@ describe("LibrarySidebarContent", () => {
     mockPathname = path;
     render(<LibrarySidebarContent />);
     expect(selectedLinks()).toEqual([selected]);
+  });
+
+  it("selects nothing in a folder until the top folders load", () => {
+    mockPathname = `/app/library/folders/${DEEP}`;
+    mockFoldersLoading = true;
+    render(<LibrarySidebarContent />);
+    expect(selectedLinks()).toEqual([]);
+  });
+
+  it("selects My files at once on its page", () => {
+    mockPathname = "/app/library/my-files";
+    mockFoldersLoading = true;
+    render(<LibrarySidebarContent />);
+    expect(selectedLinks()).toEqual(["My files"]);
   });
 
   it("selects My files when the page's folder is not listed", () => {

@@ -201,7 +201,16 @@ export default function LibraryTabs() {
 
   const activeKey = activeId ?? HOME_KEY;
   useEffect(() => {
-    reveal(links.current.get(activeKey));
+    // The link's parent is the whole tab, with its close button.
+    const revealActive = () =>
+      reveal(links.current.get(activeKey)?.parentElement);
+    revealActive();
+    const element = scroller.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    // The file's actions narrow the strip when its file loads.
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [activeKey, state.tabs.length, reveal]);
 
   const order = [HOME_KEY, ...state.tabs.map((tab) => tab.id)];
