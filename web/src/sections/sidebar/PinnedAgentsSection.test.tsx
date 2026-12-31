@@ -112,8 +112,14 @@ test("the agent in use keeps its row in the collapsed list", () => {
   expect(names[5]).toContain("Agent 8");
 });
 
-test("six pins all show, as Show more would take the sixth row", () => {
-  expect(rowNames(many.slice(0, 6))).toHaveLength(6);
+test.each([
+  ["six pins", 6, undefined],
+  ["seven pins with the seventh in use", 7, many[6]],
+])("%s all show, as Show more would hide only one", (_, count, active) => {
+  mockActive = active;
+  const names = rowNames(many.slice(0, count));
+  mockActive = undefined;
+  expect(names).toHaveLength(count);
   expect(
     screen.queryByRole("button", { name: "Show more" })
   ).not.toBeInTheDocument();

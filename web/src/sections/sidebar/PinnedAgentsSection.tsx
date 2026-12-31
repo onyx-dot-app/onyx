@@ -160,14 +160,13 @@ export default function PinnedAgentsSection({
   const visibleAgents = pinnedAgents.filter((agent) => agent.id !== 0);
   const ids = visibleAgents.map((agent) => agent.id);
   const [expanded, setExpanded] = useState(false);
+  const firstAgents = visibleAgents.filter(
+    (agent, index) => index < COLLAPSED_COUNT || agent.id === activeAgentId
+  );
   // "Show more" takes a row itself, so it never hides only one agent.
-  const collapsible = visibleAgents.length > COLLAPSED_COUNT + 1;
+  const collapsible = visibleAgents.length - firstAgents.length > 1;
   const collapsed = collapsible && !expanded;
-  const shownAgents = collapsed
-    ? visibleAgents.filter(
-        (agent, index) => index < COLLAPSED_COUNT || agent.id === activeAgentId
-      )
-    : visibleAgents;
+  const shownAgents = collapsed ? firstAgents : visibleAgents;
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     const from = ids.indexOf(Number(active.id));
