@@ -280,6 +280,8 @@ def test_exit_statuses_do_not_change(
     scripts = {
         "ok": "",
         "code": "import sys; sys.exit(3)",
+        "negative": "import sys; sys.exit(-1)",
+        "large": "import sys; sys.exit(2**31 + 5)",
         "message": "import sys; sys.exit('bad settings')",
         "crash": "raise ValueError('crashed at its start')",
         "sigkill": "import os; os.kill(os.getpid(), 9)",

@@ -49,6 +49,9 @@ _SUPERVISOR_ENV_PREFIX = "SUPERVISOR_"
 _STAT_ARG_START = 45
 _STAT_ARG_END = 46
 
+# An exit status has 8 bits. os._exit() raises on a larger number, but sys.exit() does not.
+_EXIT_STATUS_MASK = 0xFF
+
 _random_generators: list[random.Random] = []
 
 
@@ -151,7 +154,7 @@ def _exit_code(error: SystemExit) -> int:
     if error.code is None:
         return 0
     if isinstance(error.code, int):
-        return error.code
+        return error.code & _EXIT_STATUS_MASK
     print(error.code, file=sys.stderr)
     return 1
 
