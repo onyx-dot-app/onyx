@@ -110,6 +110,13 @@ Mention = Annotated[
     SkillMention | IntegrationMention | AgentMention, Field(discriminator="type")
 ]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
+# What a saved prompt keeps: its `/` menu offers no agents.
+PromptMention = Annotated[
+    SkillMention | IntegrationMention, Field(discriminator="type")
+]
+PromptMentions = Annotated[
+    list[PromptMention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)
+]
 RecordedMention = Annotated[
     RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
     Field(discriminator="type"),

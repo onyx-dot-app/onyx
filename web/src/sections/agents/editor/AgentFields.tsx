@@ -34,6 +34,9 @@ import type {
   AgentFormValues,
   BuiltInTools,
 } from "@/sections/agents/editor/agentForm";
+import PromptInputField, {
+  type PromptInputFieldProps,
+} from "@/sections/input/PromptInputField";
 import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
 import { useDraft } from "@/hooks/useDraft";
 import { restoreIntegrationDrafts } from "@/lib/agents/integrations";
@@ -188,7 +191,28 @@ export function OverviewFields() {
   );
 }
 
-export function InstructionsField() {
+/** A prompt of the agent, whose `/` menu offers the agent's integrations. */
+function AgentPromptField(
+  props: Pick<PromptInputFieldProps, "name" | "placeholder" | "shared">
+) {
+  const { values } = useFormikContext<AgentFormValues>();
+  return (
+    <PromptInputField
+      {...props}
+      rightSection={<InsertUserVariableMenu fieldName={props.name} />}
+      integrationIds={values.integrations.map(
+        (integration) => integration.integration_id
+      )}
+    />
+  );
+}
+
+interface InstructionsFieldProps {
+  /** Other people use the agent. */
+  shared: boolean;
+}
+
+export function InstructionsField({ shared }: InstructionsFieldProps) {
   const t = useTranslations("agents");
   return (
     <InputVertical
@@ -197,31 +221,31 @@ export function InstructionsField() {
       suffix={t("editor.suffix.optional")}
       description={t("editor.prompts.instructions.description")}
     >
-      <InputTextAreaField
+      <AgentPromptField
         name="instructions"
+        shared={shared}
         placeholder={t("editor.prompts.instructions.placeholder")}
-        rightSection={<InsertUserVariableMenu fieldName="instructions" />}
       />
     </InputVertical>
   );
 }
 
 /** The Instructions tab: the agent's prompt and its reminders. */
-export function InstructionsFields() {
+export function InstructionsFields({ shared }: InstructionsFieldProps) {
   const t = useTranslations("agents");
   return (
     <>
-      <InstructionsField />
+      <InstructionsField shared={shared} />
       <InputVertical
         withLabel="reminders"
         title={t("editor.advanced.reminders.title")}
         suffix={t("editor.suffix.optional")}
         description={t("editor.advanced.reminders.description")}
       >
-        <InputTextAreaField
+        <AgentPromptField
           name="reminders"
+          shared={shared}
           placeholder={t("editor.advanced.reminders.placeholder")}
-          rightSection={<InsertUserVariableMenu fieldName="reminders" />}
         />
       </InputVertical>
       <InputHorizontal

@@ -199,8 +199,8 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await editor.save();
 
       await editor.editTab(agentId, "Instructions");
-      await expect(editor.instructionsInput).toHaveValue(assistantInstructions);
-      await expect(editor.remindersInput).toHaveValue(assistantReminder);
+      await expect(editor.instructionsInput).toHaveText(assistantInstructions);
+      await expect(editor.remindersInput).toHaveText(assistantReminder);
       await editor.instructionsInput.fill(editedAssistantInstructions);
       await editor.remindersInput.fill(editedAssistantReminder);
       await editor.save();

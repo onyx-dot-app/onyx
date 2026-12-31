@@ -1,5 +1,6 @@
 import {
   deferred,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -576,6 +577,12 @@ function field<T extends HTMLElement>(panel: HTMLElement, selector: string): T {
   return element;
 }
 
+/** Types at the end of a prompt field, whose editor `userEvent` cannot type in. */
+function append(prompt: HTMLElement, text: string) {
+  prompt.textContent += text;
+  fireEvent.input(prompt);
+}
+
 function saveCalls(fetchMock: jest.SpyInstance) {
   return fetchMock.mock.calls.filter(
     ([input, init]) =>
@@ -593,9 +600,7 @@ test("edits on two tabs save together in one request, with no dialog between tab
   await userEvent.paste("Answers billing questions");
   await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
   const instructions = await shownTab(/instructions$/);
-  await userEvent.click(field(instructions, "textarea[name='instructions']"));
-  await userEvent.keyboard("{End}");
-  await userEvent.paste(" more");
+  append(field(instructions, "#instructions"), " more");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   // The Overview tab has a dot for its unsaved change.
   expect(
@@ -748,10 +753,7 @@ test("a save whose reload fails says so", async () => {
     },
   });
 
-  await userEvent.type(
-    field(await shownTab(), "textarea[name='instructions']"),
-    " more"
-  );
+  append(field(await shownTab(), "#instructions"), " more");
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
 
   await waitFor(() =>
@@ -776,27 +778,21 @@ test("a slow save from a closed edit session does not close a new one", async ()
       })
   );
   const { fetchMock } = first;
-  await userEvent.type(
-    field(await shownTab(), "textarea[name='instructions']"),
-    " more"
-  );
+  append(field(await shownTab(), "#instructions"), " more");
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
   await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
   // The user leaves while the save runs, then opens edit mode again.
   first.unmount();
   render(<CustomizeAgentPage agentId={7} />);
-  const textarea = field<HTMLTextAreaElement>(
-    await shownTab(),
-    "textarea[name='instructions']"
-  );
-  await userEvent.type(textarea, " again");
+  const textarea = field(await shownTab(), "#instructions");
+  append(textarea, " again");
 
   finishSave({ id: 7 });
 
   // The old session's save ends; then it would close edit mode.
   await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
   expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
-  expect(textarea).toHaveValue("Old instructions again");
+  expect(textarea).toHaveTextContent("Old instructions again");
 });
 
 test("the Instructions tab keeps the instructions' line breaks", async () => {
@@ -894,10 +890,7 @@ test("a running save locks the fields of every tab, and its end closes edit mode
       })
   );
 
-  await userEvent.type(
-    field(await shownTab(), "textarea[name='instructions']"),
-    " more"
-  );
+  append(field(await shownTab(), "#instructions"), " more");
   const fields = screen.getAllByTestId("agent-edit-fields");
   expect(fields).toHaveLength(5);
   fields.forEach((panel) => expect(panel).not.toHaveAttribute("inert"));
@@ -934,11 +927,8 @@ test("a failed save keeps edit mode and the draft of every tab, unlocks the fiel
   );
   await userEvent.type(starter, "Hi");
   await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
-  const textarea = field<HTMLTextAreaElement>(
-    await shownTab(/instructions$/),
-    "textarea[name='instructions']"
-  );
-  await userEvent.type(textarea, " more");
+  const textarea = field(await shownTab(/instructions$/), "#instructions");
+  append(textarea, " more");
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
   await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
   // The user clicks elsewhere on the page while the save runs.
@@ -950,7 +940,7 @@ test("a failed save keeps edit mode and the draft of every tab, unlocks the fiel
     .getAllByTestId("agent-edit-fields")
     .forEach((panel) => expect(panel).not.toHaveAttribute("inert"));
   expect(screen.getByRole("button", { name: editCopy.save })).toHaveFocus();
-  expect(textarea).toHaveValue("Old instructions more");
+  expect(textarea).toHaveTextContent("Old instructions more");
   expect(starter).toHaveValue("Hi");
 });
 test("the save of a reopened edit session sends only what changed in it", async () => {
@@ -972,10 +962,7 @@ test("the save of a reopened edit session sends only what changed in it", async 
   });
   const { fetchMock } = view;
 
-  await userEvent.type(
-    field(await shownTab(), "textarea[name='instructions']"),
-    " more"
-  );
+  append(field(await shownTab(), "#instructions"), " more");
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
   await waitFor(() =>
     expect(mockReplace).toHaveBeenCalledWith(
@@ -991,18 +978,15 @@ test("the save of a reopened edit session sends only what changed in it", async 
   view.rerender(<CustomizeAgentPage agentId={7} />);
   await waitFor(() =>
     expect(
-      field<HTMLTextAreaElement>(
+      field(
         document.querySelector<HTMLElement>(
           '[role="tabpanel"][data-state="active"]'
         )!,
-        "textarea[name='instructions']"
+        "#instructions"
       )
-    ).toHaveValue("Old instructions more")
+    ).toHaveTextContent("Old instructions more")
   );
-  await userEvent.type(
-    field(await shownTab(), "textarea[name='instructions']"),
-    " again"
-  );
+  append(field(await shownTab(), "#instructions"), " again");
   await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
 
   await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(2));

@@ -157,7 +157,7 @@ export default function CreateAgentPage() {
                 <>
                   <NameField />
                   <DescriptionField />
-                  <InstructionsField />
+                  <InstructionsField shared={false} />
                 </>
               ),
               footer: (

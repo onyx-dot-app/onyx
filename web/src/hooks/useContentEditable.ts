@@ -12,7 +12,6 @@ import {
   setCursorBeforeNode,
   insertTextAtCursor as insertTextAtCursorUtil,
   insertNodeAtCursor as insertNodeAtCursorUtil,
-  readContent,
   getTextContent,
   selectedTileText,
   selectionIsNode,
@@ -29,7 +28,7 @@ import {
 } from "@/lib/contentEditable";
 import {
   createRichInputTileNode,
-  tileMention,
+  readMentions,
   deleteCharBetweenTiles,
   getAdjacentRichTile,
   moveFocusPastTiles,
@@ -94,6 +93,8 @@ export interface UseContentEditableOptions {
   pasteTilesEnabled?: boolean;
   onContentChange?: (text: string) => void;
   disabled?: boolean;
+  /** Focus the input on mount. A form field leaves the focus where it is. */
+  autoFocus?: boolean;
 }
 
 export interface UseContentEditableReturn {
@@ -107,7 +108,11 @@ export interface UseContentEditableReturn {
   setMessage: (
     text: string,
     mentions?: readonly ComposedMention[],
-    options?: { focus?: boolean }
+    options?: {
+      focus?: boolean;
+      /** False adds no undo step: undo does not bring back what was there. */
+      undoable?: boolean;
+    }
   ) => void;
   clearMessage: () => void;
   handleInput: (event: React.SyntheticEvent<HTMLDivElement>) => string;
@@ -153,6 +158,7 @@ export function useContentEditable({
   pasteTilesEnabled = false,
   onContentChange,
   disabled = false,
+  autoFocus = true,
 }: UseContentEditableOptions): UseContentEditableReturn {
   const t = useTranslations("chat.input.richTile");
   const ref = useRef<HTMLDivElement>(null);
@@ -221,7 +227,7 @@ export function useContentEditable({
   }, [wrapperRef]);
 
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || !autoFocus) return;
     ref.current?.focus();
   }, []);
 
@@ -343,9 +349,11 @@ export function useContentEditable({
     if (!el) return "";
 
     // A paste tile has no text until React renders it, so look for tiles too.
+    // A lone newline shows as no line: Chrome leaves the last one when the
+    // user deletes all the text.
     if (
       !isComposingRef.current &&
-      !el.textContent &&
+      (!el.textContent || getTextContent(el) === "\n") &&
       el.innerHTML &&
       !el.querySelector("[data-rich-tile]")
     ) {
@@ -353,15 +361,10 @@ export function useContentEditable({
     }
     if (!isComposingRef.current) decorateMarks(el);
 
-    const { text, tiles } = readContent(el);
+    const { text, mentions: placed } = readMentions(el);
     messageRef.current = text;
     setMessageState(text);
-    setMentions(
-      tiles.flatMap(({ tile, index }): PlacedMention[] => {
-        const mention = tileMention(tile);
-        return mention ? [{ ...mention, index }] : [];
-      })
-    );
+    setMentions(placed);
     const tilesNow = readPasteTiles(el);
     setPasteTiles(tilesNow);
     setPasteExpandHintVisible(tilesNow.length > 0);
@@ -629,9 +632,17 @@ export function useContentEditable({
       }
       if (
         (inputType === "insertLineBreak" || inputType === "insertParagraph") &&
-        ref.current &&
-        breakListLine(ref.current)
+        ref.current
       ) {
+        if (!breakListLine(ref.current)) {
+          if (inputType === "insertLineBreak") return;
+          // An Enter that the host does not take, as in a form field: the
+          // browser's paragraph is a `<div>`, which the `/` menu and the
+          // text read as no line. Its line break also moves the caret.
+          event.preventDefault();
+          document.execCommand("insertLineBreak");
+          return;
+        }
         event.preventDefault();
         syncFromDOM();
         resize();
@@ -742,12 +753,12 @@ export function useContentEditable({
     (
       text: string,
       picked: readonly ComposedMention[] = [],
-      { focus = true } = {}
+      { focus = true, undoable = true } = {}
     ) => {
       const el = ref.current;
       if (!el) return;
 
-      pushUndoSnapshot();
+      if (undoable) pushUndoSnapshot();
       clearTileSelection();
       setTilePopover(null);
       setPasteExpandHintVisible(false);

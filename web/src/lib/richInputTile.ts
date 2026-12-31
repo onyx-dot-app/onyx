@@ -1,6 +1,7 @@
 import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
-import type { Mention } from "@/lib/chat/types";
+import type { Mention, PlacedMention } from "@/lib/chat/types";
+import { readContent } from "@/lib/contentEditable";
 
 /** Value stored in a tile's `data-tile-type` for `/` and `@` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
@@ -207,6 +208,34 @@ export interface RichTileConfig extends RichTileText {
   removeLabel: string;
 }
 
+/** Shows `warning` on a skill tile, or clears it when null: warning colors,
+ * and the warning in the tooltip and the accessible description. */
+export function setSkillTileWarning(
+  tile: HTMLElement,
+  warning: string | null
+): void {
+  const { tagColor } = MENTION_TILE_SPECS.skill;
+  const warned = tile.hasAttribute("data-tile-warning");
+  if (warned !== (warning !== null)) {
+    const from = warned ? "warning" : tagColor;
+    const to = warned ? tagColor : "warning";
+    const swap = (part: Element, classes: (color: StatusColor) => string) => {
+      part.classList.remove(...classes(from).split(" "));
+      part.classList.add(...classes(to).split(" "));
+    };
+    swap(tile, (color) => BADGE_COLORS[color].bg);
+    tile
+      .querySelectorAll(".rich-input-tile-icon, .rich-input-tile-preview")
+      .forEach((part) => swap(part, badgeTextClass));
+  }
+  const [title = ""] = tile.title.split("\n");
+  tile.title = warning ? `${title}\n${warning}` : title;
+  for (const name of ["data-tile-warning", "aria-description"]) {
+    if (warning === null) tile.removeAttribute(name);
+    else tile.setAttribute(name, warning);
+  }
+}
+
 /** The mention a tile that `createRichInputTileNode` made holds, or null. */
 export function tileMention(tile: Element): Mention | null {
   const type = tile.getAttribute("data-mention-type");
@@ -217,6 +246,19 @@ export function tileMention(tile: Element): Mention | null {
   if (!Number.isInteger(id)) return null;
   if (type === "agent") return { type, persona_id: id, name };
   return type === "integration" ? { type, integration_id: id, name } : null;
+}
+
+/** The input's text, and its mention tiles in text order. */
+export function readMentions(input: HTMLElement): {
+  text: string;
+  mentions: PlacedMention[];
+} {
+  const { text, tiles } = readContent(input);
+  const mentions = tiles.flatMap(({ tile, index }): PlacedMention[] => {
+    const mention = tileMention(tile);
+    return mention ? [{ ...mention, index }] : [];
+  });
+  return { text, mentions };
 }
 
 export function createRichInputTileNode(

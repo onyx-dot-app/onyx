@@ -34,6 +34,7 @@ function task(
     id: name,
     name,
     prompt: `Prompt of ${name}`,
+    mentions: [],
     human_readable_schedule: "Every day at 9:00 AM",
     rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY",
     timezone: "UTC",

@@ -51,9 +51,9 @@ export class AgentEditorPage {
   constructor(page: Page) {
     this.page = page;
     this.nameInput = page.locator('input[name="name"]');
-    this.instructionsInput = page.locator('textarea[name="instructions"]');
+    this.instructionsInput = page.locator("#instructions");
+    this.remindersInput = page.locator("#reminders");
     this.descriptionInput = page.locator('textarea[name="description"]');
-    this.remindersInput = page.locator('textarea[name="reminders"]');
     this.knowledgeToggle = page.locator(
       'button[role="switch"][name="enable_knowledge"]'
     );

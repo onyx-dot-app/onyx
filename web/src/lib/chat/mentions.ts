@@ -9,6 +9,7 @@ import {
 } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { escapeRegex } from "@/lib/sidebar/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
@@ -282,6 +283,57 @@ export function placeMentions(
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);
+}
+
+/** The skills and integrations that saved instructions name. Instructions
+ * keep only their text, so their tiles come back from it. */
+export function textMentions(
+  text: string,
+  { skills, integrations }: PickerSections
+): PlacedMention[] {
+  const skillNames = new Set(skills.map(({ name }) => name));
+  return wordMentions(text, [
+    ...skills.map(({ name }): Mention => ({ type: "skill", name })),
+    // The text cannot tell a skill from an integration of the same name.
+    ...integrations
+      .filter(({ integration }) => !skillNames.has(integration.name))
+      .map(
+        ({ integration: { id, name } }): Mention => ({
+          type: "integration",
+          integration_id: id,
+          name,
+        })
+      ),
+  ]);
+}
+
+/** Each `/name` of `mentions` in `text` that starts a word and ends one, at
+ * its place: every occurrence, as the backend keeps a pick while its name is
+ * in the prompt (`scheduled_tasks/operations.py:_mentions_in_prompt`).
+ * Longer names match first, so `/code` never takes the start of
+ * `/code-review`. Chinese, Japanese and Korean put no space between words, so
+ * their text can touch a name. Mentions that share a name take its places in order, and
+ * the last one takes the rest. */
+export function wordMentions(
+  text: string,
+  mentions: readonly ComposedMention[]
+): PlacedMention[] {
+  const byName = Map.groupBy(
+    mentions.filter(hasName).filter((m) => m.type !== "agent"),
+    (m) => m.name
+  );
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  if (!names.length) return [];
+  const word = new RegExp(
+    `(?<![^\\s(\\[{"'\\u0080-\\uffff])${MENTION_TRIGGER}(${names.map(escapeRegex).join("|")})` +
+      `(?=$|[\\s.,;:!?)\\]}"'”’。、，．！？；：）」』】]|(?<=[!-~])[^\\x00-\\x7f])`,
+    "g"
+  );
+  return Array.from(text.matchAll(word)).flatMap(({ 1: name = "", index }) => {
+    const held = byName.get(name) ?? [];
+    const mention = held.length > 1 ? held.shift() : held[0];
+    return mention ? [{ ...bareMention(mention), index }] : [];
+  });
 }
 
 /** The mentions a request sends: each one once, in order, without its
