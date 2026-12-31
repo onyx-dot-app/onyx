@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { MinimalAgent } from "@/lib/agents/types";
 import type { Message } from "@/app/app/types";
 import { PacketType, StopReason } from "@/app/app/services/streamingModels";
-import type { ChatSubagent } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SubagentBar, SubagentView } from "@/sections/chat/SubagentView";
 
@@ -76,12 +76,16 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
-jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => agent }));
+jest.mock("@/lib/agents/hooks", () => ({
+  useActiveAgent: () => agent,
+  useAgent: () => ({ agent: null }),
+}));
 const worker: ChatSubagent = {
   id: "agent-1",
   path: "/root/worker",
   status: "complete",
   stopped_by_user: false,
+  named_by_user: false,
   started_at: null,
   latest_run_id: 2,
   stream_id: null,

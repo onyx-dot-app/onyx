@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "Pulsa la flecha arriba para editar los mensajes en cola",
           "searchPlaceholder": "Buscar en las fuentes conectadas",
           "speakingPlaceholder": "{appName} está hablando...",
-          "readOnlyPlaceholder": "Solo lectura"
+          "readOnlyPlaceholder": "Solo lectura",
+          "agentPlaceholder": "Pregunta lo que quieras, o usa @ para elegir un agente"
         },
         "sendButton": {
           "processingFilesTooltip": "Esperando a que terminen de procesarse los archivos adjuntos",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "Elige una respuesta antes de poner un mensaje en cola.",
           "incognitoHint": "Espera a que termine la respuesta en el chat de incógnito.",
           "sendHint": "Enviar en el siguiente paso de esta respuesta",
+          "queueHint": "Enviar cuando termine esta respuesta",
           "interruptHint": "Interrumpir el trabajo actual y enviar este mensaje",
           "interruptLabel": "Interrumpir",
           "waitHint": "Espera a que termine la respuesta."
         },
         "questionAttachmentsHint": "Las respuestas a las preguntas del agente no pueden incluir archivos. Quita los archivos para responder.",
+        "questionAgentsHint": "Las respuestas a las preguntas del agente no pueden nombrar agentes. Quita los agentes para responder.",
         "readOnly": {
           "tooltip": "El playground es de solo lectura: su prueba ha terminado."
         },
         "setUpProvider": {
           "label": "Configurar proveedor de IA"
-        }
+        },
+        "agentsNeedOneModelHint": "Un mensaje que nombra agentes se ejecuta con un modelo. Quita los otros modelos para enviarlo."
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "Gestionar habilidades"
+        },
+        "agentsGroup": {
+          "label": "Agentes"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "Detener reproducción"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agente",
+        "regenerateTurn": "Volver a ejecutar todo el mensaje",
+        "open": "Abrir el trabajo de {name}",
+        "failed": "{name} no pudo terminar su respuesta."
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "Una pregunta",
       "previous": "Solicitud anterior ({position} de {count})",
       "next": "Siguiente solicitud ({position} de {count})"
+    },
+    "agentMention": {
+      "noAccess": "No puedes usar un agente que nombra este mensaje. Pide a su propietario que lo comparta contigo.",
+      "projectChat": "Un chat de proyecto no puede ejecutar otros agentes.",
+      "incognitoChat": "Un chat de incógnito no puede ejecutar otros agentes.",
+      "tooManyAgents": "Un mensaje puede nombrar como máximo 5 agentes."
     }
   },
   "common": {

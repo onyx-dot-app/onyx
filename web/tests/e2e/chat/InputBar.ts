@@ -32,6 +32,8 @@ export class InputBar {
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
   readonly skillPicker: Locator;
+  /** The `@name` tiles of the agents that the message names. */
+  readonly agentMentionTiles: Locator;
 
   readonly tile: Locator;
   readonly tileRemoveButton: Locator;
@@ -53,6 +55,9 @@ export class InputBar {
     );
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
+    this.agentMentionTiles = this.textbox.locator(
+      '[data-mention-type="agent"]'
+    );
 
     this.tile = this.container.locator("[data-rich-tile]");
     this.tileRemoveButton = this.container.locator(
@@ -68,6 +73,14 @@ export class InputBar {
     this.tilePopoverSize = this.tilePopover.getByText(
       /\d+ (lines|characters?)/
     );
+  }
+
+  /** Types `@query` and picks agent `agentId` from the `@` menu: a tile
+   * that runs the agent as a subagent for one message. */
+  async pickAgent(query: string, agentId: number): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`@${query}`);
+    await this.page.getByTestId(`agent-picker-row-${agentId}`).click();
   }
 
   async fill(text: string): Promise<void> {

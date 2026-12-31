@@ -497,7 +497,11 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `/` through the caret to the next whitespace.
+  runs from the `/` (or `@`) through the caret to the next whitespace; before
+  the caret it can hold spaces, so `/google cal` and `@Data An` match names of
+  several words, and the picker stays open across a space only while
+  something matches. A trigger followed by a space, or a new line in the
+  query, opens nothing.
   Typing or deleting opens the picker or changes its query. Skills or
   integrations that load after the user typed a `/` word match that word too,
   while the input keeps the focus and the caret and the picker was not
@@ -679,9 +683,13 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog (`SkillsCatalog`: its text, its skills
 and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type` with two kinds: a skill (`SkillMention`,
-`{type: "skill", name}`) and an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+discriminated union on `type` with three kinds: a skill (`SkillMention`,
+`{type: "skill", name}`), an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`), and an
+agent that runs as a subagent for the message (`AgentMention`, `{type:
+"agent", persona_id, name}`, at most
+`backend/onyx/chat/mention_models.py:MAX_AGENT_MENTIONS` per message;
+[[core-chat-loop#mentioned-agents]]). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
@@ -755,11 +763,12 @@ the chips of a sent question place each recorded mention on the first
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
 the composer writes only `/name`. A mention is identified by
-`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
-integration's `/name` is its display name and can hold spaces. The `/` menu
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration or agent by
+id; an integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
-connected integrations (`useAgentChatIntegrations`), each matched by a word
-of its name. A click on a row of the input bar's Integrations menu
+connected integrations (`useAgentChatIntegrations`), each matched when its
+name, read from the start of any word, starts with the query (case and
+repeated spaces ignored). A click on a row of the input bar's Integrations menu
 (`lib/integrations/hooks.tsx:useChatIntegrationsView`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still

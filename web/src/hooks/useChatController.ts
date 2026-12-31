@@ -142,6 +142,7 @@ interface UseChatControllerProps {
   llmManager: LlmManager;
   /** Owned by the surface, so the input bar and this read the same one. */
   toolConfiguration: ToolConfigurationHandle;
+  /** The agent that answers, and the agent a new chat is created with. */
   activeAgent: MinimalAgent | undefined;
   availableAgents: MinimalAgent[];
   existingChatSessionId: string | null;
@@ -162,6 +163,7 @@ export default function useChatController({
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
   const tDev = useTranslations("devMode");
+  const tAgentMention = useTranslations("chat.agentMention");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -745,7 +747,10 @@ export default function useChatController({
           messageToResend
         );
         // The chips show at once; the server's record replaces them.
-        initialUserNode = { ...result.initialUserNode, mentions };
+        initialUserNode = {
+          ...result.initialUserNode,
+          mentions,
+        };
         initialAgentNode = result.initialAgentNode;
 
         // In multi-model mode, create N assistant placeholder nodes (one per model).
@@ -1466,7 +1471,11 @@ export default function useChatController({
           // Surface FIFO errors (e.g. 429 before any packets arrive) so the
           // catch block replaces the thinking placeholder with an error message.
           if (stack.error) {
-            throw new Error(stack.error);
+            throw new Error(
+              stack.agentRejection
+                ? tAgentMention(stack.agentRejection)
+                : stack.error
+            );
           }
           streamSucceeded = true;
         }

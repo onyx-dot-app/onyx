@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "按上箭头键编辑排队的消息",
           "searchPlaceholder": "搜索已连接的来源",
           "speakingPlaceholder": "{appName} 正在朗读...",
-          "readOnlyPlaceholder": "只读"
+          "readOnlyPlaceholder": "只读",
+          "agentPlaceholder": "有问题尽管问，或用 @ 选择智能体"
         },
         "sendButton": {
           "processingFilesTooltip": "正在等待附件处理完成",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "请先选择回复，再将消息加入队列。",
           "incognitoHint": "在无痕聊天中，请等待回复结束。",
           "sendHint": "在此回复的下一步发送",
+          "queueHint": "在此回复完成后发送",
           "interruptHint": "中断当前工作并发送此消息",
           "interruptLabel": "中断",
           "waitHint": "请等待回复完成。"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "questionAgentsHint": "回答代理的问题时不能指定代理。请移除代理后再回答。",
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         },
         "setUpProvider": {
           "label": "设置 AI 提供商"
-        }
+        },
+        "agentsNeedOneModelHint": "指定了智能体的消息只能使用一个模型运行。请移除其他模型后再发送。"
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "管理技能"
+        },
+        "agentsGroup": {
+          "label": "智能体"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "停止播放"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "智能体",
+        "regenerateTurn": "重新运行整条消息",
+        "open": "打开 {name} 的工作",
+        "failed": "{name} 未能完成回答。"
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "一个问题",
       "previous": "上一个请求（第 {position} 个，共 {count} 个）",
       "next": "下一个请求（第 {position} 个，共 {count} 个）"
+    },
+    "agentMention": {
+      "noAccess": "你无法使用此消息指定的某个智能体。请其所有者与你共享。",
+      "projectChat": "项目聊天不能运行其他智能体。",
+      "incognitoChat": "无痕聊天不能运行其他智能体。",
+      "tooManyAgents": "一条消息最多可以指定 5 个智能体。"
     }
   },
   "common": {

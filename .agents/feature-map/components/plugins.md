@@ -1071,7 +1071,10 @@ chat load that started before a save was confirmed does not replace the saved
 copy. `flushToolOptions` resolves when the chat's save loop ends, so a caller
 can wait for the saved choice. A send that creates a chat hands its
 configuration to that chat's composer, which saves it. Session storage keeps
-only the configuration of a chat that does not exist yet.
+the configuration of a chat that does not exist yet, until that chat reads it.
+The approval mode is the chat's for every agent, also for the agents that
+a message names with `@`, and a send that creates a chat with an explicitly
+chosen agent saves the chosen mode on the new chat.
 
 ---
 

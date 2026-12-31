@@ -3,7 +3,17 @@
 import { createContext } from "react";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import type { ChatSubagent } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
+
+/** The name of the subagent that runs a named agent's answer in a response.
+ * Mirrors the name that `AskMentionedAgentTool` gives its child in
+ * `backend/onyx/tools/tool_implementations/subagents/mention_tools.py`. */
+export function mentionedAgentSubagentName(
+  agentId: number,
+  responseId: number
+): string {
+  return `agent-${agentId}-${responseId}`;
+}
 
 /** An agent's name: the last part of its path. */
 export function subagentName(path: string): string {

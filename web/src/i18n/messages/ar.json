@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "اضغط السهم لأعلى لتعديل الرسائل في قائمة الانتظار",
           "searchPlaceholder": "البحث في المصادر المتصلة",
           "speakingPlaceholder": "{appName} يتحدث...",
-          "readOnlyPlaceholder": "للقراءة فقط"
+          "readOnlyPlaceholder": "للقراءة فقط",
+          "agentPlaceholder": "اسأل عن أي شيء، أو استخدم @ لاختيار وكيل"
         },
         "sendButton": {
           "processingFilesTooltip": "في انتظار انتهاء معالجة الملفات المرفقة",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "اختر ردًا قبل إضافة رسالة إلى قائمة الانتظار.",
           "incognitoHint": "انتظر انتهاء الرد في المحادثة المتخفية.",
           "sendHint": "الإرسال في الخطوة التالية من هذه الاستجابة",
+          "queueHint": "إرسال بعد انتهاء هذا الرد",
           "interruptHint": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
           "interruptLabel": "مقاطعة",
           "waitHint": "انتظر حتى ينتهي الرد."
         },
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
+        "questionAgentsHint": "لا يمكن أن تذكر الإجابات على أسئلة الوكيل وكلاء. أزل الوكلاء للإجابة.",
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         },
         "setUpProvider": {
           "label": "إعداد مزوّد الذكاء الاصطناعي"
-        }
+        },
+        "agentsNeedOneModelHint": "تعمل الرسالة التي تسمّي وكلاء بنموذج واحد. أزل النماذج الأخرى لإرسالها."
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
+        },
+        "agentsGroup": {
+          "label": "الوكلاء"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "إيقاف التشغيل"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "وكيل",
+        "regenerateTurn": "تشغيل الرسالة كاملة مرة أخرى",
+        "open": "فتح عمل {name}",
+        "failed": "لم يتمكن {name} من إنهاء إجابته."
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "سؤال",
       "previous": "الطلب السابق ({position} من {count})",
       "next": "الطلب التالي ({position} من {count})"
+    },
+    "agentMention": {
+      "noAccess": "لا يمكنك استخدام وكيل تسمّيه هذه الرسالة. اطلب من مالك الوكيل مشاركته معك.",
+      "projectChat": "لا يمكن لمحادثة المشروع تشغيل وكلاء آخرين.",
+      "incognitoChat": "لا يمكن للمحادثة الخفية تشغيل وكلاء آخرين.",
+      "tooManyAgents": "يمكن للرسالة أن تسمّي 5 وكلاء على الأكثر."
     }
   },
   "common": {

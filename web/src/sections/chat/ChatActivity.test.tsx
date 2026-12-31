@@ -13,7 +13,8 @@ import { PacketType, type Packet } from "@/app/app/services/streamingModels";
 import type { Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import type { ChatSessionStatus, ChatSubagent } from "@/lib/chat/types";
+import type { ChatSessionStatus } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import { rightPanelFileTab } from "@/lib/chat/rightPanel";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
 import type { AppSettings } from "@/lib/settings/types";
@@ -47,6 +48,7 @@ function agent(path: string, status: ChatSubagent["status"]): ChatSubagent {
     path,
     status,
     stopped_by_user: false,
+    named_by_user: false,
     started_at: null,
     stream_id: null,
     latest_run_id: null,
@@ -60,11 +62,22 @@ function shownSubagent(): string | null {
   return new URLSearchParams(window.location.search).get("subagent");
 }
 
-function serve(agents: ChatSubagent[], status = STATUS) {
+function serve(
+  agents: ChatSubagent[],
+  status = STATUS,
+  personas: Record<number, object> = {}
+) {
   jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
-    const body = url.endsWith("/agents") ? agents : status;
-    return new Response(JSON.stringify(body), { status: 200 });
+    const persona = /\/api\/persona\/(\d+)$/.exec(url);
+    const body = persona
+      ? personas[Number(persona[1])]
+      : url.endsWith("/agents")
+        ? agents
+        : status;
+    return new Response(JSON.stringify(body ?? {}), {
+      status: body === undefined && persona ? 404 : 200,
+    });
   });
 }
 
@@ -333,6 +346,25 @@ test("a run that started just before the card mounted opens it, as in a new chat
   expect(await screen.findByText("poet")).toBeVisible();
 });
 
+test("an agent that the user named leaves the card closed: its answer shows in the chat", async () => {
+  serve(
+    [
+      {
+        ...agent("/root/agent-5-7", "running"),
+        started_at: startedAgo(2_000),
+        persona_id: 5,
+        agent_name: "Fact Checker",
+        named_by_user: true,
+      },
+    ],
+    { ...STATUS, has_active_subagents: true }
+  );
+  renderActivity();
+  await screen.findByRole("button", { name: "Activity" });
+  await act(async () => undefined);
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
 test("agents that started well before the chat loads leave the card closed", async () => {
   serve(
     [{ ...agent("/root/poet", "running"), started_at: startedAgo(60_000) }],
@@ -392,6 +424,33 @@ test("each live agent has its own Stop, which stops only that agent", async () =
   expect(stops[0]?.[1]?.body).toBe(JSON.stringify({ agent_id: "/root/poet" }));
   expect(screen.getByRole("button", { name: "Stop critic" })).toBeVisible();
   expect(shownSubagent()).toBeNull();
+});
+
+test("type-ahead finds an agent row by the name that it shows, also after a rename", async () => {
+  serve(
+    [
+      agent("/root/poet", "running"),
+      {
+        ...agent("/root/agent-5-7", "running"),
+        persona_id: 5,
+        // The name when the agent started; the agent is now "Fact Checker".
+        agent_name: "Rumor Buster",
+      },
+    ],
+    { ...STATUS, has_active_subagents: true },
+    { 5: { id: 5, name: "Fact Checker" } }
+  );
+  renderActivity();
+  const trigger = await screen.findByRole("button", { name: "Activity" });
+  act(() => trigger.click());
+  // The label that the user sees comes from the loaded agent.
+  expect(await screen.findByText("Fact Checker")).toBeVisible();
+  expect(screen.queryByText("Rumor Buster")).toBeNull();
+
+  fireEvent.keyDown(trigger, { key: "f" });
+  fireEvent.keyDown(trigger, { key: "Enter" });
+
+  expect(shownSubagent()).toBe("/root/agent-5-7");
 });
 
 test("an agent row opens the agent in the main view", async () => {

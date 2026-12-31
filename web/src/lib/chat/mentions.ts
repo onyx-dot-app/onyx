@@ -1,28 +1,82 @@
 import {
+  MAX_AGENT_MENTIONS,
   MAX_MENTIONS_PER_MESSAGE,
   type ComposedMention,
   type ComposedMessage,
   type Mention,
+  type MessageMention,
   type PlacedMention,
 } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
+import type { MinimalAgent } from "@/lib/agents/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
 
-/** Messages sent before `/` hold their mentions as `@name`, so placement
- * accepts both. The composer writes only `MENTION_TRIGGER`. */
+/** Opens the chat's `@` menu. A picked agent shows as an `@name` tile, in a
+ * new chat and in an existing one: it runs as a subagent for that message. */
+export const AGENT_TRIGGER = "@";
+
+/** Messages sent before `/` hold their skill and integration mentions as
+ * `@name`, so placement accepts both for them. The composer writes only
+ * `MENTION_TRIGGER` for them, and `AGENT_TRIGGER` for an agent. */
 const PLACEABLE_TRIGGERS: readonly string[] = [MENTION_TRIGGER, "@"];
+const AGENT_TRIGGERS: readonly string[] = [AGENT_TRIGGER];
+
+/** The triggers that can start a mention's text, the one the composer
+ * writes first. */
+function triggersOf(mention: MessageMention): readonly string[] {
+  return mention.type === "agent" ? AGENT_TRIGGERS : PLACEABLE_TRIGGERS;
+}
+
+/** The text that a mention's tile holds in the message: `/name` or `@name`. */
+export function mentionText(mention: Mention): string {
+  return `${triggersOf(mention)[0]}${mention.name}`;
+}
+
+interface MentionAgentsContext {
+  /** The user's pins, in order. */
+  pinnedIds: readonly number[];
+  /** Whether the user can add the agent: it owns it, or a share, its group
+   * or the organization gives it to the user. `undefined` for a guest, and
+   * while the user's agent states load or fail, so the menu keeps every
+   * agent. */
+  canAdd: ((agentId: number) => boolean) | undefined;
+  /** Whether the user added or owns the agent. */
+  addedOrOwn: (agent: MinimalAgent) => boolean;
+}
+
+/** The agents of the `@` menu, in its order: pinned, then added or own, then
+ * the rest, each by name. It leaves out the agents that an admin reaches
+ * only through the admin's rights, such as another user's private agent;
+ * Admin → Agents still lists them. Access does not change: this is the
+ * menu's list only. */
+export function mentionAgents<T extends MinimalAgent>(
+  agents: readonly T[],
+  { pinnedIds, canAdd, addedOrOwn }: MentionAgentsContext
+): T[] {
+  const pinned = new Set(pinnedIds);
+  const rank = (agent: T) =>
+    pinned.has(agent.id) ? 0 : addedOrOwn(agent) ? 1 : 2;
+  return agents
+    .filter((agent) => !canAdd || canAdd(agent.id))
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    );
+}
 
 const WORD_OPENERS = `([{"'“‘`;
 
 /** The `/` menu's match, ignoring case: the skills whose name, read from the
- * start of any `:` segment, starts with the query, and the integrations with
- * a word of the name that does. A plugin command's last segment also matches
- * without its `command-` prefix. `/deep`, `/run` and `/onyx:deep` all find
- * `onyx:deep-research:run`, `/rev` finds `kit:command-review`, and `/cal`
- * finds Google Calendar. */
+ * start of any `:` segment, starts with the query, and the integrations and
+ * agents whose name, read from the start of any word, does. A plugin
+ * command's last segment also matches without its `command-` prefix.
+ * `/deep`, `/run` and `/onyx:deep` all find `onyx:deep-research:run`, `/rev`
+ * finds `kit:command-review`, and `/cal` and `/google cal` find Google
+ * Calendar. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -38,23 +92,42 @@ export function filterMentionEntries(
       );
     }),
     integrations: entries.integrations.filter(({ integration }) =>
-      integration.name
-        .toLowerCase()
-        .split(/\s+/)
-        .some((word) => word.startsWith(prefix))
+      matchesFromAnyWord(integration.name, query)
+    ),
+    agents: entries.agents?.filter(({ agent }) =>
+      matchesFromAnyWord(agent.name, query)
     ),
   };
 }
 
+/** Whether `name`, read from the start of any of its words, starts with
+ * `query`, ignoring case and repeated spaces: `data an` finds Data Analyst,
+ * and `an` finds it too. */
+function matchesFromAnyWord(name: string, query: string): boolean {
+  const words = name.toLowerCase().split(/\s+/).filter(Boolean);
+  const wanted = query.toLowerCase().replace(/\s+/g, " ").trimStart();
+  return words.some((_, index) =>
+    words.slice(index).join(" ").startsWith(wanted)
+  );
+}
+
 /** What a mention names: a skill by its name, an integration by its id. */
-export function mentionKey(mention: Mention): string {
+export function mentionKey(mention: MessageMention): string {
+  if (mention.type === "agent") return `agent:${mention.persona_id}`;
   return mention.type === "skill"
     ? `skill:${mention.name}`
     : `integration:${mention.integration_id}`;
 }
 
-/** A mention without the fields a record or a tile adds. */
-export function bareMention(mention: Mention): Mention {
+/** A mention without the fields a record or a tile adds. An agent keeps its
+ * name, which its tile shows. */
+export function bareMention(mention: Mention): Mention;
+export function bareMention(mention: MessageMention): MessageMention;
+export function bareMention(mention: MessageMention): MessageMention {
+  if (mention.type === "agent")
+    return mention.name
+      ? { type: "agent", persona_id: mention.persona_id, name: mention.name }
+      : { type: "agent", persona_id: mention.persona_id };
   return mention.type === "skill"
     ? { type: "skill", name: mention.name }
     : {
@@ -83,15 +156,60 @@ export function trimComposedMessage<T extends ComposedMessage>(composed: T): T {
   };
 }
 
-function hasToken(text: string, name: string, index: number): boolean {
+/** The distinct agents that `mentions` name. */
+export function agentMentionCount(
+  mentions: readonly MessageMention[] | undefined
+): number {
+  return new Set(
+    mentions
+      ?.filter((mention) => mention.type === "agent")
+      .map((mention) => mention.persona_id)
+  ).size;
+}
+
+/** Whether another agent fits in a message that holds `mentions`: under the
+ * agent limit and under the limit of all mentions. */
+export function agentMentionFits(mentions: readonly MessageMention[]): boolean {
   return (
-    PLACEABLE_TRIGGERS.includes(text.charAt(index)) &&
-    text.startsWith(name, index + 1)
+    agentMentionCount(mentions) < MAX_AGENT_MENTIONS &&
+    new Set(mentions.map(mentionKey)).size < MAX_MENTIONS_PER_MESSAGE
+  );
+}
+
+/** The message for a refused agent mention, by the server's error code. */
+export type AgentRejection =
+  | "noAccess"
+  | "projectChat"
+  | "incognitoChat"
+  | "tooManyAgents";
+const AGENT_REJECTIONS: Record<string, AgentRejection | undefined> = {
+  AGENT_ACCESS_DENIED: "noAccess",
+  AGENT_IN_PROJECT_CHAT: "projectChat",
+  AGENT_IN_INCOGNITO_CHAT: "incognitoChat",
+  TOO_MANY_AGENT_MENTIONS: "tooManyAgents",
+};
+
+export function agentRejection(errorCode?: string): AgentRejection | null {
+  return (errorCode && AGENT_REJECTIONS[errorCode]) || null;
+}
+
+/** Whether a mention has the name that its tile shows. */
+function hasName(
+  mention: ComposedMention
+): mention is Mention & { index?: number } {
+  return Boolean(mention.name);
+}
+
+function hasToken(text: string, mention: Mention, index: number): boolean {
+  return (
+    triggersOf(mention).includes(text.charAt(index)) &&
+    text.startsWith(mention.name, index + 1)
   );
 }
 
 /** Where each mention's tile goes in `text`, in text order. A mention with
- * an `index` stays there when `text` has its `/name` there. Any other mention
+ * an `index` stays there when `text` has its `/name` (`@name` for an agent)
+ * there. Any other mention
  * takes the first `/name` that no other tile holds and that starts a word
  * (only opening brackets or quotes before it in its word), so a URL path or an email
  * address keeps its text. With none, it takes the first free one inside a
@@ -112,19 +230,20 @@ export function placeMentions(
         index + length <= tile.index ||
         tile.index + MENTION_TRIGGER.length + tile.name.length <= index
     );
-  const unplaced: ComposedMention[] = [];
+  const unplaced: (Mention & { index?: number })[] = [];
   for (const mention of mentions) {
     // A mention with no text to hold, such as a pending one saved without
     // its name, gets no tile.
-    if (!mention.name) continue;
-    const length = MENTION_TRIGGER.length + mention.name.length;
+    if (!hasName(mention)) continue;
+    const named = mention;
+    const length = MENTION_TRIGGER.length + named.name.length;
     if (
-      mention.index !== undefined &&
-      hasToken(text, mention.name, mention.index) &&
-      isFree(mention.index, length)
+      named.index !== undefined &&
+      hasToken(text, named, named.index) &&
+      isFree(named.index, length)
     )
-      placed.push({ ...bareMention(mention), index: mention.index });
-    else unplaced.push(mention);
+      placed.push({ ...bareMention(named), index: named.index });
+    else unplaced.push(named);
   }
   unplaced.sort((a, b) => b.name.length - a.name.length);
   // A word start has only opening brackets or quotes between it and the
@@ -134,11 +253,12 @@ export function placeMentions(
     while (start > 0 && WORD_OPENERS.includes(text.charAt(start - 1))) start--;
     return start === 0 || /\s/.test(text.charAt(start - 1));
   };
-  const recover = (name: string) => {
+  const recover = (mention: Mention) => {
+    const triggers = triggersOf(mention);
     let firstWord: number | undefined;
     let firstToken: number | undefined;
-    for (const trigger of PLACEABLE_TRIGGERS) {
-      const token = trigger + name;
+    for (const trigger of triggers) {
+      const token = trigger + mention.name;
       for (const run of prose) {
         for (
           let offset = run.text.indexOf(token);
@@ -148,7 +268,7 @@ export function placeMentions(
           const at = run.start + offset;
           if (!isFree(at, token.length)) continue;
           if (startsWord(at)) {
-            if (trigger === MENTION_TRIGGER) return at;
+            if (trigger === triggers[0]) return at;
             firstWord ??= at;
           }
           firstToken ??= at;
@@ -158,7 +278,7 @@ export function placeMentions(
     return firstWord ?? firstToken;
   };
   for (const mention of unplaced) {
-    const index = recover(mention.name);
+    const index = recover(mention);
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);
@@ -169,8 +289,8 @@ export function placeMentions(
  * and pending-message requests call it, so every entry path is bounded. */
 export function requestMentions(
   mentions: readonly ComposedMention[]
-): Mention[] {
-  const unique = new Map<string, Mention>();
+): MessageMention[] {
+  const unique = new Map<string, MessageMention>();
   for (const mention of mentions) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
     const key = mentionKey(mention);

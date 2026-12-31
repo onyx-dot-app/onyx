@@ -71,16 +71,16 @@ import {
 } from "@/lib/chat/sessionReadiness";
 import { postChatApprovalDecision, postQuestionAnswers } from "@/lib/chat/svc";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
-import { requestMentions } from "@/lib/chat/mentions";
+import { agentRejection, requestMentions } from "@/lib/chat/mentions";
 import type {
   ChatSessionQueue,
   ChatSessionStatus,
-  ChatSubagent,
   ChatSubagents,
   ComposedMessage,
   Mention,
   PendingChatMessage,
 } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import {
   getLatestMessageChain,
   type MessageTreeState,
@@ -947,6 +947,7 @@ export function useChatSessionQueue(
   onMessageSaved?: () => void
 ): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
+  const tAgentMention = useTranslations("chat.agentMention");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
   const {
@@ -1117,7 +1118,11 @@ export function useChatSessionQueue(
             onMessageSaved?.();
             return true;
           } catch (failure) {
+            const rejection =
+              failure instanceof FetchError &&
+              agentRejection(failure.info?.error_code);
             if (isApprovalPendingError(failure)) showPendingRequest();
+            else if (rejection) toast.error(tAgentMention(rejection));
             else toast.error(fetchErrorDetail(failure) ?? t("submitFailed"));
             return false;
           }
@@ -1378,7 +1383,10 @@ export function useSendChatMessageFromURL({
       setPendingMessage({
         message: queuedRequest.message,
         mentions: queuedRequest.skills.map(
-          (name): Mention => ({ type: "skill", name })
+          (name): Mention => ({
+            type: "skill",
+            name,
+          })
         ),
       });
   }, [
@@ -1506,10 +1514,14 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const status = shared
     ? sharedStatus && {
         has_active_subagents: sharedStatus.is_processing,
+        is_processing: sharedStatus.is_processing,
         latest_response_id: sharedStatus.latest_message_id ?? null,
       }
     : ownStatus;
   const active = status?.has_active_subagents ?? false;
+  // A turn's foreground agents, such as the agents that a message names,
+  // end with the turn: its end reads the list again.
+  const processing = status?.is_processing ?? false;
   const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
@@ -1517,13 +1529,15 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     isValidating,
     mutate: reloadAgents,
   } = useSWR<ChatSubagent[], Error>(
-    status && sessionId ? [url, active, status.latest_response_id] : null,
+    status && sessionId
+      ? [url, active, processing, status.latest_response_id]
+      : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      // A shared chat's agents can outlive its turn: the list is read
-      // while one of them runs
+      // An agent can outlive its turn: the list is read while one of them
+      // runs.
       refreshInterval: (latest) =>
-        active || (shared && latest?.some(isLiveSubagent))
+        active || (Array.isArray(latest) && latest.some(isLiveSubagent))
           ? SERVER_WORK_POLL_MS
           : 0,
       keepPreviousData: true,

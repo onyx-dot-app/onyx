@@ -40,7 +40,7 @@ Open an Agent's **…** menu in **Customize → Agents** and click **Pin to Side
 
 ### Run an Agent
 
-Select an Agent in your sidebar, or open it in **Customize → Agents** and click **Chat**, to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions.
+Select an Agent in your sidebar, or open it in **Customize → Agents** and click **Chat**, to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions. To ask an Agent about one message in any chat, type **@** in the message box and pick it; see [Chat](/overview/core_features/chat).
 
 You can still invoke your enabled [Skills](/overview/core_features/skills) inside a custom Agent chat by typing `/` in the message box. If someone edits an Agent, the changes apply to the next turn of every chat using that Agent; earlier messages do not change.
 
@@ -54,7 +54,7 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
 
 Open **Customize → Agents** from the rail, the thin column at the far left. **Your agents** lists your own Agents and the Agents that are on for you. **From your organization** lists the other Agents that are shared with you, and **From Onyx** lists the Agents that Onyx provides. Click **Add** to create one. A new Agent is on for its creator. Admins manage all Agents at **Admin Panel → Agents**.
 
-Click **\+** on an Agent to turn it on. To turn an Agent off, open its **…** menu and click **Disable**. Your own Agents stay in **Your agents** and show **Off**. An admin can make an Agent **Required** or **On by default** for you. You cannot disable a **Required** Agent. See [Agent Availability](/admins/agents/overview#agent-availability).
+Click **\+** on an Agent to turn it on. To turn an Agent off, open its **…** menu and click **Disable**. Your own Agents stay in **Your agents** and show **Off**. An admin can make an Agent **Required** or **On by default** for you. You cannot disable a **Required** Agent. See [Agent Availability](/admins/agents/overview#agent-availability). In a chat, **@** lists every Agent that you can add, also when the Agent is off. Admins find other users' private Agents in **Admin Panel → Agents**, not in **@**.
 
 Pins are separate from **Your agents**. Click **Pin to Sidebar** in an Agent's **…** menu to pin it. Pinned Agents show at the top of the **Chats** sidebar. Click one to start a chat with it, and drag one to change the order. A pin also turns the Agent on, and **Disable** removes the pin.
 
@@ -132,7 +132,7 @@ An Agent's action policies cannot override stricter admin rules. If an admin blo
 
 ### Let Onyx Call This Agent
 
-When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off.
+When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off. To ask the Agent about one message yourself, type **@** in a chat and pick it. See [Chat](/overview/core_features/chat).
 
 - Only Onyx calls the Agent, only in a chat that is not in a project, and only for users for whom the Agent is on.
 - The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.

@@ -977,6 +977,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const example = mode === "example";
   const transcriptProps = {
     activeAgent: sessionAgent ?? activeAgent!,
+    // The chat title names the agent, in development as in production.
+    agentInTitle: true,
+    agents,
     llmManager,
     setPresentingDocument: presentInPanel,
     onSubmit,
