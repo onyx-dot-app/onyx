@@ -375,6 +375,7 @@ def test_only_the_first_provider_message_is_a_system_message(
         temperature=0,
         max_input_tokens=100_000,
     )
+    snapshot = ContextSnapshot(files=session_files)
     messages, _ = prepare_request_messages(
         GenerationRequest(
             messages=prepare_prompt(
@@ -383,9 +384,14 @@ def test_only_the_first_provider_message_is_a_system_message(
                 user_info_prompt=prompt.user_info_prompt,
                 custom_agent_prompt=prompt.custom_prompt,
                 agent_instructions=agent_instructions,
-                session_files_message=UserMessage(content=session_files)
-                if session_files
-                else None,
+                context=StepContext(
+                    change=None,
+                    snapshot=snapshot,
+                    base=snapshot,
+                    base_message_id=None,
+                    told={},
+                    shape=None,
+                ),
                 reminder_message=None,
                 context_files=files,
                 token_counter=len,
