@@ -57,7 +57,7 @@ slack handle_message
           on match: ChatSession (user_id None) + user and assistant ChatMessage,
                     attach StandardAnswer rows, post blocks
   True  -> handle_message returns; no LLM turn
-  False -> handle_regular_answer
+  False -> handle_regular_answer, or handle_agent_answer with SLACKBOT_V2_ENABLED
 ```
 
 **Matching.** `ee/onyx/db/standard_answer.py:find_matching_standard_answers`

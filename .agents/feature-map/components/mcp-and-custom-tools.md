@@ -93,9 +93,10 @@
   response continues in a new stream, on any server, and the answer continues.
   A policy change applies from the next message.
   Web, mobile, the widget, the CLI and API callers all show requests; a
-  non-streaming API call returns them when the response stops. A Slack bot run
-  and a run of the Discord bot's service key have no approver, so an action
-  that is still Ask is not offered. Evals run Ask actions with no question.
+  non-streaming API call returns them when the response stops. The Slack bot
+  shows them as cards with Approve and Deny buttons in DMs and private answers.
+  A run of the Discord bot's service key has no approver, so an action that is
+  still Ask is not offered. Evals run Ask actions with no question.
   Usage-only incognito
   chats and anonymous users cannot wait, so they also have no approver and an
   Ask action is not offered. Agent runs, foreground or background, ask and park as
@@ -1346,8 +1347,9 @@ shown as Manual, or `auto`). In the Auto mode (`ToolOptions.chat_auto`), an
 Ask that is left becomes Auto, unless the Ask is the locked admin or link
 value (the user's own Ask over an admin or link Allow still becomes Auto). A
 task link takes the mode too (`integrations/policy.py:with_chat_auto`): an
-automation run's chat is always Auto. A bot run is `NO_APPROVER`, so step 6
-blocks first. An `always_asks`
+automation run's chat is always Auto. A Discord bot run, and a Slack bot run
+in a public channel or with `SLACKBOT_V2_ENABLED` off, is `NO_APPROVER`, so
+step 6 blocks first. An `always_asks`
 action skips the user's Allow and steps 5 to 7, so it never reaches the Auto
 Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
@@ -1633,7 +1635,8 @@ default agent, is Blocked.
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
     signed-in user's single-model turn that keeps content, asks for approval
-    (`chat/process_message.py:prepare_chat_turn`,
+    and is not a bot turn without a Slack thread, so no Discord turn and no
+    Slack slash command (`chat/process_message.py:prepare_chat_turn`,
     `ChatTurnSetup.question_tool`). A question parks and resumes through the
     same flow, and its rows are `question_request`
     (`chat/tool_questions.py`). Turns the server starts (queued messages,
@@ -1644,7 +1647,9 @@ default agent, is Blocked.
     questions in `pending_tool_questions`. The
     run's `ApprovalMode` (`ChatTurnSetup.approval_mode`,
     `construct_tools(approval_mode=...)`) decides what Ask does: the Slack
-    handler passes `NO_APPROVER` (Ask is Blocked and not built), evals pass
+    bot passes `INTERACTIVE` with `SLACKBOT_V2_ENABLED` on, else
+    `NO_APPROVER` (the runtime makes it `NO_APPROVER` for the
+    anonymous user, so Ask is Blocked and not built there), evals pass
     `RUN_WITHOUT_ASKING` (Ask runs), and
     `server/query_and_chat/chat_backend.py:handle_send_chat_message` passes
     `NO_APPROVER` for the Discord bot's service API key. Authentication marks that key
@@ -1988,9 +1993,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ## Known issues
 
-- The Slack and Discord bots have no approval buttons, so they get no Ask
-  action. An admin sets an action to Allow, or the agent sets it to Allow, to
-  let a bot run it.
+- The Discord bot, and the Slack bot in a public channel, get no Ask action.
+  An admin sets an action to Allow, or the agent sets it to Allow, to let them
+  run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
 - No listing of an MCP server with an individual sign-in is authoritative

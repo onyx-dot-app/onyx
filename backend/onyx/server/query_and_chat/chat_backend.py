@@ -249,6 +249,7 @@ from onyx.db.models import (
     ChatMessage,
     FileRecord,
     Persona,
+    QuestionRequest,
     User,
 )
 from onyx.db.persona import get_persona_by_id, get_persona_names
@@ -3635,6 +3636,39 @@ def _chat_choice(
     return choice
 
 
+def decide_approval__no_commit(
+    db_session: Session,
+    approval: ApprovalRequest,
+    choice: ApprovalChoice,
+    user_id: UUID,
+) -> tuple[
+    Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED], ApprovalDecidedVia
+]:
+    """Record the owner's `choice`. The caller commits, then continues the
+    response with `dispatch_pending_chat_messages`."""
+    choice = _chat_choice(db_session, approval, choice)
+    if approval.decision is None or choice.upgrades(
+        approval.decision, approval.decided_via
+    ):
+        record_approval_decision__no_commit(
+            db_session,
+            approval,
+            *choice.outcome(
+                blocked=action_now_blocked(
+                    db_session,
+                    scope=approval_scope(approval),
+                    user_id=user_id,
+                    chat_session_id=approval.chat_session_id,
+                    agent=AgentOfResponse(approval.chat_message_id),
+                )
+            ),
+        )
+    db_session.refresh(approval)
+    # A saved answer also comes from an earlier attempt, a session grant from
+    # another request, or a concurrent decision.
+    return saved_answer_or_conflict(choice, approval.decision, approval.decided_via)
+
+
 @router.post("/approvals/{approval_id}/decision", tags=PUBLIC_API_TAGS)
 def decide_approval(
     approval_id: UUID,
@@ -3671,28 +3705,8 @@ def decide_approval(
         return decide_command_approval(
             db_session, command_approval, body.decision, user.id
         )
-    choice = _chat_choice(db_session, approval, body.decision)
-    if approval.decision is None or choice.upgrades(
-        approval.decision, approval.decided_via
-    ):
-        record_approval_decision__no_commit(
-            db_session,
-            approval,
-            *choice.outcome(
-                blocked=action_now_blocked(
-                    db_session,
-                    scope=approval_scope(approval),
-                    user_id=user.id,
-                    chat_session_id=approval.chat_session_id,
-                    agent=AgentOfResponse(approval.chat_message_id),
-                )
-            ),
-        )
-    db_session.refresh(approval)
-    # A saved answer also comes from an earlier attempt, a session grant from
-    # another request, or a concurrent decision.
-    decision, decided_via = saved_answer_or_conflict(
-        choice, approval.decision, approval.decided_via
+    decision, decided_via = decide_approval__no_commit(
+        db_session, approval, body.decision, user.id
     )
     return ApprovalDecisionResponse(
         approval_id=approval_id,
@@ -3785,6 +3799,34 @@ def answer_questions(
     after the response ends; a different one, or a question that no longer
     waits, is a conflict.
     """
+    question, answered = answer_questions__no_commit(
+        db_session, user, question_request_id, body
+    )
+    return QuestionAnswersResponse(
+        question_request_id=question_request_id,
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
+        continuation=_continue_response(
+            db_session,
+            request,
+            user,
+            question.chat_session_id,
+            question.chat_message_id,
+            body.mcp_headers,
+        ),
+    )
+
+
+def answer_questions__no_commit(
+    db_session: Session,
+    user: User,
+    question_request_id: UUID,
+    body: ChatQuestionAnswersRequest,
+) -> tuple[QuestionRequest, list[UUID]]:
+    """Save the user's answers and return the request with the IDs of the
+    questions that they answered. The caller commits, then continues the
+    response with `dispatch_pending_chat_messages`."""
     question = get_question_request_for_user(db_session, question_request_id, user.id)
     if question is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Question request not found")
@@ -3971,20 +4013,7 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
-    return QuestionAnswersResponse(
-        question_request_id=question_request_id,
-        answered_question_request_ids=(
-            answered if body.message is not None else [question_request_id]
-        ),
-        continuation=_continue_response(
-            db_session,
-            request,
-            user,
-            question.chat_session_id,
-            response_id,
-            body.mcp_headers,
-        ),
-    )
+    return question, answered
 
 
 @router.post("/stop-chat-session/{chat_session_id}", tags=PUBLIC_API_TAGS)

@@ -330,12 +330,12 @@ The answer does not continue until every request has a decision. Send the decisi
 The answer can stop again for more approvals after your decision. In the chat session, the message with `message_id` then ends with a `stop` packet whose `stop_reason` is `awaiting_user`, and its `tool_approval_request` packets without a resolution are the requests that wait. A new message to the session gets a `409` with `APPROVAL_PENDING` while the answer waits for approval.
 
 <Note>
-  The Slack and Discord bots cannot show approval requests. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat) for the tools that they can use.
+  The Slack and Discord bots cannot show approval requests, except the [new Slack bot](/admins/getting_started/slack_bot_setup#how-the-bot-answers) (preview) in DMs and private answers. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat) for the tools that they can use.
 </Note>
 
 ## Questions
 
-The agent can ask the user 1-4 multiple-choice questions when the reply changes its work. The response then waits for the user, as it does for an approval. A question has no time limit. A question can pause any API turn, so read `tool_question_request` packets, or `pending_tool_questions` with `stream=false`. The Slack and Discord bots, anonymous users, incognito chats that save no content, and turns that compare models do not get questions.
+The agent can ask the user 1-4 multiple-choice questions when the reply changes its work. The response then waits for the user, as it does for an approval. A question has no time limit. A question can pause any API turn, so read `tool_question_request` packets, or `pending_tool_questions` with `stream=false`. The Slack and Discord bots (except the [new Slack bot](/admins/getting_started/slack_bot_setup#how-the-bot-answers) in DMs and private answers), anonymous users, incognito chats that save no content, and turns that compare models do not get questions.
 
 The stream sends a `tool_question_request` packet at the call's placement, with these fields:
 
