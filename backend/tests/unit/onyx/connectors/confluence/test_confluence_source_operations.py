@@ -203,10 +203,16 @@ def test_page_listing_that_stays_rate_limited_raises_the_429() -> None:
 
 @pytest.mark.usefixtures("fake_clock")
 def test_one_by_one_listing_does_not_skip_a_rate_limited_item() -> None:
-    client = _transport(_sdk_client())
-    client._confluence.get.side_effect = lambda path, **_: _response(  # ty: ignore[unresolved-attribute]
-        429 if "limit=1&" in path or path.endswith("limit=1") else 500
-    )
+    end_of_list = _response(200, b'{"results": [], "_links": {}}')
+    item_answers = iter([_response(429)] * 5)
+    sdk = _sdk_client()
+
+    def get(path: str, **_: Any) -> requests.Response:
+        is_single_item = "limit=1&" in path
+        return next(item_answers, end_of_list) if is_single_item else _response(500)
+
+    sdk.get.side_effect = get
+    client = _transport(sdk)
 
     with pytest.raises(requests.HTTPError) as raised:
         list(client.paginated_cql_retrieval("type=page", limit=5))
