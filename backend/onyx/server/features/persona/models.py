@@ -294,7 +294,6 @@ class MinimalPersonaSnapshot(BaseModel):
         deprecated="Onyx no longer unlists agents; this is always true.",
     )
     display_priority: int | None
-    is_featured: bool
     installation_policy: PluginInstallationPolicy
     builtin_persona: bool
 
@@ -374,7 +373,6 @@ class MinimalPersonaSnapshot(BaseModel):
                 else None
             ),
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             labels=[PersonaLabelSnapshot.from_model(label) for label in persona.labels],
@@ -408,7 +406,6 @@ class PersonaSnapshot(BaseModel):
     icon_name: str | None
     user_file_ids: list[str]
     display_priority: int | None
-    is_featured: bool
     installation_policy: PluginInstallationPolicy
     builtin_persona: bool
     starter_messages: list[StarterMessage] | None
@@ -447,7 +444,6 @@ class PersonaSnapshot(BaseModel):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
@@ -522,7 +518,6 @@ class FullPersonaSnapshot(PersonaSnapshot):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,

@@ -128,6 +128,7 @@ export function useAdminRouteFrame(): (
 ) => AdminRouteFrame {
   const t = useTranslations("admin");
   const tCustomize = useTranslations("customize");
+  const tAgents = useTranslations("agents");
   const { appName } = useSettings();
   const tab = useSearchParams().get("tab");
   return useCallback(
@@ -168,10 +169,11 @@ export function useAdminRouteFrame(): (
           };
         case ADMIN_ROUTES.AGENTS.path:
           return {
-            description: t("agents.header.description"),
+            description: tCustomize("agents.description"),
             divider: false,
+            width: "lg",
             actions: [
-              { label: t("agents.newAgentButton.label"), icon: SvgPlus },
+              { label: tAgents("navigation.newAgent.label"), icon: SvgPlus },
             ],
           };
         case ADMIN_ROUTES.CONNECTORS.path:

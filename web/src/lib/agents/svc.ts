@@ -270,66 +270,6 @@ export async function removeSelfFromAgentShares(
   }
 }
 
-/**
- * Sets the agent's featured status. Admin-only endpoint.
- * Returns an error string on failure, null on success.
- */
-export async function updateAgentFeaturedStatus(
-  agentId: number,
-  isFeatured: boolean
-): Promise<string | null> {
-  try {
-    const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_featured: isFeatured }),
-    });
-    if (res.ok) return null;
-    return (
-      ((await res.json()) as { detail?: string }).detail ?? "Unknown error"
-    );
-  } catch {
-    return "Network error. Please check your connection and try again.";
-  }
-}
-
-/** Flips the agent's featured status. Admin-only. Throws on failure. */
-export async function toggleAgentFeatured(
-  agentId: number,
-  currentlyFeatured: boolean
-): Promise<void> {
-  const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_featured: !currentlyFeatured }),
-    credentials: "include",
-  });
-  if (!res.ok) {
-    throw new Error(
-      await parseErrorDetail(res, "Failed to toggle featured status")
-    );
-  }
-}
-
-/**
- * Flips the agent's listed status. Unlisted agents are hidden from the
- * explore list but remain accessible via direct link. Throws on failure.
- */
-export async function toggleAgentListed(
-  agentId: number,
-  currentlyListed: boolean
-): Promise<void> {
-  const res = await fetch(`/api/admin/persona/${agentId}/listed`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_listed: !currentlyListed }),
-    credentials: "include",
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Failed to toggle visibility"));
-  }
-}
-
 /** Sets an agent's organization and group settings. Throws on failure. */
 export async function setAgentInstallationPolicy(
   agentId: number,

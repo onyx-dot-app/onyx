@@ -607,52 +607,11 @@
           "ariaLabel": "Expandir sección"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "¿Seguro que quieres eliminar <emphasis>{name}</emphasis>? Esta acción no se puede deshacer."
-        },
-        "header": {
-          "title": "Eliminar el agente"
-        },
-        "submitButton": {
-          "label": "Eliminar"
-        }
-      },
       "emptyState": {
         "description": "Ningún agente coincide con la búsqueda actual.",
-        "title": "No se encontraron agentes"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Los agentes destacados aparecen al principio de la lista de explorar agentes y se fijan automáticamente en la barra lateral de los usuarios nuevos con acceso. Usa esta opción para resaltar los agentes recomendados en toda tu organización."
-        },
-        "addHeader": {
-          "title": "Destacar {name}"
-        },
-        "featureButton": {
-          "label": "Destacar"
-        },
-        "removeBody": {
-          "description": "Esto quitará a {name} de la sección de destacados que aparece al principio de la lista de explorar agentes. Los usuarios nuevos ya no lo verán fijado en su barra lateral, pero los agentes ya fijados no cambian."
-        },
-        "removeHeader": {
-          "title": "Quitar {name} de los destacados"
-        },
-        "unfeatureButton": {
-          "label": "Dejar de destacar"
-        }
-      },
-      "header": {
-        "description": "Personaliza el comportamiento y el conocimiento de la IA con agentes. Gestiona los agentes de tu organización.",
-        "title": "Agentes"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "Esto no cambia quién puede acceder a este agente."
-        }
-      },
-      "newAgentButton": {
-        "label": "Nuevo agente"
+        "title": "No se encontraron agentes",
+        "filterDescription": "Ningún agente coincide con estos filtros. Prueba otro filtro u otra búsqueda.",
+        "noAgents": "Crea un agente para agregarlo a tu organización."
       },
       "reorderError": {
         "message": "No se pudo actualizar el orden de los agentes"
@@ -664,86 +623,50 @@
         "editAgentButton": {
           "label": "Editar el agente"
         },
-        "genericError": {
-          "message": "Ocurrió un error"
-        },
-        "listItem": {
-          "title": "Mostrar el agente en la lista"
-        },
-        "menuButton": {
-          "ariaLabel": "Acciones del agente"
-        },
-        "relistAgentButton": {
-          "label": "Volver a mostrar el agente en la lista"
-        },
-        "removeFeaturedButton": {
-          "label": "Quitar de los destacados"
-        },
-        "setFeaturedButton": {
-          "label": "Marcar como destacado"
-        },
         "shareItem": {
           "title": "Compartir"
-        },
-        "statsItem": {
-          "title": "Estadísticas"
-        },
-        "unlistItem": {
-          "title": "Quitar el agente de la lista"
-        },
-        "updateSuccess": {
-          "message": "{name} se actualizó correctamente."
         }
       },
       "search": {
         "placeholder": "Buscar agentes..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "Destacado"
-          },
-          "private": {
-            "label": "Privado"
-          },
-          "public": {
-            "label": "Organización"
-          },
-          "shared": {
-            "label": "Compartido"
-          },
-          "unlisted": {
-            "label": "Fuera de la lista"
-          }
-        },
-        "accessColumn": {
-          "header": "Acceso"
-        },
-        "createdBy": {
-          "system": {
-            "label": "Sistema"
-          }
-        },
         "createdByColumn": {
           "header": "Creado por"
         },
-        "descriptionColumn": {
-          "header": "Descripción"
-        },
         "nameColumn": {
           "header": "Nombre"
+        },
+        "selectReason": {
+          "noEditAccess": "Solo puedes seleccionar agentes que puedes compartir o eliminar."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "Los agentes fuera de la lista no aparecen en la lista de explorar agentes, pero siguen siendo accesibles por enlace directo y para los usuarios que ya los usaron o los fijaron."
-        },
-        "header": {
-          "title": "Quitar *{name}* de la lista"
-        },
-        "submitButton": {
-          "label": "Quitar de la lista"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {# agente actualizado} other {# agentes actualizados}}",
+        "failed": "No se pudieron actualizar los agentes. Inténtalo de nuevo.",
+        "partialFailure": "{count, plural, one {No se pudo actualizar # agente} other {No se pudieron actualizar # agentes}}",
+        "deleted": "{count, plural, one {# agente eliminado} other {# agentes eliminados}}",
+        "deleteFailure": "{count, plural, one {No se pudo eliminar # agente} other {No se pudieron eliminar # agentes}}",
+        "deleteTitle": "{count, plural, one {¿Eliminar # agente?} other {¿Eliminar # agentes?}}",
+        "deleteDescription": "{count, plural, one {Esto elimina el agente seleccionado para todas las personas con acceso. No se puede deshacer.} other {Esto elimina los # agentes seleccionados para todas las personas con acceso. No se puede deshacer.}}",
+        "deleteOneTitle": "¿Eliminar {name}?",
+        "deleteOneDescription": "Esto elimina el agente para todas las personas con acceso. No se puede deshacer.",
+        "shareTitle": "{count, plural, one {Actualizar acceso de # agente} other {Actualizar acceso de # agentes}}",
+        "shareDescription": "Aplica estos cambios a cada agente seleccionado. Los ajustes sin cambios conservan sus valores actuales.",
+        "availabilityDescription": "Elige cómo reciben los miembros los agentes seleccionados. Se aplica cuando todos en la organización pueden acceder a un agente.",
+        "addAccessDescription": "Agrega estas personas y grupos a cada agente seleccionado. Las personas y los grupos de la lista obtienen el permiso elegido. Los demás conservan su acceso actual.",
+        "apply": "{count, plural, one {Aplicar a # agente} other {Aplicar a # agentes}}"
+      },
+      "ownerFilter": {
+        "label": "Filtrar por propietario",
+        "all": "Todos los propietarios",
+        "groups": "Grupos",
+        "people": "Personas",
+        "none": "Sin propietario"
+      },
+      "accessFilter": {
+        "label": "Filtrar por acceso",
+        "all": "Todo el acceso"
       }
     },
     "analytics": {
@@ -1321,7 +1244,7 @@
         "title": "Idioma predeterminado"
       },
       "disableDefaultChat": {
-        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Define [agentes destacados](/admin/agents) para ayudar a los nuevos usuarios a empezar.",
+        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Configura [agentes](/admin/agents) como Activado por defecto para ayudar a los nuevos usuarios a empezar.",
         "title": "Empezar siempre con un agente"
       },
       "fileLimits": {
@@ -11023,42 +10946,6 @@
         "followSetting": {
           "label": "Otras configuraciones para {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Todas las acciones"
-        },
-        "multiple": {
-          "label": "{count} seleccionadas"
-        },
-        "search": {
-          "placeholder": "Filtrar acciones..."
-        },
-        "title": "Acciones"
-      },
-      "creator": {
-        "all": {
-          "label": "Todos"
-        },
-        "me": {
-          "description": "Yo"
-        },
-        "multiple": {
-          "label": "{count} personas"
-        },
-        "search": {
-          "placeholder": "Creado por..."
-        },
-        "single": {
-          "label": "Por {email}"
-        },
-        "title": "Creado por"
-      },
-      "label": "Filtrar",
-      "search": {
-        "placeholder": "Buscar personas y acciones"
       }
     },
     "modals": {

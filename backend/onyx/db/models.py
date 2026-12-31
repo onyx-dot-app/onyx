@@ -5514,15 +5514,6 @@ class Persona(Base):
         default=PluginInstallationPolicy.AVAILABLE,
         server_default=PluginInstallationPolicy.AVAILABLE.value,
     )
-
-    @property
-    def is_featured(self) -> bool:
-        """Deprecated: the old featured flag, as the migration maps it."""
-        return self.installation_policy in (
-            PluginInstallationPolicy.DEFAULT,
-            PluginInstallationPolicy.REQUIRED,
-        )
-
     # controls the ordering of personas in the UI
     # higher priority personas are displayed first, ties are resolved by the ID,
     # where lower value IDs (e.g. created earlier) are displayed first

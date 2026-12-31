@@ -23,7 +23,6 @@ function sharedChatAgent(name: string, id: number): Agent {
   return {
     id,
     name,
-    is_listed: true,
     is_public: true,
     display_priority: 0,
     description: "",
@@ -34,7 +33,6 @@ function sharedChatAgent(name: string, id: number): Agent {
     user_permission: null,
     starter_messages: null,
     builtin_persona: false,
-    is_featured: false,
     installation_policy: "AVAILABLE",
     users: [],
     groups: [],

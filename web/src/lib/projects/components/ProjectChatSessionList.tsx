@@ -358,11 +358,8 @@ export default function ProjectChatSessionList() {
             </Card>
           ) : (
             projectChats.map((chat) => {
-              const personaIdToFeatured =
-                currentProjectDetails?.persona_id_to_is_featured || {};
-              const isFeatured = personaIdToFeatured[chat.persona_id];
               const agent =
-                isFeatured === false
+                chat.persona_id !== DEFAULT_AGENT_ID
                   ? agents.find((a) => a.id === chat.persona_id)
                   : undefined;
               const icon: IconFunctionComponent = agent

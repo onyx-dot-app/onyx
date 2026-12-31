@@ -607,52 +607,11 @@
           "ariaLabel": "Expand section"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Are you sure you want to delete <emphasis>{name}</emphasis>? This action cannot be undone."
-        },
-        "header": {
-          "title": "Delete Agent"
-        },
-        "submitButton": {
-          "label": "Delete"
-        }
-      },
       "emptyState": {
         "description": "No agents match the current search.",
-        "title": "No agents found"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Featured agents appear at the top of the explore agents list and are automatically pinned to the sidebar for new users with access. Use this to highlight recommended agents across your organization."
-        },
-        "addHeader": {
-          "title": "Feature {name}"
-        },
-        "featureButton": {
-          "label": "Feature"
-        },
-        "removeBody": {
-          "description": "This will remove {name} from the featured section on top of the explore agents list. New users will no longer see it pinned to their sidebar, but existing pins are unaffected."
-        },
-        "removeHeader": {
-          "title": "Remove {name} from Featured"
-        },
-        "unfeatureButton": {
-          "label": "Unfeature"
-        }
-      },
-      "header": {
-        "description": "Customize AI behavior and knowledge with agents. Manage agents in your organization.",
-        "title": "Agents"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "This does not change who can access this agent."
-        }
-      },
-      "newAgentButton": {
-        "label": "New Agent"
+        "title": "No agents found",
+        "filterDescription": "No agents match these filters. Try a different filter or search.",
+        "noAgents": "Create an agent to add it to your organization."
       },
       "reorderError": {
         "message": "Failed to update agent order"
@@ -664,86 +623,50 @@
         "editAgentButton": {
           "label": "Edit Agent"
         },
-        "genericError": {
-          "message": "An error occurred"
-        },
-        "listItem": {
-          "title": "List Agent"
-        },
-        "menuButton": {
-          "ariaLabel": "Agent actions"
-        },
-        "relistAgentButton": {
-          "label": "Re-list Agent"
-        },
-        "removeFeaturedButton": {
-          "label": "Remove Featured"
-        },
-        "setFeaturedButton": {
-          "label": "Set as Featured"
-        },
         "shareItem": {
           "title": "Share"
-        },
-        "statsItem": {
-          "title": "Stats"
-        },
-        "unlistItem": {
-          "title": "Unlist Agent"
-        },
-        "updateSuccess": {
-          "message": "{name} updated successfully."
         }
       },
       "search": {
         "placeholder": "Search agents..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "Featured"
-          },
-          "private": {
-            "label": "Private"
-          },
-          "public": {
-            "label": "Organization"
-          },
-          "shared": {
-            "label": "Shared"
-          },
-          "unlisted": {
-            "label": "Unlisted"
-          }
-        },
-        "accessColumn": {
-          "header": "Access"
-        },
-        "createdBy": {
-          "system": {
-            "label": "System"
-          }
-        },
         "createdByColumn": {
           "header": "Created By"
         },
-        "descriptionColumn": {
-          "header": "Description"
-        },
         "nameColumn": {
           "header": "Name"
+        },
+        "selectReason": {
+          "noEditAccess": "You can only select agents that you can share or delete."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible via direct link, and to users who have previously used or pinned them."
-        },
-        "header": {
-          "title": "Unlist *{name}*"
-        },
-        "submitButton": {
-          "label": "Unlist"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {# agent updated} other {# agents updated}}",
+        "failed": "Could not update agents. Try again.",
+        "partialFailure": "{count, plural, one {# agent could not be updated} other {# agents could not be updated}}",
+        "deleted": "{count, plural, one {# agent deleted} other {# agents deleted}}",
+        "deleteFailure": "{count, plural, one {# agent could not be deleted} other {# agents could not be deleted}}",
+        "deleteTitle": "{count, plural, one {Delete # agent?} other {Delete # agents?}}",
+        "deleteDescription": "{count, plural, one {This removes the selected agent for everyone who has access. This cannot be undone.} other {This removes all # selected agents for everyone who has access. This cannot be undone.}}",
+        "deleteOneTitle": "Delete {name}?",
+        "deleteOneDescription": "This removes the agent for everyone who has access. This cannot be undone.",
+        "shareTitle": "{count, plural, one {Update Access for # Agent} other {Update Access for # Agents}}",
+        "shareDescription": "Apply these changes to every selected agent. Settings left unchanged keep their current values.",
+        "availabilityDescription": "Choose how members get the selected agents. This applies when everyone in the organization can access an agent.",
+        "addAccessDescription": "Add these people and groups to every selected agent. People and groups you list get the chosen permission. Everyone else keeps their current access.",
+        "apply": "{count, plural, one {Apply to # agent} other {Apply to # agents}}"
+      },
+      "ownerFilter": {
+        "label": "Filter by owner",
+        "all": "All owners",
+        "groups": "Groups",
+        "people": "People",
+        "none": "No owner"
+      },
+      "accessFilter": {
+        "label": "Filter by access",
+        "all": "All access"
       }
     },
     "analytics": {
@@ -1321,7 +1244,7 @@
         "title": "Default Language"
       },
       "disableDefaultChat": {
-        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [featured agents](/admin/agents) to help new users get started.",
+        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [agents](/admin/agents) to On by default to help new users get started.",
         "title": "Always Start with an Agent"
       },
       "fileLimits": {
@@ -11023,42 +10946,6 @@
         "followSetting": {
           "label": "Other settings for {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "All Actions"
-        },
-        "multiple": {
-          "label": "{count} selected"
-        },
-        "search": {
-          "placeholder": "Filter actions..."
-        },
-        "title": "Actions"
-      },
-      "creator": {
-        "all": {
-          "label": "Everyone"
-        },
-        "me": {
-          "description": "Me"
-        },
-        "multiple": {
-          "label": "{count} people"
-        },
-        "search": {
-          "placeholder": "Created by..."
-        },
-        "single": {
-          "label": "By {email}"
-        },
-        "title": "Created by"
-      },
-      "label": "Filter",
-      "search": {
-        "placeholder": "Search people and actions"
       }
     },
     "modals": {
