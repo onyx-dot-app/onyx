@@ -3107,8 +3107,13 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
-            }
+            },
+          "additional_fields_to_index": {
+            "label": "Champs supplémentaires à indexer",
+            "description": "Clés de champs Jira supplémentaires (par exemple customfield_10001) dont les valeurs doivent être incluses dans le texte indexé du ticket, séparées par des virgules.",
+            "placeholder": "customfield_10001, customfield_10002"
           }
+        }
         },
         "salesforce": {
           "description": "Configurer le connecteur Salesforce",
