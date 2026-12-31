@@ -1404,11 +1404,13 @@ def construct_chat_tools(
                 )
         page_tools: list[Tool] = []
         if turn is not None:
-            page_tools += build_page_tools(turn, host=setup.host_page)
+            page_tools += build_page_tools(
+                turn, host=setup.host_page, publish=setup.publish_page
+            )
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
-            for tool in sandbox_tools:
+            for tool in [*sandbox_tools, *page_tools]:
                 tool.approval = None
         tools += sandbox_tools
         if run_has_skills and turn is not None:

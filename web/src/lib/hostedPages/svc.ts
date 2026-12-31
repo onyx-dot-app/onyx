@@ -1,5 +1,6 @@
 import type {
   AdminHostedPage,
+  EditableHostedPage,
   HostedPageGroupShare,
   HostedPageShareRequest,
   HostedPageUserShare,
@@ -53,9 +54,9 @@ export function recordHostedPageOpen(artifactId: string): void {
 /** Every page of the list route `listPath`, latest change first. It reads
  * the list in batches until it has all of it. A failed response throws a
  * `FetchError`. */
-async function fetchEveryHostedPage<Page extends AdminHostedPage>(
-  listPath: string
-): Promise<Page[]> {
+async function fetchEveryHostedPage<
+  Page extends AdminHostedPage | EditableHostedPage,
+>(listPath: string): Promise<Page[]> {
   const pages = new Map<string, Page>();
   for (let batch = 0; ; batch++) {
     const { items, total_items } = await errorHandlingFetcher<
@@ -73,6 +74,12 @@ async function fetchEveryHostedPage<Page extends AdminHostedPage>(
 export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.adminHostedPages);
 }
+
+/** Every hosted page that the user can edit. */
+export function fetchEditableHostedPages(): Promise<EditableHostedPage[]> {
+  return fetchEveryHostedPage(SWR_KEYS.editableHostedPages);
+}
+
 /** Deletes a hosted page of any user as an admin: its file with every
  * version. A failed response throws a `FetchError`. */
 export async function deleteHostedPageAsAdmin(

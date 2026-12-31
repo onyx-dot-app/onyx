@@ -1522,15 +1522,14 @@ def save_chat_artifact(
             if locked is None:
                 raise ArtifactNotFound(target.artifact_id)
         newest = _newest_available_version()
-        if expected_version is not None:
-            current = db_session.scalar(
-                select(newest.c.version)
-                .select_from(ChatArtifact)
-                .join(newest, true())
-                .where(ChatArtifact.id == locked.id)
-            )
-            if current != expected_version:
-                raise ArtifactVersionConflict(current or 0)
+        current = db_session.scalar(
+            select(newest.c.version)
+            .select_from(ChatArtifact)
+            .join(newest, true())
+            .where(ChatArtifact.id == locked.id)
+        )
+        if expected_version is not None and current != expected_version:
+            raise ArtifactVersionConflict(current or 0)
         version = db_session.execute(
             postgresql.insert(ChatArtifactVersion)
             .from_select(
@@ -1617,7 +1616,7 @@ def save_chat_artifact(
 
 
 def append_copied_artifact_version(
-    source: ListedArtifact,
+    source: ListedArtifact | PublishedFileView,
     *,
     artifact_id: UUID,
     name: str,

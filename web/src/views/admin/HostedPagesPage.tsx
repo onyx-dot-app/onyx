@@ -211,8 +211,8 @@ function PageShares({ page, onRemove }: PageSharesProps) {
 }
 
 /** The settings for hosted pages, and every hosted page of the workspace,
- * for an admin, who can remove a share of a page and delete a page. The list
- * also shows while the setting is off. */
+ * for an admin, who can remove a share of a page
+ * and delete a page. The list also shows while the setting is off. */
 export default function HostedPagesPage() {
   const t = useTranslations("admin.hostedPages");
   const tList = useTranslations("admin.chatPreferences.hostedPages.manage");

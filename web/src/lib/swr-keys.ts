@@ -125,6 +125,7 @@ export const SWR_KEYS = {
     `/api/chat/shared-pages?page_num=${pageNum}&page_size=${pageSize}`,
   adminHostedPages: "/api/chat/admin/pages",
   hostedPageSearch: "/api/chat/page-search",
+  editableHostedPages: "/api/chat/pages",
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,

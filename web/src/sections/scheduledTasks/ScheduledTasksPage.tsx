@@ -31,6 +31,7 @@ import {
   type ScheduledTaskTemplateCategory,
   type ScheduledTaskTemplateId,
 } from "@/lib/scheduledTasks/templates";
+import { isPausedForGonePage } from "@/lib/scheduledTasks/utils";
 import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import {
@@ -220,15 +221,21 @@ export default function ScheduledTasksPage() {
                               {task.last_run && (
                                 <LastRunBadge run={task.last_run} />
                               )}
-                              {task.status !== "ACTIVE" && (
-                                <TaskStatusBadge status={task.status} />
+                              {(task.status !== "ACTIVE" ||
+                                isPausedForGonePage(task)) && (
+                                <TaskStatusBadge
+                                  status={task.status}
+                                  pageGone={isPausedForGonePage(task)}
+                                />
                               )}
                               <ScheduledTaskMenu task={task} placement="card" />
                             </Section>
                           }
                         />
                         <ScheduleLine>
-                          {task.status === "ACTIVE" && task.next_run_at
+                          {task.status === "ACTIVE" &&
+                          task.next_run_at &&
+                          !isPausedForGonePage(task)
                             ? t("home.row.nextRun", {
                                 schedule: fmt.schedule(task),
                                 time: fmt.relative(task.next_run_at),

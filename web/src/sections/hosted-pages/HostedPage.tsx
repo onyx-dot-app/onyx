@@ -195,8 +195,8 @@ function HostedPageContent({
       setStopping(false);
     }
   };
-  // The owner alone shares the page, stops its hosting and has its chat. A
-  // share of a page is no share of its chat.
+  // The owner alone shares the page, stops its hosting and has its chat.
+  // A share of a page is no share of its chat.
   const isOwner = page.role === "OWNER";
   const chatId: string | null = isOwner ? page.chat_id : null;
   const menuTitle = t("updatedOn.label", {
@@ -235,15 +235,18 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
-  if (isOwner)
-    options.push({
-      kind: "action",
-      id: "stop-hosting",
-      title: t("stopButton.label"),
-      icon: SvgTrash,
-      danger: true,
-      onSelect: () => stopModal.toggle(true),
-    });
+  const ownerOptions: DropdownMenuRow[] = isOwner
+    ? [
+        {
+          kind: "action",
+          id: "stop-hosting",
+          title: t("stopButton.label"),
+          icon: SvgTrash,
+          danger: true,
+          onSelect: () => stopModal.toggle(true),
+        },
+      ]
+    : [];
   return (
     <>
       <HostedPageBar
@@ -318,18 +321,32 @@ function HostedPageContent({
           <Dropdown.Data
             label={t("optionsMenu.label")}
             maxHeight="none"
-            items={[{ kind: "group", title: menuTitle, items: options }]}
+            items={[
+              { kind: "group", title: menuTitle, items: options },
+              // An empty group would still draw its line.
+              ...(isOwner
+                ? [{ kind: "group" as const, items: ownerOptions }]
+                : []),
+            ]}
           />
         </Dropdown>
       </HostedPageBar>
-      <WidgetCard
-        // A frame keeps the code that it started with.
-        key={`${page.version}:${run}`}
-        page
-        title={name}
-        code={page.html}
-        state="complete"
-      />
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="stretch"
+        gap={0}
+        className="relative"
+      >
+        <WidgetCard
+          // A frame keeps the code that it started with.
+          key={`${page.version}:${run}`}
+          page
+          title={name}
+          code={page.html}
+          state="complete"
+        />
+      </Section>
       <stopModal.Provider>
         <ConfirmationModalLayout
           icon={SvgTrash}

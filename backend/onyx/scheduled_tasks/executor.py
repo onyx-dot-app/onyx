@@ -12,31 +12,37 @@ from uuid import UUID
 from onyx.auth.permissions import has_global_permission
 from onyx.chat.process_message import run_chat_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
-from onyx.db.chat import create_chat_session__no_commit
+from onyx.db.chat import create_chat_session__no_commit, get_chat_artifact_file
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
+    ScheduledTaskSkipReason,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
+    get_page_of_run_chat,
     get_run,
     lock_task_of_run,
     mark_run_status,
     notify_run_owner__no_commit,
+    page_is_gone,
+    pause_for_gone_page__no_commit,
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
+from onyx.prompts.page_tools import PAGE_REFRESH_RUN_CONTEXT
 from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.models import ChatApprovalMode, ToolOptions
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
@@ -62,6 +68,7 @@ def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> N
                     message=prompt,
                     chat_session_id=chat_session_id,
                     timezone=task_timezone,
+                    additional_context=_page_context(chat_session_id),
                 ),
                 user=user,
                 approval_mode=ApprovalMode.INTERACTIVE,
@@ -108,6 +115,25 @@ def _start_run(
             )
             db_session.commit()
             return None
+        # The setting or the page can go after the dispatch or the Run once
+        # that queued the run. While hosted pages are off, a task with a page
+        # starts no run and stays as it is. When its page is gone, no run of
+        # it starts and an active task pauses.
+        if task.page_id is not None and not load_hosted_pages_enabled():
+            mark_run_status(
+                db_session=db_session,
+                run_id=run_id,
+                status=ScheduledTaskRunStatus.SKIPPED,
+                skip_reason=ScheduledTaskSkipReason.HOSTED_PAGES_OFF,
+            )
+            db_session.commit()
+            return None
+        if task.page_id is not None and page_is_gone(
+            db_session, task.user_id, task.page_id
+        ):
+            pause_for_gone_page__no_commit(db_session, task)
+            db_session.commit()
+            return None
         user = task.user
         # The checks of a chat send: an owner who can no longer chat, or who
         # is over budget, fails the run before its chat exists.
@@ -139,16 +165,39 @@ def _start_run(
         chat_session.tool_options = ToolOptions(approval_mode=ChatApprovalMode.AUTO)
         queued_at = run.started_at
         started_at = datetime.now(tz=timezone.utc)
-        mark_run_status(
+        started = mark_run_status(
             db_session=db_session,
             run_id=run_id,
             status=ScheduledTaskRunStatus.RUNNING,
             chat_session_id=chat_session.id,
             started_at=started_at,
         )
+        # The run keeps the page that the task names now: it publishes to no
+        # page that the task names later.
+        started.page_id = task.page_id
         db_session.commit()
         observe_dispatch_lag(run, fire_at or queued_at, started_at)
         return user, chat_session.id, task.prompt, task.timezone
+
+
+def _page_context(chat_session_id: UUID) -> str | None:
+    """What tells the agent of the run which page the run refreshes. None
+    for a run without a page."""
+    with get_session_with_current_tenant() as db_session:
+        page = get_page_of_run_chat(db_session, chat_session_id)
+        found = (
+            None
+            if page is None
+            else get_chat_artifact_file(db_session, page.page_id, None)
+        )
+    if page is None or found is None:
+        return None
+    file = found[1]
+    return PAGE_REFRESH_RUN_CONTEXT.format(
+        name=file.title or file.name,
+        library_file_id=page.page_id,
+        version=file.version,
+    )
 
 
 _ERROR_CLASS_BY_CODE = {

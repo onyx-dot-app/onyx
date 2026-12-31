@@ -23,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy.sql.elements import KeyedColumnElement
+from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 
 from onyx.configs.constants import NotificationType
 from onyx.db.chat import (
@@ -53,6 +53,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
+    EditableHostedPage,
     HostedPageGroupShare,
     HostedPageSearchResult,
     HostedPageShares,
@@ -476,6 +477,38 @@ def _hosted_page_role(
     )
 
 
+def user_can_edit_hosted_page(
+    db_session: Session, artifact_id: UUID, user: User
+) -> bool:
+    """Whether `user` may publish a version of the hosted page: its owner.
+    Every check of who may edit one page
+    goes through here. False while hosted pages are off, as the role is."""
+    return user_id_can_edit_hosted_page(db_session, artifact_id, user.id)
+
+
+def user_id_can_edit_hosted_page(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> bool:
+    """`user_can_edit_hosted_page` for a caller that has no User row."""
+    role = _hosted_page_role(db_session, artifact_id, user_id)
+    return role is HostedPageRole.OWNER
+
+
+def select_editable_hosted_pages(user_id: UUID) -> Select:
+    """`select_hosted_pages` for the pages that `user_can_edit_hosted_page`
+    accepts while hosted pages are on. It does not read the setting. A change
+    of who may edit a page changes both."""
+    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+
+
+def select_pages_kept_by_automations(
+    user_id: UUID | SQLColumnExpression[UUID],
+) -> Select:
+    """The pages that an automation of the user keeps: the editable pages.
+    It does not read the setting."""
+    return select_hosted_pages().where(ChatArtifact.user_id == user_id)
+
+
 @contextmanager
 def _missing_row_is_not_found(
     db_session: Session, missing: str, constraint: str | None = None
@@ -656,6 +689,46 @@ def list_pages_shared_with_user(
         )
         for row in rows
     ], total
+
+
+def list_pages_editable_by_user(
+    db_session: Session, user_id: UUID, *, offset: int, limit: int
+) -> tuple[list[EditableHostedPage], int]:
+    """The hosted pages that the user can edit
+    (`select_editable_hosted_pages`),
+    latest change first, and how many there are."""
+    rows, total = _listed_rows(
+        db_session,
+        select_editable_hosted_pages(user_id),
+        offset,
+        limit,
+    )
+    return [
+        EditableHostedPage(
+            artifact_id=row.id,
+            name=row.name,
+            title=row.title,
+        )
+        for row in rows
+    ], total
+
+
+def get_automation_page_names(
+    db_session: Session, user_id: UUID, artifact_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """The name of each page of `artifact_ids` that an automation of the user
+    keeps (`select_pages_kept_by_automations`): its newest version's title,
+    else its file name. A page that is gone has no entry."""
+    if not artifact_ids:
+        return {}
+    return {
+        row.id: row.title or row.name
+        for row in db_session.execute(
+            select_pages_kept_by_automations(user_id).where(
+                ChatArtifact.id.in_(list(artifact_ids))
+            )
+        )
+    }
 
 
 def _admin_hosted_pages(

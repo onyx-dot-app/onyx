@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "运行在完成前用完了所有步骤。打开聊天查看结果并继续。",
     "runDropped": "已丢弃",
     "runDroppedTooltip": "工作进程问题使此次运行停止。已丢弃的运行不计为自动化失败。",
+    "runPageUpdated": "产物已更新",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
+    "taskPageGone": "已暂停：产物已不存在",
+    "taskPageGoneTooltip": "产物不存在时，此自动化无法运行。请编辑它，选择其他产物或不选产物，然后恢复它。",
     "schedule": {
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
       "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "未计划",
         "lastRun": "上次运行",
-        "never": "从未"
+        "never": "从未",
+        "page": "产物",
+        "pageGone": "已不可用"
       },
       "menu": "更多操作",
       "notFound": "此自动化已被删除，或属于其他用户。"
@@ -18355,6 +18360,16 @@
           "readOnly": "编辑器无法显示此计划。保存时会保留该计划。",
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
+        },
+        "page": {
+          "label": "产物",
+          "description": "每次运行都会发布此产物的新版本。只有更新了产物，运行才算成功。",
+          "placeholder": "选择产物",
+          "none": "无",
+          "empty": "你还没有已发布的产物。请先在聊天中创建产物并发布，然后在这里选择。",
+          "gone": "此产物已不存在。请选择其他产物或“无”，然后保存。",
+          "loadFailed": "无法加载你的已发布的产物。",
+          "off": "已发布的产物已关闭，因此运行无法更新此产物。"
         }
       },
       "detailsTitle": "详细信息"

@@ -1182,8 +1182,12 @@ class ChatTurnSetup(BaseModel):
     browser_target: BrowserTarget | None = None
     browser_switch: bool = False
     # The turn has the sandbox tools and hosted pages were on when it began,
-    # so its agent can host a page that it built.
+    # so its agent can host a page that it built. Never in the chat of an
+    # automation run with a page.
     host_page: bool = False
+    # In place of `host_page` in the chat of an automation run with a page:
+    # its agent can publish a version of that page.
+    publish_page: bool = False
     # The chat is in the Auto approval mode (the saved tool options).
     chat_auto: bool = False
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none

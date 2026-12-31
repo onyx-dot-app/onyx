@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "A execução usou todas as etapas antes de terminar. Abra o chat para ver o resultado e continuar.",
     "runDropped": "Descartada",
     "runDroppedTooltip": "Um problema no worker parou esta execução. Uma execução descartada não conta como falha da automação.",
+    "runPageUpdated": "Artefato atualizado",
     "taskStatus": "{status, select, ACTIVE {Ativa} COMPLETED {Concluída} other {Pausada}}",
+    "taskPageGone": "Pausada: o artefato não existe mais",
+    "taskPageGoneTooltip": "Esta automação não pode ser executada enquanto o artefato dela não existir. Edite-a para escolher outro artefato ou nenhum e depois retome-a.",
     "schedule": {
       "everyMinutes": "{count, plural, one {A cada minuto} other {A cada # minutos}}",
       "everyHours": "{count, plural, one {A cada hora} other {A cada # horas}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Não agendada",
         "lastRun": "Última execução",
-        "never": "Nunca"
+        "never": "Nunca",
+        "page": "Artefato",
+        "pageGone": "Não está mais disponível"
       },
       "menu": "Mais ações",
       "notFound": "Esta automação foi excluída ou pertence a outro usuário."
@@ -18355,6 +18360,16 @@
           "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
           "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artefato",
+          "description": "Cada execução publica uma nova versão deste artefato. Uma execução só é concluída com sucesso se atualizar o artefato.",
+          "placeholder": "Escolha um artefato",
+          "none": "Nenhum",
+          "empty": "Você ainda não tem artefatos publicados. Crie um artefato em um chat, publique-o e depois escolha-o aqui.",
+          "gone": "Este artefato não existe mais. Escolha outro artefato ou Nenhum e depois salve.",
+          "loadFailed": "Não foi possível carregar seus artefatos publicados.",
+          "off": "Os artefatos publicados estão desativados, então as execuções não podem atualizar este artefato."
         }
       },
       "detailsTitle": "Detalhes"

@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "The run used all its steps before it finished. Open the chat to see the result and continue.",
     "runDropped": "Dropped",
     "runDroppedTooltip": "A worker problem stopped this run. A dropped run does not count as a failure of the automation.",
+    "runPageUpdated": "Artifact updated",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
+    "taskPageGone": "Paused: artifact is gone",
+    "taskPageGoneTooltip": "This automation cannot run while its artifact is gone. Edit it to choose another artifact or no artifact, then resume it.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
       "everyHours": "{count, plural, one {Every hour} other {Every # hours}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Not scheduled",
         "lastRun": "Last Run",
-        "never": "Never"
+        "never": "Never",
+        "page": "Artifact",
+        "pageGone": "No longer available"
       },
       "menu": "More actions",
       "notFound": "This automation was deleted, or it belongs to another user."
@@ -18356,6 +18361,16 @@
           "readOnly": "The editor cannot show this schedule. A save keeps it.",
           "completed": "This automation is completed. Its schedule has no more runs.",
           "nextRuns": "Next runs in {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artifact",
+          "description": "Each run publishes a new version of this artifact. A run succeeds only when it updates the artifact.",
+          "placeholder": "Choose an artifact",
+          "none": "None",
+          "empty": "You have no published artifacts yet. Build an artifact in a chat and publish it, then choose it here.",
+          "gone": "This artifact is gone. Choose another artifact or None, then save.",
+          "loadFailed": "Could not load your published artifacts.",
+          "off": "Published artifacts are turned off, so runs cannot update this artifact."
         }
       }
     },
