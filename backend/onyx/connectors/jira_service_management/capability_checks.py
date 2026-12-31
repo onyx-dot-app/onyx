@@ -14,6 +14,7 @@ from onyx.connectors.capability_checks.models import (
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
     NothingToCheckError,
     RateLimitedValidationError,
@@ -25,7 +26,10 @@ from onyx.connectors.jira_service_management.config import (
     JiraServiceManagementConnectorConfig,
 )
 from onyx.connectors.jira_service_management.connector import build_jsm_jql
-from onyx.connectors.jira_service_management.models import JsmCustomerRequest
+from onyx.connectors.jira_service_management.models import (
+    JsmCustomerRequest,
+    JsmProjectIssuePage,
+)
 from onyx.connectors.jira_service_management.source_operations import (
     JiraServiceManagementSourceOperations,
     JsmApiError,
@@ -340,6 +344,16 @@ class _ServiceDeskCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
         )
 
 
+def _sample_page_has_more(page: JsmProjectIssuePage) -> bool:
+    if page.is_last is True:
+        return False
+    if page.next_page_token or page.is_last is False:
+        return True
+    if page.total is not None:
+        return page.start_at + len(page.issues) < page.total
+    return len(page.issues) >= _SAMPLE_PROJECT_ISSUES
+
+
 class _TicketsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
     config_class = JiraServiceManagementConnectorConfig
 
@@ -392,6 +406,18 @@ class _TicketsCheck(CapabilityCheck[JiraServiceManagementConnectorConfig]):
                         continue
                     raise
             if sample is None:
+                if _sample_page_has_more(page):
+                    raise InconclusiveValidationError(
+                        f"Checked the first {len(page.issues)} issues in "
+                        f"'{desk.project_key}' and none were customer requests, "
+                        "while more issues remain.",
+                        summary="No customer requests in sampled issues",
+                        description=(
+                            f"None of the first {len(page.issues)} issues in "
+                            f"{desk.project_key} are customer requests, and more "
+                            "issues remain unexamined."
+                        ),
+                    )
                 raise NothingToCheckError(
                     f"Service desk '{desk.project_key}' has no customer requests to check.",
                     summary="No customer requests found to check",

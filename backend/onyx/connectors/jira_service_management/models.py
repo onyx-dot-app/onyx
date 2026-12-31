@@ -320,4 +320,5 @@ class JsmCheckpoint(ConnectorCheckpoint):
     last_seen_issue_key: str | None = None
     last_seen_issue_id: str | None = None
     last_seen_issue_created: datetime | None = None
+    seen_issue_keys: list[str] = Field(default_factory=list)
     yielded_hierarchy_node: bool = False

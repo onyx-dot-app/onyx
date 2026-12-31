@@ -71,32 +71,8 @@ logger = setup_logger()
 _JSM_PAGE_SIZE = 50
 _JSM_DOC_ID_PREFIX = "jsm:"
 _MAX_OFFSET_SHIFT_RECOVERIES = 5
+_MAX_CHECKPOINT_SEEN_KEYS = _JSM_PAGE_SIZE * (1 << (_MAX_OFFSET_SHIFT_RECOVERIES + 1))
 _RUN_FAILING_STATUS_CODES = frozenset({401, 403, 429})
-
-
-def _issue_sort_key(
-    created: datetime | None, issue_id: str | None
-) -> tuple[float, int, str] | None:
-    if created is None or issue_id is None:
-        return None
-    numeric_id = int(issue_id) if issue_id.isdigit() else -1
-    return (created.timestamp(), numeric_id, issue_id)
-
-
-def _issue_is_at_or_before_cursor(
-    issue: JsmProjectIssue,
-    *,
-    cursor_key: str | None,
-    cursor_id: str | None,
-    cursor_created: datetime | None,
-) -> bool:
-    if cursor_key is not None and issue.key == cursor_key:
-        return True
-    issue_key = _issue_sort_key(issue.created, issue.id)
-    cursor_sort = _issue_sort_key(cursor_created, cursor_id)
-    if issue_key is not None and cursor_sort is not None:
-        return issue_key <= cursor_sort
-    return False
 
 
 def build_jsm_document_id(jira_base_url: str, issue_key: str) -> str:
@@ -114,14 +90,14 @@ def build_jsm_jql(
     start: SecondsSinceUnixEpoch | None = None,
     end: SecondsSinceUnixEpoch | None = None,
 ) -> str:
-    """Project-scoped JQL ordered by immutable ``(created, id)`` for stable
+    """Project-scoped JQL ordered by immutable ``(created, key)`` for stable
     pagination and filtered by Jira's authoritative ``updated`` timestamp."""
     clauses: list[str] = [f'project = "{_escape_jql_string(project_key)}"']
     if start is not None and start > 0:
         clauses.append(f"updated >= {int(start * 1000)}")
     if end is not None:
         clauses.append(f"updated <= {int(end * 1000)}")
-    return f"{' AND '.join(clauses)} ORDER BY created ASC, id ASC"
+    return f"{' AND '.join(clauses)} ORDER BY created ASC, key ASC"
 
 
 def _fails_whole_run(error: Exception) -> bool:
@@ -502,9 +478,13 @@ class JiraServiceManagementConnector(
 
         offset = checkpoint.start_at
         anchor_key = checkpoint.last_seen_issue_key
-        anchor_id = checkpoint.last_seen_issue_id
-        anchor_created = checkpoint.last_seen_issue_created
+        seen_keys_list = list(checkpoint.seen_issue_keys)
+        if anchor_key is not None and anchor_key not in seen_keys_list:
+            seen_keys_list.append(anchor_key)
+        seen_keys = set(seen_keys_list)
         shift_recoveries = 0
+        empty_advances = 0
+        max_empty_advances = 1 << _MAX_OFFSET_SHIFT_RECOVERIES
 
         while True:
             page = self.source_operations.search_project_issues(
@@ -514,23 +494,7 @@ class JiraServiceManagementConnector(
             )
             issues = page.issues
             if anchor_key is not None and offset > 0:
-                if issues and _issue_is_at_or_before_cursor(
-                    issues[0],
-                    cursor_key=anchor_key,
-                    cursor_id=anchor_id,
-                    cursor_created=anchor_created,
-                ):
-                    issues_to_process = [
-                        item
-                        for item in issues
-                        if not _issue_is_at_or_before_cursor(
-                            item,
-                            cursor_key=anchor_key,
-                            cursor_id=anchor_id,
-                            cursor_created=anchor_created,
-                        )
-                    ]
-                else:
+                if not issues or issues[0].key not in seen_keys:
                     shift_recoveries += 1
                     if shift_recoveries > _MAX_OFFSET_SHIFT_RECOVERIES:
                         raise RuntimeError(
@@ -541,26 +505,47 @@ class JiraServiceManagementConnector(
                     offset = max(0, offset - rewind)
                     if offset == 0:
                         anchor_key = None
-                        anchor_id = None
-                        anchor_created = None
                     continue
-            else:
-                issues_to_process = issues
 
+            issues_to_process = [item for item in issues if item.key not in seen_keys]
             has_more = self._server_has_more_pages(
                 page, offset=offset, page_size=page_size
             )
-            if has_more and len(page.issues) >= 2:
-                last_issue = page.issues[-1]
-                checkpoint.start_at = offset + len(page.issues) - 1
+            if (
+                not issues_to_process
+                and has_more
+                and len(issues) >= 2
+                and empty_advances < max_empty_advances
+            ):
+                empty_advances += 1
+                anchor_key = issues[-1].key
+                offset = offset + len(issues) - 1
+                continue
+
+            for item in issues:
+                if item.key not in seen_keys:
+                    seen_keys.add(item.key)
+                    seen_keys_list.append(item.key)
+            max_seen_keys = max(
+                _MAX_CHECKPOINT_SEEN_KEYS,
+                page_size * (1 << (_MAX_OFFSET_SHIFT_RECOVERIES + 1)),
+            )
+            if len(seen_keys_list) > max_seen_keys:
+                seen_keys_list = seen_keys_list[-max_seen_keys:]
+
+            if has_more and len(issues) >= 2:
+                last_issue = issues[-1]
+                checkpoint.start_at = offset + len(issues) - 1
                 checkpoint.last_seen_issue_key = last_issue.key
                 checkpoint.last_seen_issue_id = last_issue.id
                 checkpoint.last_seen_issue_created = last_issue.created
+                checkpoint.seen_issue_keys = seen_keys_list
             else:
-                checkpoint.start_at = offset + len(page.issues)
+                checkpoint.start_at = offset + len(issues)
                 checkpoint.last_seen_issue_key = None
                 checkpoint.last_seen_issue_id = None
                 checkpoint.last_seen_issue_created = None
+                checkpoint.seen_issue_keys = seen_keys_list if has_more else []
             return issues_to_process, has_more
 
     @override
@@ -804,6 +789,10 @@ class JiraServiceManagementConnector(
             )
         except JsmApiError as e:
             self._raise_validation_error(e)
+        except SSRFException as e:
+            raise ConnectorValidationError(
+                f"Invalid Jira Service Management URL '{self.jira_base}': {e}"
+            ) from e
         except Exception as e:
             raise UnexpectedValidationError(
                 f"Unexpected Jira Service Management validation error: {e}"

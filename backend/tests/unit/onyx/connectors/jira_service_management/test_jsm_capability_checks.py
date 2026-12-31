@@ -15,6 +15,7 @@ from onyx.connectors.capability_checks.runner import run_capability_checks
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
     NothingToCheckError,
     RateLimitedValidationError,
@@ -255,10 +256,46 @@ def test_tickets_check_probes_search_request_comments_slas_and_skips_non_jsm_404
     with pytest.raises(NothingToCheckError):
         check.run(_context(ops3))
 
-    # Project with only non-JSM issues (all 404) raises NothingToCheckError
+    # Exhausted project with only non-JSM issues (all 404) raises NothingToCheckError
     ops4 = _ops()
     ops4.get_request.side_effect = JsmApiError(
         "Not a customer request", status_code=404
     )
     with pytest.raises(NothingToCheckError):
         check.run(_context(ops4))
+
+    # Bounded sample where all 5 sampled issues return 404 but more pages remain
+    # must raise InconclusiveValidationError (INCOMPLETE), not NothingToCheckError.
+    sampled_five = [JsmProjectIssue(id=str(i), key=f"ITSD-{i}") for i in range(1, 6)]
+
+    ops_cloud_more = _ops()
+    ops_cloud_more.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=sampled_five,
+        is_last=False,
+        next_page_token="tok-next",
+    )
+    ops_cloud_more.get_request.side_effect = JsmApiError(
+        "Not a customer request", status_code=404
+    )
+    with pytest.raises(InconclusiveValidationError):
+        check.run(_context(ops_cloud_more))
+
+    (cloud_outcome,) = run_capability_checks([check], _context(ops_cloud_more))
+    assert cloud_outcome.status == CapabilityCheckStatus.INCOMPLETE
+
+    ops_dc_more = _ops()
+    ops_dc_more._is_cloud.return_value = False
+    ops_dc_more.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=sampled_five,
+        start_at=0,
+        max_results=5,
+        total=12,
+    )
+    ops_dc_more.get_request.side_effect = JsmApiError(
+        "Not a customer request", status_code=404
+    )
+    with pytest.raises(InconclusiveValidationError):
+        check.run(_context(ops_dc_more))
+
+    (dc_outcome,) = run_capability_checks([check], _context(ops_dc_more))
+    assert dc_outcome.status == CapabilityCheckStatus.INCOMPLETE

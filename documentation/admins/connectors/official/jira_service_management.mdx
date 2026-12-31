@@ -7,7 +7,7 @@ description: "Access customer requests, comments, and SLA status from Jira Servi
 
 The Jira Service Management connector indexes customer requests from one service desk project. Onyx checks Jira Service Management for new and changed tickets on the connector's refresh schedule. The default is every **30** minutes.
 
-For every customer request, this connector pulls:
+For every customer request within `JIRA_CONNECTOR_MAX_TICKET_SIZE` (**100 KiB** of assembled UTF-8 text by default), this connector pulls:
 
 - Summary and description
 - Portal form fields
@@ -15,6 +15,8 @@ For every customer request, this connector pulls:
 - Internal agent comments, when you enable **Include Internal Comments**
 - SLA status, breach state, and goal durations, when you enable **Include SLA Metrics**
 - [Indexed metadata](#indexed-metadata)
+
+Tickets whose assembled UTF-8 text exceeds `JIRA_CONNECTOR_MAX_TICKET_SIZE` are skipped entirely, not truncated.
 
 The connector enumerates tickets across the configured project using Jira issue search and fetches each customer request from the Jira Service Management REST API. Issues in the project that are not customer requests are skipped.
 
@@ -38,7 +40,7 @@ Grant the connector account:
 
 - Jira Service Management product access on the site.
 - **Browse Projects** permission on the service desk project to index.
-- Service desk agent access on the project if you enable **Include Internal Comments**.
+- Service desk agent access on the project when **Include SLA Metrics** (enabled by default) or **Include Internal Comments** is enabled. If the connector account does not have agent access, disable **Include SLA Metrics** and keep **Include Internal Comments** disabled.
 
 ### 3. Create an API token
 
@@ -63,7 +65,7 @@ Grant the connector account:
 
 - Jira Service Management access on the instance.
 - **Browse Projects** permission on the service desk project to index.
-- Service desk agent access on the project if you enable **Include Internal Comments**.
+- Service desk agent access on the project when **Include SLA Metrics** (enabled by default) or **Include Internal Comments** is enabled. If the connector account does not have agent access, disable **Include SLA Metrics** and keep **Include Internal Comments** disabled.
 
 ### 3. Create a personal access token
 
@@ -93,7 +95,7 @@ Data Center personal access tokens do not use Atlassian Cloud API scopes. Leave 
 
     - **Project Key**: Enter the service desk project key to index, such as `ITSD`.
     - **Include Internal Comments**: Enable this option to index agent-only internal notes alongside public customer replies. Off by default.
-    - **Include SLA Metrics**: Enable this option to include SLA status, breach state, and goal durations. On by default.
+    - **Include SLA Metrics**: Enable this option to include SLA status, breach state, and goal durations. On by default. Requires service desk agent access; disable this option for non-agent accounts.
     - **Comment Email Blacklist**: Optionally add email addresses whose comments should be skipped, such as automated notification bots.
 
     <Warning>

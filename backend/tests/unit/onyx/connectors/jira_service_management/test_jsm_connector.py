@@ -285,16 +285,16 @@ def test_build_jsm_document_skips_oversized_ticket() -> None:
 def test_build_jsm_jql_uses_project_scope_updated_bounds_and_stable_order() -> None:
     assert (
         build_jsm_jql(project_key="ITSD")
-        == 'project = "ITSD" ORDER BY created ASC, id ASC'
+        == 'project = "ITSD" ORDER BY created ASC, key ASC'
     )
     assert (
         build_jsm_jql(project_key="ITSD", start=1735500000.0, end=1735600000.0)
         == 'project = "ITSD" AND updated >= 1735500000000 AND updated <= 1735600000000 '
-        "ORDER BY created ASC, id ASC"
+        "ORDER BY created ASC, key ASC"
     )
     assert (
         build_jsm_jql(project_key="ITSD", start=0.0, end=1735600000.0)
-        == 'project = "ITSD" AND updated <= 1735600000000 ORDER BY created ASC, id ASC'
+        == 'project = "ITSD" AND updated <= 1735600000000 ORDER BY created ASC, key ASC'
     )
 
 
@@ -365,7 +365,7 @@ def test_load_from_checkpoint_cloud_uses_project_jql_skips_non_jsm_404_and_keeps
     assert (
         ops.search_project_issues.call_args_list[0].kwargs["jql"]
         == 'project = "ITSD" AND updated >= 1735500000000 AND updated <= 1735600000000 '
-        "ORDER BY created ASC, id ASC"
+        "ORDER BY created ASC, key ASC"
     )
 
 
@@ -624,6 +624,134 @@ def test_load_from_checkpoint_server_recovers_from_deletion_shift() -> None:
     assert "ITSD-5" in doc_keys
 
 
+def test_load_from_checkpoint_server_equal_timestamps_key_order_id_order_and_deleted_anchor() -> (
+    None
+):
+    tied_ts = 1735500000.0
+
+    def _make_server_connector(
+        pages: list[JsmProjectIssuePage],
+    ) -> tuple[JiraServiceManagementConnector, MagicMock]:
+        ops = create_autospec(JiraServiceManagementSourceOperations, instance=True)
+        ops._is_cloud.return_value = False
+        ops.get_service_desk.return_value = _sample_desk()
+        ops.search_project_issues.side_effect = pages
+        ops.get_request.side_effect = lambda *, issue_key, **_kwargs: _sample_request(
+            issue_key
+        )
+        ops.list_request_comments.return_value = JsmCommentPage(
+            values=[], is_last_page=True
+        )
+        ops.list_request_slas.return_value = JsmSlaPage(values=[], is_last_page=True)
+        connector = JiraServiceManagementConnector(
+            jira_base_url="https://jsm.internal.example.com",
+            project_key="ITSD",
+        )
+        connector._source_operations = ops
+        return connector, ops
+
+    def _crawl_all(connector: JiraServiceManagementConnector) -> list[str]:
+        cp = connector.build_dummy_checkpoint()
+        keys: list[str] = []
+        with patch(
+            "onyx.connectors.jira_service_management.connector._JSM_PAGE_SIZE",
+            3,
+        ):
+            while cp.has_more:
+                items, cp = _run_checkpoint_step(connector, 0.0, 1800000000.0, cp)
+                cp = connector.validate_checkpoint_json(cp.model_dump_json())
+                keys.extend(
+                    str(item.metadata["key"])
+                    for item in items
+                    if isinstance(item, Document)
+                )
+        return keys
+
+    # 1. Tied `created` returned in key order where a later ticket has a lower numeric REST id
+    #    (e.g. an older issue moved into the service desk project).
+    k1 = _sample_issue("ITSD-1", issue_id="1001", created_ts=tied_ts)
+    k2 = _sample_issue("ITSD-2", issue_id="1002", created_ts=tied_ts)
+    k3 = _sample_issue("ITSD-10", issue_id="9000", created_ts=tied_ts)
+    k4 = _sample_issue("ITSD-20", issue_id="4000", created_ts=tied_ts)
+    connector_key_order, _ = _make_server_connector(
+        [
+            JsmProjectIssuePage(
+                issues=[k1, k2, k3], start_at=0, max_results=3, total=4
+            ),
+            JsmProjectIssuePage(issues=[k3, k4], start_at=2, max_results=3, total=4),
+        ]
+    )
+    assert _crawl_all(connector_key_order) == [
+        "ITSD-1",
+        "ITSD-2",
+        "ITSD-10",
+        "ITSD-20",
+    ]
+
+    # 2. Tied `created` returned in numeric REST id order where issue keys differ in order.
+    n1 = _sample_issue("ITSD-50", issue_id="5000", created_ts=tied_ts)
+    n2 = _sample_issue("ITSD-2", issue_id="6000", created_ts=tied_ts)
+    n3 = _sample_issue("ITSD-10", issue_id="7000", created_ts=tied_ts)
+    n4 = _sample_issue("ITSD-3", issue_id="8000", created_ts=tied_ts)
+    connector_id_order, _ = _make_server_connector(
+        [
+            JsmProjectIssuePage(
+                issues=[n1, n2, n3], start_at=0, max_results=3, total=4
+            ),
+            JsmProjectIssuePage(issues=[n3, n4], start_at=2, max_results=3, total=4),
+        ]
+    )
+    assert _crawl_all(connector_id_order) == [
+        "ITSD-50",
+        "ITSD-2",
+        "ITSD-10",
+        "ITSD-3",
+    ]
+
+    # 3. Anchor deleted before the next page while surviving post-anchor tickets tie on
+    #    `created` and carry lower numeric REST ids than the deleted anchor.
+    d1 = _sample_issue("ITSD-1", issue_id="1001", created_ts=tied_ts)
+    d2 = _sample_issue("ITSD-2", issue_id="1002", created_ts=tied_ts)
+    d3 = _sample_issue("ITSD-3", issue_id="1003", created_ts=tied_ts)
+    d4 = _sample_issue("ITSD-4", issue_id="1004", created_ts=tied_ts)
+    d5_anchor = _sample_issue("ITSD-10", issue_id="9000", created_ts=tied_ts)
+    d6_after = _sample_issue("ITSD-20", issue_id="2000", created_ts=tied_ts)
+    d7_after = _sample_issue("ITSD-30", issue_id="1500", created_ts=tied_ts)
+
+    # Step 1 (startAt=0): [d1, d2, d3] (total=7) -> next startAt=2
+    # Step 2 (startAt=2): [d3, d4, d5_anchor] (total=7) -> next startAt=4 (anchor=ITSD-10)
+    # Before Step 3, d4 and d5_anchor are deleted -> live list is [d1, d2, d3, d6_after, d7_after] (total=5).
+    # Step 3 tries startAt=4 -> [d7_after] -> not in seen -> rewinds to startAt=1 -> [d2, d3, d6_after] ->
+    # emits d6_after and advances to startAt=3 -> Step 4 (startAt=3) -> [d6_after, d7_after] -> emits d7_after.
+    connector_deleted_anchor, ops_deleted = _make_server_connector(
+        [
+            JsmProjectIssuePage(
+                issues=[d1, d2, d3], start_at=0, max_results=3, total=7
+            ),
+            JsmProjectIssuePage(
+                issues=[d3, d4, d5_anchor], start_at=2, max_results=3, total=7
+            ),
+            JsmProjectIssuePage(issues=[d7_after], start_at=4, max_results=3, total=5),
+            JsmProjectIssuePage(
+                issues=[d2, d3, d6_after], start_at=1, max_results=3, total=5
+            ),
+            JsmProjectIssuePage(
+                issues=[d6_after, d7_after], start_at=3, max_results=3, total=5
+            ),
+        ]
+    )
+    assert _crawl_all(connector_deleted_anchor) == [
+        "ITSD-1",
+        "ITSD-2",
+        "ITSD-3",
+        "ITSD-4",
+        "ITSD-10",
+        "ITSD-20",
+        "ITSD-30",
+    ]
+    assert ops_deleted.get_request.call_count == 7
+
+
 @pytest.mark.parametrize(
     ("status_code", "expected_error"),
     [
@@ -650,6 +778,10 @@ def test_validate_connector_settings_maps_errors(
     connector._source_operations = ops
 
     with pytest.raises(expected_error):
+        connector.validate_connector_settings()
+
+    ops.get_service_desk.side_effect = SSRFException("Only https is allowed.")
+    with pytest.raises(ConnectorValidationError, match="Only https is allowed"):
         connector.validate_connector_settings()
 
 

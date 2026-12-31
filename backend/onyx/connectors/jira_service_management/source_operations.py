@@ -228,6 +228,7 @@ class JiraServiceManagementSourceOperations(SourceOperations):
                 url,
                 headers=headers,
                 timeout=timeout,
+                https_only=auth is not None,
                 **connector_outbound_params()._asdict(),
                 method="GET",
                 params=params,

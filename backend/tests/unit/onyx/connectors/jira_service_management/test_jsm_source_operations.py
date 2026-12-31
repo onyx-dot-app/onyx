@@ -19,6 +19,7 @@ from onyx.connectors.jira_service_management.source_operations import (
     jsm_error_message,
 )
 from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.utils.url import OutboundSSRFParams, SSRFException
 
 
 def _make_gateway(
@@ -99,6 +100,7 @@ def test_cloud_basic_auth_and_list_service_desks() -> None:
     args, kwargs = mock_req.call_args
     assert args[0] == "https://acme.atlassian.net/rest/servicedeskapi/servicedesk"
     assert kwargs["auth"] == ("agent@acme.com", "secret-token")
+    assert kwargs["https_only"] is True
     assert "Authorization" not in kwargs["headers"]
     assert kwargs["headers"]["X-ExperimentalApi"] == "opt-in"
     assert kwargs["timeout"] == (5, 10)
@@ -134,8 +136,32 @@ def test_server_bearer_auth_and_get_service_desk() -> None:
         == "https://jsm.internal.example.com/jira/rest/servicedeskapi/servicedesk/SUP"
     )
     assert kwargs["auth"] is None
+    assert kwargs["https_only"] is False
     assert kwargs["headers"]["Authorization"] == "Bearer dc-pat-token"
     assert kwargs["timeout"] == (10, 60)
+
+
+def test_cloud_basic_auth_requires_https_before_sending_credentials() -> None:
+    cloud_http_gateway = _make_gateway(
+        {"jira_user_email": "agent@acme.com", "jira_api_token": "secret-token"},
+        jira_base_url="http://acme.atlassian.net",
+        scoped_token=False,
+    )
+    with (
+        patch(
+            "onyx.connectors.jira_service_management.source_operations.connector_outbound_params",
+            return_value=OutboundSSRFParams(
+                allow_private_network=False,
+                block_loopback_and_link_local=True,
+                block_link_local_only=False,
+            ),
+        ),
+        patch("onyx.utils.url._pinned_request") as mock_pinned,
+        pytest.raises(SSRFException, match="Only https is allowed"),
+    ):
+        cloud_http_gateway.list_service_desks(fast=True)
+
+    mock_pinned.assert_not_called()
 
 
 def test_scoped_token_resolves_cloud_url_once_and_caches() -> None:
