@@ -200,7 +200,7 @@ def test_prune_aborts_when_a_previously_read_ticket_is_deleted(
             list(pages)
 
 
-def test_bounded_sync_detects_an_edit_after_checkpoint_resume() -> None:
+def test_bounded_sync_restarts_after_an_edit_invalidates_the_checkpoint() -> None:
     reader = connector(cloud=False)
     issues = [ticket(f"HELP-{n}") for n in range(1, 52)]
 
@@ -223,8 +223,27 @@ def test_bounded_sync_detects_an_edit_after_checkpoint_resume() -> None:
         restored = reader.validate_checkpoint_json(checkpoint.model_dump_json())
         # An edit moved the first ticket past the end of the search window.
         del issues[0]
-        with pytest.raises(RuntimeError, match="page boundary"):
-            list(reader.load_from_checkpoint(10, 20, restored))
+        restart = list(
+            CheckpointOutputWrapper()(reader.load_from_checkpoint(10, 20, restored))
+        )
+        assert restart == [(None, None, None, reader.build_dummy_checkpoint())]
+        assert restored.offset == 50
+        assert restored.last_issue_key == "HELP-50"
+
+        # Resume from the saved reset, including the final overlap-only page.
+        current = restart[-1][3]
+        ids = []
+        for _ in range(2):
+            assert current is not None and current.has_more
+            saved = reader.validate_checkpoint_json(current.model_dump_json())
+            page = list(
+                CheckpointOutputWrapper()(reader.load_from_checkpoint(10, 20, saved))
+            )
+            ids.extend(doc.id for doc, _, _, _ in page if doc is not None)
+            current = page[-1][3]
+        assert current is not None and not current.has_more
+        assert ids == [f"jsm:{SITE}/browse/HELP-{n}" for n in range(2, 52)]
+        assert [c.kwargs["start_at"] for c in search.call_args_list] == [0, 49, 0, 49]
         assert all(
             c.kwargs["jql"].endswith("ORDER BY key ASC") for c in search.call_args_list
         )

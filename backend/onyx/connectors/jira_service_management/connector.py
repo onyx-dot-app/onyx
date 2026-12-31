@@ -127,9 +127,17 @@ class JiraServiceManagementConnector(
             )
         )
         if boundary is not None and (not issues or issues[0]["key"] != boundary):
-            raise RuntimeError(
-                "Jira service project page boundary changed. Restart the listing."
-            )
+            if slim:
+                # A partial listing must never drive deletions.
+                raise RuntimeError(
+                    "Jira service project page boundary changed. Restart the listing."
+                )
+            # Failed attempts reuse their saved checkpoint. Return a reset
+            # offset so indexing can replay the same window from the start.
+            checkpoint.offset = None
+            checkpoint.last_issue_key = None
+            checkpoint.has_more = True
+            return []
         self._jira.update_checkpoint_for_next_run(
             checkpoint, offset + len(issues), offset, _PAGE_SIZE
         )
