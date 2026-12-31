@@ -40,7 +40,7 @@ When `autoscaling.enabled` is `true`, the chart ignores `replicaCount`.
 By default, components scale only on CPU. You can also set `targetMemoryUtilizationPercentage`, but the API server and several workers use most of their memory request when they are idle. A target that is lower than the idle use keeps the component at `maxReplicas`.
 
 <Note>
-  Helm charts 0.18.2 and earlier set a memory target of 80% by default. On those charts, set `targetMemoryUtilizationPercentage: null` for each component that you scale.
+  Helm charts 0.18.2 and earlier set a memory target of 80% by default. On those charts, set `targetMemoryUtilizationPercentage: null` for each component that you scale. Do the same if you upgrade with `--reuse-values`, because Helm then keeps the old default.
 </Note>
 
 ### KEDA

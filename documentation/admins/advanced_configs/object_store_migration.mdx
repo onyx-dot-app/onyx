@@ -73,7 +73,7 @@ Keep `MINIO_REPLICAS` unset or `1` until you retire MinIO. `env.template` sets `
 
 ### Helm
 
-Chart `0.9.0` adds the [`objectStore` section](/deployment/local/object_store) and the `<fullname>-legacy-minio-copy-<hash>` Job, where `<fullname>` is the release name when it contains `onyx` and `<release>-onyx` otherwise. The MinIO subchart only gains a keep annotation on its PVC, so its pod does not restart.
+Chart `0.9.0` adds the [`objectStore` section](/deployment/local/object_store) and the `<fullname>-legacy-minio-copy-<hash>` Job, where `<fullname>` is the release name when it contains `onyx` and `<release>-onyx` otherwise. Chart `0.18.3` lowers the MinIO memory request from 16Gi to 1Gi, so an upgrade to it restarts the MinIO pod one time. The app keeps serving files from the object store during the restart. If you set `objectStore.enabled: false`, uploads and file reads fail until MinIO runs again. If you upgrade with `--reuse-values`, Helm keeps the old request and MinIO does not restart. To lower it, set `minio.resources.requests.memory: 1Gi` and `minio.deploymentUpdate.type: Recreate`.
 
 Watch the copy with:
 
