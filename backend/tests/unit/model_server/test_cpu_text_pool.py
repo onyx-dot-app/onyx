@@ -12,8 +12,14 @@ import pytest
 import torch
 
 from model_server import encoders
-from model_server.encoders import _embed_batch, start_cpu_text_pool
+from model_server.encoders import (
+    _embed_batch,
+    process_embed_request,
+    start_cpu_text_pool,
+)
 from shared_configs.configs import DEFAULT_DOCUMENT_ENCODER_MODEL
+from shared_configs.enums import EmbedTextType
+from shared_configs.model_server_models import EmbedRequest
 
 _NUM_THREADS = 3
 _NUM_CPUS = 5
@@ -49,12 +55,14 @@ def _embed(
     model: _FakeModel,
     texts: list[str],
     model_name: str = DEFAULT_DOCUMENT_ENCODER_MODEL,
+    text_type: EmbedTextType = EmbedTextType.PASSAGE,
 ) -> Any:
     return _embed_batch(
         model_name,
         texts,
         model,  # ty: ignore[invalid-argument-type]
         True,
+        text_type,
     )
 
 
@@ -95,6 +103,32 @@ def test_other_batches_stay_one_call_on_all_threads(
 
     _embed(model, texts, model_name)
     assert model.calls == [(texts, _NUM_THREADS)]
+
+
+@pytest.mark.usefixtures("_pool")
+def test_long_queries_stay_one_call() -> None:
+    model = _FakeModel()
+
+    _embed(model, [_LONG] * 8, text_type=EmbedTextType.QUERY)
+    assert model.calls == [([_LONG] * 8, _NUM_THREADS)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_pool")
+async def test_passage_request_reaches_the_pool() -> None:
+    model = _FakeModel()
+    request = EmbedRequest(
+        texts=[_LONG] * 8,
+        model_name=DEFAULT_DOCUMENT_ENCODER_MODEL,
+        max_context_length=512,
+        normalize_embeddings=True,
+        text_type=EmbedTextType.PASSAGE,
+    )
+    with patch.object(encoders, "get_embedding_model", return_value=model):
+        response = await process_embed_request(request)
+
+    assert response.embeddings == [[1500.0]] * 8
+    assert model.calls == [([_LONG], 1)] * 8
 
 
 @pytest.mark.usefixtures("_pool")

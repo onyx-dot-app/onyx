@@ -198,8 +198,7 @@ def start_cpu_text_pool(num_threads: int, num_cpus: int) -> None:
     import torch
 
     global _CPU_TEXT_POOL
-    num_workers = max(num_threads, num_cpus)
-    all_started = threading.Barrier(num_workers + 1)
+    all_started = threading.Barrier(num_cpus + 1)
 
     def use_one_torch_thread() -> None:
         # The first call copies the last count. Without it, a later torch call
@@ -213,13 +212,13 @@ def start_cpu_text_pool(num_threads: int, num_cpus: int) -> None:
         all_started.wait()
 
     executor = ThreadPoolExecutor(
-        max_workers=num_workers,
+        max_workers=num_cpus,
         thread_name_prefix="embed-text",
         initializer=use_one_torch_thread,
     )
     try:
         # An executor starts a worker for each task while no worker is idle.
-        for _ in range(num_workers):
+        for _ in range(num_cpus):
             executor.submit(int)
         all_started.wait()
     except RuntimeError as e:
@@ -239,6 +238,7 @@ def _embed_batch(
     texts: list[str],
     model: "SentenceTransformer",
     normalize_embeddings: bool,
+    text_type: EmbedTextType,
 ) -> Any:
     """
     On a CPU, one thread for each long text is faster than all threads on one
@@ -248,6 +248,7 @@ def _embed_batch(
     pool = _CPU_TEXT_POOL
     if (
         pool is None
+        or text_type != EmbedTextType.PASSAGE
         or model_name not in _POOL_MODELS
         or model.device.type != "cpu"
         or len(texts) < _POOL_MIN_TEXTS
@@ -306,6 +307,7 @@ async def embed_text(
     normalize_embeddings: bool,
     prefix: str | None,
     gpu_type: str = "UNKNOWN",
+    text_type: EmbedTextType = EmbedTextType.QUERY,
 ) -> list[Embedding]:
     if not all(texts):
         logger.error("Empty strings provided for embedding")
@@ -341,7 +343,11 @@ async def embed_text(
         embeddings_vectors = await asyncio.get_event_loop().run_in_executor(
             None,
             lambda: _embed_batch(
-                model_name, prefixed_texts, local_model, normalize_embeddings
+                model_name,
+                prefixed_texts,
+                local_model,
+                normalize_embeddings,
+                text_type,
             ),
         )
         embeddings = [
@@ -413,6 +419,7 @@ async def process_embed_request(
             normalize_embeddings=embed_request.normalize_embeddings,
             prefix=prefix,
             gpu_type=gpu_type,
+            text_type=embed_request.text_type,
         )
         return EmbedResponse(embeddings=embeddings)
     except RateLimitError as e:
