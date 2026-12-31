@@ -10820,7 +10820,6 @@
     },
     "editor": {
       "actions": {
-        "description": "Tools und Fähigkeiten, die dieser Agent nutzen kann.",
         "imageGeneration": {
           "description": "Erstellen und bearbeiten Sie Bilder mit KI-gestützten Tools.",
           "title": "Bildgenerierung",
@@ -10830,16 +10829,25 @@
         },
         "openUrl": {
           "description": "Rufen Sie Inhalte von Web-URLs ab und lesen Sie sie.",
-          "title": "URL öffnen"
+          "title": "URL öffnen",
+          "unavailable": {
+            "tooltip": "Ein Administrator hat dieses Tool für Ihre Organisation ausgeschaltet."
+          }
         },
-        "title": "Aktionen",
         "webSearch": {
           "description": "Durchsuchen Sie das Web nach Echtzeitinformationen und aktuellen Ergebnissen.",
-          "title": "Websuche"
-        }
+          "title": "Websuche",
+          "unavailable": {
+            "tooltip": "Die Websuche benötigt eine verbundene Suchmaschine. Wenn Sie Zugriff haben, verbinden Sie eine unter Admin-Bereich > Websuche, oder fragen Sie einen Administrator."
+          }
+        },
+        "loadFailed": "Die Tool-Liste wurde nicht geladen. Laden Sie die Seite neu, um es erneut zu versuchen."
       },
       "advanced": {
-        "description": "Feinabstimmung der Prompts und des Wissens des Agenten.",
+        "allowDelegation": {
+          "description": "{appName} liest die Beschreibung, um zu entscheiden, wann dieser Agent aufgerufen wird. Diese Einstellung braucht eine Beschreibung.",
+          "title": "{appName} darf diesen Agenten aufrufen"
+        },
         "overwritePrompt": {
           "suffix": "(Nicht empfohlen)",
           "title": "System-Prompt überschreiben"
@@ -10848,8 +10856,7 @@
           "description": "Hängen Sie eine kurze Erinnerung an die Prompt-Nachrichten an. Verwenden Sie dies, um den Agenten zu erinnern, wenn er bestimmte Anweisungen im Laufe des Chats vergisst. Sie sollte kurz sein und die Benutzernachrichten nicht stören.",
           "placeholder": "Denken Sie daran, ich möchte, dass Sie Ihre Antwort immer als nummerierte Liste formatieren.",
           "title": "Erinnerungen"
-        },
-        "title": "Erweiterte Optionen"
+        }
       },
       "argumentOverrides": {
         "title": "Überschreibungen von Tool-Argumenten",
@@ -10888,14 +10895,15 @@
         },
         "uploadImage": {
           "label": "Bild hochladen"
+        },
+        "default": {
+          "label": "Standard-Avatar"
         }
       },
       "delete": {
         "button": {
           "label": "Agent löschen"
-        },
-        "description": "Jeder, der diesen Agenten verwendet, kann nicht mehr darauf zugreifen.",
-        "title": "Diesen Agenten löschen"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10912,7 @@
         },
         "title": "Agent löschen"
       },
-      "filesModal": {
-        "description": "Alle für diesen Agenten ausgewählten Dateien",
-        "placeholderName": "Datei {id}",
-        "title": "Benutzerdateien"
-      },
       "general": {
-        "avatar": {
-          "title": "Agenten-Avatar"
-        },
         "descriptionField": {
           "placeholder": "Was macht dieser Agent?",
           "title": "Beschreibung"
@@ -10926,11 +10926,7 @@
         "create": {
           "label": "Erstellen"
         },
-        "createTitle": "Agent erstellen",
-        "editTitle": "Agent bearbeiten",
-        "save": {
-          "label": "Speichern"
-        }
+        "createTitle": "Agent erstellen"
       },
       "page": {
         "ariaLabel": "Agenten-Editor-Seite"
@@ -10946,35 +10942,11 @@
           "title": "Gesprächseinstiege"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "Bitte beheben Sie die Fehler im Formular, bevor Sie speichern.",
-        "noChanges": "Es wurden keine Änderungen vorgenommen.",
-        "saving": "Änderungen werden gespeichert...",
-        "uploading": "Bitte warten Sie, bis die Dateien fertig hochgeladen sind."
-      },
       "share": {
-        "feature": {
-          "description": "Zeigen Sie diesen Agenten oben in der Agenten-Übersicht an und heften Sie ihn für neue Benutzer mit Zugriff automatisch an die Seitenleiste.",
-          "privateNotice": {
-            "title": "Dieser Agent ist privat und wird nur für Sie empfohlen."
-          },
-          "title": "Diesen Agenten empfehlen",
-          "unlistedWarning": {
-            "title": "Dieser Agent ist nicht gelistet und wird nicht in der Empfohlen-Liste angezeigt."
-          }
-        },
         "labels": {
           "description": "Fügen Sie Labels und Kategorien hinzu, damit dieser Agent besser gefunden wird.",
           "placeholder": "Labels hinzufügen..."
-        },
-        "share": {
-          "button": {
-            "label": "Teilen"
-          },
-          "description": "mit anderen Benutzern, Gruppen oder allen in Ihrer Organisation.",
-          "title": "Diesen Agenten teilen"
-        },
-        "title": "Agent teilen"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10966,15 @@
         "deleteFailed": "Agent konnte nicht gelöscht werden: {error}",
         "deleted": "Agent erfolgreich gelöscht",
         "genericError": "Ein Fehler ist aufgetreten: {error}",
-        "noResponse": "keine Antwort erhalten",
         "sharingFailed": "Agent erstellt, aber die Freigabe ist fehlgeschlagen: {error}",
-        "toggleListedFailed": "Sichtbarkeit konnte nicht umgeschaltet werden",
         "unknownDetail": "unbekannter Fehler",
-        "unknownError": "Unbekannter Fehler",
-        "updateFailed": "Agent konnte nicht aktualisiert werden - {detail}",
-        "updated": "Agent „{name}“ erfolgreich aktualisiert"
+        "unknownError": "Unbekannter Fehler"
       },
       "validation": {
         "cutoffInFuture": "Das Wissensstichdatum muss heute oder früher sein.",
         "descriptionMax": "Die Beschreibung darf höchstens {max} Zeichen lang sein",
         "nameRequired": "Der Agentenname ist erforderlich.",
         "starterMax": "Der Gesprächseinstieg darf höchstens {max} Zeichen lang sein"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Agent wieder listen"
-          },
-          "description": "Wieder gelistete Agenten erscheinen erneut in der Agenten-Übersicht.",
-          "title": "Diesen Agenten wieder listen"
-        },
-        "unlist": {
-          "button": {
-            "label": "Agent auslisten"
-          },
-          "description": "Ausgelistete Agenten erscheinen nicht in der Agenten-Übersicht, bleiben aber zugänglich.",
-          "title": "Diesen Agenten auslisten"
-        }
       },
       "warnings": {
         "openUrl": "Websuche ohne die Möglichkeit, URLs zu öffnen, kann zu deutlich schlechteren webbasierten Ergebnissen führen."
@@ -11037,8 +10989,7 @@
           "agentDefault": "Agentenstandard verwenden"
         },
         "default": {
-          "description": "Gilt für jede Aktion ohne eigene Einstellung, auch für Aktionen, die die Integration später hinzufügt.",
-          "title": "Standard für andere Aktionen"
+          "unset": "Nicht festgelegt. Jede Aktion verwendet die Integrationseinstellung."
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
         "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
@@ -11046,14 +10997,15 @@
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
           "adminBlocked": "Erlauben ist nicht verfügbar: Ein Administrator hat diese Aktion blockiert.",
-          "alwaysAsks": "Erlauben ist nicht verfügbar: Onyx fragt bei jeder dieser Anfragen nach einer Freigabe.",
           "adminFinal": "Erlauben ist nicht verfügbar: Die Administratoreinstellung dieser Integration ist endgültig."
         },
         "noActions": "Diese Integration hat noch keine Aktionen.",
         "notVisible": "Sie können die Aktionen dieser Integration nicht sehen. Ihre Einstellungen bleiben unverändert.",
         "title": "Integrationen",
         "add": {
-          "placeholder": "Integration hinzufügen"
+          "placeholder": "Integrationen suchen",
+          "title": "Integration hinzufügen",
+          "description": "Gib dem Agenten die Aktionen einer verbundenen Integration."
         },
         "remove": {
           "ariaLabel": "{integration} entfernen"
@@ -11069,6 +11021,13 @@
         },
         "openIntegration": {
           "label": "Aktionen von {integration} öffnen"
+        },
+        "actionCount": "{count, plural, one {# Aktion} other {# Aktionen}}",
+        "columns": {
+          "result": "Ergebnis"
+        },
+        "followSetting": {
+          "label": "Weitere Einstellungen für {action}"
         }
       }
     },
@@ -11292,6 +11251,24 @@
       },
       "search": {
         "placeholder": "Agenten suchen"
+      }
+    },
+    "page": {
+      "edit": {
+        "cancel": "Abbrechen"
+      },
+      "settings": {
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# Argument} other {# Argumente}}",
+        "modelLoading": "Wird geladen…",
+        "modelUnavailable": "Ein Modell, das nicht verfügbar ist",
+        "modelLoadFailed": "Das Modell wurde nicht geladen",
+        "globalDefaultModel": "Globaler Standard ({model})"
+      },
+      "create": {
+        "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest.",
+        "overridesLeftOut": "Einige Tool-Argument-Überschreibungen des Entwurfs waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest:",
+        "retryShare": "Erneut teilen"
       }
     },
     "userVariables": {
@@ -18172,7 +18149,8 @@
     "tabs": {
       "skills": "Skills",
       "integrations": "Integrationen",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agenten"
     },
     "skills": {
       "loadFailed": "Ihre Skills konnten nicht geladen werden.",
@@ -18421,6 +18399,22 @@
     "builtinNames": {
       "pptx": "Präsentationen",
       "hostedPage": "Veröffentlichte Artefakte"
+    },
+    "agents": {
+      "description": "Assistenten mit eigenen Anweisungen, eigenem Wissen und eigenen Tools.",
+      "search": "Agenten suchen",
+      "item": "Agenten",
+      "loadFailed": "Agenten konnten nicht geladen werden.",
+      "empty": {
+        "title": "Noch keine Agenten",
+        "description": "Agenten, die du erstellst oder die mit dir geteilt werden, erscheinen hier."
+      },
+      "noMatches": {
+        "title": "Keine passenden Agenten",
+        "description": "Versuchen Sie eine andere Suche.",
+        "clear": "Suche löschen"
+      },
+      "adminSettings": "Agenten für Ihre Organisation verwalten"
     }
   },
   "scheduledTasks": {

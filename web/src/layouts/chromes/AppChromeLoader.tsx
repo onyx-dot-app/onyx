@@ -11,7 +11,6 @@ import {
 } from "@/layouts/chromes/AppPagesLoading";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import AgentsCatalogLoading from "@/views/AgentsCatalogPage/loading";
-import AgentEditorLoading from "@/views/AgentEditorPage/loading";
 import SettingsPagesLoading from "@/views/settings/loading";
 
 /**
@@ -38,7 +37,6 @@ export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
   if (pathname.startsWith("/admin/") || pathname.startsWith("/ee/admin/"))
     return <AdminChromeLoader />;
   if (pathname === "/app/agents") return <AgentsCatalogLoading />;
-  if (pathname.startsWith("/app/agents/")) return <AgentEditorLoading />;
   if (pathname === "/app/settings" || pathname.startsWith("/app/settings/"))
     return <SettingsPagesLoading />;
   if (pathname === "/app/automations") return <AutomationsLoading />;

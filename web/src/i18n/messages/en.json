@@ -10820,7 +10820,6 @@
     },
     "editor": {
       "actions": {
-        "description": "Tools and capabilities available for this agent to use.",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
           "title": "Image Generation",
@@ -10830,16 +10829,25 @@
         },
         "openUrl": {
           "description": "Fetch and read content from web URLs.",
-          "title": "Open URL"
+          "title": "Open URL",
+          "unavailable": {
+            "tooltip": "An admin turned this tool off for your organization."
+          }
         },
-        "title": "Actions",
         "webSearch": {
           "description": "Search the web for real-time information and up-to-date results.",
-          "title": "Web Search"
-        }
+          "title": "Web Search",
+          "unavailable": {
+            "tooltip": "Web search requires a connected search engine. If you have access, connect one under Admin Panel > Web Search, or ask an admin."
+          }
+        },
+        "loadFailed": "The tool list did not load. Reload the page to try again."
       },
       "advanced": {
-        "description": "Fine-tune agent prompts and knowledge.",
+        "allowDelegation": {
+          "description": "{appName} reads the description to decide when to call this agent. This setting needs a description.",
+          "title": "Let {appName} Call This Agent"
+        },
         "overwritePrompt": {
           "suffix": "(Not Recommended)",
           "title": "Overwrite System Prompt"
@@ -10848,8 +10856,7 @@
           "description": "Append a brief reminder to the prompt messages. Use this to remind the agent if you find that it tends to forget certain instructions as the chat progresses. This should be brief and not interfere with the user messages.",
           "placeholder": "Remember, I want you to always format your response as a numbered list.",
           "title": "Reminders"
-        },
-        "title": "Advanced Options"
+        }
       },
       "argumentOverrides": {
         "title": "Tool Argument Overrides",
@@ -10888,14 +10895,15 @@
         },
         "uploadImage": {
           "label": "Upload Image"
+        },
+        "default": {
+          "label": "Default avatar"
         }
       },
       "delete": {
         "button": {
           "label": "Delete Agent"
-        },
-        "description": "Anyone using this agent will no longer be able to access it.",
-        "title": "Delete This Agent"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10912,7 @@
         },
         "title": "Delete Agent"
       },
-      "filesModal": {
-        "description": "All files selected for this agent",
-        "placeholderName": "File {id}",
-        "title": "User Files"
-      },
       "general": {
-        "avatar": {
-          "title": "Agent Avatar"
-        },
         "descriptionField": {
           "placeholder": "What does this agent do?",
           "title": "Description"
@@ -10926,11 +10926,7 @@
         "create": {
           "label": "Create"
         },
-        "createTitle": "Create Agent",
-        "editTitle": "Edit Agent",
-        "save": {
-          "label": "Save"
-        }
+        "createTitle": "Create agent"
       },
       "page": {
         "ariaLabel": "Agents Editor Page"
@@ -10946,35 +10942,11 @@
           "title": "Conversation Starters"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "Please fix the errors in the form before saving.",
-        "noChanges": "No changes have been made.",
-        "saving": "Saving changes...",
-        "uploading": "Please wait for files to finish uploading."
-      },
       "share": {
-        "feature": {
-          "description": "Show this agent at the top of the explore agents list and automatically pin it to the sidebar for new users with access.",
-          "privateNotice": {
-            "title": "This agent is private to you and will only be featured for yourself."
-          },
-          "title": "Feature This Agent",
-          "unlistedWarning": {
-            "title": "This agent is unlisted and won't be shown in the featured list."
-          }
-        },
         "labels": {
           "description": "Add labels and categories to help people better discover this agent.",
           "placeholder": "Add labels..."
-        },
-        "share": {
-          "button": {
-            "label": "Share"
-          },
-          "description": "with other users, groups, or everyone in your organization.",
-          "title": "Share This Agent"
-        },
-        "title": "Share Agent"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10966,15 @@
         "deleteFailed": "Failed to delete agent: {error}",
         "deleted": "Agent deleted successfully",
         "genericError": "An error occurred: {error}",
-        "noResponse": "no response received",
         "sharingFailed": "Agent created, but sharing failed: {error}",
-        "toggleListedFailed": "Failed to toggle visibility",
         "unknownDetail": "unknown error",
-        "unknownError": "Unknown error",
-        "updateFailed": "Failed to update agent - {detail}",
-        "updated": "Agent \"{name}\" updated successfully"
+        "unknownError": "Unknown error"
       },
       "validation": {
         "cutoffInFuture": "Knowledge cutoff date must be today or earlier.",
         "descriptionMax": "Description must be {max} characters or less",
         "nameRequired": "Agent name is required.",
         "starterMax": "Conversation starter must be {max} characters or less"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Relist Agent"
-          },
-          "description": "Relisted agents appear in the explore agents list again.",
-          "title": "Relist This Agent"
-        },
-        "unlist": {
-          "button": {
-            "label": "Unlist Agent"
-          },
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible.",
-          "title": "Unlist This Agent"
-        }
       },
       "warnings": {
         "openUrl": "Web Search without the ability to open URLs can lead to significantly worse web based results."
@@ -11037,8 +10989,7 @@
           "agentDefault": "Use the agent default"
         },
         "default": {
-          "description": "Applies to each action with no setting of its own, also to actions that the integration adds later.",
-          "title": "Default for Other Actions"
+          "unset": "Not set. Each action uses the integration setting."
         },
         "description": "Give the agent integrations. Each action uses the integration setting unless you pick another one.",
         "effective": "{policy, select, allow {Allows} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
@@ -11046,14 +10997,15 @@
         "loadFailed": "Could not load the integrations.",
         "lock": {
           "adminBlocked": "Allow is not available: an admin blocked this action.",
-          "alwaysAsks": "Allow is not available: Onyx asks for approval for each of these requests.",
           "adminFinal": "Allow is not available: the admin setting of this integration is final."
         },
         "noActions": "This integration has no actions yet.",
         "notVisible": "You cannot see the actions of this integration. Its settings stay as they are.",
         "title": "Integrations",
         "add": {
-          "placeholder": "Add an integration"
+          "placeholder": "Search integrations",
+          "title": "Add Integration",
+          "description": "Give the agent the actions of a connected integration."
         },
         "remove": {
           "ariaLabel": "Remove {integration}"
@@ -11069,6 +11021,13 @@
         },
         "openIntegration": {
           "label": "Open {integration} actions"
+        },
+        "actionCount": "{count, plural, one {# action} other {# actions}}",
+        "columns": {
+          "result": "Result"
+        },
+        "followSetting": {
+          "label": "Other settings for {action}"
         }
       }
     },
@@ -11292,6 +11251,24 @@
       },
       "search": {
         "placeholder": "Search agents"
+      }
+    },
+    "page": {
+      "edit": {
+        "cancel": "Cancel"
+      },
+      "settings": {
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Loading…",
+        "modelUnavailable": "A model that is not available",
+        "modelLoadFailed": "The model did not load",
+        "globalDefaultModel": "Global Default ({model})"
+      },
+      "create": {
+        "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
+        "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
+        "retryShare": "Share again"
       }
     },
     "userVariables": {
@@ -18172,7 +18149,8 @@
     "tabs": {
       "skills": "Skills",
       "integrations": "Integrations",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agents"
     },
     "skills": {
       "loadFailed": "Could not load your skills.",
@@ -18421,6 +18399,22 @@
     "builtinNames": {
       "pptx": "Presentations",
       "hostedPage": "Published artifacts"
+    },
+    "agents": {
+      "description": "Assistants with their own instructions, knowledge and tools.",
+      "search": "Search agents",
+      "item": "agents",
+      "loadFailed": "Could not load agents.",
+      "empty": {
+        "title": "No agents yet",
+        "description": "Agents you create, and agents shared with you, appear here."
+      },
+      "noMatches": {
+        "title": "No matching agents",
+        "description": "Try another search.",
+        "clear": "Clear search"
+      },
+      "adminSettings": "Manage agents for your organization"
     }
   },
   "scheduledTasks": {

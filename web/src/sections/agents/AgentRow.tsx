@@ -24,6 +24,7 @@ import { cn } from "@opal/utils";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { agentEditHref } from "@/lib/customize/paths";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { can } from "@/lib/permissions/resource-actions";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
@@ -121,7 +122,7 @@ export function AgentRow({
             id: "edit",
             icon: SvgEdit,
             title: t("card.edit.tooltip"),
-            onSelect: () => navigation.go(`/app/agents/edit/${agent.id}`),
+            onSelect: () => navigation.go(agentEditHref(agent.id, "customize")),
           },
         ]
       : []),

@@ -46,7 +46,7 @@ export type PersonaSharePermission = "EDITOR" | "VIEWER";
 
 export type PersonaAccessLevel = "OWNER" | "EDITOR" | "VIEWER";
 
-export type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
+type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
 
 export interface PersonaUserShare {
   user: MinimalUserSnapshot;
@@ -139,6 +139,7 @@ export interface AgentUpsertParameters {
   replace_base_system_prompt: boolean;
   task_prompt: string;
   datetime_aware: boolean;
+  allow_delegation: boolean;
   document_set_ids: number[];
   is_public?: boolean;
   default_model_configuration_id?: number | null;
@@ -151,7 +152,6 @@ export interface AgentUpsertParameters {
   search_start_date: Date | null;
   uploaded_image_id: string | null;
   icon_name: string | null;
-  is_featured: boolean;
   label_ids: number[] | null;
   user_file_ids: string[];
   hierarchy_node_ids?: number[];
