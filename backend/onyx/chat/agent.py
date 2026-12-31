@@ -392,12 +392,13 @@ class ChatFeature(AgentFeature):
         if left_out:
             if ToolRank.SPAWN_AGENT in left_out:
                 create_subagent = None
-                # The model reads no list of agents that it cannot start.
-                agent_types = ()
             if ToolRank.QUESTION in left_out:
                 question_tool = None
             if ToolRank.SCHEDULED_TASKS in left_out:
                 schedule_tools = None
+        if create_subagent is None:
+            # The model reads no list of agents that it cannot start.
+            agent_types = ()
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.files_section = files_section

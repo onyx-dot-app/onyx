@@ -53,7 +53,8 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.skills.models import ChatSkill
+from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, CodeModeExposure, ToolContext
@@ -72,6 +73,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tools.tool_implementations.subagents.subagent_tools import AgentType
 from tests.unit.onyx.agents.fakes import (
     EchoTool,
     FakeModelClient,
@@ -720,6 +722,44 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("agent_tools", [True, False])
+def test_a_restored_root_lists_agents_only_when_it_can_start_them(
+    agent_tools: bool,
+) -> None:
+    llm = ScriptedLLM([Delta(content="done")])
+    original = _chat_feature(
+        llm,
+        create_subagent=(lambda: _chat_feature(llm).agent(AgentState()))
+        if agent_tools
+        else None,
+    )
+    handbook = AgentType(
+        AgentDefinition(
+            address=f"{DELEGATED_AGENT_PREFIX}5",
+            name="agent-5",
+            description="Answers questions about the handbook.",
+            prompt="Do the task.",
+        ),
+        lambda: pytest.fail("No agent starts"),
+    )
+    restored: list[ChatFeature] = []
+    restore_chat_agent(
+        _suspended(
+            original.agent(AgentState()),
+            original.capture_state().model_dump(mode="json"),
+        ),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _: lambda: pytest.fail("No agent starts"),
+        agent_types=lambda _: [handbook],
+        on_root_restored=restored.append,
+    )
+    [feature] = restored
+    assert (feature.delegated_agents_reminder is not None) == agent_tools
 
 
 @pytest.mark.parametrize("had_them", [True, False])
