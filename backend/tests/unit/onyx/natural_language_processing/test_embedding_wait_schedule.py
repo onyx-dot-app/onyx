@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingWaitTimeoutError,
     wait_sleeps,
@@ -80,3 +81,13 @@ def test_retry_seconds_replaces_the_default_time_between_attempts(
             assert clock.now - before == pytest.approx(expected)
         with pytest.raises(EmbeddingWaitTimeoutError):
             list(wait_sleeps("busy", 0, started_at, None, retry_seconds=5.0))
+
+
+def test_stop_during_the_last_sleep_ends_the_wait(clock: _FakeClock) -> None:
+    started_at = clock.now
+    with pytest.raises(ConnectorStopSignal):
+        for sleep_seconds in wait_sleeps(
+            "busy", 0, started_at, lambda: clock.now > started_at, retry_seconds=4.0
+        ):
+            clock.now += sleep_seconds
+    assert clock.now == started_at + 4.0

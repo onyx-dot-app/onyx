@@ -82,9 +82,13 @@ def wait_sleeps(
     wait = min(retry_seconds, _MAX_TOTAL_WAIT_SECONDS - waited)
     logger.info("%s; waiting %.1fs.", reason, wait)
     deadline = time.monotonic() + wait
-    while (remaining := deadline - time.monotonic()) > 0:
+    while True:
+        # Also checked after the last sleep, before the caller sends again.
         if should_stop is not None and should_stop():
             raise ConnectorStopSignal("Stop signal while waiting to embed")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
         yield min(remaining, _STOP_CHECK_INTERVAL_SECONDS)
 
 
