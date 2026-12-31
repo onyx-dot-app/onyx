@@ -23,6 +23,7 @@ const [assistant, first, second] = [
 
 let mockPinned: MinimalAgent[] = [];
 let mockHighlighted: number | null = null;
+let mockActive: MinimalAgent | undefined;
 const mockUpdatePins = jest.fn();
 const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
@@ -34,6 +35,7 @@ jest.mock("@opal/layouts", () => ({
 
 jest.mock("@/lib/agents/hooks", () => ({
   resetNewChatChip: jest.fn(),
+  useActiveAgent: () => mockActive,
   useSidebarHighlight: () => ({
     pinnedAgentId: mockHighlighted,
     newSession: mockHighlighted === null,
@@ -102,7 +104,10 @@ test("many pins show the first five until Show more", () => {
 });
 
 test("the agent in use keeps its row in the collapsed list", () => {
-  const names = rowNames(many, 27);
+  // In a saved chat no pinned row is highlighted.
+  mockActive = many[7];
+  const names = rowNames(many, null);
+  mockActive = undefined;
   expect(names).toHaveLength(6);
   expect(names[5]).toContain("Agent 8");
 });
@@ -175,6 +180,45 @@ test("Space on the row itself starts a keyboard reorder", () => {
   act(() => row.focus());
   expect(fireEvent.keyDown(row, { code: "Space", key: " " })).toBe(false);
   fireEvent.keyDown(row, { code: "Escape", key: "Escape" });
+});
+
+// Moves the row at `from` one place down with the keyboard.
+async function moveDown(from: number) {
+  jest.useFakeTimers();
+  // jsdom has no layout: each row gets a place by its order.
+  const rects = jest
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const index = screen.getAllByTestId("PinnedAgentRow").indexOf(this);
+      return new DOMRect(0, Math.max(index, 0) * 36, 200, 36);
+    });
+  render(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  const row = screen.getAllByTestId("PinnedAgentRow")[from];
+  if (!row) throw new Error("No row.");
+  act(() => row.focus());
+  for (const code of ["Space", "ArrowDown", "Space"]) {
+    fireEvent.keyDown(row, { code });
+    // The keyboard sensor listens from the next task on.
+    await act(() => jest.advanceTimersByTimeAsync(1));
+  }
+  rects.mockRestore();
+  jest.useRealTimers();
+}
+
+test("no agent moves onto the extra row, where it would hide", async () => {
+  mockUpdatePins.mockResolvedValue(undefined);
+  mockPinned = many;
+  mockActive = many[7];
+  await moveDown(4);
+  expect(mockUpdatePins).not.toHaveBeenCalled();
+  cleanup();
+  await moveDown(3);
+  mockActive = undefined;
+  expect(mockUpdatePins).toHaveBeenCalledTimes(1);
 });
 
 test("a failed unpin shows an error", async () => {

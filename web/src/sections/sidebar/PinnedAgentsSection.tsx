@@ -23,6 +23,7 @@ import { SidebarLoader } from "@opal/loaders";
 import useOnMount from "@/hooks/useOnMount";
 import {
   resetNewChatChip,
+  useActiveAgent,
   useSidebarHighlight,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
@@ -49,6 +50,8 @@ interface PinnedAgentRowProps {
   agent: MinimalAgent;
   selected: boolean;
   canWritePins: boolean;
+  /** The extra row of a collapsed list: an agent dropped there would hide. */
+  noDrop: boolean;
   unpin: (agent: MinimalAgent) => void;
 }
 
@@ -56,6 +59,7 @@ function PinnedAgentRow({
   agent,
   selected,
   canWritePins,
+  noDrop,
   unpin,
 }: PinnedAgentRowProps) {
   const t = useTranslations("agents.modals");
@@ -68,7 +72,13 @@ function PinnedAgentRow({
     setActivatorNodeRef,
     transform,
     isDragging,
-  } = useSortable({ id: agent.id, disabled: isFixtureId(agent.id) });
+  } = useSortable({
+    id: agent.id,
+    disabled: {
+      draggable: isFixtureId(agent.id),
+      droppable: noDrop || isFixtureId(agent.id),
+    },
+  });
 
   const sortable = mounted && {
     // The row is the drag handle, so a key pressed on its link or its unpin
@@ -130,6 +140,7 @@ export default function PinnedAgentsSection({
 }: PinnedAgentsSectionProps) {
   const t = useTranslations();
   const highlighted = useSidebarHighlight().pinnedAgentId;
+  const activeAgentId = useActiveAgent()?.id;
   const {
     pinnedAgents,
     togglePinnedAgent,
@@ -151,12 +162,12 @@ export default function PinnedAgentsSection({
   const [expanded, setExpanded] = useState(false);
   // "Show more" takes a row itself, so it never hides only one agent.
   const collapsible = visibleAgents.length > COLLAPSED_COUNT + 1;
-  const shownAgents =
-    collapsible && !expanded
-      ? visibleAgents.filter(
-          (agent, index) => index < COLLAPSED_COUNT || agent.id === highlighted
-        )
-      : visibleAgents;
+  const collapsed = collapsible && !expanded;
+  const shownAgents = collapsed
+    ? visibleAgents.filter(
+        (agent, index) => index < COLLAPSED_COUNT || agent.id === activeAgentId
+      )
+    : visibleAgents;
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     const from = ids.indexOf(Number(active.id));
@@ -203,12 +214,13 @@ export default function PinnedAgentsSection({
             {isLoading ? (
               <SidebarLoader count={3} />
             ) : (
-              shownAgents.map((agent) => (
+              shownAgents.map((agent, index) => (
                 <PinnedAgentRow
                   key={agent.id}
                   agent={agent}
                   selected={highlighted === agent.id}
                   canWritePins={canWritePins}
+                  noDrop={collapsed && index >= COLLAPSED_COUNT}
                   unpin={unpin}
                 />
               ))
