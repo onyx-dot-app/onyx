@@ -724,6 +724,9 @@ class HostedPageView(BaseModel):
     title: str | None
     version: int
     updated_at: datetime
+    # Who published this version. None for a version of an earlier release
+    # and for a deleted account.
+    published_by_email: str | None
     html: str
     owner_email: str
     # What the user who reads the page may do with it.
@@ -796,6 +799,53 @@ class EditableHostedPage(BaseModel):
     owner_email: str
     # OWNER for the user's own page, else EDITOR.
     role: HostedPageRole
+
+
+HOSTED_PAGE_COMMENT_MAX_CHARS = 2000
+
+
+class HostedPageCommentRequest(BaseModel):
+    """The text of a new comment on a hosted page
+    (POST /chat/pages/{artifact_id}/comments)."""
+
+    content: str = Field(min_length=1, max_length=HOSTED_PAGE_COMMENT_MAX_CHARS)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def storable_text(cls, value: object) -> object:
+        # The limits count the text that is stored.
+        return sanitize_string(value).strip() if isinstance(value, str) else value
+
+
+class HostedPageCommentView(BaseModel):
+    """A comment on a hosted page, for a user who can open the page
+    (GET /chat/pages/{artifact_id}/comments)."""
+
+    id: UUID
+    # None: the author's account was deleted.
+    author_email: str | None
+    content: str
+    created_at: datetime
+    # None: the comment is open.
+    resolved_at: datetime | None
+    # None for an open comment, and for a resolved one whose resolver's
+    # account was deleted.
+    resolved_by_email: str | None
+    # Whether the user who reads it may delete it: its author and the page's
+    # owner.
+    can_delete: bool
+
+
+class HostedPageCommentList(BaseModel):
+    """One page of the comments on a hosted page
+    (GET /chat/pages/{artifact_id}/comments)."""
+
+    items: list[HostedPageCommentView]
+    # The comments that the request lists, over all of its pages.
+    total_items: int
+    # The resolved comments on the hosted page, also when the list leaves
+    # them out.
+    resolved_items: int
 
 
 class AdminHostedPage(BaseModel):

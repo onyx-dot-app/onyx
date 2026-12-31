@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "채팅 열기"
       },
+      "editButton": {
+        "label": "새 채팅에서 편집",
+        "prompt": "ID가 {id}인 게시된 아티팩트를 편집하세요. 아티팩트를 복사한 다음 이 변경을 적용하세요: "
+      },
       "shareButton": {
         "label": "공유",
         "sharedLabel": "공유됨"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "데이터 요청이 아직 꺼져 있습니다",
           "description": "지금은 내 로그인으로 실행할 수 없는 요청이 있습니다. 목록에서 이유를 확인하세요."
+        }
+      },
+      "comments": {
+        "title": "댓글",
+        "heading": "댓글 ({count})",
+        "closeButton": {
+          "label": "댓글 닫기"
+        },
+        "loadError": "댓글을 불러올 수 없습니다.",
+        "retryButton": {
+          "label": "다시 시도"
+        },
+        "empty": {
+          "writerTitle": "아직 댓글이 없습니다. 첫 댓글을 추가하세요.",
+          "viewerTitle": "아직 댓글이 없습니다."
+        },
+        "deletedAuthor": {
+          "label": "삭제된 사용자"
+        },
+        "resolved": {
+          "label": "해결됨",
+          "byTooltip": "{email} 님이 해결"
+        },
+        "showMoreButton": {
+          "label": "더 보기"
+        },
+        "showLessButton": {
+          "label": "간략히 보기"
+        },
+        "resolveButton": {
+          "label": "해결"
+        },
+        "reopenButton": {
+          "label": "다시 열기"
+        },
+        "deleteButton": {
+          "label": "삭제"
+        },
+        "deleteModal": {
+          "title": "댓글 삭제",
+          "description": "아티팩트를 열 수 있는 모든 사용자에게서 댓글이 삭제됩니다."
+        },
+        "input": {
+          "label": "새 댓글",
+          "placeholder": "댓글 추가"
+        },
+        "addButton": {
+          "label": "댓글 달기"
+        },
+        "addError": "댓글을 추가할 수 없습니다. 다시 시도하세요.",
+        "changeError": "댓글을 변경할 수 없습니다. 다시 시도하세요.",
+        "deleteError": "댓글을 삭제할 수 없습니다. 다시 시도하세요.",
+        "showResolvedButton": {
+          "label": "해결된 댓글 보기 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "해결된 댓글 숨기기"
         }
       },
       "sharedList": {

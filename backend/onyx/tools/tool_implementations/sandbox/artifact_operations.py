@@ -384,6 +384,7 @@ def publish(
                         version_reason=_short_text(
                             version_reason, VERSION_REASON_MAX_CHARS
                         ),
+                        published_by=turn.user_id,
                         check=check,
                     )
                 )
@@ -1073,6 +1074,7 @@ def manage(
                                     else KeptTitle.NEWEST,
                                     expected_version=operation.expected_current_version,
                                     version_reason=version_reason,
+                                    published_by=user_id,
                                 )
                             ]
                         ).files

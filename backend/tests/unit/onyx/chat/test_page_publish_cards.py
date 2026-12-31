@@ -22,6 +22,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from onyx.tools.tool_implementations.sandbox.page_tools import (
     PublishPageTool,
+    PublishPageVersionTool,
 )
 
 _PAGE = PublishedPageVersion(
@@ -43,7 +44,9 @@ _FILE = PublishedFile(
 )
 
 
-@pytest.mark.parametrize("tool_name", [PublishPageTool.NAME])
+@pytest.mark.parametrize(
+    "tool_name", [PublishPageTool.NAME, PublishPageVersionTool.NAME]
+)
 @pytest.mark.parametrize("files", [[_FILE], []], ids=["owner", "editor"])
 def test_a_page_publish_starts_and_ends_the_publish_card(
     tool_name: str, files: list[PublishedFile]

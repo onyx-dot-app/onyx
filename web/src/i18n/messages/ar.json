@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "فتح المحادثة"
       },
+      "editButton": {
+        "label": "تعديل في محادثة جديدة",
+        "prompt": "عدّل المخرج التفاعلي المنشور ذا المعرّف {id}. انسخ المخرج التفاعلي، ثم نفّذ هذا التغيير: "
+      },
       "shareButton": {
         "label": "مشاركة",
         "sharedLabel": "تمت المشاركة"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "طلبات البيانات ما زالت متوقفة",
           "description": "يوجد طلب لا يمكن تشغيله الآن باستخدام تسجيل دخولك. توضح القائمة السبب."
+        }
+      },
+      "comments": {
+        "title": "التعليقات",
+        "heading": "التعليقات ({count})",
+        "closeButton": {
+          "label": "إغلاق التعليقات"
+        },
+        "loadError": "تعذّر تحميل التعليقات.",
+        "retryButton": {
+          "label": "إعادة المحاولة"
+        },
+        "empty": {
+          "writerTitle": "لا توجد تعليقات بعد. أضف أول تعليق.",
+          "viewerTitle": "لا توجد تعليقات بعد."
+        },
+        "deletedAuthor": {
+          "label": "مستخدم محذوف"
+        },
+        "resolved": {
+          "label": "تم الحل",
+          "byTooltip": "تم الحل بواسطة {email}"
+        },
+        "showMoreButton": {
+          "label": "عرض المزيد"
+        },
+        "showLessButton": {
+          "label": "عرض أقل"
+        },
+        "resolveButton": {
+          "label": "حل"
+        },
+        "reopenButton": {
+          "label": "إعادة فتح"
+        },
+        "deleteButton": {
+          "label": "حذف"
+        },
+        "deleteModal": {
+          "title": "حذف التعليق",
+          "description": "يُحذف التعليق لكل من يستطيع فتح المخرج التفاعلي."
+        },
+        "input": {
+          "label": "تعليق جديد",
+          "placeholder": "أضف تعليقًا"
+        },
+        "addButton": {
+          "label": "تعليق"
+        },
+        "addError": "تعذّرت إضافة التعليق. حاول مرة أخرى.",
+        "changeError": "تعذّر تغيير التعليق. حاول مرة أخرى.",
+        "deleteError": "تعذّر حذف التعليق. حاول مرة أخرى.",
+        "showResolvedButton": {
+          "label": "عرض ما تم حله ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "إخفاء ما تم حله"
         }
       },
       "sharedList": {

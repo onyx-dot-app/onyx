@@ -5,6 +5,7 @@ import {
 } from "@/app/app/services/streamingModels";
 
 export const HOST_PAGE_TOOL_NAME = "host_page";
+export const PUBLISH_PAGE_VERSION_TOOL_NAME = "publish_page_version";
 
 export interface HostedPageResult {
   artifactId: string;

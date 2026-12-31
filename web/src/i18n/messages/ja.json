@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "チャットを開く"
       },
+      "editButton": {
+        "label": "新しいチャットで編集",
+        "prompt": "ID {id} の公開されたアーティファクトを編集してください。アーティファクトをコピーしてから、次の変更を行ってください: "
+      },
       "shareButton": {
         "label": "共有",
         "sharedLabel": "共有中"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "データリクエストはまだオフです",
           "description": "現在、あなたのログインで実行できないリクエストがあります。理由は一覧に表示されています。"
+        }
+      },
+      "comments": {
+        "title": "コメント",
+        "heading": "コメント ({count})",
+        "closeButton": {
+          "label": "コメントを閉じる"
+        },
+        "loadError": "コメントを読み込めませんでした。",
+        "retryButton": {
+          "label": "再試行"
+        },
+        "empty": {
+          "writerTitle": "コメントはまだありません。最初のコメントを追加してください。",
+          "viewerTitle": "コメントはまだありません。"
+        },
+        "deletedAuthor": {
+          "label": "削除されたユーザー"
+        },
+        "resolved": {
+          "label": "解決済み",
+          "byTooltip": "{email} が解決"
+        },
+        "showMoreButton": {
+          "label": "さらに表示"
+        },
+        "showLessButton": {
+          "label": "表示を減らす"
+        },
+        "resolveButton": {
+          "label": "解決"
+        },
+        "reopenButton": {
+          "label": "再開"
+        },
+        "deleteButton": {
+          "label": "削除"
+        },
+        "deleteModal": {
+          "title": "コメントを削除",
+          "description": "コメントは、アーティファクトを開けるすべてのユーザーに対して削除されます。"
+        },
+        "input": {
+          "label": "新しいコメント",
+          "placeholder": "コメントを追加"
+        },
+        "addButton": {
+          "label": "コメントする"
+        },
+        "addError": "コメントを追加できませんでした。もう一度お試しください。",
+        "changeError": "コメントを変更できませんでした。もう一度お試しください。",
+        "deleteError": "コメントを削除できませんでした。もう一度お試しください。",
+        "showResolvedButton": {
+          "label": "解決済みを表示 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "解決済みを非表示"
         }
       },
       "sharedList": {

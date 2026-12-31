@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -10,6 +11,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_MAX_BYTES,
     host_own_chat_artifact__no_commit,
+    note_page_version_published,
 )
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
@@ -21,6 +23,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import (
     PAGE_HOST_ACTION,
+    PAGE_PUBLISH_VERSION_ACTION,
     PAGE_REQUESTS_ACTION,
 )
 from onyx.integrations.page_requests import (
@@ -89,6 +92,9 @@ PAGES_NAMESPACE_DESCRIPTION = (
     "write an artifact's saved data."
 )
 PAGE_HOST_APPROVAL = ToolApprovalScope(builtin_action=PAGE_HOST_ACTION)
+PAGE_PUBLISH_VERSION_APPROVAL = ToolApprovalScope(
+    builtin_action=PAGE_PUBLISH_VERSION_ACTION
+)
 # A publish of data requests asks each time: a person approves each list,
 # and a turn with nobody to ask is refused.
 PAGE_REQUESTS_APPROVAL = ToolApprovalScope(builtin_action=PAGE_REQUESTS_ACTION)
@@ -418,8 +424,11 @@ def _publish_version(
     invocation: ToolInvocation,
     page_id: UUID,
     arguments: PublishPageArguments,
+    requests: PageRequestsApproval | None = None,
 ) -> PagePublish:
-    """Publishes the file as the page's next version."""
+    """Publishes the file as the page's next version. `requests`: the list
+    that the turn's user approved for the version before, stored for the new
+    one. It runs on the owner's login, whoever published it."""
     try:
         published = publish_page(
             tool.turn,
@@ -439,15 +448,45 @@ def _publish_version(
     version = published.file.version
     if version is None:
         raise RuntimeError("Bug: a published page version has no number")
+    if requests is not None:
+        try:
+            with get_session_with_current_tenant() as db_session:
+                approver = fetch_user_by_id(db_session, tool.turn.user_id)
+                if approver is None:
+                    raise tool_error("The user was not found.")
+                publish_page_requests__no_commit(
+                    db_session,
+                    requests.model_copy(update={"version": version}),
+                    approver=approver,
+                )
+                db_session.commit()
+        except OnyxError as error:
+            raise tool_error(
+                f"Version {version} of the artifact is published with the data "
+                "requests that the artifact had. The new data requests were not "
+                f"stored: {error.detail}"
+            ) from error
+    try:
+        note_page_version_published(
+            page_id, tool.turn.user_id, arguments.expected_current_version, version
+        )
+    except Exception:
+        # The version is live: a lost notice must not read as a failed publish.
+        logger.exception("Could not tell the owner of page %s of its version", page_id)
     return published
 
 
 def _publish_result(
     published: PagePublish,
+    data_requests: list[str] | None = None,
+    *,
+    unasked: bool = False,
 ) -> ToolResult:
     """Every page publish ends the publish card. The owner's chat gets the
     file too. An editor's chat gets the page's link and no file: the file
-    would name the owner's chat and stay readable after the share ends."""
+    would name the owner's chat and stay readable after the share ends.
+    `data_requests`: the names of the list that the call named. `unasked`:
+    the call named a new list in a turn that cannot ask the user."""
     file = published.file
     if file.artifact_id is None or file.version is None:
         raise RuntimeError("Bug: a published page version has no page or number")
@@ -460,10 +499,132 @@ def _publish_result(
     )
     shown = ArtifactPublished.of([file]) if published.by_owner else page
     content = shown.model_dump_json()
+    if data_requests is not None:
+        named: dict[str, JsonValue] = {
+            **shown.model_dump(mode="json"),
+            "data_requests": list(data_requests),
+        }
+        content = json.dumps(named)
+    if unasked:
+        content = json.dumps(
+            {**shown.model_dump(mode="json"), "note": UNASKED_REQUESTS_NOTE}
+        )
     return ToolResult(
         content=content,
         details=PublishedFiles(files=[file] if published.by_owner else [], page=page),
     )
+
+
+class PublishPageVersionArguments(PublishPageArguments):
+    page_id: UUID = Field(
+        description="The published artifact's id: the last part of its link, and the "
+        "`page_id` of the artifact's copy."
+    )
+    data_requests: list[PageRequestSpec] | None = Field(
+        default=None,
+        description="The whole list of the artifact's data requests. Leave it out "
+        "to keep the list that the artifact has. An empty list removes every "
+        "request.",
+    )
+
+
+class PublishPageVersionTool(SandboxTool):
+    """Publishes a version of a hosted page that the turn's user can edit,
+    by the page's id. A publish is not idempotent, so a call that a lost
+    server left running is not run again."""
+
+    rank = ToolRank.PUBLISHED_FILES
+    NAME = "publish_page_version"
+    DESCRIPTION = (
+        "Publishes a file from the VM as the new version of a published artifact "
+        "that the user can edit: their own artifact, or an artifact that another user "
+        "shares with them as editor. The artifact keeps its link, its name and "
+        "its earlier versions, and everyone who opens it sees the new "
+        "version at once.\n\n"
+        "Usage:\n"
+        "- Copy the artifact into the VM first, with the operation that copies a "
+        "published artifact, and put the change in that copy.\n"
+        "- `file` is the whole page, an HTML file of at most "
+        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Check it as the artifact "
+        "skill says.\n"
+        "- Pass the version_number of the copy as `expected_current_version`. "
+        "If the artifact has a newer version, the call fails and changes "
+        "nothing: copy the artifact again, put your change in it, and publish "
+        "again.\n"
+        "- `title` defaults to the current version's title. `version_reason` "
+        "is a short note on why the version exists.\n"
+        "- `data_requests` changes the artifact's data requests, as for the "
+        "operation that publishes a file as an artifact: the whole new list, which the user "
+        "approves on a card. Leave it out to keep the list. The requests run "
+        "on the login of the artifact's owner at once, also when another user "
+        "publishes the list, and Onyx tells the owner of the change.\n"
+    )
+    arguments = PublishPageVersionArguments
+    display_name = "Publish artifact version"
+    sequence_group = FILE_CHANGES_SEQUENCE
+    approval: ToolApprovalScope | None = PAGE_PUBLISH_VERSION_APPROVAL
+
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = PAGES_NAMESPACE
+    code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
+    code_mode_function = "publish_version"
+
+    @property
+    def execution_mode(self) -> ToolExecutionMode:
+        return ToolExecutionMode.SEQUENTIAL
+
+    def tool_definition(self) -> ToolDefinition:
+        # A strict definition takes no list of objects.
+        return tool_definition_from_arguments(
+            self.name, self.description, self.arguments
+        )
+
+    def approval_details(
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
+    ) -> ToolApprovalDetails | None:
+        try:
+            parsed = parse_tool_arguments(PublishPageVersionArguments, arguments)
+        except ToolCallException:
+            # The call runs and reports what is wrong with its arguments.
+            return None
+        if parsed.data_requests is None:
+            return None
+        return _requests_card(self._turn, parsed.page_id, parsed.data_requests)
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        arguments = parse_tool_arguments(
+            PublishPageVersionArguments, invocation.arguments
+        )
+        if not load_hosted_pages_enabled():
+            raise tool_error("Published artifacts are turned off.")
+        specs = arguments.data_requests
+        requests: PageRequestsApproval | None = None
+        unasked = False
+        if specs is not None:
+            # Before the file's version: a list without its approval publishes nothing.
+            try:
+                with get_session_with_current_tenant() as db_session:
+                    found = _approved_requests(
+                        db_session,
+                        self._turn,
+                        arguments.page_id,
+                        specs,
+                        invocation.approval_id,
+                        asks=self.approval is not None,
+                    )
+                    unasked = found is None
+                    requests = None if found is None else found[1]
+            except OnyxError as error:
+                raise tool_error(error.detail) from error
+        return _publish_result(
+            _publish_version(self, invocation, arguments.page_id, arguments, requests),
+            None if specs is None or unasked else [spec.name for spec in specs],
+            unasked=unasked,
+        )
 
 
 class CopyPageArguments(BaseModel):
@@ -522,11 +683,12 @@ def build_page_tools(
     turn: SandboxTurn, *, host: bool, publish: bool
 ) -> list[SandboxTool]:
     """The page tools of a turn, which gets `host` or `publish` at most.
-    `host`: host a page of the chat. `publish`, in a run with a page: publish
-    to that page only."""
+    `host`: host a page of the chat, and publish to any page that the user
+    can edit. `publish`, in a run with a page: publish to that page only."""
     offered = (
         (HostPageTool, host),
+        (PublishPageVersionTool, host),
         (PublishPageTool, publish),
-        (CopyPageTool, publish),
+        (CopyPageTool, host or publish),
     )
     return [tool(turn) for tool, wanted in offered if wanted]

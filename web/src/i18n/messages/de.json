@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "Chat öffnen"
       },
+      "editButton": {
+        "label": "In neuem Chat bearbeiten",
+        "prompt": "Bearbeiten Sie das veröffentlichte Artefakt mit der ID {id}. Kopieren Sie das Artefakt und nehmen Sie dann diese Änderung vor: "
+      },
       "shareButton": {
         "label": "Teilen",
         "sharedLabel": "Geteilt"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "Datenabfragen sind weiterhin deaktiviert",
           "description": "Eine Abfrage kann derzeit nicht über Ihre Anmeldung ausgeführt werden. Die Liste nennt den Grund."
+        }
+      },
+      "comments": {
+        "title": "Kommentare",
+        "heading": "Kommentare ({count})",
+        "closeButton": {
+          "label": "Kommentare schließen"
+        },
+        "loadError": "Die Kommentare konnten nicht geladen werden.",
+        "retryButton": {
+          "label": "Erneut versuchen"
+        },
+        "empty": {
+          "writerTitle": "Noch keine Kommentare. Fügen Sie den ersten hinzu.",
+          "viewerTitle": "Noch keine Kommentare."
+        },
+        "deletedAuthor": {
+          "label": "Gelöschter Benutzer"
+        },
+        "resolved": {
+          "label": "Erledigt",
+          "byTooltip": "Erledigt von {email}"
+        },
+        "showMoreButton": {
+          "label": "Mehr anzeigen"
+        },
+        "showLessButton": {
+          "label": "Weniger anzeigen"
+        },
+        "resolveButton": {
+          "label": "Erledigen"
+        },
+        "reopenButton": {
+          "label": "Wieder öffnen"
+        },
+        "deleteButton": {
+          "label": "Löschen"
+        },
+        "deleteModal": {
+          "title": "Kommentar löschen",
+          "description": "Der Kommentar wird für alle gelöscht, die das Artefakt öffnen können."
+        },
+        "input": {
+          "label": "Neuer Kommentar",
+          "placeholder": "Kommentar hinzufügen"
+        },
+        "addButton": {
+          "label": "Kommentieren"
+        },
+        "addError": "Der Kommentar konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
+        "changeError": "Der Kommentar konnte nicht geändert werden. Versuchen Sie es erneut.",
+        "deleteError": "Der Kommentar konnte nicht gelöscht werden. Versuchen Sie es erneut.",
+        "showResolvedButton": {
+          "label": "Erledigte anzeigen ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Erledigte ausblenden"
         }
       },
       "sharedList": {

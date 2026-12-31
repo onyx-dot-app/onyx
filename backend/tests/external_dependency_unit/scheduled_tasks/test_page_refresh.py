@@ -98,6 +98,7 @@ from onyx.tools.tool_implementations.sandbox.page_tools import (
     CopyPageTool,
     HostPageTool,
     PublishPageTool,
+    PublishPageVersionTool,
     build_page_tools,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -1205,7 +1206,10 @@ def test_the_chat_of_a_page_run_gets_the_saved_data_tools_and_not_the_host_tool(
         offered(host=False, publish=True)
         == {PublishPageTool, CopyPageTool} | data_tools
     )
-    assert offered(host=True, publish=False) == {HostPageTool} | data_tools
+    assert (
+        offered(host=True, publish=False)
+        == {HostPageTool, PublishPageVersionTool, CopyPageTool} | data_tools
+    )
     # Hosted pages are off, or the turn has no sandbox tools.
     assert offered(host=False, publish=False) == set()
 

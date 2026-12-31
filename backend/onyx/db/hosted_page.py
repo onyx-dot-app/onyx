@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from pydantic import JsonValue
 from sqlalchemy import (
     ColumnElement,
     CompoundSelect,
@@ -33,12 +34,14 @@ from onyx.db.chat import (
     move_chat_artifact__no_commit,
     select_hosted_pages,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hierarchy import escape_like_pattern
 from onyx.db.hosted_page_request import (
     delete_page_requests__no_commit,
     get_page_integration_names,
     get_page_owner_id,
+    list_page_requests,
     unpin_page_requests_owner__no_commit,
 )
 from onyx.db.models import (
@@ -48,6 +51,7 @@ from onyx.db.models import (
     HostedPage,
     HostedPage__User,
     HostedPage__UserGroup,
+    HostedPageComment,
     Notification,
     User,
     User__UserGroup,
@@ -63,6 +67,8 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
     EditableHostedPage,
+    HostedPageCommentList,
+    HostedPageCommentView,
     HostedPageGroupShare,
     HostedPageSearchResult,
     HostedPageShares,
@@ -92,6 +98,9 @@ _OPEN_RECORD_INTERVAL = timedelta(hours=1)
 HOSTED_PAGE_KEPT_VERSIONS = 20
 # The roles that publish a version of a page.
 _EDIT_ROLES = [role for role in HostedPageRole if role >= HostedPageRole.EDITOR]
+# A limit on what one page stores. A few adds at the same time can pass it.
+HOSTED_PAGE_MAX_COMMENTS = 5000
+_COMMENT_PAGE_FOREIGN_KEY = "hosted_page_comment_artifact_id_fkey"
 GROUP_SHARES_NEED_ENTERPRISE = (
     "Sharing an artifact with a group requires the Enterprise plan."
 )
@@ -345,6 +354,89 @@ def notify_page_owner__no_commit(db_session: Session, artifact_id: UUID) -> bool
         autocommit=False,
     )
     return True
+
+
+def _listed_requests(
+    db_session: Session, artifact_id: UUID, version: int
+) -> dict[str, tuple[int | None, dict[str, JsonValue]]]:
+    return {
+        request.name: (request.integration_action_id, request.arguments)
+        for request in list_page_requests(db_session, artifact_id, version)
+    }
+
+
+def notify_owner_of_changed_requests__no_commit(
+    db_session: Session,
+    artifact_id: UUID,
+    publisher_id: UUID,
+    old_version: int,
+    new_version: int,
+) -> bool:
+    """Tells the page's owner that another user published `new_version` with
+    other data requests than `old_version` has. False: the owner published
+    it, or the requests are the same."""
+    found = get_chat_artifact_file(db_session, artifact_id, None)
+    if found is None:
+        return False
+    chat, file = found
+    if chat.user_id is None or chat.user_id == publisher_id:
+        return False
+    if _listed_requests(db_session, artifact_id, old_version) == _listed_requests(
+        db_session, artifact_id, new_version
+    ):
+        return False
+    publisher = (
+        get_page_publisher_email(db_session, artifact_id, new_version) or "An editor"
+    )
+    create_notification(
+        user_id=chat.user_id,
+        notif_type=NotificationType.HOSTED_PAGE_REQUESTS_CHANGED,
+        db_session=db_session,
+        title=f'The data requests of your artifact "{file.title or file.name}" changed',
+        description=(
+            f"{publisher} published version {new_version} with other data "
+            "requests. They read data on your login for everyone who can "
+            "open the artifact. Open the artifact to check it."
+        ),
+        additional_data={
+            "artifact_id": str(artifact_id),
+            "link": f"/artifacts/{artifact_id}",
+            "version": new_version,
+        },
+        autocommit=False,
+    )
+    return True
+
+
+def note_page_version_published(
+    artifact_id: UUID, publisher_id: UUID, old_version: int, new_version: int
+) -> None:
+    """Runs after each publish of a page version, by the owner or an editor.
+    `old_version` is the version that the publish named."""
+    with get_session_with_current_tenant() as db_session:
+        if notify_owner_of_changed_requests__no_commit(
+            db_session, artifact_id, publisher_id, old_version, new_version
+        ):
+            db_session.commit()
+
+
+def get_page_publisher_email(
+    db_session: Session, artifact_id: UUID, version: int
+) -> str | None:
+    """The email of the user who published `version` of the page. None for a
+    version of an earlier release and for a deleted account."""
+    email: KeyedColumnElement[str] = User.__table__.c.email
+    return db_session.scalar(
+        select(email)
+        .join(
+            ChatArtifactVersion,
+            ChatArtifactVersion.published_by == User.__table__.c.id,
+        )
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+    )
 
 
 def end_all_expiry_warnings__no_commit(db_session: Session) -> None:
@@ -936,3 +1028,175 @@ def hand_over_hosted_page__no_commit(
         autocommit=False,
     )
     return old_owner_id
+
+
+def _may_delete_comment(
+    role: HostedPageRole, author_id: UUID | None, user_id: UUID
+) -> bool:
+    return role is HostedPageRole.OWNER or author_id == user_id
+
+
+def list_page_comments(
+    db_session: Session,
+    artifact_id: UUID,
+    reader_id: UUID,
+    role: HostedPageRole,
+    *,
+    include_resolved: bool,
+    offset: int,
+    limit: int,
+) -> HostedPageCommentList:
+    """The comments on the hosted page from `offset`, newest first: the open
+    ones, and the resolved ones too with `include_resolved`. `role` is the
+    role on the page of the user `reader_id` who reads them, which the caller
+    checks."""
+    of_page = HostedPageComment.artifact_id == artifact_id
+    total, resolved = db_session.execute(
+        select(func.count(), func.count(HostedPageComment.resolved_at))
+        .select_from(HostedPageComment)
+        .where(of_page)
+    ).one()
+    listed = (
+        of_page
+        if include_resolved
+        else and_(of_page, HostedPageComment.resolved_at.is_(None))
+    )
+    author = User.__table__.alias("author")
+    resolver = User.__table__.alias("resolver")
+    rows = db_session.execute(
+        select(
+            HostedPageComment.id,
+            HostedPageComment.author_user_id,
+            author.c.email.label("author_email"),
+            HostedPageComment.content,
+            HostedPageComment.created_at,
+            HostedPageComment.resolved_at,
+            resolver.c.email.label("resolved_by_email"),
+        )
+        .outerjoin(author, author.c.id == HostedPageComment.author_user_id)
+        .outerjoin(resolver, resolver.c.id == HostedPageComment.resolved_by_user_id)
+        .where(listed)
+        .order_by(HostedPageComment.created_at.desc(), HostedPageComment.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return HostedPageCommentList(
+        items=[
+            HostedPageCommentView(
+                id=row.id,
+                author_email=row.author_email,
+                content=row.content,
+                created_at=row.created_at,
+                resolved_at=row.resolved_at,
+                resolved_by_email=row.resolved_by_email,
+                can_delete=_may_delete_comment(role, row.author_user_id, reader_id),
+            )
+            for row in rows
+        ],
+        total_items=total if include_resolved else total - resolved,
+        resolved_items=resolved,
+    )
+
+
+def add_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, author: User, content: str
+) -> HostedPageCommentView:
+    """Adds the author's comment to the hosted page and returns it. NOT_FOUND
+    for a page that is gone, CONFLICT for a page that has
+    HOSTED_PAGE_MAX_COMMENTS. The caller checks that the author may comment."""
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(HostedPageComment)
+        .where(HostedPageComment.artifact_id == artifact_id)
+    )
+    if count is not None and count >= HOSTED_PAGE_MAX_COMMENTS:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"An artifact can have at most {HOSTED_PAGE_MAX_COMMENTS} comments. "
+            "Delete a comment to add one.",
+        )
+    with _missing_row_is_not_found(
+        db_session, "Artifact not found", _COMMENT_PAGE_FOREIGN_KEY
+    ):
+        comment_id, created_at = db_session.execute(
+            insert(HostedPageComment)
+            .values(artifact_id=artifact_id, author_user_id=author.id, content=content)
+            .returning(HostedPageComment.id, HostedPageComment.created_at)
+        ).one()
+    return HostedPageCommentView(
+        id=comment_id,
+        author_email=author.email,
+        content=content,
+        created_at=created_at,
+        resolved_at=None,
+        resolved_by_email=None,
+        can_delete=True,
+    )
+
+
+def _is_page_comment(artifact_id: UUID, comment_id: UUID) -> ColumnElement[bool]:
+    """The comment `comment_id`, only as a comment on the page."""
+    return and_(
+        HostedPageComment.id == comment_id,
+        HostedPageComment.artifact_id == artifact_id,
+    )
+
+
+def resolve_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, comment_id: UUID, resolved_by: UUID
+) -> bool:
+    """Whether the page has the comment, which is resolved after the call. A
+    comment that was resolved before keeps who resolved it and when. The
+    caller checks that the user `resolved_by` may resolve comments."""
+    was_open = HostedPageComment.resolved_at.is_(None)
+    resolved = db_session.scalar(
+        update(HostedPageComment)
+        .where(_is_page_comment(artifact_id, comment_id))
+        .values(
+            resolved_at=func.coalesce(HostedPageComment.resolved_at, func.now()),
+            resolved_by_user_id=case(
+                (was_open, resolved_by), else_=HostedPageComment.resolved_by_user_id
+            ),
+        )
+        .returning(HostedPageComment.id)
+    )
+    return resolved is not None
+
+
+def reopen_page_comment__no_commit(
+    db_session: Session, artifact_id: UUID, comment_id: UUID
+) -> bool:
+    """Whether the page has the comment, which is open after the call. The
+    caller checks that the user may resolve comments."""
+    reopened = db_session.scalar(
+        update(HostedPageComment)
+        .where(_is_page_comment(artifact_id, comment_id))
+        .values(resolved_at=None, resolved_by_user_id=None)
+        .returning(HostedPageComment.id)
+    )
+    return reopened is not None
+
+
+def delete_page_comment__no_commit(
+    db_session: Session,
+    artifact_id: UUID,
+    comment_id: UUID,
+    user_id: UUID,
+    role: HostedPageRole,
+) -> bool:
+    """Whether the page had the comment, which is deleted.
+    INSUFFICIENT_PERMISSIONS for a user who is neither its author nor the
+    page's owner. The caller checks `role`, the user's role on the page."""
+    is_comment = _is_page_comment(artifact_id, comment_id)
+    comment = db_session.execute(
+        select(HostedPageComment.author_user_id).where(is_comment)
+    ).one_or_none()
+    if comment is None:
+        return False
+    if not _may_delete_comment(role, comment.author_user_id, user_id):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only the author of a comment and the owner of the artifact can delete it.",
+        )
+    db_session.execute(delete(HostedPageComment).where(is_comment))
+    return True

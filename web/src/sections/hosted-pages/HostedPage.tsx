@@ -15,8 +15,10 @@ import {
 } from "@opal/components";
 import {
   SvgBubbleText,
+  SvgEdit,
   SvgHome,
   SvgLink,
+  SvgMessageCircle,
   SvgMoreHorizontal,
   SvgRefreshCw,
   SvgShare,
@@ -29,6 +31,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
+import { useScreenSize } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
 import { timeAgo } from "@opal/time";
 import { copyText } from "@opal/utils";
@@ -53,6 +56,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import PageComments from "@/sections/hosted-pages/PageComments";
 import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
@@ -149,7 +153,9 @@ function HostedPageContent({
   const [run, setRun] = useState(0);
   const locale = useLocale();
   const format = useFormatter();
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const roleLabel = useHostedPageRoleLabel();
+  const { isMobile } = useScreenSize();
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
@@ -211,6 +217,18 @@ function HostedPageContent({
   // share of a page is no share of its chat.
   const isOwner = page.role === "OWNER";
   const chatId: string | null = isOwner ? page.chat_id : null;
+  // An editor changes the page in a chat of their own: the page's file is
+  // in its owner's chat, which a share does not open.
+  const editHref =
+    page.role === "EDITOR"
+      ? routeWithQuery("/app", {
+          // Only the ID: the page's name is text that another user chose,
+          // and the message goes out as the editor's own.
+          [SEARCH_PARAM_NAMES.USER_PROMPT]: t("editButton.prompt", {
+            id: artifactId,
+          }),
+        })
+      : null;
   const menuTitle = t("updatedOn.label", {
     date: format.dateTime(new Date(page.updated_at), {
       month: "short",
@@ -223,6 +241,7 @@ function HostedPageContent({
         owner: page.owner_email,
         role: roleLabel(page.role),
       });
+  const commentsLabel = t("comments.title");
   const shareLabel = page.has_shares
     ? t("shareButton.sharedLabel")
     : t("shareButton.label");
@@ -240,6 +259,14 @@ function HostedPageContent({
         })
       ),
     });
+  if (editHref !== null)
+    options.push({
+      kind: "action",
+      id: "edit",
+      title: t("editButton.label"),
+      icon: SvgEdit,
+      ...navigation.linkTo(editHref),
+    });
   options.push({
     kind: "action",
     id: "copy-link",
@@ -247,15 +274,19 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
-  if (isOwner)
-    options.push({
-      kind: "action",
-      id: "stop-hosting",
-      title: t("stopButton.label"),
-      icon: SvgTrash,
-      danger: true,
-      onSelect: () => stopModal.toggle(true),
-    });
+  const ownerOptions: DropdownMenuRow[] = isOwner
+    ? [
+        {
+          kind: "action",
+          id: "stop-hosting",
+          title: t("stopButton.label"),
+          icon: SvgTrash,
+          danger: true,
+          onSelect: () => stopModal.toggle(true),
+        },
+      ]
+    : [];
+  options.push(...ownerOptions);
   return (
     <>
       <HostedPageBar
@@ -294,6 +325,15 @@ function HostedPageContent({
               )}
             </Section>
             <Section flexDirection="row" width="fit" gap={0.5}>
+              <Button
+                icon={SvgMessageCircle}
+                prominence="tertiary"
+                interaction={commentsOpen ? "hover" : "rest"}
+                tooltip={commentsLabel}
+                aria-label={commentsLabel}
+                aria-expanded={commentsOpen}
+                onClick={() => setCommentsOpen((open) => !open)}
+              />
               {isOwner && (
                 <Button
                   icon={page.has_shares ? SvgUsers : SvgShare}
@@ -358,6 +398,8 @@ function HostedPageContent({
           />
         </Section>
       )}
+      {/* The frame keeps its place in the row, so the panel does not load
+          the page again. */}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -375,6 +417,15 @@ function HostedPageContent({
             state="complete"
           />
         </PageDataContext.Provider>
+        {commentsOpen && (
+          <PageComments
+            artifactId={artifactId}
+            role={page.role}
+            overlay={isMobile}
+            onClose={() => setCommentsOpen(false)}
+            onRefused={() => void mutate()}
+          />
+        )}
       </Section>
       <stopModal.Provider>
         <ConfirmationModalLayout
