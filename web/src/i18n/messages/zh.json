@@ -6890,7 +6890,8 @@
           }
         },
         "empty": {
-          "description": "此期间没有系统用量。"
+          "description": "{appName} 在后台运行 LLM 任务后，用量会显示在这里。",
+          "title": "此时间段内没有系统用量"
         }
       }
     },
@@ -6932,7 +6933,8 @@
       "users": {
         "description": "由用户发起的 LLM 活动。例如聊天消息和智能体运行。",
         "empty": {
-          "description": "此期间没有用量记录。"
+          "description": "用户发送聊天消息或运行智能体后，用量会显示在这里。",
+          "title": "此时间段内没有用户用量"
         },
         "title": "用户"
       }

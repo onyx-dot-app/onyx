@@ -6890,7 +6890,8 @@
           }
         },
         "empty": {
-          "description": "Keine Systemnutzung in diesem Zeitraum."
+          "description": "Die Nutzung erscheint hier, nachdem {appName} LLM-Aufgaben im Hintergrund ausführt.",
+          "title": "Keine Systemnutzung in diesem Zeitraum"
         }
       }
     },
@@ -6932,7 +6933,8 @@
       "users": {
         "description": "LLM-Aktivität, die Benutzer auslösen. Beispiele sind Chatnachrichten und Agentenläufe.",
         "empty": {
-          "description": "Für diesen Zeitraum wurde keine Nutzung erfasst."
+          "description": "Die Nutzung erscheint hier, nachdem Benutzer Chatnachrichten senden oder Agenten ausführen.",
+          "title": "Keine Benutzernutzung in diesem Zeitraum"
         },
         "title": "Benutzer"
       }

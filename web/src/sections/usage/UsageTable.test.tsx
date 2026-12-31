@@ -18,7 +18,7 @@ test("opens a row from the keyboard", () => {
       rows={[row]}
       nameHeader="User"
       icon={() => SvgUser}
-      emptyDescription="No usage"
+      empty={{ title: "No usage", description: "Usage shows here" }}
       onRowClick={onRowClick}
       getRowLabel={(item) => `View usage details for ${item.id}`}
     />
@@ -44,7 +44,7 @@ test("shows a card in place of the table when the period has no usage", () => {
       rows={[]}
       nameHeader="User"
       icon={() => SvgUser}
-      emptyDescription="No usage"
+      empty={{ title: "No usage", description: "Usage shows here" }}
     />
   );
 

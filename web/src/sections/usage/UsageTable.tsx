@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  Card,
   InputTypeIn,
+  MessageCard,
   Table,
   Text,
   type TableColumn,
@@ -30,13 +30,18 @@ interface UsageTableSearch {
   noResults: string;
 }
 
+interface UsageTableEmpty {
+  title: string;
+  description: string;
+}
+
 interface UsageTableProps {
   /** Undefined while the usage loads. */
   rows: UsageTableRow[] | undefined;
   nameHeader: string;
   icon: (row: UsageTableRow) => IconFunctionComponent;
   /** Shown in place of the table when the period has no usage. */
-  emptyDescription: string;
+  empty: UsageTableEmpty;
   /** A search of the names, for a list that can be long. */
   search?: UsageTableSearch;
   onRowClick?: (row: UsageTableRow) => void;
@@ -48,7 +53,7 @@ export default function UsageTable({
   rows,
   nameHeader,
   icon,
-  emptyDescription,
+  empty,
   search,
   onRowClick,
   getRowLabel,
@@ -145,11 +150,11 @@ export default function UsageTable({
 
   if (rows.length === 0) {
     return (
-      <Card border="solid" rounding={4} padding={3}>
-        <Text as="p" font="main-ui-body" color="text-03">
-          {emptyDescription}
-        </Text>
-      </Card>
+      <MessageCard
+        variant="info"
+        title={empty.title}
+        description={empty.description}
+      />
     );
   }
 
