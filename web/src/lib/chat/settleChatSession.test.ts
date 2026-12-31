@@ -187,7 +187,25 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => jest.restoreAllMocks());
+// Requests and streams that a test leaves open. Each one ends with its test,
+// so its reader and time limit do not outlive the test. A refusal ends it: a
+// lost request would be sent again.
+const openRequests = new Set<() => void>();
+
+function openRequest(): Promise<Response> {
+  return new Promise((_, reject) =>
+    openRequests.add(() => reject(new FetchError("Refused", 403, null)))
+  );
+}
+
+afterEach(async () => {
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  for (const close of openRequests) close();
+  openRequests.clear();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  jest.restoreAllMocks();
+});
 
 describe("with stubbed server checks", () => {
   beforeEach(() => {
@@ -820,11 +838,13 @@ describe("with stubbed server checks", () => {
         ],
       ]),
     });
-    // The resume request fails before its first batch.
+    // GET resume-stream fails before its first batch; GET status: it ended.
     jest
       .spyOn(global, "fetch")
-      .mockResolvedValue(
-        Response.json({ detail: "Service unavailable" }, { status: 503 })
+      .mockImplementation(async (input) =>
+        String(input).endsWith("/status")
+          ? Response.json({ is_processing: false, current_stream: null })
+          : Response.json({ detail: "Service unavailable" }, { status: 503 })
       );
     jest.mocked(processRawChatHistory).mockReturnValue(
       new Map([
@@ -959,9 +979,7 @@ describe("with stubbed server checks", () => {
     });
     const page = Promise.withResolvers<BackendChatSession>();
     jest.mocked(fetchSettledChatSession).mockReturnValue(page.promise);
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => new Promise<Response>(() => {}));
+    jest.spyOn(global, "fetch").mockImplementation(() => openRequest());
     jest.mocked(resumeStream).mockImplementation(async function* () {
       yield continued;
       yield { stream_id: 996, next_cursor: 1, replay_complete: true };
@@ -1374,7 +1392,7 @@ describe("with a scripted fetch", () => {
       if (String(input).includes("get-chat-session"))
         return Response.json(savedSession(raw, stream(2)));
       // Leave replay pending; this test covers the tree written before it.
-      return new Promise<Response>(() => {});
+      return openRequest();
     });
     await refreshChatSession("session", "Check again");
     const refreshed = useChatSessionStore
@@ -1410,7 +1428,7 @@ describe("with a scripted fetch", () => {
       if (String(input).includes("get-chat-session"))
         return Response.json(session);
       // Leave the readiness check pending; this test covers the replay.
-      return new Promise<Response>(() => {});
+      return openRequest();
     });
     const approvalRequest = (modelIndex: number): Packet => ({
       placement: { turn_index: 1, tab_index: 0, model_index: modelIndex },
@@ -1482,7 +1500,7 @@ describe("with a scripted fetch", () => {
       if (String(input).endsWith("/status") && status)
         return Response.json(status);
       // Leave later checks pending; this test covers the reattached stream.
-      return new Promise<Response>(() => {});
+      return openRequest();
     });
     const delta = (content: string): Packet => ({
       placement: { turn_index: 0 },
@@ -1569,7 +1587,7 @@ describe("with a scripted fetch", () => {
       const status = statuses.shift();
       if (String(input).endsWith("/status") && status)
         return Response.json(status);
-      return new Promise<Response>(() => {});
+      return openRequest();
     });
     jest.mocked(resumeStream).mockImplementation(async function* () {
       yield partial;
@@ -1600,6 +1618,65 @@ describe("with a scripted fetch", () => {
     });
     expect(waitingApprovalIds()).toEqual(["approval"]);
   });
+
+  test.each([
+    { replayed: 1, shown: ["a", "b", "c"], streamLost: true },
+    { replayed: 4, shown: ["a", "b", "c", "d"], streamLost: undefined },
+  ])(
+    "a replay of $replayed packets that ends early keeps the longer output",
+    async ({ replayed, shown, streamLost }) => {
+      const raw = [
+        { ...savedMessage(71, "user", "Question"), latest_child_message: 72 },
+        savedMessage(72, "assistant", ""),
+      ];
+      const delta = (content: string): Packet => ({
+        placement: { turn_index: 0 },
+        obj: { type: "message_delta", content },
+      });
+      const tree = processRawChatHistory(raw, [[]]);
+      const answer = tree.get(72)!;
+      const store = useChatSessionStore.getState();
+      store.updateSessionData("session", {
+        chatState: "streaming",
+        messageTree: new Map(tree).set(72, {
+          ...answer,
+          type: "error",
+          errorMessage: "network error",
+          streamLost: true,
+          packets: [
+            ...["a", "b", "c"].map(delta),
+            { placement: { turn_index: 0 }, obj: { type: "stop" } },
+          ],
+        }),
+      });
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      // GET status, after the replay
+      jest.spyOn(global, "fetch").mockImplementation(() => openRequest());
+      jest.mocked(resumeStream).mockImplementation(async function* () {
+        for (const text of ["a", "b", "c", "d"].slice(0, replayed))
+          yield delta(text);
+        yield { stream_id: 72, next_cursor: 1, replay_complete: false };
+        throw new Error("The connection stopped responding.");
+      });
+      await followChatSession({
+        sessionId: "session",
+        controller: store.sessions.get("session")!.abortController,
+        errorMessage,
+        stream: stream(72),
+        messageMap: tree,
+      });
+      const row = useChatSessionStore
+        .getState()
+        .sessions.get("session")!
+        .messageTree.get(72)!;
+      expect(
+        row.packets.flatMap(({ obj }) =>
+          obj.type === "message_delta" ? [obj.content] : []
+        )
+      ).toEqual(shown);
+      expect(row.streamLost).toBe(streamLost);
+    }
+  );
 
   describe("a continuation the server names", () => {
     const awaitingStop: Packet = {
@@ -1634,7 +1711,7 @@ describe("with a scripted fetch", () => {
       const fetchMock = jest
         .spyOn(global, "fetch")
         // Leave later checks pending; this test covers the continuation.
-        .mockImplementation(() => new Promise<Response>(() => {}));
+        .mockImplementation(() => openRequest());
       const answerText: Packet = {
         placement: { turn_index: 2 },
         obj: { type: "message_delta", content: "Created the issue." },
@@ -1672,6 +1749,69 @@ describe("with a scripted fetch", () => {
         answerText,
       ]);
     });
+
+    test.each([
+      { streamId: 901, lost: "after a part of its replay", replayed: true },
+      { streamId: 902, lost: "before its first batch", replayed: false },
+    ])(
+      "reattaches when its stream is lost $lost, not stopped by the stop of the earlier stream",
+      async ({ streamId, replayed }) => {
+        const raw = [
+          { ...savedMessage(85, "user", "Question"), latest_child_message: 86 },
+          savedMessage(86, "assistant", ""),
+        ];
+        const tree = processRawChatHistory(raw, [[]]);
+        const paused = [approvalRequest("approval"), awaitingStop];
+        tree.set(86, { ...tree.get(86)!, packets: paused });
+        useChatSessionStore.getState().updateSessionData("session", {
+          chatState: "input",
+          messageTree: tree,
+        });
+        jest.spyOn(console, "error").mockImplementation(() => {});
+        const statuses = [
+          { is_processing: true, current_stream: stream(streamId, [86]) },
+        ];
+        // GET status: the continuation still runs
+        jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+          const status = String(input).endsWith("/status") && statuses.shift();
+          return status ? Response.json(status) : openRequest();
+        });
+        jest
+          .mocked(resumeStream)
+          .mockImplementationOnce(async function* () {
+            if (replayed)
+              yield {
+                stream_id: streamId,
+                next_cursor: 0,
+                replay_complete: false,
+              };
+            throw new TypeError("network error");
+          })
+          .mockImplementationOnce(async function* () {
+            yield approvalRequest("approval");
+            yield resolved;
+            yield {
+              stream_id: streamId,
+              next_cursor: 2,
+              replay_complete: true,
+            };
+            await new Promise<never>(() => {});
+          });
+
+        followChatStream("session", stream(streamId, [86]), errorMessage);
+
+        const row = () =>
+          useChatSessionStore
+            .getState()
+            .sessions.get("session")!
+            .messageTree.get(86)!;
+        await waitFor(() => expect(resumeStream).toHaveBeenCalledTimes(2));
+        await waitFor(() =>
+          expect(row().packets).toEqual([approvalRequest("approval"), resolved])
+        );
+        expect(row().streamLost).toBeUndefined();
+      }
+    );
   });
 
   test("an older stream's late batch does not overwrite an answer that its continuation took over", async () => {
@@ -1687,9 +1827,7 @@ describe("with a scripted fetch", () => {
         [2, answer],
       ]),
     });
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => new Promise<Response>(() => {}));
+    jest.spyOn(global, "fetch").mockImplementation(() => openRequest());
     const late = Promise.withResolvers<void>();
     const asked: Packet = approvalRequest("first");
     const stale: Packet = {
@@ -1849,8 +1987,7 @@ describe("with a scripted fetch", () => {
       const chromeReads: string[] = [];
       jest.spyOn(global, "fetch").mockImplementation(async (input) => {
         const url = String(input);
-        if (!url.includes("/browser/chrome"))
-          return new Promise<Response>(() => {});
+        if (!url.includes("/browser/chrome")) return openRequest();
         chromeReads.push(url);
         // The turn bound the chat to the user's Chrome before it streamed
         return Response.json({
@@ -1983,6 +2120,7 @@ describe("with a scripted fetch", () => {
         new Response(
           new ReadableStream<Uint8Array>({
             start(stream) {
+              openRequests.add(() => stream.close());
               const lines = [
                 approvalRequest("approval"),
                 { stream_id: streamId, next_cursor: 1, replay_complete: true },
@@ -2004,7 +2142,7 @@ describe("with a scripted fetch", () => {
             current_stream: stream(streamId),
           });
         const resume = url.includes("resume-stream") && resumes.shift();
-        return resume || new Promise<Response>(() => {});
+        return resume || openRequest();
       });
       const controller = useChatSessionStore
         .getState()
@@ -2340,7 +2478,7 @@ describe("with a scripted fetch", () => {
       if (String(input).includes("get-chat-session"))
         return Response.json(savedSession(raw, stream(4)));
       // Leave replay pending; this test covers the tree written before it.
-      return new Promise<Response>(() => {});
+      return openRequest();
     });
     await refreshChatSession("session", "Check again");
     const question = useChatSessionStore

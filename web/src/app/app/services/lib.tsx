@@ -3,7 +3,7 @@ import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
 
 import { mutate } from "swr";
-import { handleSSEStream } from "@/lib/search/streamingUtils";
+import { fetchStream, handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ComposedMention, PendingChatMessage } from "@/lib/chat/types";
 import { requestMentions } from "@/lib/chat/mentions";
@@ -357,9 +357,9 @@ export async function* resumeStream(
   signal?: AbortSignal,
   { shared = false }: { shared?: boolean } = {}
 ): AsyncGenerator<PacketType | StreamCursor, void, unknown> {
-  const response = await fetch(
+  const response = await fetchStream(
     `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
-    { signal }
+    signal
   );
 
   if (!response.ok) {

@@ -1,6 +1,57 @@
 import type { StreamCursor } from "@/app/app/services/streamingModels";
 import type { PacketType } from "@/app/app/services/lib";
 
+/** The server sends a heartbeat every 15 s on a stream with no output, so
+ * three missed ones mean that the connection is dead. */
+export const STREAM_SILENCE_LIMIT_MS = 45_000;
+
+const silenceError = () => new Error("The connection stopped responding.");
+
+/**
+ * Opens a stream. A request with no response headers for
+ * `STREAM_SILENCE_LIMIT_MS` is aborted and fails, so a caller that tries again
+ * leaves no dead request open. `signal` also closes the open stream.
+ */
+export async function fetchStream(
+  url: string,
+  signal?: AbortSignal
+): Promise<Response> {
+  signal?.throwIfAborted();
+  const attempt = new AbortController();
+  signal?.addEventListener("abort", () => attempt.abort(signal.reason), {
+    once: true,
+    // An attempt that timed out leaves no listener on the caller's signal.
+    signal: attempt.signal,
+  });
+  const timer = setTimeout(
+    () => attempt.abort(silenceError()),
+    STREAM_SILENCE_LIMIT_MS
+  );
+  try {
+    return await fetch(url, { signal: attempt.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Rejects when `read` gives nothing for `STREAM_SILENCE_LIMIT_MS`. */
+async function failWhenSilent<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(silenceError()),
+          STREAM_SILENCE_LIMIT_MS
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function* handleSSEStream<T extends PacketType | StreamCursor>(
   streamingResponse: Response,
   signal?: AbortSignal
@@ -8,6 +59,8 @@ export async function* handleSSEStream<T extends PacketType | StreamCursor>(
   const reader = streamingResponse.body?.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  // The server prepares a turn without heartbeats, before its first line.
+  let started = false;
   if (signal) {
     signal.addEventListener("abort", () => {
       reader?.cancel();
@@ -15,7 +68,9 @@ export async function* handleSSEStream<T extends PacketType | StreamCursor>(
   }
   try {
     while (true) {
-      const rawChunk = await reader?.read();
+      const read = reader?.read();
+      const rawChunk = await (started && read ? failWhenSilent(read) : read);
+      started = true;
       if (!rawChunk) {
         throw new Error("Unable to process chunk");
       }
