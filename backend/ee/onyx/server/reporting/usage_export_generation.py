@@ -92,9 +92,9 @@ def generate_chat_messages_report(
             # The longest step of a report, so a cancel stops it between batches.
             _stop_if_job_ended(db_session, task_id)
             for chat_message_skeleton in chat_message_skeleton_batch:
-                # assistant_name and user_email are user-supplied — sanitize
-                # to prevent CSV/formula injection against whoever opens the
-                # report in a spreadsheet. The remaining fields are
+                # assistant_name, user_email and llm_model are user-supplied —
+                # sanitize to prevent CSV/formula injection against whoever
+                # opens the report in a spreadsheet. The remaining fields are
                 # system-generated (UUIDs, enums, timestamps, ints).
                 csvwriter.writerow(
                     [
@@ -105,7 +105,7 @@ def generate_chat_messages_report(
                         sanitize_csv_cell_or_none(chat_message_skeleton.assistant_name),
                         sanitize_csv_cell_or_none(chat_message_skeleton.user_email),
                         chat_message_skeleton.number_of_tokens,
-                        chat_message_skeleton.llm_model,
+                        sanitize_csv_cell_or_none(chat_message_skeleton.llm_model),
                     ]
                 )
 

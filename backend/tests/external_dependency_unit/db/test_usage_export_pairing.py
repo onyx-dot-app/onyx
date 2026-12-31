@@ -1,16 +1,24 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.usage_export import get_empty_chat_messages_entries__paginated
+from ee.onyx.db.usage_export import (
+    get_all_empty_chat_message_entries,
+    get_empty_chat_messages_entries__paginated,
+)
+from ee.onyx.server.reporting.usage_export_generation import (
+    generate_chat_messages_report,
+)
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_session,
     create_new_chat_message,
     get_or_create_root_message,
 )
-from onyx.db.models import ChatMessage
+from onyx.db.models import ChatMessage, ChatSession
+from onyx.utils.csv_utils import csv_reader
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -133,3 +141,47 @@ def test_orphan_user_message_emits_row_with_null_model(db_session: Session) -> N
     matching = [s for s in skeletons if s.message_id == user_msg.id]
     assert len(matching) == 1
     assert matching[0].llm_model is None
+
+
+def test_report_continues_after_a_page_of_chats_without_a_question(
+    db_session: Session,
+) -> None:
+    user = create_test_user(db_session, "usage-export-empty-page")
+    start = datetime(2001, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        ChatSession(user_id=user.id, time_created=start + timedelta(minutes=minute))
+        for minute in range(1, 502)
+    )
+    asked = ChatSession(user_id=user.id, time_created=start + timedelta(days=1))
+    db_session.add(asked)
+    db_session.commit()
+    try:
+        root = get_or_create_root_message(asked.id, db_session)
+        question = _make_user_message(db_session, asked.id, root)
+
+        pages = get_all_empty_chat_message_entries(
+            db_session, (start, start + timedelta(days=2))
+        )
+
+        assert [entry.message_id for page in pages for entry in page] == [question.id]
+    finally:
+        db_session.query(ChatSession).filter(ChatSession.user_id == user.id).delete()
+        db_session.commit()
+
+
+def test_model_name_cannot_be_a_spreadsheet_formula(db_session: Session) -> None:
+    user = create_test_user(db_session, "usage-export-formula")
+    chat_session = create_chat_session(
+        db_session=db_session, description="chat", user_id=user.id, persona_id=None
+    )
+    root = get_or_create_root_message(chat_session.id, db_session)
+    question = _make_user_message(db_session, chat_session.id, root)
+    _make_assistant_message(db_session, chat_session.id, question, "=1+1")
+    saved: list[str] = []
+    file_store = MagicMock()
+    file_store.save_file.side_effect = lambda content, **_: saved.extend(content)
+
+    generate_chat_messages_report(db_session, file_store, "report", _full_period())
+
+    rows = [row for row in csv_reader(saved) if row[0] == str(chat_session.id)]
+    assert [row[7] for row in rows] == ["'=1+1"]

@@ -41,6 +41,7 @@ def get_empty_chat_messages_entries__paginated(
     """Returns a tuple where:
     first element is the most recent timestamp out of the sessions iterated
     - this timestamp can be used to paginate forward in time
+    - None when no session is left
     second element is a list of messages belonging to all the sessions iterated
 
     Only messages of type USER are returned
@@ -120,7 +121,7 @@ def get_all_empty_chat_message_entries(
             initial_time=initial_time,
         )
 
-        if not message_skeletons:
+        if time_created is None:
             return
 
         yield message_skeletons
