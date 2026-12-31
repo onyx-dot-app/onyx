@@ -23,7 +23,7 @@ from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
-    get_unpooled_session_with_current_tenant,
+    prepare_unpooled_session,
 )
 from onyx.db.enums import (
     ApiAppType,
@@ -732,6 +732,9 @@ def _refresh_connection(
             _needs_reconnect_if_unchanged(connection.id, secret, SIGN_IN_EXPIRED_REASON)
         return
 
+    # Before the request, so that only the connect and the save are left when the
+    # service has ended the old refresh token.
+    open_save_session = prepare_unpooled_session()
     try:
         grant = _request_refreshed_grant(integration, connection, record)
     except _RefreshTemporaryError as error:
@@ -755,7 +758,7 @@ def _refresh_connection(
     # try, for a database that takes no new connection.
     for _ in range(2):
         try:
-            with get_unpooled_session_with_current_tenant() as db_session:
+            with open_save_session() as db_session:
                 _save_refreshed_grant(
                     connection.id, record, grant, expires_at, db_session
                 )

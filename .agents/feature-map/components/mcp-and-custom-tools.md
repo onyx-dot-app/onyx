@@ -423,7 +423,7 @@ or API app). Queries are in `db/integration_connection.py`.
   A refresh (`renew_connection`) holds no session during the token request, and
   saves only when the row still has the tokens that it sent. The save must not
   fail for a full pool, because the service can have ended the old refresh
-  token (`db/engine/sql_engine.py:get_unpooled_session_with_current_tenant`). A chat call
+  token (`db/engine/sql_engine.py:prepare_unpooled_session`). A chat call
   (`resolve_fresh_call_credentials`) also holds none of its own. The other
   callers, the `onyx_login` refresh and the first `client_credentials` token
   still hold a session during the request.

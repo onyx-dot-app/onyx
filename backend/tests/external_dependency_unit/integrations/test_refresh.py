@@ -23,6 +23,7 @@ from sqlalchemy.pool import QueuePool
 from onyx.auth import oauth_refresher
 from onyx.auth.oauth_refresher import onyx_login_refresh_lock_name
 from onyx.cache.locks import cache_shared_lock
+from onyx.db.engine.shard_routing import ShardLookupError
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
@@ -554,9 +555,16 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
     taken: list[Connection] = []
     in_use_at_save: list[int] = []
 
+    routing = patch(
+        "onyx.db.engine.sql_engine.get_engine_for_tenant",
+        side_effect=ShardLookupError("catalog down"),
+    )
+
     def send(request: httpx.Request, *, mcp: bool) -> httpx.Response:
         while _pool().checkedin():
             taken.append(SqlEngine.get_engine().connect())
+        # Nothing finds the database of the tenant after the request.
+        routing.start()
         return token_endpoint.send(request, mcp=mcp)
 
     def save(*args: Any, **kwargs: Any) -> None:
@@ -577,6 +585,7 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
         # No save took a connection of the pool.
         assert in_use_at_save == [len(taken)] * (lost_connections + 1)
     finally:
+        routing.stop()
         for held in taken:
             held.close()
 
@@ -597,8 +606,10 @@ def test_a_new_refresh_token_is_saved_when_the_database_takes_no_new_connection(
     )
 
     with patch(
-        "onyx.integrations.connections.get_unpooled_session_with_current_tenant",
-        side_effect=OperationalError("connect", {}, Exception("too many clients")),
+        "onyx.integrations.connections.prepare_unpooled_session",
+        return_value=MagicMock(
+            side_effect=OperationalError("connect", {}, Exception("too many clients"))
+        ),
     ):
         fresh = ensure_fresh_connection(connection, integration, db_session)
 
