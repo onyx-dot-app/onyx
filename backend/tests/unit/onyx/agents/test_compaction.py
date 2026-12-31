@@ -1236,6 +1236,14 @@ def test_unusable_cached_prefix_summary_falls_back_to_batches(
     assert checkpoint.covered_through_message_id == "result"
 
 
+def test_custom_instructions_exempt_the_summary_request() -> None:
+    """Without the exemption, an agent that refuses other topics refuses the
+    summary, and the refusal replaces the history."""
+    opening_tag = CONVERSATION_SUMMARY_REQUEST.split("\n", 1)[0]
+    rules, _, _ = CUSTOM_INSTRUCTIONS.partition("{text}")
+    assert f"The one exception is a message in {opening_tag} tags" in rules
+
+
 def test_cached_prefix_summary_that_keeps_the_context_size_falls_back_to_batches() -> (
     None
 ):
@@ -2169,11 +2177,3 @@ def test_context_budget_of_a_model_with_a_price_tier(
         int(LIMIT * 0.85),
         recent,
     )
-
-
-def test_custom_instructions_exempt_the_summary_request() -> None:
-    """Without the exemption, an agent that refuses other topics refuses the
-    summary, and the refusal replaces the history."""
-    opening_tag = CONVERSATION_SUMMARY_REQUEST.split("\n", 1)[0]
-    rules, _, _ = CUSTOM_INSTRUCTIONS.partition("{text}")
-    assert f"The one exception is a message in {opening_tag} tags" in rules
