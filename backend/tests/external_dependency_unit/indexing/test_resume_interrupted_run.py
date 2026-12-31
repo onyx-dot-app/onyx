@@ -47,7 +47,9 @@ from onyx.db.search_settings import (
     get_current_search_settings,
     port_reindex_in_progress,
 )
+from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_pool import get_redis_client
+from onyx.server.documents import cc_pair as cc_pair_api
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
@@ -144,7 +146,9 @@ def test_a_stopped_run_does_not_wait_for_its_interval(
 
 
 def test_the_next_run_continues_at_the_checkpoint_of_a_killed_run(
-    db_session: Session, pair: ConnectorCredentialPair
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    initialize_file_store: None,  # noqa: ARG001
 ) -> None:
     attempt_id = _start_run(db_session, pair)
     save_checkpoint(
@@ -523,6 +527,37 @@ def test_a_cancel_wins_over_a_killed_worker(
 
     assert _status(db_session, attempt_id) == IndexingStatus.CANCELED
     assert not _is_due(db_session, pair)
+
+
+def test_a_cancel_after_the_stop_of_a_full_run_is_refused(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """The full run is owed again, so an accepted cancel would be lost."""
+    attempt_id = _start_run(db_session, pair, from_beginning=True)
+    lock = cc_pair_api.lock_connector_credential_pair_row
+
+    def stopped_just_before(session: Session, cc_pair_id: int) -> Any:
+        with get_session_with_current_tenant() as worker_session:
+            mark_attempt_interrupted(attempt_id, worker_session, "deploy")
+        return lock(session, cc_pair_id)
+
+    with (
+        patch.object(
+            cc_pair_api, "verify_user_has_access_to_cc_pair", return_value=True
+        ),
+        patch.object(
+            cc_pair_api, "lock_connector_credential_pair_row", stopped_just_before
+        ),
+        get_session_with_current_tenant() as api_session,
+        pytest.raises(OnyxError, match="not running"),
+    ):
+        cc_pair_api.cancel_index_attempt(attempt_id, MagicMock(), api_session)
+
+    attempt = db_session.get(IndexAttempt, attempt_id)
+    db_session.refresh(attempt)
+    assert attempt is not None
+    assert attempt.status == IndexingStatus.INTERRUPTED
+    assert not attempt.cancellation_requested
 
 
 def test_a_backfill_keeps_its_own_retry_backoff(

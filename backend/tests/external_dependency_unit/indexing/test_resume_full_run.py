@@ -168,6 +168,7 @@ class _Pair:
 def pair(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
+    initialize_file_store: None,  # noqa: ARG001
 ) -> Generator[_Pair, None, None]:
     cc_pair = make_cc_pair(db_session)
     result = _Pair(db_session, cc_pair)

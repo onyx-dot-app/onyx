@@ -643,6 +643,10 @@ def cancel_index_attempt(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "You do not have access to this index attempt",
         )
+    # A stopped worker gives an interrupted full re-index its trigger back under this
+    # lock. A cancel is before that and wins, or after it and gets an error.
+    lock_connector_credential_pair_row(db_session, attempt.connector_credential_pair_id)
+    db_session.refresh(attempt)
     if attempt.status.is_terminal():
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Index attempt is not running.")
 

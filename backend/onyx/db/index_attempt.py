@@ -616,7 +616,8 @@ def mark_attempt_interrupted(
     """Terminal-but-resumable: worker stopped mid-run by infrastructure, not by an
     error. The indexing check starts the next run at once. Distinct from FAILED (so
     it doesn't trip the repeated-error auto-pause) and from CANCELED (so the UI
-    doesn't imply a user did it). With ``resumable=False`` it is FAILED instead.
+    doesn't imply a user did it). With ``resumable=False`` it is FAILED instead. A run
+    that a person had asked to cancel becomes CANCELED in both cases.
 
     An interrupted run from the beginning gives the pair its spent REINDEX trigger
     back. The full run is then still owed after an index swap, and a run of the
