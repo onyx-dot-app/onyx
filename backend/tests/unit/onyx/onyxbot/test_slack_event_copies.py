@@ -100,6 +100,35 @@ def test_copy_runs_when_the_first_delivery_failed(
     assert answer.call_count == 2
 
 
+def test_copy_runs_when_the_gate_check_failed(
+    client: TenantSocketModeClient, answer: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = MagicMock(side_effect=[ConnectionError("cache is down"), False])
+    monkeypatch.setattr(listener, "_check_tenant_gated", gate)
+    _deliver(client, "first")
+    answer.assert_not_called()
+
+    _deliver(client, "retry 1")
+    answer.assert_called_once()
+
+
+def test_copy_does_not_run_while_a_failed_event_is_cleaned_up(
+    client: TenantSocketModeClient, answer: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def clean_up(**_: object) -> None:
+        _deliver(client, "retry 1")
+        raise ConnectionError("Slack is away")
+
+    monkeypatch.setattr(listener, "remove_scheduled_feedback_reminder", clean_up)
+    answer.side_effect = [True, False]
+    _deliver(client, "first")
+    assert answer.call_count == 1
+
+    _deliver(client, "retry 2")
+    _deliver(client, "retry 3")
+    assert answer.call_count == 2
+
+
 def test_copy_runs_when_the_first_ack_failed(
     client: TenantSocketModeClient, answer: MagicMock
 ) -> None:

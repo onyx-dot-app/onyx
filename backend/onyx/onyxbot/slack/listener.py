@@ -1263,7 +1263,6 @@ def process_message(
     )
 
     if failed:
-        client.forget_event(req.payload.get("event_id"))
         if feedback_reminder_id:
             remove_scheduled_feedback_reminder(
                 client=client.web_client,
@@ -1272,6 +1271,7 @@ def process_message(
             )
         if notify_no_answer:
             apologize_for_fail(details, client)
+        client.forget_event(req.payload.get("event_id"))
 
     logger.info(
         "process_message finished: success=%s tenant_id=%r req.type=%r req.envelope_id=%r",
@@ -1493,10 +1493,10 @@ def create_process_slack_event() -> Callable[
             logger.info("Ignoring another delivery of Slack event %s", event_id)
             return
 
-        if _check_tenant_gated(client, req):
-            return
-
         try:
+            if _check_tenant_gated(client, req):
+                return
+
             if req.type == "interactive":
                 if req.payload.get("type") == "block_actions":
                     return action_routing(req, client)
