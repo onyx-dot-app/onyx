@@ -11,6 +11,7 @@ from mistune import (
     PluginRef,
     create_markdown,
 )
+from mistune.helpers import parse_link, parse_link_href
 
 # Tags that should be replaced with a newline (line-break and block-level elements)
 _HTML_NEWLINE_TAG_PATTERN = re.compile(
@@ -144,6 +145,17 @@ def _normalize_link_destinations(message: str) -> str:
     while match := _MARKDOWN_LINK_PATTERN.search(message, cursor):
         normalized_parts.append(message[cursor : match.end()])
         destination_start = match.end()
+        # A well-formed Markdown link can have a title after its destination.
+        # Preserve that syntax instead of wrapping the title into the URL.
+        # Check the raw suffix because Mistune omits an empty title from attrs.
+        _, href_end = parse_link_href(message, destination_start)
+        if href_end is not None and message[href_end : href_end + 1].isspace():
+            _, link_end = parse_link(message, destination_start)
+            if link_end is not None and message[href_end : link_end - 1].strip():
+                normalized_parts.append(message[destination_start:link_end])
+                cursor = link_end
+                continue
+
         destination, end_idx = _extract_link_destination(message, destination_start)
         if end_idx is None:
             normalized_parts.append(message[destination_start:])

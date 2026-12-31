@@ -1,3 +1,5 @@
+import pytest
+
 from onyx.connectors.slack.utils import (
     _DEFANG_EXEMPT_REGION_PATTERN,
     _SUBTEAM_MENTION_PATTERN,
@@ -195,6 +197,46 @@ def test_table_empty_first_column_no_bare_asterisks() -> None:
 def _render(message: str) -> str:
     """Mirror the answer-block render path in blocks.py."""
     return decode_escapes(remove_slack_text_interactions(format_slack_message(message)))
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        '[Docs](https://example.com/docs "Read instructions")',
+        '[Docs](<https://example.com/docs> "Read instructions")',
+        "[Docs](https://example.com/docs 'Read instructions')",
+        "[Docs](https://example.com/docs (Read instructions))",
+        '[Docs](https://example.com/docs "")',
+        '[Docs](https://example.com/docs "Read ) instructions")',
+        r'[Docs](https://example.com/docs "Read \"instructions\"")',
+    ],
+)
+def test_optional_markdown_link_title_is_not_part_of_the_url(message: str) -> None:
+    assert _render(message) == "<https://example.com/docs|Docs>"
+
+
+def test_titled_markdown_links_keep_escaped_urls_and_following_links() -> None:
+    message = (
+        r'[First](https://example.com/a\(b\)?x=1|2&y=3 "Title") '
+        "[Second](https://example.com/Folder Name.pdf)"
+    )
+
+    assert _render(message) == (
+        "<https://example.com/a(b)?x=1%7C2&amp;y=3|First> "
+        "<https://example.com/Folder%20Name.pdf|Second>"
+    )
+
+
+def test_titled_markdown_image_uses_title_as_label_not_url() -> None:
+    assert _render('![Diagram](https://example.com/chart.png "Sales by region")') == (
+        "<https://example.com/chart.png|Sales by region>"
+    )
+
+
+def test_link_without_title_still_repairs_spaces_and_parentheses() -> None:
+    assert _render("[Docs](https://example.com/Folder Name (v2).pdf)") == (
+        "<https://example.com/Folder%20Name%20(v2).pdf|Docs>"
+    )
 
 
 def test_bold_url_delimiters_stay_outside_the_link() -> None:
