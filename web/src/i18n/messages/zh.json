@@ -14067,6 +14067,51 @@
         "copied": "链接已复制",
         "error": "无法复制链接。"
       },
+      "pinItem": {
+        "title": "固定",
+        "error": "无法固定"
+      },
+      "unpinItem": {
+        "title": "取消固定",
+        "error": "无法取消固定"
+      },
+      "versionHistory": {
+        "title": "版本历史",
+        "loading": "正在加载版本...",
+        "loadError": "无法加载版本。",
+        "version": "版本 {number}",
+        "current": "当前",
+        "restoreButton": {
+          "label": "恢复",
+          "error": "无法恢复"
+        },
+        "backButton": {
+          "label": "返回当前版本"
+        }
+      },
+      "duplicateItem": {
+        "title": "复制",
+        "error": "无法复制"
+      },
+      "editDetailsItem": {
+        "title": "编辑详情"
+      },
+      "editDetailsModal": {
+        "title": "编辑详情",
+        "titleField": {
+          "label": "标题"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "error": "无法保存详情"
+      },
+      "exportItem": {
+        "title": "导出"
+      },
       "openChatButton": {
         "label": "打开聊天"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "已共享"
+      },
+      "pinned": {
+        "title": "已固定"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "聊天选项"
+      },
+      "pin": {
+        "label": "固定"
+      },
+      "pinError": {
+        "message": "无法固定"
       },
       "projectSearchInput": {
         "placeholder": "搜索项目"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "共享"
+      },
+      "unpin": {
+        "label": "取消固定"
+      },
+      "unpinError": {
+        "message": "无法取消固定"
       },
       "updatedNow": {
         "label": "刚刚"

@@ -266,6 +266,31 @@ export interface paths {
         patch: operations["patch_chat_session"];
         trace?: never;
     };
+    "/chat/chat-session/{session_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin Chat Session
+         * @description Pins a chat that the user owns to their sidebar. A second call changes
+         *     nothing.
+         */
+        put: operations["pin_chat_session"];
+        post?: never;
+        /**
+         * Unpin Chat Session
+         * @description A second call changes nothing.
+         */
+        delete: operations["unpin_chat_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/delete-all-chat-sessions": {
         parameters: {
             query?: never;
@@ -682,6 +707,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pinned-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pinned Pages
+         * @description The hosted pages that the user pinned to their sidebar and can open
+         *     now, earliest pin first.
+         */
+        get: operations["list_pinned_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin Hosted Page
+         * @description Pins a hosted page that the user can open to their sidebar. A second
+         *     call changes nothing.
+         */
+        put: operations["pin_hosted_page"];
+        post?: never;
+        /**
+         * Unpin Hosted Page
+         * @description A second call changes nothing. A user who lost access to the page can
+         *     still remove their own pin.
+         */
+        delete: operations["unpin_hosted_page"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Hosted Page
+         * @description Makes the user's own hosted copy of the newest version of a page that
+         *     the user can open. The copy starts with no shares, comments, pins or
+         *     saved data, and its data requests wait for the user unless the user
+         *     approved them as the page's owner.
+         */
+        post: operations["duplicate_hosted_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Hosted Page Details
+         * @description The owner gives the page's newest version a title. The page's
+         *     "Updated" time is the time of that version, so it stays.
+         */
+        put: operations["edit_hosted_page_details"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/shares": {
         parameters: {
             query?: never;
@@ -881,12 +997,55 @@ export interface paths {
         /**
          * Get Hosted Page
          * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with. No cache keeps it, so a page that stops being hosted
+         *     that it is shared with, or the earlier `version` that the page keeps,
+         *     for its owner only. No cache keeps it, so a page that stops being hosted
          *     or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Page Versions
+         * @description The versions that a hosted page keeps, newest first, for its owner.
+         */
+        get: operations["list_hosted_page_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Hosted Page Version
+         * @description The owner of a hosted page publishes the content of an earlier
+         *     version as the page's next version. CONFLICT when the page's current
+         *     version is not the one that the caller saw.
+         */
+        post: operations["restore_hosted_page_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15948,6 +16107,8 @@ export interface components {
             current_temperature_override?: number | null;
             /** Current Reasoning Effort Override */
             current_reasoning_effort_override?: string | null;
+            /** Pinned At */
+            pinned_at?: string | null;
         };
         /** ChatSessionGroup */
         ChatSessionGroup: {
@@ -16080,6 +16241,11 @@ export interface components {
              * @default false
              */
             has_more: boolean;
+            /**
+             * Pinned Sessions
+             * @default []
+             */
+            pinned_sessions: components["schemas"]["ChatSessionDetails"][];
         };
         /**
          * ChatSkill
@@ -19563,6 +19729,18 @@ export interface components {
             can_delete: boolean;
         };
         /**
+         * HostedPageCopy
+         * @description The user's own copy of a hosted page
+         *     (POST /chat/pages/{artifact_id}/duplicate).
+         */
+        HostedPageCopy: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+        };
+        /**
          * HostedPageDataEntry
          * @description A named value of a hosted page's saved data, without the value
          *     (GET /chat/pages/{artifact_id}/data).
@@ -19609,6 +19787,15 @@ export interface components {
             /** Revision */
             revision: number | null;
         };
+        /**
+         * HostedPageDetails
+         * @description The details that the owner of a hosted page changes
+         *     (PUT /chat/pages/{artifact_id}/details).
+         */
+        HostedPageDetails: {
+            /** Title */
+            title: string;
+        };
         /** HostedPageGroupShare */
         HostedPageGroupShare: {
             /** Group Id */
@@ -19628,6 +19815,15 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /**
+         * HostedPageRestore
+         * @description A restore of an earlier version of a hosted page
+         *     (POST /chat/pages/{artifact_id}/versions/{version}/restore).
+         */
+        HostedPageRestore: {
+            /** Expected Current Version */
+            expected_current_version: number;
         };
         /**
          * HostedPageRole
@@ -19710,6 +19906,24 @@ export interface components {
             role: components["schemas"]["HostedPageRole"];
         };
         /**
+         * HostedPageVersion
+         * @description A version of a hosted page that the page keeps
+         *     (GET /chat/pages/{artifact_id}/versions).
+         */
+        HostedPageVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Published By Email */
+            published_by_email: string | null;
+            /** Current */
+            current: boolean;
+        };
+        /**
          * HostedPageView
          * @description The newest version of a hosted page, for its owner and for a user
          *     that it is shared with (GET /chat/pages/{artifact_id}).
@@ -19742,6 +19956,8 @@ export interface components {
             role: components["schemas"]["HostedPageRole"];
             /** Has Shares */
             has_shares: boolean;
+            /** Pinned */
+            pinned: boolean;
             /**
              * Requests Wait For Owner
              * @default false
@@ -23089,6 +23305,13 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PaginatedReturn[HostedPageVersion] */
+        PaginatedReturn_HostedPageVersion_: {
+            /** Items */
+            items: components["schemas"]["HostedPageVersion"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[IndexAttemptErrorPydantic] */
         PaginatedReturn_IndexAttemptErrorPydantic_: {
             /** Items */
@@ -23589,6 +23812,27 @@ export interface components {
             search_past_chats?: boolean | null;
             /** User Preferences */
             user_preferences?: string | null;
+        };
+        /**
+         * PinnedHostedPage
+         * @description A hosted page that the user pinned and can open
+         *     (GET /chat/pinned-pages).
+         */
+        PinnedHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /**
+             * Pinned At
+             * Format: date-time
+             */
+            pinned_at: string;
         };
         /**
          * Placement
@@ -31134,11 +31378,14 @@ export type HookValidateStatus = components['schemas']['HookValidateStatus'];
 export type HostedPageCommentList = components['schemas']['HostedPageCommentList'];
 export type HostedPageCommentRequest = components['schemas']['HostedPageCommentRequest'];
 export type HostedPageCommentView = components['schemas']['HostedPageCommentView'];
+export type HostedPageCopy = components['schemas']['HostedPageCopy'];
 export type HostedPageDataEntry = components['schemas']['HostedPageDataEntry'];
 export type HostedPageDataValue = components['schemas']['HostedPageDataValue'];
 export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
+export type HostedPageDetails = components['schemas']['HostedPageDetails'];
 export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
 export type HostedPageHandOver = components['schemas']['HostedPageHandOver'];
+export type HostedPageRestore = components['schemas']['HostedPageRestore'];
 export type HostedPageRole = components['schemas']['HostedPageRole'];
 export type HostedPageSearchResponse = components['schemas']['HostedPageSearchResponse'];
 export type HostedPageSearchResult = components['schemas']['HostedPageSearchResult'];
@@ -31146,6 +31393,7 @@ export type HostedPageShareRequest = components['schemas']['HostedPageShareReque
 export type HostedPageShares = components['schemas']['HostedPageShares'];
 export type HostedPageState = components['schemas']['HostedPageState'];
 export type HostedPageUserShare = components['schemas']['HostedPageUserShare'];
+export type HostedPageVersion = components['schemas']['HostedPageVersion'];
 export type HostedPageView = components['schemas']['HostedPageView'];
 export type IdReturn = components['schemas']['IdReturn'];
 export type ImageGenerationFinal = components['schemas']['ImageGenerationFinal'];
@@ -31381,6 +31629,7 @@ export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedRet
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
 export type PaginatedReturnEditableHostedPage = components['schemas']['PaginatedReturn_EditableHostedPage_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
+export type PaginatedReturnHostedPageVersion = components['schemas']['PaginatedReturn_HostedPageVersion_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
@@ -31417,6 +31666,7 @@ export type PersonaUpsertRequest = components['schemas']['PersonaUpsertRequest']
 export type PersonaUserShare = components['schemas']['PersonaUserShare'];
 export type PersonaUserShareRequest = components['schemas']['PersonaUserShareRequest'];
 export type PersonalizationUpdateRequest = components['schemas']['PersonalizationUpdateRequest'];
+export type PinnedHostedPage = components['schemas']['PinnedHostedPage'];
 export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlaygroundCaps = components['schemas']['PlaygroundCaps'];
@@ -32326,6 +32576,68 @@ export interface operations {
             };
         };
     };
+    pin_chat_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpin_chat_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_all_chat_sessions: {
         parameters: {
             query?: never;
@@ -33013,6 +33325,154 @@ export interface operations {
             };
         };
     };
+    list_pinned_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PinnedHostedPage"][];
+                };
+            };
+        };
+    };
+    pin_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpin_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageCopy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_hosted_page_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageDetails"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_hosted_page_shares: {
         parameters: {
             query?: never;
@@ -33412,7 +33872,9 @@ export interface operations {
     };
     get_hosted_page: {
         parameters: {
-            query?: never;
+            query?: {
+                version?: number | null;
+            };
             header?: never;
             path: {
                 artifact_id: string;
@@ -33428,6 +33890,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostedPageView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_page_versions: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_HostedPageVersion_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_hosted_page_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageRestore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

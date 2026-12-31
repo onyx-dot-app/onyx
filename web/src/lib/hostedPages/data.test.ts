@@ -1,4 +1,4 @@
-import { answerPageData } from "@/lib/hostedPages/data";
+import { answerPageData, earlierVersionPageData } from "@/lib/hostedPages/data";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const DATA = `/api/chat/pages/${ARTIFACT_ID}/data`;
@@ -239,5 +239,35 @@ describe("answerPageData", () => {
       error: { code: "invalid", message: "A saved value must be JSON." },
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("earlierVersionPageData", () => {
+  const frameGone = new AbortController().signal;
+
+  test("answers a read as the page's own handler does", async () => {
+    const handler = jest.fn(async () => ({ ok: true as const, result: null }));
+    const read = { type: "getData" as const, id: 1, name: "tasks" };
+    await expect(
+      earlierVersionPageData(handler)(read, frameGone)
+    ).resolves.toEqual({ ok: true, result: null });
+    expect(handler).toHaveBeenCalledWith(read, frameGone);
+  });
+
+  test.each([
+    { type: "setData" as const, id: 1, name: "tasks", json: "1", revision: 4 },
+    { type: "deleteData" as const, id: 1, name: "tasks", revision: 4 },
+  ])("refuses a $type with no request", async (change) => {
+    const handler = jest.fn();
+    await expect(
+      earlierVersionPageData(handler)(change, frameGone)
+    ).resolves.toEqual({
+      ok: false,
+      error: {
+        code: "read_only",
+        message: "An earlier version cannot change the saved data.",
+      },
+    });
+    expect(handler).not.toHaveBeenCalled();
   });
 });

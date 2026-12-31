@@ -134,9 +134,15 @@ export const SWR_KEYS = {
     includeResolved: boolean
   ) =>
     `/api/chat/pages/${encodeURIComponent(artifactId)}/comments?page_num=${pageNum}&page_size=${pageSize}${includeResolved ? "&include_resolved=true" : ""}`,
+  hostedPageVersion: (artifactId: string, version: number) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}?version=${version}`,
+  // One batch holds every version that a page keeps.
+  hostedPageVersions: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/versions?page_num=0&page_size=100`,
   adminHostedPages: "/api/chat/admin/pages",
   hostedPageSearch: "/api/chat/page-search",
   editableHostedPages: "/api/chat/pages",
+  pinnedHostedPages: "/api/chat/pinned-pages",
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,

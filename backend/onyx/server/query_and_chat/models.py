@@ -38,6 +38,7 @@ from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.tools.tool_implementations.sandbox.models import (
+    PUBLISH_FILES_MAX_TITLE_CHARS,
     BrowserTarget,
     PublishedFileView,
 )
@@ -500,6 +501,8 @@ class ChatSessionDetails(BaseModel):
     current_alternate_model: str | None = None
     current_temperature_override: float | None = None
     current_reasoning_effort_override: str | None = None
+    # When the owner pinned the chat to their sidebar. None is not pinned.
+    pinned_at: str | None = None
 
     @classmethod
     def from_model(cls, model: ChatSession) -> "ChatSessionDetails":
@@ -513,12 +516,17 @@ class ChatSessionDetails(BaseModel):
             current_alternate_model=model.current_alternate_model,
             current_temperature_override=model.temperature_override,
             current_reasoning_effort_override=model.reasoning_effort_override,
+            pinned_at=model.pinned_at.isoformat() if model.pinned_at else None,
         )
 
 
 class ChatSessionsResponse(BaseModel):
     sessions: list[ChatSessionDetails]
     has_more: bool = False
+    # Every chat that the user pinned, newest pin first, also one in a project
+    # or on a later page. Only the first page (no `before`) of the list
+    # without a `project_id` has them.
+    pinned_sessions: list[ChatSessionDetails] = []
 
 
 class ChatMessageDetail(BaseModel):
@@ -733,6 +741,8 @@ class HostedPageView(BaseModel):
     role: HostedPageRole
     # Whether anyone but the owner can open the page.
     has_shares: bool
+    # Whether the user who reads the page pinned it to their sidebar.
+    pinned: bool
     # For the owner: the page's data requests were published for another
     # owner's login, and run only after this owner turns them on.
     requests_wait_for_owner: bool = False
@@ -788,6 +798,56 @@ class SharedHostedPage(BaseModel):
     role: HostedPageRole
     # The latest publish or rename of the file.
     updated_at: datetime
+
+
+class PinnedHostedPage(BaseModel):
+    """A hosted page that the user pinned and can open
+    (GET /chat/pinned-pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    pinned_at: datetime
+
+
+class HostedPageCopy(BaseModel):
+    """The user's own copy of a hosted page
+    (POST /chat/pages/{artifact_id}/duplicate)."""
+
+    artifact_id: UUID
+
+
+class HostedPageDetails(BaseModel):
+    """The details that the owner of a hosted page changes
+    (PUT /chat/pages/{artifact_id}/details)."""
+
+    title: str = Field(min_length=1, max_length=PUBLISH_FILES_MAX_TITLE_CHARS)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def storable_text(cls, value: object) -> object:
+        # The limits count the text that is stored.
+        return sanitize_string(value).strip() if isinstance(value, str) else value
+
+
+class HostedPageVersion(BaseModel):
+    """A version of a hosted page that the page keeps
+    (GET /chat/pages/{artifact_id}/versions)."""
+
+    version: int
+    created_at: datetime
+    # None for a version of an earlier release and for a deleted account.
+    published_by_email: str | None
+    # The version that the page serves.
+    current: bool
+
+
+class HostedPageRestore(BaseModel):
+    """A restore of an earlier version of a hosted page
+    (POST /chat/pages/{artifact_id}/versions/{version}/restore)."""
+
+    # The version that the caller saw as the current one.
+    expected_current_version: int
 
 
 class EditableHostedPage(BaseModel):

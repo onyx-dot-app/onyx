@@ -14067,6 +14067,51 @@
         "copied": "リンクをコピーしました",
         "error": "リンクをコピーできませんでした。"
       },
+      "pinItem": {
+        "title": "ピン留め",
+        "error": "ピン留めできませんでした"
+      },
+      "unpinItem": {
+        "title": "ピン留めを解除",
+        "error": "ピン留めを解除できませんでした"
+      },
+      "versionHistory": {
+        "title": "バージョン履歴",
+        "loading": "バージョンを読み込み中...",
+        "loadError": "バージョンを読み込めませんでした。",
+        "version": "バージョン {number}",
+        "current": "現在",
+        "restoreButton": {
+          "label": "復元",
+          "error": "復元できませんでした"
+        },
+        "backButton": {
+          "label": "現在のバージョンに戻る"
+        }
+      },
+      "duplicateItem": {
+        "title": "複製",
+        "error": "複製できませんでした"
+      },
+      "editDetailsItem": {
+        "title": "詳細を編集"
+      },
+      "editDetailsModal": {
+        "title": "詳細を編集",
+        "titleField": {
+          "label": "タイトル"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "cancelButton": {
+          "label": "キャンセル"
+        },
+        "error": "詳細を保存できませんでした"
+      },
+      "exportItem": {
+        "title": "エクスポート"
+      },
       "openChatButton": {
         "label": "チャットを開く"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "共有"
+      },
+      "pinned": {
+        "title": "ピン留め"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "チャットのオプション"
+      },
+      "pin": {
+        "label": "ピン留め"
+      },
+      "pinError": {
+        "message": "ピン留めできませんでした"
       },
       "projectSearchInput": {
         "placeholder": "プロジェクトを検索"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "共有"
+      },
+      "unpin": {
+        "label": "ピン留めを解除"
+      },
+      "unpinError": {
+        "message": "ピン留めを解除できませんでした"
       },
       "updatedNow": {
         "label": "今"

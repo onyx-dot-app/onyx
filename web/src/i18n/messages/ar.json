@@ -14067,6 +14067,51 @@
         "copied": "تم نسخ الرابط",
         "error": "تعذّر نسخ الرابط."
       },
+      "pinItem": {
+        "title": "تثبيت",
+        "error": "تعذّر التثبيت"
+      },
+      "unpinItem": {
+        "title": "إلغاء التثبيت",
+        "error": "تعذّر إلغاء التثبيت"
+      },
+      "versionHistory": {
+        "title": "سجل الإصدارات",
+        "loading": "جارٍ تحميل الإصدارات...",
+        "loadError": "تعذّر تحميل الإصدار.",
+        "version": "الإصدار {number}",
+        "current": "الحالي",
+        "restoreButton": {
+          "label": "استعادة",
+          "error": "تعذّرت الاستعادة"
+        },
+        "backButton": {
+          "label": "العودة إلى الحالي"
+        }
+      },
+      "duplicateItem": {
+        "title": "تكرار",
+        "error": "تعذّر التكرار"
+      },
+      "editDetailsItem": {
+        "title": "تعديل التفاصيل"
+      },
+      "editDetailsModal": {
+        "title": "تعديل التفاصيل",
+        "titleField": {
+          "label": "العنوان"
+        },
+        "saveButton": {
+          "label": "حفظ"
+        },
+        "cancelButton": {
+          "label": "إلغاء"
+        },
+        "error": "تعذّر حفظ التفاصيل"
+      },
+      "exportItem": {
+        "title": "تصدير"
+      },
       "openChatButton": {
         "label": "فتح المحادثة"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "مشتركة"
+      },
+      "pinned": {
+        "title": "المثبّتة"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "خيارات الدردشة"
+      },
+      "pin": {
+        "label": "تثبيت"
+      },
+      "pinError": {
+        "message": "تعذّر التثبيت"
       },
       "projectSearchInput": {
         "placeholder": "البحث في المشاريع"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "مشاركة"
+      },
+      "unpin": {
+        "label": "إلغاء التثبيت"
+      },
+      "unpinError": {
+        "message": "تعذّر إلغاء التثبيت"
       },
       "updatedNow": {
         "label": "الآن"

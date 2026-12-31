@@ -9,6 +9,7 @@ import type {
   HostedPageSearchResult,
   HostedPageState,
   PageRequestStopCause,
+  PinnedHostedPage,
 } from "@onyx-ai/shared/api";
 import { useDebouncedValue } from "@opal/hooks";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
@@ -21,6 +22,7 @@ import {
   fetchEditableHostedPages,
   recordHostedPageOpen,
   setChatArtifactHosted,
+  setHostedPagePinned,
 } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -63,6 +65,51 @@ export function useEditableHostedPages(enabled: boolean) {
   return useSWR<EditableHostedPage[], Error>(
     enabled ? SWR_KEYS.editableHostedPages : null,
     fetchEditableHostedPages
+  );
+}
+
+/** The hosted pages that the user pinned and can open.
+ * No request while hosted pages are off. */
+export function usePinnedHostedPages() {
+  const enabled = useSettings().hosted_pages_enabled ?? false;
+  return useSWR<PinnedHostedPage[], Error>(
+    enabled ? SWR_KEYS.pinnedHostedPages : null,
+    errorHandlingFetcher
+  );
+}
+
+/** Pins a hosted page to the user's sidebar, or removes the pin. The list
+ * that `usePinnedHostedPages` reads changes at once, and goes back when the
+ * server refuses. Call it outside a `FilePreviewScope`, whose cache the
+ * sidebar does not read. */
+export function useSetHostedPagePinned(): (
+  page: Omit<PinnedHostedPage, "pinned_at">,
+  pinned: boolean
+) => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(
+    async (page, pinned) => {
+      await mutate<PinnedHostedPage[]>(
+        SWR_KEYS.pinnedHostedPages,
+        async () => {
+          await setHostedPagePinned(page.artifact_id, pinned);
+          return undefined;
+        },
+        {
+          optimisticData: (current) => {
+            const others = (current ?? []).filter(
+              (other) => other.artifact_id !== page.artifact_id
+            );
+            const pin = { ...page, pinned_at: new Date().toISOString() };
+            return pinned ? [...others, pin] : others;
+          },
+          rollbackOnError: true,
+          populateCache: false,
+          revalidate: true,
+        }
+      );
+    },
+    [mutate]
   );
 }
 
@@ -174,6 +221,8 @@ export function useSetChatArtifactHosted(): (
         void mutate(SWR_KEYS.hostedPageShares(artifactId), undefined, {
           revalidate: false,
         });
+      // A stop removes every pin of the page.
+      if (!hosted) void mutate(SWR_KEYS.pinnedHostedPages);
     },
     [mutate]
   );

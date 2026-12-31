@@ -6,16 +6,23 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import type { HostedPageView, PageRequestsReview } from "@onyx-ai/shared/api";
+import type {
+  HostedPageView,
+  PageRequestsReview,
+  PaginatedReturnHostedPageVersion,
+} from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { Navigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
+import { downloadFile } from "@/lib/download";
 import HostedPage from "@/sections/hosted-pages/HostedPage";
 
 jest.mock("@opal/utils", () => ({
   ...jest.requireActual<typeof import("@opal/utils")>("@opal/utils"),
   copyText: jest.fn(() => Promise.resolve()),
 }));
+
+jest.mock("@/lib/download", () => ({ downloadFile: jest.fn() }));
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const PAGE: HostedPageView = {
@@ -30,6 +37,7 @@ const PAGE: HostedPageView = {
   owner_email: "ana@example.com",
   role: "OWNER",
   has_shares: false,
+  pinned: false,
   requests_wait_for_owner: false,
 };
 const UNAVAILABLE = "This artifact is not available";
@@ -45,6 +53,7 @@ describe("HostedPage", () => {
   beforeEach(() => {
     fetchMock = jest.spyOn(global, "fetch");
     jest.mocked(copyText).mockClear();
+    jest.mocked(downloadFile).mockClear();
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -140,6 +149,9 @@ describe("HostedPage", () => {
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Version history" })
+    ).toBeNull();
   });
 
   /** The page's frame, the answers that it got, and a way for it to ask. */
@@ -498,6 +510,235 @@ describe("HostedPage", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Link copied");
   });
 
+  test("Pin, above Copy link, pins the page for the user who reads it", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared));
+    fetchMock.mockImplementation(async (url) =>
+      json(url === "/api/chat/pinned-pages" ? [] : null)
+    );
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    const items = (await screen.findAllByRole("menuitem")).map(
+      (item) => item.textContent
+    );
+    expect(items.indexOf("Pin")).toBeLessThan(items.indexOf("Copy link"));
+    await setupUser().click(screen.getByRole("menuitem", { name: "Pin" }));
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/pin`,
+      {
+        method: "PUT",
+      }
+    );
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Unpin" })
+    ).toBeVisible();
+  });
+
+  test("Unpin removes the pin", async () => {
+    await renderPage(json({ ...PAGE, pinned: true }));
+    fetchMock.mockImplementation(async () => json(null));
+    await selectOption("Unpin");
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/pin`,
+      {
+        method: "DELETE",
+      }
+    );
+  });
+
+  test.each([
+    [false, "Pin", "Could not pin"],
+    [true, "Unpin", "Could not unpin"],
+  ])(
+    "a pin change that the server refuses says so and goes back (pinned %s)",
+    async (pinned, item, message) => {
+      const toastError = jest.spyOn(toast, "error");
+      await renderPage(json({ ...PAGE, pinned }));
+      fetchMock.mockImplementation(async () =>
+        json({ error_code: "NOT_FOUND", detail: "Artifact not found" }, 404)
+      );
+      await selectOption(item);
+      await act(async () => {});
+      expect(toastError).toHaveBeenCalledWith(message);
+      await setupUser().click(
+        bar().getByRole("button", { name: "Artifact options" })
+      );
+      expect(await screen.findByRole("menuitem", { name: item })).toBeVisible();
+    }
+  );
+
+  describe("Duplicate", () => {
+    const COPY_ID = "7c2e3d4f-0000-4000-8000-000000000000";
+    const DUPLICATE = `/api/chat/pages/${ARTIFACT_ID}/duplicate`;
+    let go: jest.SpiedFunction<Navigation["go"]>;
+
+    beforeEach(() => {
+      go = jest.spyOn(Navigation.prototype, "go").mockImplementation(() => {});
+    });
+
+    const duplicateCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => url === DUPLICATE);
+
+    test("under Pin, makes the reader's own copy and goes to it", async () => {
+      const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+      await renderPage(json(shared));
+      fetchMock.mockImplementation(async () => json({ artifact_id: COPY_ID }));
+      await setupUser().click(
+        bar().getByRole("button", { name: "Artifact options" })
+      );
+      const items = (await screen.findAllByRole("menuitem")).map(
+        (item) => item.textContent
+      );
+      expect(items.indexOf("Duplicate")).toBeGreaterThan(items.indexOf("Pin"));
+      expect(items.indexOf("Duplicate")).toBe(items.indexOf("Copy link") - 1);
+      await setupUser().click(
+        screen.getByRole("menuitem", { name: "Duplicate" })
+      );
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledWith(DUPLICATE, { method: "POST" });
+      expect(go).toHaveBeenCalledWith(`/artifacts/${COPY_ID}`);
+    });
+
+    test("a copy that the server refuses says so and stays on the page", async () => {
+      const toastError = jest.spyOn(toast, "error");
+      await renderPage(json(PAGE));
+      fetchMock.mockImplementation(async () =>
+        json({ error_code: "NOT_FOUND", detail: "Artifact not found" }, 404)
+      );
+      await selectOption("Duplicate");
+      await act(async () => {});
+      expect(toastError).toHaveBeenCalledWith("Could not duplicate");
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    test("the item is off while a copy runs, so a second select makes no second copy", async () => {
+      await renderPage(json(PAGE));
+      let finish: (response: Response) => void = () => {};
+      fetchMock.mockImplementation(
+        () => new Promise<Response>((resolve) => (finish = resolve))
+      );
+      await selectOption("Duplicate");
+      await setupUser().click(
+        bar().getByRole("button", { name: "Artifact options" })
+      );
+      const item = await screen.findByRole("menuitem", { name: "Duplicate" });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      await setupUser().click(item);
+      expect(duplicateCalls()).toHaveLength(1);
+      await act(async () => finish(json({ artifact_id: COPY_ID })));
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test("the owner's menu has its items in order, and Delete last in a group of its own", async () => {
+    await renderPage(json(PAGE));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    const deleteItem = await screen.findByRole("menuitem", { name: "Delete" });
+    const items = screen
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    const ordered = [
+      "Open chat",
+      "Pin",
+      "Edit details",
+      "Copy link",
+      "Version history",
+      "Export",
+      "Delete",
+    ];
+    expect(items.filter((item) => ordered.includes(item ?? ""))).toEqual(
+      ordered
+    );
+    expect(items.at(-1)).toBe("Delete");
+    // The line of Delete's own group is between Export and Delete.
+    const line = [...document.querySelectorAll(".opal-divider")].at(-1);
+    const follows = (node: Element | undefined, other: Element) =>
+      !!node &&
+      !!(
+        other.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    expect(
+      follows(line, screen.getByRole("menuitem", { name: "Export" }))
+    ).toBe(true);
+    expect(follows(deleteItem, line ?? deleteItem)).toBe(true);
+  });
+
+  test("a menu with no Delete has no line at its end", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    const exportItem = await screen.findByRole("menuitem", { name: "Export" });
+    for (const line of document.querySelectorAll(".opal-divider"))
+      expect(
+        exportItem.compareDocumentPosition(line) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBe(0);
+  });
+
+  test("Edit details saves a new title, and the bar and the tab show it at once", async () => {
+    await renderPage(json(PAGE));
+    const frame = document.querySelector("iframe");
+    await selectOption("Edit details");
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByRole("textbox", { name: "Title" });
+    expect(field).toHaveValue("Sales dashboard");
+    const user = setupUser();
+    await user.clear(field);
+    await user.type(field, " Sales board ");
+    fetchMock.mockResolvedValueOnce(json(null));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/details`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Sales board" }),
+      }
+    );
+    expect(bar().getByText("Sales board")).toBeVisible();
+    expect(document.title).toBe("Sales board | Onyx");
+    // The page keeps its state: the same frame shows it.
+    expect(document.querySelector("iframe")).toBe(frame);
+    // The next open starts from the saved title.
+    await selectOption("Edit details");
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("textbox", {
+        name: "Title",
+      })
+    ).toHaveValue("Sales board");
+  });
+
+  test("only the owner edits the details", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "EDITOR" }));
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    await screen.findByRole("menuitem", { name: "Copy link" });
+    expect(screen.queryByRole("menuitem", { name: "Edit details" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  test("Export downloads the published HTML under the file's name, for a viewer too", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }));
+    await selectOption("Export");
+    expect(downloadFile).toHaveBeenCalledWith("dashboard.html", {
+      content: PAGE.html,
+      mimeType: "text/html",
+    });
+    // The page and its open: the export asks the server for nothing.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("a copy that the browser refuses says so", async () => {
     const toastError = jest.spyOn(toast, "error");
     jest.mocked(copyText).mockRejectedValueOnce(new Error("denied"));
@@ -593,7 +834,7 @@ describe("HostedPage", () => {
       await screen.findByRole("menuitem", { name: "Copy link" });
       expect(
         screen.getAllByRole("menuitem").map((item) => item.textContent)
-      ).toEqual(["Copy link"]);
+      ).toEqual(["Pin", "Duplicate", "Copy link", "Export"]);
     }
   );
 
@@ -657,7 +898,7 @@ describe("HostedPage", () => {
     expect((await openMenu()).edit).toBeNull();
   });
 
-  test("the bar and the menu name no publisher", async () => {
+  test("the bar and the menu name no publisher: the version history does", async () => {
     await renderPage(json({ ...PAGE, published_by_email: "ben@example.com" }));
     expect(bar().queryByText(/ben@example\.com/)).toBeNull();
     // The owner edits in the page's own chat.
@@ -842,5 +1083,249 @@ describe("HostedPage", () => {
     });
     expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  const VERSIONS = `/api/chat/pages/${ARTIFACT_ID}/versions?page_num=0&page_size=100`;
+  const VERSION_2 = `/api/chat/pages/${ARTIFACT_ID}?version=2`;
+  const RESTORE_2 = `/api/chat/pages/${ARTIFACT_ID}/versions/2/restore`;
+  const VERSION_LIST: PaginatedReturnHostedPageVersion = {
+    items: [
+      {
+        version: 3,
+        created_at: PAGE.updated_at,
+        published_by_email: "ana@example.com",
+        current: true,
+      },
+      {
+        version: 2,
+        created_at: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+        published_by_email: "ben@example.com",
+        current: false,
+      },
+    ],
+    total_items: 2,
+  };
+  const srcdoc = () => document.querySelector("iframe")?.getAttribute("srcdoc");
+
+  /** The server after the page's first load: the version list, version 2,
+   * and a restore, which `restore` answers. */
+  function serveVersions(restore: () => Response = () => json(null)) {
+    let current = PAGE;
+    fetchMock.mockImplementation(async (url) => {
+      if (url === VERSIONS) return json(VERSION_LIST);
+      if (url === VERSION_2)
+        return json({ ...current, version: 2, html: "<p>Older</p>" });
+      if (url === RESTORE_2) {
+        const response = restore();
+        if (response.ok)
+          current = { ...PAGE, version: 4, html: "<p>Restored</p>" };
+        return response;
+      }
+      if (url === `/api/chat/pages/${ARTIFACT_ID}`) return json(current);
+      return json(null);
+    });
+  }
+
+  async function openVersions() {
+    await selectOption("Version history");
+    return within(await screen.findByRole("dialog"));
+  }
+
+  async function showVersion2() {
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Older"));
+  }
+
+  test("Version history lists the versions, and a picked one shows in the frame with the way back", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    const dialog = await openVersions();
+    expect(dialog.getByText("Sales dashboard")).toBeVisible();
+    expect(
+      (await dialog.findAllByRole("listitem")).map((row) => row.textContent)
+    ).toEqual([
+      expect.stringContaining("Version 3"),
+      expect.stringContaining("Version 2"),
+    ]);
+    await setupUser().click(
+      dialog.getByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Older"));
+    expect(fetchMock).toHaveBeenCalledWith(VERSION_2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(bar().getByText("Version 2")).toBeVisible();
+    // What works on the current version only is gone.
+    expect(bar().queryByText(/^Updated /)).toBeNull();
+    expect(bar().queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Comments" })).toBeNull();
+    expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
+
+    await setupUser().click(
+      bar().getByRole("button", { name: "Back to current" })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Sales"));
+    expect(bar().getByText("Updated 2 hours ago")).toBeVisible();
+    expect(bar().getByRole("button", { name: "Refresh" })).toBeEnabled();
+    expect(bar().queryByText("Version 2")).toBeNull();
+  });
+
+  test("a focus reads the current version again and not the earlier one that shows", async () => {
+    await renderPage(json(PAGE), 0);
+    serveVersions();
+    await showVersion2();
+    const reads = (of: string) =>
+      fetchMock.mock.calls.filter(([url]) => url === of).length;
+    const currentReads = reads(`/api/chat/pages/${ARTIFACT_ID}`);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() =>
+      expect(reads(`/api/chat/pages/${ARTIFACT_ID}`)).toBe(currentReads + 1)
+    );
+    expect(reads(VERSION_2)).toBe(1);
+    expect(srcdoc()).toContain("Older");
+  });
+
+  test("an earlier version runs no data request", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    const { answered, ask } = pageFrame();
+    await ask({ type: "runRequest", id: 1, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 1,
+        ok: false,
+        error: expect.objectContaining({ code: "unavailable" }),
+      }),
+      "*"
+    );
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("/requests/"))
+    ).toEqual([]);
+  });
+
+  test("the notice of data requests that wait for the owner goes while an earlier version shows", async () => {
+    await renderPage(json({ ...PAGE, requests_wait_for_owner: true }));
+    expect(screen.getByText("Data requests are off")).toBeVisible();
+    serveVersions();
+    await showVersion2();
+    expect(screen.queryByText("Data requests are off")).toBeNull();
+  });
+
+  test("Restore in the dialog publishes the earlier version as the newest, and the page shows it", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Restore" })
+    );
+    await waitFor(() => expect(srcdoc()).toContain("Restored"));
+    expect(fetchMock).toHaveBeenCalledWith(RESTORE_2, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expected_current_version: 3 }),
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bar().getByText(/^Updated /)).toBeVisible();
+  });
+
+  test("Restore in the bar of an earlier version goes to the new current version", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    await setupUser().click(bar().getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(srcdoc()).toContain("Restored"));
+    expect(bar().queryByText("Version 2")).toBeNull();
+    expect(bar().queryByRole("button", { name: "Back to current" })).toBeNull();
+  });
+
+  test("a restore that the server refuses says so and reads the page again", async () => {
+    const error = jest.spyOn(toast, "error");
+    await renderPage(json(PAGE));
+    serveVersions(() =>
+      json({ error_code: "CONFLICT", detail: "Nothing changed." }, 409)
+    );
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Restore" })
+    );
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Could not restore")
+    );
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url]) => url === `/api/chat/pages/${ARTIFACT_ID}`
+      )
+    ).toHaveLength(2);
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  test.each(["VIEWER", "COMMENTER", "EDITOR"] as const)(
+    "a %s has no version history: a share opens the page as it is now",
+    async (role) => {
+      await renderPage(json({ ...PAGE, chat_id: null, role }));
+      serveVersions();
+      await openMenu();
+      expect(
+        screen.queryByRole("menuitem", { name: "Version history" })
+      ).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes("version"))
+      ).toEqual([]);
+    }
+  );
+
+  test("an earlier version goes from the frame when the page gets another owner", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    // The restore is refused, so only the role takes the version away.
+    fetchMock.mockImplementation(async (url) =>
+      url === RESTORE_2
+        ? json({ error_code: "INSUFFICIENT_PERMISSIONS", detail: "No." }, 403)
+        : json({ ...PAGE, chat_id: null, role: "EDITOR" })
+    );
+    await setupUser().click(bar().getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(srcdoc()).toContain("Sales"));
+    expect(bar().queryByText("Version 2")).toBeNull();
+    expect(bar().queryByRole("button", { name: "Restore" })).toBeNull();
+  });
+
+  test("Export downloads the HTML of the earlier version that shows, under the file's name", async () => {
+    await renderPage(json(PAGE));
+    serveVersions();
+    await showVersion2();
+    await selectOption("Export");
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    expect(downloadFile).toHaveBeenCalledWith("dashboard.html", {
+      content: "<p>Older</p>",
+      mimeType: "text/html",
+    });
+  });
+
+  test("an earlier version that does not load says so and keeps the current one", async () => {
+    const error = jest.spyOn(toast, "error");
+    await renderPage(json(PAGE));
+    fetchMock.mockImplementation(async (url) =>
+      url === VERSIONS
+        ? json(VERSION_LIST)
+        : url === VERSION_2
+          ? json({ error_code: "NOT_FOUND", detail: "Version not found" }, 404)
+          : json(null)
+    );
+    const dialog = await openVersions();
+    await setupUser().click(
+      await dialog.findByRole("button", { name: /^Version 2\b/ })
+    );
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Could not load the version.")
+    );
+    expect(srcdoc()).toContain("Sales");
+    expect(bar().getByText("Updated 2 hours ago")).toBeVisible();
   });
 });

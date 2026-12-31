@@ -14067,6 +14067,51 @@
         "copied": "Link kopiert",
         "error": "Der Link konnte nicht kopiert werden."
       },
+      "pinItem": {
+        "title": "Anheften",
+        "error": "Konnte nicht angeheftet werden"
+      },
+      "unpinItem": {
+        "title": "Lösen",
+        "error": "Konnte nicht gelöst werden"
+      },
+      "versionHistory": {
+        "title": "Versionsverlauf",
+        "loading": "Versionen werden geladen...",
+        "loadError": "Die Version konnte nicht geladen werden.",
+        "version": "Version {number}",
+        "current": "Aktuell",
+        "restoreButton": {
+          "label": "Wiederherstellen",
+          "error": "Wiederherstellen nicht möglich"
+        },
+        "backButton": {
+          "label": "Zurück zur aktuellen Version"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplizieren",
+        "error": "Konnte nicht dupliziert werden"
+      },
+      "editDetailsItem": {
+        "title": "Details bearbeiten"
+      },
+      "editDetailsModal": {
+        "title": "Details bearbeiten",
+        "titleField": {
+          "label": "Titel"
+        },
+        "saveButton": {
+          "label": "Speichern"
+        },
+        "cancelButton": {
+          "label": "Abbrechen"
+        },
+        "error": "Die Details konnten nicht gespeichert werden"
+      },
+      "exportItem": {
+        "title": "Exportieren"
+      },
       "openChatButton": {
         "label": "Chat öffnen"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "Geteilt"
+      },
+      "pinned": {
+        "title": "Angeheftet"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "Chat-Optionen"
+      },
+      "pin": {
+        "label": "Anheften"
+      },
+      "pinError": {
+        "message": "Konnte nicht angeheftet werden"
       },
       "projectSearchInput": {
         "placeholder": "Projekte durchsuchen"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "Teilen"
+      },
+      "unpin": {
+        "label": "Lösen"
+      },
+      "unpinError": {
+        "message": "Konnte nicht gelöst werden"
       },
       "updatedNow": {
         "label": "jetzt"

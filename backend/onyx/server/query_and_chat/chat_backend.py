@@ -137,11 +137,14 @@ from onyx.db.chat import (
     get_incognito_session_ids_for_user,
     get_latest_chat_message_id,
     get_owned_chat_session,
+    get_pinned_chat_sessions,
     get_selected_branch,
     lock_agent,
     lock_chat_session_for_edit,
     response_invocation_chain,
     set_as_latest_chat_message,
+    set_chat_artifact_title,
+    set_chat_session_pinned,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
     translate_db_message_to_chat_message_detail,
@@ -192,6 +195,7 @@ from onyx.db.hosted_page import (
     add_page_comment__no_commit,
     check_page_size,
     delete_page_comment__no_commit,
+    duplicate_page_for_user,
     get_hosted_page_role,
     get_listed_hosted_page,
     get_own_page_file,
@@ -200,21 +204,28 @@ from onyx.db.hosted_page import (
     hand_over_hosted_page__no_commit,
     host_own_chat_artifact__no_commit,
     is_hosted_page,
+    is_hosted_page_pinned,
     list_hosted_pages,
     list_page_comments,
+    list_page_versions,
     list_pages_editable_by_user,
     list_pages_shared_with_user,
+    list_pinned_hosted_pages,
     lock_hosted_page_for_delete__no_commit,
+    note_page_version_published,
     page_has_shares,
+    pin_hosted_page__no_commit,
     record_page_open__no_commit,
     remove_page_group_share__no_commit,
     remove_page_user_share__no_commit,
     reopen_page_comment__no_commit,
     require_hosted_pages,
     resolve_page_comment__no_commit,
+    restore_page_version,
     search_hosted_pages,
     set_page_user_share__no_commit,
     stop_hosting_chat_artifact__no_commit,
+    unpin_hosted_page__no_commit,
     user_can_edit_hosted_page,
 )
 from onyx.db.hosted_page_data import (
@@ -330,21 +341,26 @@ from onyx.server.query_and_chat.models import (
     HostedPageCommentList,
     HostedPageCommentRequest,
     HostedPageCommentView,
+    HostedPageCopy,
     HostedPageDataEntry,
     HostedPageDataValue,
     HostedPageDataWrite,
+    HostedPageDetails,
     HostedPageForReader,
     HostedPageHandOver,
+    HostedPageRestore,
     HostedPageSearchResponse,
     HostedPageShareRequest,
     HostedPageShares,
     HostedPageState,
+    HostedPageVersion,
     HostedPageView,
     MessageOrigin,
     PageRequestResult,
     PageRequestRun,
     PageRequestsTurnOn,
     PendingChatMessageRequest,
+    PinnedHostedPage,
     QuestionAnswersResponse,
     RenameChatSessionResponse,
     SendMessageRequest,
@@ -385,6 +401,7 @@ from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactNotFound,
     BrowserTarget,
     PublishedFileView,
 )
@@ -496,21 +513,14 @@ def get_user_chat_sessions(
     chat_sessions = chat_sessions[:page_size]
 
     return ChatSessionsResponse(
-        sessions=[
-            ChatSessionDetails(
-                id=chat.id,
-                name=chat.description,
-                persona_id=chat.persona_id,
-                time_created=chat.time_created.isoformat(),
-                time_updated=chat.time_updated.isoformat(),
-                shared_status=chat.shared_status,
-                current_alternate_model=chat.current_alternate_model,
-                current_temperature_override=chat.temperature_override,
-                current_reasoning_effort_override=chat.reasoning_effort_override,
-            )
-            for chat in chat_sessions
-        ],
+        sessions=[ChatSessionDetails.from_model(chat) for chat in chat_sessions],
         has_more=has_more,
+        pinned_sessions=[
+            ChatSessionDetails.from_model(chat)
+            for chat in get_pinned_chat_sessions(db_session, user_id)
+        ]
+        if before_dt is None and project_id is None
+        else [],
     )
 
 
@@ -922,6 +932,27 @@ def patch_chat_session(
         sharing_status=chat_session_update_req.sharing_status,
     )
     return None
+
+
+@router.put("/chat-session/{session_id}/pin")
+def pin_chat_session(
+    session_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Pins a chat that the user owns to their sidebar. A second call changes
+    nothing."""
+    set_chat_session_pinned(db_session, session_id, user.id, pinned=True)
+
+
+@router.delete("/chat-session/{session_id}/pin")
+def unpin_chat_session(
+    session_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing."""
+    set_chat_session_pinned(db_session, session_id, user.id, pinned=False)
 
 
 def _teardown_incognito_after_delete(chat_session_id: UUID, user_id: UUID) -> None:
@@ -1594,6 +1625,22 @@ def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None
         )
 
 
+def _require_page_owner_for_versions(
+    artifact_id: UUID, user: User, db_session: Session
+) -> HostedPageForReader:
+    """Checks that the user owns the hosted page `artifact_id`, for the routes
+    of its version history. A share opens the page as it is now: an earlier
+    version can hold what the owner removed before the share.
+    INSUFFICIENT_PERMISSIONS for a user that the page is shared with."""
+    page = _page_for_reader(artifact_id, user, db_session)
+    if page.role is not HostedPageRole.OWNER:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only the owner of an artifact has its version history.",
+        )
+    return page
+
+
 def _require_page_commenter(artifact_id: UUID, user: User, db_session: Session) -> None:
     """Checks that the user may write and resolve the comments on the hosted
     page `artifact_id`: a commenter, an editor or the owner.
@@ -1821,6 +1868,96 @@ def list_shared_hosted_pages(
     return PaginatedReturn(items=pages, total_items=total)
 
 
+@router.get("/pinned-pages")
+def list_pinned_pages(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[PinnedHostedPage]:
+    """The hosted pages that the user pinned to their sidebar and can open
+    now, earliest pin first."""
+    require_hosted_pages()
+    return list_pinned_hosted_pages(db_session, user.id)
+
+
+@router.put("/pages/{artifact_id}/pin")
+def pin_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Pins a hosted page that the user can open to their sidebar. A second
+    call changes nothing."""
+    _page_for_reader(artifact_id, user, db_session)
+    pin_hosted_page__no_commit(db_session, artifact_id, user.id)
+    db_session.commit()
+
+
+@router.delete("/pages/{artifact_id}/pin")
+def unpin_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing. A user who lost access to the page can
+    still remove their own pin."""
+    require_hosted_pages()
+    unpin_hosted_page__no_commit(db_session, artifact_id, user.id)
+    db_session.commit()
+
+
+@router.post("/pages/{artifact_id}/duplicate")
+def duplicate_hosted_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> HostedPageCopy:
+    """Makes the user's own hosted copy of the newest version of a page that
+    the user can open. The copy starts with no shares, comments, pins or
+    saved data, and its data requests wait for the user unless the user
+    approved them as the page's owner."""
+    # A short session: the file reads and the copy hold no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file = _page_for_reader(artifact_id, user, db_session).file
+    check_page_size(file)
+    file_store = get_default_file_store()
+    content = file_store.read_file(file.file_id, mode="b").read()
+    thumbnail: bytes | None = None
+    if file.thumbnail_file_id is not None:
+        try:
+            thumbnail = file_store.read_file(file.thumbnail_file_id, mode="b").read()
+        except Exception:
+            logger.warning(
+                "Could not read the thumbnail of hosted page %s for its copy",
+                artifact_id,
+                exc_info=True,
+            )
+    copy_id = duplicate_page_for_user(file, content, thumbnail, user.id)
+    send_chat_artifact_index_tasks([copy_id])
+    return HostedPageCopy(artifact_id=copy_id)
+
+
+@router.put("/pages/{artifact_id}/details")
+def edit_hosted_page_details(
+    artifact_id: UUID,
+    details: HostedPageDetails,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """The owner gives the page's newest version a title. The page's
+    "Updated" time is the time of that version, so it stays."""
+    role = _page_for_reader(artifact_id, user, db_session).role
+    if role is not HostedPageRole.OWNER:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only the owner of an artifact changes its details.",
+        )
+    try:
+        set_chat_artifact_title(db_session, artifact_id, details.title)
+    except ArtifactNotFound as e:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found") from e
+    db_session.commit()
+    send_chat_artifact_index_tasks([artifact_id])
+
+
 @router.get("/pages/{artifact_id}/shares")
 def list_hosted_page_shares(
     artifact_id: UUID,
@@ -2027,15 +2164,24 @@ def search_hosted_pages_of_user(
 def get_hosted_page(
     artifact_id: UUID,
     response: Response,
+    version: Annotated[int | None, Query(ge=1)] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> HostedPageView:
     """The newest version of a hosted page, for its owner and for a user
-    that it is shared with. No cache keeps it, so a page that stops being hosted
+    that it is shared with, or the earlier `version` that the page keeps,
+    for its owner only. No cache keeps it, so a page that stops being hosted
     or shared stops being served."""
     # A short session: the file read holds no database connection.
     with get_session_with_current_tenant() as db_session:
-        page = _page_for_reader(artifact_id, user, db_session)
-        file = page.file
+        if version is None:
+            page = _page_for_reader(artifact_id, user, db_session)
+            file = page.file
+        else:
+            page = _require_page_owner_for_versions(artifact_id, user, db_session)
+            found = get_chat_artifact_file(db_session, artifact_id, version)
+            if found is None:
+                raise OnyxError(OnyxErrorCode.NOT_FOUND, "Version not found")
+            file = found[1]
         if file.version is None:
             raise RuntimeError("Bug: a hosted page has no version number")
         owner_email = fetch_user_email(db_session, page.owner_id)
@@ -2055,6 +2201,7 @@ def get_hosted_page(
         published_by_email = get_page_publisher_email(
             db_session, artifact_id, file.version
         )
+        pinned = is_hosted_page_pinned(db_session, artifact_id, user.id)
     if owner_email is None:
         raise RuntimeError("Bug: a hosted page has no owner")
     # A newer version can be larger than the one that was hosted.
@@ -2074,8 +2221,57 @@ def get_hosted_page(
         owner_email=owner_email,
         role=page.role,
         has_shares=has_shares,
+        pinned=pinned,
         requests_wait_for_owner=requests_wait_for_owner,
     )
+
+
+@router.get("/pages/{artifact_id}/versions")
+def list_hosted_page_versions(
+    artifact_id: UUID,
+    page_num: int = Query(default=0, ge=0),
+    page_size: int = Query(default=25, ge=1, le=100),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PaginatedReturn[HostedPageVersion]:
+    """The versions that a hosted page keeps, newest first, for its owner."""
+    page = _require_page_owner_for_versions(artifact_id, user, db_session)
+    versions, total = list_page_versions(
+        db_session,
+        artifact_id,
+        page.file.version,
+        offset=page_num * page_size,
+        limit=page_size,
+    )
+    return PaginatedReturn(items=versions, total_items=total)
+
+
+@router.post("/pages/{artifact_id}/versions/{version}/restore")
+def restore_hosted_page_version(
+    artifact_id: UUID,
+    version: int,
+    body: HostedPageRestore,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> None:
+    """The owner of a hosted page publishes the content of an earlier
+    version as the page's next version. CONFLICT when the page's current
+    version is not the one that the caller saw."""
+    # A short session: the save of the version opens its own.
+    with get_session_with_current_tenant() as db_session:
+        _require_page_owner_for_versions(artifact_id, user, db_session)
+    restored = restore_page_version(
+        artifact_id, user.id, version, expected_version=body.expected_current_version
+    )
+    try:
+        note_page_version_published(
+            artifact_id, user.id, body.expected_current_version, restored
+        )
+    except Exception:
+        # The version is live: a lost notice must not read as a failed restore.
+        logger.exception(
+            "Could not tell the owner of page %s of its version", artifact_id
+        )
+    send_chat_artifact_index_tasks([artifact_id])
 
 
 # The body of a saved data write: the value's JSON and the revision beside it.

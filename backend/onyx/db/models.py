@@ -4108,6 +4108,10 @@ class ChatSession(Base):
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # When the owner pinned the chat to their sidebar. NULL is not pinned.
+    pinned_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # The chat's last activity: a new user message sets it
     # (`update_chat_session_updated_at_timestamp`). No onupdate: a rename or
     # another write to the row does not make the chat more recent.
@@ -6441,6 +6445,27 @@ class HostedPage__UserGroup(Base):
     __table_args__ = (
         Index("ix_hosted_page__user_group_user_group_id", "user_group_id"),
     )
+
+
+class User__PinnedHostedPage(Base):
+    """A hosted page that a user pinned to their sidebar. The row stays when
+    the user loses access to the page, and the sidebar leaves it out."""
+
+    __tablename__ = "user__pinned_hosted_page"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_user__pinned_hosted_page_artifact_id", "artifact_id"),)
 
 
 class HostedPageRequest(Base):

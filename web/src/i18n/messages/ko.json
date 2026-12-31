@@ -14067,6 +14067,51 @@
         "copied": "링크가 복사되었습니다",
         "error": "링크를 복사하지 못했습니다."
       },
+      "pinItem": {
+        "title": "고정",
+        "error": "고정하지 못했습니다"
+      },
+      "unpinItem": {
+        "title": "고정 해제",
+        "error": "고정을 해제하지 못했습니다"
+      },
+      "versionHistory": {
+        "title": "버전 기록",
+        "loading": "버전을 불러오는 중...",
+        "loadError": "버전을 불러오지 못했습니다.",
+        "version": "버전 {number}",
+        "current": "현재",
+        "restoreButton": {
+          "label": "복원",
+          "error": "복원하지 못했습니다"
+        },
+        "backButton": {
+          "label": "현재 버전으로 돌아가기"
+        }
+      },
+      "duplicateItem": {
+        "title": "복제",
+        "error": "복제하지 못했습니다"
+      },
+      "editDetailsItem": {
+        "title": "세부 정보 편집"
+      },
+      "editDetailsModal": {
+        "title": "세부 정보 편집",
+        "titleField": {
+          "label": "제목"
+        },
+        "saveButton": {
+          "label": "저장"
+        },
+        "cancelButton": {
+          "label": "취소"
+        },
+        "error": "세부 정보를 저장하지 못했습니다"
+      },
+      "exportItem": {
+        "title": "내보내기"
+      },
       "openChatButton": {
         "label": "채팅 열기"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "공유됨"
+      },
+      "pinned": {
+        "title": "고정됨"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "채팅 옵션"
+      },
+      "pin": {
+        "label": "고정"
+      },
+      "pinError": {
+        "message": "고정하지 못했습니다"
       },
       "projectSearchInput": {
         "placeholder": "프로젝트 검색"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "공유"
+      },
+      "unpin": {
+        "label": "고정 해제"
+      },
+      "unpinError": {
+        "message": "고정을 해제하지 못했습니다"
       },
       "updatedNow": {
         "label": "방금"
