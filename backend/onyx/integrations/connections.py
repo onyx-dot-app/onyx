@@ -135,7 +135,7 @@ _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
 # The lease must outlast the token request, the waits of the save, and its last
 # try, which can wait 30 s for the pool. Else a second process sends the refresh
 # token that the service already ended.
-_REFRESH_LOCK_LEASE_S = _TOKEN_REQUEST_TIMEOUT_S + sum(_SAVE_WAITS_S) + 50.0
+REFRESH_LOCK_LEASE_S = _TOKEN_REQUEST_TIMEOUT_S + sum(_SAVE_WAITS_S) + 50.0
 _LOGIN_REFRESH_WINDOW_S = 300
 
 # "{{" and "}}" are literal braces; "{name}" is a placeholder.
@@ -491,7 +491,7 @@ def _fresh_onyx_login_account(
         try:
             with cache_shared_lock(
                 onyx_login_refresh_lock_name(user.id),
-                max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+                max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
                 wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
                 logger=logger,
             ):
@@ -663,7 +663,7 @@ def renew_connection(
     try:
         with cache_shared_lock(
             connection_refresh_lock_name(integration.id, user_id),
-            max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+            max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
@@ -1074,7 +1074,7 @@ def _connect_client_credentials_under_lock(
     try:
         with cache_shared_lock(
             connection_refresh_lock_name(integration.id, None),
-            max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+            max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
