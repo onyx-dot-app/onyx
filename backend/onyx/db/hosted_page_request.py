@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, JsonValue
-from sqlalchemy import delete, insert, literal, select, tuple_, update
+from sqlalchemy import case, delete, insert, literal, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from onyx.db.models import (
@@ -188,6 +188,43 @@ def copy_page_requests__no_commit(
             ["artifact_id", "version", *(column.key for column in copied)],
             select(HostedPageRequest.artifact_id, literal(to_version), *copied).where(
                 HostedPageRequest.artifact_id == artifact_id,
+                HostedPageRequest.version == from_version,
+            ),
+        )
+    )
+
+
+def copy_page_requests_to_page__no_commit(
+    db_session: Session,
+    *,
+    from_artifact_id: UUID,
+    from_version: int,
+    to_artifact_id: UUID,
+    to_version: int,
+    owner_id: UUID,
+) -> None:
+    """Gives version `to_version` of another page, which `owner_id` owns, the
+    data requests of a page's version. A request that this owner approved
+    keeps its approval. Every other request waits for this owner, who turns
+    it on, so no request runs on a login whose user did not approve it."""
+    copied = [
+        HostedPageRequest.name,
+        HostedPageRequest.integration_action_id,
+        HostedPageRequest.arguments,
+        HostedPageRequest.definition_hash,
+        HostedPageRequest.connection_id,
+        HostedPageRequest.connection_enabled_at,
+    ]
+    db_session.execute(
+        insert(HostedPageRequest).from_select(
+            ["artifact_id", "version", "owner_id", *(column.key for column in copied)],
+            select(
+                literal(to_artifact_id),
+                literal(to_version),
+                case((HostedPageRequest.owner_id == owner_id, literal(owner_id))),
+                *copied,
+            ).where(
+                HostedPageRequest.artifact_id == from_artifact_id,
                 HostedPageRequest.version == from_version,
             ),
         )

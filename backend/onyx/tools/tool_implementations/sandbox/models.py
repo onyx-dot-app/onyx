@@ -575,9 +575,13 @@ ArtifactTarget = ArtifactAtPath | ArtifactById
 
 class KeptTitle(Enum):
     """The title of a new version that keeps the artifact's: its newest
-    available version's when the save holds the artifact's row lock."""
+    available version's when the save holds the artifact's row lock.
+    OF_HOSTED_PAGE keeps it only for a hosted page, whose owner names it in
+    the page's menu. Another artifact gets no title, so it shows its file
+    name."""
 
     NEWEST = "newest"
+    OF_HOSTED_PAGE = "of_hosted_page"
 
 
 class ArtifactVersionConflict(Exception):

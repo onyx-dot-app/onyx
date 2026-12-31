@@ -63,6 +63,8 @@ import {
   SvgFolderPlus,
   SvgMail,
   SvgMoreHorizontal,
+  SvgPin,
+  SvgPinned,
   SvgRefreshCw,
   SvgShare,
   SvgTrash,
@@ -190,6 +192,11 @@ function SortableChatRow({
 export interface ChatButtonProps {
   chatSession: ChatSession;
   project?: Project;
+  /** The indent of a project's chat. The Pinned section shows such a chat
+   *  without it. */
+  nested?: boolean;
+  /** The row's icon, for a section that mixes chats with other rows. */
+  icon?: IconFunctionComponent;
   draggable?: boolean;
   jumpShortcut?: { label: string; width: string };
   /** The copy that follows the pointer in a drag: it keeps the hover fill,
@@ -201,6 +208,8 @@ const ChatButton = memo(
   ({
     chatSession,
     project,
+    nested = !!project,
+    icon,
     draggable = false,
     jumpShortcut,
     dragPreview = false,
@@ -225,7 +234,15 @@ const ChatButton = memo(
     const deleteModal = useCreateModal();
     const shareModal = useCreateModal();
     const [searchTerm, setSearchTerm] = useState("");
-    const { refreshChatSessions, removeSession } = useChatSessions();
+    const {
+      refreshChatSessions,
+      removeSession,
+      pinnedChatSessions,
+      setChatSessionPinned,
+    } = useChatSessions();
+    const pinned = pinnedChatSessions.some(
+      (pinnedChat) => pinnedChat.id === chatSession.id
+    );
     const {
       refreshCurrentProjectDetails,
       projects,
@@ -359,6 +376,13 @@ const ChatButton = memo(
     const menuItems: DropdownMenuItem[] = [
       {
         kind: "action",
+        id: "pin",
+        icon: pinned ? SvgPinned : SvgPin,
+        title: pinned ? t("chatButton.unpin.label") : t("chatButton.pin.label"),
+        onSelect: () => void handlePinToggle(),
+      },
+      {
+        kind: "action",
         id: "share",
         icon: SvgShare,
         title: t("chatButton.share.label"),
@@ -472,6 +496,19 @@ const ChatButton = memo(
         showErrorNotification(t("chatButton.regenerateTitleError.message"));
       } finally {
         setRegeneratingTitle(false);
+      }
+    }
+
+    async function handlePinToggle() {
+      try {
+        await setChatSessionPinned(chatSession, !pinned);
+      } catch (error) {
+        console.error("Failed to change the chat's pin:", error);
+        showErrorNotification(
+          pinned
+            ? t("chatButton.unpinError.message")
+            : t("chatButton.pinError.message")
+        );
       }
     }
 
@@ -711,6 +748,7 @@ const ChatButton = memo(
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
+            icon={icon}
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
@@ -723,7 +761,7 @@ const ChatButton = memo(
               // The 16px marker and 4px before it
               (!renaming && !!runStatusMarker && "1.25rem")
             }
-            nested={!!project}
+            nested={nested}
             labelEditor={
               renaming && (
                 <ButtonRenaming

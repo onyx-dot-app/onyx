@@ -300,6 +300,61 @@ def set_chat_session_use_chrome(
     db_session.commit()
 
 
+def _pinnable_chat() -> ColumnElement[bool]:
+    """A chat that its user can pin and that the pinned list shows: a root
+    chat that is not deleted, not incognito, not an OnyxBot chat and not a
+    scheduled task run."""
+    return and_(
+        ChatSession.deleted.is_(False),
+        ChatSession.spawned_by_message_id.is_(None),
+        ChatSession.onyxbot_flow.is_(False),
+        ChatSession.incognito_record_mode.is_(None),
+        not_a_scheduled_run_chat(),
+    )
+
+
+def set_chat_session_pinned(
+    db_session: Session, chat_session_id: UUID, user_id: UUID, pinned: bool
+) -> None:
+    """Pin a chat that the user owns to their sidebar, or remove the pin,
+    and commit. A second pin keeps the time of the first. SESSION_NOT_FOUND
+    for a chat that is not the user's or cannot be pinned (`_pinnable_chat`)."""
+    updated = db_session.scalar(
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_session_id,
+            ChatSession.user_id == user_id,
+            _pinnable_chat(),
+        )
+        .values(
+            pinned_at=func.coalesce(ChatSession.pinned_at, func.now())
+            if pinned
+            else None
+        )
+        .returning(ChatSession.id)
+    )
+    if updated is None:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    db_session.commit()
+
+
+def get_pinned_chat_sessions(db_session: Session, user_id: UUID) -> list[ChatSession]:
+    """The chats that the user pinned, newest pin first, in a project or not.
+    It leaves out deleted chats, child chats, incognito chats, OnyxBot chats
+    and scheduled task runs (`_pinnable_chat`)."""
+    return list(
+        db_session.scalars(
+            select(ChatSession)
+            .where(
+                ChatSession.user_id == user_id,
+                ChatSession.pinned_at.is_not(None),
+                _pinnable_chat(),
+            )
+            .order_by(desc(ChatSession.pinned_at), desc(ChatSession.id))
+        )
+    )
+
+
 def get_chat_session_for_user(
     db_session: Session, chat_session_id: UUID, user_id: UUID
 ) -> ChatSession | None:
@@ -904,7 +959,7 @@ def delete_all_chat_sessions_for_user(
         db_session.execute(
             update(ChatSession)
             .where(ChatSession.id.in_(chat_session_ids))
-            .values(deleted=True)
+            .values(deleted=True, pinned_at=None)
         )
 
     db_session.commit()
@@ -941,6 +996,7 @@ def delete_chat_session(
             chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
         )
         chat_session.deleted = True
+        chat_session.pinned_at = None
 
     db_session.commit()
     return artifact_ids
@@ -1415,7 +1471,8 @@ def save_chat_artifact(
     it raises. `published_by` is the user who publishes the version.
     An artifact that is gone, or whose chat is deleted, raises
     ArtifactNotFound. KeptTitle.NEWEST takes the title of that newest
-    available version. `thumbnail` is a JPEG of the file's first page, and
+    available version, and KeptTitle.OF_HOSTED_PAGE takes it only for a
+    hosted page. `thumbnail` is a JPEG of the file's first page, and
     `preview_pdf` the PDF of a PowerPoint or Word file, which its preview
     serves. The file and its thumbnail get the artifact chat's access and
     file list, and its hard delete, as does the preview, which is served only
@@ -1539,6 +1596,24 @@ def save_chat_artifact(
         )
         if expected_version is not None and current != expected_version:
             raise ArtifactVersionConflict(current or 0)
+        version_title: ColumnElement[str | None] = literal(title, Text())
+        if isinstance(title, KeptTitle):
+            version_title = (
+                select(newest.c.title)
+                .select_from(ChatArtifact)
+                .join(newest, true())
+                .where(ChatArtifact.id == locked.id)
+                .scalar_subquery()
+            )
+        if title is KeptTitle.OF_HOSTED_PAGE:
+            version_title = case(
+                (
+                    select(HostedPage.artifact_id)
+                    .where(HostedPage.artifact_id == locked.id)
+                    .exists(),
+                    version_title,
+                )
+            )
         version = db_session.execute(
             postgresql.insert(ChatArtifactVersion)
             .from_select(
@@ -1556,13 +1631,7 @@ def save_chat_artifact(
                     literal(locked.id),
                     func.coalesce(func.max(ChatArtifactVersion.version), 0) + 1,
                     literal(file_id),
-                    select(newest.c.title)
-                    .select_from(ChatArtifact)
-                    .join(newest, true())
-                    .where(ChatArtifact.id == locked.id)
-                    .scalar_subquery()
-                    if title is KeptTitle.NEWEST
-                    else literal(title, Text()),
+                    version_title,
                     literal(thumbnail_file_id, String()),
                     literal(preview_file_id, String()),
                     literal(version_reason, Text()),
@@ -1634,7 +1703,7 @@ def save_chat_artifact(
 
 
 def append_copied_artifact_version(
-    source: ListedArtifact,
+    source: ListedArtifact | PublishedFileView,
     *,
     artifact_id: UUID,
     name: str,
@@ -1643,6 +1712,7 @@ def append_copied_artifact_version(
     expected_version: int | None,
     version_reason: str | None,
     published_by: UUID,
+    check: Callable[[Session], None] | None = None,
 ) -> PublishedFile:
     """Copy the published file `source`, and its thumbnail and preview when
     it has them, into new file records, saved as the next version of the
@@ -1691,6 +1761,7 @@ def append_copied_artifact_version(
             version_reason=version_reason,
             rename=rename,
             published_by=published_by,
+            check=check,
         )
     finally:
         for rendered in (thumbnail, preview):
@@ -1987,6 +2058,48 @@ def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> N
     )
 
 
+def set_chat_artifact_title(db_session: Session, artifact_id: UUID, title: str) -> None:
+    """Give the newest available version of the artifact `artifact_id` the
+    title `title`, which a later publish without a title keeps
+    (KeptTitle.NEWEST), and make the artifact PENDING for the search index.
+    The artifact's updated_at stays, because no file changed. An artifact
+    that is gone, or whose chat is deleted, raises ArtifactNotFound. The
+    caller checks the user's access and the title, commits, and sends its
+    indexing task. It locks the artifact before its versions, as a rename
+    does."""
+    locked = db_session.execute(
+        select(ChatArtifact.id)
+        .where(ChatArtifact.id == artifact_id, _ARTIFACT_CHAT_NOT_DELETED)
+        .with_for_update()
+    ).one_or_none()
+    newest = _newest_available_version()
+    version = (
+        None
+        if locked is None
+        else db_session.scalar(
+            select(newest.c.version)
+            .select_from(ChatArtifact)
+            .join(newest, true())
+            .where(ChatArtifact.id == artifact_id)
+        )
+    )
+    if version is None:
+        raise ArtifactNotFound(artifact_id)
+    db_session.execute(
+        update(ChatArtifactVersion)
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+        .values(title=title)
+    )
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == artifact_id)
+        .values(**_INDEX_PENDING)
+    )
+
+
 def _newest_available_version(
     version: int | None = None, *, file_id: str | None = None, alias: str = "newest"
 ) -> LateralFromClause:
@@ -2092,6 +2205,25 @@ def get_chat_artifact_version_time(
             ChatArtifactVersion.version == version,
         )
     ).scalar_one()
+
+
+def select_available_versions(artifact_id: UUID) -> Select:
+    """One row for each version of the artifact that
+    `_newest_available_version` can give: its number, when it was published
+    and the id of its publisher."""
+    return (
+        select(
+            ChatArtifactVersion.version,
+            ChatArtifactVersion.created_at,
+            ChatArtifactVersion.published_by,
+        )
+        .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            FileRecord.file_origin == FileOrigin.CHAT_ARTIFACT,
+            FileRecord.file_size.is_distinct_from(FILE_SIZE_MISSING_SENTINEL),
+        )
+    )
 
 
 def select_hosted_pages() -> Select:

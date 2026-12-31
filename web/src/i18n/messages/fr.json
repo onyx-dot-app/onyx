@@ -14067,6 +14067,51 @@
         "copied": "Lien copié",
         "error": "Impossible de copier le lien."
       },
+      "pinItem": {
+        "title": "Épingler",
+        "error": "Impossible d’épingler"
+      },
+      "unpinItem": {
+        "title": "Détacher",
+        "error": "Impossible de détacher"
+      },
+      "versionHistory": {
+        "title": "Historique des versions",
+        "loading": "Chargement des versions...",
+        "loadError": "Impossible de charger la version.",
+        "version": "Version {number}",
+        "current": "Actuelle",
+        "restoreButton": {
+          "label": "Restaurer",
+          "error": "Impossible de restaurer"
+        },
+        "backButton": {
+          "label": "Revenir à la version actuelle"
+        }
+      },
+      "duplicateItem": {
+        "title": "Dupliquer",
+        "error": "Impossible de dupliquer"
+      },
+      "editDetailsItem": {
+        "title": "Modifier les détails"
+      },
+      "editDetailsModal": {
+        "title": "Modifier les détails",
+        "titleField": {
+          "label": "Titre"
+        },
+        "saveButton": {
+          "label": "Enregistrer"
+        },
+        "cancelButton": {
+          "label": "Annuler"
+        },
+        "error": "Impossible d'enregistrer les détails"
+      },
+      "exportItem": {
+        "title": "Exporter"
+      },
       "openChatButton": {
         "label": "Ouvrir le chat"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "Partagés"
+      },
+      "pinned": {
+        "title": "Épinglés"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "Options de la conversation"
+      },
+      "pin": {
+        "label": "Épingler"
+      },
+      "pinError": {
+        "message": "Impossible d’épingler"
       },
       "projectSearchInput": {
         "placeholder": "Rechercher des projets"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "Partager"
+      },
+      "unpin": {
+        "label": "Détacher"
+      },
+      "unpinError": {
+        "message": "Impossible de détacher"
       },
       "updatedNow": {
         "label": "à l'instant"

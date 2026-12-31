@@ -14067,6 +14067,51 @@
         "copied": "Enlace copiado",
         "error": "No se pudo copiar el enlace."
       },
+      "pinItem": {
+        "title": "Fijar",
+        "error": "No se pudo fijar"
+      },
+      "unpinItem": {
+        "title": "Quitar fijación",
+        "error": "No se pudo quitar la fijación"
+      },
+      "versionHistory": {
+        "title": "Historial de versiones",
+        "loading": "Cargando versiones...",
+        "loadError": "No se pudo cargar la versión.",
+        "version": "Versión {number}",
+        "current": "Actual",
+        "restoreButton": {
+          "label": "Restaurar",
+          "error": "No se pudo restaurar"
+        },
+        "backButton": {
+          "label": "Volver a la actual"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "No se pudo duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalles"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalles",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Guardar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "No se pudieron guardar los detalles"
+      },
+      "exportItem": {
+        "title": "Exportar"
+      },
       "openChatButton": {
         "label": "Abrir chat"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "Compartidos"
+      },
+      "pinned": {
+        "title": "Fijados"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "Opciones del chat"
+      },
+      "pin": {
+        "label": "Fijar"
+      },
+      "pinError": {
+        "message": "No se pudo fijar"
       },
       "projectSearchInput": {
         "placeholder": "Buscar proyectos"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "Compartir"
+      },
+      "unpin": {
+        "label": "Quitar fijación"
+      },
+      "unpinError": {
+        "message": "No se pudo quitar la fijación"
       },
       "updatedNow": {
         "label": "ahora"

@@ -14067,6 +14067,51 @@
         "copied": "Link copied",
         "error": "Could not copy the link."
       },
+      "pinItem": {
+        "title": "Pin",
+        "error": "Could not pin"
+      },
+      "unpinItem": {
+        "title": "Unpin",
+        "error": "Could not unpin"
+      },
+      "versionHistory": {
+        "title": "Version history",
+        "loading": "Loading versions...",
+        "loadError": "Could not load the version.",
+        "version": "Version {number}",
+        "current": "Current",
+        "restoreButton": {
+          "label": "Restore",
+          "error": "Could not restore"
+        },
+        "backButton": {
+          "label": "Back to current"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplicate",
+        "error": "Could not duplicate"
+      },
+      "editDetailsItem": {
+        "title": "Edit details"
+      },
+      "editDetailsModal": {
+        "title": "Edit Details",
+        "titleField": {
+          "label": "Title"
+        },
+        "saveButton": {
+          "label": "Save"
+        },
+        "cancelButton": {
+          "label": "Cancel"
+        },
+        "error": "Could not save the details"
+      },
+      "exportItem": {
+        "title": "Export"
+      },
       "openChatButton": {
         "label": "Open chat"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "Shared"
+      },
+      "pinned": {
+        "title": "Pinned"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "Chat options"
+      },
+      "pin": {
+        "label": "Pin"
+      },
+      "pinError": {
+        "message": "Could not pin"
       },
       "projectSearchInput": {
         "placeholder": "Search Projects"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "Share"
+      },
+      "unpin": {
+        "label": "Unpin"
+      },
+      "unpinError": {
+        "message": "Could not unpin"
       },
       "updatedNow": {
         "label": "now"

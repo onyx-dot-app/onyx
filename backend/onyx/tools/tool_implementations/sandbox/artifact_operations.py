@@ -344,11 +344,15 @@ def publish(
                 name = (
                     posixpath.basename(path) if artifact is None else artifact.file_name
                 )
-                title = (
-                    KeptTitle.NEWEST
-                    if artifact is not None and requested.title is None
-                    else _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
+                title: str | None | KeptTitle = _short_text(
+                    requested.title, PUBLISH_FILES_MAX_TITLE_CHARS
                 )
+                if requested.title is None:
+                    title = (
+                        KeptTitle.OF_HOSTED_PAGE
+                        if artifact is None
+                        else KeptTitle.NEWEST
+                    )
                 rendered: RenderedPreview | None = None
                 if (
                     posixpath.splitext(path)[1].lower() in RENDER_PREVIEW_SUFFIXES

@@ -64,6 +64,24 @@ export function refusePageData(
   return { ok: false, error: { code, message } };
 }
 
+/** `handler` for a frame that shows an earlier version of the page: it
+ * answers the reads, and refuses each change of the saved data, which
+ * belongs to the current version. */
+export function earlierVersionPageData(
+  handler: PageDataHandler
+): PageDataHandler {
+  return async (request, frameGone) =>
+    request.type === "setData" || request.type === "deleteData"
+      ? {
+          ok: false,
+          error: {
+            code: "read_only",
+            message: "An earlier version cannot change the saved data.",
+          },
+        }
+      : handler(request, frameGone);
+}
+
 /** `name` is a `PAGE_DATA_NAME`, so it is never a dot segment, which the
  * encoding would leave as it is. */
 function dataUrl(artifactId: string, name?: string): string {

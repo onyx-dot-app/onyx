@@ -14067,6 +14067,51 @@
         "copied": "Link copiado",
         "error": "Não foi possível copiar o link."
       },
+      "pinItem": {
+        "title": "Fixar",
+        "error": "Não foi possível fixar"
+      },
+      "unpinItem": {
+        "title": "Desafixar",
+        "error": "Não foi possível desafixar"
+      },
+      "versionHistory": {
+        "title": "Histórico de versões",
+        "loading": "Carregando versões...",
+        "loadError": "Não foi possível carregar a versão.",
+        "version": "Versão {number}",
+        "current": "Atual",
+        "restoreButton": {
+          "label": "Restaurar",
+          "error": "Não foi possível restaurar"
+        },
+        "backButton": {
+          "label": "Voltar à atual"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "Não foi possível duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalhes"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalhes",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Salvar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "Não foi possível salvar os detalhes"
+      },
+      "exportItem": {
+        "title": "Exportar"
+      },
       "openChatButton": {
         "label": "Abrir chat"
       },
@@ -16829,6 +16874,9 @@
       },
       "shared": {
         "title": "Compartilhados"
+      },
+      "pinned": {
+        "title": "Fixados"
       }
     },
     "chatButton": {
@@ -16862,6 +16910,12 @@
       },
       "options": {
         "label": "Opções do chat"
+      },
+      "pin": {
+        "label": "Fixar"
+      },
+      "pinError": {
+        "message": "Não foi possível fixar"
       },
       "projectSearchInput": {
         "placeholder": "Pesquisar projetos"
@@ -16897,6 +16951,12 @@
       },
       "share": {
         "label": "Compartilhar"
+      },
+      "unpin": {
+        "label": "Desafixar"
+      },
+      "unpinError": {
+        "message": "Não foi possível desafixar"
       },
       "updatedNow": {
         "label": "agora"
