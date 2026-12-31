@@ -123,6 +123,15 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+def _run_hosted_page_retention() -> None:
+    from onyx.background.celery.tasks.hosted_pages.tasks import (
+        check_for_unused_hosted_pages,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    check_for_unused_hosted_pages.run(tenant_id=get_current_tenant_id())
+
+
 # The thread of the day's dreams, so the next start waits for it to end.
 _DREAMING_THREADS: list[threading.Thread] = []
 
@@ -157,6 +166,7 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
+_HOSTED_PAGE_RETENTION_INTERVAL_SECONDS = 3600
 # Hourly, as on Celery: a cache key lets one run a day dream, and a run that
 # failed to pick its users releases the key so the next hour retries.
 _MEMORY_DREAMING_INTERVAL_SECONDS = 3600
@@ -221,6 +231,14 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             interval_seconds=_OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS,
             lock_id=PERIODIC_TASK_LOCK_BASE + 4,
             run_fn=_run_oauth_provider_cleanup,
+        )
+    )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="hosted-page-retention",
+            interval_seconds=_HOSTED_PAGE_RETENTION_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 7,
+            run_fn=_run_hosted_page_retention,
         )
     )
     tasks.append(

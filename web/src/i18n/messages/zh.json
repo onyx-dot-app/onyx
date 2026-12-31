@@ -175,6 +175,9 @@
     "settings": {
       "label": "设置"
     },
+    "sharedPages": {
+      "label": "共享的产物"
+    },
     "signOut": {
       "label": "退出登录"
     }
@@ -971,7 +974,7 @@
             "loading": "正在降级..."
           },
           "deleted": {
-            "text": "**删除：** 用户组、服务账户 API 密钥、令牌速率限制和钩子；"
+            "text": "**删除：** 用户组、产物与用户组的共享、服务账户 API 密钥、令牌速率限制和钩子；"
           },
           "description": "移除您的许可证和所有付费功能。",
           "disabled": {
@@ -1449,9 +1452,125 @@
         "title": "记忆",
         "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
       },
+      "hostedPages": {
+        "title": "产物",
+        "description": "允许用户将聊天中的 HTML 文件发布为带有专属链接的产物。产物会运行其脚本。只有所有者以及所有者与之共享的人员可以打开产物。",
+        "retention": {
+          "title": "未使用产物的保留时间",
+          "description": "如果在这段时间内无人打开已发布的产物，Onyx 会删除该产物及其文件。所有者会提前一周收到通知。",
+          "days": "{days, plural, other {# 天}}"
+        },
+        "dataRequests": {
+          "title": "数据请求",
+          "description": "允许已发布的产物通过其所有者的集成读取数据，供所有可以打开该产物的人使用。关闭期间，产物及其保存的数据仍可使用，但不会运行任何数据请求。"
+        },
+        "manage": {
+          "title": "所有产物",
+          "description": "查看工作区中的所有已发布的产物及其共享对象。可移除共享或删除产物。"
+        }
+      },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "工作区中的所有已发布的产物。管理员无法打开其他用户的产物。",
+        "error": {
+          "description": "无法加载产物。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "搜索产物或所有者..."
+        },
+        "empty": {
+          "description": "还没有产物。用户发布聊天中的 HTML 文件后，产物会显示在这里。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "sharedWith": {
+            "header": "共享对象"
+          },
+          "reads": {
+            "header": "读取"
+          },
+          "published": {
+            "header": "上次发布"
+          },
+          "lastOpened": {
+            "header": "上次打开"
+          }
+        },
+        "neverOpened": "从未",
+        "notShared": "未共享",
+        "readsNothing": "无",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name} 的共享",
+            "title": "移除访问权限"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "移交产物",
+          "label": "移交 {name}"
+        },
+        "deleteButton": {
+          "tooltip": "删除产物",
+          "label": "删除 {name}"
+        },
+        "noMatch": {
+          "title": "未找到产物",
+          "description": "没有与搜索匹配的产物或所有者。"
+        }
+      },
+      "deleteModal": {
+        "title": "删除产物",
+        "description": "要删除 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？文件及其所有版本都会被删除，所有者无法恢复。",
+        "submit": {
+          "label": "删除"
+        }
+      },
+      "handOverModal": {
+        "title": "移交产物",
+        "description": "将 <strong>{owner}</strong> 的 <strong>{name}</strong> 移交给新的所有者。当前所有者将失去此产物。产物会连同其链接、版本、共享和保存的数据一起转给新所有者。在新所有者开启之前，其数据请求将关闭。当前所有者为此产物设置的自动化将暂停。",
+        "newOwner": {
+          "label": "新所有者",
+          "placeholder": "选择用户",
+          "currentOwner": "当前所有者",
+          "loadError": "无法加载用户。"
+        },
+        "submit": {
+          "label": "移交"
+        }
+      },
+      "removeShareModal": {
+        "title": "移除共享",
+        "description": {
+          "user": "要停止与 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。",
+          "group": "要停止与群组 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。"
+        },
+        "submit": {
+          "label": "移除"
+        }
+      },
+      "toasts": {
+        "deleted": "已删除 {name}。",
+        "deleteFailed": "无法删除产物。",
+        "shareRemoved": "已移除共享。",
+        "shareRemovedDetail": "{name} 不再与 {sharedWith} 共享。",
+        "shareRemoveFailed": "无法移除共享。",
+        "handedOver": "已将 {name} 移交给 {owner}。",
+        "handOverFailed": "无法移交产物。"
       }
     },
     "connector": {
@@ -12459,7 +12578,8 @@
           "stopped": "已停止",
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
-          "runtimeError": "此可视化有错误"
+          "runtimeError": "此可视化有错误",
+          "pageRuntimeError": "此产物有错误"
         },
         "sendFailed": "无法发送可视化的消息",
         "retry": "重试",
@@ -12467,6 +12587,13 @@
           "title": "打开此链接？",
           "open": "打开链接",
           "cancel": "取消"
+        },
+        "pageStopped": {
+          "title": "此产物已停止工作",
+          "description": "重新加载产物即可再次打开。"
+        },
+        "pageReloadButton": {
+          "label": "重新加载产物"
         }
       },
       "messageSwitcher": {
@@ -12997,9 +13124,18 @@
             "named": {
               "status": "{phase, select, running {正在发布 **{name}**...} failed {无法发布 **{name}**} other {已发布 **{name}**}}"
             },
+            "page": {
+              "status": "已发布 **{name}** 的版本 {version}",
+              "openButton": {
+                "label": "打开产物"
+              }
+            },
             "failed": {
               "status": "无法发布文件"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {正在发布产物...} failed {无法发布产物} other {已将 **{name}** 发布为产物}}"
           },
           "browser": {
             "open": {
@@ -13906,6 +14042,307 @@
       "unavailable": {
         "title": "此文件不可用",
         "description": "它已被删除，或者您没有访问权限。"
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "以已发布产物的形式打开",
+        "error": "无法打开产物。请重试。"
+      },
+      "stopButton": {
+        "label": "删除",
+        "error": "无法删除产物。请重试。"
+      },
+      "stopModal": {
+        "title": "删除产物",
+        "description": "产物的链接将对所有人失效，其共享、评论、已保存数据和固定将被删除，其文件仍保留在您的聊天中。"
+      },
+      "unavailable": {
+        "title": "此产物不可用",
+        "description": "它未发布，或者您没有访问权限。"
+      },
+      "homeButton": {
+        "tooltip": "主页"
+      },
+      "optionsMenu": {
+        "label": "产物选项"
+      },
+      "copyLinkItem": {
+        "title": "复制链接",
+        "copied": "链接已复制",
+        "error": "无法复制链接。"
+      },
+      "pinItem": {
+        "title": "固定",
+        "error": "无法固定"
+      },
+      "unpinItem": {
+        "title": "取消固定",
+        "error": "无法取消固定"
+      },
+      "versionHistory": {
+        "title": "版本历史",
+        "loading": "正在加载版本...",
+        "loadError": "无法加载版本。",
+        "version": "版本 {number}",
+        "current": "当前",
+        "restoreButton": {
+          "label": "恢复",
+          "error": "无法恢复"
+        },
+        "backButton": {
+          "label": "返回当前版本"
+        }
+      },
+      "duplicateItem": {
+        "title": "复制",
+        "error": "无法复制"
+      },
+      "editDetailsItem": {
+        "title": "编辑详情"
+      },
+      "editDetailsModal": {
+        "title": "编辑详情",
+        "titleField": {
+          "label": "标题"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "error": "无法保存详情"
+      },
+      "exportItem": {
+        "title": "导出"
+      },
+      "openChatButton": {
+        "label": "打开聊天"
+      },
+      "editButton": {
+        "label": "在新聊天中编辑",
+        "prompt": "编辑 ID 为 {id} 的已发布产物。先复制产物，然后进行以下更改："
+      },
+      "shareButton": {
+        "label": "共享",
+        "sharedLabel": "已共享"
+      },
+      "updated": {
+        "label": "{time}更新"
+      },
+      "refreshButton": {
+        "tooltip": "刷新"
+      },
+      "sharedBy": {
+        "label": "由 {owner} 共享 · {role}"
+      },
+      "updatedOn": {
+        "label": "更新于 {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "查看者"
+        },
+        "commenter": {
+          "label": "评论者"
+        },
+        "editor": {
+          "label": "编辑者"
+        },
+        "owner": {
+          "label": "所有者"
+        }
+      },
+      "shareModal": {
+        "title": "共享 {name}",
+        "loading": "正在加载共享详情...",
+        "loadError": "无法加载产物的共享。",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {添加用户和群组} other {添加用户}}",
+          "loadError": "无法加载可共享的人员。"
+        },
+        "people": {
+          "label": "有权访问的人员"
+        },
+        "ownerRow": {
+          "title": "{email}（您）"
+        },
+        "accessMenu": {
+          "label": "{name} 的访问权限"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "可打开产物并阅读评论"
+          },
+          "commenter": {
+            "description": "还可撰写和解决评论"
+          },
+          "editor": {
+            "description": "还可发布产物的新版本"
+          }
+        },
+        "saveError": "无法更新共享设置。请重试。",
+        "saveFailedFor": "未保存对 {names} 的更改。"
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "此产物没有该名称的数据请求。",
+          "invalid": "此产物请求了名称无效的数据请求。",
+          "staleVersion": "此产物有更新的版本。重新加载以获取其数据。",
+          "failed": "数据未能加载。请在一分钟后重试。",
+          "tooLarge": "数据过大，产物无法加载。",
+          "busy": "数据仍在加载。请稍后重试。",
+          "tooMany": "此产物同时请求数据的次数过多。",
+          "unavailable": "数据目前不可用。",
+          "stopped": {
+            "other": "此数据已停止。产物所有者可以重新发布数据请求。",
+            "ownerInactive": "此数据已停止，因为产物所有者不是活跃用户。",
+            "actionUnavailable": "此数据已停止，因为其操作已不可用。",
+            "notARead": "此数据已停止，因为其操作不再是读取操作。",
+            "noAccess": "此数据已停止，因为产物所有者不再有权访问该应用。",
+            "policy": "此数据已停止，因为现在有规则阻止其操作或要求批准。",
+            "notConnected": "此数据已停止，因为产物所有者必须重新登录该应用。",
+            "definitionChanged": "此数据已停止，因为其操作已更改。产物所有者必须重新发布数据请求。",
+            "connectionChanged": "此数据已停止，因为产物所有者与该应用的连接已更改。产物所有者必须重新发布数据请求。",
+            "turnedOff": "此数据已停止，因为管理员关闭了已发布的产物的数据请求。",
+            "ownerChanged": "此数据已停止，因为产物有了新的所有者。新所有者必须查看并开启数据请求。"
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "发布数据请求",
+        "title": "{requester} 想要为 {page} 发布数据请求",
+        "description": "每个请求都使用产物所有者的登录读取数据，供所有可以打开该产物的人使用。",
+        "removeAll": "该产物将没有数据请求。",
+        "approve": {
+          "button": "发布",
+          "ariaLabel": "发布这些数据请求"
+        },
+        "list": {
+          "label": "数据请求"
+        }
+      },
+      "ownerNotice": {
+        "title": "数据请求已关闭",
+        "description": "只有在您开启之后，其数据请求才会使用您的登录读取数据。",
+        "reviewButton": {
+          "label": "审核"
+        }
+      },
+      "reviewModal": {
+        "title": "审核数据请求",
+        "description": "开启后，每个请求都会使用您的登录读取数据，供所有可以打开该产物的人使用。",
+        "loading": "正在加载审核内容...",
+        "loadError": "无法加载审核内容。",
+        "shares": {
+          "label": "共享对象",
+          "none": "此产物未与任何人共享。"
+        },
+        "requests": {
+          "label": "数据请求"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "turnOnButton": {
+          "label": "开启数据请求"
+        },
+        "turnedOn": "数据请求已开启。",
+        "turnOnError": "无法开启数据请求。请重试。",
+        "notTurnedOn": {
+          "title": "数据请求仍处于关闭状态",
+          "description": "有请求目前无法使用您的登录运行。列表中说明了原因。"
+        }
+      },
+      "comments": {
+        "title": "评论",
+        "heading": "评论 ({count})",
+        "closeButton": {
+          "label": "关闭评论"
+        },
+        "loadError": "无法加载评论。",
+        "retryButton": {
+          "label": "重试"
+        },
+        "empty": {
+          "writerTitle": "还没有评论。添加第一条评论。",
+          "viewerTitle": "还没有评论。"
+        },
+        "deletedAuthor": {
+          "label": "已删除的用户"
+        },
+        "resolved": {
+          "label": "已解决",
+          "byTooltip": "由 {email} 解决"
+        },
+        "showMoreButton": {
+          "label": "显示更多"
+        },
+        "showLessButton": {
+          "label": "收起"
+        },
+        "resolveButton": {
+          "label": "解决"
+        },
+        "reopenButton": {
+          "label": "重新打开"
+        },
+        "deleteButton": {
+          "label": "删除"
+        },
+        "deleteModal": {
+          "title": "删除评论",
+          "description": "该评论将对所有可以打开此产物的人删除。"
+        },
+        "input": {
+          "label": "新评论",
+          "placeholder": "添加评论"
+        },
+        "addButton": {
+          "label": "发表评论"
+        },
+        "addError": "无法添加评论。请重试。",
+        "changeError": "无法更改评论。请重试。",
+        "deleteError": "无法删除评论。请重试。",
+        "showResolvedButton": {
+          "label": "显示已解决 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "隐藏已解决"
+        }
+      },
+      "sharedList": {
+        "title": "共享的产物",
+        "description": "其他用户与您共享的已发布的产物。",
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "role": {
+            "header": "角色"
+          },
+          "updated": {
+            "header": "上次更新"
+          }
+        },
+        "openRow": {
+          "label": "打开 {name}"
+        },
+        "empty": {
+          "title": "还没有共享的产物",
+          "description": "所有者与您共享产物后，产物会显示在这里。"
+        },
+        "off": {
+          "title": "已发布的产物已关闭",
+          "description": "您的管理员已为此工作区关闭已发布的产物。"
+        },
+        "error": {
+          "description": "无法加载共享的产物。"
+        }
       }
     },
     "rightPanel": {
@@ -16354,6 +16791,9 @@
         },
         "aiProviders": {
           "label": "AI 提供商"
+        },
+        "artifacts": {
+          "label": "产物"
         }
       },
       "sections": {
@@ -16374,6 +16814,9 @@
         },
         "channels": {
           "label": "频道"
+        },
+        "appsAndArtifacts": {
+          "label": "应用与产物"
         }
       }
     },
@@ -16436,6 +16879,9 @@
       },
       "shared": {
         "title": "已共享"
+      },
+      "pinned": {
+        "title": "已固定"
       }
     },
     "chatButton": {
@@ -16469,6 +16915,12 @@
       },
       "options": {
         "label": "聊天选项"
+      },
+      "pin": {
+        "label": "固定"
+      },
+      "pinError": {
+        "message": "无法固定"
       },
       "projectSearchInput": {
         "placeholder": "搜索项目"
@@ -16505,11 +16957,20 @@
       "share": {
         "label": "共享"
       },
+      "unpin": {
+        "label": "取消固定"
+      },
+      "unpinError": {
+        "message": "无法取消固定"
+      },
       "updatedNow": {
         "label": "刚刚"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "产物"
+      },
       "footer": {
         "openAction": {
           "label": "打开"
@@ -16536,6 +16997,9 @@
       },
       "newSession": {
         "label": "新建会话"
+      },
+      "recentArtifactsFilter": {
+        "label": "最近产物"
       },
       "recentFilter": {
         "label": "最近"
@@ -17960,7 +18424,8 @@
       "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
-      "pptx": "演示文稿"
+      "pptx": "演示文稿",
+      "hostedPage": "已发布的产物"
     }
   },
   "scheduledTasks": {
@@ -17970,7 +18435,10 @@
     "runStoppedEarlyTooltip": "运行在完成前用完了所有步骤。打开聊天查看结果并继续。",
     "runDropped": "已丢弃",
     "runDroppedTooltip": "工作进程问题使此次运行停止。已丢弃的运行不计为自动化失败。",
+    "runPageUpdated": "产物已更新",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
+    "taskPageGone": "已暂停：产物已不存在",
+    "taskPageGoneTooltip": "产物不存在时，此自动化无法运行。请编辑它，选择其他产物或不选产物，然后恢复它。",
     "schedule": {
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
       "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
@@ -18032,7 +18500,7 @@
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
       "trigger": "{source, select, MANUAL_RUN_NOW {手动} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} page_not_updated {{hasChat, select, true {失败：运行结束时没有更新产物。打开聊天查看原因。} other {失败：运行结束时没有更新产物。使用运行一次重试。}}} page_gone {已取消：此自动化的产物已不存在。请编辑自动化，选择其他产物或不选产物，然后恢复它。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
       "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成登录。} prior_in_flight {已跳过：上一次运行仍在进行中。要补上这次运行，请在上一次运行结束后使用“运行一次”。} other {已跳过：运行未开始。使用“运行一次”重试。}}",
       "retiredDetail": "此运行早于自动化迁移到聊天，因此无法打开。",
       "errorDetail": "{hasChat, select, true {失败：{detail}。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：{detail}。使用运行一次重试。}}",
@@ -18072,7 +18540,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "未计划",
         "lastRun": "上次运行",
-        "never": "从未"
+        "never": "从未",
+        "page": "产物",
+        "pageGone": "已不可用"
       },
       "menu": "更多操作",
       "notFound": "此自动化已被删除，或属于其他用户。"
@@ -18119,6 +18589,17 @@
           "readOnly": "编辑器无法显示此计划。保存时会保留该计划。",
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
+        },
+        "page": {
+          "label": "产物",
+          "description": "每次运行都会发布此产物的新版本。只有更新了产物，运行才算成功。",
+          "placeholder": "选择产物",
+          "none": "无",
+          "sharedBy": "由 {owner} 共享",
+          "empty": "你还没有已发布的产物。请先在聊天中创建产物并发布，然后在这里选择。",
+          "gone": "此产物已不存在。请选择其他产物或“无”，然后保存。",
+          "loadFailed": "无法加载你的已发布的产物。",
+          "off": "已发布的产物已关闭，因此运行无法更新此产物。"
         }
       },
       "detailsTitle": "详细信息"

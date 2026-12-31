@@ -175,6 +175,9 @@
     "settings": {
       "label": "설정"
     },
+    "sharedPages": {
+      "label": "공유된 아티팩트"
+    },
     "signOut": {
       "label": "로그아웃"
     }
@@ -971,7 +974,7 @@
             "loading": "다운그레이드 중..."
           },
           "deleted": {
-            "text": "**삭제:** 사용자 그룹, 서비스 계정 API 키, 토큰 속도 제한, 훅"
+            "text": "**삭제:** 사용자 그룹, 아티팩트의 사용자 그룹 공유, 서비스 계정 API 키, 토큰 속도 제한, 훅"
           },
           "description": "라이선스와 모든 유료 기능을 제거합니다.",
           "disabled": {
@@ -1449,9 +1452,125 @@
         "title": "메모리",
         "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 하루에 한 번 채팅한 각 사용자의 메모리를 정리합니다. 빠진 사실을 추가하고, 중복을 병합하고, 오래된 메모를 제거합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
       },
+      "hostedPages": {
+        "title": "아티팩트",
+        "description": "사용자가 채팅의 HTML 파일을 고유한 링크가 있는 아티팩트로 게시하도록 허용합니다. 아티팩트는 스크립트를 실행합니다. 소유자와 소유자가 공유한 사용자만 아티팩트를 열 수 있습니다.",
+        "retention": {
+          "title": "사용하지 않는 아티팩트 보관 기간",
+          "description": "이 기간 동안 아무도 열지 않은 게시된 아티팩트를 Onyx가 파일과 함께 삭제합니다. 소유자는 일주일 전에 알림을 받습니다.",
+          "days": "{days, plural, other {#일}}"
+        },
+        "dataRequests": {
+          "title": "데이터 요청",
+          "description": "게시된 아티팩트가 아티팩트를 열 수 있는 모든 사용자를 위해 소유자의 통합을 통해 데이터를 읽도록 허용합니다. 꺼져 있는 동안에도 아티팩트와 저장된 데이터는 계속 작동하며, 데이터 요청은 실행되지 않습니다."
+        },
+        "manage": {
+          "title": "모든 아티팩트",
+          "description": "워크스페이스의 게시된 아티팩트와 공유 대상을 모두 봅니다. 공유를 제거하거나 아티팩트를 삭제합니다."
+        }
+      },
       "memoryDreamingModel": {
         "description": "하루에 한 번 각 사용자의 메모리를 정리합니다. Claude Haiku나 GPT-6 Luna 같은 작은 모델을 사용하세요. 최첨단 모델은 비용이 40~80배 더 듭니다.",
         "title": "메모리 모델"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "워크스페이스의 모든 게시된 아티팩트입니다. 관리자는 다른 사용자의 아티팩트를 열 수 없습니다.",
+        "error": {
+          "description": "아티팩트를 불러올 수 없습니다."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "아티팩트 또는 소유자 검색..."
+        },
+        "empty": {
+          "description": "아직 아티팩트가 없습니다. 사용자가 채팅의 HTML 파일을 게시하면 여기에 표시됩니다."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "아티팩트"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "sharedWith": {
+            "header": "공유 대상"
+          },
+          "reads": {
+            "header": "읽는 앱"
+          },
+          "published": {
+            "header": "마지막 게시"
+          },
+          "lastOpened": {
+            "header": "마지막으로 연 시간"
+          }
+        },
+        "neverOpened": "없음",
+        "notShared": "공유 안 됨",
+        "readsNothing": "없음",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name}의 공유",
+            "title": "액세스 제거"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "아티팩트 넘기기",
+          "label": "{name} 넘기기"
+        },
+        "deleteButton": {
+          "tooltip": "아티팩트 삭제",
+          "label": "{name} 삭제"
+        },
+        "noMatch": {
+          "title": "아티팩트를 찾을 수 없음",
+          "description": "검색과 일치하는 아티팩트나 소유자가 없습니다."
+        }
+      },
+      "deleteModal": {
+        "title": "아티팩트 삭제",
+        "description": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 삭제하시겠습니까? 파일이 모든 버전과 함께 삭제되며 소유자는 복원할 수 없습니다.",
+        "submit": {
+          "label": "삭제"
+        }
+      },
+      "handOverModal": {
+        "title": "아티팩트 넘기기",
+        "description": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 새 소유자에게 넘깁니다. 현재 소유자는 이 아티팩트를 잃습니다. 아티팩트는 링크, 버전, 공유, 저장된 데이터와 함께 새 소유자에게 이동합니다. 데이터 요청은 새 소유자가 켤 때까지 꺼집니다. 현재 소유자가 이 아티팩트에 설정한 자동화는 일시 중지됩니다.",
+        "newOwner": {
+          "label": "새 소유자",
+          "placeholder": "사용자 선택",
+          "currentOwner": "현재 소유자",
+          "loadError": "사용자를 불러오지 못했습니다."
+        },
+        "submit": {
+          "label": "넘기기"
+        }
+      },
+      "removeShareModal": {
+        "title": "공유 제거",
+        "description": {
+          "user": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 아티팩트를 다시 공유할 수 있습니다.",
+          "group": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 그룹 <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 아티팩트를 다시 공유할 수 있습니다."
+        },
+        "submit": {
+          "label": "제거"
+        }
+      },
+      "toasts": {
+        "deleted": "{name}을(를) 삭제했습니다.",
+        "deleteFailed": "아티팩트를 삭제할 수 없습니다.",
+        "shareRemoved": "공유를 제거했습니다.",
+        "shareRemovedDetail": "{name}은(는) 더 이상 {sharedWith}와(과) 공유되지 않습니다.",
+        "shareRemoveFailed": "공유를 제거할 수 없습니다.",
+        "handedOver": "{name}을(를) {owner}에게 넘겼습니다.",
+        "handOverFailed": "아티팩트를 넘기지 못했습니다."
       }
     },
     "connector": {
@@ -12459,7 +12578,8 @@
           "stopped": "중지됨",
           "failed": "이 시각 자료를 그릴 수 없습니다",
           "unavailable": "이 시각 자료를 표시할 수 없습니다",
-          "runtimeError": "이 시각 자료에 오류가 있습니다"
+          "runtimeError": "이 시각 자료에 오류가 있습니다",
+          "pageRuntimeError": "이 아티팩트에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
         "retry": "다시 시도",
@@ -12467,6 +12587,13 @@
           "title": "이 링크를 여시겠습니까?",
           "open": "링크 열기",
           "cancel": "취소"
+        },
+        "pageStopped": {
+          "title": "이 아티팩트가 작동을 멈췄습니다",
+          "description": "다시 열려면 아티팩트를 새로고침하세요."
+        },
+        "pageReloadButton": {
+          "label": "아티팩트 새로고침"
         }
       },
       "messageSwitcher": {
@@ -12997,9 +13124,18 @@
             "named": {
               "status": "{phase, select, running {**{name}** 게시 중...} failed {**{name}** 을(를) 게시할 수 없음} other {**{name}** 게시됨}}"
             },
+            "page": {
+              "status": "**{name}**의 버전 {version}을 게시했습니다",
+              "openButton": {
+                "label": "아티팩트 열기"
+              }
+            },
             "failed": {
               "status": "파일을 게시할 수 없음"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {아티팩트 게시 중...} failed {아티팩트를 게시할 수 없음} other {**{name}** 아티팩트로 게시됨}}"
           },
           "browser": {
             "open": {
@@ -13906,6 +14042,307 @@
       "unavailable": {
         "title": "이 파일을 사용할 수 없습니다",
         "description": "삭제되었거나 액세스 권한이 없습니다."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "게시된 아티팩트로 열기",
+        "error": "아티팩트를 열지 못했습니다. 다시 시도하세요."
+      },
+      "stopButton": {
+        "label": "삭제",
+        "error": "아티팩트를 삭제하지 못했습니다. 다시 시도하세요."
+      },
+      "stopModal": {
+        "title": "아티팩트 삭제",
+        "description": "아티팩트 링크가 모든 사용자에게 작동하지 않게 되고, 공유, 댓글, 저장된 데이터, 고정이 삭제되며, 파일은 채팅에 남습니다."
+      },
+      "unavailable": {
+        "title": "이 아티팩트를 사용할 수 없습니다",
+        "description": "게시되지 않았거나 액세스 권한이 없습니다."
+      },
+      "homeButton": {
+        "tooltip": "홈"
+      },
+      "optionsMenu": {
+        "label": "아티팩트 옵션"
+      },
+      "copyLinkItem": {
+        "title": "링크 복사",
+        "copied": "링크가 복사되었습니다",
+        "error": "링크를 복사하지 못했습니다."
+      },
+      "pinItem": {
+        "title": "고정",
+        "error": "고정하지 못했습니다"
+      },
+      "unpinItem": {
+        "title": "고정 해제",
+        "error": "고정을 해제하지 못했습니다"
+      },
+      "versionHistory": {
+        "title": "버전 기록",
+        "loading": "버전을 불러오는 중...",
+        "loadError": "버전을 불러오지 못했습니다.",
+        "version": "버전 {number}",
+        "current": "현재",
+        "restoreButton": {
+          "label": "복원",
+          "error": "복원하지 못했습니다"
+        },
+        "backButton": {
+          "label": "현재 버전으로 돌아가기"
+        }
+      },
+      "duplicateItem": {
+        "title": "복제",
+        "error": "복제하지 못했습니다"
+      },
+      "editDetailsItem": {
+        "title": "세부 정보 편집"
+      },
+      "editDetailsModal": {
+        "title": "세부 정보 편집",
+        "titleField": {
+          "label": "제목"
+        },
+        "saveButton": {
+          "label": "저장"
+        },
+        "cancelButton": {
+          "label": "취소"
+        },
+        "error": "세부 정보를 저장하지 못했습니다"
+      },
+      "exportItem": {
+        "title": "내보내기"
+      },
+      "openChatButton": {
+        "label": "채팅 열기"
+      },
+      "editButton": {
+        "label": "새 채팅에서 편집",
+        "prompt": "ID가 {id}인 게시된 아티팩트를 편집하세요. 아티팩트를 복사한 다음 이 변경을 적용하세요: "
+      },
+      "shareButton": {
+        "label": "공유",
+        "sharedLabel": "공유됨"
+      },
+      "updated": {
+        "label": "{time} 업데이트됨"
+      },
+      "refreshButton": {
+        "tooltip": "새로 고침"
+      },
+      "sharedBy": {
+        "label": "{owner} 님이 공유함 · {role}"
+      },
+      "updatedOn": {
+        "label": "{date}에 업데이트됨"
+      },
+      "role": {
+        "viewer": {
+          "label": "뷰어"
+        },
+        "commenter": {
+          "label": "댓글 작성자"
+        },
+        "editor": {
+          "label": "편집자"
+        },
+        "owner": {
+          "label": "소유자"
+        }
+      },
+      "shareModal": {
+        "title": "{name} 공유",
+        "loading": "공유 정보를 불러오는 중...",
+        "loadError": "아티팩트의 공유를 불러올 수 없습니다.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {사용자 및 그룹 추가} other {사용자 추가}}",
+          "loadError": "공유할 수 있는 사용자를 불러올 수 없습니다."
+        },
+        "people": {
+          "label": "액세스 권한이 있는 사용자"
+        },
+        "ownerRow": {
+          "title": "{email} (나)"
+        },
+        "accessMenu": {
+          "label": "{name}의 액세스 권한"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "아티팩트를 열고 댓글을 읽습니다"
+          },
+          "commenter": {
+            "description": "댓글을 작성하고 해결할 수도 있습니다"
+          },
+          "editor": {
+            "description": "아티팩트의 새 버전을 게시할 수도 있습니다"
+          }
+        },
+        "saveError": "공유 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
+        "saveFailedFor": "{names}의 변경 사항이 저장되지 않았습니다."
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "이 아티팩트에는 해당 이름의 데이터 요청이 없습니다.",
+          "invalid": "이 아티팩트가 유효하지 않은 이름의 데이터 요청을 호출했습니다.",
+          "staleVersion": "이 아티팩트에 새 버전이 있습니다. 데이터를 가져오려면 새로고침하세요.",
+          "failed": "데이터를 불러오지 못했습니다. 1분 후에 다시 시도하세요.",
+          "tooLarge": "데이터가 너무 커서 아티팩트에서 불러올 수 없습니다.",
+          "busy": "데이터를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+          "tooMany": "이 아티팩트가 한 번에 너무 많이 데이터를 요청했습니다.",
+          "unavailable": "지금은 데이터를 사용할 수 없습니다.",
+          "stopped": {
+            "other": "이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시할 수 있습니다.",
+            "ownerInactive": "아티팩트 소유자가 활성 사용자가 아니므로 이 데이터는 중지되었습니다.",
+            "actionUnavailable": "작업을 더 이상 사용할 수 없으므로 이 데이터는 중지되었습니다.",
+            "notARead": "작업이 더 이상 읽기 작업이 아니므로 이 데이터는 중지되었습니다.",
+            "noAccess": "아티팩트 소유자가 더 이상 앱에 액세스할 수 없으므로 이 데이터는 중지되었습니다.",
+            "policy": "규칙이 이제 작업을 차단하거나 승인을 요구하므로 이 데이터는 중지되었습니다.",
+            "notConnected": "아티팩트 소유자가 앱에 다시 로그인해야 하므로 이 데이터는 중지되었습니다.",
+            "definitionChanged": "작업이 변경되어 이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시해야 합니다.",
+            "connectionChanged": "아티팩트 소유자와 앱의 연결이 변경되어 이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시해야 합니다.",
+            "turnedOff": "관리자가 게시된 아티팩트의 데이터 요청을 껐으므로 이 데이터는 중지되었습니다.",
+            "ownerChanged": "아티팩트의 소유자가 바뀌어 이 데이터는 중지되었습니다. 새 소유자가 데이터 요청을 검토하고 켜야 합니다."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "데이터 요청 게시",
+        "title": "{requester}에서 {page}의 데이터 요청을 게시하려고 합니다",
+        "description": "각 요청은 아티팩트를 열 수 있는 모든 사용자를 위해 아티팩트 소유자의 로그인으로 데이터를 읽습니다.",
+        "removeAll": "아티팩트에 데이터 요청이 없게 됩니다.",
+        "approve": {
+          "button": "게시",
+          "ariaLabel": "이 데이터 요청 게시"
+        },
+        "list": {
+          "label": "데이터 요청"
+        }
+      },
+      "ownerNotice": {
+        "title": "데이터 요청이 꺼져 있습니다",
+        "description": "데이터 요청은 내가 켠 후에만 내 로그인으로 데이터를 읽습니다.",
+        "reviewButton": {
+          "label": "검토"
+        }
+      },
+      "reviewModal": {
+        "title": "데이터 요청 검토",
+        "description": "켜면 각 요청은 아티팩트를 열 수 있는 모든 사용자를 위해 내 로그인으로 데이터를 읽습니다.",
+        "loading": "검토 내용을 불러오는 중...",
+        "loadError": "검토 내용을 불러오지 못했습니다.",
+        "shares": {
+          "label": "공유 대상",
+          "none": "이 아티팩트는 누구와도 공유되지 않았습니다."
+        },
+        "requests": {
+          "label": "데이터 요청"
+        },
+        "cancelButton": {
+          "label": "취소"
+        },
+        "turnOnButton": {
+          "label": "데이터 요청 켜기"
+        },
+        "turnedOn": "데이터 요청이 켜졌습니다.",
+        "turnOnError": "데이터 요청을 켜지 못했습니다. 다시 시도하세요.",
+        "notTurnedOn": {
+          "title": "데이터 요청이 아직 꺼져 있습니다",
+          "description": "지금은 내 로그인으로 실행할 수 없는 요청이 있습니다. 목록에서 이유를 확인하세요."
+        }
+      },
+      "comments": {
+        "title": "댓글",
+        "heading": "댓글 ({count})",
+        "closeButton": {
+          "label": "댓글 닫기"
+        },
+        "loadError": "댓글을 불러올 수 없습니다.",
+        "retryButton": {
+          "label": "다시 시도"
+        },
+        "empty": {
+          "writerTitle": "아직 댓글이 없습니다. 첫 댓글을 추가하세요.",
+          "viewerTitle": "아직 댓글이 없습니다."
+        },
+        "deletedAuthor": {
+          "label": "삭제된 사용자"
+        },
+        "resolved": {
+          "label": "해결됨",
+          "byTooltip": "{email} 님이 해결"
+        },
+        "showMoreButton": {
+          "label": "더 보기"
+        },
+        "showLessButton": {
+          "label": "간략히 보기"
+        },
+        "resolveButton": {
+          "label": "해결"
+        },
+        "reopenButton": {
+          "label": "다시 열기"
+        },
+        "deleteButton": {
+          "label": "삭제"
+        },
+        "deleteModal": {
+          "title": "댓글 삭제",
+          "description": "아티팩트를 열 수 있는 모든 사용자에게서 댓글이 삭제됩니다."
+        },
+        "input": {
+          "label": "새 댓글",
+          "placeholder": "댓글 추가"
+        },
+        "addButton": {
+          "label": "댓글 달기"
+        },
+        "addError": "댓글을 추가할 수 없습니다. 다시 시도하세요.",
+        "changeError": "댓글을 변경할 수 없습니다. 다시 시도하세요.",
+        "deleteError": "댓글을 삭제할 수 없습니다. 다시 시도하세요.",
+        "showResolvedButton": {
+          "label": "해결된 댓글 보기 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "해결된 댓글 숨기기"
+        }
+      },
+      "sharedList": {
+        "title": "공유된 아티팩트",
+        "description": "다른 사용자가 나와 공유한 게시된 아티팩트입니다.",
+        "columns": {
+          "page": {
+            "header": "아티팩트"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "role": {
+            "header": "역할"
+          },
+          "updated": {
+            "header": "마지막 업데이트"
+          }
+        },
+        "openRow": {
+          "label": "{name} 열기"
+        },
+        "empty": {
+          "title": "아직 공유된 아티팩트가 없습니다",
+          "description": "소유자가 아티팩트를 나와 공유하면 여기에 표시됩니다."
+        },
+        "off": {
+          "title": "게시된 아티팩트가 꺼져 있습니다",
+          "description": "관리자가 이 워크스페이스에서 게시된 아티팩트를 껐습니다."
+        },
+        "error": {
+          "description": "공유된 아티팩트를 불러올 수 없습니다."
+        }
       }
     },
     "rightPanel": {
@@ -16354,6 +16791,9 @@
         },
         "aiProviders": {
           "label": "AI 제공자"
+        },
+        "artifacts": {
+          "label": "아티팩트"
         }
       },
       "sections": {
@@ -16374,6 +16814,9 @@
         },
         "channels": {
           "label": "채널"
+        },
+        "appsAndArtifacts": {
+          "label": "앱 및 아티팩트"
         }
       }
     },
@@ -16436,6 +16879,9 @@
       },
       "shared": {
         "title": "공유됨"
+      },
+      "pinned": {
+        "title": "고정됨"
       }
     },
     "chatButton": {
@@ -16469,6 +16915,12 @@
       },
       "options": {
         "label": "채팅 옵션"
+      },
+      "pin": {
+        "label": "고정"
+      },
+      "pinError": {
+        "message": "고정하지 못했습니다"
       },
       "projectSearchInput": {
         "placeholder": "프로젝트 검색"
@@ -16505,11 +16957,20 @@
       "share": {
         "label": "공유"
       },
+      "unpin": {
+        "label": "고정 해제"
+      },
+      "unpinError": {
+        "message": "고정을 해제하지 못했습니다"
+      },
       "updatedNow": {
         "label": "방금"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "아티팩트"
+      },
       "footer": {
         "openAction": {
           "label": "열기"
@@ -16536,6 +16997,9 @@
       },
       "newSession": {
         "label": "새 세션"
+      },
+      "recentArtifactsFilter": {
+        "label": "최근 아티팩트"
       },
       "recentFilter": {
         "label": "최근"
@@ -17960,7 +18424,8 @@
       "builtinDescription": "Onyx에서 제공하는 스킬과 플러그인입니다."
     },
     "builtinNames": {
-      "pptx": "프레젠테이션"
+      "pptx": "프레젠테이션",
+      "hostedPage": "게시된 아티팩트"
     }
   },
   "scheduledTasks": {
@@ -17970,7 +18435,10 @@
     "runStoppedEarlyTooltip": "실행이 끝나기 전에 모든 단계를 사용했습니다. 채팅을 열어 결과를 확인하고 계속하세요.",
     "runDropped": "누락됨",
     "runDroppedTooltip": "워커 문제로 이 실행이 중지되었습니다. 누락된 실행은 자동화 실패로 계산되지 않습니다.",
+    "runPageUpdated": "아티팩트 업데이트됨",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
+    "taskPageGone": "일시 중지됨: 아티팩트 없음",
+    "taskPageGoneTooltip": "아티팩트가 없는 동안에는 이 자동화를 실행할 수 없습니다. 편집에서 다른 아티팩트를 선택하거나 아티팩트 없음으로 바꾼 다음 재개하세요.",
     "schedule": {
       "everyMinutes": "{count, plural, other {#분마다}}",
       "everyHours": "{count, plural, other {#시간마다}}",
@@ -18032,7 +18500,7 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {수동} other {예약}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} page_not_updated {{hasChat, select, true {실패: 실행이 아티팩트를 업데이트하지 않고 끝났습니다. 채팅을 열어 이유를 확인하세요.} other {실패: 실행이 아티팩트를 업데이트하지 않고 끝났습니다. 한 번 실행으로 다시 시도하세요.}}} page_gone {취소됨: 이 자동화의 아티팩트가 없어졌습니다. 자동화를 편집해 다른 아티팩트를 선택하거나 아티팩트 없음으로 바꾼 다음 재개하세요.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
       "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합 로그인을 기다리고 있었습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다. 이 실행을 보충하려면 이전 실행이 끝난 후 '한 번 실행'을 사용하세요.} other {건너뜀: 실행이 시작되지 않았습니다. '한 번 실행'으로 다시 시도하세요.}}",
       "retiredDetail": "이 실행은 자동화가 채팅으로 옮겨지기 전의 실행이므로 열 수 없습니다.",
       "errorDetail": "{hasChat, select, true {실패: {detail}. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: {detail}. 한 번 실행으로 다시 시도하세요.}}",
@@ -18072,7 +18540,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "예약되지 않음",
         "lastRun": "마지막 실행",
-        "never": "없음"
+        "never": "없음",
+        "page": "아티팩트",
+        "pageGone": "더 이상 사용할 수 없음"
       },
       "menu": "추가 작업",
       "notFound": "이 자동화는 삭제되었거나 다른 사용자의 자동화입니다."
@@ -18119,6 +18589,17 @@
           "readOnly": "편집기에서 이 일정을 표시할 수 없습니다. 저장해도 일정은 유지됩니다.",
           "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
+        },
+        "page": {
+          "label": "아티팩트",
+          "description": "각 실행은 이 아티팩트의 새 버전을 게시합니다. 아티팩트를 업데이트한 실행만 성공으로 처리됩니다.",
+          "placeholder": "아티팩트 선택",
+          "none": "없음",
+          "sharedBy": "{owner} 님이 공유함",
+          "empty": "아직 게시된 아티팩트가 없습니다. 채팅에서 아티팩트를 만들고 게시한 다음 여기에서 선택하세요.",
+          "gone": "이 아티팩트는 없어졌습니다. 다른 아티팩트나 없음을 선택한 다음 저장하세요.",
+          "loadFailed": "게시된 아티팩트를 불러오지 못했습니다.",
+          "off": "게시된 아티팩트가 꺼져 있어 실행이 이 아티팩트를 업데이트할 수 없습니다."
         }
       },
       "detailsTitle": "세부 정보"

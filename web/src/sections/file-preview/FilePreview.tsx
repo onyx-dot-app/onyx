@@ -24,8 +24,9 @@ import { CodeFilePreview } from "@/sections/file-preview/CodeFilePreview";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import { SpreadsheetPreview } from "@/sections/file-preview/SpreadsheetPreview";
 import { ImagePreview } from "@/sections/file-preview/ImagePreview";
+import { WidgetCard } from "@/sections/chat/WidgetCard";
 
-// An HTML preview is a static page: its inline styles and its data or blob
+// The static HTML preview shows only the file's inline styles and its data or blob
 // images, fonts and media. No script runs and nothing loads from the network,
 // so a page cannot send its contents to another site. Without scripts the
 // sandbox also refuses a meta refresh, the one way a static page navigates
@@ -59,6 +60,9 @@ export function FilePreviewScope({ children }: { children: ReactNode }) {
 interface FilePreviewBodyProps {
   preview: ChatFilePreviewState;
   fileName: string;
+  // A hosted page: an HTML file runs its scripts, in a chat visual's frame.
+  // Null while that is not known yet
+  runsAsPage?: boolean | null;
 }
 
 /**
@@ -72,6 +76,7 @@ interface FilePreviewBodyProps {
 export const FilePreviewBody = memo(function FilePreviewBody({
   preview,
   fileName,
+  runsAsPage = false,
 }: FilePreviewBodyProps) {
   const t = useTranslations("chat.filePreview");
   const { data, error, isLoading, retry } = preview;
@@ -167,17 +172,28 @@ export const FilePreviewBody = memo(function FilePreviewBody({
             />
           );
         } else if (data.render === "html" && !showSource) {
-          // An empty sandbox: an opaque origin, no scripts, no forms, popups
-          // or navigation of the chat page
-          content = (
-            <iframe
-              title={data.name}
-              srcDoc={HTML_PREVIEW_PROLOGUE + data.text}
-              sandbox=""
-              referrerPolicy="no-referrer"
-              className="h-full w-full border-0 bg-background-neutral-00"
-            />
-          );
+          content =
+            runsAsPage === null ? (
+              // The static frame would flash before a hosted page takes over.
+              <FilePreviewLoading />
+            ) : runsAsPage ? (
+              <WidgetCard
+                page
+                title={data.name}
+                code={data.text}
+                state="complete"
+              />
+            ) : (
+              // An empty sandbox: an opaque origin, no scripts, no forms,
+              // popups or navigation of the chat page
+              <iframe
+                title={data.name}
+                srcDoc={HTML_PREVIEW_PROLOGUE + data.text}
+                sandbox=""
+                referrerPolicy="no-referrer"
+                className="h-full w-full border-0 bg-background-neutral-00"
+              />
+            );
           footer = <FloatingFooter right={actions} />;
         } else {
           content = (

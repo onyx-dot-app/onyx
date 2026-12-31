@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { BASE_STYLE } from "@/lib/widgets/baseStyle";
+import { BASE_STYLE, PAGE_STYLE } from "@/lib/widgets/baseStyle";
 import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
 import {
+  WIDGET_TOKENS,
   WIDGET_VARIABLE_TOKENS,
   WIDGET_ICON_STYLES,
   WIDGET_LIBRARY_PATH,
@@ -22,6 +23,11 @@ const { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource } =
     WIDGET_ICONS: { styles: string };
     widgetLibrarySource: (name: string) => string;
   }>("../../../tools/prepare-public-assets.cjs");
+
+const HOSTED_PAGE_SKILL = path.join(
+  __dirname,
+  "../../../../backend/onyx/skills/builtin/artifact/SKILL.md"
+);
 
 function guidanceFiles(): string[] {
   return readdirSync(GUIDANCE_DIR)
@@ -183,11 +189,77 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
   );
   expect(members.size).toBeGreaterThan(3);
-  expect([...named].sort()).toEqual([...members].sort());
+  // The artifact skill names the saved data and the data requests, which
+  // only a page has.
+  expect([...named, "data", "request"].sort()).toEqual([...members].sort());
+  expect(readFileSync(HOSTED_PAGE_SKILL, "utf8")).toContain("onyx.request(");
   for (const global of ["sendPrompt", "openLink"]) {
     expect(guidanceText()).toContain(`${global}(`);
     expect(WIDGET_BRIDGE_SCRIPT).toContain(
       `Object.defineProperty(window, "${global}"`
     );
   }
+});
+
+test("the artifact skill names exactly the functions of a page's onyx.data", () => {
+  const declaration = WIDGET_BRIDGE_SCRIPT.slice(
+    WIDGET_BRIDGE_SCRIPT.indexOf("var pageData = Object.freeze({")
+  );
+  const members = Array.from(
+    declaration
+      .slice(0, declaration.indexOf("\n  });"))
+      .matchAll(/^ {4}([a-z]+): function/gm),
+    ([, name]) => name!
+  );
+  const named = new Set(
+    Array.from(
+      readFileSync(HOSTED_PAGE_SKILL, "utf8").matchAll(
+        /\bonyx\.data\.([a-zA-Z]+)/g
+      ),
+      ([, name]) => name!
+    )
+  );
+  expect(members.length).toBeGreaterThan(3);
+  expect([...named].sort()).toEqual([...members].sort());
+});
+
+test("the artifact skill or the guidance names each class of the page look, and the skill's checker knows it", () => {
+  const taught = readFileSync(HOSTED_PAGE_SKILL, "utf8") + guidanceText();
+  const checker = readFileSync(
+    path.join(path.dirname(HOSTED_PAGE_SKILL), "scripts/check_page.js"),
+    "utf8"
+  );
+  const known = new Set(
+    Array.from(
+      /ONYX_CLASSES = new Set\(\[([\s\S]*?)\]\)/
+        .exec(checker)![1]!
+        .matchAll(/"([a-z-]+)"/g),
+      ([, name]) => name!
+    )
+  );
+  const classes = new Set(
+    Array.from(
+      PAGE_STYLE.matchAll(/\.([a-z][a-z0-9-]*)(?![\w-])/g),
+      ([, name]) => name!
+    ).filter((name) => !name.startsWith("onyx-"))
+  );
+  expect(classes.size).toBeGreaterThan(15);
+  expect(
+    [...classes].filter(
+      (name) => !new RegExp(`[\`\\s"]${name}(?![\\w-])`).test(taught)
+    )
+  ).toEqual([]);
+  expect([...classes].filter((name) => !known.has(name))).toEqual([]);
+});
+
+test("each variable that the artifact skill names is one of the frame's, or the page look defines it", () => {
+  const named = new Set(
+    readFileSync(HOSTED_PAGE_SKILL, "utf8").match(/--[a-z][a-z0-9-]*/g)
+  );
+  expect(named).toContain("--color-caution");
+  expect(
+    [...named].filter(
+      (name) => !(name in WIDGET_TOKENS) && !PAGE_STYLE.includes(`${name}:`)
+    )
+  ).toEqual([]);
 });

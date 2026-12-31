@@ -21,6 +21,7 @@ from ee.onyx.db.user_group import (
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
+    picks_from_every_user_group,
     prepare_user_group_for_deletion,
     rename_user_group,
     set_group_manager__no_commit,
@@ -242,12 +243,7 @@ def list_minimal_user_groups(
             )
             if user_group.id in managed
         ]
-    # An organization-wide skill or action manager sets the access of any
-    # group, so it picks from every group.
-    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
-        has_global_permission(user, permission)
-        for permission in RESOURCE_GRANTING_PERMISSIONS
-    ):
+    if picks_from_every_user_group(user):
         user_groups = fetch_user_groups(
             db_session,
             only_up_to_date=False,

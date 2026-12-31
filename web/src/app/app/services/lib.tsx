@@ -488,6 +488,20 @@ export async function deleteChatSession(chatSessionId: string): Promise<void> {
   forgetChatPlaces(chatSessionId);
 }
 
+/** Pins the chat to the user's sidebar, or removes the pin. Throws when the
+ * server refuses. */
+export async function setChatSessionPinned(
+  chatSessionId: string,
+  pinned: boolean
+): Promise<void> {
+  const response = await fetch(`/api/chat/chat-session/${chatSessionId}/pin`, {
+    method: pinned ? "PUT" : "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to change the pin: ${response.status}`);
+  }
+}
+
 export async function deleteAllChatSessions() {
   const response = await fetch(`/api/chat/delete-all-chat-sessions`, {
     method: "DELETE",

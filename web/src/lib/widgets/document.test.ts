@@ -1,7 +1,10 @@
 /**
  * @jest-environment jsdom
  */
-import { BASE_STYLE } from "@/lib/widgets/baseStyle";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { BASE_STYLE, PAGE_STYLE } from "@/lib/widgets/baseStyle";
 import {
   buildWidgetDocument,
   compatibleWidgetCode,
@@ -352,4 +355,71 @@ test("a native document reports a missing runtime without writing the visual", (
     JSON.stringify({ type: "unavailable", secret: SECRET })
   );
   expect(write).not.toHaveBeenCalled();
+});
+
+describe("the page look", () => {
+  // The frame's runtime, as the build writes it to /widget-libs/frame.js.
+  function frameStyle(init: { page: boolean }): string {
+    const runtime = spawnSync(
+      "bun",
+      ["run", path.join(__dirname, "../../../tools/widgetFrame.ts")],
+      { encoding: "utf8" }
+    ).stdout;
+    const style = { textContent: "" };
+    const frame: { onyxFrame?: (init: object) => void } = {};
+    const page = {
+      createElement: () => style,
+      head: {
+        // The style is in place before the bridge starts, which this stops.
+        appendChild() {
+          throw new Error("styled");
+        },
+      },
+    };
+    new Function("window", "document", runtime)(frame, page);
+    expect(() => frame.onyxFrame!(init)).toThrow("styled");
+    return style.textContent;
+  }
+
+  test("is in a hosted page's frame only, after the base styles", () => {
+    expect(frameStyle({ page: false })).toBe(BASE_STYLE);
+    expect(frameStyle({ page: true })).toBe(BASE_STYLE + PAGE_STYLE);
+  });
+
+  test("puts a card's list and table under its description, on the fixture's own markup", () => {
+    const style = document.createElement("style");
+    style.textContent = BASE_STYLE + PAGE_STYLE;
+    document.head.appendChild(style);
+    document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(
+      readFileSync(
+        path.join(__dirname, "__fixtures__/hosted-page-tabs.html"),
+        "utf8"
+      )
+    )![1]!;
+    const marginTop = (selector: string) => {
+      const element = document.querySelector(selector)!;
+      expect(element.previousElementSibling).toHaveClass("label");
+      return getComputedStyle(element).marginTop;
+    };
+    expect(marginTop("#overview .card > .list")).toBe("14px");
+    expect(marginTop("#orders .card:last-child > table")).toBe("8px");
+    style.remove();
+    document.body.innerHTML = "";
+  });
+
+  test("adds no specificity, takes every colour from the theme, and adds one weight for emphasis", () => {
+    const rules = PAGE_STYLE.split("\n").filter((line) => line.includes("{"));
+    expect(rules.length).toBeGreaterThan(40);
+    expect(
+      rules.filter((rule) => !/^(:where\(|:root \{|body \{|\.onyx-)/.test(rule))
+    ).toEqual([]);
+    expect(PAGE_STYLE).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
+    const weights = new Set(
+      Array.from(
+        PAGE_STYLE.matchAll(/font(?:-weight)?:\s*(\d{3})\b/g),
+        ([, weight]) => weight
+      )
+    );
+    expect([...weights].sort()).toEqual(["400", "500", "600"]);
+  });
 });

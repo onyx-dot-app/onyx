@@ -207,6 +207,15 @@ also lists it in `ChatMessage.files` ([[chat-persistence]]). The version rows
 cascade from the file record and the artifact, and the artifact from the chat
 session, so a chat delete must delete the files before the session.
 
+**Published artifacts.** The owner of a chat can host an HTML published file as a
+page with its own link, shares, comments, saved data and data requests.
+[[hosted-pages]] owns the `hosted_page` row and every row keyed on it, the
+routes under `/chat/pages`, the page tools and the web view. This component
+keeps the artifact and its versions: a publish to a page adds a version
+through `db/chat.py:save_chat_artifact`, each delete of a page is
+`db/chat.py:delete_chat_artifact`, and a hand-over moves the artifact with
+`db/chat.py:move_chat_artifact__no_commit`.
+
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
 owner's current email as its only ACL entry, no projects, personas or document
@@ -254,7 +263,10 @@ tools `library_read` and `library_find` ([[code-execution]]) read it.
 `library_search` (and the `artifact` tool's list with a
 query) searches these documents with `attached_document_ids` set to the
 artifacts that its database query keeps, with no ACL, and reports
-`content_indexed` from `index_status` ([[code-execution]]).
+`content_indexed` from `index_status` ([[code-execution]]). That query also
+keeps the artifacts of other users that are shared with the user, whose
+documents name only their owner
+([[hosted-pages#shared-page-search-and-read-only]]).
 
 **Serving.** `server/query_and_chat/chat_backend.py:fetch_chat_file` resolves
 the id, calls `backend/onyx/access/access.py:user_can_access_chat_file`, and
@@ -504,6 +516,8 @@ own id, so `/chat/file/{preview id}` is a 404.
 - [[llm-providers]]: tokenizers and the vision model for embedded images.
 - [[background-jobs]]: the user-file processing, sync and delete workers.
 - [[access-control]]: the connector-file branch of the read check.
+- [[hosted-pages]]: a new version of a published artifact copies the page's data
+  requests, and a publish to a page asks the page's edit check.
 
 ---
 

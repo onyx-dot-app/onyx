@@ -63,6 +63,13 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+let mockHostedPages = true;
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({
+    appName: "Onyx",
+    hosted_pages_enabled: mockHostedPages,
+  }),
+}));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   createScheduledTask: jest.fn(),
   runScheduledTaskNow: jest.fn(),
@@ -137,6 +144,27 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     );
   },
 }));
+jest.mock("@/sections/scheduledTasks/TaskPagePicker", () => ({
+  __esModule: true,
+  default: function MockPagePicker({
+    value,
+    onChange,
+    saved,
+  }: {
+    value: string | null;
+    onChange: (pageId: string | null) => void;
+    saved: { artifact_id: string } | null;
+  }) {
+    return (
+      <>
+        <output data-testid="chosen-page">{value ?? "none"}</output>
+        <output data-testid="saved-page">{saved?.artifact_id ?? "none"}</output>
+        <button onClick={() => onChange("page-2")}>choose page 2</button>
+        <button onClick={() => onChange(null)}>choose no page</button>
+      </>
+    );
+  },
+}));
 const mockPolicyUrls: string[] = [];
 let mockRedirect: ((integrationId: number) => boolean | void) | undefined;
 jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
@@ -180,6 +208,7 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
 beforeEach(() => {
   mockTask = undefined;
   mockValidating = false;
+  mockHostedPages = true;
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
   jest.mocked(runScheduledTaskNow).mockReset();
@@ -314,6 +343,103 @@ it("sends no schedule when the user only renames a task", async () => {
       integrations: [],
     })
   );
+});
+
+it("creates a task that refreshes the chosen page", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("none");
+  expect(leaveIsBlocked()).toBe(false);
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByRole("button", { name: "choose page 2" }));
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(createScheduledTask).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Digest", page_id: "page-2" })
+    )
+  );
+});
+
+it("sends the page of a task only when the user changed it", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    page: { artifact_id: "page-1", name: "Report", available: true },
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  const { unmount } = render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("page-1");
+  expect(screen.getByTestId("saved-page")).toHaveTextContent("page-1");
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenLastCalledWith("task", {
+      name: "Digests",
+      prompt: "Summarize",
+      integrations: [],
+    })
+  );
+  unmount();
+
+  render(<ScheduledTaskEditor taskId="task" />);
+  expect(leaveIsBlocked()).toBe(false);
+  await user.click(screen.getByRole("button", { name: "choose page 2" }));
+  // A page change is an edit that a leave would lose.
+  expect(leaveIsBlocked()).toBe(true);
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenLastCalledWith("task", {
+      name: "Digest",
+      prompt: "Summarize",
+      integrations: [],
+      page_id: "page-2",
+    })
+  );
+});
+
+it("takes the page off a task when the user chooses none", async () => {
+  const user = setupUser();
+  // The page is gone: the save still sends nothing until the user chooses.
+  mockTask = savedTask({
+    status: "PAUSED",
+    page: { artifact_id: "page-1", name: null, available: false },
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("page-1");
+  await user.click(screen.getByRole("button", { name: "choose no page" }));
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Digest",
+      prompt: "Summarize",
+      integrations: [],
+      page_id: null,
+    })
+  );
+});
+
+it("clears a refused save when the user changes the page", async () => {
+  const user = setupUser();
+  const reason =
+    "The artifact was not found. Choose a published artifact that you can edit.";
+  jest.mocked(createScheduledTask).mockRejectedValue(new Error(reason));
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByRole("button", { name: "choose page 2" }));
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+
+  await user.click(screen.getByRole("button", { name: "choose no page" }));
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
 });
 
 it("saves an edited task, then runs it", async () => {
@@ -493,6 +619,7 @@ const DRAFT = {
   mode: "interval",
   payload: { unit: "minutes", every: 15 },
   integrations: { links: [], connectingId: 9 },
+  pageId: null,
 };
 
 function leaveIsBlocked() {
@@ -565,14 +692,38 @@ it("saves the form before a sign-in leaves the page, without a leave warning", a
   render(<ScheduledTaskEditor />);
   await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
   await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  await user.click(screen.getByRole("button", { name: "choose page 2" }));
   await user.click(screen.getByRole("button", { name: "sign in in this tab" }));
 
   expect(JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "")).toEqual({
     ...DRAFT,
     name: "Digest",
+    pageId: "page-2",
   });
   expect(leaveIsBlocked()).toBe(false);
   sessionStorage.clear();
+});
+
+it("restores the page that a sign-in redirect saved, and keeps the page of a draft without one", () => {
+  sessionStorage.setItem(
+    DRAFT_KEY,
+    JSON.stringify({ ...DRAFT, pageId: "page-2" })
+  );
+  const { unmount } = render(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("page-2");
+  unmount();
+
+  // A draft that an earlier version kept has no page.
+  const { pageId: _pageId, ...earlier } = DRAFT;
+  sessionStorage.setItem(
+    draftKey("scheduledTask", ":user-1:task"),
+    JSON.stringify(earlier)
+  );
+  mockTask = savedTask({
+    page: { artifact_id: "page-1", name: "Report", available: true },
+  });
+  render(<ScheduledTaskEditor taskId="task" />);
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("page-1");
 });
 
 it("warns before leaving a restored draft even when only its integrations changed", () => {
@@ -733,6 +884,7 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
       payload: { time_of_day: "08:00", weekdays: [1, 3] },
     },
     integrations: LINKS,
+    page: { artifact_id: "page-1", name: "Report", available: true },
   });
   jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
   window.history.replaceState(null, "", duplicateScheduledTaskHref("source"));
@@ -741,6 +893,9 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
   expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
     "Copy of Digest"
   );
+  // The copy is a new task, so the page is its choice, not a saved page.
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("page-1");
+  expect(screen.getByTestId("saved-page")).toHaveTextContent("none");
   // A copy is a new task: the form saves with a create, not an update.
   expect(screen.getByTestId("save-and-run-scheduled-task")).toBeInTheDocument();
   expect(mockPolicyUrls.at(-1)).toBe("/api/scheduled-tasks/action-policies");
@@ -755,10 +910,44 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
       editor_payload: { time_of_day: "08:00", weekdays: [1, 3] },
       timezone: mockBrowserZone,
       integrations: LINKS,
+      page_id: "page-1",
       run_immediately: false,
     })
   );
   expect(updateScheduledTask).not.toHaveBeenCalled();
+});
+
+it("copies a task without its page while hosted pages are off", async () => {
+  const user = setupUser();
+  mockHostedPages = false;
+  mockTask = savedTask({
+    id: "source",
+    page: { artifact_id: "page-1", name: "Report", available: true },
+  });
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("source"));
+  render(<ScheduledTaskEditor />);
+
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() => expect(createScheduledTask).toHaveBeenCalledTimes(1));
+  expect(createScheduledTask).toHaveBeenCalledWith(
+    expect.not.objectContaining({ page_id: expect.anything() })
+  );
+});
+
+it("copies a task without its page when the page is gone", () => {
+  mockTask = savedTask({
+    id: "source",
+    page: { artifact_id: "page-1", name: null, available: false },
+  });
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("source"));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
+    "Copy of Digest"
+  );
+  expect(screen.getByTestId("chosen-page")).toHaveTextContent("none");
 });
 
 it("copies the fresh source, not a cached one, and keeps it when the source changes again", () => {

@@ -1,4 +1,5 @@
 from collections.abc import Collection, Mapping, Sequence
+from itertools import chain
 from typing import Any
 from uuid import UUID
 
@@ -8,11 +9,9 @@ from sqlalchemy import (
     any_,
     cast,
     delete,
-    func,
     literal_column,
     or_,
     select,
-    union,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -21,9 +20,10 @@ from sqlalchemy.types import UserDefinedType
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
+from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.document import (
     mark_documents_for_sync__no_commit,
-    select_indexed_cc_pair_document_ids,
+    stream_document_columns_for_connector_credential_pair,
 )
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -97,10 +97,12 @@ def delete_public_external_group_for_cc_pair__no_commit(
     )
 
 
-# Each statement writes or deletes at most this many rows, so that it stays far
-# under a statement_timeout on the role.
+# Each statement writes or deletes at most this many rows, and each fetch of a
+# server-side cursor reads at most this many, so that it stays far under a
+# statement_timeout on the role.
 _UPSERT_BATCH_SIZE = 5000
 _DELETE_BATCH_SIZE = 5000
+_READ_BATCH_SIZE = 5000
 
 
 def _mark_group_documents_for_sync__no_commit(
@@ -113,12 +115,30 @@ def _mark_group_documents_for_sync__no_commit(
     and a document permission sync sees no change when only the group changed."""
     if not external_group_ids:
         return
-    mark_documents_for_sync__no_commit(
-        db_session,
-        select_indexed_cc_pair_document_ids([cc_pair_id]).where(
-            Document.external_user_group_ids.overlap(list(external_group_ids))
-        ),
-    )
+    cc_pair = get_connector_credential_pair_from_id(db_session, cc_pair_id)
+    if cc_pair is None:
+        return
+    # Two rules keep the planner on ix_document_external_user_group_ids, and not
+    # on a read of every document. One group per lookup, because for many groups
+    # it expects many matches. And the pair's ids as values, because a join with
+    # connector_credential_pair, which is often too small to have statistics,
+    # makes it expect that the pair has almost no documents.
+    for external_group_id in external_group_ids:
+        mark_documents_for_sync__no_commit(
+            db_session,
+            select(Document.id)
+            .join(
+                DocumentByConnectorCredentialPair,
+                DocumentByConnectorCredentialPair.id == Document.id,
+            )
+            .where(
+                DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == cc_pair.credential_id,
+                Document.chunk_count.is_not(None),
+                Document.external_user_group_ids.overlap([external_group_id]),
+            ),
+        )
 
 
 def upsert_external_groups(
@@ -368,19 +388,16 @@ def fetch_referenced_external_group_ids_for_cc_pair(
 ) -> set[str]:
     """The stored group ids that start with ``group_id_prefix`` and that a
     document or hierarchy node of the cc-pair grants access to."""
-    document_group_ids = (
-        select(func.unnest(Document.external_user_group_ids).label("group_id"))
-        .join(
-            DocumentByConnectorCredentialPair,
-            DocumentByConnectorCredentialPair.id == Document.id,
-        )
-        .where(
-            DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
-            DocumentByConnectorCredentialPair.credential_id == cc_pair.credential_id,
-        )
+    # The prefix and the duplicates are handled here, not in SQL: a fetch would
+    # then read many rows to return few.
+    document_rows = stream_document_columns_for_connector_credential_pair(
+        db_session,
+        cc_pair.connector_id,
+        cc_pair.credential_id,
+        select(Document.external_user_group_ids),
     )
-    node_group_ids = (
-        select(func.unnest(HierarchyNode.external_user_group_ids).label("group_id"))
+    node_rows = db_session.execute(
+        select(HierarchyNode.external_user_group_ids)
         .join(
             HierarchyNodeByConnectorCredentialPair,
             HierarchyNodeByConnectorCredentialPair.hierarchy_node_id
@@ -391,12 +408,11 @@ def fetch_referenced_external_group_ids_for_cc_pair(
             HierarchyNodeByConnectorCredentialPair.credential_id
             == cc_pair.credential_id,
         )
+        .execution_options(yield_per=_READ_BATCH_SIZE)
     )
-    referenced = union(document_group_ids, node_group_ids).subquery()
-    return set(
-        db_session.scalars(
-            select(referenced.c.group_id).where(
-                referenced.c.group_id.startswith(group_id_prefix, autoescape=True)
-            )
-        ).all()
-    )
+    return {
+        group_id
+        for (group_ids,) in chain(document_rows, node_rows)
+        for group_id in group_ids or []
+        if group_id.startswith(group_id_prefix)
+    }

@@ -34,7 +34,7 @@ from onyx.connectors.models import (
 )
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.document import get_document_ids_claimed_by_other_sources
-from onyx.db.enums import AccessType
+from onyx.db.enums import AccessType, CCPairRole
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -247,6 +247,7 @@ def _persist_hierarchy_nodes(
             cc_pair.connector.source, covered_from=None
         ),
         is_connector_public=cc_pair.access_type == AccessType.PUBLIC,
+        claim_only=cc_pair.role == CCPairRole.USER,
     )
     cache_hierarchy_nodes_batch(
         redis_client=get_redis_client(tenant_id=tenant_id),

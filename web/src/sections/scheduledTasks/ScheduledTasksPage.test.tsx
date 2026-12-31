@@ -356,3 +356,92 @@ it("never shows a run that ended in this minute as in the future", () => {
   expect(mine).toHaveTextContent("Succeeded · now");
   jest.mocked(useNowMinute).mockImplementation(() => Date.now());
 });
+
+const PAGE = { artifact_id: "page-1", name: "Report", available: true };
+const GONE_PAGE = { artifact_id: "page-2", name: null, available: false };
+
+function showTasks(items: ScheduledTaskListItem[]) {
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: { items },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+  render(<ScheduledTasksPage />);
+  return screen.getByRole("region", { name: "Your Automations" });
+}
+
+it("shows the last refresh of an automation's page: updated, waiting or failed", () => {
+  const ended = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  function refresh(
+    name: string,
+    run: Partial<NonNullable<ScheduledTaskListItem["last_run"]>>
+  ): ScheduledTaskListItem {
+    return {
+      ...task(name, "ACTIVE"),
+      page: PAGE,
+      last_run: {
+        id: `run-${name}`,
+        status: "SUCCEEDED",
+        trigger_source: "SCHEDULED",
+        started_at: ended,
+        finished_at: ended,
+        chat_session_id: null,
+        summary: null,
+        skip_reason: null,
+        error_class: null,
+        revision: 1,
+        viewed_revision: null,
+        published_page_version: null,
+        ...run,
+      },
+    };
+  }
+
+  const mine = showTasks([
+    refresh("Updated", { published_page_version: 4 }),
+    refresh("Waiting", { status: "AWAITING_APPROVAL", finished_at: null }),
+    refresh("Unchanged", { status: "FAILED", error_class: "page_not_updated" }),
+    // A run from before the automation named its page updated no page.
+    refresh("Earlier", {}),
+  ]);
+
+  expect(mine).toHaveTextContent("Artifact updated · 2h ago");
+  expect(mine).toHaveTextContent("Awaiting approval · 2h ago");
+  expect(mine).toHaveTextContent("Failed · 2h ago");
+  expect(mine).toHaveTextContent("Succeeded · 2h ago");
+  expect(mine).not.toHaveTextContent("page is gone");
+});
+
+it("shows that an automation is paused because its page is gone, with no next run", async () => {
+  const user = setupUser();
+  const nextRun = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+  const mine = showTasks([
+    { ...task("Paused by page", "PAUSED"), page: GONE_PAGE },
+    // The page went a moment ago, and the server has not paused the task yet.
+    {
+      ...task("Not paused yet", "ACTIVE"),
+      page: GONE_PAGE,
+      next_run_at: nextRun,
+    },
+    { ...task("Paused by me", "PAUSED"), page: PAGE },
+    { ...task("Running", "ACTIVE"), page: PAGE, next_run_at: nextRun },
+    // A completed automation has no more runs, so it is not paused.
+    { ...task("Done", "COMPLETED"), page: GONE_PAGE },
+  ]);
+
+  expect(within(mine).getAllByText("Paused: artifact is gone")).toHaveLength(2);
+  expect(within(mine).getAllByText("Paused")).toHaveLength(1);
+  expect(within(mine).getAllByText("Completed")).toHaveLength(1);
+  // Only the automation whose page is there shows its next run.
+  expect(within(mine).getAllByText(/Next run/)).toHaveLength(1);
+  await user.hover(within(mine).getAllByText("Paused: artifact is gone")[0]!);
+  expect(
+    (
+      await screen.findAllByText(
+        "This automation cannot run while its artifact is gone. Edit it to choose another artifact or no artifact, then resume it."
+      )
+    ).length
+  ).toBeGreaterThan(0);
+});

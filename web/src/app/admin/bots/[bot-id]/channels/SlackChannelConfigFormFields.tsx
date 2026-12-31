@@ -72,9 +72,13 @@ export function SlackChannelConfigFormFields({
   };
 
   const documentSetContainsPrivate = (documentSet: DocumentSetSummary) => {
-    return documentSet.cc_pair_summaries.some(
-      (summary) =>
-        summary.access_type === "private" || summary.access_type === "personal"
+    return (
+      documentSet.has_personal_index_content === true ||
+      documentSet.cc_pair_summaries.some(
+        (summary) =>
+          summary.access_type === "private" ||
+          summary.access_type === "personal"
+      )
     );
   };
 

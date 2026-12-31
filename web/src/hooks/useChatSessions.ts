@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import useSWRInfinite from "swr/infinite";
+import { setChatSessionPinned as requestChatSessionPinned } from "@/app/app/services/lib";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -25,6 +26,8 @@ const MIN_LOADING_DURATION_MS = 500;
 interface ChatSessionsResponse {
   sessions: ChatSession[];
   has_more: boolean;
+  // Only the first page has it, and an older API has none.
+  pinned_sessions?: ChatSession[];
 }
 
 export interface PendingChatSessionParams {
@@ -35,6 +38,16 @@ export interface PendingChatSessionParams {
 
 interface UseChatSessionsOutput {
   chatSessions: ChatSession[];
+  /** The chats that the user pinned, newest pin first, also a project's. */
+  pinnedChatSessions: ChatSession[];
+  /** `chatSessions` without the pinned chats: what Recents shows. */
+  recentChatSessions: ChatSession[];
+  /** Pins a chat or removes its pin. The lists change at once, and go back
+   *  when the server refuses, which also throws. */
+  setChatSessionPinned: (
+    chatSession: ChatSession,
+    pinned: boolean
+  ) => Promise<void>;
   currentChatSessionId: string | null;
   currentChatSession: ChatSession | null;
   agentForCurrentChatSession: MinimalAgent | null;
@@ -224,6 +237,13 @@ export default function useChatSessions(): UseChatSessionsOutput {
     return [...remainingPending, ...allFetchedSessions];
   }, [allFetchedSessions, pendingSessions]);
 
+  const pinnedChatSessions = data?.[0]?.pinned_sessions ?? EMPTY_SESSIONS;
+  const recentChatSessions = useMemo(() => {
+    if (pinnedChatSessions.length === 0) return chatSessions;
+    const pinnedIds = new Set(pinnedChatSessions.map((s) => s.id));
+    return chatSessions.filter((s) => !pinnedIds.has(s.id));
+  }, [chatSessions, pinnedChatSessions]);
+
   const currentChatSessionId = appPosition.chat();
 
   // `chatSessions` is the Recents feed, which excludes project chats on purpose
@@ -236,12 +256,15 @@ export default function useChatSessions(): UseChatSessionsOutput {
       chatSessions.find(
         (chatSession) => chatSession.id === currentChatSessionId
       ) ??
+      pinnedChatSessions.find(
+        (chatSession) => chatSession.id === currentChatSessionId
+      ) ??
       activeProject?.chat_sessions.find(
         (chatSession) => chatSession.id === currentChatSessionId
       ) ??
       null
     );
-  }, [chatSessions, activeProject, currentChatSessionId]);
+  }, [chatSessions, pinnedChatSessions, activeProject, currentChatSessionId]);
 
   const agentForCurrentChatSession =
     useFindAgentForCurrentChatSession(currentChatSession);
@@ -281,6 +304,9 @@ export default function useChatSessions(): UseChatSessionsOutput {
           pages?.map((page) => ({
             ...page,
             sessions: page.sessions.filter((s) => s.id !== sessionId),
+            pinned_sessions: page.pinned_sessions?.filter(
+              (s) => s.id !== sessionId
+            ),
           })),
         { revalidate: false }
       );
@@ -290,8 +316,43 @@ export default function useChatSessions(): UseChatSessionsOutput {
 
   const refreshChatSessions = useCallback(() => mutate(), [mutate]);
 
+  const setChatSessionPinned = useCallback(
+    async (chatSession: ChatSession, pinned: boolean) => {
+      await mutate(
+        async () => {
+          await requestChatSessionPinned(chatSession.id, pinned);
+          return undefined;
+        },
+        {
+          optimisticData: (pages) =>
+            (pages ?? []).map((page, index) => {
+              if (index !== 0) return page;
+              const others = (page.pinned_sessions ?? []).filter(
+                (s) => s.id !== chatSession.id
+              );
+              const pin = {
+                ...chatSession,
+                pinned_at: new Date().toISOString(),
+              };
+              return {
+                ...page,
+                pinned_sessions: pinned ? [pin, ...others] : others,
+              };
+            }),
+          rollbackOnError: true,
+          populateCache: false,
+          revalidate: true,
+        }
+      );
+    },
+    [mutate]
+  );
+
   return {
     chatSessions,
+    pinnedChatSessions,
+    recentChatSessions,
+    setChatSessionPinned,
     currentChatSessionId,
     currentChatSession,
     agentForCurrentChatSession,

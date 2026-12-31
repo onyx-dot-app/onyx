@@ -21,6 +21,16 @@
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it
   looked live: reasoning, tool steps, sources, the answer and its citations.
+- **A user pins a chat** that they own (`ChatSession.pinned_at`,
+  `db/chat.py:set_chat_session_pinned`). Only a chat that the pinned list
+  shows can be pinned (`db/chat.py:_pinnable_chat`): a root chat that is not
+  deleted, not incognito, not an OnyxBot chat and not a scheduled task run.
+  Any other chat is not found. A second pin keeps
+  the time of the first, and a delete of the chat removes the pin. The first
+  page of the chat list without a `project_id` carries the pinned chats,
+  newest pin first, in a project or not (`db/chat.py:get_pinned_chat_sessions`,
+  `ChatSessionsResponse.pinned_sessions`), so a pinned chat past the first
+  page of history still shows.
 - **A user who edits a sent message** gets a new branch, not an overwrite. The
   conversation continues from the edit. A branch switcher moves between the
   original and each edit, and the rest of the conversation follows the chosen
