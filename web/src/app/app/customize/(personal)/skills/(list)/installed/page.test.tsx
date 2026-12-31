@@ -1,4 +1,4 @@
-import Page from "@/app/app/customize/skills/(list)/installed/page";
+import Page from "@/app/app/customize/(personal)/skills/(list)/installed/page";
 
 const mockRedirect = jest.fn();
 jest.mock("@opal/navigation", () => ({

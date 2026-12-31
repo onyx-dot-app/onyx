@@ -16,7 +16,7 @@ and per-agent usage stats.
   sets, single documents, connector folders, or the user's own files), tools,
   starter messages and an icon. CE grants `ADD_AGENTS` to every user. EE grants
   it through groups.
-- **Integrations in the editor.** The agent editor links integrations by id,
+- **Integrations in the editor.** The Tools tab of an agent's page links integrations by id,
   not single MCP or OpenAPI tools. `web/src/sections/agents/AgentIntegrationsSection.tsx`
   offers the integrations of `GET /integrations/agent-catalog` and saves
   `integrations: [{integration_id, action_settings}]`, where
@@ -24,25 +24,29 @@ and per-agent usage stats.
   argument_overrides: {action id: {...}}}`. The backend stores `default` as
   the link's `default_policy` and each action as a
   `persona__integration_action` row; a save refuses an action id that is not
-  an action of that integration. For each action the owner
-  picks Use the agent default (no entry), Use the integration setting
-  (`inherit`), Allow, Ask or Blocked, and a "Default for other actions" row
-  covers the actions with no entry. Allow is hidden when the admin value is
-  locked (`web/src/lib/agents/integrations.ts:lockReason`), except a value
-  that is already stored. Auto is not an agent setting: it is the approval
+  an action of that integration. Each integration is a folding card (logo
+  and name header, folded for an integration the agent had when the editor
+  opened) around the shared `IntegrationActionsTable`. For each action the
+  owner presses Allow, Ask or Blocked in the shared `PolicyToggle`, or picks
+  Use the agent default (no entry) or Use the integration setting
+  (`inherit`) in the row's "…" menu. A "Default for New Actions" row (a
+  `PolicyToggle` with Clear for `inherit`) covers the actions with no entry.
+  Allow is disabled when the admin value is locked
+  (`web/src/lib/agents/integrations.ts:lockReason`), except a value that is
+  already stored. The ask hints and the admin link show once per card. Auto is not an agent setting: it is the approval
   mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
-  An agent gives no access: the agent viewer marks an integration the viewer
-  cannot use. Save
+  An agent gives no access: the agent's page lists the integrations the viewer
+  cannot use under "Not Available to You". Save
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
-- **Tool argument overrides** (Advanced Options,
 - **Let Onyx call this agent** (`allow_delegation`) is a setting of the
   agent. It needs a description. A save that turns it on
   without one fails; a save that clears the description and does not send
   the setting (Terraform) turns it off
   (`backend/onyx/db/persona.py:upsert_persona`).
+- **Tool argument overrides** (Settings tab,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
   `action_settings.argument_overrides: {action id: {argument: template}}`.
   A template is text with `{{header.Name}}` placeholders
@@ -88,11 +92,86 @@ and per-agent usage stats.
   ([[#group-share-needs-manage-agents]]). A new sharee gets a notification
   once. A sharee can leave the share list. The owner can transfer ownership;
   the previous owner stays on as an editor.
-- **Pins.** Each user pins agents to the sidebar in their own order. A new
-  account starts with the agents that an admin featured. Featuring an agent
-  later does not change the pins of existing users.
-- **Admins** feature, unlist, reorder, delete and restore agents. EE shows
-  daily messages and unique users for each agent.
+- **Users find agents in Customize → Agents** (`/app/customize/agents`); old
+  `/app/agents` URLs redirect. The other Customize pages sit in the signed-in
+  `(personal)` route group; a guest's Customize shows only Agents, and so
+  does a user whose `userResolution` is still `"loading"`
+  (`lib/customize/hooks.ts:useAgentsOnlyCustomize`, read by the Customize
+  tabs, the home link and the rail link, which skips a saved signed-in page),
+  so a guest never follows a link into the signed-in guard.
+  Agents is a fourth Customize catalog tab
+  (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
+  placed by `lib/customize/placement.ts:placeItem` like the other tabs, from
+  `GET /persona/states`: an agent is added and disabled as a plugin is
+  ([[#install-setting-not-access]]). Your agents holds the agents that are on
+  for the user and the user's own (an own one that is off reads Off and has a
+  "+" that adds it); From your organization holds the other agents with an
+  owner or an owner group; From Onyx those with neither. "+" adds an agent;
+  Disable in "…" turns it off, and a Required agent shows Disable locked. An
+  agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
+  `CustomizePanel`, one page for both panels) reads as a skill's page: the
+  avatar, the name (renamed in place, `onTitleSave`), "by <owner>", then the
+  gear, trash, Share, Enable or Disable, Chat and "…" (Pin; the admin page
+  has no Pin, no Enable and no Disable, and a Required agent has a Required
+  badge in place of Enable or Disable). Chat shows for everyone who can use
+  the agent (`tryInChat.shown` in `CustomizePanel`). An editor clicks the avatar to pick
+  a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
+  once through `PATCH /persona/{id}/fields` (`uploaded_image_id`, `icon_name`;
+  `web/src/lib/agents/svc.ts:patchAgent`), then reloads every agent list.
+  The saves run one at a time, and a pick that a newer pick replaced saves
+  nothing, so an upload that ends late cannot undo the newer avatar.
+- **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
+  each show facts (`web/src/sections/agents/AgentTabViews.tsx`). The Overview
+  has no Source fact, as the header names the owner. The tabs show only
+  what is set: no row reads None or Off, and a tab with nothing set says so
+  in one line (`TabFacts`). The
+  header's gear opens edit mode on the shown tab (`?tab=<tab>&edit=1`, also
+  on Activity, which stays read-only): one Formik for the whole page
+  (`sections/agents/editor/AgentEditor.tsx`), every tab's fields
+  (`sections/agents/editor/AgentFields.tsx`) kept mounted, so a tab change
+  keeps values, errors, uploads and warnings and asks nothing. The header then
+  has only Cancel and Save, and marks each tab with changes
+  (`web/src/sections/agents/editor/agentForm.ts:changedTabs`). Save validates every tab and shows the first
+  tab with an error (`firstError`), then sends one
+  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model, the
+  cutoff, the starters and the avatar take null,
+  `backend/onyx/server/features/persona/models.py:_CLEARABLE_PATCH_FIELDS`) with the changed fields of all tabs (`agentPatch`),
+  against the values when edit mode opened. The route fills every unsent
+  field from the stored agent and runs the whole-agent save in one
+  transaction, so a failed part saves nothing; the draft stays open.
+  `useUnsavedChangesGuard` asks on Cancel with changes and before a leave,
+  also browser Back and Forward (`guardHistoryMoves` in `@opal/navigation`,
+  whose listener `web/src/instrumentation-client.ts` adds before hydration,
+  so before the router's). Built-in tools and integration links go as changes
+  (`add_tool_ids`, `remove_tool_ids`, `set_integrations`,
+  `remove_integration_ids`) that the route applies to the stored values
+  under the save lock, so a save does not undo another editor's change.
+  The name and the avatar save at once from the header, also in edit mode. A
+  save keeps stored built-in tools that no switch shows, and the server checks
+  only the tools a save adds (`upsert_persona`). A whole-agent
+  `PATCH /persona/{id}` from the page would clear fields the viewer cannot read,
+  such as a model they cannot use, so the page never sends one.
+- **Create.** `/new` of both panels is a short page
+  (`web/src/sections/agents/CreateAgentPage.tsx`: name, description,
+  instructions, with a local draft; a saved draft with more fields keeps them
+  through `web/src/sections/agents/editor/agentForm.ts:createRequest`)
+  that opens the agent's page. An id that is not a number shows not found. The
+  old `/app/agents/edit/<id>` URL opens edit mode on Overview
+  (`next.config.js`).
+- **Activity tab.** The agent page shows an Activity tab
+  (`web/src/sections/agents/AgentStats.tsx`: daily messages and unique users
+  from `GET /analytics/assistant/{id}/stats`) only on the Enterprise tier
+  (`useTierAtLeast(Tier.ENTERPRISE)`) and with the agent's `view_stats`
+  permission. `?tab=activity` keeps the tab
+  (`lib/customize/paths.ts:agentPageTabHref`). The old `/ee/agents/stats/<id>`
+  URL redirects to the tab in Customize.
+- **Pins.** Each user pins agents in their own order. Pins are separate from
+  the on state: a new pin adds the agent, and Disable removes the pin. A new
+  account has no pins. Only the user pins an agent: a chat does not. Mobile is the one exception, on purpose: picking an agent turns
+  it on and pins it (`mobile/src/api/chat/agents.ts:ensurePinned`), because
+  mobile has no Pin control. Pins drive the Chat sidebar's Pinned Agents
+  ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
+  the default assistant is off.
 - **No unlisting.** Sharing and availability replaced `is_listed`
   (migration `6f859e35489c` made each unlisted agent private, deleted its
   shares and marked its files for a search permission sync). The persona responses keep `is_listed`, always true and
@@ -112,6 +191,13 @@ and per-agent usage stats.
   copy (`web/src/lib/agents/types.ts:MinimalAgent`), so a change to
   `backend/onyx/server/features/persona/models.py:MinimalPersonaSnapshot`
   reaches the web types when the OpenAPI types are generated again.
+- **Admins** reorder, delete and restore agents, and set the install
+  setting in the agent's Share dialog
+  (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by
+  default or Available for a public agent, and a setting for each shared
+  group. Mobile lists Required and On by default agents as Recommended. The
+  Enterprise tier shows daily messages and unique users for each agent on its
+  Activity tab.
 - **The default "Assistant"** is the agent for every chat that names no agent.
   An admin edits only its system prompt and tools, at Admin > Chat
   Preferences. Nobody can delete it.
@@ -404,9 +490,10 @@ Disable.
 
 - `backend/tests/external_dependency_unit/db/` (the `test_agent_sharing_*`
   files) covers sharing, transfer, lifecycle and the attach guards.
-- `web/tests/e2e/agents/` covers the editor.
 - `backend/tests/integration/tests/personas/` covers create, update, labels,
   pagination and the install setting.
+- `web/tests/e2e/agents/` covers the editor and Customize Add and Disable;
+  `web/tests/e2e/chat/` covers the Pinned Agents sidebar.
 - By hand: share an agent as viewer with a second user who lacks access to one
   of its document sets. The agent must appear in their list, and a search must
   not return the hidden documents.

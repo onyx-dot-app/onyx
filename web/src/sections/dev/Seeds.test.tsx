@@ -33,6 +33,7 @@ it("opens every seeded chat and project through its ordinary detail route", asyn
 });
 it("selects page-specific seeds with list and detail content", () => {
   expect(pageCollections("/app/customize/plugins", false)[0]).toBe("plugins");
+  expect(pageCollections("/app/customize/agents", false)[0]).toBe("agents");
   expect(pageCollections("/app/automations", false)).toEqual(["automations"]);
   expect(pageCollections("/app", true)).toEqual(["agents"]);
   expect(agents.every((a) => a.starter_messages?.length)).toBe(true);

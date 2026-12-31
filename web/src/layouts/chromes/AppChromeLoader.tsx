@@ -10,7 +10,6 @@ import {
   customizeListTab,
 } from "@/layouts/chromes/AppPagesLoading";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import AgentsCatalogLoading from "@/views/AgentsCatalogPage/loading";
 import SettingsPagesLoading from "@/views/settings/loading";
 
 /**
@@ -18,8 +17,8 @@ import SettingsPagesLoading from "@/views/settings/loading";
  * `AppChrome` and of `AdminChrome`, and /app's `loading.tsx`. `go` writes the URL first, so it names the page
  * being loaded, and the loader reads it as `go` wrote it. An admin page gets
  * the admin loader, so its header shows before the chrome changes. A personal
- * settings page keeps the header that all of them have. The agents catalog,
- * the automations list and the Customize lists show their own header. A view of /app (a chat, an agent, a project, a new session) is
+ * settings page keeps the header that all of them have.
+ * The automations list and the Customize lists show their own header. A view of /app (a chat, an agent, a project, a new session) is
  * blank until it mounts and shows its own state. Other pages without a loader
  * of their own get the page loader.
  */
@@ -36,7 +35,6 @@ export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
   const pathname = usePathname();
   if (pathname.startsWith("/admin/") || pathname.startsWith("/ee/admin/"))
     return <AdminChromeLoader />;
-  if (pathname === "/app/agents") return <AgentsCatalogLoading />;
   if (pathname === "/app/settings" || pathname.startsWith("/app/settings/"))
     return <SettingsPagesLoading />;
   if (pathname === "/app/automations") return <AutomationsLoading />;

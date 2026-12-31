@@ -139,11 +139,6 @@ export function formatDateTimeLog(iso: string): string {
   )}:${pad2(d.getSeconds())}`;
 }
 
-export function formatMmDdYyyy(d: string): string {
-  const date = new Date(d);
-  return `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()}`;
-}
-
 /**
  * Format a duration in seconds as MM:SS (e.g. 65 → "01:05").
  */

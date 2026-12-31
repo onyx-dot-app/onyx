@@ -2,7 +2,9 @@
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { useKeptPageShown, usePathname } from "@opal/navigation";
+import { useTranslations } from "next-intl";
+import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { create } from "zustand";
@@ -24,10 +26,13 @@ import {
 } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
 import { pinAgents } from "@/lib/agents/svc";
-import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
+import { useActiveProject } from "@/lib/projects/hooks";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -384,56 +389,16 @@ export function usePinnedAgents() {
 }
 
 /**
- * Pins the agent behind a chat, unless it is pinned already.
- *
- * Opening a chat is how its agent earns a place in the sidebar, so every way of
- * opening one owes this — the sidebar's own rows and the folded projects
- * popover both. It lives here so the two cannot drift.
- *
- * Three chats pin nothing: one whose agent is gone or invisible to this user,
- * which is how a deleted or inaccessible agent degrades; one already pinned;
- * and a plain chat, because the sidebar filters the Assistant out of the
- * pinned list, so pinning it would write a row that is never drawn.
- *
- * A failed pin is reported and dropped. Opening the chat is what the user asked
- * for and has already happened by now, so the pin does not block anything — but
- * the sidebar will be missing an agent they expected, so they are told.
- */
-export function usePinChatAgent() {
-  const { agents } = useAgents();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
-
-  return useCallback(
-    async (chatSession: ChatSession) => {
-      const agent = agents.find((a) => a.id === chatSession.persona_id);
-      if (!agent || agent.id === DEFAULT_AGENT_ID) return;
-      if (pinnedAgents.some((a) => a.id === agent.id)) return;
-
-      try {
-        await togglePinnedAgent(agent, true);
-      } catch {
-        toast.error("Failed to pin the chat's agent");
-      }
-    },
-    [agents, pinnedAgents, togglePinnedAgent]
-  );
-}
-
-/**
- * The agent this chat is running on. There is no agent-less chat — every
- * message is sent against one, and a plain chat is the Assistant, sent
- * explicitly as `personaId: 0`. So this answers whenever any agent is
+ * The agent of the chat session: it answers each message of the chat. A new
+ * chat's chip ({@link useAgentChip}) starts the chat with another agent.
+ * There is no agent-less chat — every message is sent against one, and a
+ * plain chat is the Assistant, sent explicitly as `personaId: 0`. So this answers whenever any agent is
  * available, and `undefined` means the list has not loaded or nothing is
  * eligible, not "no agent".
  *
  * Resolution, first match wins:
  *
- * 1. the agent the location names — the open session's, or the URL's. These
- *    are disjoint in practice: `AGENT_ID` is stripped from the URL the moment
- *    a chat opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`). The session
- *    wins anyway, for a hand-written URL carrying both — the messages already
- *    on screen came from the session's agent, and the URL's would mislabel
- *    them.
+ * 1. the open session's agent. The URL's agent (`?agentId=N`) is the chip's.
  * 2. the Assistant, when eligible — the plain-chat default
  * 3. the first pinned agent. A user who has unpinned everything has nothing
  *    here and falls to step 4.
@@ -444,8 +409,8 @@ export function usePinChatAgent() {
  * "Always Start with an Agent" (`disable_default_assistant`) is a constraint,
  * not a preference: with it on the Assistant is never a valid answer, so it
  * leaves the candidate set up front rather than being skipped at step 2. That
- * is what stops a stale `?agentId=0`, or a session created before the setting
- * was enabled, from routing back to it.
+ * is what stops a session created before the setting was enabled from
+ * routing back to it.
  *
  * An id that matches no eligible agent falls through, which is how a deleted,
  * inaccessible, or disabled agent degrades.
@@ -454,7 +419,7 @@ export function usePinChatAgent() {
  * latching. Its inputs are shared: the open session, the SWR-backed agent
  * list and the pin queue of {@link usePinnedAgents}.
  */
-export function useActiveAgent(): MinimalAgent | undefined {
+export function useSessionAgent(): MinimalAgent | undefined {
   const { agents } = useAgents();
   const path = usePathname();
   const seeds = useSeeds();
@@ -466,11 +431,9 @@ export function useActiveAgent(): MinimalAgent | undefined {
     error: statesError,
   } = useAgentStates();
   const settings = useSettings();
-  const searchParams = useSearchParams();
   const { currentChatSession } = useChatSessions();
 
   const assistantDisabled = settings.disable_default_assistant ?? false;
-  const urlAgentIdRaw = searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID);
   const sessionAgentId = currentChatSession?.persona_id;
 
   return useMemo(() => {
@@ -480,11 +443,9 @@ export function useActiveAgent(): MinimalAgent | undefined {
       ? agents.filter((agent) => agent.id !== DEFAULT_AGENT_ID)
       : agents;
 
-    const namedId =
-      sessionAgentId ?? (urlAgentIdRaw ? parseInt(urlAgentIdRaw) : undefined);
     const named =
-      eligible.find((agent) => agent.id === namedId) ??
-      examples?.find((agent) => agent.id === namedId);
+      eligible.find((agent) => agent.id === sessionAgentId) ??
+      examples?.find((agent) => agent.id === sessionAgentId);
     if (named) return named;
 
     const assistant = eligible.find((agent) => agent.id === DEFAULT_AGENT_ID);
@@ -510,12 +471,151 @@ export function useActiveAgent(): MinimalAgent | undefined {
     statesLoading,
     statesError,
     sessionAgentId,
-    urlAgentIdRaw,
   ]);
 }
 
 // The key of a new chat's chip starts with this; the URL's agent follows.
 const NEW_CHAT_CHIP_KEY = "new:";
+
+// The new chat (`key`) whose chosen agent the user stopped.
+const useAgentChipStore = create<{ key: string | null }>(() => ({ key: null }));
+
+/** Stops the chip of the new chat that `key` names (the greeting's stop
+ * control and Backspace), so the session's agent answers; null forgets any
+ * stop. */
+export function stopAgentChip(key: string | null) {
+  useAgentChipStore.setState({ key });
+}
+
+/** Forgets the stop of a new chat's chip (the chat that `key` names, or any
+ * new chat), so the chip starts again from the URL's agent. */
+export function resetNewChatChip(key?: string) {
+  const stored = useAgentChipStore.getState();
+  if (!stored.key?.startsWith(NEW_CHAT_CHIP_KEY)) return;
+  if (key !== undefined && stored.key !== key) return;
+  stopAgentChip(null);
+}
+
+/** A new chat's chip stop lasts while its page is open and shows. The next
+ * visit to the same URL, or New Session on it, starts from the URL's agent
+ * again, as the first visit did. A kept page stays mounted while another
+ * page shows, so hiding it ends the stop too. */
+export function useNewChatChipLifetime(key: string | null) {
+  const shown = useKeptPageShown();
+  useEffect(() => {
+    if (key?.startsWith(NEW_CHAT_CHIP_KEY) && !shown) resetNewChatChip(key);
+  }, [key, shown]);
+  useEffect(() => {
+    if (!key?.startsWith(NEW_CHAT_CHIP_KEY)) return;
+    const unsubscribe = subscribeNewSessionNavigation(() =>
+      resetNewChatChip(key)
+    );
+    return () => {
+      unsubscribe();
+      resetNewChatChip(key);
+    };
+  }, [key]);
+}
+
+/** A new chat's chip: the agent that the user chose to start the chat with
+ * (`?agentId=N`, from a pinned row, the agent page or card, a starter or a
+ * bookmark). The greeting's stop control and Backspace remove it
+ * (`stopAgentChip`). `key` is null in an existing chat, in a project
+ * and outside the chat pages (the extension's new tab). */
+export function useAgentChip(): {
+  key: string | null;
+  agent: MinimalAgent | undefined;
+  /** The URL names an agent that the user cannot read, so the session's
+   * agent answers in its place. */
+  unavailable: boolean;
+} {
+  const appPosition = useAppPosition();
+  const activeProject = useActiveProject();
+  const { agents, isLoading: agentsLoading, error: agentsError } = useAgents();
+  const path = usePathname();
+  const seeds = useSeeds();
+  const sessionAgent = useSessionAgent();
+  const incognito = useIncognitoOptional()?.incognitoEnabled ?? false;
+  const stored = useAgentChipStore();
+  // Only the app's new chat pages offer a chip. Any other path that reads as
+  // a new session, such as the extension's new tab, keeps its own agent.
+  const key =
+    activeProject !== null ||
+    path !== "/app" ||
+    appPosition.chat() !== null ||
+    !(appPosition.isNewSession() || appPosition.isAgent())
+      ? null
+      : `${NEW_CHAT_CHIP_KEY}${appPosition.agent()}`;
+  const agentId = stored.key === key ? null : appPosition.agent();
+  const agent = [
+    ...agents,
+    ...(path === "/app" ? (seeds.agents ?? []) : []),
+  ].find((agent) => agent.id === agentId && agent.id !== DEFAULT_AGENT_ID);
+  const urlAgentId = appPosition.agent();
+  return {
+    key,
+    agent:
+      key !== null && !incognito && agent?.id !== sessionAgent?.id
+        ? agent
+        : undefined,
+    unavailable:
+      key !== null &&
+      stored.key !== key &&
+      urlAgentId !== null &&
+      urlAgentId !== DEFAULT_AGENT_ID &&
+      !agentsLoading &&
+      !agentsError &&
+      agent === undefined,
+  };
+}
+
+/** A link to an agent that the user cannot read (`chip.unavailable`) says
+ * so once per chat, with the agent page's words, which do not tell whether
+ * the agent exists. The session's agent answers. */
+export function useAgentLinkNotice(chip: {
+  key: string | null;
+  unavailable: boolean;
+}) {
+  const detailCopy = useTranslations("customize.detail");
+  const warned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!chip.unavailable || chip.key === null) return;
+    if (warned.current === chip.key) return;
+    warned.current = chip.key;
+    toast.error(detailCopy("notFoundMessage", { kind: "agent" }));
+  }, [chip.unavailable, chip.key, detailCopy]);
+}
+
+/** The sidebar's one highlighted row outside a chat. A new chat, from New
+ * Session or from an agent's link, highlights its agent's row when the agent
+ * is pinned, else New Session. A chat highlights its own row, in Pinned or in
+ * Recents, instead, and a shared chat highlights its row in Shared, no agent
+ * row. */
+export function useSidebarHighlight(): {
+  pinnedAgentId: number | null;
+  newSession: boolean;
+} {
+  const activeAgent = useActiveAgent();
+  const appPosition = useAppPosition();
+  const pinnedIds = usePinnedAgentIds();
+  const newChat = appPosition.isAgent() || appPosition.isNewSession();
+  const pinnedAgentId =
+    newChat &&
+    activeAgent &&
+    activeAgent.id !== DEFAULT_AGENT_ID &&
+    pinnedIds.includes(activeAgent.id)
+      ? activeAgent.id
+      : null;
+  return { pinnedAgentId, newSession: newChat && pinnedAgentId === null };
+}
+
+/** The current agent: a new chat's chip, else the session's. It answers the
+ * next message. The new chat's greeting, the chat title, the starter prompts,
+ * model, tools, `/` menu and the sidebar's highlight follow it. */
+export function useActiveAgent(): MinimalAgent | undefined {
+  const sessionAgent = useSessionAgent();
+  return useAgentChip().agent ?? sessionAgent;
+}
 
 /**
  * The files attached to the agent in the editor. An upload can end before the

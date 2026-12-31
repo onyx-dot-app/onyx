@@ -13,14 +13,23 @@ jest.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+let mockAnonymous = false;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    user: { id: "user-me", email: "me@example.com" },
+    user: {
+      id: "user-me",
+      email: "me@example.com",
+      is_anonymous_user: mockAnonymous,
+    },
+    userResolution: "resolved",
     isAdmin: false,
   }),
 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockAnonymous = false;
+  jest.restoreAllMocks();
+});
 
 function mockSkills() {
   return mockFetch({
@@ -78,4 +87,16 @@ test("the sidebar warms the integration catalog only after a list loads", async 
       "/api/integrations/catalog"
     )
   );
+});
+
+test("a guest's sidebar has only the Agents tab", async () => {
+  mockAnonymous = true;
+  window.history.replaceState(null, "", "/app/customize/agents");
+  mockSkills();
+  render(<CustomizeSidebarContent />);
+
+  const links = await screen.findAllByRole("link");
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute("href", "/app/customize/agents");
+  expect(links[0]).toHaveAccessibleName(tabs.agents);
 });

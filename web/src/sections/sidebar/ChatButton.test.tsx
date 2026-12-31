@@ -57,10 +57,6 @@ jest.mock("@/lib/navigation/hooks", () => ({
   }),
 }));
 
-jest.mock("@/lib/agents/hooks", () => ({
-  usePinChatAgent: () => jest.fn(),
-}));
-
 jest.mock("@/lib/chat/hooks", () => ({
   ...jest.requireActual("@/lib/chat/hooks"),
   useChatExportMenu: () => ({

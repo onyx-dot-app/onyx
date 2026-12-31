@@ -43,7 +43,7 @@ export type RowHeading =
  * its source, then the states that matter, such as "From your
  * organization · Required". Nothing repeats the heading the row sits under:
  * the organization's or Onyx's source under its own section, a marketplace
- * under its name, Off under Not active. Undefined when nothing is left. */
+ * under its name, Off and Not pinned under Not active. Undefined when nothing is left. */
 export function usePlacementLine(): (
   placement: Placement,
   heading: RowHeading,
@@ -88,7 +88,7 @@ interface RowControlProps {
   id: string;
   /** The item's name, for the controls' accessible names. */
   name: string;
-  /** Integrations connect; skills and plugins enable. */
+  /** Integrations connect; skills, plugins and agents enable. */
   verb: "enable" | "connect";
   placement: Placement;
   onPrimary?: () => void;

@@ -7,6 +7,7 @@ import { useNavigation, usePathname } from "@opal/navigation";
 import { SvgBlocks, SvgLink, SvgOnyxOctagon, SvgPlug } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
+import { useAgentsOnlyCustomize } from "@/lib/customize/hooks";
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import {
   CUSTOMIZE_TABS,
@@ -26,6 +27,9 @@ export default function CustomizeSidebarContent() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
   const pathname = usePathname();
+  const tabs: readonly CustomizeTab[] = useAgentsOnlyCustomize()
+    ? ["agents"]
+    : CUSTOMIZE_TABS;
   const isOpen = (tab: CustomizeTab) => {
     const href = customizeTabHref(tab);
     return pathname === href || pathname.startsWith(`${href}/`);
@@ -40,7 +44,7 @@ export default function CustomizeSidebarContent() {
   return (
     <SidebarLayouts.Body scrollKey="customize-sidebar">
       <SidebarLayouts.Section>
-        {CUSTOMIZE_TABS.map((tab) => (
+        {tabs.map((tab) => (
           <SidebarTab
             key={tab}
             icon={CUSTOMIZE_TAB_ICONS[tab]}
