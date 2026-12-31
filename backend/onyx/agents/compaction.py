@@ -38,7 +38,10 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
+from onyx.prompts.chat_prompts import (
+    CONVERSATION_SUMMARY,
+    CONVERSATION_SUMMARY_REQUEST,
+)
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_BATCH_PROMPT,
     AGENT_COMPACTION_PROMPT,
@@ -370,8 +373,10 @@ def _summarize_from_step_request(
             "messages": [
                 *prefix,
                 UserMessage(
-                    content=AGENT_COMPACTION_PROMPT.format(
-                        summary_tokens=budget.summary
+                    content=CONVERSATION_SUMMARY_REQUEST.format(
+                        request=AGENT_COMPACTION_PROMPT.format(
+                            summary_tokens=budget.summary
+                        )
                     )
                 ),
             ]

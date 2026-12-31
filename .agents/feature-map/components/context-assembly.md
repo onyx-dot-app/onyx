@@ -329,7 +329,10 @@ call ([[agent-runtime]]). The summary reaches the model as a user message in
 (`prompts/chat_prompts.py:CONVERSATION_SUMMARY`), and the history after
 its cutoff follows. The summary request is the cacheable prefix of the assembled request
 with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
-last user message. A provider with prompt caching reads the cached prefix, and
+last user message, in the `prompts/chat_prompts.py:CONVERSATION_SUMMARY_REQUEST`
+tags. `CUSTOM_INSTRUCTIONS` exempts a message in those tags. Without that, an agent
+that refuses other topics can refuse the summary, and the refusal replaces the
+history. A provider with prompt caching reads the cached prefix, and
 the model sees the conversation as it saw it. Request-only context, file notices
 and the reminder are in the uncached tail, so they stay out of the summary. When
 that request does not apply or gives no usable summary,

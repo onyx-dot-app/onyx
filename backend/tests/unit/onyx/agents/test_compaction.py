@@ -98,7 +98,11 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
-from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
+from onyx.prompts.chat_prompts import (
+    CONVERSATION_SUMMARY,
+    CONVERSATION_SUMMARY_REQUEST,
+    CUSTOM_INSTRUCTIONS,
+)
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_PROMPT,
 )
@@ -1151,8 +1155,10 @@ def test_summary_request_is_the_cacheable_prefix_with_one_instruction(
                 "messages": [
                     *step_request.messages[: len(source)],
                     UserMessage(
-                        content=AGENT_COMPACTION_PROMPT.format(
-                            summary_tokens=budget.summary
+                        content=CONVERSATION_SUMMARY_REQUEST.format(
+                            request=AGENT_COMPACTION_PROMPT.format(
+                                summary_tokens=budget.summary
+                            )
                         )
                     ),
                 ]
@@ -2163,3 +2169,11 @@ def test_context_budget_of_a_model_with_a_price_tier(
         int(LIMIT * 0.85),
         recent,
     )
+
+
+def test_custom_instructions_exempt_the_summary_request() -> None:
+    """Without the exemption, an agent that refuses other topics refuses the
+    summary, and the refusal replaces the history."""
+    opening_tag = CONVERSATION_SUMMARY_REQUEST.split("\n", 1)[0]
+    rules, _, _ = CUSTOM_INSTRUCTIONS.partition("{text}")
+    assert f"The one exception is a message in {opening_tag} tags" in rules
