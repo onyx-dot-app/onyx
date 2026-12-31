@@ -154,6 +154,8 @@ def _integration_tools(
     )
     for tool in tools:
         action = tool.integration_action
+        offered_action = by_id.get(action.action_id) if action else None
+        tool.read_only = offered_action is not None and offered_action.read_only is True
         templates = (
             link_settings.argument_overrides.get(action.action_id) if action else None
         )

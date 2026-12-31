@@ -392,6 +392,7 @@ LIST_PROMPT_MAX_CHARS = 1000
 
 
 class ScheduledTaskFindTool(_ScheduledTaskTool[FindRequest]):
+    read_only = True
     display_name = "Find Scheduled Tasks"
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002

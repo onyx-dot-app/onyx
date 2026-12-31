@@ -93,6 +93,14 @@ CONNECTED_FOR_AGENT_NOTICE = (
     + " The agent {agent} asked for it. Call {agent} again if its task is"
     " not done."
 )
+# For an agent that the user named with `@`: its chat goes on, so it keeps
+# what it did.
+CONNECTED_FOR_NAMED_AGENT_NOTICE = (
+    CONNECTED_NOTICE
+    + " {agent}, which the user named, asked for it and does this task. Call"
+    " send_message with target {path} now, so that {agent} goes on. Do not use"
+    " {name} for this task yourself."
+)
 # For the chat's agent, when another agent's open card already asks for the
 # app: that agent goes on after the user connects.
 CONNECT_ASKED_BY_AGENT_NOTE = (

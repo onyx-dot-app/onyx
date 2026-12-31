@@ -48,7 +48,10 @@ from onyx.server.features.sandbox.models import (
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import (
+    ASK_MENTIONED_AGENT_TOOL_NAME,
+    END_TURN_TOOL_NAME,
     PYTHON_TOOL_NAME,
+    SCRIPTED_MENTION_CALL_PREFIX,
     SHOW_WIDGET_TOOL_NAME,
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
@@ -160,8 +163,20 @@ HIDDEN_TOOLS = frozenset(
     {
         GENERATE_PLAN_TOOL_NAME,
         GENERATE_REPORT_TOOL_NAME,
+        END_TURN_TOOL_NAME,
     }
 )
+
+
+def is_hidden_call(name: str, call_id: str) -> bool:
+    """A call that shows no card: a hidden tool's, or a model's call of the
+    mention tool, which the server refuses (only its own calls run named
+    agents)."""
+    return name in HIDDEN_TOOLS or (
+        name == ASK_MENTIONED_AGENT_TOOL_NAME
+        and not call_id.startswith(SCRIPTED_MENTION_CALL_PREFIX)
+    )
+
 
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
@@ -566,7 +581,7 @@ class MessageRenderer:
                 self._argument_streams[event.content_index] = _ArgumentStream(
                     event.tool_call_id, event.tool_name, report
                 )
-            if event.tool_name in HIDDEN_TOOLS:
+            if is_hidden_call(event.tool_name, event.tool_call_id):
                 return result
             result.extend(self._close_answer())
             result.extend(self._close_reasoning())
@@ -660,7 +675,7 @@ class MessageRenderer:
                 flush_content()
                 if (
                     isinstance(block, ToolCall)
-                    and block.name not in HIDDEN_TOOLS
+                    and not is_hidden_call(block.name, block.id)
                     and block.id not in self.tool_placements
                 ):
                     result.extend(self._close_answer())
@@ -675,6 +690,20 @@ class MessageRenderer:
             parts.append(content)
         flush_content()
         result.extend(self.finish())
+        # A step that calls end_turn ends quietly whatever text it wrote.
+        if (
+            self.settings.ends_quietly
+            and (
+                not text
+                or any(call.name == END_TURN_TOOL_NAME for call in message.tool_calls)
+            )
+            and all(is_hidden_call(call.name, call.id) for call in message.tool_calls)
+        ):
+            result.append(
+                packets.Packet(
+                    placement=Placement(turn_index=0), obj=packets.QuietEnd()
+                )
+            )
         if (
             text
             and not self.answer

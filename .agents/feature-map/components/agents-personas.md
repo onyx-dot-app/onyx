@@ -72,8 +72,8 @@ and per-agent usage stats.
   matcher can split at more than one `__`. Otherwise the preset is
   ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails each call,
   and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
-  that the overrides and the user's preset hooks read
-  (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
+  that the overrides, the overrides of the agents that Onyx can call, and the
+  user's preset hooks read (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
   as a turn after an approval, reuse them. A chat whose incognito mode keeps
   no content saves none. A queued message keeps the header values of its own
   request in `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`)
@@ -447,7 +447,15 @@ Disable.
 - **Agents use the plugin install settings, and pins stay.** Customize treats
   agents, skills and plugins alike, so one rule and one set of labels serve
   all of them. Pins stay as the sidebar order; they are not the on state.
+- **`@` always names a subagent, also in a new chat's first message**
+  ([[core-chat-loop]] `mentioned-agents`). Each agent that a message names
+  answers that message as a subagent, and the session's `persona_id` stays
+  the agent that answers. A chat starts with an agent only by an explicit
+  choice (a pinned row, Chat on the agent page or card, a starter,
+  `/app?agentId=N`), else with Onyx. There is no mid-chat handoff.
 - **Delegation is opt-in**, and only Onyx turns outside projects delegate.
+  An agent that the user names with `@` runs whatever its delegation
+  setting.
 
 ---
 

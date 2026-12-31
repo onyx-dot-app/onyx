@@ -205,7 +205,8 @@ If the step has calls, with or without text, the run takes one extra step.
 The runtime resets the step limit so that the extra step is the run's last step.
 Agents that answer on their last step therefore prepare it the same way.
 This can go past `max_steps`, or lower the limit when the step came before it. A run takes at most one extra step.
-A step without calls ends the run `COMPLETE` with its text as the answer. A step without calls or non-blank text fails the run.
+A step without calls ends the run `COMPLETE` with its text as the answer. A step without calls or non-blank text fails the run,
+unless the `accepts_empty_answer` hook accepts its message (a chat root whose named agents answered may add nothing).
 Raise from `after_step` when output validation fails. The run retains the completed output and records the failure.
 
 Both callbacks run on the execution thread. Request assembly and compaction use that thread too.

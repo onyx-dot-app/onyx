@@ -37,6 +37,7 @@ from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import AssistantMessage, Message, ToolResultFields
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import mentioned_persona_id
 from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
@@ -47,6 +48,10 @@ from onyx.tools.tool_implementations.question.shapes import (
 from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
     SCHEDULE_TOOL_NAMES,
     ScheduleShape,
+)
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    EndTurnTool,
 )
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
@@ -148,6 +153,7 @@ def restore_chat_agent(
     delegate: DelegateBuilder = _no_delegate,
     delegated_owner: Callable[[str], str | None] = lambda _agent_id: None,
     can_delegate: bool = False,
+    mention_tool: AskMentionedAgentTool | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -216,9 +222,27 @@ def restore_chat_agent(
             return owned(depth=depth)[1]
 
     context = checkpoint.agent_state
+    # A root whose first step ran the agents that its question named keeps
+    # their tool for its waiting calls, and may add nothing to their answers.
+    mentions = (
+        mention_tool
+        if is_root
+        and mention_tool is not None
+        and any(tool.name == mention_tool.name for tool in snapshot.progress.tools)
+        else None
+    )
+    if mentions is not None:
+        tools = [*tools, mentions, EndTurnTool(names_agents=bool(mentions.calls))]
     chat = ChatFeature(
         is_subagent=not is_root,
-        shows_command_approvals=is_root,
+        # A named agent streams inside its root's response, which shows its
+        # cards.
+        shows_command_approvals=is_root
+        or (
+            owner is not None
+            and state.agent_type == owner
+            and mentioned_persona_id(owner) is not None
+        ),
         messages=context.messages,
         tools=tools,
         code_mode=state.code_mode,
@@ -267,6 +291,9 @@ def restore_chat_agent(
         attach_tool_hooks=attach_tool_hooks,
         chat_session_id=chat_session_id,
         connections=connections,
+        mention_calls=mentions.calls
+        if mentions is not None and mentions.calls
+        else None,
     )
     if is_root and on_root_restored is not None:
         on_root_restored(chat)

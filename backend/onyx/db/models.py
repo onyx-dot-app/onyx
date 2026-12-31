@@ -213,6 +213,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.subagents.models import (
     AgentWaitDetails,
     ChatConfiguration,
+    MentionAnswerDetails,
 )
 from onyx.tools.tool_implementations.web_search.models import WebContentProviderConfig
 from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
@@ -4679,7 +4680,8 @@ SavedToolResultDetails = Annotated[
     | SandboxExecResult
     | ApplyPatchResult
     | PublishedFiles
-    | QuestionToolDetails,
+    | QuestionToolDetails
+    | MentionAnswerDetails,
     Field(discriminator="type"),
 ]
 SAVED_TOOL_RESULT_TYPES: tuple[type[BaseModel], ...] = get_args(
@@ -4941,7 +4943,7 @@ class ChatMessageFeedback(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     chat_message_id: Mapped[int | None] = mapped_column(
-        ForeignKey("chat_message.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("chat_message.id", ondelete="SET NULL"), index=True, nullable=True
     )
     is_positive: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     required_followup: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

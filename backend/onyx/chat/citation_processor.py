@@ -13,7 +13,7 @@ This module provides a citation processor that can:
 import dataclasses
 import re
 from bisect import bisect_right
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from typing import TypeAlias
 
 from onyx.chat.models import CitationMode
@@ -37,6 +37,11 @@ def cited_documents(
         for number, document_id in citation_mapping.items()
         if document_id in documents
     }
+
+
+# An inline code span: a backtick run, then text, then a run of the same
+# length (CommonMark). It can cross a line break but not a blank line.
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
 
 
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
@@ -182,6 +187,23 @@ class CodeFenceTracker:
     def _set_open(self, open_fence: _OpenFence | None) -> None:
         self._open = open_fence
         self._transitions.append(self._line_start)
+
+
+def markdown_code_at(text: str) -> Callable[[int], bool]:
+    """Whether an offset of `text` is in code: a fenced block, found as the
+    stream finds it (`CodeFenceTracker`), or an inline code span."""
+    fences = CodeFenceTracker()
+    fences.feed(text)
+    fences.flush()
+    spans = [
+        span.span()
+        for span in _CODE_SPAN.finditer(text)
+        if not fences.in_code_block_at(span.start())
+    ]
+    return lambda offset: (
+        fences.in_code_block_at(offset)
+        or any(begin <= offset < end for begin, end in spans)
+    )
 
 
 class DynamicCitationProcessor:
@@ -701,3 +723,13 @@ class DynamicCitationProcessor:
         if not self.citation_to_doc:
             return 1
         return max(self.citation_to_doc.keys()) + 1
+
+
+def text_without_citations(text: str) -> str:
+    """`text` as the live answer shows it, without its citations: the
+    stream's processor in `CitationMode.REMOVE`, so code and spacing follow
+    the live rules. For text that keeps no citation map, such as a named
+    agent's answer in its root's saved text."""
+    processor = DynamicCitationProcessor(citation_mode=CitationMode.REMOVE)
+    parts = [*processor.process_token(text), *processor.process_token(None)]
+    return "".join(part for part in parts if isinstance(part, str))

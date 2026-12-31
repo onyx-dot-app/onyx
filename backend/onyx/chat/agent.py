@@ -19,6 +19,7 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
+from onyx.chat.agent_mentions import mention_results_as_input
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
@@ -79,6 +80,7 @@ from onyx.llm.models import (
     Message,
     NamedToolChoice,
     ReasoningEffort,
+    ToolCall,
     ToolChoiceOptions,
     ToolResult,
     ToolResultMessage,
@@ -86,6 +88,7 @@ from onyx.llm.models import (
 )
 from onyx.prompts.chat_prompts import (
     ADDITIONAL_CONTEXT_PROMPT,
+    MENTIONED_AGENT_ROLE,
     ROOT_AGENT_INSTRUCTIONS,
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
@@ -93,11 +96,14 @@ from onyx.prompts.chat_prompts import (
 )
 from onyx.prompts.connector_tools import (
     CONNECTED_FOR_AGENT_NOTICE,
+    CONNECTED_FOR_NAMED_AGENT_NOTICE,
     CONNECTED_NOTICE,
 )
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX, mentioned_persona_id
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -115,6 +121,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     require_deferred,
     with_code_mode,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.prompt import (
     OTHER_OPERATION_MESSAGE,
     PROGRAM_FUNCTION_USE,
@@ -165,6 +172,10 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILLS_READ_TOOL_NAMES,
     skills_catalog,
 )
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    EndTurnTool,
+)
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
     SPAWN_TOOL_NAMES,
@@ -190,6 +201,9 @@ STOP_HOOK_INPUT = (
 )
 
 logger = setup_logger()
+
+_MENTION_PHASE = "mentions"
+_TEXT_PHASE = "text"
 
 
 def _offered_preference(
@@ -268,6 +282,7 @@ class ChatFeature(AgentFeature):
         chat_session_id: UUID | None = None,
         connections: ChatConnections | None = None,
         has_unread_agent_result: Callable[[], bool] | None = None,
+        mention_calls: list[ToolCall] | None = None,
         typed_spawn: bool = False,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
@@ -305,10 +320,16 @@ class ChatFeature(AgentFeature):
         # A typed subagent's own prompt, after the custom instructions.
         self.subagent_type_instructions: str | None = None
         if definition is not None:
-            self.agent_instructions = SUBAGENT_ROLE
-            self.subagent_type_instructions = SUBAGENT_TYPE_INSTRUCTIONS.format(
-                name=definition.name, prompt=definition.prompt
-            )
+            if mentioned_persona_id(definition.address) is not None:
+                # The user reads a named agent's answer, so the format rules
+                # for the user apply to it.
+                self.agent_instructions = MENTIONED_AGENT_ROLE
+                self.subagent_type_instructions = definition.prompt
+            else:
+                self.agent_instructions = SUBAGENT_ROLE
+                self.subagent_type_instructions = SUBAGENT_TYPE_INSTRUCTIONS.format(
+                    name=definition.name, prompt=definition.prompt
+                )
         elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
         elif create_subagent is not None:
@@ -412,6 +433,9 @@ class ChatFeature(AgentFeature):
         # Whether an agent that the root's response started has a result that
         # no step has read. While one does, a reply with no text is a wait.
         self._has_unread_agent_result = has_unread_agent_result
+        # The scripted first step of a root whose question names agents
+        # (`AskMentionedAgentTool`); None for any other run.
+        self.mention_calls = mention_calls
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -583,6 +607,14 @@ class ChatFeature(AgentFeature):
             self.llm,
             feature=self,
             state=state,
+            # A model with no tool calls reads no tool: the named agents run
+            # from the scripted first step, then the root writes text.
+            tool_phases={
+                _MENTION_PHASE: [ASK_MENTIONED_AGENT_TOOL_NAME],
+                _TEXT_PHASE: [],
+            }
+            if self._mentions_without_tools
+            else None,
             agent_id=agent_id,
             previous_run_id=previous_run_id,
             generation_context=GenerationContext(
@@ -591,6 +623,11 @@ class ChatFeature(AgentFeature):
             on_drained=on_drained,
         )
 
+    @property
+    def _mentions_without_tools(self) -> bool:
+        """A turn that names agents on a model with no tool calls."""
+        return self.mention_calls is not None and not self.llm.config.supports_tools
+
     def bind(self) -> RunHooks:
         return RunHooks(
             tools=tuple(
@@ -598,6 +635,7 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
+            accepts_empty_answer=self._adds_nothing,
             prepare_tool_result=partial(self._prepare_sandbox_result, self.sandbox_turn)
             if self.sandbox_turn is not None
             else None,
@@ -607,6 +645,12 @@ class ChatFeature(AgentFeature):
             capture_state=self.capture_state,
             step_limit=None if self.definition is None else self.definition.max_turns,
         )
+
+    def _adds_nothing(self, message: AssistantMessage) -> bool:
+        """A root whose named agents answered may add nothing: the user sees
+        their answers. Only a normal end counts as that; a refusal, a cut-off
+        or a quota stop still fails, after their answers."""
+        return self.mention_calls is not None and ended_normally(message)
 
     def _unknown_tool_hint(self, name: str) -> str | None:
         """What a call of `name`, a tool that the agent does not offer, says
@@ -623,6 +667,58 @@ class ChatFeature(AgentFeature):
                 name=name, use=TOOL_USE.format(name=own)
             )
         return self._code_mode_operation_messages.get(name)
+
+    def _ends_quietly(self, messages: Sequence[Message]) -> bool:
+        """After the answers of the agents that the question named, whether
+        the root's own steps so far only read and none failed. Each tool says
+        whether its calls only read (`Tool.read_only`); a program's calls
+        count one by one."""
+        if self.mention_calls is None:
+            return False
+        tools = {tool.name: tool for tool in self.application_tools}
+        if self._code_tool is not None:
+            tools |= {tool.name: tool for tool in self._code_tool.inner_tools}
+
+        def reads_only(name: str) -> bool:
+            tool = tools.get(name)
+            return tool is not None and tool.read_only
+
+        results = {
+            message.tool_call_id: message
+            for message in messages
+            if isinstance(message, ToolResultMessage)
+        }
+        # A result shows a program at one moment; the latest status of each
+        # cell counts.
+        cell_status: dict[int, str] = {}
+        for message in messages:
+            if not isinstance(message, AssistantMessage):
+                continue
+            if message.text:
+                return False
+            for call in message.tool_calls:
+                if call.name in (ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME):
+                    continue
+                result = results.get(call.id)
+                if result is None or result.is_error:
+                    return False
+                if call.name in RUN_TOOL_NAMES or call.name in WAIT_TOOL_NAMES:
+                    execution = result.details
+                    if not isinstance(execution, CodeModeExecutionResult) or any(
+                        inner.state != "ok" or not reads_only(inner.tool_name)
+                        for inner in execution.all_calls()
+                    ):
+                        return False
+                    cell_status[execution.cell_id] = (
+                        execution.closing.status
+                        if execution.closing is not None
+                        else execution.status
+                    )
+                elif not reads_only(call.name):
+                    return False
+        # A program that still runs can still write; one that failed, timed
+        # out or stopped is a failure that the user must see.
+        return all(status == "completed" for status in cell_status.values())
 
     def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
         """Offer `tools` as DEFERRED code mode functions of this agent, for
@@ -732,6 +828,12 @@ class ChatFeature(AgentFeature):
             # instruction.
             app = shorten(connection.name, MAX_DELEGATED_NAME_CHARS, one_line=True)
             name = shorten(agent.name, MAX_DELEGATED_NAME_CHARS, one_line=True)
+            if agent.path:
+                return CONNECTED_FOR_NAMED_AGENT_NOTICE.format(
+                    name=app, agent=name, path=agent.path
+                )
+            if agent.path is not None:
+                return None
             return CONNECTED_FOR_AGENT_NOTICE.format(
                 name=app,
                 agent=name,
@@ -916,10 +1018,18 @@ class ChatFeature(AgentFeature):
         available_tool_names = {
             tool.name for tool in callable_tools(self.application_tools)
         }
-        if state.step.is_last:
+        # The scripted step runs its calls also as the last step.
+        if state.step.is_last and not (
+            self.mention_calls is not None and state.step.index == 0
+        ):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
+        scripted = (
+            self.mention_calls
+            if self.mention_calls is not None and state.step.index == 0
+            else None
+        )
         code_tool = self._code_tool
         memory_reader = memory_read_name(self.application_tools, self.called_name)
         memory_section = (
@@ -1016,6 +1126,11 @@ class ChatFeature(AgentFeature):
         if self.replays_step_context:
             history = [*state.history, *state.input_messages, *state.messages]
             history.extend(input_messages)
+            # The replay matches the messages that the model reads.
+            if self.mention_calls is not None:
+                history = mention_results_as_input(
+                    history, token_counter=estimate_text_tokens
+                )
             step_messages = build_step_context(
                 history,
                 reminder_message=prompt.reminder,
@@ -1047,9 +1162,38 @@ class ChatFeature(AgentFeature):
                 if len(earlier_context) == len(run_steps)
                 else frozenset(),
             )
+        prepare = partial(
+            prepare_prompt,
+            search_passage_cache=self.search_passage_cache,
+            agent_instructions=self.agent_instructions,
+            subagent_type_instructions=self.subagent_type_instructions,
+            system_prompt=prompt.system_prompt,
+            user_info_prompt=prompt.user_info_prompt,
+            context=context,
+            custom_agent_prompt=prompt.custom_prompt,
+            session_files_message=self.session_files_message,
+            reminder_message=prompt.reminder,
+            request_context_message=request_context_message,
+            context_files=self.context_files,
+            context_file_citations={
+                doc.document_id: number
+                for number, doc in self.initial_citations.items()
+            },
+            token_counter=estimate_text_tokens,
+            all_injected_file_metadata=all_injected_file_metadata,
+            llm_config=self.llm.config,
+            available_tool_names=available_tool_names,
+            step_replay=step_replay,
+        )
         return PreparedStep(
             input_messages=input_messages,
-            allowed_tool_names=allowed_tool_names,
+            allowed_tool_names=allowed_tool_names
+            if scripted is None
+            else frozenset({ASK_MENTIONED_AGENT_TOOL_NAME}),
+            scripted_tool_calls=scripted,
+            tool_phase=(_MENTION_PHASE if scripted is not None else _TEXT_PHASE)
+            if self._mentions_without_tools
+            else None,
             options=GenerationOptions(
                 tool_choice=tool_choice, reasoning_effort=self.reasoning_effort
             ),
@@ -1063,29 +1207,12 @@ class ChatFeature(AgentFeature):
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
                 context=context.change,
+                ends_quietly=self._ends_quietly(state.messages),
             ),
-            assemble_messages=partial(
-                prepare_prompt,
-                search_passage_cache=self.search_passage_cache,
-                agent_instructions=self.agent_instructions,
-                subagent_type_instructions=self.subagent_type_instructions,
-                system_prompt=prompt.system_prompt,
-                user_info_prompt=prompt.user_info_prompt,
-                context=context,
-                custom_agent_prompt=prompt.custom_prompt,
-                session_files_message=self.session_files_message,
-                reminder_message=prompt.reminder,
-                request_context_message=request_context_message,
-                context_files=self.context_files,
-                context_file_citations={
-                    doc.document_id: number
-                    for number, doc in self.initial_citations.items()
-                },
-                token_counter=estimate_text_tokens,
-                all_injected_file_metadata=all_injected_file_metadata,
-                llm_config=self.llm.config,
-                available_tool_names=available_tool_names,
-                step_replay=step_replay,
+            assemble_messages=prepare
+            if self.mention_calls is None
+            else lambda messages: prepare(
+                mention_results_as_input(messages, token_counter=estimate_text_tokens)
             ),
         )
 
@@ -1116,10 +1243,13 @@ class ChatFeature(AgentFeature):
             )
             # With no reason from the provider, an empty reply waits for the
             # response's agents: an unread result starts the next response.
-            if (
-                error.error_code != EMPTY_LLM_RESPONSE_CODE
-                or self._has_unread_agent_result is None
-                or not self._has_unread_agent_result()
+            nothing_to_add = self._adds_nothing(result.message)
+            if error.error_code != EMPTY_LLM_RESPONSE_CODE or not (
+                nothing_to_add
+                or (
+                    self._has_unread_agent_result is not None
+                    and self._has_unread_agent_result()
+                )
             ):
                 raise error
             return self._stop_hooks_continue()
@@ -1227,6 +1357,23 @@ def build_chat_agent(
             connections=connections,
             delegate=delegate,
         )
+    # A restricted key's chat offers only search, in every turn. A model with
+    # no tool calls gets the tool only for the scripted step of a question
+    # that names agents.
+    mention_tool = (
+        mentioned_agents_tool(setup, delegate, inject_memories=inject_memories)
+        if delegate is not None
+        and not is_subagent
+        and not setup.search_only
+        and (llm.config.supports_tools or bool(setup.agent_mentions))
+        else None
+    )
+    if mention_tool is not None:
+        tools = [
+            *tools,
+            mention_tool,
+            EndTurnTool(names_agents=bool(setup.agent_mentions)),
+        ]
     feature = ChatFeature(
         create_subagent=create_subagent if with_subagents else None,
         agent_types=agent_types if with_subagents else (),
@@ -1261,13 +1408,24 @@ def build_chat_agent(
         # caller reads only the final response, and the desktop launcher
         # shows no approval card.
         shows_command_approvals=setup.new_msg_req.stream
-        and not is_subagent
+        # A named agent streams inside its root's response, which shows its
+        # cards.
+        and (
+            not is_subagent
+            or (
+                definition is not None
+                and mentioned_persona_id(definition.address) is not None
+            )
+        )
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
         files_section=setup.files_section,
         connections=connections,
         has_unread_agent_result=has_unread_agent_result,
+        mention_calls=mention_tool.calls
+        if mention_tool is not None and mention_tool.calls
+        else None,
     )
     agent = feature.agent(
         state,
@@ -1277,6 +1435,35 @@ def build_chat_agent(
         on_drained=on_drained,
     )
     return agent, feature
+
+
+def ended_normally(message: AssistantMessage) -> bool:
+    """The model ended its reply itself: a normal stop with no error, not a
+    refusal, a cut-off at the token limit or a provider failure."""
+    return message.stop_reason == "stop" and message.error_message is None
+
+
+def mentioned_agents_tool(
+    setup: ChatTurnSetup, delegate: DelegateBuilder, *, inject_memories: bool
+) -> AskMentionedAgentTool:
+    """The root's tool that runs the agents that the question names, in its
+    first step. The root waits for them, so it works also for a caller that
+    takes no follow-up responses. Every root has it, also for a question that
+    names none: a DIRECT tool that came and went with mentions would change
+    the cached prompt."""
+    return AskMentionedAgentTool(
+        setup.agent_mentions,
+        lambda run: delegated_chat_agent(
+            delegate,
+            f"{MENTIONED_AGENT_PREFIX}{run.persona_id}",
+            AgentState(messages=list(run.messages), checkpoint=setup.checkpoint),
+            inject_memories=inject_memories,
+            depth=1,
+            role=f"{MENTIONED_AGENT_PREFIX}{run.persona_id}",
+        ),
+        max_steps=MAX_LLM_CYCLES,
+        ends_turn=setup.mentions_only,
+    )
 
 
 def chat_subagent_factory(

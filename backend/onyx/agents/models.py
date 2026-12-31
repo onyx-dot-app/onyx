@@ -230,6 +230,9 @@ class CompactionMetadata(BaseModel):
     # own, a cut never separates it from that message, and compacted history
     # keeps only the message.
     is_input_context: bool = False
+    # A label of the message after it, such as the name of the agent that
+    # wrote that answer: a cut never separates it from that message.
+    labels_next: bool = False
 
 
 class PreparedStep(BaseModel):
@@ -244,6 +247,9 @@ class PreparedStep(BaseModel):
     stall_timeout_s: int | None = Field(default=None, gt=0)
     output_metadata: SerializeAsAny[BaseModel] | None = None
     assemble_messages: Callable[[Sequence[Message]], list[Message]] | None = None
+    # A step that the application writes: these calls run as the step's
+    # message, with no model request. Each names a tool of the step.
+    scripted_tool_calls: list[ToolCall] | None = None
 
     def generation_request(
         self, messages: Sequence[Message], *, tools: Sequence[ToolDefinition] = ()
@@ -517,6 +523,9 @@ class RunHooks(BaseModel):
     step_limit: int | None = Field(default=None, ge=1)
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
+    # Whether a step with no text and no call is a full answer, also on a
+    # step that lets no tool run; None: it never is.
+    accepts_empty_answer: Callable[[AssistantMessage], bool] | None = None
     before_tool_call: (
         Callable[[ToolCallContext], ToolResult | PendingToolInput | None] | None
     ) = None
