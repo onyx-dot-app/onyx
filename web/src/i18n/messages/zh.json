@@ -10820,7 +10820,6 @@
     },
     "editor": {
       "actions": {
-        "description": "此智能体可使用的工具和能力。",
         "imageGeneration": {
           "description": "使用 AI 驱动的工具生成和处理图像。",
           "title": "图像生成",
@@ -10830,16 +10829,25 @@
         },
         "openUrl": {
           "description": "从网络 URL 获取并读取内容。",
-          "title": "打开 URL"
+          "title": "打开 URL",
+          "unavailable": {
+            "tooltip": "管理员已为你的组织关闭此工具。"
+          }
         },
-        "title": "操作",
         "webSearch": {
           "description": "在网络上搜索实时信息和最新结果。",
-          "title": "网络搜索"
-        }
+          "title": "网络搜索",
+          "unavailable": {
+            "tooltip": "网页搜索需要已连接的搜索引擎。如果你有权限，请在“管理面板 > 网页搜索”中连接一个，或联系管理员。"
+          }
+        },
+        "loadFailed": "工具列表未能加载。请刷新页面后重试。"
       },
       "advanced": {
-        "description": "微调智能体的提示词和知识。",
+        "allowDelegation": {
+          "description": "{appName} 会根据描述决定何时调用此智能体。此设置需要描述。",
+          "title": "允许 {appName} 调用此智能体"
+        },
         "overwritePrompt": {
           "suffix": "（不推荐）",
           "title": "覆盖系统提示词"
@@ -10848,8 +10856,7 @@
           "description": "在提示消息后附加简短提醒。如果发现智能体在聊天过程中容易忘记某些指令，可用此功能提醒它。提醒应简短，且不干扰用户消息。",
           "placeholder": "请记住，我希望您始终将回复格式化为编号列表。",
           "title": "提醒"
-        },
-        "title": "高级选项"
+        }
       },
       "argumentOverrides": {
         "title": "工具参数覆盖",
@@ -10888,14 +10895,15 @@
         },
         "uploadImage": {
           "label": "上传图片"
+        },
+        "default": {
+          "label": "默认头像"
         }
       },
       "delete": {
         "button": {
           "label": "删除智能体"
-        },
-        "description": "使用此智能体的所有人将无法再访问它。",
-        "title": "删除此智能体"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10912,7 @@
         },
         "title": "删除智能体"
       },
-      "filesModal": {
-        "description": "为此智能体选择的所有文件",
-        "placeholderName": "文件 {id}",
-        "title": "用户文件"
-      },
       "general": {
-        "avatar": {
-          "title": "智能体头像"
-        },
         "descriptionField": {
           "placeholder": "此智能体有什么用途？",
           "title": "描述"
@@ -10926,11 +10926,7 @@
         "create": {
           "label": "创建"
         },
-        "createTitle": "创建智能体",
-        "editTitle": "编辑智能体",
-        "save": {
-          "label": "保存"
-        }
+        "createTitle": "创建智能体"
       },
       "page": {
         "ariaLabel": "智能体编辑器页面"
@@ -10946,35 +10942,11 @@
           "title": "对话开场白"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "保存前请修复表单中的错误。",
-        "noChanges": "尚未进行任何更改。",
-        "saving": "正在保存更改...",
-        "uploading": "请等待文件上传完成。"
-      },
       "share": {
-        "feature": {
-          "description": "将此智能体显示在探索智能体列表顶部，并为有访问权限的新用户自动固定到侧边栏。",
-          "privateNotice": {
-            "title": "此智能体仅对您私有，只会为您自己精选显示。"
-          },
-          "title": "精选此智能体",
-          "unlistedWarning": {
-            "title": "此智能体已取消展示，不会显示在精选列表中。"
-          }
-        },
         "labels": {
           "description": "添加标签和类别，帮助他人更好地发现此智能体。",
           "placeholder": "添加标签..."
-        },
-        "share": {
-          "button": {
-            "label": "共享"
-          },
-          "description": "与其他用户、群组或组织中的所有人共享。",
-          "title": "共享此智能体"
-        },
-        "title": "共享智能体"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10966,15 @@
         "deleteFailed": "删除智能体失败：{error}",
         "deleted": "智能体删除成功",
         "genericError": "发生错误：{error}",
-        "noResponse": "未收到响应",
         "sharingFailed": "智能体已创建，但共享失败：{error}",
-        "toggleListedFailed": "切换可见性失败",
         "unknownDetail": "未知错误",
-        "unknownError": "未知错误",
-        "updateFailed": "更新智能体失败 - {detail}",
-        "updated": "智能体“{name}”更新成功"
+        "unknownError": "未知错误"
       },
       "validation": {
         "cutoffInFuture": "知识截止日期必须是今天或更早。",
         "descriptionMax": "描述不得超过 {max} 个字符",
         "nameRequired": "智能体名称为必填项。",
         "starterMax": "对话开场白不得超过 {max} 个字符"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "重新展示"
-          },
-          "description": "重新展示的智能体会再次出现在探索智能体列表中。",
-          "title": "重新展示此智能体"
-        },
-        "unlist": {
-          "button": {
-            "label": "取消展示"
-          },
-          "description": "取消展示的智能体不会出现在探索智能体列表中，但仍可访问。",
-          "title": "取消展示此智能体"
-        }
       },
       "warnings": {
         "openUrl": "没有打开 URL 能力的网络搜索可能会导致网络结果明显变差。"
@@ -11037,8 +10989,7 @@
           "agentDefault": "使用智能体默认设置"
         },
         "default": {
-          "description": "适用于没有自身设置的每个操作，也适用于集成以后添加的操作。",
-          "title": "其他操作的默认设置"
+          "unset": "未设置。每个操作使用集成设置。"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
         "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
@@ -11046,14 +10997,15 @@
         "loadFailed": "无法加载集成。",
         "lock": {
           "adminBlocked": "无法选择允许：管理员已阻止此操作。",
-          "alwaysAsks": "无法使用允许：Onyx 会为每个此类请求请求批准。",
           "adminFinal": "无法选择允许：此集成的管理员设置为最终设置。"
         },
         "noActions": "此集成还没有操作。",
         "notVisible": "你无法查看此集成的操作。其设置保持不变。",
         "title": "集成",
         "add": {
-          "placeholder": "添加集成"
+          "placeholder": "搜索集成",
+          "title": "添加集成",
+          "description": "为智能体提供已连接集成的操作。"
         },
         "remove": {
           "ariaLabel": "移除 {integration}"
@@ -11069,6 +11021,13 @@
         },
         "openIntegration": {
           "label": "打开 {integration} 的操作"
+        },
+        "actionCount": "{count, plural, other {# 个操作}}",
+        "columns": {
+          "result": "结果"
+        },
+        "followSetting": {
+          "label": "{action} 的其他设置"
         }
       }
     },
@@ -11292,6 +11251,24 @@
       },
       "search": {
         "placeholder": "搜索智能体"
+      }
+    },
+    "page": {
+      "edit": {
+        "cancel": "取消"
+      },
+      "settings": {
+        "labels": "标签",
+        "overrides": "{count, plural, other {# 个参数}}",
+        "modelLoading": "正在加载…",
+        "modelUnavailable": "不可用的模型",
+        "modelLoadFailed": "模型未能加载",
+        "globalDefaultModel": "全局默认 ({model})"
+      },
+      "create": {
+        "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。",
+        "overridesLeftOut": "草稿中的部分工具参数覆盖无效，因此创建的代理不包含这些覆盖。请在“设置”标签页中重新设置：",
+        "retryShare": "重新共享"
       }
     },
     "userVariables": {
@@ -18172,7 +18149,8 @@
     "tabs": {
       "skills": "技能",
       "integrations": "集成",
-      "plugins": "插件"
+      "plugins": "插件",
+      "agents": "智能体"
     },
     "skills": {
       "loadFailed": "无法加载你的技能。",
@@ -18421,6 +18399,22 @@
     "builtinNames": {
       "pptx": "演示文稿",
       "hostedPage": "已发布的产物"
+    },
+    "agents": {
+      "description": "拥有自己的指令、知识和工具的助手。",
+      "search": "搜索智能体",
+      "item": "智能体",
+      "loadFailed": "无法加载智能体。",
+      "empty": {
+        "title": "还没有智能体",
+        "description": "你创建的智能体以及与你共享的智能体会显示在这里。"
+      },
+      "noMatches": {
+        "title": "没有匹配的智能体",
+        "description": "请尝试其他搜索。",
+        "clear": "清除搜索"
+      },
+      "adminSettings": "管理你组织的智能体"
     }
   },
   "scheduledTasks": {

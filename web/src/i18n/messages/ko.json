@@ -10820,7 +10820,6 @@
     },
     "editor": {
       "actions": {
-        "description": "이 에이전트가 사용할 수 있는 도구와 기능입니다.",
         "imageGeneration": {
           "description": "AI 기반 도구로 이미지를 생성하고 편집합니다.",
           "title": "이미지 생성",
@@ -10830,16 +10829,25 @@
         },
         "openUrl": {
           "description": "웹 URL에서 콘텐츠를 가져와 읽습니다.",
-          "title": "URL 열기"
+          "title": "URL 열기",
+          "unavailable": {
+            "tooltip": "관리자가 조직에서 이 도구를 꺼 두었습니다."
+          }
         },
-        "title": "액션",
         "webSearch": {
           "description": "웹에서 실시간 정보와 최신 결과를 검색합니다.",
-          "title": "웹 검색"
-        }
+          "title": "웹 검색",
+          "unavailable": {
+            "tooltip": "웹 검색에는 연결된 검색 엔진이 필요합니다. 권한이 있다면 관리자 패널 > 웹 검색에서 연결하거나 관리자에게 요청하세요."
+          }
+        },
+        "loadFailed": "도구 목록을 불러오지 못했습니다. 페이지를 새로 고쳐 다시 시도하세요."
       },
       "advanced": {
-        "description": "에이전트 프롬프트와 지식을 세밀하게 조정합니다.",
+        "allowDelegation": {
+          "description": "{appName}은(는) 설명을 읽고 이 에이전트를 호출할 시점을 결정합니다. 이 설정에는 설명이 필요합니다.",
+          "title": "{appName}이(가) 이 에이전트를 호출하도록 허용"
+        },
         "overwritePrompt": {
           "suffix": "(권장하지 않음)",
           "title": "시스템 프롬프트 덮어쓰기"
@@ -10848,8 +10856,7 @@
           "description": "프롬프트 메시지에 짧은 리마인더를 추가합니다. 채팅이 진행되면서 에이전트가 특정 지침을 잊는 경향이 있을 때 사용하세요. 짧아야 하며 사용자 메시지를 방해하지 않아야 합니다.",
           "placeholder": "기억하세요, 응답은 항상 번호가 매겨진 목록 형식으로 작성해 주세요.",
           "title": "리마인더"
-        },
-        "title": "고급 옵션"
+        }
       },
       "argumentOverrides": {
         "title": "도구 인수 재정의",
@@ -10888,14 +10895,15 @@
         },
         "uploadImage": {
           "label": "이미지 업로드"
+        },
+        "default": {
+          "label": "기본 아바타"
         }
       },
       "delete": {
         "button": {
           "label": "에이전트 삭제"
-        },
-        "description": "이 에이전트를 사용하는 모든 사용자가 더 이상 액세스할 수 없게 됩니다.",
-        "title": "이 에이전트 삭제"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10912,7 @@
         },
         "title": "에이전트 삭제"
       },
-      "filesModal": {
-        "description": "이 에이전트에 대해 선택된 모든 파일",
-        "placeholderName": "파일 {id}",
-        "title": "사용자 파일"
-      },
       "general": {
-        "avatar": {
-          "title": "에이전트 아바타"
-        },
         "descriptionField": {
           "placeholder": "이 에이전트는 어떤 역할을 하나요?",
           "title": "설명"
@@ -10926,11 +10926,7 @@
         "create": {
           "label": "만들기"
         },
-        "createTitle": "에이전트 만들기",
-        "editTitle": "에이전트 편집",
-        "save": {
-          "label": "저장"
-        }
+        "createTitle": "에이전트 만들기"
       },
       "page": {
         "ariaLabel": "에이전트 편집기 페이지"
@@ -10946,35 +10942,11 @@
           "title": "대화 시작 문구"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "저장하기 전에 양식의 오류를 수정하세요.",
-        "noChanges": "변경된 사항이 없습니다.",
-        "saving": "변경 사항 저장 중...",
-        "uploading": "파일 업로드가 완료될 때까지 기다려 주세요."
-      },
       "share": {
-        "feature": {
-          "description": "이 에이전트를 에이전트 탐색 목록 상단에 표시하고 액세스 권한이 있는 신규 사용자의 사이드바에 자동으로 고정합니다.",
-          "privateNotice": {
-            "title": "이 에이전트는 나에게만 비공개이며 나에게만 추천으로 표시됩니다."
-          },
-          "title": "이 에이전트 추천",
-          "unlistedWarning": {
-            "title": "이 에이전트는 목록에서 제외되어 추천 목록에 표시되지 않습니다."
-          }
-        },
         "labels": {
           "description": "레이블과 카테고리를 추가하여 사람들이 이 에이전트를 더 쉽게 찾을 수 있게 하세요.",
           "placeholder": "레이블 추가..."
-        },
-        "share": {
-          "button": {
-            "label": "공유"
-          },
-          "description": "다른 사용자, 그룹 또는 조직의 모든 구성원과 공유합니다.",
-          "title": "이 에이전트 공유"
-        },
-        "title": "에이전트 공유"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10966,15 @@
         "deleteFailed": "에이전트를 삭제하지 못했습니다: {error}",
         "deleted": "에이전트가 삭제되었습니다",
         "genericError": "오류가 발생했습니다: {error}",
-        "noResponse": "응답을 받지 못했습니다",
         "sharingFailed": "에이전트가 생성되었지만 공유에 실패했습니다: {error}",
-        "toggleListedFailed": "표시 여부를 전환하지 못했습니다",
         "unknownDetail": "알 수 없는 오류",
-        "unknownError": "알 수 없는 오류",
-        "updateFailed": "에이전트를 업데이트하지 못했습니다 - {detail}",
-        "updated": "에이전트 \"{name}\"이(가) 업데이트되었습니다"
+        "unknownError": "알 수 없는 오류"
       },
       "validation": {
         "cutoffInFuture": "지식 마감일은 오늘 또는 그 이전이어야 합니다.",
         "descriptionMax": "설명은 {max}자 이하여야 합니다",
         "nameRequired": "에이전트 이름은 필수입니다.",
         "starterMax": "대화 시작 문구는 {max}자 이하여야 합니다"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "다시 목록에 추가"
-          },
-          "description": "다시 목록에 추가된 에이전트는 에이전트 탐색 목록에 다시 표시됩니다.",
-          "title": "이 에이전트 다시 목록에 추가"
-        },
-        "unlist": {
-          "button": {
-            "label": "목록에서 제외"
-          },
-          "description": "목록에서 제외된 에이전트는 에이전트 탐색 목록에 표시되지 않지만 계속 액세스할 수 있습니다.",
-          "title": "이 에이전트 목록에서 제외"
-        }
       },
       "warnings": {
         "openUrl": "URL을 열 수 없는 웹 검색은 웹 기반 결과가 크게 나빠질 수 있습니다."
@@ -11037,8 +10989,7 @@
           "agentDefault": "에이전트 기본값 사용"
         },
         "default": {
-          "description": "자체 설정이 없는 각 작업에 적용되며, 통합이 나중에 추가하는 작업에도 적용됩니다.",
-          "title": "기타 작업의 기본값"
+          "unset": "설정되지 않았습니다. 각 작업은 통합 설정을 사용합니다."
         },
         "description": "에이전트에 통합을 추가합니다. 다른 설정을 고르지 않으면 각 작업은 통합 설정을 사용합니다.",
         "effective": "{policy, select, allow {허용} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
@@ -11046,14 +10997,15 @@
         "loadFailed": "통합을 불러오지 못했습니다.",
         "lock": {
           "adminBlocked": "허용을 사용할 수 없습니다: 관리자가 이 작업을 차단했습니다.",
-          "alwaysAsks": "허용을 사용할 수 없습니다: Onyx는 이러한 요청마다 승인을 요청합니다.",
           "adminFinal": "허용을 사용할 수 없습니다: 이 통합의 관리자 설정은 확정되어 있습니다."
         },
         "noActions": "이 통합에는 아직 작업이 없습니다.",
         "notVisible": "이 통합의 작업을 볼 수 없습니다. 설정은 그대로 유지됩니다.",
         "title": "통합",
         "add": {
-          "placeholder": "통합 추가"
+          "placeholder": "통합 검색",
+          "title": "통합 추가",
+          "description": "연결된 통합의 작업을 에이전트에 제공합니다."
         },
         "remove": {
           "ariaLabel": "{integration} 제거"
@@ -11069,6 +11021,13 @@
         },
         "openIntegration": {
           "label": "{integration} 작업 열기"
+        },
+        "actionCount": "{count, plural, other {작업 #개}}",
+        "columns": {
+          "result": "결과"
+        },
+        "followSetting": {
+          "label": "{action}의 기타 설정"
         }
       }
     },
@@ -11292,6 +11251,24 @@
       },
       "search": {
         "placeholder": "에이전트 검색"
+      }
+    },
+    "page": {
+      "edit": {
+        "cancel": "취소"
+      },
+      "settings": {
+        "labels": "레이블",
+        "overrides": "{count, plural, other {인수 #개}}",
+        "modelLoading": "불러오는 중…",
+        "modelUnavailable": "사용할 수 없는 모델",
+        "modelLoadFailed": "모델을 불러오지 못했습니다",
+        "globalDefaultModel": "전역 기본값 ({model})"
+      },
+      "create": {
+        "description": "에이전트의 이름과 지침을 입력하세요. 지식, 도구, 설정은 그다음 에이전트 페이지에서 정합니다.",
+        "overridesLeftOut": "초안의 일부 도구 인수 재정의가 올바르지 않아 이를 제외하고 에이전트를 만들었습니다. 설정 탭에서 다시 설정하세요:",
+        "retryShare": "다시 공유"
       }
     },
     "userVariables": {
@@ -18172,7 +18149,8 @@
     "tabs": {
       "skills": "스킬",
       "integrations": "통합",
-      "plugins": "플러그인"
+      "plugins": "플러그인",
+      "agents": "에이전트"
     },
     "skills": {
       "loadFailed": "스킬을 불러오지 못했습니다.",
@@ -18421,6 +18399,22 @@
     "builtinNames": {
       "pptx": "프레젠테이션",
       "hostedPage": "게시된 아티팩트"
+    },
+    "agents": {
+      "description": "자체 지침, 지식, 도구를 가진 어시스턴트입니다.",
+      "search": "에이전트 검색",
+      "item": "에이전트",
+      "loadFailed": "에이전트를 불러오지 못했습니다.",
+      "empty": {
+        "title": "아직 에이전트가 없습니다",
+        "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다."
+      },
+      "noMatches": {
+        "title": "일치하는 에이전트가 없습니다",
+        "description": "다른 검색어를 사용해 보세요.",
+        "clear": "검색 지우기"
+      },
+      "adminSettings": "조직의 에이전트 관리"
     }
   },
   "scheduledTasks": {

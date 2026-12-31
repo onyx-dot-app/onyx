@@ -34,6 +34,7 @@ import type { Agent } from "@/lib/agents/types";
 import { ShareAgentModal } from "@/lib/agents/components";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
+import { agentEditHref } from "@/lib/customize/paths";
 import { can } from "@/lib/permissions/resource-actions";
 
 interface AgentRowActionsProps {
@@ -172,9 +173,7 @@ export default function AgentRowActions({
               aria-label={t("rowActions.editAgentButton.label")}
               data-testid={`edit-agent-${agent.id}`}
               onClick={() =>
-                navigation.go(
-                  `/app/agents/edit/${agent.id}?u=${Date.now()}&admin=true`
-                )
+                navigation.go(agentEditHref(agent.id, "customize"))
               }
             />
           </div>

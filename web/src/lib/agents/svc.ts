@@ -53,6 +53,7 @@ function buildAgentUpsertRequest(
     label_ids: params.label_ids ?? null,
     user_file_ids: params.user_file_ids ?? null,
     replace_base_system_prompt: params.replace_base_system_prompt,
+    allow_delegation: params.allow_delegation,
     hierarchy_node_ids: params.hierarchy_node_ids ?? [],
     document_ids: params.document_ids ?? [],
   };
@@ -77,22 +78,6 @@ export async function createAgent(
 ): Promise<Response> {
   return fetch("/api/persona", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(buildAgentUpsertRequest(params)),
-    credentials: "include",
-  });
-}
-
-/**
- * Updates an existing agent. Returns the raw Response so the caller can
- * inspect the updated fields.
- */
-export async function updateAgent(
-  id: number,
-  params: AgentUpsertParameters
-): Promise<Response> {
-  return fetch(`/api/persona/${id}`, {
-    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(buildAgentUpsertRequest(params)),
     credentials: "include",

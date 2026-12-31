@@ -10820,7 +10820,6 @@
     },
     "editor": {
       "actions": {
-        "description": "このエージェントが使用できるツールと機能です。",
         "imageGeneration": {
           "description": "AI搭載ツールで画像を生成・加工します。",
           "title": "画像生成",
@@ -10830,16 +10829,25 @@
         },
         "openUrl": {
           "description": "ウェブURLからコンテンツを取得して読み取ります。",
-          "title": "URLを開く"
+          "title": "URLを開く",
+          "unavailable": {
+            "tooltip": "管理者がこの組織でこのツールをオフにしています。"
+          }
         },
-        "title": "アクション",
         "webSearch": {
           "description": "リアルタイムの情報と最新の結果をウェブで検索します。",
-          "title": "ウェブ検索"
-        }
+          "title": "ウェブ検索",
+          "unavailable": {
+            "tooltip": "Web 検索には接続済みの検索エンジンが必要です。権限がある場合は、管理パネル > Web 検索 で接続するか、管理者に依頼してください。"
+          }
+        },
+        "loadFailed": "ツール一覧を読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
       },
       "advanced": {
-        "description": "エージェントのプロンプトと知識を微調整します。",
+        "allowDelegation": {
+          "description": "{appName} は説明を読んで、このエージェントを呼び出すタイミングを判断します。この設定には説明が必要です。",
+          "title": "{appName} がこのエージェントを呼び出せるようにする"
+        },
         "overwritePrompt": {
           "suffix": "（非推奨）",
           "title": "システムプロンプトを上書き"
@@ -10848,8 +10856,7 @@
           "description": "プロンプトメッセージに短いリマインダーを追加します。チャットが進むにつれてエージェントが特定の指示を忘れがちな場合に使用してください。簡潔にし、ユーザーメッセージの妨げにならないようにしてください。",
           "placeholder": "忘れないでください。回答は常に番号付きリストの形式にしてください。",
           "title": "リマインダー"
-        },
-        "title": "詳細オプション"
+        }
       },
       "argumentOverrides": {
         "title": "ツール引数の上書き",
@@ -10888,14 +10895,15 @@
         },
         "uploadImage": {
           "label": "画像をアップロード"
+        },
+        "default": {
+          "label": "デフォルトのアバター"
         }
       },
       "delete": {
         "button": {
           "label": "エージェントを削除"
-        },
-        "description": "このエージェントを使用しているすべてのユーザーがアクセスできなくなります。",
-        "title": "このエージェントを削除"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10912,7 @@
         },
         "title": "エージェントを削除"
       },
-      "filesModal": {
-        "description": "このエージェント用に選択されたすべてのファイル",
-        "placeholderName": "ファイル {id}",
-        "title": "ユーザーファイル"
-      },
       "general": {
-        "avatar": {
-          "title": "エージェントのアバター"
-        },
         "descriptionField": {
           "placeholder": "このエージェントは何をしますか？",
           "title": "説明"
@@ -10926,11 +10926,7 @@
         "create": {
           "label": "作成"
         },
-        "createTitle": "エージェントを作成",
-        "editTitle": "エージェントを編集",
-        "save": {
-          "label": "保存"
-        }
+        "createTitle": "エージェントを作成"
       },
       "page": {
         "ariaLabel": "エージェントエディターページ"
@@ -10946,35 +10942,11 @@
           "title": "会話のきっかけ"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "保存する前にフォームのエラーを修正してください。",
-        "noChanges": "変更はありません。",
-        "saving": "変更を保存中...",
-        "uploading": "ファイルのアップロードが完了するまでお待ちください。"
-      },
       "share": {
-        "feature": {
-          "description": "このエージェントをエージェント一覧の上部に表示し、アクセス権のある新規ユーザーのサイドバーに自動的にピン留めします。",
-          "privateNotice": {
-            "title": "このエージェントはあなた専用のため、あなたにのみ注目として表示されます。"
-          },
-          "title": "このエージェントを注目に設定",
-          "unlistedWarning": {
-            "title": "このエージェントは非掲載のため、注目リストには表示されません。"
-          }
-        },
         "labels": {
           "description": "ラベルとカテゴリを追加して、このエージェントを見つけやすくします。",
           "placeholder": "ラベルを追加..."
-        },
-        "share": {
-          "button": {
-            "label": "共有"
-          },
-          "description": "他のユーザー、グループ、または組織全体と共有できます。",
-          "title": "このエージェントを共有"
-        },
-        "title": "エージェントを共有"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10966,15 @@
         "deleteFailed": "エージェントの削除に失敗しました：{error}",
         "deleted": "エージェントを削除しました",
         "genericError": "エラーが発生しました：{error}",
-        "noResponse": "応答がありません",
         "sharingFailed": "エージェントは作成されましたが、共有に失敗しました：{error}",
-        "toggleListedFailed": "表示状態の切り替えに失敗しました",
         "unknownDetail": "不明なエラー",
-        "unknownError": "不明なエラー",
-        "updateFailed": "エージェントの更新に失敗しました - {detail}",
-        "updated": "エージェント「{name}」を更新しました"
+        "unknownError": "不明なエラー"
       },
       "validation": {
         "cutoffInFuture": "知識のカットオフ日は今日以前である必要があります。",
         "descriptionMax": "説明は{max}文字以内で入力してください",
         "nameRequired": "エージェント名は必須です。",
         "starterMax": "会話のきっかけは{max}文字以内で入力してください"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "再掲載する"
-          },
-          "description": "再掲載されたエージェントは、エージェント一覧に再び表示されます。",
-          "title": "このエージェントを再掲載する"
-        },
-        "unlist": {
-          "button": {
-            "label": "非掲載にする"
-          },
-          "description": "非掲載のエージェントはエージェント一覧に表示されませんが、引き続きアクセスできます。",
-          "title": "このエージェントを非掲載にする"
-        }
       },
       "warnings": {
         "openUrl": "URLを開く機能なしのウェブ検索では、ウェブベースの結果が大幅に悪化する可能性があります。"
@@ -11037,8 +10989,7 @@
           "agentDefault": "エージェントのデフォルトを使用"
         },
         "default": {
-          "description": "独自の設定がない各アクションに適用されます。統合が後で追加するアクションにも適用されます。",
-          "title": "その他のアクションのデフォルト"
+          "unset": "未設定です。各アクションは統合の設定を使用します。"
         },
         "description": "エージェントに統合を追加します。別の設定を選ばない限り、各アクションは統合の設定を使います。",
         "effective": "{policy, select, allow {許可} ask {確認} other {ブロック}}（{source, select, integration {統合の設定} agentDefault {エージェントのデフォルト} other {エージェントの設定}}）",
@@ -11046,14 +10997,15 @@
         "loadFailed": "統合を読み込めませんでした。",
         "lock": {
           "adminBlocked": "許可は選べません: 管理者がこのアクションをブロックしました。",
-          "alwaysAsks": "許可は使用できません: Onyx はこれらのリクエストごとに承認を求めます。",
           "adminFinal": "許可は選べません: この統合の管理者設定は確定しています。"
         },
         "noActions": "この統合にはまだアクションがありません。",
         "notVisible": "この統合のアクションは表示できません。設定はそのまま残ります。",
         "title": "統合",
         "add": {
-          "placeholder": "統合を追加"
+          "placeholder": "統合を検索",
+          "title": "連携を追加",
+          "description": "接続済みの連携のアクションをエージェントに付与します。"
         },
         "remove": {
           "ariaLabel": "{integration}を削除"
@@ -11069,6 +11021,13 @@
         },
         "openIntegration": {
           "label": "{integration} のアクションを開く"
+        },
+        "actionCount": "{count, plural, other {# 件のアクション}}",
+        "columns": {
+          "result": "結果"
+        },
+        "followSetting": {
+          "label": "{action} のその他の設定"
         }
       }
     },
@@ -11292,6 +11251,24 @@
       },
       "search": {
         "placeholder": "エージェントを検索"
+      }
+    },
+    "page": {
+      "edit": {
+        "cancel": "キャンセル"
+      },
+      "settings": {
+        "labels": "ラベル",
+        "overrides": "{count, plural, other {# 個の引数}}",
+        "modelLoading": "読み込み中…",
+        "modelUnavailable": "利用できないモデル",
+        "modelLoadFailed": "モデルを読み込めませんでした",
+        "globalDefaultModel": "グローバルデフォルト ({model})"
+      },
+      "create": {
+        "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。",
+        "overridesLeftOut": "下書きの一部のツール引数の上書きが無効だったため、それらを除いてエージェントを作成しました。設定タブで再度設定してください:",
+        "retryShare": "もう一度共有"
       }
     },
     "userVariables": {
@@ -18172,7 +18149,8 @@
     "tabs": {
       "skills": "スキル",
       "integrations": "インテグレーション",
-      "plugins": "プラグイン"
+      "plugins": "プラグイン",
+      "agents": "エージェント"
     },
     "skills": {
       "loadFailed": "スキルを読み込めませんでした。",
@@ -18421,6 +18399,22 @@
     "builtinNames": {
       "pptx": "プレゼンテーション",
       "hostedPage": "公開されたアーティファクト"
+    },
+    "agents": {
+      "description": "独自の指示、ナレッジ、ツールを持つアシスタントです。",
+      "search": "エージェントを検索",
+      "item": "エージェント",
+      "loadFailed": "エージェントを読み込めませんでした。",
+      "empty": {
+        "title": "エージェントはまだありません",
+        "description": "作成したエージェントと共有されたエージェントがここに表示されます。"
+      },
+      "noMatches": {
+        "title": "一致するエージェントはありません",
+        "description": "別の検索語を試してください。",
+        "clear": "検索をクリア"
+      },
+      "adminSettings": "組織のエージェントを管理"
     }
   },
   "scheduledTasks": {

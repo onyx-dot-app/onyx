@@ -45,7 +45,6 @@ interface AgentKnowledgePaneProps {
   enableKnowledge: boolean;
   onEnableKnowledgeChange: (enabled: boolean) => void;
   selectedSources: ValidSources[];
-  onSourcesChange: (sources: ValidSources[]) => void;
   documentSets: DocumentSetSummary[];
   selectedDocumentSetIds: number[];
   onDocumentSetIdsChange: (ids: number[]) => void;
@@ -507,36 +506,37 @@ export default function AgentKnowledgePane({
   ]);
 
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
+    <Section gap={3} alignItems="stretch" height="auto">
       <Content
         font="main-content-emphasis"
         title={t("pane.header.title")}
         description={t("pane.header.description")}
       />
+      <Section gap={2} alignItems="stretch" height="auto">
+        <Card border="solid" rounding={4}>
+          <Section alignItems="stretch" height="auto">
+            <Section gap={2} alignItems="stretch" height="auto">
+              <InputHorizontal
+                title={t("pane.useKnowledge.title")}
+                description={t("pane.useKnowledge.description")}
+                withLabel
+              >
+                <InputSwitch
+                  name="enable_knowledge"
+                  checked={enableKnowledge}
+                  onCheckedChange={onEnableKnowledgeChange}
+                />
+              </InputHorizontal>
 
-      <Card border="solid" rounding={4}>
-        <Section alignItems="start" height="fit">
-          <Section gap={2} alignItems="stretch" height="auto">
-            <InputHorizontal
-              title={t("pane.useKnowledge.title")}
-              description={t("pane.useKnowledge.description")}
-              withLabel
-            >
-              <InputSwitch
-                name="enable_knowledge"
-                checked={enableKnowledge}
-                onCheckedChange={onEnableKnowledgeChange}
-              />
-            </InputHorizontal>
-
-            <Disabled disabled={!enableKnowledge}>
-              <Section alignItems="stretch" height="auto">
-                {renderedContent}
-              </Section>
-            </Disabled>
+              <Disabled disabled={!enableKnowledge}>
+                <Section alignItems="stretch" height="auto">
+                  {renderedContent}
+                </Section>
+              </Disabled>
+            </Section>
           </Section>
-        </Section>
-      </Card>
+        </Card>
+      </Section>
     </Section>
   );
 }

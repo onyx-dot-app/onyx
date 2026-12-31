@@ -1,4 +1,13 @@
-import { agentStillLoading } from "@/lib/agents/utils";
+import { agentStillLoading, buildAgentAvatarUrl } from "@/lib/agents/utils";
+
+test("a new avatar image gets a new URL, so a cached image does not stay", () => {
+  expect(buildAgentAvatarUrl(7, "file-a")).not.toBe(
+    buildAgentAvatarUrl(7, "file-b")
+  );
+  expect(buildAgentAvatarUrl(7, "file-a")).toBe(
+    "/api/persona/7/avatar?v=file-a"
+  );
+});
 
 test.each<[string, boolean, number, boolean, boolean]>([
   ["while the agents load", true, 0, false, true],

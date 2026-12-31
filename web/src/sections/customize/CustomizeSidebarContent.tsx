@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { useNavigation, usePathname } from "@opal/navigation";
-import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
+import { SvgBlocks, SvgLink, SvgOnyxOctagon, SvgPlug } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
 import { useIntegrationCatalog } from "@/lib/integrations/hooks";
@@ -18,6 +18,7 @@ const CUSTOMIZE_TAB_ICONS = {
   skills: SvgBlocks,
   integrations: SvgLink,
   plugins: SvgPlug,
+  agents: SvgOnyxOctagon,
 } satisfies Record<CustomizeTab, IconFunctionComponent>;
 
 /** The Customize window: navigation only, one tab per Customize list. */
