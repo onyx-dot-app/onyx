@@ -124,7 +124,7 @@ import type {
   StreamCursor,
 } from "@/app/app/services/streamingModels";
 import { processRawChatHistory } from "@/app/app/services/lib";
-import { handleSSEStream } from "@/lib/search/streamingUtils";
+import { fetchStream, handleSSEStream } from "@/lib/search/streamingUtils";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
 import {
@@ -808,6 +808,13 @@ function statusPollInterval(
     : 0;
 }
 
+/** SWR polls again only after a request ends, so a dead one must end. */
+function fetchChatSessionStatus(url: string): Promise<ChatSessionStatus> {
+  return errorHandlingFetchWith<ChatSessionStatus>(url, {
+    signal: AbortSignal.timeout(10_000),
+  });
+}
+
 /**
  * A chat's status, which every reader of it loads through this hook so that
  * all poll by one rule, `statusPollInterval`. Pass a null `sessionId` to load
@@ -854,12 +861,12 @@ export function useChatSessionStatus(sessionId: string | null) {
   // of its subscribers only.
   const { data: cached } = useSWR<ChatSessionStatus, Error>(
     key,
-    errorHandlingFetcher,
+    fetchChatSessionStatus,
     { onSuccess: recover, onErrorRetry: skipRetryOnAuthError }
   );
   const { data, mutate } = useSWR<ChatSessionStatus, Error>(
     key,
-    errorHandlingFetcher,
+    fetchChatSessionStatus,
     {
       onSuccess: recover,
       refreshInterval: statusPollInterval(
@@ -1868,9 +1875,9 @@ async function* followSubagentStream(
   signal: AbortSignal,
   shared: boolean
 ): AsyncGenerator<Packet | StreamCursor, void, unknown> {
-  const response = await fetch(
+  const response = await fetchStream(
     `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
-    { signal }
+    signal
   );
   if (!response.ok)
     throw new FetchError(

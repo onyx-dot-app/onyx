@@ -806,6 +806,7 @@ export async function followChatSession({
     sendAcknowledged: Promise.resolve(stream),
   });
   let pendingRestore: Message[] | undefined;
+  let published = false;
   // Keep replay attached across navigation without changing the selected chat.
   const ownsStream = () => {
     const session = useChatSessionStore.getState().sessions.get(sessionId);
@@ -827,6 +828,21 @@ export async function followChatSession({
         updated.set(node.nodeId, node);
     store.updateSessionMessageTree(sessionId, updated);
   };
+  const shownRows = () => {
+    const tree = useChatSessionStore
+      .getState()
+      .sessions.get(sessionId)?.messageTree;
+    return responses.flatMap(({ nodeId }) => tree?.get(nodeId) ?? []);
+  };
+  // Without the stop: a lost stream adds one, and the stream before this one
+  // can have ended in its own.
+  const outputLength = (row: Message) =>
+    row.packets.filter((packet) => packet.obj.type !== "stop").length;
+  const coversShownOutput = (nodes: Message[]) =>
+    shownRows().every((shown) => {
+      const node = nodes.find(({ nodeId }) => nodeId === shown.nodeId);
+      return !node || outputLength(node) >= outputLength(shown);
+    });
   const abortController = new AbortController();
   // Only a 404 means the stream has no buffer; a new stream can follow it.
   let streamUnavailable = false;
@@ -851,6 +867,7 @@ export async function followChatSession({
         continue;
       }
       pendingRestore = undefined;
+      published = true;
       publishResponses(batch.nodes);
     }
   } catch (error) {
@@ -861,8 +878,17 @@ export async function followChatSession({
   } finally {
     abortController.abort();
     try {
-      // A lost tail must not discard earlier acknowledged cache batches.
-      if (pendingRestore) publishResponses(pendingRestore);
+      // A lost tail must not discard earlier acknowledged cache batches, and a
+      // replay that ended early must not remove shown output.
+      if (pendingRestore && coversShownOutput(pendingRestore))
+        publishResponses(pendingRestore);
+      else if (!published && !streamUnavailable)
+        // A stop in these rows is not from this stream, which can still run.
+        publishResponses(
+          shownRows()
+            .filter((row) => row.packets.some(({ obj }) => obj.type === "stop"))
+            .map((row) => ({ ...row, streamLost: true }))
+        );
     } finally {
       releaseStreamReader(stream);
       resolveReaderFinished();

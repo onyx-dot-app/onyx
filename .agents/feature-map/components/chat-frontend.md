@@ -1471,7 +1471,10 @@ reader. If the reader ended without a stop or marked its answers
 the same stream still runs, it attaches a new reader to it through
 `prepareSavedChat` and `followChatSession`: from the rows' `replay` cursor,
 or from cursor 0 into reset rows when the send stream had no cursor. The store keeps the received rows until the replay publishes its first
-batch, so an unavailable replay loses no output. Only a 404 from
+batch, so an unavailable replay loses no output. A replay that ends before its
+backlog is complete replaces the rows only if it is at least as long. When a
+reader gave the rows nothing, a stop in them is from an earlier stream, so it
+marks them `streamLost` and settlement reattaches. Only a 404 from
 `resume-stream` passes `streamUnavailable`; settlement then does not reattach
 to that stream, because it has no buffer. A network error, a 5xx, a 429 or an
 end before the first cursor reattaches after the next status read; a 401 or
@@ -1510,7 +1513,12 @@ chat that saves content parks an answer or asks).
 Each other lost answer gets a stop packet if it has none, and loses its
 `streamLost` mark.
 
-**Lost connection.** The status reads and the page loads of a settlement go
+**Lost connection.** `lib/search/streamingUtils.ts:handleSSEStream` fails a
+stream that gives nothing for `STREAM_SILENCE_LIMIT_MS` (three heartbeats)
+after its first line, so a connection that died without a close reattaches
+too. The preparation of a turn sends no heartbeat, so the first line has no
+limit. `fetchStream` aborts a request with no response headers after the same
+time. The status reads and the page loads of a settlement go
 through `lib/retry.ts:retryRequest`: a network error, a timeout (10 s) or a
 5xx is sent again with growing, random waits for about a minute, and sooner
 after an `online` event. A request that succeeds the first time takes no other
