@@ -1374,7 +1374,7 @@
       },
       "hostedPages": {
         "title": "Artefactos",
-        "description": "Permite que los usuarios publiquen un archivo HTML de un chat como un artefacto con su propio enlace. Un artefacto ejecuta sus scripts. Solo pueden abrirlo su propietario y las personas con las que este lo comparte.",
+        "description": "Permite que los usuarios publiquen un archivo HTML de un chat como un artefacto con su propio enlace. Un artefacto ejecuta sus scripts. Pueden abrirlo su propietario, las personas con las que este lo comparte y los administradores.",
         "retention": {
           "title": "Conservar los artefactos sin uso durante",
           "description": "Onyx elimina un artefacto publicado, con su archivo, cuando nadie lo abre durante este tiempo. El propietario recibe una notificación una semana antes.",
@@ -1396,7 +1396,7 @@
     },
     "hostedPages": {
       "page": {
-        "description": "Todos los artefactos publicados del espacio de trabajo. Un administrador no puede abrir el artefacto de otro usuario.",
+        "description": "Todos los artefactos publicados del espacio de trabajo. Selecciona un artefacto para abrirlo.",
         "error": {
           "description": "No se pudieron cargar los artefactos."
         }
