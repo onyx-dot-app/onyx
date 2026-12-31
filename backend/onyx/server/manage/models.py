@@ -760,3 +760,13 @@ class InviteRateLimitReceipt(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True)
 
     recorded: tuple[InviteRateLimitRecord, ...] = ()
+
+
+class ReorderPinnedAssistantsRequest(BaseModel):
+    ordered_assistant_ids: list[int]
+
+
+class PinnedAssistantsResponse(BaseModel):
+    """The saved pins: the request's ids less the ones the user cannot pin."""
+
+    ordered_assistant_ids: list[int]

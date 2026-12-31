@@ -151,6 +151,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
+| `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/db/persona_access.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
 | `backend/onyx/db/projects.py`, `backend/onyx/server/features/projects/` | projects |
 | `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/skill_models.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
 | `backend/onyx/server/features/action_policies/` | sandbox-egress-proxy, plugins |
@@ -158,6 +159,7 @@ covers new files that match it.
 | `backend/onyx/server/features/tool/tool_visibility.py` | mcp-and-custom-tools, plugins |
 | `backend/onyx/integrations/`, `backend/onyx/db/integration.py`, `backend/onyx/db/integration_access.py`, `backend/onyx/db/integration_connection.py`, `backend/onyx/db/integration_policy.py`, `backend/onyx/server/features/integrations/` | mcp-and-custom-tools, sandbox-egress-proxy |
 | `terraform-provider-onyx/internal/client/custom_tool.go`, `terraform-provider-onyx/internal/client/custom_tool_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_availability_test.go`, `terraform-provider-onyx/docs/resources/custom_tool.md` | mcp-and-custom-tools |
+| `terraform-provider-onyx/internal/client/agent.go`, `terraform-provider-onyx/internal/client/agent_test.go`, `terraform-provider-onyx/internal/provider/agent_resource.go`, `terraform-provider-onyx/internal/provider/agent_resource_test.go`, `terraform-provider-onyx/internal/provider/agent_listed_test.go`, `terraform-provider-onyx/internal/provider/agent_label_resource.go`, `terraform-provider-onyx/internal/provider/agent_label_resource_test.go`, `terraform-provider-onyx/docs/resources/agent.md`, `terraform-provider-onyx/examples/resources/onyx_agent/` | agents-personas |
 | `backend/onyx/db/user_preferences.py` | chat-preferences |
 | `backend/onyx/server/settings/api.py`, `backend/onyx/server/settings/models.py`, `backend/onyx/server/settings/store.py`, `backend/onyx/server/settings/build_info.py` | chat-preferences |
 | `backend/onyx/db/hierarchy.py`, `backend/onyx/server/features/hierarchy/`, `backend/ee/onyx/db/hierarchy.py` | agents-personas, access-control |
@@ -399,6 +401,7 @@ the admin routes and check that each has a row above, run
 | `backend/alembic/` | Migrations. Read the component that owns the table being migrated. |
 | `backend/supervisord.conf` | The process list of the background container in Docker Compose. Read the component of the worker you change; [[background-jobs]] has the queue rules. |
 | `web/src/lib/types.ts` | Shared API types for many components. Look up the component that owns the type the diff touches. |
+| `terraform-provider-onyx/CHANGELOG.md` | Release notes of every provider resource. Read the component of the resource that the entry is about. |
 | `web/src/lib/constants.ts` | Shared URLs and environment-derived constants for many components. Look up the component that reads the constant the diff touches. |
 | `documentation/` | Customer docs (Mintlify). `documentation/AGENTS.md` sets their rules, and `documentation/audit/` maps each page to the components it describes. A code change updates the page that covers it. |
 | `backend/onyx/db/seeding/`, `backend/onyx/seeding/`, `backend/ee/onyx/server/seeding.py` | Seed data for rows that several components own. The default agent and the built-in tool rows come from migrations. |

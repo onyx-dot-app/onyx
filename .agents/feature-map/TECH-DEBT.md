@@ -29,6 +29,19 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
+## Deprecated agent listed route
+
+- **What:** `PATCH /admin/persona/{id}/listed` stays after Onyx removed agent
+  unlisting. `is_listed: false` makes the agent private and deletes its user
+  and group shares; `is_listed: true` changes nothing.
+- **Why:** Terraform provider 0.3.0 and 0.4.0 write an agent with
+  `is_listed = false` as public (`is_public` defaults to true), then call this
+  route. A 404 would leave the agent public.
+- **Where:** `backend/onyx/server/features/persona/api.py:patch_persona_visibility`.
+- **Ends when:** Provider 0.3.0 and 0.4.0 are out of support. Then remove the
+  route, its integration tests and its access matrix row.
+- **Owner:** rohoswagger. **Added:** 2026-12-28.
+
 ## App type null in task views
 
 - **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`
@@ -107,3 +120,14 @@ link here from **Known issues** and do not restate the entry.
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
+
+- **What:** An agent stores its own uploaded files (`Persona.user_files`).
+  They are copies, separate from the user's Library and chat attachments.
+- **Why:** Agent knowledge was built before the Library. Two places to keep
+  files means two sources of truth.
+- **Where:** `Persona.user_files`, the agent editor's file upload,
+  `backend/onyx/chat/files.py:resolve_context_user_files`.
+- **Ends when:** My Library ships and agents link to Library files or folders
+  (Linear ENG-4896). Move each agent's files into its owner's Library and link
+  them in one migration, then remove the agent file upload.
+- **Owner:** rohoswagger. **Added:** 2026-12-18.

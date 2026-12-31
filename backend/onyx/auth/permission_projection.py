@@ -50,6 +50,7 @@ class PersonaPermissions(TypedDict):
     publish: bool
     feature: bool
     list: bool
+    set_policy: bool
     reorder: bool
 
 
@@ -84,6 +85,7 @@ def persona_permissions(
         "publish": can_delete,
         "feature": is_manage_agents_admin,
         "list": is_manage_agents_admin,
+        "set_policy": is_manage_agents_admin,
         "reorder": is_full_admin,
     }
     return cast(dict[str, bool], result)

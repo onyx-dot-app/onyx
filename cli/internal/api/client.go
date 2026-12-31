@@ -273,16 +273,18 @@ func (c *Client) TestConnection(ctx context.Context) error {
 	return &OnyxAPIError{StatusCode: resp2.StatusCode, Detail: detail}
 }
 
-// ListAgents returns visible agents.
+// ListAgents returns the agents the user can use. An Onyx version that still
+// unlists agents also returns the user's unlisted ones, which stay out, so a
+// name that was unique stays unique.
 func (c *Client) ListAgents(ctx context.Context) ([]models.AgentSummary, error) {
 	var raw []models.AgentSummary
 	if err := c.doJSON(ctx, "GET", "/persona", nil, &raw); err != nil {
 		return nil, err
 	}
 	var result []models.AgentSummary
-	for _, p := range raw {
-		if p.IsVisible {
-			result = append(result, p)
+	for _, agent := range raw {
+		if agent.IsListed == nil || *agent.IsListed {
+			result = append(result, agent)
 		}
 	}
 	return result, nil
