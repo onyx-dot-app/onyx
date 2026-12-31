@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from onyx.db.enums import PersonaSharePermission
+from onyx.db.enums import PersonaSharePermission, PluginInstallationPolicy
 from onyx.db.models import Persona, Tool
 from onyx.main import get_application
 from onyx.server.features.persona.models import (
@@ -94,8 +94,8 @@ def test_agent_lists_send_no_tool_headers(
         name="agent",
         description="",
         is_public=True,
-        is_listed=True,
-        is_featured=False,
+        installation_policy=PluginInstallationPolicy.AVAILABLE,
+        allow_delegation=False,
         builtin_persona=False,
         replace_base_system_prompt=False,
         datetime_aware=True,
