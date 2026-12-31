@@ -9,16 +9,20 @@ from datetime import datetime
 
 import pytest
 
+from onyx.agents.models import InputMessageMetadata, InputSource
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     collapse_citations,
+    extract_citation_order_from_text,
     message_citation_sources,
+    remap_received_citations,
     result_cites_documents,
 )
+from onyx.chat.models import ChatMessageMetadata
 from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
-from onyx.llm.models import ToolResultMessage
+from onyx.llm.models import ToolResultMessage, UserMessage
 
 
 def create_test_search_doc(
@@ -488,3 +492,72 @@ def test_research_results_restore_sources_and_reserve_citation_numbers() -> None
 def test_the_pages_of_each_family_s_url_tool_are_citeable(tool_name: str) -> None:
     result = ToolResultMessage(tool_call_id="c", tool_name=tool_name, content="Page")
     assert result_cites_documents(result)
+
+
+@pytest.mark.parametrize(
+    ("citation", "expected"),
+    [
+        ("[1, 2]", "[3, 4]"),
+        ("[1,2]", "[3, 4]"),
+        ("[1 , 2]", "[3, 4]"),
+        ("[1,  2]", "[3, 4]"),
+        ("[1  ,  2]", "[3, 4]"),
+        ("【1 , 2】", "【3, 4】"),
+        ("［1,  2］", "［3, 4］"),
+    ],
+)
+def test_remap_received_citations_uses_recognized_spacing(
+    citation: str, expected: str
+) -> None:
+    existing = {
+        1: create_test_search_doc(document_id="existing-a"),
+        2: create_test_search_doc(document_id="existing-b"),
+    }
+    incoming = {
+        1: create_test_search_doc(document_id="incoming-a"),
+        2: create_test_search_doc(document_id="incoming-b"),
+    }
+    message = UserMessage(
+        content=f"Refs: {citation}",
+        metadata=InputMessageMetadata(
+            source=InputSource.AGENT_RESULT,
+            content_metadata=ChatMessageMetadata(sources=incoming),
+        ),
+    )
+
+    received = remap_received_citations([message], existing)
+
+    assert extract_citation_order_from_text(citation) == [1, 2]
+    assert received.messages[0].text == f"Refs: {expected}"
+    assert received.new_citations == {3: incoming[1], 4: incoming[2]}
+    assert message.text == f"Refs: {citation}"
+    assert existing[1].document_id == "existing-a"
+    assert existing[2].document_id == "existing-b"
+
+
+def test_remap_received_citations_preserves_unmapped_and_non_citation_text() -> None:
+    text = "Refs [1 , 99]. Unmapped [90 ,  91]. Other [1 ; 99]."
+    incoming = {1: create_test_search_doc(document_id="incoming")}
+    existing = {1: create_test_search_doc(document_id="existing")}
+    message = UserMessage(
+        content=text,
+        metadata=InputMessageMetadata(
+            source=InputSource.AGENT_RESULT,
+            content_metadata=ChatMessageMetadata(sources=incoming),
+        ),
+    )
+
+    received = remap_received_citations([message], existing)
+
+    assert received.messages[0].text == (
+        "Refs [2, 99]. Unmapped [90 ,  91]. Other [1 ; 99]."
+    )
+    assert received.new_citations == {2: incoming[1]}
+
+
+def test_collapse_citations_preserves_legacy_unmapped_normalization() -> None:
+    text = "Literal [90,91], [90 ,  91], [a, b]."
+    assert collapse_citations(text, {}, {}) == (
+        "Literal [90, 91], [90 ,  91], [a, b].",
+        {},
+    )
