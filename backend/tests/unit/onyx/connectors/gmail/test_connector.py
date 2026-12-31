@@ -4,7 +4,7 @@ import json
 import os
 from base64 import urlsafe_b64encode
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from unittest.mock import MagicMock, patch
 
 import httplib2
@@ -457,6 +457,12 @@ def _http_error(status: int, reason: str | None = None) -> HttpError:
 _ThreadOutcome = dict[str, Any] | HttpError
 
 
+class _FakeThreadRequest(NamedTuple):
+    mailbox: str
+    thread_id: str
+    fields: str
+
+
 class _FakeGmailBatch:
     def __init__(
         self,
@@ -465,15 +471,16 @@ class _FakeGmailBatch:
     ) -> None:
         self._gmail = gmail
         self._callback = callback
-        self._requests: list[tuple[tuple[str, str], str]] = []
+        self._requests: list[tuple[_FakeThreadRequest, str]] = []
 
-    def add(self, request: tuple[str, str], request_id: str) -> None:
+    def add(self, request: _FakeThreadRequest, request_id: str) -> None:
         self._requests.append((request, request_id))
 
     def execute(self) -> None:
         if self._gmail.batch_errors:
             raise self._gmail.batch_errors.pop(0)
-        for key, request_id in self._requests:
+        for request, request_id in self._requests:
+            key = (request.mailbox, request.thread_id)
             self._gmail.reads.append(key)
             outcomes = self._gmail.outcomes.get(key)
             if not outcomes:
@@ -483,7 +490,7 @@ class _FakeGmailBatch:
             if isinstance(outcome, HttpError):
                 self._callback(request_id, None, outcome)
             else:
-                mask = parse_fields(self._gmail.fields)
+                mask = parse_fields(request.fields)
                 self._callback(
                     request_id, apply_mask(copy.deepcopy(outcome), mask), None
                 )
@@ -503,7 +510,6 @@ class _FakeGmail:
         self.outcomes = outcomes
         self.batch_errors = list(batch_errors or [])
         self.reads: list[tuple[str, str]] = []
-        self.fields: str | None = None
 
     def users(self) -> "_FakeGmail":
         return self
@@ -511,9 +517,8 @@ class _FakeGmail:
     def threads(self) -> "_FakeGmail":
         return self
 
-    def get(self, userId: str, id: str, fields: str) -> tuple[str, str]:  # noqa: A002
-        self.fields = fields
-        return userId, id
+    def get(self, userId: str, id: str, fields: str) -> _FakeThreadRequest:  # noqa: A002
+        return _FakeThreadRequest(mailbox=userId, thread_id=id, fields=fields)
 
     def new_batch_http_request(
         self, callback: Callable[[str, Any, Exception | None], None]
@@ -711,10 +716,6 @@ def _container_part(mime_type: str, *parts: dict[str, Any]) -> dict[str, Any]:
     return {"mimeType": mime_type, "body": {"size": 0}, "parts": list(parts)}
 
 
-def _attachment(mime_type: str) -> dict[str, Any]:
-    return {"mimeType": mime_type, "body": {"attachmentId": "a1", "size": 2048}}
-
-
 _PLAIN_TEXT = _text_part("text/plain", "See the invoice.\n")
 _PLAIN_AND_HTML_TEXT = _container_part(
     "multipart/alternative",
@@ -729,12 +730,10 @@ _with_each_message_shape = pytest.mark.parametrize(
         pytest.param(
             _container_part(
                 "multipart/mixed",
-                _container_part(
-                    "multipart/related", _PLAIN_AND_HTML_TEXT, _attachment("image/png")
-                ),
-                _attachment("application/pdf"),
+                _container_part("multipart/related", _PLAIN_AND_HTML_TEXT),
+                {**_text_part("text/plain", "Attached file.\n"), "filename": "a.txt"},
             ),
-            id="inline image and attachment",
+            id="nested text and attached file",
         ),
         pytest.param(
             _container_part(

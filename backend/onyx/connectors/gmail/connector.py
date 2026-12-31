@@ -104,6 +104,7 @@ EMAIL_FIELDS = [
 ]
 
 MAX_MESSAGE_BODY_BYTES = 10 * 1024 * 1024  # 10MB cap to keep large threads safe
+_EMAIL_MIME_TYPE = "message/rfc822"
 
 PAGES_PER_CHECKPOINT = 1
 # The most pages the slim listing reads for one user (about 10 million
@@ -175,11 +176,18 @@ def _get_owners_from_emails(emails: dict[str, str | None]) -> list[BasicExpertIn
     return owners
 
 
+def _is_attachment(part: dict[str, Any]) -> bool:
+    """Gmail sets `filename` only on an attachment. An attached email can have
+    no filename, for example the original message in a bounce report."""
+    return bool(part.get("filename")) or part.get("mimeType") == _EMAIL_MIME_TYPE
+
+
 def _get_message_body(payload: dict[str, Any]) -> str:
     """
     Gmail threads can contain large inline parts (including attachments
     transmitted as base64). Only decode text/plain parts and skip anything
-    that breaches the safety threshold to protect against OOMs.
+    that breaches the safety threshold to protect against OOMs. The text of an
+    attachment is not part of the message body.
     """
 
     message_body_chunks: list[str] = []
@@ -190,11 +198,8 @@ def _get_message_body(payload: dict[str, Any]) -> str:
         if not part:
             continue
 
-        # The text of an attached email is not the text of this message.
         children = [
-            child
-            for child in part.get("parts", [])
-            if child.get("mimeType") != "message/rfc822"
+            child for child in part.get("parts", []) if not _is_attachment(child)
         ]
         stack.extend(reversed(children))
 
