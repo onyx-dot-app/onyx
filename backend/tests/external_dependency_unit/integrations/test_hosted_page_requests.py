@@ -1,6 +1,6 @@
 """The data requests of a hosted page: the one rule that lists a request and
-stops it, the approval card that publishes a list, and the list that each
-version of the page keeps."""
+stops it for a user, the approval card that publishes a list, and the list
+that each version of the page keeps."""
 
 import contextvars
 import threading
@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import JsonValue
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import PendingToolInput, ToolInvocation
@@ -23,6 +23,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
+    HostedPageRole,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
     IntegrationAuthMethod,
@@ -31,6 +32,7 @@ from onyx.db.enums import (
 from onyx.db.hosted_page import (
     host_own_chat_artifact__no_commit,
     is_hosted_page,
+    set_page_user_share__no_commit,
     stop_hosting_chat_artifact__no_commit,
 )
 from onyx.db.hosted_page_data import HOSTED_PAGE_DATA_MAX_DEPTH
@@ -50,6 +52,7 @@ from onyx.db.models import (
     ChatSession,
     FileRecord,
     HostedPageRequest,
+    HostedPageRequestApproval,
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
@@ -74,7 +77,9 @@ from onyx.integrations.page_requests import (
     PageRequestsApproval,
     PageRequestSpec,
     PageRequestStopCause,
-    page_request_pins,
+    approve_reviewed_requests__no_commit,
+    definition_hash,
+    list_hash,
     page_request_problem,
     plan_page_requests,
     publish_page_requests__no_commit,
@@ -125,6 +130,12 @@ def owner(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def other(make_test_user: MakeTestUser) -> User:
     return make_test_user("page_requests_other")
+
+
+@pytest.fixture
+def user(make_test_user: MakeTestUser) -> User:
+    """A user whose login a request would run on, who owns no page."""
+    return make_test_user("page_requests_user")
 
 
 @pytest.fixture(autouse=True)
@@ -184,12 +195,12 @@ def _action(
 
 def _problem(
     db_session: Session,
-    owner: User,
+    user: User,
     integration: Integration,
-    pinned: page_requests.PageRequestPins | None = None,
+    published_definition: str | None = None,
 ) -> Cause | None:
     return page_request_problem(
-        db_session, owner, _action(db_session, integration), pinned
+        db_session, user, _action(db_session, integration), published_definition
     )
 
 
@@ -320,12 +331,33 @@ class _Page:
         db_session.expire_all()
         return list_page_requests(db_session, self.id, version)
 
+    def list_hash(self, db_session: Session, version: int = 1) -> str:
+        return list_hash(self.requests(db_session, version))
+
 
 def _approve(db_session: Session, request_id: str) -> None:
     approval = db_session.get_one(ApprovalRequest, UUID(request_id))
     record_approval_decision__no_commit(
         db_session, approval, ApprovalDecision.APPROVED, ApprovalDecidedVia.USER
     )
+    db_session.commit()
+
+
+def _approvals(db_session: Session, page_id: UUID) -> dict[UUID, str]:
+    """The digest of the list that each user approved for the page."""
+    return dict(
+        db_session.execute(
+            select(
+                HostedPageRequestApproval.user_id, HostedPageRequestApproval.list_hash
+            ).where(HostedPageRequestApproval.artifact_id == page_id)
+        )
+        .tuples()
+        .all()
+    )
+
+
+def _editor(db_session: Session, page: _Page, user: User) -> None:
+    set_page_user_share__no_commit(db_session, page.id, user.id, HostedPageRole.EDITOR)
     db_session.commit()
 
 
@@ -347,16 +379,16 @@ def _spec(integration: Integration, **fields: JsonValue) -> PageRequestSpec:
     return PageRequestSpec.model_validate({**_request(integration), **fields})
 
 
-def test_only_an_available_read_action_of_an_active_owner_can_be_listed(
-    db_session: Session, owner: User
+def test_only_an_available_read_action_can_be_listed(
+    db_session: Session, user: User
 ) -> None:
-    app = _app(db_session, owner)
-    assert _problem(db_session, owner, app) is None
+    app = _app(db_session, user)
+    assert _problem(db_session, user, app) is None
     assert (
-        page_request_problem(db_session, owner, _action(db_session, app, WRITE), None)
+        page_request_problem(db_session, user, _action(db_session, app, WRITE), None)
         is Cause.NOT_A_READ
     )
-    assert page_request_problem(db_session, owner, None, None) is (
+    assert page_request_problem(db_session, user, None, None) is (
         Cause.ACTION_UNAVAILABLE
     )
 
@@ -364,30 +396,26 @@ def test_only_an_available_read_action_of_an_active_owner_can_be_listed(
     read = _action(db_session, app)
     read.read_only = None
     db_session.commit()
-    assert _problem(db_session, owner, app) is Cause.NOT_A_READ
+    assert _problem(db_session, user, app) is Cause.NOT_A_READ
     read.read_only = True
     # No listing has confirmed the action since its server changed.
     read.available = False
     db_session.commit()
-    assert _problem(db_session, owner, app) is Cause.ACTION_UNAVAILABLE
-    read.available = True
-    db_session.commit()
-
-    owner.is_active = False
-    db_session.commit()
-    assert _problem(db_session, owner, app) is Cause.OWNER_INACTIVE
+    assert _problem(db_session, user, app) is Cause.ACTION_UNAVAILABLE
 
 
-def test_the_owner_needs_access_to_the_integration_and_has_it_on(
-    db_session: Session, owner: User, other: User
+def test_the_user_needs_access_to_the_integration_and_has_it_on(
+    db_session: Session, user: User, other: User
 ) -> None:
-    app = _app(db_session, owner)
-    assert _problem(db_session, owner, app) is None
-    turn_off_integrations(db_session, owner.id, [app])
-    assert _problem(db_session, owner, app) is Cause.NO_ACCESS
+    app = _app(db_session, user, other)
+    assert _problem(db_session, user, app) is None
+    turn_off_integrations(db_session, user.id, [app])
+    assert _problem(db_session, user, app) is Cause.NO_ACCESS
+    # The rule reads the choice of the user that it is asked for.
+    assert _problem(db_session, other, app) is None
 
     not_given = _app(db_session, only_for=other)
-    assert _problem(db_session, owner, not_given) is Cause.NO_ACCESS
+    assert _problem(db_session, user, not_given) is Cause.NO_ACCESS
 
 
 @pytest.mark.parametrize(
@@ -398,13 +426,13 @@ def test_the_owner_needs_access_to_the_integration_and_has_it_on(
         (None, ASK, Cause.POLICY),
         (None, BLOCKED, Cause.POLICY),
         (BLOCKED, ALLOW, Cause.POLICY),
-        # The owner's saved Always allow does not answer the admin's Ask.
+        # The user's saved Always allow does not answer the admin's Ask.
         (ASK, ALLOW, Cause.POLICY),
         (ALLOW, None, None),
         (ALLOW, ALLOW, None),
     ],
 )
-def test_a_rule_of_an_admin_or_the_owner_that_blocks_or_asks_stops_a_request(
+def test_a_rule_of_an_admin_or_the_user_that_blocks_or_asks_stops_a_request(
     db_session: Session,
     owner: User,
     admin: IntegrationActionPolicyValue | None,
@@ -436,30 +464,50 @@ def test_a_rule_of_an_admin_or_the_owner_that_blocks_or_asks_stops_a_request(
     assert _problem(db_session, owner, app) is None
 
 
-def test_the_owners_rule_for_the_action_comes_before_the_owners_default_rule(
-    db_session: Session, owner: User
+def test_a_users_own_rule_stops_the_request_for_that_user_only(
+    db_session: Session, user: User, other: User
 ) -> None:
-    app = _app(db_session, owner)
-    set_policy(db_session, app.id, None, ASK, user_id=owner.id)
-    assert _problem(db_session, owner, app) is Cause.POLICY
-    set_policy(db_session, app.id, READ, ALLOW, user_id=owner.id)
-    assert _problem(db_session, owner, app) is None
+    app = _app(db_session, user, other)
+    set_policy(db_session, app.id, READ, BLOCKED, user_id=user.id)
+    assert _problem(db_session, user, app) is Cause.POLICY
+    assert _problem(db_session, other, app) is None
 
 
-def test_the_owner_needs_a_sign_in_that_works(db_session: Session, owner: User) -> None:
-    own = _app(db_session, owner, own_sign_in=True)
-    assert _problem(db_session, owner, own) is Cause.NOT_CONNECTED
-    connection = add_connection(db_session, own, owner.id, _key("k1"))
-    assert _problem(db_session, owner, own) is None
+def test_the_users_rule_for_the_action_comes_before_the_users_default_rule(
+    db_session: Session, user: User
+) -> None:
+    app = _app(db_session, user)
+    set_policy(db_session, app.id, None, ASK, user_id=user.id)
+    assert _problem(db_session, user, app) is Cause.POLICY
+    set_policy(db_session, app.id, READ, ALLOW, user_id=user.id)
+    assert _problem(db_session, user, app) is None
+
+
+def test_the_user_needs_a_sign_in_that_works(
+    db_session: Session, user: User, other: User
+) -> None:
+    own = _app(db_session, user, other, own_sign_in=True)
+    # The sign-in of another user is no sign-in of this one.
+    add_connection(db_session, own, other.id, _key("other-key"))
+    assert _problem(db_session, user, own) is Cause.NOT_CONNECTED
+    connection = add_connection(db_session, own, user.id, _key("k1"))
+    assert _problem(db_session, user, own) is None
     mark_connection_needs_reconnect__no_commit(db_session, connection, "expired")
     db_session.commit()
-    assert _problem(db_session, owner, own) is Cause.NOT_CONNECTED
+    assert _problem(db_session, user, own) is Cause.NOT_CONNECTED
+    assert _problem(db_session, other, own) is None
 
-    # A workspace-wide connection serves the owner's pages too.
-    shared = _app(db_session, owner, shared_sign_in=True)
-    assert _problem(db_session, owner, shared) is Cause.NOT_CONNECTED
+    # A workspace-wide connection serves each user.
+    shared = _app(db_session, user, shared_sign_in=True)
+    assert _problem(db_session, user, shared) is Cause.NOT_CONNECTED
     add_connection(db_session, shared, None, _key("org"))
-    assert _problem(db_session, owner, shared) is None
+    assert _problem(db_session, user, shared) is None
+    # An admin connects the workspace account again.
+    delete_connection__no_commit(db_session, shared.id, None)
+    db_session.commit()
+    assert _problem(db_session, user, shared) is Cause.NOT_CONNECTED
+    add_connection(db_session, shared, None, _key("org-2"))
+    assert _problem(db_session, user, shared) is None
 
 
 def _refresh_actions(
@@ -494,16 +542,16 @@ def _refresh_actions(
 
 
 def test_a_changed_action_stops_a_request_and_a_new_description_does_not(
-    db_session: Session, owner: User
+    db_session: Session, user: User
 ) -> None:
-    app = _app(db_session, owner)
+    app = _app(db_session, user)
     read = _action(db_session, app)
-    pinned = page_request_pins(db_session, owner, read)
+    published = definition_hash(read)
     schema = dict(read.input_schema or {})
 
     _refresh_actions(db_session, app, input_schema=schema, description="New words.")
     assert _action(db_session, app).description == "New words."
-    assert _problem(db_session, owner, app, pinned) is None
+    assert _problem(db_session, user, app, published) is None
 
     _refresh_actions(
         db_session,
@@ -511,76 +559,49 @@ def test_a_changed_action_stops_a_request_and_a_new_description_does_not(
         input_schema={**schema, "required": ["name", "team"]},
         description="New words.",
     )
-    assert _problem(db_session, owner, app, pinned) is Cause.DEFINITION_CHANGED
+    assert _problem(db_session, user, app, published) is Cause.DEFINITION_CHANGED
     # A publish that sees the new action can list it.
-    assert _problem(db_session, owner, app) is None
+    assert _problem(db_session, user, app) is None
 
 
-def test_a_new_sign_in_of_the_owner_stops_a_request_and_a_token_refresh_does_not(
-    db_session: Session, owner: User
+def test_a_request_follows_the_sign_in_that_the_user_has_now(
+    db_session: Session, user: User
 ) -> None:
-    app = _app(db_session, owner, own_sign_in=True)
-    connection = add_connection(db_session, app, owner.id, _key("k1"))
-    pinned = page_request_pins(db_session, owner, _action(db_session, app))
-    assert pinned.connection_id == connection.id
-    assert _problem(db_session, owner, app, pinned) is None
+    app = _app(db_session, user, own_sign_in=True)
+    add_connection(db_session, app, user.id, _key("k1"))
+    published = definition_hash(_action(db_session, app))
+    assert _problem(db_session, user, app, published) is None
 
     # A refresh rewrites the row in place, as the token storage does.
     upsert_connection__no_commit(
         db_session,
         integration_id=app.id,
-        user_id=owner.id,
+        user_id=user.id,
         secret=_key("k1-renewed").model_dump(mode="json"),
         expires_at=None,
         granted_scopes=None,
     )
     db_session.commit()
-    assert _problem(db_session, owner, app, pinned) is None
+    assert _problem(db_session, user, app, published) is None
 
-    # The owner saves a key again: the same row, a new sign-in.
-    connect_with_fields__no_commit(app, owner, {"api_key": "k2"}, db_session)
-    set_member_on__no_commit(owner.id, app, True, db_session)
+    # The user saves a key again: the same row, a new sign-in.
+    connect_with_fields__no_commit(app, user, {"api_key": "k2"}, db_session)
+    set_member_on__no_commit(user.id, app, True, db_session)
     db_session.commit()
-    assert _problem(db_session, owner, app, pinned) is Cause.CONNECTION_CHANGED
-    assert _problem(db_session, owner, app) is None
+    assert _problem(db_session, user, app, published) is None
 
-
-def test_a_removed_connection_of_the_owner_stops_a_request_for_good(
-    db_session: Session, owner: User
-) -> None:
-    app = _app(db_session, owner, own_sign_in=True)
-    add_connection(db_session, app, owner.id, _key("k1"))
-    pinned = page_request_pins(db_session, owner, _action(db_session, app))
-
-    delete_connection__no_commit(db_session, app.id, owner.id)
+    delete_connection__no_commit(db_session, app.id, user.id)
     db_session.commit()
-    assert _problem(db_session, owner, app, pinned) is Cause.NOT_CONNECTED
-    # The row of a new connection, with nothing else of a sign-in.
-    add_connection(db_session, app, owner.id, _key("k1"))
-    assert _problem(db_session, owner, app, pinned) is Cause.CONNECTION_CHANGED
-
-
-def test_a_workspace_wide_connection_has_no_pin(
-    db_session: Session, owner: User
-) -> None:
-    app = _app(db_session, owner, shared_sign_in=True)
-    add_connection(db_session, app, None, _key("org"))
-    pinned = page_request_pins(db_session, owner, _action(db_session, app))
-    assert (pinned.connection_id, pinned.connection_enabled_at) == (None, None)
-
-    # An admin connects the workspace account again.
-    delete_connection__no_commit(db_session, app.id, None)
-    db_session.commit()
-    assert _problem(db_session, owner, app, pinned) is Cause.NOT_CONNECTED
-    add_connection(db_session, app, None, _key("org-2"))
-    assert _problem(db_session, owner, app, pinned) is None
+    assert _problem(db_session, user, app, published) is Cause.NOT_CONNECTED
+    add_connection(db_session, app, user.id, _key("k3"))
+    assert _problem(db_session, user, app, published) is None
 
 
 def test_a_new_list_waits_for_the_users_approval_and_the_card_is_what_is_stored(
     db_session: Session, owner: User
 ) -> None:
     app = _app(db_session, owner, own_sign_in=True)
-    connection = add_connection(db_session, app, owner.id, _key("k1"))
+    add_connection(db_session, app, owner.id, _key("k1"))
     page = _Page(db_session, owner)
     requests = [_request(app)]
 
@@ -619,6 +640,7 @@ def test_a_new_list_waits_for_the_users_approval_and_the_card_is_what_is_stored(
     assert page.requests(db_session) == []
     refused = page.run(requests, card.request_id)
     assert refused.is_error and page.requests(db_session) == []
+    assert _approvals(db_session, page.id) == {}
 
     _approve(db_session, card.request_id)
     published = page.run(requests, card.request_id)
@@ -630,10 +652,9 @@ def test_a_new_list_waits_for_the_users_approval_and_the_card_is_what_is_stored(
         read.id,
         {"state": "open"},
     )
-    assert page_requests.stored_pins(stored) == page_request_pins(
-        db_session, owner, read
-    )
-    assert stored.connection_id == connection.id
+    assert stored.definition_hash == definition_hash(read)
+    # The card is also the user's approval to run the list on the user's login.
+    assert _approvals(db_session, page.id) == {owner.id: list_hash([stored])}
 
     # The page has this list, so a second call asks nothing and changes nothing.
     assert page.ask(requests) is None
@@ -781,15 +802,12 @@ def test_a_stopped_request_asks_again_for_the_same_list(
     [stored] = page.requests(db_session)
     read = _action(db_session, app)
     assert (
-        page_request_problem(db_session, owner, read, page_requests.stored_pins(stored))
+        page_request_problem(db_session, owner, read, stored.definition_hash)
         is Cause.DEFINITION_CHANGED
     )
     page.publish(db_session, [_request(app)])
     [stored] = page.requests(db_session)
-    assert (
-        page_request_problem(db_session, owner, read, page_requests.stored_pins(stored))
-        is None
-    )
+    assert page_request_problem(db_session, owner, read, stored.definition_hash) is None
 
 
 def test_a_request_that_cannot_be_listed_fails_the_call_with_the_reason(
@@ -812,10 +830,8 @@ def test_a_request_that_cannot_be_listed_fails_the_call_with_the_reason(
     assert f"no single action 'nope'. Its read actions: {READ}." in refusal(
         [_request(app, action="nope")]
     )
-    assert "is not an app that the artifact's owner can use" in refusal(
-        [_request(not_given)]
-    )
-    assert "is not an app that the artifact's owner can use" in refusal(
+    assert "is not an app that the user can use" in refusal([_request(not_given)])
+    assert "is not an app that the user can use" in refusal(
         [{**_request(app), "integration": "linear"}]
     )
     assert "Each data request needs a name of its own." in refusal(
@@ -848,39 +864,38 @@ def test_only_a_user_who_may_edit_the_page_publishes_its_requests(
     assert page.requests(db_session) == []
 
 
-def test_the_requests_run_as_the_pages_owner_whoever_publishes_the_list(
-    db_session: Session,
-    owner: User,
-    other: User,
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_list_is_checked_on_the_login_of_the_user_who_publishes_it(
+    db_session: Session, owner: User, other: User
 ) -> None:
-    """A user who may edit the page and is not its owner publishes a list.
-    The rule and the pins are the owner's, not the publisher's."""
+    """An editor of the page publishes a list. The rule and the approval are
+    the editor's, not the owner's."""
     owners_app = _app(db_session, owner, own_sign_in=True, only_for=owner)
-    owners_connection = add_connection(db_session, owners_app, owner.id, _key("k1"))
-    publishers_app = _app(db_session, other, own_sign_in=True, only_for=other)
-    add_connection(db_session, publishers_app, other.id, _key("k2"))
+    add_connection(db_session, owners_app, owner.id, _key("k1"))
+    editors_app = _app(db_session, other, own_sign_in=True, only_for=other)
+    add_connection(db_session, editors_app, other.id, _key("k2"))
     page = _Page(db_session, owner)
-    monkeypatch.setattr(page_requests, "user_can_edit_hosted_page", lambda *_args: True)
+    _editor(db_session, page, other)
+    editors_action_id = _action(db_session, editors_app).id
 
-    card = plan_page_requests(db_session, page.id, other, [_spec(owners_app)])
+    card = plan_page_requests(db_session, page.id, other, [_spec(editors_app)])
     assert card is not None
     publish_page_requests__no_commit(db_session, card, approver=other)
     db_session.commit()
     [stored] = page.requests(db_session)
-    assert stored.connection_id == owners_connection.id
+    assert stored.integration_action_id == editors_action_id
+    assert _approvals(db_session, page.id) == {other.id: list_hash([stored])}
 
     with pytest.raises(OnyxError) as refused:
-        plan_page_requests(db_session, page.id, other, [_spec(publishers_app)])
+        plan_page_requests(db_session, page.id, other, [_spec(owners_app)])
     assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
-    # The publisher's own access gives the page nothing, also at the store.
+    # The owner's access gives the editor's list nothing, also at the store.
     forged = PageRequestsApproval(
         page="Report",
         requests=[
             card.requests[0].model_copy(
                 update={
-                    "integration_id": publishers_app.id,
-                    "action_id": _action(db_session, publishers_app).id,
+                    "integration_id": owners_app.id,
+                    "action_id": _action(db_session, owners_app).id,
                 }
             )
         ],
@@ -892,7 +907,31 @@ def test_the_requests_run_as_the_pages_owner_whoever_publishes_the_list(
     assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
     db_session.rollback()
     [stored] = page.requests(db_session)
-    assert stored.connection_id == owners_connection.id
+    assert stored.integration_action_id == editors_action_id
+
+
+def test_a_publish_of_the_pages_own_list_asks_nothing_of_the_publisher(
+    db_session: Session, owner: User, other: User
+) -> None:
+    """An editor who cannot use the app names the list that the page has.
+    Nothing changes, so there is no card and no refusal."""
+    owners_app = _app(db_session, owner, own_sign_in=True, only_for=owner)
+    add_connection(db_session, owners_app, owner.id, _key("k1"))
+    page = _Page(db_session, owner)
+    page.publish(db_session, [_request(owners_app)])
+    _editor(db_session, page, other)
+
+    assert plan_page_requests(db_session, page.id, other, [_spec(owners_app)]) is None
+    assert _approvals(db_session, page.id) == {owner.id: page.list_hash(db_session)}
+    # Another list on that app is new, so the editor's own login must run it.
+    with pytest.raises(OnyxError) as refused:
+        plan_page_requests(
+            db_session,
+            page.id,
+            other,
+            [_spec(owners_app, arguments={"state": "closed"})],
+        )
+    assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
 
 
 def test_a_new_file_version_keeps_the_list_and_a_deleted_version_drops_its_rows(
@@ -903,26 +942,21 @@ def test_a_new_file_version_keeps_the_list_and_a_deleted_version_drops_its_rows(
     page = _Page(db_session, owner)
     page.publish(db_session, [_request(app), _request(app, name="all_issues")])
     first = [
-        (
-            row.name,
-            row.integration_action_id,
-            row.arguments,
-            page_requests.stored_pins(row),
-        )
+        (row.name, row.integration_action_id, row.arguments, row.definition_hash)
         for row in page.requests(db_session)
     ]
     assert len(first) == 2
+    approved = _approvals(db_session, page.id)
+    assert approved == {owner.id: page.list_hash(db_session)}
 
     assert _publish_file(page.chat).version == 2
     assert [
-        (
-            row.name,
-            row.integration_action_id,
-            row.arguments,
-            page_requests.stored_pins(row),
-        )
+        (row.name, row.integration_action_id, row.arguments, row.definition_hash)
         for row in page.requests(db_session, 2)
     ] == first
+    # The same list, so the approval of it stands for the new version.
+    assert _approvals(db_session, page.id) == approved
+    assert page.list_hash(db_session, 2) == approved[owner.id]
     # The newest version has the list, so the same list asks nothing.
     assert page.ask([_request(app), _request(app, name="all_issues")]) is None
 
@@ -1189,6 +1223,29 @@ def test_a_stop_of_the_hosting_deletes_the_requests_of_every_version(
     assert page.requests(db_session, 3) == []
 
 
+def test_a_stop_of_the_hosting_removes_each_users_approval(
+    db_session: Session, owner: User, other: User
+) -> None:
+    app = _app(db_session, owner, other)
+    page = _Page(db_session, owner)
+    page.publish(db_session, [_request(app)])
+    approved = page.list_hash(db_session)
+    approve_reviewed_requests__no_commit(
+        db_session, page.id, other, reviewed_list_hash=approved
+    )
+    db_session.commit()
+    assert _approvals(db_session, page.id) == {owner.id: approved, other.id: approved}
+
+    stop_hosting_chat_artifact__no_commit(db_session, page.id)
+    db_session.commit()
+    assert _approvals(db_session, page.id) == {}
+
+    # The page is hosted again with the same list: only its publisher approved it.
+    page.publish(db_session, [_request(app)])
+    assert page.list_hash(db_session) == approved
+    assert _approvals(db_session, page.id) == {owner.id: approved}
+
+
 def test_a_stop_of_the_hosting_waits_for_a_list_publish_and_deletes_its_list(
     db_session: Session, owner: User
 ) -> None:
@@ -1206,6 +1263,7 @@ def test_a_stop_of_the_hosting_waits_for_a_list_publish_and_deletes_its_list(
     _commit_when_blocked(db_session, stop)
     assert not is_hosted_page(db_session, page.id)
     assert page.requests(db_session) == []
+    assert _approvals(db_session, page.id) == {}
 
 
 def test_a_page_that_is_not_hosted_gets_no_requests(

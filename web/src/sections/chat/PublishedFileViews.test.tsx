@@ -3,11 +3,17 @@ import {
   fireEvent,
   render,
   screen,
+  setupUser,
   waitFor,
   within,
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
+import { makePageRequestsReview } from "@tests/setup/pageRequestsTestUtils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   PublishedFilePreview,
@@ -318,16 +324,29 @@ describe("a file that the user can host as a page", () => {
   const STATE = "/api/chat/artifacts/artifact-2/page";
 
   const VALUE = "/api/chat/pages/artifact-2/data/tasks";
-  const RUN = "/api/chat/pages/artifact-2/requests/open_issues/run";
+  const REQUESTS = "/api/chat/pages/artifact-2/requests";
+  const RUN = `${REQUESTS}/open_issues/run`;
   let fetchMock: ReturnType<typeof mockFetch>;
 
-  async function expectPreviewFrame(hosted: boolean) {
+  async function expectPreviewFrame(
+    hosted: boolean,
+    review = makePageRequestsReview({ version: 4 })
+  ) {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
     fetchMock = mockFetch({
       [STATE]: { hosted },
       [VALUE]: null,
+      // GET /api/chat/pages/{id}/requests
+      [REQUESTS]: review,
+      // GET /api/integrations
+      "/api/integrations": [
+        makeMemberIntegration({
+          name: "GitHub",
+          access: makeAccess({ state: "connected", reason: null }),
+        }),
+      ],
       [`POST ${RUN}`]: {
         name: "open_issues",
         version: 4,
@@ -351,6 +370,26 @@ describe("a file that the user can host as a page", () => {
     return within(preview).getByTitle("report.html");
   }
 
+  /** A message from the bridge of the page in `frame`, with its secret. */
+  async function fromPage(frame: HTMLElement, data: object) {
+    if (!(frame instanceof HTMLIFrameElement))
+      throw new Error("The preview has no frame");
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc") ?? ""
+    )?.[1];
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { secret, ...data },
+          origin: "null",
+          source: frame.contentWindow,
+        })
+      );
+    });
+  }
+
+  const runs = () => fetchMock.mock.calls.filter(([url]) => url === RUN).length;
+
   afterEach(() => jest.restoreAllMocks());
 
   test("runs in its preview once it is a hosted page", async () => {
@@ -369,39 +408,34 @@ describe("a file that the user can host as a page", () => {
 
   test("a page that runs in the preview reads its saved data", async () => {
     const frame = await expectPreviewFrame(true);
-    if (!(frame instanceof HTMLIFrameElement))
-      throw new Error("The preview has no frame");
-    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
-      frame.getAttribute("srcdoc") ?? ""
-    )?.[1];
-    await act(async () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { secret, type: "getData", id: 1, name: "tasks" },
-          origin: "null",
-          source: frame.contentWindow,
-        })
-      );
-    });
+    await fromPage(frame, { type: "getData", id: 1, name: "tasks" });
     expect(fetchMock).toHaveBeenCalledWith(VALUE);
   });
 
   test("a page that runs in the preview runs its data requests for the file's version", async () => {
     const frame = await expectPreviewFrame(true);
-    if (!(frame instanceof HTMLIFrameElement))
-      throw new Error("The preview has no frame");
-    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
-      frame.getAttribute("srcdoc") ?? ""
-    )?.[1];
-    await act(async () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { secret, type: "runRequest", id: 1, name: "open_issues" },
-          origin: "null",
-          source: frame.contentWindow,
-        })
-      );
-    });
+    await fromPage(frame, { type: "runRequest", id: 1, name: "open_issues" });
+    await waitFor(() => expect(runs()).toBe(1));
     expect(requestBody(fetchMock, "POST", RUN)).toEqual({ version: 4 });
+    // The user allowed the page's list, so the preview asks nothing.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("a page that runs in the preview asks about its list before its data requests run", async () => {
+    const frame = await expectPreviewFrame(
+      true,
+      makePageRequestsReview({ version: 4, approved: false })
+    );
+    await fromPage(frame, { type: "runRequest", id: 1, name: "open_issues" });
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      dialog.getByText("Allow This Artifact to Use Your Apps")
+    ).toBeVisible();
+    expect(await dialog.findByText("Connected")).toBeVisible();
+    expect(runs()).toBe(0);
+
+    await setupUser().click(dialog.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(runs()).toBe(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

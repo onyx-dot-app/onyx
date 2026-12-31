@@ -1,7 +1,7 @@
 """A duplicate of a hosted page: the caller owns and publishes the copy, it
-takes the file and nothing else of the page, its data requests are approved
-only for the user who approved them, and the route follows the access check
-of the page route and the hosted pages setting."""
+takes the file and the list of data requests and nothing else of the page,
+no user's approval of the list goes with it, and the route follows the
+access check of the page route and the hosted pages setting."""
 
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -15,7 +15,7 @@ from sqlalchemy.sql.elements import ClauseElement
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import HostedPageRole
 from onyx.db.hosted_page import HOSTED_PAGE_MAX_BYTES, duplicate_page_for_user
-from onyx.db.hosted_page_request import copy_page_requests_to_page__no_commit
+from onyx.db.hosted_page_request import copy_page_requests__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.sandbox.models import SESSION_WORKSPACE_ROOT
@@ -79,7 +79,7 @@ def db() -> Iterator[SimpleNamespace]:
         patch(f"{_DB}.create_chat_session__no_commit") as chat,
         patch(f"{_DB}.save_chat_artifact", return_value=_saved_copy()) as save,
         patch(f"{_DB}.host_own_chat_artifact__no_commit") as host,
-        patch(f"{_DB}.copy_page_requests_to_page__no_commit") as requests,
+        patch(f"{_DB}.copy_page_requests__no_commit") as requests,
         patch(f"{_DB}.delete_chat_session", return_value=[_COPY_ID]) as delete_chat,
         patch(f"{_DB}.delete_chat_artifacts_from_index") as delete_index,
     ):
@@ -135,10 +135,9 @@ def test_the_copy_takes_only_the_file_and_the_request_list(
         from_version=4,
         to_artifact_id=_COPY_ID,
         to_version=1,
-        owner_id=_CALLER.id,
     )
-    # No statement of its own: no share, comment, pin, saved value or
-    # automation link of the page is read or written.
+    # No statement of its own: no share, comment, pin, saved value, approval
+    # or automation link of the page is read or written.
     db.session.execute.assert_not_called()
     db.session.add.assert_not_called()
 
@@ -172,34 +171,27 @@ def test_a_failure_deletes_the_new_chat_with_what_it_has(
     db.delete_index.assert_called_once_with([_COPY_ID])
 
 
-def test_only_the_user_who_approved_a_request_keeps_it_approved() -> None:
+def test_the_copy_of_a_list_takes_what_each_request_reads_and_no_approval() -> None:
     db_session = MagicMock()
 
-    copy_page_requests_to_page__no_commit(
+    copy_page_requests__no_commit(
         db_session,
         from_artifact_id=_PAGE_ID,
         from_version=4,
         to_artifact_id=_COPY_ID,
         to_version=1,
-        owner_id=_CALLER.id,
     )
 
+    # One statement, on the requests: no approval is read or written.
+    db_session.execute.assert_called_once()
     statement = db_session.execute.call_args.args[0]
     sql = _sql(statement)
     assert sql.startswith(
-        "INSERT INTO hosted_page_request (artifact_id, version, owner_id, name, "
-        "integration_action_id, arguments, definition_hash, connection_id, "
-        "connection_enabled_at) SELECT"
+        "INSERT INTO hosted_page_request (artifact_id, version, name, "
+        "integration_action_id, arguments, definition_hash) SELECT"
     )
-    # The owner of the copy, or nobody: never the owner that the page has.
-    assert (
-        "CASE WHEN (hosted_page_request.owner_id = %(owner_id_1)s::UUID) "
-        "THEN %(param_3)s::UUID END" in sql
-    )
-    assert "hosted_page_request.owner_id," not in sql
+    assert "hosted_page_request_approval" not in sql
     params = statement.compile(dialect=postgresql.dialect()).params
-    assert params["owner_id_1"] == _CALLER.id
-    assert params["param_3"] == _CALLER.id
     assert params["param_1"] == _COPY_ID
     assert params["param_2"] == 1
     assert sql.endswith(

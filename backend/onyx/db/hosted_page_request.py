@@ -1,45 +1,35 @@
 from collections.abc import Sequence
-from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue
-from sqlalchemy import case, delete, insert, literal, select, tuple_, update
+from pydantic import BaseModel, JsonValue
+from sqlalchemy import delete, insert, literal, select, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import func
 
 from onyx.db.models import (
     ChatArtifact,
     HostedPageRequest,
+    HostedPageRequestApproval,
     Integration,
     IntegrationAction,
 )
-
-
-class PageRequestPins(BaseModel):
-    """What a publish saw of a data request's action, of the page's owner
-    and of the owner's own sign-in. A workspace-wide connection has no pin."""
-
-    model_config = ConfigDict(frozen=True)
-
-    # None: the request waits for the page's owner, who turns it on.
-    owner_id: UUID | None
-    definition_hash: str
-    connection_id: int | None
-    connection_enabled_at: datetime | None
 
 
 class NewPageRequest(BaseModel):
     name: str
     integration_action_id: int
     arguments: dict[str, JsonValue]
-    pins: PageRequestPins
+    # What the publish saw of the action.
+    definition_hash: str
 
 
 def get_page_owner_id(
     db_session: Session, artifact_id: UUID, *, lock: bool = False
 ) -> UUID | None:
-    """The user whose login the page's data requests run on. With `lock`, the
-    page's artifact stays locked until the transaction ends, so a publish of a
-    file version comes before or after."""
+    """The page's owner. With `lock`, the page's artifact stays locked until
+    the transaction ends, so a publish of a file version comes before or
+    after."""
     statement = select(ChatArtifact.user_id).where(ChatArtifact.id == artifact_id)
     if lock:
         statement = statement.with_for_update()
@@ -57,26 +47,10 @@ def list_page_requests(
                 HostedPageRequest.version == version,
             )
             .order_by(HostedPageRequest.name)
+            # `replace_page_requests__no_commit` writes past the session, which
+            # can hold the rows of the list before it.
+            .execution_options(populate_existing=True)
         )
-    )
-
-
-def page_requests_wait_for_owner(
-    db_session: Session, artifact_id: UUID, version: int, owner_id: UUID
-) -> bool:
-    """Whether the version has a data request that was published for another
-    owner's login than `owner_id`, or for none."""
-    return (
-        db_session.scalar(
-            select(HostedPageRequest.name)
-            .where(
-                HostedPageRequest.artifact_id == artifact_id,
-                HostedPageRequest.version == version,
-                HostedPageRequest.owner_id.is_distinct_from(owner_id),
-            )
-            .limit(1)
-        )
-        is not None
     )
 
 
@@ -138,23 +112,10 @@ def replace_page_requests__no_commit(
                 "name": request.name,
                 "integration_action_id": request.integration_action_id,
                 "arguments": request.arguments,
-                **request.pins.model_dump(),
+                "definition_hash": request.definition_hash,
             }
             for request in requests
         ],
-    )
-
-
-def unpin_page_requests_owner__no_commit(
-    db_session: Session, artifact_id: UUID
-) -> None:
-    """Takes the owner off the data requests of every version of the artifact,
-    so none runs until the page's owner turns them on."""
-    db_session.execute(
-        update(HostedPageRequest)
-        .where(HostedPageRequest.artifact_id == artifact_id)
-        .values(owner_id=None)
-        .execution_options(synchronize_session=False)
     )
 
 
@@ -168,64 +129,61 @@ def delete_page_requests__no_commit(db_session: Session, artifact_id: UUID) -> N
 
 
 def copy_page_requests__no_commit(
-    db_session: Session, artifact_id: UUID, *, from_version: int, to_version: int
-) -> None:
-    """Gives the new version `to_version` of an artifact the data requests of
-    `from_version`, with their pins: a new file version changes no request.
-    `from_version` is the version that the page showed, which is the one that
-    a publish of a list writes to."""
-    copied = [
-        HostedPageRequest.name,
-        HostedPageRequest.integration_action_id,
-        HostedPageRequest.arguments,
-        HostedPageRequest.owner_id,
-        HostedPageRequest.definition_hash,
-        HostedPageRequest.connection_id,
-        HostedPageRequest.connection_enabled_at,
-    ]
-    db_session.execute(
-        insert(HostedPageRequest).from_select(
-            ["artifact_id", "version", *(column.key for column in copied)],
-            select(HostedPageRequest.artifact_id, literal(to_version), *copied).where(
-                HostedPageRequest.artifact_id == artifact_id,
-                HostedPageRequest.version == from_version,
-            ),
-        )
-    )
-
-
-def copy_page_requests_to_page__no_commit(
     db_session: Session,
     *,
     from_artifact_id: UUID,
     from_version: int,
     to_artifact_id: UUID,
     to_version: int,
-    owner_id: UUID,
 ) -> None:
-    """Gives version `to_version` of another page, which `owner_id` owns, the
-    data requests of a page's version. A request that this owner approved
-    keeps its approval. Every other request waits for this owner, who turns
-    it on, so no request runs on a login whose user did not approve it."""
+    """Gives version `to_version` of an artifact the data requests of a
+    version, of the same artifact or of another one. A new version of a
+    page's file copies the version that the page showed, which is the one
+    that a publish of a list writes to, so it changes no request."""
     copied = [
         HostedPageRequest.name,
         HostedPageRequest.integration_action_id,
         HostedPageRequest.arguments,
         HostedPageRequest.definition_hash,
-        HostedPageRequest.connection_id,
-        HostedPageRequest.connection_enabled_at,
     ]
     db_session.execute(
         insert(HostedPageRequest).from_select(
-            ["artifact_id", "version", "owner_id", *(column.key for column in copied)],
-            select(
-                literal(to_artifact_id),
-                literal(to_version),
-                case((HostedPageRequest.owner_id == owner_id, literal(owner_id))),
-                *copied,
-            ).where(
+            ["artifact_id", "version", *(column.key for column in copied)],
+            select(literal(to_artifact_id), literal(to_version), *copied).where(
                 HostedPageRequest.artifact_id == from_artifact_id,
                 HostedPageRequest.version == from_version,
             ),
+        )
+    )
+
+
+def get_approved_list_hash(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> str | None:
+    """The digest of the list of data requests that the user approved for
+    the page, or None for no approval."""
+    return db_session.scalar(
+        select(HostedPageRequestApproval.list_hash).where(
+            HostedPageRequestApproval.artifact_id == artifact_id,
+            HostedPageRequestApproval.user_id == user_id,
+        )
+    )
+
+
+def approve_page_requests__no_commit(
+    db_session: Session, artifact_id: UUID, user_id: UUID, list_hash: str
+) -> None:
+    """Records that the user approved the list with this digest for the
+    page, in place of an approval of an earlier list."""
+    statement = pg_insert(HostedPageRequestApproval).values(
+        artifact_id=artifact_id, user_id=user_id, list_hash=list_hash
+    )
+    db_session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[
+                HostedPageRequestApproval.user_id,
+                HostedPageRequestApproval.artifact_id,
+            ],
+            set_={"list_hash": statement.excluded.list_hash, "approved_at": func.now()},
         )
     )

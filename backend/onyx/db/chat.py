@@ -1655,8 +1655,9 @@ def save_chat_artifact(
         if current is not None:
             copy_page_requests__no_commit(
                 db_session,
-                locked.id,
+                from_artifact_id=locked.id,
                 from_version=current,
+                to_artifact_id=locked.id,
                 to_version=version.version,
             )
         saved.append(

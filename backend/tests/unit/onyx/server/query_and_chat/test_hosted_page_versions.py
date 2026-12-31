@@ -169,7 +169,6 @@ def _page_reads() -> Iterator[MagicMock]:
         patch(f"{_BACKEND}.fetch_user_email", return_value="ana@example.com"),
         patch(f"{_BACKEND}.get_chat_artifact_version_time", return_value=_PUBLISHED_AT),
         patch(f"{_BACKEND}.page_has_shares", return_value=False),
-        patch(f"{_BACKEND}.page_requests_wait_for_owner", return_value=False),
         patch(f"{_BACKEND}.get_page_publisher_email", return_value=None),
         patch(f"{_BACKEND}.is_hosted_page_pinned", return_value=False),
         patch(f"{_BACKEND}.get_default_file_store") as file_store,

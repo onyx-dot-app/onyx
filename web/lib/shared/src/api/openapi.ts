@@ -632,9 +632,8 @@ export interface paths {
         get?: never;
         /**
          * Hand Over Hosted Page As Admin
-         * @description Hands a hosted page of the admin's list to another user. Its data
-         *     requests stay off until the new owner turns them on. It also answers
-         *     while hosted pages are off, as the delete does.
+         * @description Hands a hosted page of the admin's list to another user. It also
+         *     answers while hosted pages are off, as the delete does.
          */
         put: operations["hand_over_hosted_page_as_admin"];
         post?: never;
@@ -766,9 +765,8 @@ export interface paths {
         /**
          * Duplicate Hosted Page
          * @description Makes the user's own hosted copy of the newest version of a page that
-         *     the user can open. The copy starts with no shares, comments, pins or
-         *     saved data, and its data requests wait for the user unless the user
-         *     approved them as the page's owner.
+         *     the user can open. The copy starts with the page's data requests and
+         *     with no shares, comments, pins, saved data or approvals.
          */
         post: operations["duplicate_hosted_page"];
         delete?: never;
@@ -1116,8 +1114,9 @@ export interface paths {
         };
         /**
          * Review Hosted Page Requests
-         * @description For the owner of a hosted page: who the page is shared with, and each
-         *     data request of the newest version with the cause that stops it now.
+         * @description For a user who can open a hosted page: each data request of the
+         *     newest version with the cause that stops it on the user's login now, and
+         *     whether the user approved this list.
          */
         get: operations["review_hosted_page_requests"];
         put?: never;
@@ -1128,7 +1127,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/chat/pages/{artifact_id}/requests/turn-on": {
+    "/chat/pages/{artifact_id}/requests/approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -1138,12 +1137,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Turn On Hosted Page Requests
-         * @description The owner of a hosted page approves the data requests of the version
-         *     that the owner reviewed, when they wait for this owner and each can run
-         *     on this owner's login. The answer is the review after the call.
+         * Approve Hosted Page Requests
+         * @description A user who can open a hosted page approves the list of data requests
+         *     that the user reviewed, which then runs on the user's login. CONFLICT
+         *     when the page has another list now. The answer is the review after the
+         *     call.
          */
-        post: operations["turn_on_hosted_page_requests"];
+        post: operations["approve_hosted_page_requests"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1162,12 +1162,11 @@ export interface paths {
         /**
          * Run Hosted Page Request
          * @description Runs a data request of a hosted page that the user can open, by its
-         *     name, on the login of the page's owner. A user that the page is shared
-         *     with gets the data that the owner's login reads. The error of a request
-         *     that gives no result has a `reason`: `unknown_request`, `stale_version`
-         *     (the page reloads), `stopped` (with a `cause`), `failed`, `too_large` or
-         *     `in_progress` (another run makes the call now, and the caller asks
-         *     again).
+         *     name, on the user's own login, after the user approved the page's list.
+         *     The error of a request that gives no result has a `reason`:
+         *     `unknown_request`, `stale_version` (the page reloads), `stopped` (with a
+         *     `cause`), `failed`, `too_large` or `in_progress` (another run makes the
+         *     call now, and the caller asks again).
          */
         post: operations["run_hosted_page_request"];
         delete?: never;
@@ -20190,11 +20189,6 @@ export interface components {
             has_shares: boolean;
             /** Pinned */
             pinned: boolean;
-            /**
-             * Requests Wait For Owner
-             * @default false
-             */
-            requests_wait_for_owner: boolean;
         };
         /** IdReturn */
         IdReturn: {
@@ -23441,12 +23435,14 @@ export interface components {
         };
         /**
          * PageRequestReview
-         * @description One data request of a page's newest version as its owner reviews it:
-         *     what it reads, and why it does not run now.
+         * @description One data request of a page's newest version as a user reviews it:
+         *     what it reads, and why it does not run on that user's login now.
          */
         PageRequestReview: {
             /** Name */
             name: string;
+            /** Integration Id */
+            integration_id: number | null;
             /** App */
             app: string | null;
             /** Action */
@@ -23468,32 +23464,33 @@ export interface components {
         };
         /**
          * PageRequestStopCause
-         * @description Why a data request cannot run now.
+         * @description Why a data request cannot run now for a user.
          * @enum {string}
          */
-        PageRequestStopCause: "owner_inactive" | "action_unavailable" | "not_a_read" | "no_access" | "policy" | "not_connected" | "definition_changed" | "connection_changed" | "turned_off" | "owner_changed";
+        PageRequestStopCause: "action_unavailable" | "not_a_read" | "no_access" | "policy" | "not_connected" | "definition_changed" | "turned_off" | "not_approved";
+        /**
+         * PageRequestsApprove
+         * @description A user's approval of a hosted page's data requests, which run on that
+         *     user's login (POST /chat/pages/{artifact_id}/requests/approve).
+         */
+        PageRequestsApprove: {
+            /** List Hash */
+            list_hash: string;
+        };
         /**
          * PageRequestsReview
-         * @description What a page's owner reviews before the owner's login reads data for
-         *     the page (GET /chat/pages/{artifact_id}/requests).
+         * @description What a user reviews before that user's login reads data for a page
+         *     (GET /chat/pages/{artifact_id}/requests).
          */
         PageRequestsReview: {
             /** Version */
             version: number;
-            shares: components["schemas"]["HostedPageShares"];
+            /** List Hash */
+            list_hash: string;
+            /** Approved */
+            approved: boolean;
             /** Requests */
             requests: components["schemas"]["PageRequestReview"][];
-            /** Waits For Owner */
-            waits_for_owner: boolean;
-        };
-        /**
-         * PageRequestsTurnOn
-         * @description The owner's approval of a hosted page's data requests
-         *     (POST /chat/pages/{artifact_id}/requests/turn-on).
-         */
-        PageRequestsTurnOn: {
-            /** Version */
-            version: number;
         };
         /** PaginatedNotifications */
         PaginatedNotifications: {
@@ -31948,8 +31945,8 @@ export type PageRequestResult = components['schemas']['PageRequestResult'];
 export type PageRequestReview = components['schemas']['PageRequestReview'];
 export type PageRequestRun = components['schemas']['PageRequestRun'];
 export type PageRequestStopCause = components['schemas']['PageRequestStopCause'];
+export type PageRequestsApprove = components['schemas']['PageRequestsApprove'];
 export type PageRequestsReview = components['schemas']['PageRequestsReview'];
-export type PageRequestsTurnOn = components['schemas']['PageRequestsTurnOn'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
 export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
@@ -34467,7 +34464,7 @@ export interface operations {
             };
         };
     };
-    turn_on_hosted_page_requests: {
+    approve_hosted_page_requests: {
         parameters: {
             query?: never;
             header?: never;
@@ -34478,7 +34475,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PageRequestsTurnOn"];
+                "application/json": components["schemas"]["PageRequestsApprove"];
             };
         };
         responses: {

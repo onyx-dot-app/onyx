@@ -1,25 +1,30 @@
 import type {
   PageRequestResult,
   PageRequestRun,
+  PageRequestsReview,
   PageRequestStopCause,
 } from "@onyx-ai/shared/api";
 import type { PageRequestCall } from "@onyx-ai/shared/widgets";
-import { errorHandlingFetchWith, FetchError } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  errorHandlingFetchWith,
+  FetchError,
+} from "@/lib/fetcher";
+import { canConnect } from "@/lib/integrations/connect";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** Why Onyx stopped a data request: each `cause` of the run route's
  * `stopped` error (backend `integrations/page_requests.py`). */
 export const PAGE_REQUEST_STOP_CAUSES = [
-  "owner_inactive",
   "action_unavailable",
   "not_a_read",
   "no_access",
   "policy",
   "not_connected",
   "definition_changed",
-  "connection_changed",
   "turned_off",
-  "owner_changed",
+  "not_approved",
 ] as const satisfies readonly PageRequestStopCause[];
 
 /** The code that the page's code gets for each `reason` of the run route's
@@ -106,8 +111,90 @@ function run(
   );
 }
 
-/** Runs a data request of a hosted page on the server, as the user who has
- * the page open, and gives the answer for the page's frame. It asks again
+/** The open question of a hosted page's data requests, which run on the
+ * login of the user who has the page open: the user allows the list and
+ * connects its apps, or skips. */
+export interface PageRequestsAsk {
+  artifactId: string;
+  review: PageRequestsReview;
+  /** Ends the question. The page's calls then go to the server, which stops
+   * each one that the user did not allow or cannot run. */
+  done: () => void;
+}
+
+function waitsForItsApp(request: PageRequestsReview["requests"][number]) {
+  return request.cause === "not_connected" || request.cause === "no_access";
+}
+
+/** Whether Connect can fix a request of the review for the user: its app is
+ * one that the user can connect and has not connected. */
+export function canConnectAnApp(
+  review: PageRequestsReview,
+  members: readonly MemberIntegration[]
+): boolean {
+  return review.requests.some((request) => {
+    if (!waitsForItsApp(request)) return false;
+    const member = members.find((item) => item.id === request.integration_id);
+    return (
+      member !== undefined &&
+      member.access.state !== "connected" &&
+      canConnect(member)
+    );
+  });
+}
+
+/** Whether an answer of the user makes a request run: Allow for a list that
+ * the user did not allow and that has a request with nothing else in its
+ * way, or Connect for an app. A list whose every request is stopped for a
+ * cause that the user cannot end has none. */
+async function hasAnAnswer(review: PageRequestsReview): Promise<boolean> {
+  if (!review.approved && review.requests.some(({ cause }) => cause === null))
+    return true;
+  if (!review.requests.some(waitsForItsApp)) return false;
+  return canConnectAnApp(
+    review,
+    await errorHandlingFetcher<MemberIntegration[]>(SWR_KEYS.integrations)
+  );
+}
+
+/** Asks the user about the data requests of a hosted page, before the first
+ * call of a frame runs: `show` gets the question while an answer of the
+ * user can make a request run, and null when it ends. It resolves when the
+ * question ends, when there is none to ask, and when the frame goes. A
+ * review that does not load asks nothing: the run route still refuses what
+ * the user did not allow. */
+export async function askBeforeFirstRequest(
+  artifactId: string,
+  frameGone: AbortSignal,
+  show: (ask: PageRequestsAsk | null) => void
+): Promise<void> {
+  let review: PageRequestsReview;
+  try {
+    review = await errorHandlingFetcher<PageRequestsReview>(
+      SWR_KEYS.hostedPageRequests(artifactId)
+    );
+    if (!(await hasAnAnswer(review))) return;
+  } catch {
+    return;
+  }
+  if (frameGone.aborted) return;
+  await new Promise<void>((resolve) => {
+    // Skip, the close button and the frame's end can each end it.
+    let ended = false;
+    const done = () => {
+      if (ended) return;
+      ended = true;
+      frameGone.removeEventListener("abort", done);
+      show(null);
+      resolve();
+    };
+    frameGone.addEventListener("abort", done);
+    show({ artifactId, review, done });
+  });
+}
+
+/** Runs a data request of a hosted page on the server, on the login of the
+ * user who has the page open, and gives the answer for the page's frame. It asks again
  * while another run makes the request's call, until `frameGone` ends. It
  * never rejects. */
 export async function answerPageRequest(

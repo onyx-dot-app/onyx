@@ -11,7 +11,7 @@ import type {
   HostedPageShareRequest,
   HostedPageUserShare,
   PageRequestsReview,
-  PageRequestsTurnOn,
+  PageRequestsApprove,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
 import {
@@ -189,17 +189,17 @@ export async function handOverHostedPageAsAdmin(
     throw await fetchErrorFrom(response, "Failed to hand over the artifact.");
 }
 
-/** The owner of a hosted page turns the data requests of `version`, the one
- * that the owner reviewed, on for the owner's own login. The answer is the
- * review after the call: `waits_for_owner` is still true when a request
- * cannot run. A failed response throws a `FetchError`. */
-export function turnOnHostedPageRequests(
+/** The user allows the data requests of a hosted page, the list that the
+ * user reviewed, to run on the user's own login. `listHash` is the
+ * review's. The answer is the review after the call. A failed response
+ * throws a `FetchError`, also when the page has another list now. */
+export function approveHostedPageRequests(
   artifactId: string,
-  version: number
+  listHash: string
 ): Promise<PageRequestsReview> {
-  const body: PageRequestsTurnOn = { version };
+  const body: PageRequestsApprove = { list_hash: listHash };
   return errorHandlingFetchWith<PageRequestsReview>(
-    `${SWR_KEYS.hostedPageRequests(artifactId)}/turn-on`,
+    `${SWR_KEYS.hostedPageRequests(artifactId)}/approve`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },

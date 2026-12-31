@@ -1382,7 +1382,7 @@
         },
         "dataRequests": {
           "title": "数据请求",
-          "description": "允许已发布的产物通过其所有者的集成读取数据，供所有可以打开该产物的人使用。关闭期间，产物及其保存的数据仍可使用，但不会运行任何数据请求。"
+          "description": "允许已发布的产物在每个打开者允许后，通过其本人的集成读取数据。关闭期间，产物及其保存的数据仍可使用，但不会运行任何数据请求。"
         },
         "manage": {
           "title": "所有产物",
@@ -1462,7 +1462,7 @@
       },
       "handOverModal": {
         "title": "移交产物",
-        "description": "将 <strong>{owner}</strong> 的 <strong>{name}</strong> 移交给新的所有者。当前所有者将失去此产物。产物会连同其链接、版本、共享和保存的数据一起转给新所有者。在新所有者开启之前，其数据请求将关闭。当前所有者为此产物设置的自动化将暂停。",
+        "description": "将 <strong>{owner}</strong> 的 <strong>{name}</strong> 移交给新的所有者。当前所有者将失去此产物。产物会连同其链接、版本、共享和保存的数据一起转给新所有者。当前所有者为此产物设置的自动化将暂停。",
         "newOwner": {
           "label": "新所有者",
           "placeholder": "选择用户",
@@ -14048,23 +14048,21 @@
           "unavailable": "数据目前不可用。",
           "stopped": {
             "other": "此数据已停止。产物所有者可以重新发布数据请求。",
-            "ownerInactive": "此数据已停止，因为产物所有者不是活跃用户。",
             "actionUnavailable": "此数据已停止，因为其操作已不可用。",
             "notARead": "此数据已停止，因为其操作不再是读取操作。",
-            "noAccess": "此数据已停止，因为产物所有者不再有权访问该应用。",
+            "noAccess": "此数据不可用，因为你无权访问该应用，或已关闭该应用。",
             "policy": "此数据已停止，因为现在有规则阻止其操作或要求批准。",
-            "notConnected": "此数据已停止，因为产物所有者必须重新登录该应用。",
+            "notConnected": "此数据不可用，因为你尚未登录该应用。请重新加载产物以连接。",
             "definitionChanged": "此数据已停止，因为其操作已更改。产物所有者必须重新发布数据请求。",
-            "connectionChanged": "此数据已停止，因为产物所有者与该应用的连接已更改。产物所有者必须重新发布数据请求。",
             "turnedOff": "此数据已停止，因为管理员关闭了已发布的产物的数据请求。",
-            "ownerChanged": "此数据已停止，因为产物有了新的所有者。新所有者必须查看并开启数据请求。"
+            "notApproved": "此数据不可用，因为你未允许此产物读取它。请重新加载产物以允许。"
           }
         }
       },
       "requestsApproval": {
         "headline": "发布数据请求",
         "title": "{requester} 想要为 {page} 发布数据请求",
-        "description": "每个请求都使用产物所有者的登录读取数据，供所有可以打开该产物的人使用。",
+        "description": "每个请求在打开该产物的每个人允许后，使用其本人的登录读取数据。",
         "removeAll": "该产物将没有数据请求。",
         "approve": {
           "button": "发布",
@@ -14074,37 +14072,27 @@
           "label": "数据请求"
         }
       },
-      "ownerNotice": {
-        "title": "数据请求已关闭",
-        "description": "只有在您开启之后，其数据请求才会使用您的登录读取数据。",
-        "reviewButton": {
-          "label": "审核"
-        }
-      },
-      "reviewModal": {
-        "title": "审核数据请求",
-        "description": "开启后，每个请求都会使用您的登录读取数据，供所有可以打开该产物的人使用。",
-        "loading": "正在加载审核内容...",
-        "loadError": "无法加载审核内容。",
-        "shares": {
-          "label": "共享对象",
-          "none": "此产物未与任何人共享。"
+      "requestsAccess": {
+        "allow": {
+          "title": "允许此产物使用你的应用",
+          "description": "每次打开时，它都会使用你本人的登录读取这些数据。"
         },
-        "requests": {
-          "label": "数据请求"
+        "connect": {
+          "title": "连接你的应用",
+          "description": "在你连接之前，此产物的部分内容可能无法使用。"
         },
-        "cancelButton": {
-          "label": "取消"
+        "app": {
+          "requests": "{count, plural, one {# 个请求} other {# 个请求}}",
+          "requestsLabel": "{name} 的数据请求",
+          "gone": "已不存在的应用"
         },
-        "turnOnButton": {
-          "label": "开启数据请求"
+        "skipButton": {
+          "label": "跳过"
         },
-        "turnedOn": "数据请求已开启。",
-        "turnOnError": "无法开启数据请求。请重试。",
-        "notTurnedOn": {
-          "title": "数据请求仍处于关闭状态",
-          "description": "有请求目前无法使用您的登录运行。列表中说明了原因。"
-        }
+        "allowButton": {
+          "label": "允许"
+        },
+        "allowError": "无法保存你的回答。请重试。"
       },
       "comments": {
         "title": "评论",

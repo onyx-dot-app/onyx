@@ -42,12 +42,11 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hierarchy import escape_like_pattern
 from onyx.db.hosted_page_request import (
-    copy_page_requests_to_page__no_commit,
+    copy_page_requests__no_commit,
     delete_page_requests__no_commit,
     get_page_integration_names,
     get_page_owner_id,
     list_page_requests,
-    unpin_page_requests_owner__no_commit,
 )
 from onyx.db.models import (
     ChatArtifact,
@@ -408,8 +407,8 @@ def notify_owner_of_changed_requests__no_commit(
         title=f'The data requests of your artifact "{file.title or file.name}" changed',
         description=(
             f"{publisher} published version {new_version} with other data "
-            "requests. They read data on your login for everyone who can "
-            "open the artifact. Open the artifact to check it."
+            "requests. Each person who opens the artifact is asked to allow "
+            "them. Open the artifact to check it."
         ),
         additional_data={
             "artifact_id": str(artifact_id),
@@ -1173,8 +1172,6 @@ def hand_over_hosted_page__no_commit(
     move_chat_artifact__no_commit(
         db_session, artifact_id, chat.id, new_owner.id, found=found
     )
-    # Also a hand-over back to an earlier owner waits for that owner.
-    unpin_page_requests_owner__no_commit(db_session, artifact_id)
     remove_page_user_share__no_commit(db_session, artifact_id, new_owner.id)
     db_session.execute(
         update(HostedPage)
@@ -1188,8 +1185,7 @@ def hand_over_hosted_page__no_commit(
         db_session=db_session,
         title=f'You now own the artifact "{name}"',
         description=(
-            "An admin handed the artifact to you. Open it to see who it is shared "
-            "with. Data that it reads from an app is off until you turn it on."
+            "An admin handed the artifact to you. Open it to see who it is shared with."
         ),
         additional_data={
             "artifact_id": str(artifact_id),
@@ -1208,10 +1204,9 @@ def duplicate_page_for_user(
 ) -> UUID:
     """Hosts `content`, the file of the page version `source`, as version 1
     of a new page in a new, empty chat of the user, and returns the new page.
-    The copy has its own file, and no shares, comments, pins or saved data.
-    Its data requests wait for the user, except those that the user approved
-    as the owner of `source`. The caller checks that the user can open
-    `source`. The file store commits the file with its version, so the chat,
+    The copy has its own file and the data requests of `source`, and no
+    shares, comments, pins, saved data or approvals. The caller checks that
+    the user can open `source`. The file store commits the file with its version, so the chat,
     the file and the hosting are three commits: a failure deletes the chat
     with what it has, and a process that stops between them leaves the user
     a chat that is empty or has the file, not hosted."""
@@ -1246,13 +1241,12 @@ def duplicate_page_for_user(
             host_own_chat_artifact__no_commit(
                 db_session, copy.artifact_id, user_id, chat_id=chat_id
             )
-            copy_page_requests_to_page__no_commit(
+            copy_page_requests__no_commit(
                 db_session,
                 from_artifact_id=source.artifact_id,
                 from_version=source.version,
                 to_artifact_id=copy.artifact_id,
                 to_version=copy.version,
-                owner_id=user_id,
             )
             db_session.commit()
     except BaseException:

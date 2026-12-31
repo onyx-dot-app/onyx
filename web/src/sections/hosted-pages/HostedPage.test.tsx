@@ -14,6 +14,12 @@ import type {
 import { toast } from "@opal/layouts";
 import { Navigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
+import { makePageRequestsReview } from "@tests/setup/pageRequestsTestUtils";
 import { downloadFile } from "@/lib/download";
 import HostedPage from "@/sections/hosted-pages/HostedPage";
 
@@ -38,7 +44,6 @@ const PAGE: HostedPageView = {
   role: "OWNER",
   has_shares: false,
   pinned: false,
-  requests_wait_for_owner: false,
 };
 const UNAVAILABLE = "This artifact is not available";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
@@ -210,7 +215,8 @@ describe("HostedPage", () => {
     );
   });
 
-  const RUN = `/api/chat/pages/${ARTIFACT_ID}/requests/open_issues/run`;
+  const REQUESTS = `/api/chat/pages/${ARTIFACT_ID}/requests`;
+  const RUN = `${REQUESTS}/open_issues/run`;
   const RUN_BODY = {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -218,38 +224,48 @@ describe("HostedPage", () => {
     // The run ends with the frame.
     signal: expect.objectContaining({ aborted: false }),
   };
+  const CALL = { type: "runRequest", id: 1, name: "open_issues" };
+  const RESULT = {
+    name: "open_issues",
+    version: 3,
+    result: [{ title: "Fix it" }],
+    fetched_at: "2026-12-29T18:00:00Z",
+  };
+  const ANSWER = {
+    type: "data",
+    id: 1,
+    ok: true,
+    result: {
+      result: [{ title: "Fix it" }],
+      fetchedAt: "2026-12-29T18:00:00Z",
+    },
+  };
+  const NOT_ALLOWED = makePageRequestsReview({ approved: false });
+  const GITHUB = makeMemberIntegration({
+    name: "GitHub",
+    access: makeAccess({ state: "connected", reason: null }),
+  });
+  const ALLOW_TITLE = "Allow This Artifact to Use Your Apps";
 
-  test("runs the page's data request for the version that its frame shows", async () => {
+  test("a page whose list the user allowed runs its data request with no question, for the version that its frame shows", async () => {
     await renderPage(json(PAGE));
     const { answered, ask } = pageFrame();
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(makePageRequestsReview()));
     // POST /api/chat/pages/{id}/requests/{name}/run
-    fetchMock.mockResolvedValueOnce(
-      json({
-        name: "open_issues",
-        version: 3,
-        result: [{ title: "Fix it" }],
-        fetched_at: "2026-12-29T18:00:00Z",
-      })
-    );
-    await ask({ type: "runRequest", id: 1, name: "open_issues" });
+    fetchMock.mockResolvedValueOnce(json(RESULT));
+    await ask(CALL);
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(ANSWER, "*"));
+    expect(fetchMock).toHaveBeenCalledWith(REQUESTS);
     expect(fetchMock).toHaveBeenLastCalledWith(RUN, RUN_BODY);
-    expect(answered).toHaveBeenCalledWith(
-      {
-        type: "data",
-        id: 1,
-        ok: true,
-        result: {
-          result: [{ title: "Fix it" }],
-          fetchedAt: "2026-12-29T18:00:00Z",
-        },
-      },
-      "*"
-    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("a stopped data request tells the page why, in words for the person", async () => {
     await renderPage(json(PAGE));
     const { frame, answered, ask } = pageFrame();
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(makePageRequestsReview()));
     // POST /api/chat/pages/{id}/requests/{name}/run
     fetchMock.mockResolvedValueOnce(
       json(
@@ -257,25 +273,27 @@ describe("HostedPage", () => {
           error_code: "CONFLICT",
           detail: "This data request is stopped. Server text.",
           reason: "stopped",
-          cause: "connection_changed",
+          cause: "definition_changed",
         },
         409
       )
     );
-    await ask({ type: "runRequest", id: 2, name: "open_issues" });
-    expect(answered).toHaveBeenCalledWith(
-      {
-        type: "data",
-        id: 2,
-        ok: false,
-        error: {
-          code: "stopped",
-          cause: "connection_changed",
-          message:
-            "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
+    await ask({ ...CALL, id: 2 });
+    await waitFor(() =>
+      expect(answered).toHaveBeenCalledWith(
+        {
+          type: "data",
+          id: 2,
+          ok: false,
+          error: {
+            code: "stopped",
+            cause: "definition_changed",
+            message:
+              "This data is stopped because its action changed. The artifact's owner must publish the data requests again.",
+          },
         },
-      },
-      "*"
+        "*"
+      )
     );
     // The page stays as it is.
     expect(document.querySelector("iframe")).toBe(frame);
@@ -284,6 +302,8 @@ describe("HostedPage", () => {
   test("a data request of an older version loads the page's newest version", async () => {
     await renderPage(json(PAGE));
     const { frame, answered, ask } = pageFrame();
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(makePageRequestsReview()));
     // POST /api/chat/pages/{id}/requests/{name}/run
     fetchMock.mockResolvedValueOnce(
       json({ error_code: "CONFLICT", reason: "stale_version" }, 409)
@@ -292,19 +312,21 @@ describe("HostedPage", () => {
     fetchMock.mockResolvedValueOnce(
       json({ ...PAGE, version: 4, html: "<!DOCTYPE html><h1>Newer</h1>" })
     );
-    await ask({ type: "runRequest", id: 3, name: "open_issues" });
-    expect(answered).toHaveBeenCalledWith(
-      {
-        type: "data",
-        id: 3,
-        ok: false,
-        error: {
-          code: "stale_version",
-          message:
-            "This artifact has a newer version. Reload it to get its data.",
+    await ask({ ...CALL, id: 3 });
+    await waitFor(() =>
+      expect(answered).toHaveBeenCalledWith(
+        {
+          type: "data",
+          id: 3,
+          ok: false,
+          error: {
+            code: "stale_version",
+            message:
+              "This artifact has a newer version. Reload it to get its data.",
+          },
         },
-      },
-      "*"
+        "*"
+      )
     );
     // A new frame with the new code: the old one keeps what it started with.
     await waitFor(() =>
@@ -318,165 +340,141 @@ describe("HostedPage", () => {
     );
   });
 
-  const REQUESTS = `/api/chat/pages/${ARTIFACT_ID}/requests`;
-  const HANDED_OVER: HostedPageView = {
-    ...PAGE,
-    requests_wait_for_owner: true,
-  };
-  const REVIEW: PageRequestsReview = {
-    version: 3,
-    waits_for_owner: true,
-    shares: {
-      users: [{ user_id: "ben-id", email: "ben@example.com", role: "VIEWER" }],
-      groups: [{ group_id: 7, name: "Sales", role: "EDITOR" }],
-    },
-    requests: [
-      {
-        name: "open_issues",
-        app: "GitHub",
-        action: "List issues",
-        arguments: { repo: "onyx" },
-        cause: "owner_changed",
-      },
-    ],
-  };
-
-  /** Opens the review of a page that was handed to its owner. */
-  async function openReview(review: PageRequestsReview = REVIEW) {
-    await renderPage(json(HANDED_OVER));
-    // GET /api/chat/pages/{id}/requests
-    fetchMock.mockResolvedValueOnce(json(review));
-    await setupUser().click(screen.getByRole("button", { name: "Review" }));
-    return within(await screen.findByRole("dialog"));
+  /** The page's frame after it asked for its data request, and the dialog
+   * with the question about the page's list. `run` is what the run route
+   * answers. */
+  async function askForData(review: PageRequestsReview, run: unknown = RESULT) {
+    const page = pageFrame();
+    mockFetch({
+      // GET /api/chat/pages/{id}/requests
+      [REQUESTS]: review,
+      // POST /api/chat/pages/{id}/requests/approve
+      [`POST ${REQUESTS}/approve`]: makePageRequestsReview(),
+      // POST /api/chat/pages/{id}/requests/{name}/run
+      [`POST ${RUN}`]: run,
+      // GET /api/integrations
+      "/api/integrations": [GITHUB],
+      // GET /api/chat/pages/{id}
+      [`/api/chat/pages/${ARTIFACT_ID}`]: PAGE,
+    });
+    await page.ask(CALL);
+    const dialog = within(await screen.findByRole("dialog"));
+    // The dialog has the user's apps.
+    expect(await dialog.findByText("Connected")).toBeVisible();
+    return { ...page, dialog };
   }
 
-  test("an owner whose login the data requests do not run on yet is told so, outside the frame", async () => {
-    await renderPage(json(HANDED_OVER));
-    const notice = screen
-      .getByText("Data requests are off")
-      .closest<HTMLElement>('[role="status"]')!;
-    expect(notice).toHaveTextContent(
-      "Its data requests read data on your login only after you turn them on."
-    );
-    expect(notice.closest("iframe")).toBeNull();
-    // Nothing reads the review before the owner asks for it.
-    expect(fetchMock).not.toHaveBeenCalledWith(REQUESTS);
-  });
+  const requestsTo = (url: string) =>
+    fetchMock.mock.calls.filter(([input]) => input === url).length;
 
-  test("a page with nothing to turn on shows no notice", async () => {
+  // What the run route answers a user who did not allow the page's list.
+  const notAllowed = () =>
+    json(
+      {
+        error_code: "CONFLICT",
+        detail: "This data request is stopped. Server text.",
+        reason: "stopped",
+        cause: "not_approved",
+      },
+      409
+    );
+
+  test("a page that asks for data shows the question about its list before any data request runs", async () => {
     await renderPage(json(PAGE));
-    expect(screen.queryByText("Data requests are off")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+    const { answered, dialog } = await askForData(NOT_ALLOWED);
+    expect(dialog.getByText(ALLOW_TITLE)).toBeVisible();
+    expect(dialog.getByText("GitHub")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "1 request" })).toBeEnabled();
+    expect(requestsTo(RUN)).toBe(0);
+    expect(answered).not.toHaveBeenCalled();
   });
 
-  test("the review shows who the page is shared with, their roles, and what it reads", async () => {
-    const dialog = await openReview();
-    expect(fetchMock).toHaveBeenLastCalledWith(REQUESTS);
-    const ben = within(
-      (await dialog.findByText("ben@example.com")).closest("tr")!
+  test("Skip lets the data request go to the server, which stops what the user did not allow", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, dialog } = await askForData(
+      NOT_ALLOWED,
+      notAllowed
     );
-    expect(ben.getByText("Viewer")).toBeVisible();
-    const sales = within(dialog.getByText("Sales").closest("tr")!);
-    expect(sales.getByText("Editor")).toBeVisible();
-    const [request] = within(
-      dialog.getByRole("list", { name: "Data Requests" })
-    ).getAllByRole("listitem");
-    expect(within(request!).getByText("open_issues")).toBeVisible();
-    expect(within(request!).getByText("List issues in GitHub")).toBeVisible();
-    expect(within(request!).getByText("onyx")).toBeVisible();
-    // The owner's own approval is what the dialog asks for.
-    expect(dialog.queryByText(/has a new owner/)).toBeNull();
-  });
-
-  test("Turn On Data Requests turns them on and loads the page again", async () => {
-    const dialog = await openReview();
-    const frame = document.querySelector("iframe");
-    // POST /api/chat/pages/{id}/requests/turn-on
-    fetchMock.mockResolvedValueOnce(
-      json({
-        ...REVIEW,
-        waits_for_owner: false,
-        requests: [{ ...REVIEW.requests[0]!, cause: null }],
-      })
-    );
-    // GET /api/chat/pages/{id}
-    fetchMock.mockResolvedValueOnce(json(PAGE));
-    await setupUser().click(
-      await dialog.findByRole("button", { name: "Turn On Data Requests" })
-    );
+    await setupUser().click(dialog.getByRole("button", { name: "Skip" }));
 
     await waitFor(() =>
-      expect(screen.queryByText("Data requests are off")).toBeNull()
-    );
-    // The version that the owner reviewed.
-    expect(fetchMock).toHaveBeenCalledWith(`${REQUESTS}/turn-on`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version: 3 }),
-    });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // The same version in a new frame, which reads its data again.
-    const again = document.querySelector("iframe")!;
-    expect(again).not.toBe(frame);
-    expect(again.getAttribute("srcdoc")).toContain("Sales");
-  });
-
-  test("a turn-on of a list that has a newer version shows that version's review", async () => {
-    const dialog = await openReview();
-    // POST /api/chat/pages/{id}/requests/turn-on
-    fetchMock.mockResolvedValueOnce(
-      json(
+      expect(answered).toHaveBeenCalledWith(
         {
-          error_code: "CONFLICT",
-          detail:
-            "The page has a newer version. Review its data requests again.",
+          type: "data",
+          id: 1,
+          ok: false,
+          error: {
+            code: "stopped",
+            cause: "not_approved",
+            message:
+              "This data is not available because you did not allow this artifact to read it. Reload the artifact to allow it.",
+          },
         },
-        409
+        "*"
       )
     );
-    // GET /api/chat/pages/{id}/requests
-    fetchMock.mockResolvedValueOnce(
-      json({
-        ...REVIEW,
-        version: 4,
-        requests: [{ ...REVIEW.requests[0]!, name: "closed_issues" }],
-      })
-    );
-    await setupUser().click(
-      await dialog.findByRole("button", { name: "Turn On Data Requests" })
-    );
-
-    expect(await dialog.findByText("closed_issues")).toBeVisible();
-    expect(dialog.queryByText("open_issues")).toBeNull();
-    expect(screen.getByText("Data requests are off")).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(RUN, RUN_BODY);
+    expect(requestsTo(`${REQUESTS}/approve`)).toBe(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The page stays as it is.
+    expect(document.querySelector("iframe")).toBe(frame);
   });
 
-  test("a request that cannot run on the owner's login keeps the data off and says why", async () => {
-    const blocked: PageRequestsReview = {
-      ...REVIEW,
-      requests: [{ ...REVIEW.requests[0]!, cause: "no_access" }],
-    };
-    const dialog = await openReview(blocked);
-    expect(
-      await dialog.findByText(
-        "This data is stopped because the artifact's owner no longer has access to the app."
-      )
-    ).toBeVisible();
-    // POST /api/chat/pages/{id}/requests/turn-on
-    fetchMock.mockResolvedValueOnce(json(blocked));
-    await setupUser().click(
-      dialog.getByRole("button", { name: "Turn On Data Requests" })
-    );
+  test("Allow saves the user's approval, and then the data request runs in the same frame", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, dialog } = await askForData(NOT_ALLOWED);
+    await setupUser().click(dialog.getByRole("button", { name: "Allow" }));
 
-    expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Data requests are still off"
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(ANSWER, "*"));
+    const sent = fetchMock.mock.calls.map(([url]) => url);
+    expect(sent).toContain(`${REQUESTS}/approve`);
+    expect(sent.indexOf(`${REQUESTS}/approve`)).toBeLessThan(sent.indexOf(RUN));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector("iframe")).toBe(frame);
+  });
+
+  test("a page that loads again asks again, and the calls of one frame ask one time", async () => {
+    await renderPage(json(PAGE));
+    const first = await askForData(NOT_ALLOWED, notAllowed);
+    await setupUser().click(first.dialog.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(first.answered).toHaveBeenCalledTimes(1));
+    await first.ask({ ...CALL, id: 2 });
+    await waitFor(() => expect(first.answered).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(requestsTo(REQUESTS)).toBe(1);
+
+    await setupUser().click(bar().getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(document.querySelector("iframe")).not.toBe(first.frame)
     );
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.getByText("Data requests are off")).toBeVisible();
-    expect(fetchMock).not.toHaveBeenCalledWith(
-      `/api/chat/pages/${ARTIFACT_ID}`,
-      expect.anything()
+    const again = await askForData(NOT_ALLOWED);
+    expect(again.dialog.getByText(ALLOW_TITLE)).toBeVisible();
+    expect(again.answered).not.toHaveBeenCalled();
+  });
+
+  test("the question goes away with the frame that asked, and its data request does not run", async () => {
+    await renderPage(json(PAGE), 0);
+    const { frame, answered } = await askForData(NOT_ALLOWED);
+    mockFetch({
+      // GET /api/chat/pages/{id}
+      [`/api/chat/pages/${ARTIFACT_ID}`]: {
+        ...PAGE,
+        version: 4,
+        html: "<!DOCTYPE html><h1>Newer</h1>",
+      },
+      // GET /api/integrations
+      "/api/integrations": [GITHUB],
+    });
+    // The page learns of a newer version, which loads in a new frame.
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() =>
+      expect(document.querySelector("iframe")).not.toBe(frame)
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(answered).not.toHaveBeenCalled();
+    expect(requestsTo(RUN)).toBe(0);
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
@@ -1203,17 +1201,11 @@ describe("HostedPage", () => {
       }),
       "*"
     );
+    // It asks nothing about the list of the current version.
     expect(
-      fetchMock.mock.calls.filter(([url]) => String(url).includes("/requests/"))
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("/requests"))
     ).toEqual([]);
-  });
-
-  test("the notice of data requests that wait for the owner goes while an earlier version shows", async () => {
-    await renderPage(json({ ...PAGE, requests_wait_for_owner: true }));
-    expect(screen.getByText("Data requests are off")).toBeVisible();
-    serveVersions();
-    await showVersion2();
-    expect(screen.queryByText("Data requests are off")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("Restore in the dialog publishes the earlier version as the newest, and the page shows it", async () => {

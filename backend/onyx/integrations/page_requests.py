@@ -1,7 +1,7 @@
 """The data requests of a hosted page. A request is one read action of one
 integration with fixed arguments. The page asks for it by name, and it runs
-on the login of the page's owner, whoever opens the page and whoever
-published the list."""
+on the login of the user who has the page open, after that user approved the
+page's list."""
 
 import hashlib
 import json
@@ -26,19 +26,18 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.hosted_page import (
-    get_page_shares,
     is_hosted_page,
+    lock_hosted_page__no_commit,
     lock_page_and_owner__no_commit,
     user_can_edit_hosted_page,
 )
 from onyx.db.hosted_page_data import HOSTED_PAGE_DATA_MAX_DEPTH, is_deeper_than
 from onyx.db.hosted_page_request import (
     NewPageRequest,
-    PageRequestPins,
-    get_page_owner_id,
+    approve_page_requests__no_commit,
+    get_approved_list_hash,
     get_page_request,
     list_page_requests,
-    page_requests_wait_for_owner,
     replace_page_requests__no_commit,
 )
 from onyx.db.integration import get_integration_action, list_integration_actions
@@ -65,7 +64,6 @@ from onyx.integrations.models import (
 from onyx.integrations.policy import resolve_action_policies
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolResult
-from onyx.server.query_and_chat.models import HostedPageShares
 from onyx.server.settings.store import load_page_data_requests_enabled
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -87,11 +85,11 @@ PAGE_REQUEST_ARGUMENTS_MAX_BYTES = 16 * 1024
 # HTTP response that gives one.
 PAGE_REQUEST_RESULT_MAX_BYTES = 1024 * 1024
 PAGE_REQUEST_CALL_TIMEOUT_S = 60
-# How long every viewer of a page gets the result of one call, or the answer
-# that its result is too large.
+# How long a user gets the result of one call on that user's login, or the
+# answer that its result is too large.
 PAGE_REQUEST_KEPT_S = 15 * 60
-# How long every viewer gets the failure of one call, so that a request that
-# fails does not call the app again for each run.
+# How long a user gets the failure of one call, so that a request that fails
+# does not call the app again for each run.
 PAGE_REQUEST_FAILURE_KEPT_S = 60
 # How long a run waits for the call of another run of the same request
 # before it answers `in_progress`. A run that waits holds its thread, and a
@@ -106,22 +104,19 @@ _LISTED_ACTIONS = 30
 
 
 class PageRequestStopCause(str, Enum):
-    """Why a data request cannot run now."""
+    """Why a data request cannot run now for a user."""
 
-    OWNER_INACTIVE = "owner_inactive"
     ACTION_UNAVAILABLE = "action_unavailable"
     NOT_A_READ = "not_a_read"
     NO_ACCESS = "no_access"
     POLICY = "policy"
     NOT_CONNECTED = "not_connected"
     DEFINITION_CHANGED = "definition_changed"
-    CONNECTION_CHANGED = "connection_changed"
     TURNED_OFF = "turned_off"
-    OWNER_CHANGED = "owner_changed"
+    NOT_APPROVED = "not_approved"
 
 
 STOP_CAUSE_DETAIL: dict[PageRequestStopCause, str] = {
-    PageRequestStopCause.OWNER_INACTIVE: "The artifact's owner is not an active user.",
     PageRequestStopCause.ACTION_UNAVAILABLE: (
         "The action is gone or not available now."
     ),
@@ -129,27 +124,23 @@ STOP_CAUSE_DETAIL: dict[PageRequestStopCause, str] = {
         "The integration does not mark the action as a read action."
     ),
     PageRequestStopCause.NO_ACCESS: (
-        "The artifact's owner has no access to the integration, or turned it off."
+        "The user has no access to the integration, or turned it off."
     ),
     PageRequestStopCause.POLICY: (
-        "A rule of an admin or of the artifact's owner blocks the action or "
-        "requires approval for it."
+        "A rule of an admin or of the user blocks the action or requires "
+        "approval for it."
     ),
     PageRequestStopCause.NOT_CONNECTED: (
-        "The integration needs a sign-in before the artifact's owner can use it."
+        "The integration needs a sign-in before the user can use it."
     ),
     PageRequestStopCause.DEFINITION_CHANGED: (
         "The action changed after the data requests were published."
     ),
-    PageRequestStopCause.CONNECTION_CHANGED: (
-        "The artifact's owner connected the integration again, or removed the "
-        "connection, after the data requests were published."
-    ),
     PageRequestStopCause.TURNED_OFF: (
         "An admin turned off the data requests of published artifacts."
     ),
-    PageRequestStopCause.OWNER_CHANGED: (
-        "The artifact has a new owner, who did not turn on the data requests yet."
+    PageRequestStopCause.NOT_APPROVED: (
+        "The user did not approve the artifact's data requests."
     ),
 }
 
@@ -218,64 +209,38 @@ def definition_hash(action: IntegrationAction) -> str:
     ).hexdigest()
 
 
-def page_request_pins(
-    db_session: Session, owner: User, action: IntegrationAction
-) -> PageRequestPins:
-    integration = action.integration
-    # A sign-in or a new key of the owner's own connection turns the
-    # integration on again, which sets `enabled_at`. A token refresh does not.
-    own_sign_in = integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
-    connection = (
-        get_connection(db_session, integration.id, owner.id) if own_sign_in else None
-    )
-    return PageRequestPins(
-        owner_id=owner.id,
-        definition_hash=definition_hash(action),
-        connection_id=connection.id if connection is not None else None,
-        connection_enabled_at=(
-            get_integration_enabled_at(db_session, owner.id, integration.id)
-            if own_sign_in
-            else None
-        ),
-    )
-
-
 def page_request_problem(
     db_session: Session,
-    owner: User,
+    user: User,
     action: IntegrationAction | None,
-    pinned: PageRequestPins | None,
+    published_definition: str | None,
 ) -> PageRequestStopCause | None:
-    """The one rule of data requests: why a page of `owner` cannot run the
-    action on the owner's login now, or None. With `pinned`, the pins of a
-    request's publish, a request also stops when one of them differs now."""
+    """The one rule of data requests: why a page cannot run the action on
+    the login of `user` now, or None. With `published_definition`, the digest
+    that a request's publish stored, a request also stops when its action is
+    not what the publish saw."""
     if not load_page_data_requests_enabled():
         return PageRequestStopCause.TURNED_OFF
-    # The list was approved for the login of the owner at the publish. A new
-    # owner's login reads nothing until that owner turns the list on.
-    if pinned is not None and pinned.owner_id != owner.id:
-        return PageRequestStopCause.OWNER_CHANGED
-    if not owner.is_active:
-        return PageRequestStopCause.OWNER_INACTIVE
     if action is None or not action.available:
         return PageRequestStopCause.ACTION_UNAVAILABLE
     if action.read_only is not True:
         return PageRequestStopCause.NOT_A_READ
     integration = action.integration
-    states = load_user_integration_states([owner.id], db_session, [integration.id])
+    states = load_user_integration_states([user.id], db_session, [integration.id])
     if not states or not states[0].turned_on:
         return PageRequestStopCause.NO_ACCESS
-    # No person approves a run, so only Allow runs. The owner's saved Always
-    # allow does not count, as for a scheduled task: an admin's Ask stops the
-    # request. The owner's own Ask or Blocked stops it too.
-    rows = get_policy_rows(db_session, integration.id, owner.id)
+    # The user approves the page's list once, not each run, so only Allow
+    # runs. The user's saved Always allow does not count, as for a scheduled
+    # task: an admin's Ask stops the request. The user's own Ask or Blocked
+    # stops it too.
+    rows = get_policy_rows(db_session, integration.id, user.id)
     own = rows.user.get(action.id, rows.user.get(None))
     policy = resolve_action_policies(
         db_session,
         integration=integration,
         actions=[action],
         action_ids=[action.id],
-        user_id=owner.id,
+        user_id=user.id,
         link_settings=ActionSettings(),
         approval_mode=ApprovalMode.NO_APPROVER,
         chat_session_id=None,
@@ -288,18 +253,11 @@ def page_request_problem(
     )[action.id]
     if policy is not EffectivePolicy.ALLOW:
         return PageRequestStopCause.POLICY
-    credentials = resolve_call_credentials(
-        integration, owner, db_session, refresh=False
-    )
+    credentials = resolve_call_credentials(integration, user, db_session, refresh=False)
     if isinstance(credentials, ConnectionProblem):
         return PageRequestStopCause.NOT_CONNECTED
-    if pinned is None:
-        return None
-    current = page_request_pins(db_session, owner, action)
-    if pinned.definition_hash != current.definition_hash:
+    if published_definition not in (None, definition_hash(action)):
         return PageRequestStopCause.DEFINITION_CHANGED
-    if pinned != current:
-        return PageRequestStopCause.CONNECTION_CHANGED
     return None
 
 
@@ -317,13 +275,23 @@ def same_json(left: JsonValue, right: JsonValue) -> bool:
     return left == right
 
 
-def stored_pins(request: HostedPageRequest) -> PageRequestPins:
-    return PageRequestPins(
-        owner_id=request.owner_id,
-        definition_hash=request.definition_hash,
-        connection_id=request.connection_id,
-        connection_enabled_at=request.connection_enabled_at,
-    )
+def list_hash(requests: Sequence[HostedPageRequest]) -> str:
+    """A digest of the list that a user approves: what each request reads,
+    and what its publish saw of its action."""
+    return hashlib.sha256(
+        json.dumps(
+            [
+                [
+                    request.name,
+                    request.integration_action_id,
+                    request.arguments,
+                    request.definition_hash,
+                ]
+                for request in sorted(requests, key=lambda request: request.name)
+            ],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
 
 
 def _page_not_found() -> OnyxError:
@@ -348,19 +316,12 @@ def _editable_page(
     return found[1]
 
 
-def page_owner(db_session: Session, artifact_id: UUID, *, lock: bool = False) -> User:
-    """The user whose login the page's data requests run on, also when
-    another user publishes the list. With `lock`, the artifact is a hosted
-    page, and it and its page stay locked until the transaction ends."""
-    owner_id = (
-        lock_page_and_owner__no_commit(db_session, artifact_id)
-        if lock
-        else get_page_owner_id(db_session, artifact_id)
-    )
-    owner = fetch_user_by_id(db_session, owner_id) if owner_id is not None else None
-    if owner is None:
+def _lock_page(db_session: Session, artifact_id: UUID) -> None:
+    """Locks the hosted page and its artifact until the transaction ends, so
+    a stop of the hosting, a publish of a file version and another publish
+    of the page's list wait."""
+    if lock_page_and_owner__no_commit(db_session, artifact_id) is None:
         raise _page_not_found()
-    return owner
 
 
 def _stored_action(
@@ -406,7 +367,7 @@ def _check_list(specs: Sequence[PageRequestSpec]) -> None:
 
 
 def _declared_action(
-    db_session: Session, owner: User, spec: PageRequestSpec
+    db_session: Session, user: User, spec: PageRequestSpec
 ) -> IntegrationAction:
     """The one available action that the declared request names."""
     integration_id = spec.integration.removeprefix(INTEGRATION_ENTRY_ID_PREFIX)
@@ -417,14 +378,14 @@ def _declared_action(
             if action.available
         ]
         if integration_id.isdecimal()
-        and load_user_integration_states([owner.id], db_session, [int(integration_id)])
+        and load_user_integration_states([user.id], db_session, [int(integration_id)])
         else []
     )
     if not actions:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Data request {spec.name!r}: {spec.integration!r} is not an app "
-            "that the artifact's owner can use.",
+            "that the user can use.",
         )
     matches = [action for action in actions if action.key == spec.action]
     if len(matches) == 1:
@@ -439,9 +400,9 @@ def _declared_action(
 
 
 def _listable_action(
-    db_session: Session, owner: User, action: IntegrationAction | None, name: str
+    db_session: Session, user: User, action: IntegrationAction | None, name: str
 ) -> IntegrationAction:
-    cause = page_request_problem(db_session, owner, action, None)
+    cause = page_request_problem(db_session, user, action, None)
     if cause is not None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -452,29 +413,34 @@ def _listable_action(
     return action
 
 
-def _is_live_list(
+def _has_list(
     db_session: Session,
-    owner: User,
     live: Sequence[HostedPageRequest],
-    wanted: Sequence[ApprovedPageRequest],
+    specs: Sequence[PageRequestSpec],
 ) -> bool:
-    """Whether the page's stored requests are the wanted list, and each one
-    can run."""
+    """Whether the page's stored requests are exactly `specs`, each with its
+    action as the publish saw it, so a publish of them changes nothing. It
+    asks nothing of the publisher's own access: an editor who cannot use an
+    app can still name the list that the page has."""
     stored = {row.name: row for row in live}
-    if len(stored) != len(wanted) or not all(
-        (row := stored.get(request.name)) is not None
-        and row.integration_action_id == request.action_id
-        and same_json(row.arguments, request.arguments)
-        for request in wanted
-    ):
+    if len(stored) != len(specs):
         return False
-    return all(
-        page_request_problem(
-            db_session, owner, _stored_action(db_session, row), stored_pins(row)
-        )
-        is None
-        for row in live
-    )
+    for spec in specs:
+        row = stored.get(spec.name)
+        action = _stored_action(db_session, row) if row is not None else None
+        if (
+            row is None
+            or action is None
+            or not action.available
+            or action.read_only is not True
+            or row.definition_hash != definition_hash(action)
+            or spec.integration.removeprefix(INTEGRATION_ENTRY_ID_PREFIX)
+            != str(action.integration_id)
+            or spec.action != action.key
+            or not same_json(row.arguments, spec.arguments)
+        ):
+            return False
+    return True
 
 
 def plan_page_requests(
@@ -484,19 +450,22 @@ def plan_page_requests(
     specs: Sequence[PageRequestSpec],
 ) -> PageRequestsApproval | None:
     """What `user` approves to make `specs` the data requests of the page's
-    newest version. None when the page already has exactly this list and each
-    request of it can run, so there is nothing to approve. Raises NOT_FOUND
-    for a page that the user may not publish to, and INVALID_INPUT for a
-    request that cannot be listed."""
+    newest version. None when the page already has exactly this list, so
+    there is nothing to approve. Raises NOT_FOUND for a page that the user
+    may not publish to, and INVALID_INPUT for a new request that the user's
+    login cannot run."""
     page = _editable_page(db_session, artifact_id, user)
     if page.version is None:
         raise _page_not_found()
     _check_list(specs)
-    owner = page_owner(db_session, artifact_id)
+    if _has_list(
+        db_session, list_page_requests(db_session, artifact_id, page.version), specs
+    ):
+        return None
     requests: list[ApprovedPageRequest] = []
     for spec in specs:
         action = _listable_action(
-            db_session, owner, _declared_action(db_session, owner, spec), spec.name
+            db_session, user, _declared_action(db_session, user, spec), spec.name
         )
         requests.append(
             ApprovedPageRequest(
@@ -508,9 +477,6 @@ def plan_page_requests(
                 action_id=action.id,
             )
         )
-    live = list_page_requests(db_session, artifact_id, page.version)
-    if _is_live_list(db_session, owner, live, requests):
-        return None
     return PageRequestsApproval(
         page=page.title or page.name,
         requests=requests,
@@ -522,11 +488,11 @@ def plan_page_requests(
 def publish_page_requests__no_commit(
     db_session: Session, approval: PageRequestsApproval, *, approver: User
 ) -> None:
-    """Stores the list that `approver` approved for the page's newest version,
-    to run on the owner's login. A list that waits for its owner still waits
-    unless the owner approves. CONFLICT for a newer version than the card's."""
-    # A stop of the hosting and a publish of a file version wait.
-    owner = page_owner(db_session, approval.artifact_id, lock=True)
+    """Stores the list that `approver` approved for the page's newest
+    version, and that approval, which lets the list run on the approver's
+    login. Every other user approves it when the page first asks for data.
+    CONFLICT for a newer version than the card's."""
+    _lock_page(db_session, approval.artifact_id)
     page = _editable_page(db_session, approval.artifact_id, approver)
     if page.version != approval.version:
         raise OnyxError(
@@ -534,21 +500,11 @@ def publish_page_requests__no_commit(
             "The artifact has a newer version than the approved data requests. "
             "Publish them again.",
         )
-    waits_for_owner = approver.id != owner.id and page_requests_wait_for_owner(
-        db_session, approval.artifact_id, approval.version, owner.id
-    )
-    if waits_for_owner and not approval.requests:
-        # With no request left, nothing would keep the page waiting.
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "The artifact's data requests wait for its owner, who turns them on "
-            "or removes them.",
-        )
     requests: list[NewPageRequest] = []
     for request in approval.requests:
         action = _listable_action(
             db_session,
-            owner,
+            approver,
             get_integration_action(request.action_id, db_session),
             request.name,
         )
@@ -557,22 +513,29 @@ def publish_page_requests__no_commit(
                 name=request.name,
                 integration_action_id=action.id,
                 arguments=request.arguments,
-                pins=page_request_pins(db_session, owner, action).model_copy(
-                    update={"owner_id": None if waits_for_owner else owner.id}
-                ),
+                definition_hash=definition_hash(action),
             )
         )
     replace_page_requests__no_commit(
         db_session, approval.artifact_id, approval.version, requests
     )
+    approve_page_requests__no_commit(
+        db_session,
+        approval.artifact_id,
+        approver.id,
+        list_hash(
+            list_page_requests(db_session, approval.artifact_id, approval.version)
+        ),
+    )
 
 
 class PageRequestReview(BaseModel):
-    """One data request of a page's newest version as its owner reviews it:
-    what it reads, and why it does not run now."""
+    """One data request of a page's newest version as a user reviews it:
+    what it reads, and why it does not run on that user's login now."""
 
     name: str
     # None: the action is gone.
+    integration_id: int | None
     app: str | None
     action: str | None
     arguments: dict[str, JsonValue]
@@ -580,89 +543,76 @@ class PageRequestReview(BaseModel):
 
 
 class PageRequestsReview(BaseModel):
-    """What a page's owner reviews before the owner's login reads data for
-    the page (GET /chat/pages/{artifact_id}/requests)."""
+    """What a user reviews before that user's login reads data for a page
+    (GET /chat/pages/{artifact_id}/requests)."""
 
-    # The version that has these requests. A turn-on names it.
+    # The version that has these requests.
     version: int
-    shares: HostedPageShares
+    # The digest of this list. An approval names it.
+    list_hash: str
+    # The user approved this list.
+    approved: bool
     requests: list[PageRequestReview]
-    # The page got this owner after the list was approved.
-    waits_for_owner: bool
+
+
+def _newest_version(db_session: Session, artifact_id: UUID) -> int:
+    found = get_chat_artifact_file(db_session, artifact_id, None)
+    if found is None or found[1].version is None:
+        raise _page_not_found()
+    return found[1].version
 
 
 def review_page_requests(
-    db_session: Session, artifact_id: UUID, owner: User
+    db_session: Session, artifact_id: UUID, user: User
 ) -> PageRequestsReview:
-    """The review of the hosted page of `owner`. The caller checks that the
-    user owns the page."""
-    page = _editable_page(db_session, artifact_id, owner)
-    if page.version is None:
-        raise _page_not_found()
+    """The review of the hosted page for `user`. The caller checks that the
+    user can open the page."""
+    version = _newest_version(db_session, artifact_id)
+    rows = list_page_requests(db_session, artifact_id, version)
     requests: list[PageRequestReview] = []
-    for row in list_page_requests(db_session, artifact_id, page.version):
+    for row in rows:
         action = _stored_action(db_session, row)
-        cause = page_request_problem(db_session, owner, action, stored_pins(row))
-        if cause is PageRequestStopCause.OWNER_CHANGED:
-            # What else keeps the request off on this owner's login, if anything.
-            cause = page_request_problem(db_session, owner, action, None) or cause
         requests.append(
             PageRequestReview(
                 name=row.name,
+                integration_id=action.integration_id if action is not None else None,
                 app=action.integration.name if action is not None else None,
                 action=action.display_name if action is not None else None,
                 arguments=row.arguments,
-                cause=cause,
+                cause=page_request_problem(
+                    db_session, user, action, row.definition_hash
+                ),
             )
         )
+    current = list_hash(rows)
     return PageRequestsReview(
-        version=page.version,
-        shares=get_page_shares(db_session, [artifact_id])[artifact_id],
+        version=version,
+        list_hash=current,
+        approved=get_approved_list_hash(db_session, artifact_id, user.id) == current,
         requests=requests,
-        waits_for_owner=page_requests_wait_for_owner(
-            db_session, artifact_id, page.version, owner.id
-        ),
     )
 
 
-def turn_on_page_requests__no_commit(
-    db_session: Session, artifact_id: UUID, owner: User, *, version: int
-) -> bool:
-    """`owner` approves the list of `version`, the one that the owner
-    reviewed. It pins a list that waits for its owner, and only when the rule
-    lists each request on this owner's login now. False: it changed nothing.
-    CONFLICT when the page has a newer version, whose list can differ."""
-    if page_owner(db_session, artifact_id, lock=True).id != owner.id:
+def approve_reviewed_requests__no_commit(
+    db_session: Session, artifact_id: UUID, user: User, *, reviewed_list_hash: str
+) -> None:
+    """`user` approves the list that the user reviewed, which lets it run on
+    the user's login. The caller checks that the user can open the page.
+    CONFLICT when the page has another list now."""
+    # A stop of the hosting waits, so the approval's page is there.
+    if not lock_hosted_page__no_commit(db_session, artifact_id):
         raise _page_not_found()
-    page = _editable_page(db_session, artifact_id, owner)
-    if page.version is None:
-        raise _page_not_found()
-    if page.version != version:
+    rows = list_page_requests(
+        db_session, artifact_id, _newest_version(db_session, artifact_id)
+    )
+    if list_hash(rows) != reviewed_list_hash:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
-            "The artifact has a newer version. Review its data requests again.",
+            "The artifact has other data requests now. Review them again.",
         )
-    rows = list_page_requests(db_session, artifact_id, page.version)
-    if all(row.owner_id == owner.id for row in rows):
-        return False
-    requests: list[NewPageRequest] = []
-    for row in rows:
-        action = _stored_action(db_session, row)
-        if (
-            action is None
-            or page_request_problem(db_session, owner, action, None) is not None
-        ):
-            return False
-        requests.append(
-            NewPageRequest(
-                name=row.name,
-                integration_action_id=action.id,
-                arguments=row.arguments,
-                pins=page_request_pins(db_session, owner, action),
-            )
-        )
-    replace_page_requests__no_commit(db_session, artifact_id, page.version, requests)
-    return True
+    approve_page_requests__no_commit(
+        db_session, artifact_id, user.id, reviewed_list_hash
+    )
 
 
 class PageRequestErrorReason(str, Enum):
@@ -722,13 +672,16 @@ class _CallOutcome(BaseModel):
 
 
 class _CheckedRequest(BaseModel):
-    """A stored request that the rule passed, with what its call needs."""
+    """A stored request that the rule passed for a user who approved the
+    page's list, with what its call needs."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     request: InstanceOf[HostedPageRequest]
-    owner: InstanceOf[User]
+    user: InstanceOf[User]
     action: InstanceOf[IntegrationAction]
+    # The key of what Onyx keeps of the request's call for the user.
+    key: str
 
 
 def _run_error(
@@ -761,10 +714,11 @@ def _in_progress() -> OnyxError:
 
 
 def _checked_request(
-    db_session: Session, artifact_id: UUID, version: int, name: str
+    db_session: Session, artifact_id: UUID, version: int, name: str, user_id: UUID
 ) -> _CheckedRequest:
-    """The request `name` of the page's version, after the rule passed it
-    with the pins of its publish."""
+    """The request `name` of the page's version for a run on the user's
+    login, after the rule passed it and the user approved the version's
+    list."""
     request = get_page_request(db_session, artifact_id, version, name)
     if request is None:
         raise _run_error(
@@ -772,31 +726,61 @@ def _checked_request(
             PageRequestErrorReason.UNKNOWN_REQUEST,
             f"The artifact has no data request {name!r}.",
         )
-    owner = page_owner(db_session, artifact_id)
+    user = fetch_user_by_id(db_session, user_id)
+    if user is None:
+        raise _page_not_found()
     action = _stored_action(db_session, request)
-    cause = page_request_problem(db_session, owner, action, stored_pins(request))
+    cause = page_request_problem(db_session, user, action, request.definition_hash)
     if cause is not None:
         raise _stopped(cause)
     if action is None:
         raise RuntimeError("Bug: the rule passed a data request with no action")
-    return _CheckedRequest(request=request, owner=owner, action=action)
+    approved = get_approved_list_hash(db_session, artifact_id, user_id)
+    if approved is None or approved != list_hash(
+        list_page_requests(db_session, artifact_id, version)
+    ):
+        raise _stopped(PageRequestStopCause.NOT_APPROVED)
+    return _CheckedRequest(
+        request=request,
+        user=user,
+        action=action,
+        key=kept_result_key(db_session, request, user, action),
+    )
 
 
-def kept_result_key(request: HostedPageRequest) -> str:
-    """The cache key of what Onyx keeps of the request's call. It names what
-    a call sends and the pins of the publish, so a request that a publish
-    changed never gets the result of the request before it."""
+def kept_result_key(
+    db_session: Session,
+    request: HostedPageRequest,
+    user: User,
+    action: IntegrationAction,
+) -> str:
+    """The cache key of what Onyx keeps of the request's call on the user's
+    login. It names what a call sends, what the publish saw of the action,
+    and the user's own sign-in, so no result outlives a publish that changed
+    the request or a sign-in with another account."""
+    integration = action.integration
+    own_sign_in: list[JsonValue] = []
+    if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+        connection = get_connection(db_session, integration.id, user.id)
+        # A sign-in or a new key turns the integration on again, which sets
+        # `enabled_at`. A token refresh does not.
+        enabled_at = get_integration_enabled_at(db_session, user.id, integration.id)
+        own_sign_in = [
+            connection.id if connection is not None else None,
+            enabled_at.isoformat() if enabled_at is not None else None,
+        ]
     digest = hashlib.sha256(
         json.dumps(
             [
                 request.integration_action_id,
                 request.arguments,
-                stored_pins(request).model_dump(mode="json"),
+                request.definition_hash,
+                own_sign_in,
             ],
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    return f"hosted_page_request:{request.artifact_id}:{digest}"
+    return f"hosted_page_request:{request.artifact_id}:{user.id}:{digest}"
 
 
 def _kept_outcome(cache: CacheBackend, key: str) -> _CallOutcome | None:
@@ -879,25 +863,27 @@ def _call_outcome(outcome: ToolOutcome | None, app: str) -> _CallOutcome:
     return _CallOutcome(data=data)
 
 
-def _call(artifact_id: UUID, version: int, name: str, key: str) -> _CallOutcome:
-    """Checks the request again and makes its one call on the owner's
-    login. Raises the error of a stopped request."""
+def _call(
+    artifact_id: UUID, version: int, name: str, user_id: UUID, key: str
+) -> _CallOutcome:
+    """Checks the request again and makes its one call on the user's login.
+    Raises the error of a stopped request."""
     # A short session: the call to the integration holds no database
     # connection.
     with get_session_with_current_tenant() as db_session:
-        checked = _checked_request(db_session, artifact_id, version, name)
-        # A publish changed the request after the caller read it. The next
-        # run reads the new request.
-        if kept_result_key(checked.request) != key:
+        checked = _checked_request(db_session, artifact_id, version, name, user_id)
+        # A publish or a sign-in changed the request after the caller read
+        # it. The next run reads the new request.
+        if checked.key != key:
             raise _in_progress()
         integration = checked.action.integration
         app = integration.name
-        credentials = resolve_call_credentials(integration, checked.owner, db_session)
+        credentials = resolve_call_credentials(integration, checked.user, db_session)
         if isinstance(credentials, ConnectionProblem):
             raise _stopped(PageRequestStopCause.NOT_CONNECTED)
         try:
             tool = build_action_tool(
-                checked.owner, integration, checked.action, credentials, db_session
+                checked.user, integration, checked.action, credentials, db_session
             )
         except OnyxError:
             # The text names settings of the integration, which a viewer of
@@ -925,32 +911,33 @@ def _call(artifact_id: UUID, version: int, name: str, key: str) -> _CallOutcome:
     return outcome
 
 
-def _checked_key(artifact_id: UUID, version: int, name: str) -> str:
-    """The key of what Onyx keeps of the request, after the rule passed the
-    request. Raises the error of a stopped request."""
+def _checked_key(artifact_id: UUID, version: int, name: str, user_id: UUID) -> str:
+    """The key of what Onyx keeps of the request for the user, after the
+    rule passed the request. Raises the error of a stopped request."""
     with get_session_with_current_tenant() as db_session:
-        return kept_result_key(
-            _checked_request(db_session, artifact_id, version, name).request
-        )
+        return _checked_request(db_session, artifact_id, version, name, user_id).key
 
 
-def _check_again(artifact_id: UUID, version: int, name: str, key: str) -> None:
+def _check_again(
+    artifact_id: UUID, version: int, name: str, user_id: UUID, key: str
+) -> None:
     """The request can stop, or a publish can change it, during a wait or a
     call: the rule runs again right before the answer."""
-    if _checked_key(artifact_id, version, name) != key:
+    if _checked_key(artifact_id, version, name, user_id) != key:
         raise _in_progress()
 
 
 def run_page_request(
-    artifact_id: UUID, name: str, *, version: int, newest_version: int
+    artifact_id: UUID, name: str, *, user_id: UUID, version: int, newest_version: int
 ) -> PageRequestData:
-    """The result of the data request `name` of a hosted page, for a caller
-    who may open the page and whose page shows `version`. Only a request of
-    the newest version runs, and only while the rule passes it. Onyx keeps
-    what one call gave, also its failure, and every caller gets it. Callers
-    of a request with nothing kept make one call between them: one caller
-    makes it, and the others wait PAGE_REQUEST_WAIT_S for its answer and
-    then get `in_progress`. Raises OnyxError with a `reason`, a
+    """The result of the data request `name` of a hosted page on the login
+    of the user, who may open the page and whose page shows `version`. Only
+    a request of the newest version runs, and only while the rule passes it
+    for the user and the user approved the list. Onyx keeps what one call
+    gave, also its failure, for that user only. Runs of one user's request
+    with nothing kept make one call between them: one run makes it, and the
+    others wait PAGE_REQUEST_WAIT_S for its answer and then get
+    `in_progress`. Raises OnyxError with a `reason`, a
     PageRequestErrorReason."""
     if version != newest_version:
         raise _run_error(
@@ -958,7 +945,7 @@ def run_page_request(
             PageRequestErrorReason.STALE_VERSION,
             "The artifact has a newer version. Load the artifact again.",
         )
-    key = _checked_key(artifact_id, version, name)
+    key = _checked_key(artifact_id, version, name, user_id)
     cache = get_cache_backend()
     claim = f"{key}:call"
     claimant = uuid4().hex
@@ -968,7 +955,7 @@ def run_page_request(
         kept = _kept_outcome(cache, key)
         if kept is not None:
             if waited:
-                _check_again(artifact_id, version, name, key)
+                _check_again(artifact_id, version, name, user_id, key)
             return _answer(kept)
         # A key with an expiry, not a lock: on the PostgreSQL cache a lock
         # holds a database connection for the length of the call.
@@ -976,8 +963,8 @@ def run_page_request(
             try:
                 # Another run can end its call between the read and the claim.
                 if not cache.exists(key):
-                    outcome = _call(artifact_id, version, name, key)
-                    _check_again(artifact_id, version, name, key)
+                    outcome = _call(artifact_id, version, name, user_id, key)
+                    _check_again(artifact_id, version, name, user_id, key)
                     cache.set(key, outcome.model_dump_json(), ex=outcome.kept_seconds)
                     return _answer(outcome)
             finally:
