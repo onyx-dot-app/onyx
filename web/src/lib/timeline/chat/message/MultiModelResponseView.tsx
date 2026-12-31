@@ -603,6 +603,8 @@ export default function MultiModelResponseView({
       alwaysShowFooter,
     },
     errorMessage: response.errorMessage,
+    // The chat follows only its latest turn.
+    streamLost: alwaysShowFooter && response.streamLost,
     errorCode: response.errorCode,
     isRetryable: response.isRetryable,
     errorStackTrace: response.errorStackTrace,

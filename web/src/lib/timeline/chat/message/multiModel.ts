@@ -66,6 +66,7 @@ export function getMultiModelResponses(
       contextCompacted: msg.contextCompacted,
       isGenerating: msg.is_generating || false,
       errorMessage: isError ? msg.errorMessage : null,
+      streamLost: msg.streamLost,
       errorCode: isError ? msg.errorCode : null,
       isRetryable: isError ? msg.isRetryable : undefined,
       errorStackTrace: isError ? msg.stackTrace : null,

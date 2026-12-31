@@ -12273,6 +12273,9 @@
         }
       },
       "errorBanner": {
+        "reconnecting": {
+          "status": "Reconnexion…"
+        },
         "apiError": {
           "title": "Erreur d'API"
         },

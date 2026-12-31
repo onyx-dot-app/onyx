@@ -1,3 +1,6 @@
+/**
+ * @jest-environment jsdom
+ */
 import { waitForChatResponseEnd } from "@/lib/chat/sessionReadiness";
 
 function sessionResponse(
@@ -41,13 +44,14 @@ test("waits through setup, generation, and storage before releasing all callers"
   expect(fetchSpy).toHaveBeenCalledTimes(3);
 });
 
-test("a failed status request never reports idle and can be retried", async () => {
+test("a failed status request never reports idle and is sent again", async () => {
   const fetchSpy = jest
     .spyOn(global, "fetch")
-    .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(sessionResponse(false));
-  await expect(waitForChatResponseEnd("failed-session")).rejects.toThrow("503");
-  await expect(waitForChatResponseEnd("failed-session")).resolves.toBeNull();
+  const check = waitForChatResponseEnd("failed-session");
+  await jest.advanceTimersByTimeAsync(1500);
+  await expect(check).resolves.toBeNull();
   expect(fetchSpy).toHaveBeenCalledTimes(2);
 });
 
@@ -71,7 +75,9 @@ test("a response without a valid processing state never reports idle", async () 
     ok: true,
     json: async () => ({}),
   } as Response);
-  await expect(waitForChatResponseEnd("invalid-session")).rejects.toThrow(
-    "Session readiness response is invalid"
-  );
+  const failed = expect(
+    waitForChatResponseEnd("invalid-session")
+  ).rejects.toThrow("Session readiness response is invalid");
+  await jest.advanceTimersByTimeAsync(95_000);
+  await failed;
 });

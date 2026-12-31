@@ -40,6 +40,8 @@ export interface MultiModelPanelProps {
   replayRun?: number;
   /** Error message when this model failed */
   errorMessage?: string | null;
+  /** The browser lost this response's stream */
+  streamLost?: boolean;
   /** Error code for display */
   errorCode?: string | null;
   /** Whether the error is retryable */
@@ -90,6 +92,7 @@ export default function MultiModelPanel({
   agentMessageProps,
   replayRun,
   errorMessage,
+  streamLost,
   errorCode,
   isRetryable,
   errorStackTrace,
@@ -303,6 +306,7 @@ export default function MultiModelPanel({
         <div className="py-4">
           <ErrorBanner
             error={errorMessage}
+            streamLost={streamLost}
             errorCode={errorCode || undefined}
             isRetryable={isRetryable ?? true}
             details={errorDetails || undefined}

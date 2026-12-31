@@ -1508,9 +1508,21 @@ before its first batch with content), takes its saved copy if the
 server parked it or the saved copy asked for approval (`savedAnswers`; only a
 chat that saves content parks an answer or asks).
 Each other lost answer gets a stop packet if it has none, and loses its
-`streamLost` mark. A failed or timed-out (10 s) readiness request sets `unconfirmed`.
+`streamLost` mark.
+
+**Lost connection.** The status reads and the page loads of a settlement go
+through `lib/retry.ts:retryRequest`: a network error, a timeout (10 s) or a
+5xx is sent again with growing, random waits for about a minute, and sooner
+after an `online` event. A request that succeeds the first time takes no other
+path. Meanwhile the chat keeps its state (`streaming` or `cancelling`), and
+`ErrorBanner` shows "Reconnecting…" for an answer of the latest turn with
+`streamLost`. When the tries end, or at once after a 401, 403 or 404, the chat
+is `unconfirmed`. The next status that the server gives to
+`useChatSessionStatus` then starts `recoverChatSession`, the same check as the
+user's "Check again".
 A newly active stream during reload transfers to the same replay reader. Recovery comes
-from the input bar's manual check or from loading the session again (see
+from the input bar's manual check, from the next status that the server gives,
+or from loading the session again (see
 Resume).
 
 **Pending input.** `lib/chat/hooks.ts:useChatSessionQueue` holds the pending

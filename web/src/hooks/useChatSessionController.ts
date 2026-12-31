@@ -456,6 +456,8 @@ export default function useChatSessionController({
             throw error;
         });
     } else {
+      // A running chat shows what this tab has, not another chat's failed load.
+      setSessionFetchError(null);
       setCurrentSession(existingChatSessionId);
     }
     return () => {

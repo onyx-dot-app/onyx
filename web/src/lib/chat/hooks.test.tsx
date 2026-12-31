@@ -29,7 +29,10 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { endedRunStatus } from "@/lib/chat/runStatus";
-import { refreshChatSession } from "@/lib/chat/settleChatSession";
+import {
+  recoverChatSession,
+  refreshChatSession,
+} from "@/lib/chat/settleChatSession";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { postQuestionAnswers } from "@/lib/chat/svc";
@@ -51,6 +54,7 @@ jest.mock("@/lib/chat/pagedSession", () => ({
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   refreshChatSession: jest.fn(async () => {}),
+  recoverChatSession: jest.fn(async () => {}),
 }));
 const SEND_ON_LOAD_PARAMS = new URLSearchParams({
   "user-prompt": "hello",
@@ -518,7 +522,7 @@ describe("useChatSessionStatus", () => {
 
   function startChat(
     sessionId: string,
-    chatState: "input" | "streaming",
+    chatState: "input" | "streaming" | "unconfirmed",
     packets: Packet[],
     responseStatus?: Message["responseStatus"]
   ) {
@@ -639,6 +643,25 @@ describe("useChatSessionStatus", () => {
     await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
     await passPoll();
     expect(statusReads(fetchMock)).toBeGreaterThan(1);
+  });
+
+  it("checks an unconfirmed chat again each time the server gives its status, also an unchanged one", async () => {
+    startChat("unconfirmed-session", "unconfirmed", []);
+    serveIdleStatus();
+    jest.mocked(recoverChatSession).mockClear();
+    renderHook(() => useChatSessionStatus("unconfirmed-session"), {
+      wrapper: fresh,
+    });
+    await waitFor(() => expect(recoverChatSession).toHaveBeenCalled());
+    const first = jest.mocked(recoverChatSession).mock.calls.length;
+    await passPoll();
+    expect(jest.mocked(recoverChatSession).mock.calls.length).toBeGreaterThan(
+      first
+    );
+    expect(recoverChatSession).toHaveBeenLastCalledWith(
+      "unconfirmed-session",
+      "checkFailed"
+    );
   });
 
   it("keeps polling while its host renders more often than it polls", async () => {

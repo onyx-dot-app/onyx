@@ -32,6 +32,7 @@ import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { useTranslations } from "next-intl";
 import { useIsSharedChat } from "@/lib/chat/hooks";
+import { useCurrentChatState } from "@/app/app/stores/useChatSessionStore";
 
 const COUNTDOWN_TICK_MS = 1_000;
 
@@ -291,6 +292,9 @@ type ErrorDetails = RateLimitDetails & {
 
 interface ErrorBannerProps {
   error: string;
+  /** Only this browser's connection failed (`Message.streamLost`): while the
+   * chat still follows the response, a status line replaces the error. */
+  streamLost?: boolean;
   errorCode?: string;
   isRetryable?: boolean;
   details?: ErrorDetails;
@@ -313,6 +317,7 @@ interface ErrorBannerProps {
  */
 export function ErrorBanner({
   error,
+  streamLost = false,
   errorCode,
   isRetryable = true,
   details,
@@ -323,6 +328,7 @@ export function ErrorBanner({
   hideFooter = false,
 }: ErrorBannerProps) {
   const t = useTranslations("chat.messages");
+  const chatState = useCurrentChatState();
   const title = getErrorTitle(errorCode, {
     RATE_LIMIT: t("errorBanner.rateLimitExceeded.title"),
     RATE_LIMITED: t("errorBanner.usageLimitReached.title"),
@@ -382,6 +388,15 @@ export function ErrorBanner({
     .join("\n\n");
   const description =
     error || (rateLimited ? t("rateLimitBanner.defaultError.text") : "");
+
+  if (streamLost && (chatState === "streaming" || chatState === "cancelling"))
+    return (
+      <div role="status" className={cn("px-3", hideFooter && "pt-5.5")}>
+        <Text as="p" font="main-ui-muted" color="text-03">
+          {t("errorBanner.reconnecting.status")}
+        </Text>
+      </div>
+    );
 
   return (
     <Hoverable.Root group="message">
