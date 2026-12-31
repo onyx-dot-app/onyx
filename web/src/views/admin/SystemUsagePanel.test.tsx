@@ -91,7 +91,7 @@ test("shows system and unattributed spend by category", () => {
 
   render(<SystemUsagePanel />);
 
-  expect(screen.getByText("System Usage")).toBeInTheDocument();
+  expect(screen.getByText("System")).toBeInTheDocument();
   expect(screen.getByText(/System usage is LLM activity/)).toBeInTheDocument();
   // The top category is in the table, and also in the summary card.
   const inTable = within(screen.getByRole("table")).getAllByText(

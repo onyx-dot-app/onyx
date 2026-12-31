@@ -6847,7 +6847,7 @@
       },
       "panel": {
         "description": "Systemnutzung ist LLM-Aktivität, die {appName} im Hintergrund statt für einen bestimmten Benutzer ausführt. Beispiele sind Bildzusammenfassungen und kontextbezogene RAG-Verarbeitung.",
-        "title": "Systemnutzung"
+        "title": "System"
       },
       "summary": {
         "busiestDay": {
@@ -6909,7 +6909,7 @@
     "perUserUsage": {
       "panel": {
         "description": "Die Kosten werden aus der erfassten Modellnutzung berechnet.",
-        "title": "Nutzungsübersicht"
+        "title": "Übersicht"
       },
       "summary": {
         "activeUsers": {

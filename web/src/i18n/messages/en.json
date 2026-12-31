@@ -6847,7 +6847,7 @@
       },
       "panel": {
         "description": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
-        "title": "System Usage"
+        "title": "System"
       },
       "summary": {
         "busiestDay": {
@@ -6909,7 +6909,7 @@
     "perUserUsage": {
       "panel": {
         "description": "Costs are calculated from recorded model usage.",
-        "title": "Usage Overview"
+        "title": "Overview"
       },
       "summary": {
         "activeUsers": {

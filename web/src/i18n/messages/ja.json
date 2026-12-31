@@ -6847,7 +6847,7 @@
       },
       "panel": {
         "description": "システム使用状況とは、特定のユーザー向けではなく、{appName} がバックグラウンドで実行する LLM 処理です。例として、画像要約やコンテキスト RAG 処理があります。",
-        "title": "システム使用状況"
+        "title": "システム"
       },
       "summary": {
         "busiestDay": {
@@ -6909,7 +6909,7 @@
     "perUserUsage": {
       "panel": {
         "description": "コストは記録されたモデル使用量から算出されます。",
-        "title": "使用状況の概要"
+        "title": "概要"
       },
       "summary": {
         "activeUsers": {

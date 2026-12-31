@@ -6847,7 +6847,7 @@
       },
       "panel": {
         "description": "O uso do sistema é a atividade de LLM que o {appName} executa em segundo plano, e não para um usuário específico. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
-        "title": "Uso do sistema"
+        "title": "Sistema"
       },
       "summary": {
         "busiestDay": {
@@ -6909,7 +6909,7 @@
     "perUserUsage": {
       "panel": {
         "description": "Os custos são calculados a partir do uso registrado do modelo.",
-        "title": "Visão geral de uso"
+        "title": "Visão geral"
       },
       "summary": {
         "activeUsers": {

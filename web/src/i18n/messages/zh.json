@@ -6847,7 +6847,7 @@
       },
       "panel": {
         "description": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "title": "系统用量"
+        "title": "系统"
       },
       "summary": {
         "busiestDay": {
@@ -6909,7 +6909,7 @@
     "perUserUsage": {
       "panel": {
         "description": "费用根据记录的模型用量计算。",
-        "title": "用量概览"
+        "title": "概览"
       },
       "summary": {
         "activeUsers": {
