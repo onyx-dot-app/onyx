@@ -28,7 +28,6 @@ import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import InputTypeInElementField from "@/refresh-components/form/InputTypeInElementField";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
-import InsertUserVariableMenu from "@/sections/agents/InsertUserVariableMenu";
 import ToolArgumentOverridesSection from "@/sections/agents/ToolArgumentOverridesSection";
 import type {
   AgentFormValues,
@@ -191,7 +190,7 @@ export function OverviewFields() {
   );
 }
 
-/** A prompt of the agent, whose `/` menu offers the agent's integrations. */
+/** A prompt of the agent: its `/` menu offers the agent's integrations. */
 function AgentPromptField(
   props: Pick<PromptInputFieldProps, "name" | "placeholder" | "shared">
 ) {
@@ -199,7 +198,7 @@ function AgentPromptField(
   return (
     <PromptInputField
       {...props}
-      rightSection={<InsertUserVariableMenu fieldName={props.name} />}
+      placeholders="agent"
       integrationIds={values.integrations.map(
         (integration) => integration.integration_id
       )}

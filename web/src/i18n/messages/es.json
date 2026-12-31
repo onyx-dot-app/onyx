@@ -1306,7 +1306,8 @@
             "citationNote": "Solo se incluye cuando se usan herramientas de búsqueda.",
             "currentDatetime": "`{token}` - Fecha actual y día de la semana en un formato legible.",
             "intro": "Puedes usar los siguientes marcadores de posición en tu prompt:",
-            "reminderTag": "`{token}` - Instrucciones sobre cómo interpretar los recordatorios del sistema en los mensajes de los usuarios."
+            "reminderTag": "`{token}` - Instrucciones sobre cómo interpretar los recordatorios del sistema en los mensajes de los usuarios.",
+            "diagramGuidance": "`{token}` - Que la app web muestra los bloques de código Mermaid como diagramas. Vacío en Slack y otras apps."
           },
           "restoreTooltip": "Restaurar el valor predeterminado",
           "saveButton": {
@@ -11142,11 +11143,6 @@
         "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas del borrador no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración:",
         "retryShare": "Compartir de nuevo"
       }
-    },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insertar una variable de usuario"
-      }
     }
   },
   "auth": {
@@ -12038,6 +12034,9 @@
         },
         "agentsGroup": {
           "label": "Agentes"
+        },
+        "placeholdersGroup": {
+          "label": "Marcadores"
         }
       },
       "microphoneButton": {
@@ -12089,6 +12088,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tarea: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Ahora no tienes un valor para esto. Onyx lo deja vacío.",
+          "guidanceTooltip": "Onyx pone aquí sus propias indicaciones.",
+          "unknownTooltip": "Marcador no válido. Se queda como texto."
         }
       },
       "queuedMessageBar": {
@@ -12144,6 +12148,12 @@
             "description": "Usted aprueba cada acción que pide aprobación."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Fecha y día de la semana de hoy",
+        "reminderTag": "Cómo leer los recordatorios del sistema",
+        "diagramGuidance": "Que la app web muestra diagramas Mermaid",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {

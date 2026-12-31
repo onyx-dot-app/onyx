@@ -55,6 +55,7 @@ import {
   selectedTaskBoxes,
   toggleMark,
   toggleTaskBox,
+  type PlaceholderCheck,
   type TaskBox,
 } from "@/lib/richInputMarks";
 import { mentionKey, mentionText, placeMentions } from "@/lib/chat/mentions";
@@ -95,6 +96,9 @@ export interface UseContentEditableOptions {
   disabled?: boolean;
   /** Focus the input on mount. A form field leaves the focus where it is. */
   autoFocus?: boolean;
+  /** Marks each `{{name}}` token, and the ones this check does not know.
+   * Without it, `{{name}}` is plain text. */
+  placeholders?: PlaceholderCheck;
 }
 
 export interface UseContentEditableReturn {
@@ -126,6 +130,8 @@ export interface UseContentEditableReturn {
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
   /** Add a mention tile and a space after all the text. */
   appendMentionTile: (mention: Mention) => void;
+  /** Replace `token` (the word around the caret), as one undo step. */
+  replaceToken: (token: CaretText, text: string) => boolean;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -159,6 +165,7 @@ export function useContentEditable({
   onContentChange,
   disabled = false,
   autoFocus = true,
+  placeholders,
 }: UseContentEditableOptions): UseContentEditableReturn {
   const t = useTranslations("chat.input.richTile");
   const ref = useRef<HTMLDivElement>(null);
@@ -168,6 +175,7 @@ export function useContentEditable({
   const [mentions, setMentionsState] = useState<PlacedMention[]>([]);
   const isComposingRef = useRef(false);
   const onContentChangeRef = useRef(onContentChange);
+  const placeholdersRef = useRef(placeholders);
   const rafRef = useRef<number | null>(null);
   const wrapperPaddingYRef = useRef(0);
   const selectedTileRef = useRef<HTMLElement | null>(null);
@@ -213,6 +221,12 @@ export function useContentEditable({
     measureTaskBoxes();
   }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
+
+  // A new check marks the text again.
+  useEffect(() => {
+    placeholdersRef.current = placeholders;
+    if (ref.current) decorateMarks(ref.current, placeholders);
+  }, [placeholders]);
 
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
@@ -359,7 +373,7 @@ export function useContentEditable({
     ) {
       el.innerHTML = "";
     }
-    if (!isComposingRef.current) decorateMarks(el);
+    if (!isComposingRef.current) decorateMarks(el, placeholdersRef.current);
 
     const { text, mentions: placed } = readMentions(el);
     messageRef.current = text;
@@ -778,7 +792,7 @@ export function useContentEditable({
       }
       el.append(text.slice(textStart));
       el.normalize();
-      decorateMarks(el);
+      decorateMarks(el, placeholdersRef.current);
       message += text.slice(textStart);
       messageRef.current = message;
       setMessageState(message);
@@ -910,21 +924,27 @@ export function useContentEditable({
     [syncFromDOM, resize, pushUndoSnapshot]
   );
 
-  const insertMentionTile = useCallback(
-    (mention: Mention, token: CaretText): boolean => {
+  const replaceToken = useCallback(
+    (token: CaretText, text: string, tile?: HTMLElement): boolean => {
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
-      // Bail if the typed `/<query>` can't be verifiably removed, since the
-      // tile would then sit beside its own partial text.
+      // Bail if the typed token can't be verifiably removed, since the
+      // replacement would then sit beside its own partial text.
       if (!deleteTokenAtCursor(el, token)) return false;
-      insertNodeAtCursorUtil(el, createMentionTile(mention));
-      insertTextAtCursorUtil(el, " ");
+      if (tile) insertNodeAtCursorUtil(el, tile);
+      insertTextAtCursorUtil(el, text);
       syncFromDOM();
       resize();
       return true;
     },
-    [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
+    [syncFromDOM, resize, pushUndoSnapshot]
+  );
+
+  const insertMentionTile = useCallback(
+    (mention: Mention, token: CaretText): boolean =>
+      replaceToken(token, " ", createMentionTile(mention)),
+    [replaceToken, createMentionTile]
   );
 
   const appendMentionTile = useCallback(
@@ -1302,6 +1322,7 @@ export function useContentEditable({
     insertTileAtCursor,
     expandTile,
     insertMentionTile,
+    replaceToken,
     appendMentionTile,
     pasteText,
     pasteExpandHintVisible,

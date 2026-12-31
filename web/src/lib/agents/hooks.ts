@@ -1,4 +1,6 @@
 "use client";
+import type { UserPlaceholderValues } from "@onyx-ai/shared/api";
+import type { PlaceholderValues } from "@/lib/agents/promptPlaceholders";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
@@ -919,4 +921,14 @@ export function useDefaultAssistantConfiguration() {
     }
   };
   return { ...result, isSaving, canEdit: isGlobalHolder, updateTools };
+}
+
+/** The caller's `{{user.<key>}}` values. Fetched only while `enabled`. */
+export function usePlaceholderValues(enabled: boolean): PlaceholderValues {
+  const { data } = useSWR<UserPlaceholderValues>(
+    enabled ? SWR_KEYS.userPlaceholderValues : null,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  return data?.values;
 }

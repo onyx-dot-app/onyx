@@ -23,13 +23,18 @@ import {
 } from "react";
 import {
   MENTION_TRIGGER,
+  PLACEHOLDER_TRIGGER,
   filterMentionEntries,
   mentionKey,
 } from "@/lib/chat/mentions";
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CaretText } from "@/lib/contentEditable";
-import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
+import type {
+  PickerEntry,
+  PickerPlaceholder,
+  PickerSections,
+} from "@/lib/skills/picker";
 import {
   useChatSkills,
   useEntryPicker,
@@ -2312,6 +2317,7 @@ export function useMentionMenu({
   }, [all, mentions]);
   const onPick = useCallback(
     (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind === "placeholder") return;
       insertMentionTile(
         entry.kind === "agent"
           ? {
@@ -2343,5 +2349,44 @@ export function useMentionMenu({
     entries: all,
     onInputFocus: chatSkills.onInputFocus,
     skillsLoaded: chatSkills.loaded,
+  };
+}
+
+/** The `{{` menu of a prompt input: the placeholders that the prompt fills
+ * in. A pick replaces the typed `{{query` with the whole token, as text. */
+export function usePlaceholderMenu(
+  placeholders: PickerPlaceholder[],
+  replaceToken: (token: CaretText, text: string) => boolean
+): UseEntryPickerResult {
+  return useEntryPicker({
+    trigger: PLACEHOLDER_TRIGGER,
+    entries: useMemo(
+      () => ({ skills: [], integrations: [], placeholders }),
+      [placeholders]
+    ),
+    filter: filterPlaceholderEntries,
+    onSelect: useCallback(
+      (entry: PickerEntry, token: CaretText) => {
+        if (entry.kind === "placeholder") replaceToken(token, entry.token);
+      },
+      [replaceToken]
+    ),
+  });
+}
+
+/** The placeholders whose token holds the query, ignoring case. A query that
+ * reaches a `}` is a token the user finished, so the menu closes. */
+function filterPlaceholderEntries(
+  { placeholders = [] }: PickerSections,
+  query: string
+): PickerSections {
+  return {
+    skills: [],
+    integrations: [],
+    placeholders: placeholders.filter(
+      ({ token }) =>
+        !query.includes("}") &&
+        token.toLowerCase().includes(query.toLowerCase())
+    ),
   };
 }

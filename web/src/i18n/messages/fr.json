@@ -1306,7 +1306,8 @@
             "citationNote": "Inclus uniquement quand des outils de recherche sont utilisés.",
             "currentDatetime": "`{token}` - Date et jour de la semaine actuels, dans un format lisible.",
             "intro": "Vous pouvez utiliser les espaces réservés suivants dans votre prompt :",
-            "reminderTag": "`{token}` - Instructions sur la façon d'interpréter les rappels système dans les messages des utilisateurs."
+            "reminderTag": "`{token}` - Instructions sur la façon d'interpréter les rappels système dans les messages des utilisateurs.",
+            "diagramGuidance": "`{token}` - Que l’app web affiche les blocs de code Mermaid sous forme de diagrammes. Vide dans Slack et les autres apps."
           },
           "restoreTooltip": "Rétablir la valeur par défaut",
           "saveButton": {
@@ -11142,11 +11143,6 @@
         "overridesLeftOut": "Certains remplacements d'arguments d'outils du brouillon n'étaient pas valides : l'agent a été créé sans eux. Définissez-les à nouveau dans l'onglet Paramètres :",
         "retryShare": "Partager à nouveau"
       }
-    },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insérer une variable utilisateur"
-      }
     }
   },
   "auth": {
@@ -12038,6 +12034,9 @@
         },
         "agentsGroup": {
           "label": "Agents"
+        },
+        "placeholdersGroup": {
+          "label": "Espaces réservés"
         }
       },
       "microphoneButton": {
@@ -12089,6 +12088,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tâche : {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Vous n’avez pas de valeur pour ceci maintenant. Onyx le laisse vide.",
+          "guidanceTooltip": "Onyx place ici ses propres consignes.",
+          "unknownTooltip": "Espace réservé non valide. Il reste du texte."
         }
       },
       "queuedMessageBar": {
@@ -12144,6 +12148,12 @@
             "description": "Vous approuvez chaque action qui demande une approbation."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Date et jour de la semaine",
+        "reminderTag": "Comment lire les rappels système",
+        "diagramGuidance": "Que l’app web affiche les diagrammes Mermaid",
+        "withValue": "{description} : {value}"
       }
     },
     "messages": {

@@ -14,6 +14,8 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
+/** Opens the placeholder menu of a prompt field. */
+export const PLACEHOLDER_TRIGGER = "{{";
 
 /** Opens the chat's `@` menu. A picked agent shows as an `@name` tile, in a
  * new chat and in an existing one: it runs as a subagent for that message. */

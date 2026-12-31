@@ -2,7 +2,16 @@
 
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-text-area/styles.css";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { Text } from "@opal/components";
 import { useTranslations } from "next-intl";
 import { InputContainer } from "@opal/components/inputs/container";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
@@ -12,8 +21,15 @@ import { useContentEditable } from "@/hooks/useContentEditable";
 import { mentionKey, textMentions, wordMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { useIntegrationsById } from "@/lib/integrations/hooks";
-import { useMentionMenu } from "@/lib/chat/hooks";
+import { useMentionMenu, usePlaceholderMenu } from "@/lib/chat/hooks";
 import { readMentions, setSkillTileWarning } from "@/lib/richInputTile";
+import {
+  placeholderCheck,
+  placeholderEntries,
+  previewPlaceholder,
+  type PlaceholderScope,
+} from "@/lib/agents/promptPlaceholders";
+import { usePlaceholderValues } from "@/lib/agents/hooks";
 import RichPromptEditable from "@/sections/input/RichPromptEditable";
 
 // The line height of `.opal-input-field` text, and its padding above and
@@ -22,6 +38,20 @@ const LINE_HEIGHT_PX = 20;
 const FIELD_PADDING_Y_PX = 4;
 
 const NO_INTEGRATION_IDS: readonly number[] = [];
+// The gap between a placeholder and its tooltip, as an Opal `Tooltip` keeps.
+const TOOLTIP_OFFSET_PX = 4;
+
+const PLACEHOLDER = '[data-md~="placeholder"]';
+
+/** The placeholder under the pointer, or under the caret. */
+interface ActivePlaceholder {
+  /** Its marks, from `{{` to `}}`. */
+  marks: HTMLElement[];
+  byCaret: boolean;
+  /** Where its tooltip points. */
+  left: number;
+  top: number;
+}
 
 export interface PromptInputProps {
   value: string;
@@ -38,6 +68,9 @@ export interface PromptInputProps {
   /** Other people's chats use this prompt. A skill tile warns when some
    * users of the organization do not have the skill. */
   shared?: boolean;
+  /** Marks each `{{name}}` token that this prompt fills in, and warns on
+   * the others. Without it, `{{name}}` is plain text. */
+  placeholders?: PlaceholderScope;
   /** The integrations the `/` menu offers after the skills, by id. */
   integrationIds?: readonly number[];
   variant?: InputVariants;
@@ -63,6 +96,7 @@ export default function PromptInput({
   placeholder,
   ariaLabel,
   shared = false,
+  placeholders,
   integrationIds = NO_INTEGRATION_IDS,
   variant: variantProp = "primary",
   rows = 4,
@@ -76,6 +110,11 @@ export default function PromptInput({
     : variantProp;
   const disabled = variant === "disabled" || variant === "readOnly";
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const placeholderValues = usePlaceholderValues(placeholders !== undefined);
+  const checkPlaceholder = useMemo(
+    () => placeholders && placeholderCheck(placeholders, placeholderValues),
+    [placeholders, placeholderValues]
+  );
   const editor = useContentEditable({
     wrapperRef,
     minHeight: rows * LINE_HEIGHT_PX + FIELD_PADDING_Y_PX,
@@ -83,6 +122,7 @@ export default function PromptInput({
     pasteTilesEnabled: false,
     disabled,
     autoFocus: false,
+    placeholders: checkPlaceholder,
   });
   const integrations = useIntegrationsById(integrationIds);
   const menu = useMentionMenu({
@@ -91,8 +131,20 @@ export default function PromptInput({
     integrations,
     builtIns: true,
   });
+  const describe = useTranslations("chat.input.placeholders");
+  const placeholderMenu = usePlaceholderMenu(
+    useMemo(
+      () =>
+        placeholders
+          ? placeholderEntries(placeholders, placeholderValues, describe)
+          : [],
+      [placeholders, placeholderValues, describe]
+    ),
+    editor.replaceToken
+  );
   const [focused, setFocused] = useState(false);
   const t = useTranslations("chat.input.richTile.mentionTile");
+  const tMark = useTranslations("chat.input.richTile.placeholderMark");
 
   const { message, setMessage, ref } = editor;
   // The `value` that the editor holds, and its content when the field last
@@ -175,6 +227,77 @@ export default function PromptInput({
       });
   }, [message, editor.mentions, menu.entries, menu.skillsLoaded, shared, t]);
 
+  // The active placeholder has a hover background, and a tooltip says what it
+  // becomes in the user's chat now.
+  const tipId = useId();
+  const [active, setActive] = useState<ActivePlaceholder | null>(null);
+  const activate = (target: Element | null | undefined, byCaret: boolean) => {
+    const mark = target?.closest<HTMLElement>(PLACEHOLDER);
+    if (!mark) {
+      setActive((was) => (was?.byCaret === byCaret ? null : was));
+      return;
+    }
+    const all = Array.from(
+      ref.current?.querySelectorAll<HTMLElement>(PLACEHOLDER) ?? []
+    );
+    const at = all.indexOf(mark);
+    const marks = all.slice(
+      all.findLastIndex((m, i) => i <= at && m.matches('[data-md~="open"]')),
+      all.findIndex((m, i) => i >= at && m.matches('[data-md~="close"]')) + 1
+    );
+    // At the part under the pointer: a token can wrap onto two lines.
+    const { left, width, top } = mark.getBoundingClientRect();
+    setActive((was) =>
+      was?.marks.includes(mark)
+        ? was
+        : { marks, byCaret, left: left + width / 2, top }
+    );
+  };
+  useEffect(() => {
+    for (const mark of active?.marks ?? []) {
+      mark.setAttribute("data-placeholder-hover", "");
+      mark.setAttribute("aria-describedby", tipId);
+    }
+    return () => {
+      for (const mark of active?.marks ?? []) {
+        mark.removeAttribute("data-placeholder-hover");
+        mark.removeAttribute("aria-describedby");
+      }
+    };
+  }, [active, tipId]);
+  // The keyboard path: a caret in a placeholder shows its preview.
+  useEffect(() => {
+    if (!placeholders) return;
+    const onSelection = () => {
+      const caret = window.getSelection();
+      const node = caret?.isCollapsed ? caret.anchorNode : null;
+      const inside = ref.current?.contains(node) ? node : null;
+      activate(
+        inside instanceof Element ? inside : inside?.parentElement,
+        true
+      );
+    };
+    document.addEventListener("selectionchange", onSelection);
+    return () => document.removeEventListener("selectionchange", onSelection);
+  }, [placeholders]);
+  // An edit can rebuild the marks; the preview starts again on the next move.
+  useEffect(() => setActive(null), [message]);
+
+  const preview =
+    placeholders &&
+    active &&
+    previewPlaceholder(
+      placeholders,
+      active.marks.map((mark) => mark.textContent).join(""),
+      placeholderValues
+    );
+  const tip =
+    preview &&
+    preview.kind !== "loading" &&
+    (preview.kind === "value"
+      ? preview.value
+      : tMark(`${preview.kind}Tooltip`));
+
   return (
     <InputContainer
       className="opal-input-textarea"
@@ -189,10 +312,17 @@ export default function PromptInput({
       <div
         ref={wrapperRef}
         className="relative flex-1 min-w-0 overflow-y-auto overscroll-contain"
+        onPointerOver={(event) =>
+          activate(event.target instanceof Element ? event.target : null, false)
+        }
+        onPointerLeave={() => activate(null, false)}
       >
         <RichPromptEditable
           editor={editor}
           menu={disabled ? undefined : menu}
+          placeholderMenu={
+            disabled || !placeholders ? undefined : placeholderMenu
+          }
           disabled={disabled}
           placeholder={placeholder}
           ariaLabel={ariaLabel ?? placeholder}
@@ -209,6 +339,28 @@ export default function PromptInput({
       {rightSection && (
         <div className="opal-input-textarea-right">{rightSection}</div>
       )}
+      {tip &&
+        createPortal(
+          // The look of an Opal `Tooltip`, which needs a React trigger; the
+          // placeholder marks are the editor's DOM.
+          // The outer box places it, as its animation sets `transform`.
+          <div
+            className="fixed z-tooltip -translate-x-1/2 -translate-y-full pointer-events-none"
+            style={{ left: active.left, top: active.top - TOOLTIP_OFFSET_PX }}
+          >
+            <div
+              id={tipId}
+              role="tooltip"
+              className="opal-tooltip dark"
+              data-side="top"
+            >
+              <Text font="secondary-body" color="inherit" as="p">
+                {tip}
+              </Text>
+            </div>
+          </div>,
+          document.body
+        )}
     </InputContainer>
   );
 }

@@ -2753,6 +2753,27 @@ export interface paths {
         patch: operations["update_user_assistant_visibility_api"];
         trace?: never;
     };
+    "/user/placeholder-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Placeholder Values For User
+         * @description The values that each `{{user.<key>}}` placeholder takes in the
+         *     caller's chats now.
+         */
+        get: operations["get_placeholder_values_for_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/assistant/preferences": {
         parameters: {
             query?: never;
@@ -29982,6 +30003,13 @@ export interface components {
              */
             user_preferences: string;
         };
+        /** UserPlaceholderValues */
+        UserPlaceholderValues: {
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
+        };
         /** UserPreferences */
         UserPreferences: {
             /** Chosen Assistants */
@@ -32392,6 +32420,7 @@ export type UserOAuthStatus = components['schemas']['UserOAuthStatus'];
 export type UserPastWriteLimit = components['schemas']['UserPastWriteLimit'];
 export type UserPermissionsResponse = components['schemas']['UserPermissionsResponse'];
 export type UserPersonalization = components['schemas']['UserPersonalization'];
+export type UserPlaceholderValues = components['schemas']['UserPlaceholderValues'];
 export type UserPreferences = components['schemas']['UserPreferences'];
 export type UserProfileImageResponse = components['schemas']['UserProfileImageResponse'];
 export type UserProjectSnapshot = components['schemas']['UserProjectSnapshot'];
@@ -37142,6 +37171,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_placeholder_values_for_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPlaceholderValues"];
                 };
             };
         };

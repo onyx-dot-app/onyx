@@ -200,6 +200,7 @@ function EntryPickerPopover({
               skills: t("entryPickerPopover.skillsGroup.label"),
               integrations: t("entryPickerPopover.integrationsGroup.label"),
               agents: t("entryPickerPopover.agentsGroup.label"),
+              placeholders: t("entryPickerPopover.placeholdersGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -216,7 +217,7 @@ interface BuildMenuChildrenArgs {
   onHover: (idx: number) => void;
   trigger: string;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; integrations: string; agents: string };
+  groupLabels: Record<keyof PickerSections, string>;
 }
 
 function buildMenuChildren({
@@ -240,6 +241,11 @@ function buildMenuChildren({
       key: "agents",
       label: groupLabels.agents,
       entries: sections.agents ?? [],
+    },
+    {
+      key: "placeholders",
+      label: groupLabels.placeholders,
+      entries: sections.placeholders ?? [],
     },
   ];
 
@@ -278,6 +284,14 @@ function buildMenuChildren({
             title={entry.agent.name}
             description={entry.agent.description || null}
             testId={`agent-picker-row-${entry.agent.id}`}
+          />
+        ) : entry.kind === "placeholder" ? (
+          <EntryRow
+            key={pickerEntryKey(entry)}
+            {...rowProps}
+            title={entry.token}
+            description={entry.description}
+            testId={`placeholder-picker-row-${entry.token}`}
           />
         ) : (
           <EntryRow
