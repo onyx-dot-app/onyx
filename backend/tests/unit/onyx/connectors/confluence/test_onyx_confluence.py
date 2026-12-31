@@ -1483,7 +1483,7 @@ def test_get_user_email_from_userkey_caches_negative_result(
 def test_token_refresh_keeps_the_oauth_site(monkeypatch: pytest.MonkeyPatch) -> None:
     """The refresh response has no site info, but the credential binding check
     reads ``wiki_base``, so a refresh must not drop it."""
-    provider = mock.Mock(spec=CredentialsProviderInterface)
+    provider = mock.MagicMock(spec=CredentialsProviderInterface)
     provider.is_dynamic.return_value = True
     provider.get_tenant_id.return_value = "test_tenant"
     provider.get_provider_key.return_value = "test_key"
@@ -1520,9 +1520,8 @@ def test_token_refresh_keeps_the_oauth_site(monkeypatch: pytest.MonkeyPatch) -> 
         is_cloud=True, url="https://acme.atlassian.net", credentials_provider=provider
     )
 
-    credentials, renewed = confluence._renew_credentials()
+    credentials = confluence._current_credentials()
 
-    assert renewed is True
     assert credentials == {
         "confluence_access_token": "new-access",
         "confluence_refresh_token": "new-refresh",

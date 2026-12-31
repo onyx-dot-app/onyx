@@ -267,6 +267,7 @@ class _OnyxConfluence:
         )
 
         self._kwargs: Any = None
+        self._client_token: str | None = None
 
         self.shared_base_kwargs: dict[str, str | int | bool] = {
             "api_version": "cloud" if is_cloud else "latest",
@@ -293,23 +294,14 @@ class _OnyxConfluence:
         # occur in most spaces. None means Confluence has no such principal.
         self._cloud_principals: dict[tuple[str, str], dict[str, Any] | None] = {}
 
-    def _renew_credentials(self) -> tuple[dict[str, Any], bool]:
-        """credential_json - the current json credentials
-        Returns a tuple
-        1. The up to date credentials
-        2. True if the credentials were updated
-
-        This method is intended to be used within a distributed lock.
-        Lock, call this, update credentials if the tokens were refreshed, then release
-        """
-        # static credentials are preloaded, so no locking/redis required
+    def _load_credentials(self) -> dict[str, Any]:
+        """The credentials as Redis or the DB holds them now."""
         if self.static_credentials:
-            return self.static_credentials, False
+            return self.static_credentials
 
         if not self.cache:
             raise RuntimeError("self.cache is None")
 
-        # dynamic credentials need locking
         # check redis first, then fallback to the DB
         credential_bytes = self.cache.get(self.credential_key)
         if credential_bytes is not None:
@@ -321,7 +313,7 @@ class _OnyxConfluence:
         if OAUTH_REFRESH_TOKEN_KEY not in credential_json:
             # static credentials ... cache them permanently and return
             self.static_credentials = credential_json
-            return credential_json, False
+            return credential_json
 
         if not OAUTH_CONFLUENCE_CLOUD_CLIENT_ID:
             raise RuntimeError("OAUTH_CONFLUENCE_CLOUD_CLIENT_ID must be set!")
@@ -329,17 +321,40 @@ class _OnyxConfluence:
         if not OAUTH_CONFLUENCE_CLOUD_CLIENT_SECRET:
             raise RuntimeError("OAUTH_CONFLUENCE_CLOUD_CLIENT_SECRET must be set!")
 
-        # check if we should refresh tokens. we're deciding to refresh halfway
-        # to expiration
-        now = datetime.now(timezone.utc)
-        created_at = datetime.fromisoformat(credential_json["created_at"])
-        expires_in: int = credential_json["expires_in"]
-        renew_at = created_at + timedelta(seconds=expires_in // 2)
-        if now <= renew_at:
-            # cached/current credentials are reasonably up to date
-            return credential_json, False
+        return credential_json
 
-        # we need to refresh
+    def _is_renewal_due(self, credentials: dict[str, Any]) -> bool:
+        if self.static_credentials:
+            return False
+        # we're deciding to refresh halfway to expiration
+        created_at = datetime.fromisoformat(credentials["created_at"])
+        expires_in: int = credentials["expires_in"]
+        renew_at = created_at + timedelta(seconds=expires_in // 2)
+        return datetime.now(timezone.utc) > renew_at
+
+    def _current_credentials(self) -> dict[str, Any]:
+        """The credentials to call with, renewed when that is due.
+
+        Only the renewal takes the lock of the credential, because it spends
+        the refresh token. A call to Confluence must not run inside the lock:
+        it would stop every other run on the credential."""
+        credentials = self._load_credentials()
+        if not self._is_renewal_due(credentials):
+            return credentials
+        with self._credentials_provider:
+            # Another process can have renewed them during the wait.
+            credentials = self._load_credentials()
+            if self._is_renewal_due(credentials):
+                credentials = self._renew_credentials__locked(credentials)
+        return credentials
+
+    def _renew_credentials__locked(
+        self, credential_json: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Call inside the lock of the credentials provider."""
+        if self.cache is None:
+            raise RuntimeError("self.cache is None")
+
         logger.info("Renewing Confluence Cloud credentials...")
         new_credentials = {
             # The refresh response has no site info; keep what the OAuth
@@ -368,7 +383,7 @@ class _OnyxConfluence:
         )
         self._credentials_provider.set_credentials(new_credentials)
 
-        return new_credentials, True
+        return new_credentials
 
     @staticmethod
     def _make_oauth2_dict(credentials: dict[str, Any]) -> dict[str, Any]:
@@ -664,15 +679,10 @@ class _OnyxConfluence:
         # add special timeout to make sure that we don't hang indefinitely
         merged_kwargs["timeout"] = self.PROBE_TIMEOUT
 
-        with self._credentials_provider:
-            credentials, _ = self._renew_credentials()
-
         # A scoped token probes the same way: its client already targets the
         # api.atlassian.com gateway URL.
         # Initialize connection with probe timeout settings
-        self._confluence = self._initialize_connection_helper(
-            credentials, **merged_kwargs
-        )
+        self._connect(self._current_credentials(), merged_kwargs)
 
         # Retrieve first space to validate connection
         spaces_iter = self.retrieve_confluence_spaces(limit=1)
@@ -689,23 +699,30 @@ class _OnyxConfluence:
         self,
         **kwargs: Any,
     ) -> None:
-        """Called externally to init the connection in a thread safe manner."""
+        """Called externally to init the connection."""
         merged_kwargs = {**self.shared_base_kwargs, **kwargs}
-        with self._credentials_provider:
-            credentials, _ = self._renew_credentials()
-            self._confluence = self._initialize_connection_helper(
-                credentials, **merged_kwargs
-            )
-            self._kwargs = merged_kwargs
+        self._connect(self._current_credentials(), merged_kwargs)
+
+    def _connect(self, credentials: dict[str, Any], kwargs: dict[str, Any]) -> None:
+        self._confluence = self._initialize_connection_helper(credentials, **kwargs)
+        self._kwargs = kwargs
+        self._client_token = credentials["confluence_access_token"]
+
+    def _use_current_token(self) -> None:
+        """Rebuilds the client when this or another process renewed the token."""
+        credentials = self._current_credentials()
+        if (
+            self.static_credentials is None
+            and credentials["confluence_access_token"] != self._client_token
+        ):
+            self._connect(credentials, self._kwargs)
 
     def _initialize_connection_helper(
         self,
         credentials: dict[str, Any],
         **kwargs: Any,
     ) -> Confluence:
-        """Called internally to init the connection. Distributed locking
-        to prevent multiple threads from modifying the credentials
-        must be handled around this function."""
+        """Called internally to init the connection."""
 
         confluence = None
 
@@ -774,13 +791,16 @@ class _OnyxConfluence:
             # we're relying more on the client to rate limit itself
             # and applying our own retries in a more specific set of circumstances
             try:
-                with self._credentials_provider:
-                    credentials, renewed = self._renew_credentials()
-                    if renewed:
-                        self._confluence = self._initialize_connection_helper(
-                            credentials, **self._kwargs
-                        )
-                    return call(self._confluence)
+                self._use_current_token()
+                result = call(self._confluence)
+                # An advanced_mode call returns its error response. The SDK
+                # waits only for a 429 with a Retry-After header.
+                if (
+                    isinstance(result, requests.Response)
+                    and result.status_code == _RATE_LIMITED_STATUS
+                ):
+                    result.raise_for_status()
+                return result
 
             except HTTPError as e:
                 if e.response is not None:

@@ -105,6 +105,7 @@ By default, Onyx does not treat anonymous Data Center content as public to every
 | Symptom | Check |
 | --- | --- |
 | `401 Unauthorized` | Replace the PAT and confirm the **Site URL** includes the context path. |
+| `429 Too Many Requests` | Connectors and permission syncs that share one account call Confluence at the same time. Onyx waits and tries again. If a run still fails, ask your Confluence administrator to raise the rate limit of the connector account. |
 | No spaces found | Sign in as the connector account and confirm that it can open at least one space. |
 | Permission sync returns `500` on Data Center 9.1+ | Grant Confluence-admin or space-admin access for the indexed space. |
 | Legacy permission sync returns `401` | Enable **Remote API (XML-RPC & SOAP)**. |

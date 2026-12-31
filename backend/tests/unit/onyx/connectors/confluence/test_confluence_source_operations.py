@@ -110,11 +110,15 @@ def test_download_attachment_uses_the_refreshed_client() -> None:
     stale_sdk = _sdk_client(_response(200, b"stale"))
     fresh_sdk = _sdk_client(_response(200, b"fresh"))
     client = _transport(stale_sdk)
+    client.static_credentials = None
+    client._client_token = "stale"
     gateway = gateway_with_client(client, wiki_base=_WIKI_BASE)
 
     with (
         mock.patch.object(
-            client, "_renew_credentials", return_value=({"new": "creds"}, True)
+            client,
+            "_current_credentials",
+            return_value={"confluence_access_token": "fresh"},
         ),
         mock.patch.object(
             client, "_initialize_connection_helper", return_value=fresh_sdk
@@ -160,6 +164,26 @@ def test_exhausted_retries_raise_with_the_last_status() -> None:
     with pytest.raises(ConfluenceRetriesExhaustedError) as raised:
         client._call_with_retries(always_rate_limited)
     assert raised.value.last_status_code == 429
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_page_listing_waits_out_a_rate_limit_without_retry_after() -> None:
+    """The SDK returns such a 429 as a normal response. Without a wait the
+    listing swaps the body format, asks again at once and ends the run."""
+    page = _response(200, json.dumps({"results": [{"id": "1"}], "_links": {}}).encode())
+    sdk = _sdk_client()
+    sdk.get.side_effect = [_response(429), _response(429), page]
+    client = _transport(sdk)
+
+    results = list(client.paginated_cql_retrieval("type=page", "body.storage.value"))
+
+    assert results == [{"id": "1"}]
+    paths = [call.kwargs["path"] for call in sdk.get.call_args_list]
+    assert len(paths) == 3
+    assert len(set(paths)) == 1
+    assert "body.storage.value" in paths[0]
+    # 5 s after the first answer, 10 s after the second.
+    assert source_operations.time.monotonic() >= 15
 
 
 def test_download_attachment_cloud_needs_parent_id() -> None:
