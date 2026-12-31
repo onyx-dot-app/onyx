@@ -51,6 +51,8 @@ export interface UsePacketProcessorResult {
   publishedFiles: PlacedPublishedFile[];
   /** The skills that each skill file tool call saved, in arrival order. */
   savedSkillIds: string[];
+  /** The artifacts that the agent's calls hosted as pages. */
+  hostedPageIds: string[];
   finalAnswerComing: boolean;
   toolProcessingDuration: number | undefined;
 
@@ -200,6 +202,7 @@ export function usePacketProcessor(
     placedOutputs: state.placedOutputs,
     publishedFiles: state.publishedFiles,
     savedSkillIds: state.savedSkillIds,
+    hostedPageIds: state.hostedPageIds,
     finalAnswerComing: state.finalAnswerComing,
     toolProcessingDuration: state.toolProcessingDuration,
 

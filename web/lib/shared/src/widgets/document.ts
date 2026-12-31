@@ -98,7 +98,7 @@ export function partialWidgetMarkup(code: string): string {
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }
 
-interface WidgetDocumentOptions {
+export interface WidgetDocumentOptions {
   /** The visual's code, written in full. */
   code: string;
   /**
@@ -116,6 +116,23 @@ interface WidgetDocumentOptions {
   native?: boolean;
   diagram?: boolean;
   zoom?: boolean;
+  /** A hosted page: it scrolls inside its frame and reports no height. */
+  page?: boolean;
+}
+
+interface WidgetFrameInit {
+  theme: WidgetTheme;
+  secret: string;
+  native: boolean;
+  zoom: boolean;
+  page: boolean;
+  libraryBase: string;
+  diagram: string | undefined;
+}
+
+// `<` cannot end the script element from inside a JSON string.
+export function scriptLiteral(value: string | WidgetFrameInit): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 /**
@@ -136,33 +153,34 @@ export function buildWidgetDocument({
   native = false,
   diagram = false,
   zoom = false,
+  page = false,
 }: WidgetDocumentOptions): string {
   const variables = Object.entries(theme.variables)
     .map(([name, value]) => `${name}: ${value};`)
     .join(" ");
   const style = `${fontFaces}\n:root { ${variables} color-scheme: ${theme.mode}; }`;
-  // `<` cannot end the script element from inside a JSON string.
   const libraryBase = assetBase + WIDGET_LIBRARY_PATH;
-  const init = JSON.stringify({
+  const init = scriptLiteral({
     theme,
     secret,
     native,
     zoom,
+    page,
     libraryBase,
     diagram: diagram ? code : undefined,
-  }).replace(/</g, "\\u003c");
+  });
   const morph = live
     ? `<script src="${libraryBase}${WIDGET_MORPH_LIBRARY}"></script>`
     : "";
   const body = live || diagram ? "" : compatibleWidgetCode(code, assetBase);
   // A failed runtime load must not run visual scripts without the bridge.
   const writeBody = body
-    ? `document.write(${JSON.stringify("</head><body>" + body).replace(/</g, "\\u003c")});`
+    ? `document.write(${scriptLiteral("</head><body>" + body)});`
     : "";
   const start = `window.onyxFrame(${init});${writeBody}`;
   // Older servers can serve a chat with visuals before they serve the runtime.
   const bootstrap = native
-    ? `if(typeof window.onyxFrame==="function"){${start}}else{window.ReactNativeWebView.postMessage(JSON.stringify({type:"unavailable",secret:${JSON.stringify(secret).replace(/</g, "\\u003c")}}));}`
+    ? `if(typeof window.onyxFrame==="function"){${start}}else{window.ReactNativeWebView.postMessage(JSON.stringify({type:"unavailable",secret:${scriptLiteral(secret)}}));}`
     : start;
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +

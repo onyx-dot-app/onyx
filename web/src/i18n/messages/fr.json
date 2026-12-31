@@ -1449,9 +1449,74 @@
         "title": "Mémoire",
         "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Une fois par jour, il range la mémoire de chaque utilisateur qui a discuté : il ajoute les informations manquantes, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs voient leur mémoire dans leurs paramètres."
       },
+      "hostedPages": {
+        "title": "Artefacts",
+        "description": "Autorisez les utilisateurs à publier un fichier HTML d'un chat en tant qu'artefact avec son propre lien. Un artefact exécute ses scripts. Seuls son propriétaire et les personnes avec qui il le partage peuvent l'ouvrir.",
+        "retention": {
+          "title": "Conserver les artefacts inutilisés pendant",
+          "description": "Onyx supprime un artefact publié, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
+          "days": "{days, plural, one {# jour} other {# jours}}"
+        },
+        "manage": {
+          "title": "Tous les artefacts",
+          "description": "Consultez tous les artefacts publiés de l'espace de travail et leurs partages. Retirez un partage ou supprimez un artefact."
+        }
+      },
       "memoryDreamingModel": {
         "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle, comme Claude Haiku ou GPT-6 Luna. Un modèle de pointe coûte 40 à 80 fois plus.",
         "title": "Modèle de mémoire"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "Tous les artefacts publiés de l'espace de travail. Un administrateur ne peut pas ouvrir l'artefact d'un autre utilisateur.",
+        "error": {
+          "description": "Impossible de charger les artefacts."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Rechercher des artefacts ou des propriétaires..."
+        },
+        "empty": {
+          "description": "Aucun artefact pour le moment. Un artefact apparaît ici après qu'un utilisateur a publié un fichier HTML d'un chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Artefact"
+          },
+          "owner": {
+            "header": "Propriétaire"
+          },
+          "published": {
+            "header": "Dernière publication"
+          },
+          "lastOpened": {
+            "header": "Dernière ouverture"
+          }
+        },
+        "neverOpened": "Jamais",
+        "deleteButton": {
+          "tooltip": "Supprimer l'artefact",
+          "label": "Supprimer {name}"
+        },
+        "noMatch": {
+          "title": "Aucun artefact trouvé",
+          "description": "Aucun artefact ni aucun propriétaire ne correspond à votre recherche."
+        }
+      },
+      "deleteModal": {
+        "title": "Supprimer l'artefact",
+        "description": "Supprimer <strong>{name}</strong> de <strong>{owner}</strong> ? Le fichier est supprimé avec toutes ses versions, et le propriétaire ne peut pas le restaurer.",
+        "submit": {
+          "label": "Supprimer"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} a été supprimé.",
+        "deleteFailed": "Impossible de supprimer l'artefact."
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "Arrêté",
           "failed": "Impossible de dessiner ce visuel",
           "unavailable": "Impossible d’afficher ce visuel",
-          "runtimeError": "Ce visuel contient une erreur"
+          "runtimeError": "Ce visuel contient une erreur",
+          "pageRuntimeError": "Cet artefact contient une erreur"
         },
         "sendFailed": "Impossible d’envoyer le message du visuel",
         "retry": "Réessayer",
@@ -12462,6 +12528,13 @@
           "title": "Ouvrir ce lien ?",
           "open": "Ouvrir le lien",
           "cancel": "Annuler"
+        },
+        "pageStopped": {
+          "title": "Cet artefact a cessé de fonctionner",
+          "description": "Rechargez l'artefact pour le rouvrir."
+        },
+        "pageReloadButton": {
+          "label": "Recharger l'artefact"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "Impossible de publier les fichiers"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Publication de l'artefact...} failed {Impossible de publier l'artefact} other {**{name}** publié en tant qu'artefact}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "Ce fichier n'est pas disponible",
         "description": "Il a été supprimé, ou vous n'y avez pas accès."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Ouvrir en tant qu'artefact publié",
+        "error": "Impossible d'ouvrir l'artefact. Réessayez."
+      },
+      "stopButton": {
+        "label": "Supprimer",
+        "error": "Impossible de supprimer l'artefact. Réessayez."
+      },
+      "stopModal": {
+        "title": "Supprimer l'artefact",
+        "description": "Le lien de l'artefact cesse de fonctionner pour tout le monde, ses partages, ses commentaires, ses données enregistrées et ses épingles sont supprimés, et son fichier reste dans votre chat."
+      },
+      "unavailable": {
+        "title": "Cet artefact n'est pas disponible",
+        "description": "Il n'est pas publié, ou vous n'y avez pas accès."
+      },
+      "homeButton": {
+        "tooltip": "Accueil"
+      },
+      "optionsMenu": {
+        "label": "Options de l'artefact"
+      },
+      "copyLinkItem": {
+        "title": "Copier le lien",
+        "copied": "Lien copié",
+        "error": "Impossible de copier le lien."
+      },
+      "openChatButton": {
+        "label": "Ouvrir le chat"
+      },
+      "updated": {
+        "label": "Mis à jour {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Actualiser"
+      },
+      "updatedOn": {
+        "label": "Mis à jour le {date}"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "Fournisseurs d'IA"
+        },
+        "artifacts": {
+          "label": "Artefacts"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "Canaux"
+        },
+        "appsAndArtifacts": {
+          "label": "Applications et artefacts"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "Artefacts"
+      },
       "footer": {
         "openAction": {
           "label": "Ouvrir"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "Nouvelle session"
+      },
+      "recentArtifactsFilter": {
+        "label": "Artefacts récents"
       },
       "recentFilter": {
         "label": "Récent"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Skills et plugins fournis par Onyx."
     },
     "builtinNames": {
-      "pptx": "Présentations"
+      "pptx": "Présentations",
+      "hostedPage": "Artefacts publiés"
     }
   },
   "scheduledTasks": {

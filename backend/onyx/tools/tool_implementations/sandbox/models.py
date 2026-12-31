@@ -3,6 +3,7 @@ browser tools' arguments (browser_tools.py), and
 the chat file copies (file_copies.py). The saved-details unions import it,
 so it imports only models and constants."""
 
+import posixpath
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -41,6 +42,7 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.features.sandbox.models import (
     SESSION_WORKSPACE_ROOT,
     ExecCompletionName,
+    session_workspace,
 )
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
@@ -284,6 +286,12 @@ class PublishedFile(BaseModel):
     # A JPEG of the file's first page, for a PDF, PowerPoint or Word file
     # that rendered; it downloads from /chat/file/{thumbnail_file_id}.
     thumbnail_file_id: str | None = None
+
+
+def published_path(chat_session_id: UUID, path: str) -> str:
+    """The path that a publish in the chat saves for the file at `path`,
+    which is relative to the chat's working directory or absolute."""
+    return posixpath.normpath(posixpath.join(session_workspace(chat_session_id), path))
 
 
 def published_display_path(path: str) -> str:

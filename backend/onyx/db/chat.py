@@ -1,7 +1,7 @@
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
-from typing import IO, Literal, NoReturn, Tuple
+from typing import IO, Literal, NoReturn, Tuple, overload
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
@@ -79,6 +79,7 @@ from onyx.db.models import (
     ChatSession,
     ChatSessionSharedStatus,
     FileRecord,
+    HostedPage,
     Persona,
     ScheduledTaskRun,
     ToolCall,
@@ -1705,7 +1706,19 @@ def delete_unpublished_chat_artifacts(
     return sorted(deleted)
 
 
-def delete_chat_artifact(artifact_id: UUID) -> int:
+@overload
+def delete_chat_artifact(artifact_id: UUID) -> int: ...
+
+
+@overload
+def delete_chat_artifact(
+    artifact_id: UUID, *, only_if: Callable[[Session], bool]
+) -> int | None: ...
+
+
+def delete_chat_artifact(
+    artifact_id: UUID, *, only_if: Callable[[Session], bool] | None = None
+) -> int | None:
     """Hard-delete the artifact `artifact_id`: each version's thumbnail,
     preview and file, oldest first (delete_chat_artifact_files, the cleanup of one
     version; a file's delete removes its version row), then the artifact
@@ -1716,7 +1729,11 @@ def delete_chat_artifact(artifact_id: UUID) -> int:
     first failed file delete and stops there, so the newest version stays
     with the artifact and a later publish never reuses a deleted version's
     number. Cleanup of the whole artifact, which is not a version's, runs
-    after this removes the row. The caller checks the user's access."""
+    after this removes the row. The caller checks the user's access.
+
+    `only_if` runs in the transaction that holds the lock, and a False from
+    it deletes nothing (None). A caller locks and checks its own rows there,
+    so that its decision and the delete are one step."""
     with get_session_with_current_tenant() as db_session:
         if (
             db_session.scalar(
@@ -1727,6 +1744,8 @@ def delete_chat_artifact(artifact_id: UUID) -> int:
             is None
         ):
             return 0
+        if only_if is not None and not only_if(db_session):
+            return None
         versions = db_session.scalars(
             select(ChatArtifactVersion.file_id)
             .where(ChatArtifactVersion.artifact_id == artifact_id)
@@ -1880,6 +1899,7 @@ def _newest_available_version(
             ).label("name"),
             FileRecord.file_type,
             FileRecord.file_size,
+            ChatArtifactVersion.created_at.label("published_at"),
         )
         .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
         .where(
@@ -1950,6 +1970,44 @@ def get_chat_artifact_file(
         .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
     ).one_or_none()
     return None if row is None else (row.ChatSession, _published_file_view(row))
+
+
+def get_chat_artifact_version_time(
+    db_session: Session, artifact_id: UUID, version: int
+) -> datetime:
+    """When the artifact's `version` was published. A rename moves the
+    artifact's own `updated_at`, so that is not this time."""
+    return db_session.execute(
+        select(ChatArtifactVersion.created_at).where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+    ).scalar_one()
+
+
+def select_hosted_pages() -> Select:
+    """One row for each hosted page of a chat that is not deleted, with its
+    owner and its newest available version."""
+    newest = _newest_available_version()
+    return (
+        # User.email is mistyped by ty, breaking the select() overload match.
+        select(  # ty: ignore[no-matching-overload]
+            ChatArtifact.id,
+            ChatArtifact.updated_at,
+            User.email,
+            HostedPage.created_at.label("hosted_at"),
+            HostedPage.last_opened_at,
+            newest.c.name,
+            newest.c.title,
+            newest.c.version,
+            newest.c.published_at,
+        )
+        .join(HostedPage, HostedPage.artifact_id == ChatArtifact.id)
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .join(User, User.id == ChatArtifact.user_id)
+        .join(newest, true())
+        .where(ChatSession.deleted.is_(False))
+    )
 
 
 def _listable_chat(user_id: UUID) -> ColumnElement[bool]:

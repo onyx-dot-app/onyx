@@ -1449,9 +1449,74 @@
         "title": "메모리",
         "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 하루에 한 번 채팅한 각 사용자의 메모리를 정리합니다. 빠진 사실을 추가하고, 중복을 병합하고, 오래된 메모를 제거합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
       },
+      "hostedPages": {
+        "title": "아티팩트",
+        "description": "사용자가 채팅의 HTML 파일을 고유한 링크가 있는 아티팩트로 게시하도록 허용합니다. 아티팩트는 스크립트를 실행합니다. 소유자와 소유자가 공유한 사용자만 아티팩트를 열 수 있습니다.",
+        "retention": {
+          "title": "사용하지 않는 아티팩트 보관 기간",
+          "description": "이 기간 동안 아무도 열지 않은 게시된 아티팩트를 Onyx가 파일과 함께 삭제합니다. 소유자는 일주일 전에 알림을 받습니다.",
+          "days": "{days, plural, other {#일}}"
+        },
+        "manage": {
+          "title": "모든 아티팩트",
+          "description": "워크스페이스의 게시된 아티팩트와 공유 대상을 모두 봅니다. 공유를 제거하거나 아티팩트를 삭제합니다."
+        }
+      },
       "memoryDreamingModel": {
         "description": "하루에 한 번 각 사용자의 메모리를 정리합니다. Claude Haiku나 GPT-6 Luna 같은 작은 모델을 사용하세요. 최첨단 모델은 비용이 40~80배 더 듭니다.",
         "title": "메모리 모델"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "워크스페이스의 모든 게시된 아티팩트입니다. 관리자는 다른 사용자의 아티팩트를 열 수 없습니다.",
+        "error": {
+          "description": "아티팩트를 불러올 수 없습니다."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "아티팩트 또는 소유자 검색..."
+        },
+        "empty": {
+          "description": "아직 아티팩트가 없습니다. 사용자가 채팅의 HTML 파일을 게시하면 여기에 표시됩니다."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "아티팩트"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "published": {
+            "header": "마지막 게시"
+          },
+          "lastOpened": {
+            "header": "마지막으로 연 시간"
+          }
+        },
+        "neverOpened": "없음",
+        "deleteButton": {
+          "tooltip": "아티팩트 삭제",
+          "label": "{name} 삭제"
+        },
+        "noMatch": {
+          "title": "아티팩트를 찾을 수 없음",
+          "description": "검색과 일치하는 아티팩트나 소유자가 없습니다."
+        }
+      },
+      "deleteModal": {
+        "title": "아티팩트 삭제",
+        "description": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 삭제하시겠습니까? 파일이 모든 버전과 함께 삭제되며 소유자는 복원할 수 없습니다.",
+        "submit": {
+          "label": "삭제"
+        }
+      },
+      "toasts": {
+        "deleted": "{name}을(를) 삭제했습니다.",
+        "deleteFailed": "아티팩트를 삭제할 수 없습니다."
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "중지됨",
           "failed": "이 시각 자료를 그릴 수 없습니다",
           "unavailable": "이 시각 자료를 표시할 수 없습니다",
-          "runtimeError": "이 시각 자료에 오류가 있습니다"
+          "runtimeError": "이 시각 자료에 오류가 있습니다",
+          "pageRuntimeError": "이 아티팩트에 오류가 있습니다"
         },
         "sendFailed": "시각 자료의 메시지를 보낼 수 없습니다",
         "retry": "다시 시도",
@@ -12462,6 +12528,13 @@
           "title": "이 링크를 여시겠습니까?",
           "open": "링크 열기",
           "cancel": "취소"
+        },
+        "pageStopped": {
+          "title": "이 아티팩트가 작동을 멈췄습니다",
+          "description": "다시 열려면 아티팩트를 새로고침하세요."
+        },
+        "pageReloadButton": {
+          "label": "아티팩트 새로고침"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "파일을 게시할 수 없음"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {아티팩트 게시 중...} failed {아티팩트를 게시할 수 없음} other {**{name}** 아티팩트로 게시됨}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "이 파일을 사용할 수 없습니다",
         "description": "삭제되었거나 액세스 권한이 없습니다."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "게시된 아티팩트로 열기",
+        "error": "아티팩트를 열지 못했습니다. 다시 시도하세요."
+      },
+      "stopButton": {
+        "label": "삭제",
+        "error": "아티팩트를 삭제하지 못했습니다. 다시 시도하세요."
+      },
+      "stopModal": {
+        "title": "아티팩트 삭제",
+        "description": "아티팩트 링크가 모든 사용자에게 작동하지 않게 되고, 공유, 댓글, 저장된 데이터, 고정이 삭제되며, 파일은 채팅에 남습니다."
+      },
+      "unavailable": {
+        "title": "이 아티팩트를 사용할 수 없습니다",
+        "description": "게시되지 않았거나 액세스 권한이 없습니다."
+      },
+      "homeButton": {
+        "tooltip": "홈"
+      },
+      "optionsMenu": {
+        "label": "아티팩트 옵션"
+      },
+      "copyLinkItem": {
+        "title": "링크 복사",
+        "copied": "링크가 복사되었습니다",
+        "error": "링크를 복사하지 못했습니다."
+      },
+      "openChatButton": {
+        "label": "채팅 열기"
+      },
+      "updated": {
+        "label": "{time} 업데이트됨"
+      },
+      "refreshButton": {
+        "tooltip": "새로 고침"
+      },
+      "updatedOn": {
+        "label": "{date}에 업데이트됨"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "AI 제공자"
+        },
+        "artifacts": {
+          "label": "아티팩트"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "채널"
+        },
+        "appsAndArtifacts": {
+          "label": "앱 및 아티팩트"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "아티팩트"
+      },
       "footer": {
         "openAction": {
           "label": "열기"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "새 세션"
+      },
+      "recentArtifactsFilter": {
+        "label": "최근 아티팩트"
       },
       "recentFilter": {
         "label": "최근"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Onyx에서 제공하는 스킬과 플러그인입니다."
     },
     "builtinNames": {
-      "pptx": "프레젠테이션"
+      "pptx": "프레젠테이션",
+      "hostedPage": "게시된 아티팩트"
     }
   },
   "scheduledTasks": {

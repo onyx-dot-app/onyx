@@ -72,6 +72,7 @@ task RUN_CAPABILITY_CHECKS: Calls the source for each capability check of a scop
 task RUN_DRAFT_CAPABILITY_CHECKS: Runs the checks of a connector form before it is saved, too slow for an API request.
 task CHECK_FOR_STALE_CAPABILITY_RUNS: Beat check that retires check runs past their deadline.
 task CLEANUP_OLD_CAPABILITY_CHECK_RUNS: Beat cleanup of finished check runs past the retention window.
+task CHECK_FOR_UNUSED_HOSTED_PAGES: Beat check that warns the owners of unused hosted pages, deletes the pages a week later, and deletes old versions of hosted pages.
 task CLEANUP_STALE_DRAFT_CREDENTIALS: Beat cleanup of draft credentials from connector forms never saved.
 task CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP: Beat cleanup of files uploaded for connector edits that no plan used.
 
@@ -153,6 +154,7 @@ beat check-for-chat-artifact-indexing: Finds published files to index every 20 s
 beat check-for-scheduled-capability-checks: Starts due capability checks every 5 minutes.
 beat check-for-stale-capability-runs: Retires stale check runs every 10 minutes.
 beat cleanup-old-capability-check-runs: Deletes old check runs daily.
+beat check-for-unused-hosted-pages: Warns about and deletes unused hosted pages and old page versions, one batch a run.
 beat cleanup-stale-draft-credentials: Deletes stale draft credentials every 30 days.
 beat check-for-staged-connector-file-cleanup: Deletes unused staged connector files every hour.
 beat check-ttl-management: Starts chat retention cleanup on its configured interval.

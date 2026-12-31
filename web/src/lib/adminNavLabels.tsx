@@ -30,6 +30,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       agents: t("adminNav.items.agents.label"),
       integrations: t("adminNav.items.integrations.label"),
       plugins: t("adminNav.items.plugins.label"),
+      artifacts: t("adminNav.items.artifacts.label"),
       indexingStatus: t("adminNav.items.indexingStatus.label"),
       connectors: t("adminNav.items.connectors.label"),
       documentSets: t("adminNav.items.documentSets.label"),
@@ -153,6 +154,11 @@ export function useAdminRouteFrame(): (
         case ADMIN_ROUTES.CHAT_PREFERENCES.path:
           return {
             description: t("chatPreferences.header.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.ARTIFACTS.path:
+          return {
+            description: t("hostedPages.page.description"),
             divider: true,
           };
         case ADMIN_ROUTES.LLM_GATEWAY.path:

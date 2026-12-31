@@ -84,6 +84,10 @@ export interface Settings {
   // memory.
   memory_enabled?: boolean;
   chrome_browser_enabled?: boolean;
+  // Whether a user can host an HTML chat file as a page.
+  hosted_pages_enabled?: boolean;
+  // Days that Onyx keeps a hosted page that nobody opens.
+  hosted_page_retention_days?: number;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;
   // The user's chats can use the user's own Chrome (the Onyx extension)

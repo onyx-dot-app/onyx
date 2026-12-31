@@ -695,6 +695,60 @@ class ChatArtifactFile(PublishedFileView):
     access: ChatArtifactAccess
 
 
+class HostedPageState(BaseModel):
+    """Whether the user's own chat artifact is a hosted page
+    (GET /chat/artifacts/{artifact_id}/page)."""
+
+    hosted: bool
+
+
+class HostedPageView(BaseModel):
+    """The newest version of a hosted page, for its owner
+    (GET /chat/pages/{artifact_id})."""
+
+    artifact_id: UUID
+    # The chat that owns the file, where its owner asks for changes.
+    chat_id: UUID | None
+    name: str
+    title: str | None
+    version: int
+    updated_at: datetime
+    html: str
+
+
+class AdminHostedPage(BaseModel):
+    """A hosted page of any user, for an admin (GET /chat/admin/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    version: int
+    owner_email: str
+    # The latest publish or rename of the file.
+    updated_at: datetime
+    hosted_at: datetime
+    # None: nobody has opened the page since it was hosted.
+    last_opened_at: datetime | None
+    # The publish of the newest version.
+    published_at: datetime
+
+
+class HostedPageSearchResult(BaseModel):
+    artifact_id: UUID
+    # The newest version's title, else the file name.
+    title: str
+    name: str
+    # The publish of the newest version.
+    published_at: datetime
+
+
+class HostedPageSearchResponse(BaseModel):
+    """The user's hosted pages that match a search (GET /chat/page-search)."""
+
+    pages: list[HostedPageSearchResult]
+    has_more: bool
+
+
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).
 
 

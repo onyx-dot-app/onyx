@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import useSWRInfinite from "swr/infinite";
+import type {
+  HostedPageSearchResponse,
+  HostedPageSearchResult,
+  HostedPageState,
+} from "@onyx-ai/shared/api";
+import { useDebouncedValue } from "@opal/hooks";
+import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import {
+  recordHostedPageOpen,
+  setChatArtifactHosted,
+} from "@/lib/hostedPages/svc";
+import { useSettings } from "@/lib/settings/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
+
+/** Whether the user's own chat artifact `artifactId` is a hosted page: null
+ * until the first read ends, false for no artifact. */
+export function useIsHostedPage(artifactId: string | null): boolean | null {
+  // Revalidation stays on: another browser tab can stop the hosting, and this
+  // read learns of it only on focus or on mount.
+  const { data, error } = useSWR<HostedPageState, Error>(
+    artifactId === null ? null : SWR_KEYS.hostedPageState(artifactId),
+    errorHandlingFetcher,
+    { shouldRetryOnError: false }
+  );
+  if (artifactId === null) return false;
+  // SWR keeps the last state when a later read fails. A read that the server
+  // refuses (the setting off, a deleted chat) ends a page that ran.
+  if (error instanceof FetchError && error.status >= 400 && error.status < 500)
+    return false;
+  if (data) return data.hosted;
+  return error ? false : null;
+}
+
+/** Reports one open of the hosted page `artifactId` when the page starts to
+ * run here. Null reports nothing. */
+export function useRecordHostedPageOpen(artifactId: string | null): void {
+  useEffect(() => {
+    if (artifactId !== null) recordHostedPageOpen(artifactId);
+  }, [artifactId]);
+}
+
+/** Reads the hosted state of each artifact in `artifactIds` again, when a
+ * chat tool call hosts it. A message owns it, not the call's step, because a
+ * folded timeline does not mount its steps. */
+export function useRefreshHostedPages(artifactIds: readonly string[]): void {
+  const { mutate } = useSWRConfig();
+  const hostedKey = artifactIds.join(",");
+  useEffect(() => {
+    if (!hostedKey) return;
+    for (const artifactId of new Set(hostedKey.split(","))) {
+      void mutate(SWR_KEYS.hostedPageState(artifactId));
+    }
+  }, [hostedKey, mutate]);
+}
+
+/** Starts or stops the hosting of a chat artifact, then writes the state that
+ * `useIsHostedPage` reads. Call it outside a `FilePreviewScope`, whose cache
+ * the panel does not read. */
+export function useSetChatArtifactHosted(): (
+  artifactId: string,
+  hosted: boolean
+) => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(
+    async (artifactId, hosted) => {
+      await setChatArtifactHosted(artifactId, hosted);
+      const state: HostedPageState = { hosted };
+      void mutate(SWR_KEYS.hostedPageState(artifactId), state, {
+        revalidate: false,
+      });
+    },
+    [mutate]
+  );
+}
+
+const SEARCH_PAGE_SIZE = 20;
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface HostedPageSearch {
+  /** The pages found so far, latest change first. */
+  results: HostedPageSearchResult[];
+  isLoading: boolean;
+  hasMore: boolean;
+  /** The ref of the element after the last row. The next results load when
+   * it scrolls into view. */
+  sentinelRef: (sentinel: HTMLDivElement | null) => void;
+}
+
+/** The user's own hosted pages whose title or file name has `searchQuery`,
+ * or the most recent ones for no query. It reads nothing and finds nothing
+ * while `enabled` is false or hosted pages are off. */
+export function useHostedPageSearch(
+  searchQuery: string,
+  enabled: boolean
+): HostedPageSearch {
+  const settings = useSettings();
+  const active = enabled && (settings.hosted_pages_enabled ?? false);
+  const query = useDebouncedValue(searchQuery.trim(), SEARCH_DEBOUNCE_MS);
+  const [sentinel, sentinelRef] = useState<HTMLDivElement | null>(null);
+
+  const { data, setSize, isValidating } =
+    useSWRInfinite<HostedPageSearchResponse>(
+      (index: number, previous: HostedPageSearchResponse | null) => {
+        if (!active || previous?.has_more === false) return null;
+        const params = new URLSearchParams({
+          page: String(index + 1),
+          page_size: String(SEARCH_PAGE_SIZE),
+        });
+        if (query) params.set("query", query);
+        return `${SWR_KEYS.hostedPageSearch}?${params.toString()}`;
+      },
+      errorHandlingFetcher,
+      {
+        revalidateOnFocus: false,
+        revalidateFirstPage: false,
+        shouldRetryOnError: false,
+        keepPreviousData: true,
+      }
+    );
+
+  const hasMore = active && (data?.at(-1)?.has_more ?? false);
+  useEffect(() => {
+    if (!sentinel || !hasMore || isValidating) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) void setSize((size) => size + 1);
+      },
+      { rootMargin: "100px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [sentinel, hasMore, isValidating, setSize]);
+
+  const results = useMemo(() => {
+    // A hosted page that changes between two reads moves to the front, so
+    // the next read can repeat a row.
+    const pages = new Map<string, HostedPageSearchResult>();
+    for (const response of active ? (data ?? []) : [])
+      for (const page of response.pages) pages.set(page.artifact_id, page);
+    return [...pages.values()];
+  }, [active, data]);
+
+  return { results, isLoading: active && isValidating, hasMore, sentinelRef };
+}

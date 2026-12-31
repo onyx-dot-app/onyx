@@ -1449,9 +1449,74 @@
         "title": "Gedächtnis",
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
+      "hostedPages": {
+        "title": "Artefakte",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Artefakt mit eigenem Link zu veröffentlichen. Ein Artefakt führt seine Skripte aus. Nur sein Eigentümer und die Personen, mit denen er es teilt, können es öffnen.",
+        "retention": {
+          "title": "Ungenutzte Artefakte aufbewahren für",
+          "description": "Onyx löscht ein veröffentlichtes Artefakt mit seiner Datei, wenn es so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
+          "days": "{days, plural, one {# Tag} other {# Tage}}"
+        },
+        "manage": {
+          "title": "Alle Artefakte",
+          "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs und ihre Freigaben ansehen. Eine Freigabe entfernen oder ein Artefakt löschen."
+        }
+      },
       "memoryDreamingModel": {
         "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs. Ein Admin kann das Artefakt eines anderen Benutzers nicht öffnen.",
+        "error": {
+          "description": "Die Artefakte konnten nicht geladen werden."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Artefakte oder Eigentümer suchen..."
+        },
+        "empty": {
+          "description": "Noch keine Artefakte. Ein Artefakt erscheint hier, nachdem ein Benutzer eine HTML-Datei aus einem Chat veröffentlicht hat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Artefakt"
+          },
+          "owner": {
+            "header": "Eigentümer"
+          },
+          "published": {
+            "header": "Zuletzt veröffentlicht"
+          },
+          "lastOpened": {
+            "header": "Zuletzt geöffnet"
+          }
+        },
+        "neverOpened": "Nie",
+        "deleteButton": {
+          "tooltip": "Artefakt löschen",
+          "label": "{name} löschen"
+        },
+        "noMatch": {
+          "title": "Keine Artefakte gefunden",
+          "description": "Kein Artefakt und kein Eigentümer passt zu Ihrer Suche."
+        }
+      },
+      "deleteModal": {
+        "title": "Artefakt löschen",
+        "description": "<strong>{name}</strong> von <strong>{owner}</strong> löschen? Dadurch wird die Datei mit allen Versionen gelöscht, und der Eigentümer kann sie nicht wiederherstellen.",
+        "submit": {
+          "label": "Löschen"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} wurde gelöscht.",
+        "deleteFailed": "Das Artefakt konnte nicht gelöscht werden."
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "Gestoppt",
           "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
           "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
-          "runtimeError": "Diese Visualisierung hat einen Fehler"
+          "runtimeError": "Diese Visualisierung hat einen Fehler",
+          "pageRuntimeError": "Dieses Artefakt hat einen Fehler"
         },
         "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
         "retry": "Erneut versuchen",
@@ -12462,6 +12528,13 @@
           "title": "Diesen Link öffnen?",
           "open": "Link öffnen",
           "cancel": "Abbrechen"
+        },
+        "pageStopped": {
+          "title": "Dieses Artefakt funktioniert nicht mehr",
+          "description": "Laden Sie das Artefakt neu, um es wieder zu öffnen."
+        },
+        "pageReloadButton": {
+          "label": "Artefakt neu laden"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "Dateien konnten nicht veröffentlicht werden"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Artefakt wird veröffentlicht...} failed {Das Artefakt konnte nicht veröffentlicht werden} other {**{name}** als Artefakt veröffentlicht}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "Diese Datei ist nicht verfügbar",
         "description": "Sie wurde gelöscht, oder Sie haben keinen Zugriff darauf."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Als veröffentlichtes Artefakt öffnen",
+        "error": "Das Artefakt konnte nicht geöffnet werden. Versuchen Sie es erneut."
+      },
+      "stopButton": {
+        "label": "Löschen",
+        "error": "Das Artefakt konnte nicht gelöscht werden. Versuchen Sie es erneut."
+      },
+      "stopModal": {
+        "title": "Artefakt löschen",
+        "description": "Der Link des Artefakts funktioniert dann für niemanden mehr, seine Freigaben, Kommentare, gespeicherten Daten und Anheftungen werden gelöscht, und seine Datei bleibt in Ihrem Chat."
+      },
+      "unavailable": {
+        "title": "Dieses Artefakt ist nicht verfügbar",
+        "description": "Es ist nicht veröffentlicht, oder Sie haben keinen Zugriff darauf."
+      },
+      "homeButton": {
+        "tooltip": "Startseite"
+      },
+      "optionsMenu": {
+        "label": "Artefaktoptionen"
+      },
+      "copyLinkItem": {
+        "title": "Link kopieren",
+        "copied": "Link kopiert",
+        "error": "Der Link konnte nicht kopiert werden."
+      },
+      "openChatButton": {
+        "label": "Chat öffnen"
+      },
+      "updated": {
+        "label": "Aktualisiert {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Aktualisieren"
+      },
+      "updatedOn": {
+        "label": "Aktualisiert am {date}"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "KI-Anbieter"
+        },
+        "artifacts": {
+          "label": "Artefakte"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "Kanäle"
+        },
+        "appsAndArtifacts": {
+          "label": "Apps und Artefakte"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "Artefakte"
+      },
       "footer": {
         "openAction": {
           "label": "Öffnen"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "Neue Sitzung"
+      },
+      "recentArtifactsFilter": {
+        "label": "Letzte Artefakte"
       },
       "recentFilter": {
         "label": "Zuletzt verwendet"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Skills und Plugins, die Onyx bereitstellt."
     },
     "builtinNames": {
-      "pptx": "Präsentationen"
+      "pptx": "Präsentationen",
+      "hostedPage": "Veröffentlichte Artefakte"
     }
   },
   "scheduledTasks": {
