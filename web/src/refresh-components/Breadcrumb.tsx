@@ -1,6 +1,7 @@
 import React from "react";
 import { Section } from "@opal/layouts";
-import { Button, Text } from "@opal/components";
+import { Button, Text, TextButton } from "@opal/components";
+import { cn } from "@opal/utils";
 import { SvgChevronRight } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 
@@ -19,6 +20,9 @@ export interface BreadcrumbProps {
    * at least 2, so the last segment always shows. @default 3
    */
   maxVisibleSegments?: number;
+  /** Draws the path as the page's title: the last segment is the `h1`.
+   * @default false */
+  heading?: boolean;
 }
 
 /**
@@ -30,6 +34,7 @@ export default function Breadcrumb({
   items,
   onNavigate,
   maxVisibleSegments = 3,
+  heading = false,
 }: BreadcrumbProps) {
   const root = items[0];
   if (!root) return null;
@@ -43,10 +48,18 @@ export default function Breadcrumb({
   // The last segment takes the free space and truncates; the rest keep size.
   const renderSegment = (item: BreadcrumbItem, index: number) =>
     index === lastIndex ? (
-      <Section grow={1} alignItems="stretch" height="auto">
+      <Section
+        grow={1}
+        // A heading's links keep their text before this segment gets space.
+        basis={heading ? 0 : undefined}
+        alignItems="stretch"
+        height="auto"
+        className={heading ? "min-w-16" : undefined}
+      >
         <Text
-          as="p"
-          color="text-03"
+          as={heading ? "h1" : "p"}
+          font={heading ? "heading-section" : undefined}
+          color={heading ? "text-05" : "text-03"}
           maxLines={1}
           overflowTooltip
           aria-current="page"
@@ -54,6 +67,19 @@ export default function Breadcrumb({
           {item.label}
         </Text>
       </Section>
+    ) : heading ? (
+      // One long folder name must not push the open page out of the row; the
+      // root's name is short and stays whole.
+      <div
+        className={cn(
+          "max-w-[8rem] [&_button]:block [&_button]:max-w-full [&_button]:truncate",
+          index === 0 ? "shrink-0" : "min-w-0"
+        )}
+      >
+        <TextButton font="heading-section" onClick={() => onNavigate(index)}>
+          {item.label}
+        </TextButton>
+      </div>
     ) : (
       <Button prominence="tertiary" onClick={() => onNavigate(index)}>
         {item.label}

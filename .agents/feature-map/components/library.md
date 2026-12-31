@@ -10,21 +10,31 @@
 ## User experience
 
 - **A user** opens **Library** in the app rail and always lands on the
-  Library home (`/app/library`, the sidebar's All tab): a name search
+  Library home (`/app/library`, the sidebar's Home tab): a name search
   (`GET /library/search`, Ctrl/⌘+P focuses it; names only, each word of the
   query in any order, where each character that is not a letter or digit
   splits words and stopwords drop out, the same terms as the name ranking of
   `library_search` (`db/chat_artifact_sql.py:search_terms`,
   `db/library_listing.py:search_names`), and a miss offers
   a new chat with the term, `useNewSessionLink`), the New menu into My files,
+  Suggested as small cards (`LibrarySuggested`),
   and the Recent table (the files they opened or saved a version of,
-  `GET /library/recent`). The home, My files and a
-  folder put the title and New in the same `SettingsLayouts.Header`, so they
-  do not move between pages; a folder's breadcrumb is a bar over the
-  header's top space (`LibraryFolderPage`), where a file page has its
-  breadcrumb. The file page header holds only the breadcrumb, the version
-  chip, Ask Onyx and the "…" menu; the document shows its title and one meta
-  line ("Drafted by Onyx for you · Dec 16"), not the location or version again. On a phone a switch under the title goes between All and My
+  `GET /library/recent`). The home, My files and a folder have one header row
+  (`LibraryPageHeader`): the title, or a folder's path in its place
+  (`Breadcrumb` `heading`), then the name search and New. The search is on all
+  three pages (`LibrarySearchResults`) and always covers the whole Library.
+  My files and a folder show their folders as tiles (`LibraryFolderTiles`)
+  over a table of their files; past `LIBRARY_SUBFOLDERS_MAX` folders the
+  table lists both, with pages. A table row (`LibraryTable`) shows the folder
+  on the home and in results, the date with who made the newest version, the
+  size, and an Ask Onyx button on hover. The sidebar lists the top folders
+  under My files and selects the one that holds the open folder or file
+  (`lib/library/hooks.ts:useCurrentTopFolderId`). A file page has no header
+  bar: its version chip, Ask Onyx and "…" menu go into the end of the tab
+  strip (`LibraryFileHeader` through `LibraryTabActions`), its tab has its
+  name, and Details has the location with Open folder. The document shows its
+  title and one meta line ("Drafted by Onyx for you · Dec 16"), not the
+  location or version again. On a phone a switch under the search goes between Home and My
   files (`sections/library/LibraryViewSwitch.tsx`; the
   sidebar and the switch read `lib/library/hooks.ts:useCurrentLibraryView`). My files, their own drive
   of folders and files, is `/app/library/my-files`. There is no Shared with
@@ -95,7 +105,9 @@
   that changed since the page loaded says so first. The upload rules are the
   chat upload rules without the token limit
   ([[file-store-and-user-files#upload-rejects-indexing-does-not]]).
-- **The file page** shows a preview, Details and Versions. Restore copies an
+- **The file page** shows a preview, Details and Versions. Versions is a list
+  by day; a row opens its version and shows Compare, Open chat and Restore on
+  hover (`LibraryVersionsPanel`). Restore copies an
   old version as the newest one; nothing is deleted. Compare on a version of a
   Markdown, text or code file (`lib/library/constants.ts:isLibraryTextFile`)
   opens a line diff with the version on screen, or with the newest for the
@@ -141,8 +153,8 @@
   `sections/library/useLibraryItemActions.tsx` closes those tabs and drops
   their cached reads (`revalidateLibrary` `goneFileIds`).
 - **Row menu and Move.** A right-click on a row opens the row's own "..."
-  menu at the pointer (`LibraryTable` `LibraryRowMenu`, Opal Table
-  `onRowContextMenu`). The Move dialog moves one item and picks one folder
+  menu at the pointer (`sections/library/LibraryRowMenu.tsx`, which the table and the folder
+  tiles share; Opal Table `onRowContextMenu`). The Move dialog moves one item and picks one folder
   with a radio (Opal Table single-select); its toast has Open folder and
   Undo, and Undo moves the item back to the source folder (`MoveDialog`).
 - **Searchable** (on by default) on a file or folder decides whether search

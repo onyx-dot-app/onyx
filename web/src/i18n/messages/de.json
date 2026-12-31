@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "Name",
         "updated": "Geändert am",
-        "location": "Speicherort"
+        "size": "Größe"
       },
       "open": "{name} öffnen",
       "menu": "Mehr für {name}",
@@ -18455,12 +18455,15 @@
         "justNow": "Gerade eben",
         "minutesAgo": "vor {count} Min.",
         "today": "Heute {time}"
-      }
+      },
+      "modifiedBy": "{modified} von {who, select, you {Ihnen} other {{author}}}",
+      "askOnyx": "Onyx zu {name} fragen"
     },
     "sidebar": {
       "title": "Bibliothek",
-      "all": "Alle",
-      "myFiles": "Meine Dateien"
+      "all": "Startseite",
+      "myFiles": "Meine Dateien",
+      "allFolders": "Alle Ordner"
     },
     "folder": {
       "loading": "Bibliothek",
@@ -18481,7 +18484,9 @@
         "title": "Ordner nicht gefunden",
         "description": "Dieser Ordner existiert nicht, oder sein Link ist nicht korrekt.",
         "back": "Zurück zu Meine Dateien"
-      }
+      },
+      "folders": "Ordner",
+      "files": "Dateien"
     },
     "newFolder": {
       "title": "Neuer Ordner",
@@ -18559,7 +18564,8 @@
         "no": "Nein",
         "noByFolder": "Nein: Der Ordner {folder} ist nicht durchsuchbar",
         "openChat": "Chat öffnen, der sie erstellt hat",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "Ordner öffnen"
       },
       "versionNotFound": {
         "title": "Version nicht gefunden",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "Meine Dateien öffnen",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "Neueste",
         "onyx": "Onyx",
         "unknownAuthor": "Unbekannt",
-        "byline": "{author} · {time}",
-        "open": "Öffnen",
         "openAriaLabel": "Version {version} öffnen",
         "loadError": "Die Versionen konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
@@ -18608,7 +18611,9 @@
           "truncated": "Die ersten {count, number} Zeilen werden angezeigt.",
           "loadError": "Die Versionen konnten nicht geladen werden.",
           "retry": "Erneut versuchen"
-        }
+        },
+        "today": "Heute",
+        "yesterday": "Gestern"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "Namen in der Bibliothek suchen",
       "suggested": "Vorgeschlagen",
       "suggestedError": "Die vorgeschlagenen Dateien konnten nicht geladen werden.",
-      "location": "{drive} / {folder}",
       "newIn": "Neu in {place}",
       "updatedByIn": "Aktualisiert von {author} in {place}",
       "updatedByYouIn": "Von Ihnen aktualisiert in {place}",
@@ -18740,7 +18744,8 @@
       "openSuggested": "Vorgeschlagene Datei {name} öffnen",
       "recent": "Zuletzt verwendet",
       "askOnyxSearch": "Onyx im Inhalt suchen lassen",
-      "askOnyxSearchPrompt": "Durchsuche den Inhalt meiner Bibliotheksdateien nach: {query}"
+      "askOnyxSearchPrompt": "Durchsuche den Inhalt meiner Bibliotheksdateien nach: {query}",
+      "searchResults": "Suchergebnisse"
     },
     "tabs": {
       "label": "Geöffnete Dateien",

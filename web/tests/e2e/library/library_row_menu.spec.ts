@@ -23,6 +23,34 @@ test.describe("Library row menu", () => {
     }
   });
 
+  test("@exclusive a row's Ask Onyx button starts a chat about the file", async ({
+    page,
+  }) => {
+    const library = new LibraryPage(page);
+    const stamp = Date.now();
+    const rootId = await getMyFilesRootId(page.request);
+    folderId = await createLibraryFolder(
+      page.request,
+      rootId,
+      `E2E ask ${stamp}`
+    );
+    const name = `ask-${stamp}.txt`;
+    const fileId = await uploadLibraryTextFile(
+      page.request,
+      folderId,
+      name,
+      "hello\n"
+    );
+
+    await library.gotoFolder(folderId);
+    await library.listRow(name).hover();
+    await library.askOnyxButton(name).click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/app" && url.searchParams.get("artifactId") === fileId
+    );
+  });
+
   for (const viewport of VIEWPORTS) {
     test(`@exclusive a file row menu shows Delete with no inner scroll at ${viewport.label} px`, async ({
       page,

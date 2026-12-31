@@ -8,19 +8,16 @@ import useBrowserInfo from "@/hooks/useBrowserInfo";
 import { LIBRARY_SEARCH_HOTKEY } from "@/lib/library/constants";
 import { formatHotkey, isModalOpen } from "@/lib/shortcuts/utils";
 
-interface LibraryHomeSearchProps {
+interface LibrarySearchProps {
   value: string;
   onChange: (value: string) => void;
 }
 
 /**
- * The Library home's name search. Ctrl+P (⌘P on macOS) focuses it while the
- * home is shown; Escape clears it.
+ * The Library's name search. Ctrl+P (⌘P on macOS) focuses it on every list
+ * and folder page; Escape clears it.
  */
-export default function LibraryHomeSearch({
-  value,
-  onChange,
-}: LibraryHomeSearchProps) {
+export default function LibrarySearch({ value, onChange }: LibrarySearchProps) {
   const t = useTranslations("library.home");
   const tSidebar = useTranslations("sidebar");
   const { isMac } = useBrowserInfo();

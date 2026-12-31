@@ -8,7 +8,7 @@ import { useCurrentLibraryView } from "@/lib/library/hooks";
 import { LIBRARY_VIEWS } from "@/lib/library/paths";
 
 /**
- * All and My files on a phone, where the sidebar is closed.
+ * Home and My files on a phone, where the sidebar is closed.
  * Wider screens show the sidebar, so this renders nothing.
  */
 export default function LibraryViewSwitch() {

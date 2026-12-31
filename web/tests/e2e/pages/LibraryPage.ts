@@ -82,7 +82,7 @@ export class LibraryPage {
     });
   }
 
-  /** The All / My files switch that a phone shows. */
+  /** The Home / My files switch that a phone shows. */
   get viewSwitch(): Locator {
     return this.page.getByTestId("library-view-switch");
   }
@@ -97,16 +97,18 @@ export class LibraryPage {
     return this.page.getByRole("heading", { level: 1 });
   }
 
-  /** The top of the page title and of the New button, in CSS pixels. */
-  async titleAndNewTops(): Promise<{ title: number; newButton: number }> {
+  /** The top of the page title, the search and New, in CSS pixels. */
+  async headerTops(): Promise<Record<"title" | "search" | "new", number>> {
     await expect(this.newMenuButton).toBeEnabled();
-    const title = await this.pageTitle.boundingBox();
-    const newButton = await this.newMenuButton.boundingBox();
-    expect(title).not.toBeNull();
-    expect(newButton).not.toBeNull();
+    const topOf = async (part: Locator) => {
+      const box = await part.boundingBox();
+      expect(box).not.toBeNull();
+      return Math.round(box?.y ?? -1);
+    };
     return {
-      title: Math.round(title?.y ?? -1),
-      newButton: Math.round(newButton?.y ?? -1),
+      title: await topOf(this.pageTitle),
+      search: await topOf(this.homeSearch),
+      new: await topOf(this.newMenuButton),
     };
   }
 
@@ -255,13 +257,18 @@ export class LibraryPage {
     return `${LIBRARY_PATH}/files/${fileId}`;
   }
 
+  /** `name` is the open file: its tab is the selected one. */
+  async expectOpenFile(name: string): Promise<void> {
+    await expect(this.fileTab(name)).toHaveAttribute("aria-selected", "true");
+  }
+
   /**
    * Opens a file page and expects its header: the version chip and the "…"
    * menu, and above a phone's width Ask Onyx too.
    */
   async gotoFile(fileId: string, name: string): Promise<void> {
     await this.page.goto(this.filePath(fileId));
-    await expect(this.fileHeader).toContainText(name);
+    await this.expectOpenFile(name);
     await expect(this.versionChip).toBeVisible();
     await expect(this.fileMenuButton).toBeVisible();
     if ((this.page.viewportSize()?.width ?? 0) < PHONE_MAX_WIDTH) return;
@@ -368,9 +375,17 @@ export class LibraryPage {
     return this.page.getByText("This file is not available");
   }
 
-  /** The Location column of the Library list. */
-  get locationColumnHeader(): Locator {
-    return this.page.getByRole("columnheader", { name: "Location" });
+  /** The row of a list that opens `name`, with its folder and its author. */
+  listRow(name: string): Locator {
+    return this.page.getByRole("row", { name: `Open ${name}`, exact: true });
+  }
+
+  /** The Ask Onyx button of a row; it shows on hover. */
+  askOnyxButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Ask Onyx about ${name}`,
+      exact: true,
+    });
   }
 
   async gotoFolder(folderId: string): Promise<void> {
@@ -378,7 +393,8 @@ export class LibraryPage {
     await expect(this.breadcrumb).toBeVisible();
   }
 
-  /** The current crumb stays on one line and every chevron keeps `minWidth`. */
+  /** The current crumb stays on one line, every chevron keeps its width, and
+   * the root crumb is whole. */
   async expectBreadcrumbFits(minSeparatorWidth: number): Promise<void> {
     await expect(this.currentCrumb).toBeVisible();
     await expect
@@ -394,6 +410,15 @@ export class LibraryPage {
 
     const separators = this.breadcrumbSeparators;
     await expect(separators).not.toHaveCount(0);
+    // The next chevron does not cover the end of "My files".
+    const root = await this.breadcrumb
+      .getByRole("button")
+      .first()
+      .boundingBox();
+    const chevron = await separators.first().boundingBox();
+    expect((root?.x ?? 0) + (root?.width ?? 0)).toBeLessThanOrEqual(
+      chevron?.x ?? 0
+    );
     for (const separator of await separators.all()) {
       await expect
         .poll(async () => (await separator.boundingBox())?.width ?? 0)
@@ -589,7 +614,7 @@ export class LibraryPage {
     return this.page.getByRole("link", { name, exact: true });
   }
 
-  /** Opens All and waits for its first page. */
+  /** Opens the home and waits for its first page. */
   async gotoView(view: LibraryView): Promise<void> {
     const listed = this.page.waitForResponse(
       (response) =>
@@ -609,17 +634,6 @@ export class LibraryPage {
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
       (viewport?.width ?? 0) - 16 + 0.5
     );
-  }
-
-  /** The page header shows its icon, painted in a visible color. */
-  async expectHeaderIcon(): Promise<void> {
-    const icon = this.page.locator(
-      '[aria-label="admin-page-title"] .opal-content-icon-glyph'
-    );
-    await expect(icon).toBeVisible();
-    await expect
-      .poll(() => icon.evaluate((element) => getComputedStyle(element).color))
-      .not.toBe("rgba(0, 0, 0, 0)");
   }
 
   /** Opens a row's menu and returns it. */
@@ -721,7 +735,7 @@ export class LibraryPage {
   async openFile(name: string, fileId: string): Promise<void> {
     await this.row(name).click();
     await this.page.waitForURL((url) => url.pathname === this.filePath(fileId));
-    await expect(this.fileHeader).toContainText(name);
+    await this.expectOpenFile(name);
   }
 
   get fileTabs(): Locator {
@@ -758,6 +772,13 @@ export class LibraryPage {
     return this.page.getByTestId("library-version-row");
   }
 
+  /** Points at a version's row, which shows its actions. */
+  async hoverVersion(version: number): Promise<void> {
+    await this.versionRows
+      .filter({ has: this.page.getByText(`v${version}`, { exact: true }) })
+      .hover();
+  }
+
   /**
    * Opens the drawer on Versions: from the version chip, or from its tab when
    * the drawer is open (on a phone it covers the header).
@@ -782,6 +803,7 @@ export class LibraryPage {
           `/versions/${version}/restore`
         ) && response.request().method() === "POST"
     );
+    await this.hoverVersion(version);
     await this.page
       .getByRole("button", { name: `Restore version ${version}`, exact: true })
       .click();
@@ -794,11 +816,9 @@ export class LibraryPage {
     ).toBeVisible();
   }
 
-  /** The top row of the Versions tab is `version`, marked Newest. */
+  /** The top row of the Versions tab is `version`. */
   async expectNewestVersion(version: number): Promise<void> {
-    const top = this.versionRows.first();
-    await expect(top).toContainText(`v${version}`);
-    await expect(top).toContainText("Newest");
+    await expect(this.versionRows.first()).toContainText(`v${version}`);
   }
 
   /** Opens one version of a file through its `?version` link. */
@@ -822,6 +842,7 @@ export class LibraryPage {
 
   /** Opens Compare on `version`'s row and gives the compare dialog. */
   async compareVersions(version: number, other: number): Promise<Locator> {
+    await this.hoverVersion(version);
     await this.page
       .getByRole("button", {
         name: `Compare version ${version} with version ${other}`,

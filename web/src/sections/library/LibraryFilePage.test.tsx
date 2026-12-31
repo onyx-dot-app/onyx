@@ -7,6 +7,10 @@ import {
 } from "@tests/setup/test-utils";
 import { LIVE_FILE, LIVE_FILE_ID } from "@/lib/library/live/testUtils";
 import LibraryFilePage from "@/sections/library/LibraryFilePage";
+import {
+  LibraryTabActionsProvider,
+  LibraryTabActionsSlot,
+} from "@/sections/library/LibraryTabActions";
 import { FetchError } from "@/lib/fetcher";
 import type { LibraryFileView, LibraryVersionView } from "@/lib/library/types";
 
@@ -143,6 +147,16 @@ jest.mock("@/lib/library/hooks", () => ({
   },
 }));
 
+/** The page under the end of the tab strip, which holds its actions. */
+function FilePage() {
+  return (
+    <LibraryTabActionsProvider>
+      <LibraryTabActionsSlot />
+      <LibraryFilePage fileId={LIVE_FILE_ID} />
+    </LibraryTabActionsProvider>
+  );
+}
+
 beforeEach(() => {
   mockSearch = "";
   mockIsMobile = false;
@@ -171,7 +185,7 @@ async function openDetails(user: ReturnType<typeof setupUser>) {
 describe("LibraryFilePage", () => {
   it("shows the newest version, the actions and the Details", async () => {
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(mockPreviewIds.at(-1)).toBe("blob-3");
     expect(screen.queryByTestId("library-file-details")).toBeNull();
@@ -196,18 +210,19 @@ describe("LibraryFilePage", () => {
     expect(details).toHaveTextContent("My files › Planning");
     expect(details).toHaveTextContent("v3");
     expect(
+      within(details).getByRole("link", { name: "Open folder" })
+    ).toHaveAttribute("href", "/app/library/folders/folder-1");
+    expect(
       screen.getByRole("link", { name: "Open the chat that made it" })
     ).toHaveAttribute("href", "/app?chatId=chat-1");
   });
 
   it("keeps the header to the version, Ask Onyx and the menu", () => {
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     const header = screen.getByTestId("library-file-header");
-    const crumbs = screen.getByTestId("library-breadcrumb");
     const actions = within(header)
       .getAllByRole("button")
-      .filter((el) => !crumbs.contains(el))
       .map((el) => el.getAttribute("aria-label") ?? el.textContent);
     expect(actions).toEqual(["v3", "More actions"]);
     expect(within(header).getAllByRole("link")).toEqual([
@@ -217,8 +232,8 @@ describe("LibraryFilePage", () => {
   });
 
   it("records one view per open of a live file", () => {
-    const { rerender } = render(<LibraryFilePage fileId={FILE_ID} />);
-    rerender(<LibraryFilePage fileId={FILE_ID} />);
+    const { rerender } = render(<FilePage />);
+    rerender(<FilePage />);
 
     expect(mockRecordView.mock.calls).toEqual([[FILE_ID]]);
   });
@@ -226,7 +241,7 @@ describe("LibraryFilePage", () => {
   it("shows an older version from ?version=N", async () => {
     mockSearch = "version=1";
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(mockVersionCalls).toContain(FILE_ID);
     expect(mockPreviewIds.at(-1)).toBe("blob-1");
@@ -247,7 +262,7 @@ describe("LibraryFilePage", () => {
     mockSearch = "version=1";
     mockRestoreVersion.mockResolvedValue({ ...FILE, newest_version: 4 });
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     const bar = screen.getByTestId("library-older-version");
     expect(bar).toHaveTextContent("You are viewing version 1 of 3");
@@ -272,7 +287,7 @@ describe("LibraryFilePage", () => {
       new FetchError("Conflict", 409, { current_version: 4 })
     );
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     const bar = screen.getByTestId("library-older-version");
     await user.click(
@@ -289,7 +304,7 @@ describe("LibraryFilePage", () => {
   });
 
   it("shows no older-version bar on the newest version", () => {
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
     expect(screen.getByTestId("library-version-chip")).toHaveTextContent("v3");
     expect(screen.queryByTestId("library-older-version")).toBeNull();
   });
@@ -297,7 +312,7 @@ describe("LibraryFilePage", () => {
   it("says when the version does not exist, with no Download", async () => {
     mockSearch = "version=2";
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(mockPreviewIds).toHaveLength(0);
     expect(
@@ -317,7 +332,7 @@ describe("LibraryFilePage", () => {
   it("treats a ?version that is not a number as not found", async () => {
     mockSearch = "version=latest";
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(mockPreviewIds).toHaveLength(0);
     expect(
@@ -328,7 +343,7 @@ describe("LibraryFilePage", () => {
 
   it("opens on the Versions tab from ?tab=versions", () => {
     mockSearch = "tab=versions";
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(screen.getByRole("tab", { name: "Versions" })).toHaveAttribute(
       "aria-selected",
@@ -338,7 +353,7 @@ describe("LibraryFilePage", () => {
 
   it("opens the Versions drawer from the version chip, and closes it", async () => {
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     await user.click(screen.getByTestId("library-version-chip"));
     expect(screen.getByRole("tab", { name: "Versions" })).toHaveAttribute(
@@ -351,7 +366,7 @@ describe("LibraryFilePage", () => {
 
   it("closes the drawer on Escape and gives focus back to the chip", async () => {
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     const chip = screen.getByTestId("library-version-chip");
     await user.click(chip);
@@ -364,7 +379,7 @@ describe("LibraryFilePage", () => {
   it("makes the page under a full-screen drawer inert", async () => {
     mockIsMobile = true;
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     const header = screen.getByTestId("library-file-header");
     expect(header.closest("[inert]")).toBeNull();
@@ -379,7 +394,7 @@ describe("LibraryFilePage", () => {
   it("offers a retry when the versions fail to load", () => {
     mockSearch = "version=1";
     mockVersionsError = new FetchError("Server error", 500, null);
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(
       screen.getByText("The version could not be loaded.")
@@ -391,7 +406,7 @@ describe("LibraryFilePage", () => {
   it("shows the unavailable page for a missing file", () => {
     mockFile = undefined;
     mockFileError = new FetchError("File not found", 404, null);
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(screen.getByText("This file is not available")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open My files" })).toHaveAttribute(
@@ -405,7 +420,7 @@ describe("LibraryFilePage", () => {
     mockFile = undefined;
     mockFileError = new FetchError("Server error", 500, null);
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     expect(
       screen.getByText("The file could not be loaded.")
@@ -426,7 +441,7 @@ describe("Searchable on the file page", () => {
       searchable_off_by_folder: { id: "folder-1", name: "Planning" },
     };
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     await user.click(screen.getByRole("button", { name: "More actions" }));
     const toggle = await screen.findByRole("menuitemcheckbox", {
@@ -449,7 +464,7 @@ describe("Delete on the file page", () => {
   it("asks to confirm, deletes the file and goes to its folder", async () => {
     mockFile = FILE;
     const user = setupUser();
-    render(<LibraryFilePage fileId={FILE_ID} />);
+    render(<FilePage />);
 
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));

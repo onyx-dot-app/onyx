@@ -1,13 +1,12 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, Tag, type DropdownMenuItem } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgClock, SvgMoreHorizontal, SvgSparkle } from "@opal/icons";
-import type { LibraryCrumb } from "@/lib/library/types";
 import type { AppLinkProps } from "@/lib/navigation/hooks";
-import LibraryBreadcrumb from "@/sections/library/LibraryBreadcrumb";
+import { LibraryTabActions } from "@/sections/library/LibraryTabActions";
 
 interface VersionChipProps {
   chipRef: Ref<HTMLButtonElement>;
@@ -43,77 +42,44 @@ function VersionChip({
 }
 
 interface LibraryFileHeaderProps extends Omit<VersionChipProps, "onClick"> {
-  trail: LibraryCrumb[];
-  myRootId: string | null;
   onOpenVersions: () => void;
   /** Left out, the Ask Onyx button is not shown. */
   askOnyxLink?: AppLinkProps;
   menu: DropdownMenuItem[];
-}
-
-interface LibraryFileHeaderBarProps {
-  testId?: string;
-  children?: ReactNode;
+  /** A full-screen drawer covers the page and these actions. */
+  covered: boolean;
 }
 
 /**
- * The file header's bar. Empty, it is the header's placeholder while a file
- * page loads, at the same height.
+ * The open file's version chip and actions, at the end of the tab strip: the
+ * file's tab has its name, so the file has no header bar of its own.
  */
-export function LibraryFileHeaderBar({
-  testId,
-  children,
-}: LibraryFileHeaderBarProps) {
-  return (
-    <div className="sticky top-10 z-20 shrink-0 border-b border-border-01 bg-background-neutral-00">
-      {/* The side margins keep the actions 1rem from the edge. */}
-      <Section
-        data-testid={testId}
-        flexDirection="row"
-        justifyContent="between"
-        gap={2}
-        width="auto"
-        height="auto"
-        className="mx-4 min-h-[3.25rem]"
-      >
-        {children}
-      </Section>
-    </div>
-  );
-}
-
-/** A file's slim header: the breadcrumb, the version chip and the actions. */
 export default function LibraryFileHeader({
-  trail,
-  myRootId,
   onOpenVersions,
   askOnyxLink,
   menu,
+  covered,
   ...chip
 }: LibraryFileHeaderProps) {
   const t = useTranslations("library.file");
   return (
-    <LibraryFileHeaderBar testId="library-file-header">
+    <LibraryTabActions>
       <Section
-        data-testid="library-breadcrumb"
-        alignItems="start"
-        height="auto"
-        grow={1}
-      >
-        <LibraryBreadcrumb trail={trail} myRootId={myRootId} />
-      </Section>
-      <Section
+        data-testid="library-file-header"
         flexDirection="row"
         justifyContent="end"
-        gap={2}
+        gap={1}
         width="fit"
         height="auto"
+        // The strip ends 0.5rem from the edge; this makes it 1rem.
+        className="me-2"
+        inert={covered}
       >
         <VersionChip {...chip} onClick={onOpenVersions} />
         {askOnyxLink && (
           <Button
             prominence="tertiary"
-            size="md"
+            size="sm"
             icon={SvgSparkle}
             {...askOnyxLink}
           >
@@ -124,7 +90,7 @@ export default function LibraryFileHeader({
           <Dropdown.Trigger asChild>
             <Button
               prominence="tertiary"
-              size="md"
+              size="sm"
               icon={SvgMoreHorizontal}
               aria-label={t("menu.label")}
               tooltip={t("menu.label")}
@@ -137,6 +103,6 @@ export default function LibraryFileHeader({
           />
         </Dropdown>
       </Section>
-    </LibraryFileHeaderBar>
+    </LibraryTabActions>
   );
 }

@@ -67,7 +67,7 @@ test.describe("Library file tabs", () => {
 
     await library.fileTab(planName).click();
     await page.waitForURL((url) => url.pathname === library.filePath(planId));
-    await expect(library.fileHeader).toContainText(planName);
+    await library.expectOpenFile(planName);
 
     // Closing the active tab opens its right neighbor.
     await library.closeFileTab(planName);
@@ -75,7 +75,7 @@ test.describe("Library file tabs", () => {
     await expect(tabs).toHaveText(["Library", notesName]);
 
     await page.reload();
-    await expect(library.fileHeader).toContainText(notesName);
+    await library.expectOpenFile(notesName);
     await expect(tabs).toHaveText(["Library", notesName]);
     await expect(library.fileTab(notesName)).toHaveAttribute(
       "aria-selected",

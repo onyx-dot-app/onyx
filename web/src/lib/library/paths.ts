@@ -2,6 +2,7 @@ import { isUnder } from "@/lib/routes";
 import { isUuid } from "@/lib/uuid";
 import type { Route } from "next";
 import type {
+  LibraryChild,
   LibraryCrumb,
   LibraryFolderView,
   LibraryItemRef,
@@ -73,7 +74,7 @@ export function libraryOpensVersion(version: number | null): boolean {
   return version === null || parseLibraryVersion(String(version)) !== null;
 }
 
-/** A Library view in the sidebar. */
+/** A Library view in the sidebar; `all` is the home. */
 export type LibraryView = "all" | "myFiles";
 
 /** The Library views, in sidebar order, and the page each opens. */
@@ -88,6 +89,11 @@ export function folderTrail(folder: LibraryFolderView): LibraryCrumb[] {
     ...folder.breadcrumb.filter((crumb) => crumb.id !== folder.id),
     { id: folder.id, name: folder.name },
   ];
+}
+
+/** The folder that holds the row: the last folder of its location. */
+export function libraryRowFolderId(row: LibraryChild): string | undefined {
+  return row.location?.at(-1)?.id;
 }
 
 /** The view a Library path belongs to. All is the home; folders and files

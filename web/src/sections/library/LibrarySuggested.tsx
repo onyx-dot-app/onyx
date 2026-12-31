@@ -3,10 +3,10 @@
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { SelectCard, Text } from "@opal/components";
-import { CardGrid, Content, Section } from "@opal/layouts";
+import { CardGrid, Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { useLibrarySuggested } from "@/lib/library/hooks";
-import { useLibraryRowPlaces } from "@/lib/library/labelHooks";
+import { useLibraryRowLabels } from "@/lib/library/labelHooks";
 import { libraryFileHref } from "@/lib/library/paths";
 import type { LibraryChild } from "@/lib/library/types";
 import { getFileIcon } from "@/lib/utils";
@@ -14,7 +14,14 @@ import LibraryFileHero, {
   libraryFileHeroOf,
 } from "@/sections/library/LibraryFileHero";
 
-const PREVIEW_ICON_PX = 40;
+const PREVIEW_ICON_PX = 64;
+
+// The preview is drawn at four times the thumbnail's size and scaled down, so
+// a document keeps the look of a page.
+const THUMBNAIL_CLASS =
+  "relative h-11 w-14 shrink-0 overflow-hidden rounded-08 border border-border-01 bg-background-tint-02";
+const PREVIEW_CLASS =
+  "absolute start-0 top-0 h-44 w-56 origin-top-left scale-25 rtl:origin-top-right";
 
 interface SuggestedPreviewProps {
   row: LibraryChild;
@@ -48,27 +55,36 @@ function SuggestedCard({ row, subtitle, onOpen }: SuggestedCardProps) {
       data-testid="library-suggested-card"
       state="empty"
       border="solid"
-      padding={0}
+      padding={2}
       rounding={3}
       onClick={onOpen}
     >
-      <Section height="auto" gap={0} alignItems="stretch">
-        <Section
-          height="auto"
-          className="aspect-[3/1] overflow-hidden md:aspect-[2/1] border-b border-border-01 bg-background-tint-02"
-        >
-          <SuggestedPreview row={row} />
-        </Section>
-        <Section height="auto" alignItems="stretch" padding={3}>
-          <Content
+      <Section flexDirection="row" justifyContent="start" gap={3} height="auto">
+        <div className={THUMBNAIL_CLASS} aria-hidden>
+          <div className={PREVIEW_CLASS}>
+            <SuggestedPreview row={row} />
+          </div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <Text
+            as="p"
             font="main-ui-action"
-            icon={getFileIcon(row.name)}
-            title={row.name}
-            titleMaxLines={1}
-            description={subtitle}
-            descriptionMaxLines={1}
-          />
-        </Section>
+            color="text-04"
+            maxLines={1}
+            overflowTooltip
+          >
+            {row.name}
+          </Text>
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
+            {subtitle}
+          </Text>
+        </div>
       </Section>
     </SelectCard>
   );
@@ -85,7 +101,7 @@ export default function LibrarySuggested({ myRootId }: LibrarySuggestedProps) {
   const t = useTranslations("library.home");
   const navigation = useNavigation();
   const suggested = useLibrarySuggested();
-  const { subtitleOf } = useLibraryRowPlaces(myRootId);
+  const { subtitleOf } = useLibraryRowLabels(myRootId);
   const headingId = useId();
   const rows = suggested.data ?? [];
 
@@ -109,7 +125,7 @@ export default function LibrarySuggested({ myRootId }: LibrarySuggestedProps) {
           {t("suggestedError")}
         </Text>
       ) : (
-        <CardGrid columns="one-to-three" gap={4}>
+        <CardGrid columns="one-to-three" gap={3}>
           {rows.map((row) => (
             <SuggestedCard
               key={row.id}

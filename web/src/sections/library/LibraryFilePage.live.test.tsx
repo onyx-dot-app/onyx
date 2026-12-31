@@ -30,6 +30,10 @@ import type { ChatFilePreviewData } from "@/lib/filePreview/loadChatFilePreview"
 import { highlightOf } from "@/lib/library/live/highlight";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import LibraryFilePage from "@/sections/library/LibraryFilePage";
+import {
+  LibraryTabActionsProvider,
+  LibraryTabActionsSlot,
+} from "@/sections/library/LibraryTabActions";
 
 let mockSearch = "";
 jest.mock("@opal/navigation", () => ({
@@ -109,6 +113,16 @@ const FEED_AFTER_3 = SWR_KEYS.libraryFeed(LIVE_FILE_ID, 3);
 const FEED_AFTER_4 = SWR_KEYS.libraryFeed(LIVE_FILE_ID, 4);
 const FEED_AFTER_5 = SWR_KEYS.libraryFeed(LIVE_FILE_ID, 5);
 
+/** The page under the end of the tab strip, which holds its actions. */
+function FilePage() {
+  return (
+    <LibraryTabActionsProvider>
+      <LibraryTabActionsSlot />
+      <LibraryFilePage fileId={LIVE_FILE_ID} />
+    </LibraryTabActionsProvider>
+  );
+}
+
 function version(
   number: number,
   overrides: Partial<LibraryVersionView> = {}
@@ -178,7 +192,7 @@ function mockServer(
 }
 
 function renderPage() {
-  return render(<LibraryFilePage fileId={LIVE_FILE_ID} />, {
+  return render(<FilePage />, {
     swrConfig: { fallback: settingsFallback() },
   });
 }
@@ -429,7 +443,7 @@ describe("LibraryFilePage, live", () => {
       await findChangeMarks(["changed: Text of blob-4"]);
 
       mockSearch = "version=4";
-      rerender(<LibraryFilePage fileId={LIVE_FILE_ID} />);
+      rerender(<FilePage />);
       await waitFor(() =>
         expect(screen.getByTestId("library-version-chip")).toHaveTextContent(
           "v4"
@@ -480,7 +494,7 @@ describe("LibraryFilePage, a version chosen in the drawer", () => {
     );
     // The drawer's Open link moves to `?version=2`.
     mockSearch = "version=2";
-    rerender(<LibraryFilePage fileId={LIVE_FILE_ID} />);
+    rerender(<FilePage />);
 
     await waitFor(() =>
       expect(screen.getByTestId("library-version-chip")).toHaveTextContent(

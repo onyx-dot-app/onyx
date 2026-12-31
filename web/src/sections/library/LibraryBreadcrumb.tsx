@@ -9,12 +9,15 @@ interface LibraryBreadcrumbProps {
   trail: LibraryCrumb[];
   /** The viewer's My files root, shown as "My files". */
   myRootId: string | null;
+  /** Draws the path as the page's title. @default false */
+  heading?: boolean;
 }
 
 /** A Library path whose folders open on a click. */
 export default function LibraryBreadcrumb({
   trail,
   myRootId,
+  heading,
 }: LibraryBreadcrumbProps) {
   const { isMobile } = useScreenSize();
   const { crumbsOf, navigateCrumbs } = useLibraryCrumbs(myRootId);
@@ -22,6 +25,7 @@ export default function LibraryBreadcrumb({
   return (
     <Breadcrumb
       items={crumbs}
+      heading={heading}
       // On a phone the middle collapses sooner, so the last item stays visible.
       maxVisibleSegments={isMobile ? 2 : undefined}
       onNavigate={navigateCrumbs(crumbs)}

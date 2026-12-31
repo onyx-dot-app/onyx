@@ -21,6 +21,7 @@ import { LIBRARY_PATH } from "@/lib/library/paths";
 import { useLibraryTabs } from "@/lib/library/tabsHooks";
 import type { LibraryFileTab } from "@/lib/library/tabs";
 import { getFileIcon } from "@/lib/utils";
+import { LibraryTabActionsSlot } from "@/sections/library/LibraryTabActions";
 
 const TAB_CLASS =
   "group/tab relative shrink-0 rounded-t-08 border-x border-t transition-colors";
@@ -170,7 +171,8 @@ function FileTab({
 
 const HOME_KEY = "library";
 
-/** The strip of open Library files, above every Library page. */
+/** The strip of open Library files, above every Library page, with the open
+ * file's actions at its end. */
 export default function LibraryTabs() {
   const t = useTranslations("library.tabs");
   const navigation = useNavigation();
@@ -232,40 +234,50 @@ export default function LibraryTabs() {
     // every tab sits on the line.
     <div className="sticky top-0 z-30 shrink-0 bg-background-tint-00 px-2 pt-1.5 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-20 after:h-px after:bg-border-01">
       <Section
-        ref={scroller}
-        role="tablist"
-        aria-label={t("label")}
         flexDirection="row"
-        justifyContent="start"
+        justifyContent="between"
         alignItems="end"
-        gap={0.5}
+        gap={2}
         height="auto"
-        onKeyDown={onKeyDown}
-        onScroll={update}
-        className={cn(
-          "overflow-x-auto overflow-y-hidden [scrollbar-width:none]",
-          scrollEdgeFadeClass(edges)
-        )}
       >
-        <TabLink
-          href={libraryUrl}
-          active={activeId === null}
-          label={t("library")}
-          compact={isMobile}
-          icon={<SvgHome size={16} className="shrink-0 text-text-03" />}
-          register={(element) => register(HOME_KEY, element)}
-        />
-        {state.tabs.map((tab) => (
-          <FileTab
-            key={tab.id}
-            tab={tab}
-            active={tab.id === activeId}
+        <Section
+          ref={scroller}
+          role="tablist"
+          aria-label={t("label")}
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="end"
+          gap={0.5}
+          grow={1}
+          height="auto"
+          onKeyDown={onKeyDown}
+          onScroll={update}
+          className={cn(
+            "min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none]",
+            scrollEdgeFadeClass(edges)
+          )}
+        >
+          <TabLink
+            href={libraryUrl}
+            active={activeId === null}
+            label={t("library")}
             compact={isMobile}
-            onClose={closeTab}
-            onName={rename}
-            register={register}
+            icon={<SvgHome size={16} className="shrink-0 text-text-03" />}
+            register={(element) => register(HOME_KEY, element)}
           />
-        ))}
+          {state.tabs.map((tab) => (
+            <FileTab
+              key={tab.id}
+              tab={tab}
+              active={tab.id === activeId}
+              compact={isMobile}
+              onClose={closeTab}
+              onName={rename}
+              register={register}
+            />
+          ))}
+        </Section>
+        <LibraryTabActionsSlot />
       </Section>
     </div>
   );

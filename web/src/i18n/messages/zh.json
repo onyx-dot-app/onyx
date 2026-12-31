@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "名称",
         "updated": "修改时间",
-        "location": "位置"
+        "size": "大小"
       },
       "open": "打开 {name}",
       "menu": "{name} 的更多操作",
@@ -18455,12 +18455,15 @@
         "justNow": "刚刚",
         "minutesAgo": "{count} 分钟前",
         "today": "今天 {time}"
-      }
+      },
+      "modifiedBy": "{modified} · {who, select, you {你} other {{author}}}",
+      "askOnyx": "向 Onyx 询问 {name}"
     },
     "sidebar": {
       "title": "资料库",
-      "all": "全部",
-      "myFiles": "我的文件"
+      "all": "首页",
+      "myFiles": "我的文件",
+      "allFolders": "所有文件夹"
     },
     "folder": {
       "loading": "资料库",
@@ -18481,7 +18484,9 @@
         "title": "找不到文件夹",
         "description": "此文件夹不存在，或其链接不正确。",
         "back": "返回我的文件"
-      }
+      },
+      "folders": "文件夹",
+      "files": "文件"
     },
     "newFolder": {
       "title": "新建文件夹",
@@ -18559,7 +18564,8 @@
         "no": "否",
         "noByFolder": "否：文件夹 {folder} 不可搜索",
         "openChat": "打开创建它的聊天",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "打开文件夹"
       },
       "versionNotFound": {
         "title": "未找到版本",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "打开我的文件",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "最新",
         "onyx": "Onyx",
         "unknownAuthor": "未知",
-        "byline": "{author} · {time}",
-        "open": "打开",
         "openAriaLabel": "打开版本 {version}",
         "loadError": "无法加载版本。",
         "retry": "重试",
@@ -18608,7 +18611,9 @@
           "truncated": "显示前 {count, number} 行。",
           "loadError": "无法加载这些版本。",
           "retry": "重试"
-        }
+        },
+        "today": "今天",
+        "yesterday": "昨天"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "在资料库中搜索名称",
       "suggested": "推荐",
       "suggestedError": "无法加载推荐文件。",
-      "location": "{drive} / {folder}",
       "newIn": "{place} 中的新文件",
       "updatedByIn": "{author} 在 {place} 中更新",
       "updatedByYouIn": "你在 {place} 中更新",
@@ -18740,7 +18744,8 @@
       "openSuggested": "打开推荐文件 {name}",
       "recent": "最近",
       "askOnyxSearch": "让 Onyx 搜索内容",
-      "askOnyxSearchPrompt": "在我的资料库文件内容中搜索：{query}"
+      "askOnyxSearchPrompt": "在我的资料库文件内容中搜索：{query}",
+      "searchResults": "搜索结果"
     },
     "tabs": {
       "label": "已打开的文件",

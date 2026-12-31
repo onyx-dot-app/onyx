@@ -327,7 +327,7 @@ test.describe("Library live file page", () => {
       data: { name: renamed },
     });
     expect(patch.ok(), await patch.text()).toBeTruthy();
-    await expect(library.fileHeader).toContainText(renamed);
+    await library.expectOpenFile(renamed);
     await expect(page).toHaveTitle(new RegExp(renamed));
 
     // The page reads its file record again and finds the file gone.

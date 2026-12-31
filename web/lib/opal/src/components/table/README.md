@@ -73,7 +73,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `initialSorting`          | `SortingState`                                     | —                                  | Initial sort state                                                                                                   |
 | `initialColumnVisibility` | `VisibilityState`                                  | —                                  | Initial column visibility                                                                                            |
 | `draggable`               | `DataTableDraggableConfig`                         | —                                  | Enable drag-and-drop reordering                                                                                      |
-| `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler. A click on a control in the row, or on content that it portals out, does not call it |
+| `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler. A click on a control in the row, or on content that it portals out, does not call it              |
 | `onRowContextMenu`        | `(row: TData, event: MouseEvent) => void`          | —                                  | A right-click or long press on a row; call `event.preventDefault()` to show your own menu                            |
 | `canClickRow`             | `(row: TData) => boolean`                          | —                                  | With `onRowClick`, rows that return false get no hover, focus or click; a selectable table selects them              |
 | `getRowLabel`             | `(row: TData) => string`                           | —                                  | Accessible action label for clickable rows                                                                           |
@@ -89,8 +89,8 @@ function UsersTable({ users }: { users: User[] }) {
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `selectDisabledReason?(row)`, `background?`, `avatar?`           |
 | `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `minWidth?`, `alignment?`, `truncate?` |
-| `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`, `truncate?`                                                                 |
-| `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |
+| `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`, `truncate?`                                                                   |
+| `"actions"`   | `cell?(row)`, `rowButtons?`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                              |
 
 With `"multi-select"` the qualifier holds a checkbox. With `"single-select"`
 it holds a radio: the radios of one table form one group, the arrow keys move

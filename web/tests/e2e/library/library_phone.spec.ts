@@ -77,7 +77,6 @@ test.describe("Library on a phone", () => {
 
     await library.gotoView("all");
     await library.expectNoHorizontalScroll();
-    await library.expectHeaderIcon();
 
     // The switch goes between the views with the sidebar closed.
     await expect(library.viewSwitch).toBeVisible();
