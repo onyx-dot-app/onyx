@@ -44,6 +44,10 @@ class CodaClientRequestFailedError(ConnectionError):
         self.status_code = status_code
 
 
+class CodaMalformedResponseError(CodaClientRequestFailedError):
+    """A successful HTTP response did not contain a JSON object."""
+
+
 class CodaDoc(BaseModel):
     id: str
     browser_link: str
@@ -106,18 +110,29 @@ class CodaApiClient:
         )
 
         try:
-            json = response.json()
-        except Exception:
-            json = {}
+            payload = response.json()
+        except Exception as e:
+            if response.status_code < 300:
+                raise CodaMalformedResponseError(
+                    "Invalid JSON response", response.status_code
+                ) from e
+            payload = {}
 
         if response.status_code >= 300:
             error = response.reason
-            response_error = json.get("error", {}).get("message", "")
+            details = payload.get("error") if isinstance(payload, dict) else None
+            response_error = (
+                details.get("message") if isinstance(details, dict) else None
+            )
             if response_error:
                 error = response_error
             raise CodaClientRequestFailedError(error, response.status_code)
 
-        return json
+        if not isinstance(payload, dict):
+            raise CodaMalformedResponseError(
+                "Expected a JSON object in response", response.status_code
+            )
+        return payload
 
     def _build_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.bearer_token}"}
@@ -490,6 +505,9 @@ class CodaConnector(LoadConnector, PollConnector):
                         if self.index_page_content:
                             try:
                                 content = self._fetch_page_content(doc.id, page.id)
+                            except CodaMalformedResponseError:
+                                # Do not replace indexed page text with a title-only document.
+                                raise
                             except Exception as e:
                                 logger.warning(
                                     "Failed to fetch content for page %s: %s",
@@ -545,6 +563,9 @@ class CodaConnector(LoadConnector, PollConnector):
                             if self.index_page_content:
                                 try:
                                     content = self._fetch_page_content(doc.id, page.id)
+                                except CodaMalformedResponseError:
+                                    # Do not replace indexed page text with a title-only document.
+                                    raise
                                 except Exception as e:
                                     logger.warning(
                                         "Failed to fetch content for page %s: %s",
