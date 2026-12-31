@@ -58,11 +58,7 @@ import {
   toggleTaskBox,
   type TaskBox,
 } from "@/lib/richInputMarks";
-import {
-  MENTION_TRIGGER,
-  mentionKey,
-  placeMentions,
-} from "@/lib/chat/mentions";
+import { mentionKey, mentionText, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
@@ -114,8 +110,6 @@ export interface UseContentEditableReturn {
     options?: { focus?: boolean }
   ) => void;
   clearMessage: () => void;
-  /** Delete `token` around the caret: `token.before` ends at the caret. */
-  deleteToken: (token: CaretText) => boolean;
   handleInput: (event: React.SyntheticEvent<HTMLDivElement>) => string;
   handleCompositionStart: () => void;
   handleCompositionEnd: () => void;
@@ -327,11 +321,11 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      // The message keeps the `/`; the tile shows the bare name, as its icon
-      // already marks it as a mention.
+      // The message keeps the `/` or `@`; the tile shows the bare name, as
+      // its icon already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
-        text: `${MENTION_TRIGGER}${mention.name}`,
+        text: mentionText(mention),
         preview: mention.name,
         meta: "",
         mention,
@@ -760,15 +754,16 @@ export function useContentEditable({
 
       el.textContent = "";
       let textStart = 0;
-      // A tile writes `/name`, also over the `@name` of an old message.
+      // A skill or integration tile writes `/name`, also over the `@name` of
+      // an old message.
       let message = "";
       const placed = placeMentions(text, picked);
       for (const mention of placed) {
         const before = text.slice(textStart, mention.index);
+        const token = mentionText(mention);
         el.append(before, createMentionTile(mention));
-        message += `${before}${MENTION_TRIGGER}${mention.name}`;
-        textStart =
-          mention.index + MENTION_TRIGGER.length + mention.name.length;
+        message += `${before}${token}`;
+        textStart = mention.index + token.length;
       }
       el.append(text.slice(textStart));
       el.normalize();
@@ -828,20 +823,6 @@ export function useContentEditable({
     if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
-
-  const deleteToken = useCallback(
-    (token: CaretText): boolean => {
-      const el = ref.current;
-      if (!el) return false;
-      const snapshot = captureSnapshot(el);
-      if (!deleteTokenAtCursor(el, token)) return false;
-      pushUndoSnapshot(snapshot);
-      syncFromDOM();
-      resize();
-      return true;
-    },
-    [pushUndoSnapshot, syncFromDOM, resize]
-  );
 
   const insertTextAtCursor = useCallback(
     (text: string) => {
@@ -1303,7 +1284,6 @@ export function useContentEditable({
     mentions,
     setMessage,
     clearMessage,
-    deleteToken,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,

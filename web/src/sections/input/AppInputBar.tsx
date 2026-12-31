@@ -44,18 +44,31 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
+import { AgentTileAvatars, PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
-import type { PickerEntry } from "@/lib/skills/picker";
+import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
+import {
+  stopAgentChip,
+  useAgentChip,
+  useAgentStates,
+  useAgents,
+} from "@/lib/agents/hooks";
+import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import type { CaretText } from "@/lib/contentEditable";
 import {
+  AGENT_TRIGGER,
+  agentMentionCount,
+  agentMentionFits,
   filterMentionEntries,
   MENTION_TRIGGER,
+  mentionAgents,
   mentionKey,
   placeMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
+import { checkUserOwnsAgent } from "@/lib/agents/utils";
+import { useActiveProject } from "@/lib/projects/hooks";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { cn, markdown } from "@opal/utils";
@@ -377,6 +390,57 @@ const AppInputBar = React.memo(function AppInputBar({
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
+  const { state } = useQueryController();
+  const isClassifying = state.phase === "classifying";
+  const isSearchActive =
+    state.phase === "searching" || state.phase === "search-results";
+  const {
+    stopTTS,
+    isTTSPlaying,
+    isManualTTSPlaying,
+    isTTSLoading,
+    isAwaitingAutoPlaybackStart,
+    isTTSMuted,
+    toggleTTSMute,
+  } = useVoiceMode();
+  const { sttEnabled } = useVoiceStatus();
+  const micBlocked = useMicBlocked();
+  const isVoicePlaybackActive =
+    isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
+  const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
+  const isTTSActuallySpeaking = isTTSPlaying || isManualTTSPlaying;
+  const appPosition = useAppPosition();
+  const navigation = useNavigation();
+  const isNewSession = appPosition.isNewSession();
+  const appMode = state.phase === "idle" ? state.appMode : undefined;
+  const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
+
+  // A new chat that the user started with an agent (a pinned row, the agent
+  // page, a starter or `?agentId=N`) shows it as the chip in the greeting.
+  const { key: chipKey, agent: chipAgent } = useAgentChip();
+  const { agents } = useAgents();
+  // The new chat's agent can wait on the user's agent states; a send waits
+  // with it.
+  const agentStates = useAgentStates();
+  const agentPending =
+    !activeAgent && agentStates.isLoading && !agentStates.error;
+  // The server refuses agents in a project chat and in an incognito chat.
+  const activeProject = useActiveProject();
+  // While the agent's questions wait, typed text answers them instead of
+  // starting a turn, also while a foreground part of the response runs.
+  const questionWaits = useWaitingQuestionIds().length > 0;
+  // An answer is text only, so no agent can run with it.
+  const agentTilesOffered =
+    (appPosition.chat() !== null || chipKey !== null) &&
+    activeProject === null &&
+    !incognitoEnabled &&
+    !isSearchMode &&
+    !questionWaits;
+  const namesAgents = agentMentionCount(mentions) > 0;
+  const questionRefusesAgents = questionWaits && namesAgents && !editing;
+  // The server refuses a message that names agents with several models.
+  const agentsNeedOneModel = Boolean(isMultiModelActive) && namesAgents;
+
   // These turns get no sandbox tools, which most built-ins need. The menu
   // also leaves out deep research there, though the server still lists it.
   const chatSkills = useChatSkills({
@@ -402,20 +466,26 @@ const AppInputBar = React.memo(function AppInputBar({
       ),
     };
   }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
+  // Each mention kind maps its picker entry kind; the `/` and `@` menus
+  // share it.
   const insertMention = useCallback(
-    (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind.
+    (entry: PickerEntry, token: CaretText) =>
       insertMentionTile(
-        entry.kind === "skill"
-          ? { type: "skill", name: entry.name }
-          : {
-              type: "integration",
-              integration_id: entry.integration.id,
-              name: entry.integration.name,
-            },
+        entry.kind === "agent"
+          ? {
+              type: "agent",
+              persona_id: entry.agent.id,
+              name: entry.agent.name,
+            }
+          : entry.kind === "skill"
+            ? { type: "skill", name: entry.name }
+            : {
+                type: "integration",
+                integration_id: entry.integration.id,
+                name: entry.integration.name,
+              },
         token
-      );
-    },
+      ),
     [insertMentionTile]
   );
   // A pick from the Integrations menu goes after the text, as `/name `.
@@ -450,30 +520,60 @@ const AppInputBar = React.memo(function AppInputBar({
   const filesWrapperRef = useRef<HTMLDivElement>(null);
   const filesContentRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { state } = useQueryController();
-  const isClassifying = state.phase === "classifying";
-  const isSearchActive =
-    state.phase === "searching" || state.phase === "search-results";
+  // At the agent limit, the `@` menu offers no agent and stays closed. It
+  // leaves out the chat's own agent and each agent the text names already.
   const {
-    stopTTS,
-    isTTSPlaying,
-    isManualTTSPlaying,
-    isTTSLoading,
-    isAwaitingAutoPlaybackStart,
-    isTTSMuted,
-    toggleTTSMute,
-  } = useVoiceMode();
-  const { sttEnabled } = useVoiceStatus();
-  const micBlocked = useMicBlocked();
-  const isVoicePlaybackActive =
-    isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
-  const isVoicePlaybackControllable = isVoicePlaybackActive && !isRecording;
-  const isTTSActuallySpeaking = isTTSPlaying || isManualTTSPlaying;
-  const appPosition = useAppPosition();
-  const navigation = useNavigation();
-  const isNewSession = appPosition.isNewSession();
-  const appMode = state.phase === "idle" ? state.appMode : undefined;
-  const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
+    stateOf,
+    isLoading: statesLoading,
+    error: statesError,
+    guest,
+  } = agentStates;
+  const pinnedIds = user?.preferences?.pinned_assistants;
+  const menuAgents = useMemo(
+    () =>
+      mentionAgents(agents, {
+        pinnedIds: pinnedIds ?? [],
+        // A guest has no agent states: the server lists only what it can
+        // use.
+        canAdd:
+          guest || statesLoading || statesError
+            ? undefined
+            : (agentId) => stateOf(agentId) !== undefined,
+        addedOrOwn: (agent) =>
+          !!stateOf(agent.id)?.active || checkUserOwnsAgent(user, agent),
+      }),
+    [agents, pinnedIds, guest, statesLoading, statesError, stateOf, user]
+  );
+  const agentEntries = useMemo((): PickerSections => {
+    const named = new Set(
+      mentions.flatMap((mention) =>
+        mention.type === "agent" ? [mention.persona_id] : []
+      )
+    );
+    // The chat's agent answers anyway: a new chat's chip, else the session's.
+    const chatAgentId = activeAgent?.id;
+    const offered =
+      agentTilesOffered && agentMentionFits(mentions)
+        ? menuAgents.filter(
+            (agent) =>
+              agent.id !== DEFAULT_AGENT_ID &&
+              agent.id !== chatAgentId &&
+              !named.has(agent.id)
+          )
+        : [];
+    return {
+      skills: [],
+      integrations: [],
+      agents: offered.map((agent) => ({ kind: "agent", agent })),
+    };
+  }, [agentTilesOffered, mentions, menuAgents, activeAgent?.id]);
+  const agentPicker = useEntryPicker({
+    trigger: AGENT_TRIGGER,
+    entries: agentEntries,
+    filter: filterMentionEntries,
+    onSelect: insertMention,
+  });
+  const pickerOpen = mentionPicker.open || agentPicker.open;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
@@ -509,7 +609,10 @@ const AppInputBar = React.memo(function AppInputBar({
             })
           : isSearchMode
             ? t("appInputBar.input.searchPlaceholder")
-            : t("appInputBar.input.placeholder");
+            : // New members learn of `@` where it offers an agent.
+              (agentEntries.agents?.length ?? 0) > 0
+              ? t("appInputBar.input.agentPlaceholder")
+              : t("appInputBar.input.placeholder");
 
   const chatSessionId = appPosition.chat();
   const projectIdForDraft = appPosition.project();
@@ -699,10 +802,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setIsRecording(nextIsRecording);
   }, []);
 
-  // While the agent's questions wait, typed text answers them instead of
-  // starting a turn, also while a foreground part of the response runs.
   // An answer takes no files, so the composer holds a message with files.
-  const questionWaits = useWaitingQuestionIds().length > 0;
   const questionRefusesFiles = questionWaits && currentMessageFiles.length > 0;
   const userText = useSubmitUserText({
     chatState,
@@ -821,6 +921,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(composed: ComposedMessage) {
     if (!composed.message.trim() && !sendsFilesAlone) return;
+    if (isMultiModelActive && agentMentionCount(composed.mentions) > 0) return;
     const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
@@ -829,11 +930,12 @@ const AppInputBar = React.memo(function AppInputBar({
         : null
       : userText.route(currentMessageFiles.length > 0);
     if (route === "answer") {
+      if (questionRefusesAgents) return;
       void answerQuestion(submitted);
       return;
     }
     if (route !== "send") return;
-    if (!toolConfiguration.optionsLoaded) {
+    if (!toolConfiguration.optionsLoaded || agentPending) {
       setHeldSendKey(submitScope);
       return;
     }
@@ -902,7 +1004,7 @@ const AppInputBar = React.memo(function AppInputBar({
       pasteClipboard(data);
     },
     recall: (direction: "previous" | "next") => {
-      if (disabled || editing || mentionPicker.open) return;
+      if (disabled || editing || pickerOpen) return;
       inputRef.current?.focus();
       setCursorToEnd();
       composerHistory.recall(direction);
@@ -958,6 +1060,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (
       heldSendKey !== submitScope ||
       !toolConfiguration.optionsLoaded ||
+      agentPending ||
       hasPendingFiles ||
       disabled
     )
@@ -968,6 +1071,7 @@ const AppInputBar = React.memo(function AppInputBar({
     heldSendKey,
     submitScope,
     toolConfiguration.optionsLoaded,
+    agentPending,
     hasPendingFiles,
     disabled,
   ]);
@@ -1005,7 +1109,9 @@ const AppInputBar = React.memo(function AppInputBar({
               ? "appInputBar.pendingMessages.multiModelHint"
               : sendDelivery === "interrupt"
                 ? "appInputBar.pendingMessages.interruptHint"
-                : "appInputBar.pendingMessages.sendHint"
+                : namesAgents
+                  ? "appInputBar.pendingMessages.queueHint"
+                  : "appInputBar.pendingMessages.sendHint"
   );
 
   // Returned text goes before any newer text, in the composer or, for a chat
@@ -1077,7 +1183,13 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (await userText.submit(trimComposedMessage(composed), { delivery }))
+    // The named agents start at a turn's first step, so the message waits
+    // for a turn of its own.
+    if (
+      await userText.submit(trimComposedMessage(composed), {
+        delivery: namesAgents && delivery === "send" ? "queue" : delivery,
+      })
+    )
       return;
     returnText(sessionId, composed);
   }
@@ -1097,11 +1209,12 @@ const AppInputBar = React.memo(function AppInputBar({
       setEditWithdrawalSession((current) =>
         current === sessionId ? null : current
       );
-    if (edit && withdrawn)
+    if (edit && withdrawn) {
       returnText(sessionId, {
         message: withdrawn.message,
         mentions: withdrawn.mentions,
       });
+    }
   }
 
   function interruptWithQueuedMessage(index: number) {
@@ -1198,8 +1311,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
+      agentPicker.onInput(event);
     },
-    [handleInput, mentionPicker.onInput]
+    [handleInput, mentionPicker.onInput, agentPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1329,7 +1443,10 @@ const AppInputBar = React.memo(function AppInputBar({
       </div>
 
       {/* One row, so the hints cannot overlap. */}
-      {((hasPendingInput && !canSubmitPending) || questionRefusesFiles) && (
+      {((hasPendingInput && !canSubmitPending) ||
+        questionRefusesFiles ||
+        questionRefusesAgents ||
+        agentsNeedOneModel) && (
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -1339,6 +1456,28 @@ const AppInputBar = React.memo(function AppInputBar({
           padding={1}
           className="min-w-0 flex-1"
         >
+          {agentsNeedOneModel && (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+              data-testid="agents-one-model-hint"
+            >
+              {t("appInputBar.agentsNeedOneModelHint")}
+            </Text>
+          )}
+          {questionRefusesAgents && (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+              data-testid="question-agents-hint"
+            >
+              {t("appInputBar.questionAgentsHint")}
+            </Text>
+          )}
           {questionRefusesFiles && (
             <Text
               font="secondary-body"
@@ -1463,18 +1602,24 @@ const AppInputBar = React.memo(function AppInputBar({
             hasPendingFiles ||
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
-            (questionRefusesFiles && Boolean(message.trim()))
+            (questionRefusesFiles && Boolean(message.trim())) ||
+            questionRefusesAgents ||
+            (agentsNeedOneModel && chatState === "input")
           }
           tooltip={
             chatState === "cancelling"
               ? t("appInputBar.sendButton.stoppingLabel")
               : hasPendingFiles
                 ? t("appInputBar.sendButton.processingFilesTooltip")
-                : questionRefusesFiles
-                  ? t("appInputBar.questionAttachmentsHint")
-                  : hasPendingInput
-                    ? pendingMessageHint
-                    : undefined
+                : agentsNeedOneModel && chatState === "input"
+                  ? t("appInputBar.agentsNeedOneModelHint")
+                  : questionRefusesAgents
+                    ? t("appInputBar.questionAgentsHint")
+                    : questionRefusesFiles
+                      ? t("appInputBar.questionAttachmentsHint")
+                      : hasPendingInput
+                        ? pendingMessageHint
+                        : undefined
           }
           aria-label={
             !hasPendingInput
@@ -1711,14 +1856,32 @@ const AppInputBar = React.memo(function AppInputBar({
                   tabIndex={disabled ? -1 : 0}
                   aria-multiline={true}
                   aria-disabled={disabled}
-                  aria-placeholder={t("appInputBar.input.placeholder")}
+                  aria-placeholder={activePlaceholder}
                   data-placeholder={activePlaceholder}
                   data-empty={!message ? "" : undefined}
                   onKeyDown={(event) => {
+                    // Backspace in an empty new chat (no text, no files)
+                    // stops the chosen agent, as the greeting's stop control
+                    // does. It runs before the tile guard, which takes
+                    // Backspace at the start. A new chat has no queued
+                    // messages to delete.
+                    if (
+                      event.key === "Backspace" &&
+                      !event.nativeEvent.isComposing &&
+                      !message &&
+                      currentMessageFiles.length === 0 &&
+                      !pickerOpen &&
+                      chipKey !== null &&
+                      chipAgent
+                    ) {
+                      event.preventDefault();
+                      stopAgentChip(chipKey);
+                      return;
+                    }
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
                       return;
                     if (
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !editing &&
                       composerHistory.handleKeyDown(event)
                     )
@@ -1727,7 +1890,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     if (
                       event.key === "Escape" &&
                       editing &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.nativeEvent.isComposing
                     ) {
                       event.preventDefault();
@@ -1739,7 +1902,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     // to browser default: inserts <br>).
                     if (
                       event.key === "Enter" &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.shiftKey &&
                       !event.nativeEvent.isComposing
                     ) {
@@ -1801,6 +1964,9 @@ const AppInputBar = React.memo(function AppInputBar({
 
             {chatControls}
 
+            {namesAgents && (
+              <AgentTileAvatars rootRef={inputRef} mentions={mentions} />
+            )}
             <PasteTiles
               tiles={pasteTiles}
               openTile={tilePopover?.tile ?? null}
@@ -1820,6 +1986,16 @@ const AppInputBar = React.memo(function AppInputBar({
               onDismiss={mentionPicker.reset}
               trigger={MENTION_TRIGGER}
               onManageSkills={() => navigation.go(customizeTabHref("skills"))}
+            />
+            <EntryPickerPopover
+              open={agentPicker.open}
+              anchorRect={agentPicker.anchorRect}
+              query={agentPicker.query}
+              sections={agentPicker.sections}
+              onSelect={agentPicker.onSelect}
+              onEscape={agentPicker.onEscape}
+              onDismiss={agentPicker.reset}
+              trigger={AGENT_TRIGGER}
             />
           </div>
         </Disabled>

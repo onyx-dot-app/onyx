@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "Press up to edit queued messages",
           "searchPlaceholder": "Search connected sources",
           "speakingPlaceholder": "{appName} is speaking...",
-          "readOnlyPlaceholder": "Read-only"
+          "readOnlyPlaceholder": "Read-only",
+          "agentPlaceholder": "Ask anything, or @ an agent"
         },
         "sendButton": {
           "processingFilesTooltip": "Waiting for attached file(s) to finish processing",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "Choose a response before queueing a message.",
           "incognitoHint": "Wait for the response to finish in incognito chat.",
           "sendHint": "Send at the next step of this response",
+          "queueHint": "Send after this response finishes",
           "interruptHint": "Interrupt current work and send this message",
           "interruptLabel": "Interrupt",
           "waitHint": "Wait for the response to finish."
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
+        "questionAgentsHint": "Answers to the agent's questions can't name agents. Remove the agents to answer.",
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         },
         "setUpProvider": {
           "label": "Set Up AI Provider"
-        }
+        },
+        "agentsNeedOneModelHint": "A message that names agents runs with one model. Remove the other models to send it."
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "agentsGroup": {
+          "label": "Agents"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "Stop playback"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "regenerateTurn": "Run the whole message again",
+        "open": "Open the work of {name}",
+        "failed": "{name} could not finish its answer."
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "A question",
       "previous": "Previous request ({position} of {count})",
       "next": "Next request ({position} of {count})"
+    },
+    "agentMention": {
+      "noAccess": "You cannot use an agent that this message names. Ask the agent's owner to share it with you.",
+      "projectChat": "A project chat cannot run other agents.",
+      "incognitoChat": "An incognito chat cannot run other agents.",
+      "tooManyAgents": "A message can name at most 5 agents."
     }
   },
   "common": {

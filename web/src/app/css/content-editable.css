@@ -35,6 +35,15 @@
   flex-shrink: 0;
 }
 
+[data-agent-avatar],
+.rich-input-tile-avatar {
+  display: inline-flex;
+}
+
+[data-agent-avatar]:has(> .rich-input-tile-avatar) > svg {
+  display: none;
+}
+
 .rich-input-tile-icon,
 .rich-input-tile-remove {
   align-self: center;
@@ -211,4 +220,20 @@
 .rich-input-tile-host::selection,
 .rich-input-tile-host *::selection {
   background: transparent;
+}
+
+/* A mention chip in a sent message shows its whole name, and is cut only at
+   the line's width. Badges cap their titles at 10rem in unlayered CSS, which
+   beats this layer unless the declaration is important. */
+.sent-mention-chip {
+  max-width: 100%;
+}
+
+.sent-mention-chip .opal-badge {
+  max-width: 100%;
+  flex-shrink: 1;
+}
+
+.sent-mention-chip .opal-badge [data-opal-content-title] {
+  max-width: 100% !important;
 }

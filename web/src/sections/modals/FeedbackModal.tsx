@@ -15,6 +15,8 @@ import { useTranslations } from "next-intl";
 export interface FeedbackModalProps {
   feedbackType: FeedbackType;
   messageId: number;
+  /** Called with the feedback once the server saves it. */
+  onSaved?: (feedback: FeedbackType) => void;
 }
 
 interface FeedbackFormValues {
@@ -24,6 +26,7 @@ interface FeedbackFormValues {
 export default function FeedbackModal({
   feedbackType,
   messageId,
+  onSaved,
 }: FeedbackModalProps) {
   const t = useTranslations("chat.modals.feedback");
   const modal = useModal();
@@ -52,6 +55,7 @@ export default function FeedbackModal({
 
     // Only close modal if submission was successful
     if (success) {
+      onSaved?.(feedbackType);
       modal.toggle(false);
     }
   }

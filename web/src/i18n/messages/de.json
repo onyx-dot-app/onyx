@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "Pfeil nach oben drücken, um Nachrichten in der Warteschlange zu bearbeiten",
           "searchPlaceholder": "Verbundene Quellen durchsuchen",
           "speakingPlaceholder": "{appName} spricht...",
-          "readOnlyPlaceholder": "Schreibgeschützt"
+          "readOnlyPlaceholder": "Schreibgeschützt",
+          "agentPlaceholder": "Fragen Sie etwas, oder wählen Sie mit @ einen Agenten"
         },
         "sendButton": {
           "processingFilesTooltip": "Warten, bis die angehängten Dateien verarbeitet sind",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "Wählen Sie eine Antwort aus, bevor Sie eine Nachricht einreihen.",
           "incognitoHint": "Warten Sie im Inkognito-Chat, bis die Antwort fertig ist.",
           "sendHint": "Im nächsten Schritt dieser Antwort senden",
+          "queueHint": "Nach dem Ende dieser Antwort senden",
           "interruptHint": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
           "interruptLabel": "Unterbrechen",
           "waitHint": "Warten Sie, bis die Antwort fertig ist."
         },
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
+        "questionAgentsHint": "Antworten auf die Fragen des Agenten können keine Agenten nennen. Entfernen Sie die Agenten, um zu antworten.",
         "readOnly": {
           "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
         },
         "setUpProvider": {
           "label": "KI-Anbieter einrichten"
-        }
+        },
+        "agentsNeedOneModelHint": "Eine Nachricht, die Agenten nennt, läuft mit einem Modell. Entfernen Sie die anderen Modelle, um sie zu senden."
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "Skills verwalten"
+        },
+        "agentsGroup": {
+          "label": "Agenten"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "Wiedergabe stoppen"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "regenerateTurn": "Die ganze Nachricht erneut ausführen",
+        "open": "Arbeit von {name} öffnen",
+        "failed": "{name} konnte die Antwort nicht beenden."
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "Eine Frage",
       "previous": "Vorherige Anfrage ({position} von {count})",
       "next": "Nächste Anfrage ({position} von {count})"
+    },
+    "agentMention": {
+      "noAccess": "Sie können einen Agenten, den diese Nachricht nennt, nicht verwenden. Bitten Sie den Eigentümer des Agenten, ihn mit Ihnen zu teilen.",
+      "projectChat": "Ein Projekt-Chat kann keine anderen Agenten ausführen.",
+      "incognitoChat": "Ein Inkognito-Chat kann keine anderen Agenten ausführen.",
+      "tooManyAgents": "Eine Nachricht kann höchstens 5 Agenten nennen."
     }
   },
   "common": {

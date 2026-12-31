@@ -90,7 +90,23 @@ To manage skills, select **Manage skills** in the **/** menu or open **Customize
 
 ### Agents
 
-To chat with an [Agent](/overview/core_features/agents), start the chat from that Agent: select it in the sidebar, select **Chat** on its page or in its **…** menu, or use one of its starter prompts. The greeting shows the name of the Agent, and the chat uses its instructions, model, knowledge, and actions. To go back to Onyx before the first message, select the Agent's name in the greeting (**Stop Using**).
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/agent_picker.webp"
+  alt="The @ menu in the message box, with a list of Agents"
+/>
+
+To chat with an [Agent](/overview/core_features/agents), start the chat from that Agent: select it in the sidebar, select **Chat** on its page or in its **…** menu, or use one of its starter prompts. The greeting shows the name of the Agent, and the chat uses its instructions, model, knowledge, and actions. To go back to Onyx before the first message, select the Agent's name in the greeting (**Stop Using**), or press Backspace in the empty message box.
+
+In any chat, also in its first message, type **@** and pick an Agent to ask that Agent about one message. Where **@** works, the empty message box says "Ask anything, or @ an agent". The list shows your pinned Agents first, then the Agents that you added or own, then the others, each in name order. It shows only the Agents that you can add. Admins manage other Agents in **Admin Panel → Agents**. Picking an Agent with **@** does not change the chat's own agent. The Agent appears as a tile in your message. When you send the message, the Agent answers as a subagent: it reads the chat, and it uses its own instructions, model, knowledge, and actions. Its full answer shows in the chat under its name. The chat's own agent then continues only if your message asks for more, for example "@Reviewer check this plan, then update the summary". You can name up to five Agents in one message, and they answer at the same time. A message that names Agents runs with one model. Incognito chats and Project chats do not offer Agents. While an Agent waits for your answer to its question, the message box does not offer Agents.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/agent_mention_answers.webp"
+  alt="Two Agents named in one message, each answer under the Agent's name with its own toolbar"
+/>
+
+To see the work of an Agent, such as its searches and tool calls, select the arrow in the toolbar under its answer.
 
 A link such as `/app?agentId=12` opens a new chat with that Agent. The number is the **Agent ID** on the Agent's **Overview** in **Customize → Agents**.
 

@@ -15,7 +15,6 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import type { CaretText } from "@/lib/contentEditable";
 import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
@@ -37,8 +36,6 @@ interface BaseInputBarHandle {
   focus: () => void;
   setMessage: (message: string) => void;
   pasteText: (text: string) => void;
-  /** Delete `token` around the caret (e.g. `/pp` before it, `tx` after). */
-  deleteToken: (token: CaretText) => boolean;
 }
 
 export interface BaseInputBarProps {
@@ -114,7 +111,6 @@ const BaseInputBar = memo(
       message,
       setMessage,
       clearMessage,
-      deleteToken,
       handleInput: onInput,
       handleCompositionStart,
       handleCompositionEnd,
@@ -164,7 +160,6 @@ const BaseInputBar = memo(
       },
       setMessage: (msg: string) => setMessage(msg),
       pasteText: (text: string) => pasteText(text),
-      deleteToken,
     }));
 
     const handlePaste = useCallback(

@@ -168,11 +168,14 @@ and per-agent usage stats.
   URL redirects to the tab in Customize.
 - **Pins.** Each user pins agents in their own order. Pins are separate from
   the on state: a new pin adds the agent, and Disable removes the pin. A new
-  account has no pins. Only the user pins an agent: a chat does not. Mobile is the one exception, on purpose: picking an agent turns
+  account has no pins. Only the user pins an agent: a chat or an `@` send
+  does not. Mobile is the one exception, on purpose: picking an agent turns
   it on and pins it (`mobile/src/api/chat/agents.ts:ensurePinned`), because
   mobile has no Pin control. Pins drive the Chat sidebar's Pinned Agents
   ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
-  the default assistant is off.
+  the default assistant is off. `@` in the composer lists the agents the user
+  can add, on or off ([[chat-frontend]]); an admin's other private agents
+  stay in Admin → Agents.
 - **Admin → Agents** (`web/src/views/AdminAgentsPage.tsx`,
   `web/src/sections/agents/AdminAgentsTable.tsx`) uses the shared
   `AdminTable` like Admin → Skills and Plugins: search, owner, group and

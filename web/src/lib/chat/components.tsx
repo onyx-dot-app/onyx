@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,7 +28,14 @@ import {
   sameTaskBoxes,
   type TaskBox,
 } from "@/lib/richInputMarks";
-import { getPasteTilePreview, type PasteTile } from "@/lib/richInputTile";
+import {
+  AGENT_AVATAR_HOST_ATTR,
+  getPasteTilePreview,
+  type PasteTile,
+} from "@/lib/richInputTile";
+import { useAgents } from "@/lib/agents/hooks";
+import type { ComposedMention } from "@/lib/chat/types";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 
 /** How long the pointer rests on a tile before its text opens, and how long
  * it can be off the tile and the popover before the text closes, in ms. */
@@ -96,6 +104,57 @@ export function SentTaskBoxes({ root, text }: SentTaskBoxesProps) {
     return () => observer.disconnect();
   }, [root, text]);
   return <TaskBoxes boxes={boxes} />;
+}
+
+/** Renders each agent tile's avatar into its icon host
+ * (`AGENT_AVATAR_HOST_ATTR`), which the input owns. */
+export function AgentTileAvatars({
+  rootRef,
+  mentions,
+}: {
+  rootRef: RefObject<HTMLElement | null>;
+  mentions: readonly ComposedMention[];
+}) {
+  const { agents } = useAgents();
+  const [hosts, setHosts] = useState<HTMLElement[]>([]);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      setHosts([]);
+      return;
+    }
+    const read = () => {
+      const next = Array.from(
+        root.querySelectorAll<HTMLElement>(`[${AGENT_AVATAR_HOST_ATTR}]`)
+      );
+      // The avatars' own nodes change the input too: an equal list keeps
+      // its identity, so they cause no render.
+      setHosts((previous) =>
+        previous.length === next.length &&
+        previous.every((host, index) => host === next[index])
+          ? previous
+          : next
+      );
+    };
+    read();
+    // Code that replaces the input's nodes, such as a transcript, keeps the
+    // same mentions: the hosts are read again when the nodes change.
+    const observer = new MutationObserver(read);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [rootRef, mentions]);
+  return hosts.map((host) => {
+    const id = Number(host.getAttribute(AGENT_AVATAR_HOST_ATTR));
+    const agent = agents.find((each) => each.id === id);
+    if (!agent) return null;
+    return createPortal(
+      <span className="rich-input-tile-avatar">
+        <AgentAvatar agent={agent} size={14} />
+      </span>,
+      host,
+      `agent-avatar-${tileKey(host)}`
+    );
+  });
 }
 
 interface PasteTilesProps {

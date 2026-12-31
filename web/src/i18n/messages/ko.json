@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "위쪽 방향키를 눌러 대기 중인 메시지를 편집하세요",
           "searchPlaceholder": "연결된 소스 검색",
           "speakingPlaceholder": "{appName}가 말하는 중...",
-          "readOnlyPlaceholder": "읽기 전용"
+          "readOnlyPlaceholder": "읽기 전용",
+          "agentPlaceholder": "무엇이든 물어보세요. @로 에이전트를 선택할 수 있습니다"
         },
         "sendButton": {
           "processingFilesTooltip": "첨부 파일 처리가 끝나기를 기다리는 중",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "메시지를 대기열에 추가하기 전에 응답을 선택하세요.",
           "incognitoHint": "시크릿 채팅에서는 응답이 끝날 때까지 기다리세요.",
           "sendHint": "이 응답의 다음 단계에서 전송",
+          "queueHint": "이 응답이 끝난 후 보내기",
           "interruptHint": "현재 작업을 중단하고 이 메시지 전송",
           "interruptLabel": "중단",
           "waitHint": "응답이 끝날 때까지 기다리세요."
         },
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
+        "questionAgentsHint": "에이전트의 질문에 대한 답변에는 에이전트를 지정할 수 없습니다. 답변하려면 에이전트를 제거하세요.",
         "readOnly": {
           "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
         },
         "setUpProvider": {
           "label": "AI 제공업체 설정"
-        }
+        },
+        "agentsNeedOneModelHint": "에이전트를 지정한 메시지는 모델 하나로 실행됩니다. 보내려면 다른 모델을 제거하세요."
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "스킬 관리"
+        },
+        "agentsGroup": {
+          "label": "에이전트"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "재생 중지"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "에이전트",
+        "regenerateTurn": "메시지 전체를 다시 실행",
+        "open": "{name}의 작업 열기",
+        "failed": "{name}이(가) 답변을 끝내지 못했습니다."
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "질문",
       "previous": "이전 요청 ({count}개 중 {position}번째)",
       "next": "다음 요청 ({count}개 중 {position}번째)"
+    },
+    "agentMention": {
+      "noAccess": "이 메시지에서 지정한 에이전트를 사용할 수 없습니다. 에이전트 소유자에게 공유를 요청하세요.",
+      "projectChat": "프로젝트 채팅에서는 다른 에이전트를 실행할 수 없습니다.",
+      "incognitoChat": "시크릿 채팅에서는 다른 에이전트를 실행할 수 없습니다.",
+      "tooManyAgents": "메시지 하나에는 에이전트를 최대 5개까지 지정할 수 있습니다."
     }
   },
   "common": {

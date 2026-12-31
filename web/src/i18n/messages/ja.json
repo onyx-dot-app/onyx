@@ -11972,7 +11972,8 @@
           "queuedPlaceholder": "上キーを押すとキュー内のメッセージを編集できます",
           "searchPlaceholder": "接続済みのソースを検索",
           "speakingPlaceholder": "{appName} が話しています...",
-          "readOnlyPlaceholder": "読み取り専用"
+          "readOnlyPlaceholder": "読み取り専用",
+          "agentPlaceholder": "何でも質問できます。@ でエージェントを選べます"
         },
         "sendButton": {
           "processingFilesTooltip": "添付ファイルの処理が完了するのを待っています",
@@ -11989,17 +11990,20 @@
           "chooseResponseHint": "メッセージをキューに追加する前に応答を選択してください。",
           "incognitoHint": "シークレットチャットでは応答が終わるまでお待ちください。",
           "sendHint": "この応答の次のステップで送信",
+          "queueHint": "この応答が終わった後に送信",
           "interruptHint": "現在の処理を中断してこのメッセージを送信",
           "interruptLabel": "中断",
           "waitHint": "応答が終わるまでお待ちください。"
         },
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
+        "questionAgentsHint": "エージェントの質問への回答ではエージェントを指定できません。回答するにはエージェントを削除してください。",
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
         },
         "setUpProvider": {
           "label": "AIプロバイダーを設定"
-        }
+        },
+        "agentsNeedOneModelHint": "エージェントを指定したメッセージは 1 つのモデルで実行されます。送信するには他のモデルを外してください。"
       },
       "baseInputBar": {
         "input": {
@@ -12031,6 +12035,9 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
+        },
+        "agentsGroup": {
+          "label": "エージェント"
         }
       },
       "microphoneButton": {
@@ -13235,6 +13242,12 @@
         "stopButton": {
           "tooltip": "再生を停止"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "エージェント",
+        "regenerateTurn": "メッセージ全体をもう一度実行",
+        "open": "{name} の作業を開く",
+        "failed": "{name} は回答を完了できませんでした。"
       }
     },
     "modals": {
@@ -14495,6 +14508,12 @@
       "questionName": "質問",
       "previous": "前のリクエスト（{count} 件中 {position} 件目）",
       "next": "次のリクエスト（{count} 件中 {position} 件目）"
+    },
+    "agentMention": {
+      "noAccess": "このメッセージで指定したエージェントを使用できません。エージェントの所有者に共有を依頼してください。",
+      "projectChat": "プロジェクトのチャットでは他のエージェントを実行できません。",
+      "incognitoChat": "シークレットチャットでは他のエージェントを実行できません。",
+      "tooManyAgents": "1 つのメッセージで指定できるエージェントは最大 5 つです。"
     }
   },
   "common": {

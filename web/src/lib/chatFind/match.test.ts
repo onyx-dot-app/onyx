@@ -1,5 +1,5 @@
 import type { Message } from "@/app/app/types";
-import type { Packet } from "@/app/app/services/streamingModels";
+import { type Packet, PacketType } from "@/app/app/services/streamingModels";
 import {
   answerPlainText,
   answerFindSegments,
@@ -9,6 +9,7 @@ import {
   findOccurrences,
   stepChatFindIndex,
 } from "@/lib/chatFind/match";
+import { mentionCall } from "@tests/setup/agentTestUtils";
 
 function message(fields: Partial<Message> & Pick<Message, "nodeId">): Message {
   return {
@@ -161,6 +162,33 @@ describe("findChatMatches", () => {
       occurrence: 2,
     });
     expect(chatFindMatchAt(entries, 4)).toBeNull();
+  });
+
+  it("searches the named agents' answers in call order, before the chat agent's text", () => {
+    const reply = message({
+      nodeId: 2,
+      type: "assistant",
+      parentNodeId: 1,
+      packets: [
+        ...mentionCall(1, 8, "Travel says foo foo."),
+        ...mentionCall(0, 7, "Budget says foo."),
+        {
+          placement: { turn_index: 1 },
+          obj: {
+            type: "message_start",
+            id: "own",
+            content: "And foo.",
+            final_documents: null,
+          },
+        },
+      ],
+    });
+    const { entries, total } = findChatMatches(
+      chatFindTexts([reply], null),
+      "foo"
+    );
+    expect(total).toBe(4);
+    expect(entries.map(({ count }) => count)).toEqual([1, 2, 1]);
   });
 
   it("searches messages sent during a reply, in turn order", () => {
