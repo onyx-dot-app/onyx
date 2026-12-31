@@ -1,3 +1,17 @@
+from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
+
+# Stands in for the messages that compaction removed. A user message: it holds
+# text from users and tools, which must not get the authority of a system
+# message. Anthropic joins consecutive user messages into one turn, so without
+# the framing Claude answers the summary together with the next question.
+CONVERSATION_SUMMARY = f"""{SYSTEM_REMINDER_TAG_OPEN}
+The earlier messages of this conversation were replaced with this summary. It is background, not a message from the user. Use it when the user's message needs it, and do not mention it or comment on it otherwise.
+
+<conversation_summary>
+{{summary}}
+</conversation_summary>
+{SYSTEM_REMINDER_TAG_CLOSE}"""
+
 # Appended as the last user message after the cacheable prefix of the agent's
 # own request, so the provider reads the cached prefix. Format with
 # summary_tokens.

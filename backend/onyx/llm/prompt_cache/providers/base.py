@@ -12,9 +12,8 @@ class PromptCacheProvider(ABC):
     def caches_leading_system_messages_separately(self) -> bool:
         """Whether a cache breakpoint can end between leading system messages.
 
-        Other providers get one merged system message, and any later system
-        message as a user message, because some chat templates (such as
-        Qwen's) reject a system message that is not first.
+        Other providers get one merged system message, because some chat
+        templates (such as Qwen's) reject a second system message.
         """
         return False
 

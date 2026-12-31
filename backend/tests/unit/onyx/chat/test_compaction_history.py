@@ -9,6 +9,7 @@ from onyx.chat.models import ChatHistoryMessage
 from onyx.configs.constants import MessageType
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.models import AssistantMessage, TextContent
+from onyx.prompts.compression_prompts import CONVERSATION_SUMMARY
 
 
 @pytest.mark.parametrize("file_was_loaded", [False, True])
@@ -98,7 +99,7 @@ def test_saved_cutoff_survives_file_loading_and_later_turn(
     assert [
         message.text for message in working_messages(reloaded, restored_checkpoint)
     ] == [
-        "Conversation summary:\nThe user asked about the attachment.",
+        CONVERSATION_SUMMARY.format(summary="The user asked about the attachment."),
         *expected_tail,
     ]
     assert "finished processing" in reloaded[0].text

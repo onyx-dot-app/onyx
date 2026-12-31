@@ -63,7 +63,7 @@ def test_stable_preamble_precedes_history_and_dynamic_reminders() -> None:
     )
     result = prepare_prompt(
         system_prompt=SystemMessage(content="System instructions"),
-        custom_agent_prompt=UserMessage(content="Task instructions"),
+        custom_agent_prompt=SystemMessage(content="Task instructions"),
         messages=history,
         reminder_message=UserMessage(
             content="Cite sources", metadata=PromptMetadata(is_reminder=True)
@@ -112,7 +112,7 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
     )
     result = prepare_prompt(
         system_prompt=SystemMessage(content="System instructions"),
-        custom_agent_prompt=UserMessage(content="Task instructions"),
+        custom_agent_prompt=SystemMessage(content="Task instructions"),
         agent_instructions="Agent role",
         session_files_message=UserMessage(content="Files in this chat"),
         messages=[UserMessage(content="Question")],
@@ -123,8 +123,8 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
     )
     assert [message.text for message in result[:4]] == [
         "System instructions",
-        "Agent role",
         "Task instructions",
+        "Agent role",
         "Files in this chat",
     ]
     assert '"title": "project.txt"' in result[4].text
@@ -219,7 +219,7 @@ def test_file_reader_metadata_covers_only_missing_file_contents(
 def test_prompt_can_be_rebuilt_without_a_user_message(history: list[Message]) -> None:
     result = prepare_prompt(
         system_prompt=SystemMessage(content="System"),
-        custom_agent_prompt=UserMessage(content="Task"),
+        custom_agent_prompt=SystemMessage(content="Task"),
         messages=history,
         reminder_message=None,
         context_files=None,
@@ -329,7 +329,7 @@ def test_prompt_output_shares_history_without_changing_it(
     ]
     system = SystemMessage(content="System", metadata=PromptMetadata())
     user_info = SystemMessage(content="User info", metadata=PromptMetadata())
-    custom = UserMessage(content="Custom instructions", metadata=PromptMetadata())
+    custom = SystemMessage(content="Custom instructions", metadata=PromptMetadata())
     reminder = UserMessage(
         content="Cite sources", metadata=PromptMetadata(is_reminder=True)
     )

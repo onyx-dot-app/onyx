@@ -189,6 +189,15 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 # ruff: noqa: E501, W605 end
 
 
+# Heads the agent's or project's instructions, which follow the user's details
+# and memory in the system messages.
+CUSTOM_INSTRUCTIONS = """# Custom Instructions
+
+These instructions for this chat come from its agent or project. Follow them in every reply.
+
+{text}"""
+
+
 SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
 SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""

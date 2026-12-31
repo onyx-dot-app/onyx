@@ -16,8 +16,8 @@
   few turns. Inside a project, the project instructions also apply. When the two
   conflict, the agent instructions win.
 - **Subagent role.** Child chat agents add fixed delegation instructions after the shared
-  system and user instructions, before the custom instructions, files and history. The
-  block contains no agent identity or task text, preserving the reusable prompt prefix.
+  system, user, and custom instructions, before files and history. The block contains
+  no agent identity or task text, preserving the reusable prompt prefix.
 - **Personal context.** The assistant knows the user's name, email, role,
   directory profile, preferred language, preferences and memories. An agent
   author can write `{{user.<key>}}` in an agent prompt, and each user sees their
@@ -90,11 +90,11 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block, MEMORY.md of the snapshot    stable while warm
 [skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
 [deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
+[custom agent prompt]       SYSTEM message under "# Custom Instructions"                  stable
 [agent role]                SYSTEM message: subagent role, or how a root uses its agents  stable
-[custom agent prompt]       USER message, fixed before conversation history               stable
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
-[conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
+[conversation summary]      USER message, when a compaction checkpoint applies            stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
   [tool images]             in each tool result, or a USER message after a step's last tool result (route)
   [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
@@ -110,10 +110,8 @@ compaction candidate. The list on each model call:
 `llm/multi_llm.py:prepare_request_messages` joins the leading SYSTEM
 messages into one unless the cache adapter's
 `caches_leading_system_messages_separately` is true (only the Anthropic
-adapter). For the same providers it sends a later SYSTEM message, such as the
-conversation summary after a custom agent prompt, as a USER message. Some chat
-templates, such as Qwen's on vLLM, reject a system message that is not first
-with a 400.
+adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
+message with a 400 ([[#instructions-lead-as-system]]).
 
 The notices and reminders change between steps, so they stay after the stable
 prefix. Claude models that bind thinking to the conversation (Fable and Mythos
@@ -131,8 +129,9 @@ Caller markers in the prefix and suffix count toward the four-breakpoint limit.
 The adapter preserves them and uses remaining slots for the tail, head, then context.
 User-message continuation keeps message markers on separate content blocks so
 merging preserves the prefix and suffix cache boundaries.
-The OpenAI adapter flags every user
-message of the cacheable prefix. On supported OpenAI and Azure API requests
+The OpenAI adapter flags the system message and every user
+message of the cacheable prefix. The system marker lets a new chat read the tools and
+instructions that another chat cached. On supported OpenAI and Azure API requests
 (`llm/prompt_cache/providers/openai.py:uses_explicit_cache_breakpoints`), the LLM
 wrapper turns each flag and every tool result into an explicit breakpoint. Later steps
 and turns repeat these markers, so they read the entries earlier requests wrote.
@@ -200,8 +199,8 @@ a cached prompt prefix can be reused:
 The chat files message gives the chat session ID and lists the files the
 agent can use, with the ID that `GET /chat/file/{file_id}` accepts: the
 chat's attachments, the project's files and the agent's
-(`chat/files.py:list_session_files`). It is a user message, because some
-chat templates refuse a system message after the custom agent prompt. Above
+(`chat/files.py:list_session_files`). It is a user message, because it is
+data and not an instruction. Above
 `SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
 it gives only their count, and the turn gets the `list_files` tool
 (`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
@@ -284,7 +283,9 @@ provider ([[llm-providers#none-tool-choice-keeps-tools]]).
 
 **Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
-the agent on a conflict. The default assistant gives no agent instructions. If
+the agent on a conflict. `build_chat_prompt` puts them in a system message under
+`prompts/chat_prompts.py:CUSTOM_INSTRUCTIONS`, whose heading separates them from
+the user's memory in the message before. The default assistant gives no agent instructions. If
 `persona.replace_base_system_prompt` is set, the persona's own prompt is the
 system message, and the custom agent prompt holds only project instructions. If
 the default base prompt is empty, the custom agent prompt becomes the system
@@ -321,9 +322,10 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 ([[agent-runtime]]).
 
 **Compaction.** The runtime summarizes or truncates older history before a model
-call ([[agent-runtime]]). The summary reaches the model as a "Conversation
-summary" system message after the head, and the history after its cutoff
-follows. The summary request is the cacheable prefix of the assembled request
+call ([[agent-runtime]]). The summary reaches the model as a user message in
+`<conversation_summary>` tags after the head
+(`prompts/compression_prompts.py:CONVERSATION_SUMMARY`), and the history after
+its cutoff follows. The summary request is the cacheable prefix of the assembled request
 with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
 last user message. A provider with prompt caching reads the cached prefix, and
 the model sees the conversation as it saw it. Request-only context, file notices
@@ -412,10 +414,13 @@ request again with those markers, and the rest of the run does the same.
    the guidance once citing applies (saved history has citations, a citeable tool
    ran, or the turn has project files), because the task prompt is in the reminder.
    `all_guidance_family` adds the guidance only for the token estimate.
-3. `agent-prompt-separate-message` **The custom agent prompt is a separate user
-   message.** With a base prompt, it stays in the fixed preamble before history.
-   With no base prompt or base-prompt replacement, it becomes the system message.
-   Do not move it ahead of each new question.
+3. `instructions-lead-as-system` **System messages hold instructions and lead the
+   prompt; files and conversation are user messages after them.** The custom agent
+   prompt is a system message in the fixed preamble. A compaction summary is a user
+   message, because it holds text from users and tools that must not get system
+   authority. A system message after a user message makes every request fail on a
+   chat template that allows only a leading one, such as Qwen's on vLLM. Do not
+   move the custom agent prompt ahead of each new question.
 4. `reserve-before-extract` **Reserve before you extract.**
    `chat/prompt_utils.py:calculate_reserved_tokens` runs before
    `chat/files.py:extract_context_files` in
@@ -516,7 +521,9 @@ request again with those markers, and the rest of the run does the same.
 - **Agent instructions and project files form a fixed preamble.** The earlier
   design moved these blocks toward each new question to improve attention.
   That rewrote the prompt prefix on every user turn. The current design keeps
-  the separate user-message role and uses trailing reminders for focused guidance.
+  them fixed and uses trailing reminders for focused guidance. The agent instructions
+  were a user message until December 2026; they are now a system message
+  ([[#instructions-lead-as-system]]).
   Evaluate long-history instruction following when changing this tradeoff.
 - **History retains evidence until compaction.** Automatic tool-result removal
   changed cached prefixes and removed evidence needed for follow-up questions.

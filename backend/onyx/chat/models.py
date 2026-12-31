@@ -66,6 +66,7 @@ from onyx.llm.models import (
     GenerationRequestParams,
     Message,
     ReasoningEffort,
+    SystemMessage,
     ToolResultMessage,
     UserMessage,
 )
@@ -1096,9 +1097,9 @@ class SearchPassages(BaseModel):
 
 class ChatPrompt(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
-    system_prompt: Message | None
-    user_info_prompt: Message | None = None
-    custom_prompt: Message | None
+    system_prompt: SystemMessage | None
+    user_info_prompt: SystemMessage | None = None
+    custom_prompt: SystemMessage | None
     reminder: Message | None
 
 

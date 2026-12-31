@@ -41,6 +41,7 @@ from onyx.llm.models import (
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_BATCH_PROMPT,
     AGENT_COMPACTION_PROMPT,
+    CONVERSATION_SUMMARY,
 )
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.logger import setup_logger
@@ -233,7 +234,9 @@ def messages_after_compaction(
     prefix = messages[:boundary]
     retained: list[Message] = [m for m in prefix if isinstance(m, SystemMessage)]
     if summary:
-        retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
+        retained.append(
+            UserMessage(content=CONVERSATION_SUMMARY.format(summary=summary))
+        )
     # Between-step input and input context do not replace the question that
     # started this task. A retained question keeps no context messages.
     latest_user = next(

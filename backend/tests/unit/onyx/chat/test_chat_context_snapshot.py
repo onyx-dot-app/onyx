@@ -51,6 +51,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.prompts.compression_prompts import CONVERSATION_SUMMARY
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
@@ -598,7 +599,7 @@ def test_compaction_makes_a_new_baseline_from_the_current_context() -> None:
     assert compacted.base == _BETA and compacted.base_message_id is None
     # The prompt prefix holds the current context, with no reminder.
     prompt = prepare_prompt(
-        [SystemMessage(content="Conversation summary:\nEarlier work.")],
+        [UserMessage(content=CONVERSATION_SUMMARY.format(summary="Earlier work."))],
         system_prompt=SystemMessage(content="System"),
         custom_agent_prompt=None,
         reminder_message=None,
@@ -610,7 +611,7 @@ def test_compaction_makes_a_new_baseline_from_the_current_context() -> None:
     assert [message.text for message in prompt] == [
         "System",
         "Deferred tool namespaces:\n- alpha: The alpha tools.\n- beta: The beta tools.",
-        "Conversation summary:\nEarlier work.",
+        CONVERSATION_SUMMARY.format(summary="Earlier work."),
     ]
 
 
@@ -697,7 +698,10 @@ def test_a_reminder_follows_the_base_when_its_step_was_compacted() -> None:
         checkpoint=None,
     )
     prompt = prepare_prompt(
-        [SystemMessage(content="Conversation summary:\nEarlier work."), *history[2:]],
+        [
+            UserMessage(content=CONVERSATION_SUMMARY.format(summary="Earlier work.")),
+            *history[2:],
+        ],
         system_prompt=None,
         custom_agent_prompt=None,
         reminder_message=None,
@@ -708,7 +712,7 @@ def test_a_reminder_follows_the_base_when_its_step_was_compacted() -> None:
     )
     assert [message.text for message in prompt] == [
         "Deferred tool namespaces:\n- alpha: The alpha tools.",
-        "Conversation summary:\nEarlier work.",
+        CONVERSATION_SUMMARY.format(summary="Earlier work."),
         "Added deferred tool namespaces:\n- beta: The beta tools.",
         "",
         "ok",

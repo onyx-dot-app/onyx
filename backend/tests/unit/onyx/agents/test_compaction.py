@@ -98,7 +98,10 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
-from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
+from onyx.prompts.compression_prompts import (
+    AGENT_COMPACTION_PROMPT,
+    CONVERSATION_SUMMARY,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
@@ -467,7 +470,7 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
         checkpoint.model_dump_json()
     )
     remaining = working_messages(reloaded, restored_checkpoint)
-    assert remaining[0].text == f"Conversation summary:\n{checkpoint.summary}"
+    assert remaining[0].text == CONVERSATION_SUMMARY.format(summary=checkpoint.summary)
     assert remaining[-1].text == "Next question"
     assert [message.id for message in remaining[1:]] == ["chat:2", "chat:3"]
 
@@ -584,7 +587,7 @@ def test_compaction_within_task_preserves_tool_effects_and_prepared_steps() -> N
     reloaded_run.result()
     assert reloaded_run.wait_for_idle(2)
     assert any(
-        "Conversation summary:" in message.text
+        "<conversation_summary>" in message.text
         for message in model.generations[-1].messages
     )
 
@@ -801,7 +804,8 @@ def test_context_fitting_reuses_checkpoint_after_content_changes() -> None:
         GenerationContext(flow=LLMFlow.UNTAGGED_INVOKE),
     )
     assert any(
-        message.text == "Conversation summary:\nSummary" for message in request.messages
+        message.text == CONVERSATION_SUMMARY.format(summary="Summary")
+        for message in request.messages
     )
     assert run.snapshot().checkpoint == checkpoint
 
@@ -1255,7 +1259,7 @@ def test_cached_prefix_summary_that_keeps_the_context_size_falls_back_to_batches
         ),
         UserMessage(id="task", content=TASK, cacheable=True),
     ]
-    history[2] = history[2].model_copy(update={"content": "Old evidence"})
+    history[2] = history[2].model_copy(update={"content": "Old evidence. " * 60})
     source = _fill(model, history, 0.9)
 
     run, _ = _compact(model, source)
@@ -1762,7 +1766,7 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
     assert [
         message.text for message in working_messages(history, checkpoint, input_start=0)
     ] == [
-        f"Conversation summary:\n{checkpoint.summary}",
+        CONVERSATION_SUMMARY.format(summary=checkpoint.summary),
         TASK,
         "Child research findings",
     ]
@@ -1937,7 +1941,7 @@ def test_checkpoint_cannot_cover_unanswered_input_across_system_messages() -> No
         AssistantMessage(id="answer", content=[TextContent(text="Findings")])
     )
     assert working_messages(messages, checkpoint) == [
-        SystemMessage(content="Conversation summary:\nFile reference"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="File reference")),
         *messages[1:],
     ]
 
@@ -1965,7 +1969,7 @@ def test_checkpoint_cannot_split_completed_tool_calls() -> None:
         CompactionCheckpoint(summary="Evidence", covered_through_message_id="result"),
     )
     assert compacted == [
-        SystemMessage(content="Conversation summary:\nEvidence"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="Evidence")),
         messages[-1],
     ]
 
@@ -2059,7 +2063,7 @@ def test_compaction_identity_survives_suspension_and_resume(
     assert result is not None
     assert result.id == f"{state.steps[0].message.id}:result:call-1"
     assert model.generations[-1].messages[0].text == (
-        f"Conversation summary:\n{summary}" if summary else TASK
+        CONVERSATION_SUMMARY.format(summary=summary) if summary else TASK
     )
 
 
@@ -2122,7 +2126,7 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         summary="Research progress", covered_through_message_id=covered_id
     )
     assert working_messages(messages, checkpoint, input_start=input_start) == [
-        SystemMessage(content="Conversation summary:\nResearch progress"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="Research progress")),
         messages[0],
         *messages[covered_index + 1 :],
     ]

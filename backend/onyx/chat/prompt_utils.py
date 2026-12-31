@@ -48,6 +48,7 @@ from onyx.llm.models import (
 from onyx.prompts.chat_prompts import (
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
+    CUSTOM_INSTRUCTIONS,
     DEFAULT_SYSTEM_PROMPT,
     IMAGE_GEN_REMINDER,
     LAST_CYCLE_CITATION_REMINDER,
@@ -346,7 +347,9 @@ def build_chat_prompt(
     return ChatPrompt(
         system_prompt=SystemMessage(content=system) if system else None,
         user_info_prompt=SystemMessage(content=user_info) if user_info else None,
-        custom_prompt=UserMessage(content=custom) if custom else None,
+        custom_prompt=SystemMessage(content=CUSTOM_INSTRUCTIONS.format(text=custom))
+        if custom
+        else None,
         reminder=UserMessage(
             content=reminder, metadata=PromptMetadata(is_reminder=True)
         )
@@ -878,13 +881,13 @@ def _cacheable(message: Message) -> Message:
 def prepare_prompt(
     messages: Sequence[Message],
     *,
-    system_prompt: Message | None,
-    custom_agent_prompt: Message | None,
+    system_prompt: SystemMessage | None,
+    custom_agent_prompt: SystemMessage | None,
     reminder_message: Message | None,
     context_files: ExtractedContextFiles | None,
     token_counter: Callable[[str], int],
     search_passage_cache: SearchPassageCache,
-    user_info_prompt: Message | None = None,
+    user_info_prompt: SystemMessage | None = None,
     context: StepContext | None = None,
     session_files_message: Message | None = None,
     request_context_message: Message | None = None,
@@ -898,6 +901,10 @@ def prepare_prompt(
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
     deduplicated once.
+
+    System messages hold instructions and lead the prompt; files and
+    conversation go in user messages after them. Some chat templates, such as
+    Qwen's on vLLM, refuse a system message that is not first.
 
     `context` is the step's chat context (chat/context_snapshot.py): the
     skills catalog and the deferred namespaces of its base snapshot follow
@@ -972,12 +979,11 @@ def prepare_prompt(
             )
             if text
         )
-    if agent_instructions is not None:
-        # Before the custom prompt, a user message: some chat templates refuse
-        # a system message after a user message.
-        result.append(SystemMessage(content=agent_instructions))
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
+    if agent_instructions is not None:
+        # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
+        result.append(SystemMessage(content=agent_instructions))
     if session_files_message is not None:
         # After the instructions, so a new file leaves their cache prefix intact.
         result.append(session_files_message.model_copy())

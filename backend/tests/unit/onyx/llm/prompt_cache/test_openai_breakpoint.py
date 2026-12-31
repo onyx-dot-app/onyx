@@ -561,7 +561,14 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
     assert bodies[0]["input"][0] == {
         "type": "message",
         "role": "system",
-        "content": [{"type": "input_text", "text": "Stable instructions"}],
+        # A new chat reads the instructions that another chat cached here.
+        "content": [
+            {
+                "type": "input_text",
+                "text": "Stable instructions",
+                "prompt_cache_breakpoint": {"mode": "explicit"},
+            }
+        ],
     }
     assert bodies[0]["input"][1]["content"] == [
         {**_MARKED_QUESTION[0], "type": "input_text"}

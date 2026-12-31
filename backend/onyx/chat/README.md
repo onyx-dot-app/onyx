@@ -53,9 +53,12 @@ the context instead (see "Reminders").
 
 ## Custom Agent Prompt
 
-The custom agent instructions are a separate user message in the fixed preamble, before project files and chronological history.
-They stay in the same position as the conversation grows. If the agent replaces the base system prompt, its system instructions
-use the system-message role; project instructions remain a separate user message.
+The custom agent instructions are a system message in the fixed preamble, after the base prompt and the user information and
+before project files and chronological history. They stay in the same position as the conversation grows. If the agent replaces
+the base system prompt, its system instructions come first; project instructions follow as a separate system message.
+
+System messages hold instructions and lead the prompt. Files, the compaction summary and the conversation go in user messages
+after them, because they hold data. Some chat templates, such as Qwen's on vLLM, reject a system message that is not first.
 
 ## How Files are handled
 

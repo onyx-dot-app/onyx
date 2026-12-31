@@ -296,8 +296,8 @@ class ChatFeature(AgentFeature):
             )
         self.custom_agent_prompt = custom_agent_prompt
         self.session_files_prompt = session_files_prompt
-        # A user message, like the custom prompt before it: some chat
-        # templates refuse a system message after a user message.
+        # A user message: it is data, and it follows the shared instructions
+        # so that a new file leaves their cache prefix intact.
         self.session_files_message = (
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )

@@ -46,7 +46,6 @@ from onyx.chat.run_store import agent_result_message
 from onyx.llm.model_request import AssistantMessage as RequestAssistantMessage
 from onyx.llm.model_request import (
     CacheableMessage,
-    later_system_messages_as_user,
     merge_leading_system_messages,
     serialize_request,
     serialize_tools,
@@ -221,7 +220,6 @@ SOURCES = (
         prepare_request_messages,
         serialize_request,
         merge_leading_system_messages,
-        later_system_messages_as_user,
     ),
 )
 
