@@ -64,6 +64,7 @@ from onyx.integrations.keep_alive import (
     _ATTEMPT_KEY_PREFIX,
     MAX_RENEWAL_THREADS,
     renew_idle_in_background,
+    renewal_work,
 )
 from onyx.integrations.models import (
     ActionSettings,
@@ -753,13 +754,6 @@ class _IdleGrants:
         )
 
 
-def _wait_for_renewals() -> None:
-    for thread in threading.enumerate():
-        if thread.name == "integration-keep-alive":
-            thread.join(timeout=30)
-            assert not thread.is_alive()
-
-
 @pytest.mark.parametrize(
     "auth_mode", [IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMode.SHARED]
 )
@@ -784,7 +778,7 @@ def test_a_sign_in_that_no_call_uses_stays_alive_while_its_member_chats(
             get_cache_backend().delete(f"{_ATTEMPT_KEY_PREFIX}{connection_id}")
             for _ in range(2):
                 assert _build(db_session, user, configuration)
-                _wait_for_renewals()
+                assert renewal_work.wait_idle(timeout=30)
             db_session.expire_all()
 
     assert grants.requests == 4
@@ -819,13 +813,13 @@ def test_idle_sign_ins_of_a_server_that_does_not_answer_take_few_threads(
         ]
     finally:
         token_endpoint.release.set()
-        _wait_for_renewals()
+        assert renewal_work.wait_idle(timeout=30)
 
     assert len(running) == MAX_RENEWAL_THREADS
     assert len(token_endpoint.requests) == MAX_RENEWAL_THREADS
     # The turn that found no free thread did not use up the attempt of the day.
     renew_idle_in_background(connections[MAX_RENEWAL_THREADS:])
-    _wait_for_renewals()
+    assert renewal_work.wait_idle(timeout=30)
     assert len(token_endpoint.requests) == count
 
 

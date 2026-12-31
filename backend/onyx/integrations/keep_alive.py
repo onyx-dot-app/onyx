@@ -6,6 +6,7 @@ import threading
 from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 
+from onyx.agents.concurrency import WorkTracker
 from onyx.cache.factory import get_cache_backend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IntegrationConnectionStatus
@@ -26,7 +27,10 @@ _ATTEMPT_KEY_PREFIX = "integration_keep_alive:"
 # A sign-in server that does not answer keeps at most this many threads of the
 # process. A turn that finds no free one leaves the renewal to a later turn.
 MAX_RENEWAL_THREADS = 4
+# One token request ends within this time.
+_SHUTDOWN_WAIT_S = 35.0
 _free_threads = threading.BoundedSemaphore(MAX_RENEWAL_THREADS)
+renewal_work = WorkTracker()
 
 
 def is_idle(connection: IntegrationConnection) -> bool:
@@ -46,14 +50,14 @@ def renew_idle_in_background(connections: Collection[IntegrationConnection]) -> 
     if not connections or not _free_threads.acquire(blocking=False):
         return
     idle = [(connection.id, connection.integration_id) for connection in connections]
+    renewal_work.started()
     try:
-        # Not a daemon: a process that stops waits for the renewal that runs,
-        # because the service can have ended the old refresh token.
         start_thread_with_context(
             _renew_idle, name="integration-keep-alive", args=(idle,)
         )
     except Exception:
         _free_threads.release()
+        renewal_work.finished()
         logger.exception("Could not start the renewal of the idle sign-ins")
 
 
@@ -70,6 +74,7 @@ def _renew_idle(idle: Collection[tuple[int, int]]) -> None:
         logger.exception("Could not renew the idle sign-ins")
     finally:
         _free_threads.release()
+        renewal_work.finished()
 
 
 def _renew(connection_id: int, integration_id: int) -> None:
@@ -80,3 +85,12 @@ def _renew(connection_id: int, integration_id: int) -> None:
             return
         user_id = connection.user_id
     renew_connection(connection_id, user_id, integration)
+
+
+def finish_renewals() -> None:
+    """Wait for the renewals before the API server stops: the service can have
+    ended the old refresh token. uvicorn ends the process with a signal, so the
+    exit does not wait for the threads. The exit of a worker does: they are not
+    daemons."""
+    if not renewal_work.wait_idle(_SHUTDOWN_WAIT_S):
+        logger.warning("Sign-in renewals did not end before the shutdown")

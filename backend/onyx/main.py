@@ -72,6 +72,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.file_store.file_store import get_default_file_store
 from onyx.hooks.registry import validate_registry
+from onyx.integrations.keep_alive import finish_renewals
 from onyx.llm.litellm_preload import preload_litellm
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.redis.redis_pool import log_redis_server_diagnostics
@@ -551,6 +552,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
                 logger.error("Chat turns did not drain before API shutdown")
         except Exception:
             logger.exception("Failed to drain chat turns on shutdown")
+
+        await run_in_threadpool(finish_renewals)
 
         try:
             shutdown_file_copies()
