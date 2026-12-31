@@ -712,10 +712,10 @@ class _OnyxConfluence:
 
     def _use_current_token(self) -> None:
         """Rebuilds the client when this or another process renewed the token."""
-        credentials = self._current_credentials()
         if self.static_credentials is not None:
             return
         with self._rebuild_lock:
+            credentials = self._current_credentials()
             if credentials["confluence_access_token"] != self._client_token:
                 self._connect(credentials, self._kwargs)
 
