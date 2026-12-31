@@ -3107,8 +3107,13 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
-            }
+            },
+          "additional_fields_to_index": {
+            "label": "حقول إضافية للفهرسة",
+            "description": "مفاتيح حقول Jira إضافية (على سبيل المثال customfield_10001) يجب تضمين قيمها في نص المشكلة المفهرس، مفصولة بفواصل.",
+            "placeholder": "customfield_10001, customfield_10002"
           }
+        }
         },
         "salesforce": {
           "description": "تهيئة موصل Salesforce",
