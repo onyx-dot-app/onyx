@@ -151,6 +151,10 @@ class ConnectorBase(BaseModel):
     # In seconds, None runs the connector checks only on request
     check_freq: int | None = None
     indexing_start: datetime | None = None
+    # Personal index, SYNC connectors only: check a synced grant at search
+    # time with the user's own sign-in on the integration.
+    search_time_check: bool = False
+    integration_id: int | None = None
 
 
 class ConnectorUpdateRequest(ConnectorBase):
@@ -190,6 +194,8 @@ class ConnectorSnapshot(ConnectorBase):
                 or [association.credential.id for association in connector.credentials]
             ),
             indexing_start=connector.indexing_start,
+            search_time_check=connector.search_time_check,
+            integration_id=connector.integration_id,
             time_created=connector.time_created,
             time_updated=connector.time_updated,
         )

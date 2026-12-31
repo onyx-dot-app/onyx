@@ -16245,6 +16245,13 @@ export interface components {
             prune_freq?: number | null;
             /** Check Freq */
             check_freq?: number | null;
+            /**
+             * Search Time Check
+             * @default false
+             */
+            search_time_check: boolean;
+            /** Integration Id */
+            integration_id?: number | null;
         };
         /** ConnectorFileInfo */
         ConnectorFileInfo: {
@@ -16338,6 +16345,13 @@ export interface components {
             check_freq?: number | null;
             /** Indexing Start */
             indexing_start?: string | null;
+            /**
+             * Search Time Check
+             * @default false
+             */
+            search_time_check: boolean;
+            /** Integration Id */
+            integration_id?: number | null;
             /** Id */
             id: number;
             /** Credential Ids */
@@ -16393,6 +16407,13 @@ export interface components {
             check_freq?: number | null;
             /** Indexing Start */
             indexing_start?: string | null;
+            /**
+             * Search Time Check
+             * @default false
+             */
+            search_time_check: boolean;
+            /** Integration Id */
+            integration_id?: number | null;
             access_type: components["schemas"]["AccessType"];
             /** Groups */
             groups?: number[];
@@ -23168,6 +23189,13 @@ export interface components {
             prune_freq?: number | null;
             /** Check Freq */
             check_freq?: number | null;
+            /**
+             * Search Time Check
+             * @default false
+             */
+            search_time_check: boolean;
+            /** Integration Id */
+            integration_id?: number | null;
         };
         /**
          * ProposedPairingValidation

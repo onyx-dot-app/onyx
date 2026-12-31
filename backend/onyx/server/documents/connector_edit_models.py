@@ -41,6 +41,9 @@ class ConnectorEditProposal(BaseModel):
     refresh_freq: int | None = None
     prune_freq: int | None = None
     check_freq: int | None = None
+    # Personal index, SYNC only. Omitted keeps the current values.
+    search_time_check: bool = False
+    integration_id: int | None = None
 
 
 class ConnectorEditPlanResponse(BaseModel):

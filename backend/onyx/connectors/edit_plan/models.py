@@ -35,6 +35,11 @@ class PairState(BaseModel):
     # How often the pair's checks run on a schedule; None runs them only on
     # request.
     check_freq: int | None = None
+    # Personal index, SYNC only: check synced grants at search time with each
+    # user's own sign-in on the integration. Left out of a proposed state,
+    # both keep their current values.
+    search_time_check: bool = False
+    integration_id: int | None = None
 
     @field_validator("data_access_group_ids")
     @classmethod
