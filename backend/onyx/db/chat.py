@@ -31,7 +31,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import MultipleResultsFound
-from sqlalchemy.orm import Session, aliased, joinedload, load_only, selectinload
+from sqlalchemy.orm import (
+    InstrumentedAttribute,
+    Session,
+    aliased,
+    joinedload,
+    load_only,
+    selectinload,
+)
 from sqlalchemy.sql.expression import ColumnElement
 from sqlalchemy.sql.selectable import CTE, LateralFromClause, Select
 
@@ -131,6 +138,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     artifact_type,
     artifact_url,
     published_display_path,
+    shared_artifact_url,
     shown_artifact,
 )
 from onyx.utils.logger import setup_logger
@@ -2021,6 +2029,45 @@ def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
     )
 
 
+def _reachable_artifact(
+    user_id: UUID, shared_page_ids: Collection[UUID]
+) -> ColumnElement[bool]:
+    """The artifacts that a search or a read reaches: the user's own in a
+    listable chat (`_listable_chat`), and of `shared_page_ids`
+    (db/hosted_page.py:get_shared_page_ids) those of other users whose chat
+    is not deleted."""
+    own = and_(ChatArtifact.user_id == user_id, _listable_chat(user_id))
+    if not shared_page_ids:
+        return own
+    return or_(
+        own,
+        and_(
+            ChatArtifact.id.in_(shared_page_ids),
+            ChatArtifact.user_id != user_id,
+            ChatSession.deleted.is_(False),
+        ),
+    )
+
+
+def _own_only[T](user_id: UUID, column: InstrumentedAttribute[T]) -> ColumnElement[T]:
+    """`column` for the user's own artifact and NULL for a shared one, which
+    shows no chat id and no chat title."""
+    return case((ChatArtifact.user_id == user_id, column))
+
+
+def _shared_by(user_id: UUID) -> ColumnElement[str | None]:
+    """The owner's email for an artifact of another user, else NULL."""
+    owner = User.__table__
+    return case(
+        (
+            ChatArtifact.user_id != user_id,
+            select(owner.c.email)
+            .where(owner.c.id == ChatArtifact.user_id)
+            .scalar_subquery(),
+        )
+    ).label("shared_by")
+
+
 def _listed_artifact(row: Row) -> ListedArtifact:
     return ListedArtifact(
         library_file_id=row.id,
@@ -2037,7 +2084,10 @@ def _listed_artifact(row: Row) -> ListedArtifact:
         chat_id=row.chat_session_id,
         chat_title=row.description,
         path=published_display_path(row.path),
-        url=artifact_url(row.id, row.version),
+        url=artifact_url(row.id, row.version)
+        if row.shared_by is None
+        else shared_artifact_url(row.id),
+        shared_by=row.shared_by,
     )
 
 
@@ -2047,13 +2097,15 @@ def _user_published_files(
     *,
     chat_session_id: UUID | None,
     filters: LibraryListFilters,
+    shared_page_ids: Collection[UUID] = (),
 ) -> tuple[Select, LateralFromClause] | None:
     """The files that the model published in the user's listable chats
     (`_listable_chat`), only `chat_session_id`'s when set, that pass
     `filters`: one row for each artifact with its chat's title and its
     newest available version, the lateral `newest`, whose name (the
-    artifact's effective name) the type filters use. None when
-    `chat_session_id` is not a listable chat of the user."""
+    artifact's effective name) the type filters use. With `shared_page_ids`,
+    also the artifacts of other users among them (`_reachable_artifact`).
+    None when `chat_session_id` is not a listable chat of the user."""
     listable = _listable_chat(user_id)
     if (
         chat_session_id is not None
@@ -2073,14 +2125,15 @@ def _user_published_files(
             ChatArtifact.path,
             ChatArtifact.created_at,
             ChatArtifact.updated_at,
-            ChatArtifact.chat_session_id,
+            _own_only(user_id, ChatArtifact.chat_session_id).label("chat_session_id"),
             ChatArtifact.index_status,
-            ChatSession.description,
+            _own_only(user_id, ChatSession.description).label("description"),
+            _shared_by(user_id),
             newest,
         )
         .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .join(newest, true())
-        .where(ChatArtifact.user_id == user_id, listable)
+        .where(_reachable_artifact(user_id, shared_page_ids))
     )
     if chat_session_id is not None:
         statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
@@ -2190,15 +2243,21 @@ def get_user_artifact_search_candidates(
     artifact_ids: Collection[UUID] | None,
     term_sets: Sequence[Sequence[str]],
     limit: int,
+    shared_page_ids: Collection[UUID] = (),
 ) -> list[tuple[UUID, tuple[bool, ...]]] | None:
     """Up to `limit` of the user's published files that a search reaches
     (`_user_published_files`), only `artifact_ids` when set, latest change
     (publish or rename) first from ix_chat_artifact_user_id_updated_at: the ID of each, and for
     each of `term_sets` whether every term is in the file's name, its title
     or its chat's title, in any case; an empty term set matches no file.
+    The chat title of a file of `shared_page_ids` matches nothing.
     None when `chat_session_id` is not a listable chat of the user."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        shared_page_ids=shared_page_ids,
     )
     if found is None:
         return None
@@ -2213,7 +2272,7 @@ def get_user_artifact_search_candidates(
                             or_(
                                 newest.c.name.icontains(term, autoescape=True),
                                 newest.c.title.icontains(term, autoescape=True),
-                                ChatSession.description.icontains(
+                                _own_only(user_id, ChatSession.description).icontains(
                                     term, autoescape=True
                                 ),
                             )
@@ -2244,13 +2303,18 @@ def get_user_published_files_by_id(
     *,
     chat_session_id: UUID | None,
     filters: LibraryListFilters,
+    shared_page_ids: Collection[UUID] = (),
 ) -> dict[UUID, tuple[ListedArtifact, bool]]:
     """The files of `artifact_ids` that are still among the user's
     published files (`_user_published_files`), as a page shows them
     (`shown_artifact`), each with whether its newest version is in the
     search index (`ChatArtifactIndexStatus.INDEXED`)."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        shared_page_ids=shared_page_ids,
     )
     if found is None or not artifact_ids:
         return {}
@@ -2273,6 +2337,7 @@ def get_user_published_file(
     file_id: str | None = None,
     artifact_id: UUID | None = None,
     version: int | None = None,
+    shared_page_ids: Collection[UUID] = (),
 ) -> ListedArtifact | None:
     """The published file `file_id`, any version of its artifact, or else
     the artifact `artifact_id`'s `version`, by default its newest available
@@ -2280,7 +2345,10 @@ def get_user_published_file(
     object is not missing; else None. Any other file, such as a thumbnail or
     an upload, is None. Its name, path and chat title are not cut
     (shown_artifact cuts them for a result). It has
-    the artifact's latest_version_number, its newest available version."""
+    the artifact's latest_version_number, its newest available version.
+    With `shared_page_ids`, also the newest available version of an artifact
+    of another user among them (`_reachable_artifact`), and never an earlier
+    one, which can hold what its owner removed before the share."""
     newest = _newest_available_version(
         version, file_id=file_id if artifact_id is None else None
     )
@@ -2291,8 +2359,9 @@ def get_user_published_file(
             ChatArtifact.path,
             ChatArtifact.created_at,
             ChatArtifact.updated_at,
-            ChatArtifact.chat_session_id,
-            ChatSession.description,
+            _own_only(user_id, ChatArtifact.chat_session_id).label("chat_session_id"),
+            _own_only(user_id, ChatSession.description).label("description"),
+            _shared_by(user_id),
             newest,
             latest.c.version.label("latest_version"),
         )
@@ -2308,11 +2377,12 @@ def get_user_published_file(
                 if artifact_id is None
                 else artifact_id
             ),
-            ChatArtifact.user_id == user_id,
-            _listable_chat(user_id),
+            _reachable_artifact(user_id, shared_page_ids),
         )
     ).one_or_none()
     if row is None:
+        return None
+    if row.shared_by is not None and row.version != row.latest_version:
         return None
     artifact = _listed_artifact(row)
     artifact.latest_version_number = row.latest_version

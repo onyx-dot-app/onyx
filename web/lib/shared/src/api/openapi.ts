@@ -541,8 +541,8 @@ export interface paths {
         };
         /**
          * List Hosted Pages As Admin
-         * @description The hosted pages of every user, latest change first. It
-         *     also answers while hosted pages are off, so that an admin can still
+         * @description The hosted pages of every user with their shares, latest change first.
+         *     It also answers while hosted pages are off, so that an admin can still
          *     delete a page.
          */
         get: operations["list_hosted_pages_as_admin"];
@@ -575,6 +575,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/admin/pages/{artifact_id}/shares/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Hosted Page User Share As Admin
+         * @description Removes a user's share of a hosted page of the admin's list. NOT_FOUND
+         *     for a share that the list does not have.
+         */
+        delete: operations["remove_hosted_page_user_share_as_admin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/admin/pages/{artifact_id}/shares/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Hosted Page Group Share As Admin
+         * @description Removes a group's share of a hosted page of the admin's list.
+         *     NOT_FOUND for a share that the list does not have.
+         */
+        delete: operations["remove_hosted_page_group_share_as_admin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/shared-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Shared Hosted Pages
+         * @description The hosted pages of other users that are shared with the user, each
+         *     with the user's highest role, latest change first.
+         */
+        get: operations["list_shared_hosted_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Page Shares
+         * @description The users and the groups that the user's own hosted page is shared
+         *     with. It never lists a group's members.
+         */
+        get: operations["list_hosted_page_shares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/shares/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Share Hosted Page With User
+         * @description Shares the user's own hosted page with another user, or changes the
+         *     role of that user's share.
+         */
+        put: operations["share_hosted_page_with_user"];
+        post?: never;
+        /**
+         * Remove Hosted Page User Share
+         * @description A second call changes nothing.
+         */
+        delete: operations["remove_hosted_page_user_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/shares/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Share Hosted Page With Group
+         * @description Shares the user's own hosted page with a user group that the user can
+         *     pick, or changes the role of that group's share. FEATURE_NOT_AVAILABLE
+         *     below the Enterprise plan.
+         */
+        put: operations["share_hosted_page_with_group"];
+        post?: never;
+        /**
+         * Remove Hosted Page Group Share
+         * @description A second call changes nothing.
+         */
+        delete: operations["remove_hosted_page_group_share"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/open": {
         parameters: {
             query?: never;
@@ -586,9 +721,9 @@ export interface paths {
         put?: never;
         /**
          * Record Hosted Page Open
-         * @description Records that the user opened their hosted page, which keeps the page
-         *     from the delete of unused pages. The web app calls it when it runs the
-         *     page.
+         * @description Records that the user opened a hosted page, their own or one that is
+         *     shared with them, which keeps the page from the delete of unused pages.
+         *     The web app calls it when it runs the page.
          */
         post: operations["record_hosted_page_open"];
         delete?: never;
@@ -606,8 +741,8 @@ export interface paths {
         };
         /**
          * Search Hosted Pages Of User
-         * @description The user's own hosted pages whose title or file name has `query`,
-         *     latest change first. With no query, the most recent ones.
+         * @description The hosted pages that the user owns or has a share of, whose title or
+         *     file name has `query`, latest change first. With no query, the most recent ones.
          */
         get: operations["search_hosted_pages_of_user"];
         put?: never;
@@ -627,8 +762,9 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of the user's own hosted page. No cache keeps it, so
-         *     a page that stops being hosted stops being served.
+         * @description The newest version of a hosted page, for its owner and for a user that
+         *     it is shared with. No cache keeps it, so a page that stops being hosted
+         *     or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
@@ -13335,6 +13471,7 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            shares: components["schemas"]["HostedPageShares"];
         };
         /** AdminIntegration */
         AdminIntegration: {
@@ -19113,6 +19250,22 @@ export interface components {
          * @enum {string}
          */
         HookValidateStatus: "passed" | "auth_failed" | "timeout" | "cannot_connect";
+        /** HostedPageGroupShare */
+        HostedPageGroupShare: {
+            /** Group Id */
+            group_id: number;
+            /** Name */
+            name: string;
+            role: components["schemas"]["HostedPageRole"];
+        };
+        /**
+         * HostedPageRole
+         * @description What a user may do with a hosted page, lowest first. A share holds
+         *     VIEWER, COMMENTER or EDITOR, and the page's owner is OWNER. The
+         *     comparisons follow this order, so `max` gives the highest role.
+         * @enum {string}
+         */
+        HostedPageRole: "VIEWER" | "COMMENTER" | "EDITOR" | "OWNER";
         /**
          * HostedPageSearchResponse
          * @description The user's hosted pages that match a search (GET /chat/page-search).
@@ -19141,6 +19294,31 @@ export interface components {
             published_at: string;
         };
         /**
+         * HostedPageShareRequest
+         * @description The role of a share of a hosted page
+         *     (PUT /chat/pages/{artifact_id}/shares/users/{user_id} and
+         *     .../shares/groups/{group_id}).
+         */
+        HostedPageShareRequest: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "VIEWER" | "COMMENTER" | "EDITOR";
+        };
+        /**
+         * HostedPageShares
+         * @description The users and the groups that a hosted page is shared with, by email
+         *     and by name (GET /chat/pages/{artifact_id}/shares). A group share never
+         *     lists the group's members.
+         */
+        HostedPageShares: {
+            /** Users */
+            users: components["schemas"]["HostedPageUserShare"][];
+            /** Groups */
+            groups: components["schemas"]["HostedPageGroupShare"][];
+        };
+        /**
          * HostedPageState
          * @description Whether the user's own chat artifact is a hosted page
          *     (GET /chat/artifacts/{artifact_id}/page).
@@ -19149,10 +19327,21 @@ export interface components {
             /** Hosted */
             hosted: boolean;
         };
+        /** HostedPageUserShare */
+        HostedPageUserShare: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["HostedPageRole"];
+        };
         /**
          * HostedPageView
-         * @description The newest version of a hosted page, for its owner
-         *     (GET /chat/pages/{artifact_id}).
+         * @description The newest version of a hosted page, for its owner and for a user
+         *     that it is shared with (GET /chat/pages/{artifact_id}).
          */
         HostedPageView: {
             /**
@@ -19175,6 +19364,11 @@ export interface components {
             updated_at: string;
             /** Html */
             html: string;
+            /** Owner Email */
+            owner_email: string;
+            role: components["schemas"]["HostedPageRole"];
+            /** Has Shares */
+            has_shares: boolean;
         };
         /** IdReturn */
         IdReturn: {
@@ -22465,6 +22659,13 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PaginatedReturn[SharedHostedPage] */
+        PaginatedReturn_SharedHostedPage_: {
+            /** Items */
+            items: components["schemas"]["SharedHostedPage"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[SyncAttemptErrorSnapshot] */
         PaginatedReturn_SyncAttemptErrorSnapshot_: {
             /** Items */
@@ -25742,6 +25943,30 @@ export interface components {
             time_updated: string;
             /** Latest Message Id */
             latest_message_id?: number | null;
+        };
+        /**
+         * SharedHostedPage
+         * @description A hosted page of another user that is shared with the user
+         *     (GET /chat/shared-pages).
+         */
+        SharedHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Owner Email */
+            owner_email: string;
+            role: components["schemas"]["HostedPageRole"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ShowWidgetStart
@@ -30388,9 +30613,14 @@ export type HookResponse = components['schemas']['HookResponse'];
 export type HookUpdateRequest = components['schemas']['HookUpdateRequest'];
 export type HookValidateResponse = components['schemas']['HookValidateResponse'];
 export type HookValidateStatus = components['schemas']['HookValidateStatus'];
+export type HostedPageGroupShare = components['schemas']['HostedPageGroupShare'];
+export type HostedPageRole = components['schemas']['HostedPageRole'];
 export type HostedPageSearchResponse = components['schemas']['HostedPageSearchResponse'];
 export type HostedPageSearchResult = components['schemas']['HostedPageSearchResult'];
+export type HostedPageShareRequest = components['schemas']['HostedPageShareRequest'];
+export type HostedPageShares = components['schemas']['HostedPageShares'];
 export type HostedPageState = components['schemas']['HostedPageState'];
+export type HostedPageUserShare = components['schemas']['HostedPageUserShare'];
 export type HostedPageView = components['schemas']['HostedPageView'];
 export type IdReturn = components['schemas']['IdReturn'];
 export type ImageGenerationFinal = components['schemas']['ImageGenerationFinal'];
@@ -30623,6 +30853,7 @@ export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['Pa
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
+export type PaginatedReturnSharedHostedPage = components['schemas']['PaginatedReturn_SharedHostedPage_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
 export type PasswordLoginHandoffResponse = components['schemas']['PasswordLoginHandoffResponse'];
 export type PatScopeOption = components['schemas']['PatScopeOption'];
@@ -30831,6 +31062,7 @@ export type SetGroupManagerRequest = components['schemas']['SetGroupManagerReque
 export type SetPreferredResponseRequest = components['schemas']['SetPreferredResponseRequest'];
 export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
+export type SharedHostedPage = components['schemas']['SharedHostedPage'];
 export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
 export type SignInMethodKind = components['schemas']['SignInMethodKind'];
 export type SignInMethodRemoveBlock = components['schemas']['SignInMethodRemoveBlock'];
@@ -32059,6 +32291,269 @@ export interface operations {
             header?: never;
             path: {
                 artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hosted_page_user_share_as_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hosted_page_group_share_as_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_shared_hosted_pages: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_SharedHostedPage_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_page_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageShares"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_hosted_page_with_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageShareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hosted_page_user_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_hosted_page_with_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageShareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_hosted_page_group_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                group_id: number;
             };
             cookie?: never;
         };

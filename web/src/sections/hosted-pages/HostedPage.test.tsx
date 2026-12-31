@@ -26,8 +26,12 @@ const PAGE: HostedPageView = {
   version: 3,
   updated_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
   html: "<!DOCTYPE html><h1>Sales</h1>",
+  owner_email: "ana@example.com",
+  role: "OWNER",
+  has_shares: false,
 };
 const UNAVAILABLE = "This artifact is not available";
+const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -43,11 +47,13 @@ describe("HostedPage", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  async function renderPage(response: Response) {
+  async function renderPage(response: Response, focusThrottleInterval = 5000) {
     fetchMock.mockResolvedValueOnce(response);
     // A page that runs reports its open.
     if (response.ok) fetchMock.mockResolvedValueOnce(json(null));
-    const view = render(<HostedPage artifactId={ARTIFACT_ID} />);
+    const view = render(<HostedPage artifactId={ARTIFACT_ID} />, {
+      swrConfig: { focusThrottleInterval },
+    });
     await act(async () => {});
     return view;
   }
@@ -85,6 +91,7 @@ describe("HostedPage", () => {
       "href",
       "/app"
     );
+    expect(bar().getByRole("button", { name: "Share" })).toBeEnabled();
     // The chat is one step away, in the menu beside the name.
     expect(bar().queryByRole("link", { name: "Open chat" })).toBeNull();
     await setupUser().click(
@@ -93,6 +100,8 @@ describe("HostedPage", () => {
     expect(
       await screen.findByRole("menuitem", { name: "Open chat" })
     ).toHaveAttribute("href", `/app?chatId=chat-1&artifactId=${ARTIFACT_ID}`);
+    // The owner knows whose page it is.
+    expect(bar().queryByText(/Shared by/)).toBeNull();
     const frame = document.querySelector("iframe");
     expect(frame).toHaveAttribute("title", "Sales dashboard");
     expect(frame).toHaveAttribute("sandbox", "allow-scripts");
@@ -115,6 +124,52 @@ describe("HostedPage", () => {
       ).toContain("Newer")
     );
     expect(document.querySelector("iframe")).not.toBe(first);
+  });
+
+  test("a shared user has no way to the chat and cannot stop the hosting", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared));
+    expect(bar().getByText("Sales dashboard")).toBeVisible();
+    await setupUser().click(
+      bar().getByRole("button", { name: "Artifact options" })
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Copy link" })
+    ).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  test("an open page learns of a new role on focus and keeps its frame", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared), 0);
+    expect(bar().getByText(/Viewer/)).toBeVisible();
+    const frame = document.querySelector("iframe");
+    fetchMock.mockImplementation(async () =>
+      json({ ...shared, role: "COMMENTER" })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await bar().findByText(/Commenter/)).toBeVisible();
+    expect(bar().queryByText(/Viewer/)).toBeNull();
+    expect(document.querySelector("iframe")).toBe(frame);
+    // The page stayed open: no second open is recorded.
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/open"))
+    ).toHaveLength(1);
+  });
+
+  test("a share that ended closes the open page on focus", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }), 0);
+    fetchMock.mockImplementation(async () =>
+      json({ detail: "Artifact not found" }, 404)
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
@@ -216,5 +271,88 @@ describe("HostedPage", () => {
       bar().getByRole("button", { name: "Artifact options" })
     ).toBeEnabled();
     expect(go).not.toHaveBeenCalled();
+  });
+
+  // The server gives a reader no chat. An older server still names it.
+  test.each([null, "chat-1"])(
+    "a reader with a share sees the owner and nothing of the owner's (chat %s)",
+    async (chatId) => {
+      await renderPage(json({ ...PAGE, role: "VIEWER", chat_id: chatId }));
+      expect(bar().getByText("Sales dashboard")).toBeVisible();
+      expect(
+        bar().getByText("Shared by ana@example.com · Viewer")
+      ).toBeVisible();
+      expect(document.querySelector("iframe")).not.toBeNull();
+
+      expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
+      // A share of a page is no share of its chat: nothing leads there.
+      expect(document.querySelector('a[href*="chatId"]')).toBeNull();
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        `/api/chat/pages/${ARTIFACT_ID}`,
+        `/api/chat/pages/${ARTIFACT_ID}/open`,
+      ]);
+
+      await setupUser().click(
+        bar().getByRole("button", { name: "Artifact options" })
+      );
+      await screen.findByRole("menuitem", { name: "Copy link" });
+      expect(
+        screen.getAllByRole("menuitem").map((item) => item.textContent)
+      ).toEqual(["Copy link"]);
+    }
+  );
+
+  test("Share opens the page's share dialog for its owner", async () => {
+    await renderPage(json(PAGE));
+    fetchMock.mockImplementation(async (url) =>
+      url === SHARES ? json({ users: [], groups: [] }) : json([])
+    );
+    await setupUser().click(bar().getByRole("button", { name: "Share" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Sales dashboard")).toBeVisible();
+    expect(await dialog.findByText("ana@example.com (you)")).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith(SHARES);
+  });
+
+  test("a page with shares says Shared on the owner's button", async () => {
+    await renderPage(json({ ...PAGE, has_shares: true }));
+    expect(bar().getByRole("button", { name: "Shared" })).toBeEnabled();
+    expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
+  });
+
+  test("the button says Shared once the dialog adds a share", async () => {
+    await renderPage(json(PAGE));
+    let saved = false;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (init?.method === "PUT") saved = true;
+      if (url === SHARES)
+        return json({
+          users: saved
+            ? [{ user_id: "ben-id", email: "ben@example.com", role: "VIEWER" }]
+            : [],
+          groups: [],
+        });
+      if (url === `/api/chat/pages/${ARTIFACT_ID}`)
+        return json({ ...PAGE, has_shares: saved });
+      if (String(url).startsWith("/api/users"))
+        return json([{ id: "ben-id", email: "ben@example.com" }]);
+      return json(null);
+    });
+    const user = setupUser();
+    await user.click(bar().getByRole("button", { name: "Share" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByText("ana@example.com (you)");
+    await user.type(screen.getByRole("combobox"), "ben@");
+    await user.click(
+      await screen.findByRole("option", { name: /ben@example.com/ })
+    );
+
+    // The dialog stays open over the bar.
+    expect(
+      await bar().findByRole("button", { name: "Shared", hidden: true })
+    ).toBeEnabled();
+    // The same HTML keeps the frame that runs.
+    expect(document.querySelectorAll("iframe")).toHaveLength(1);
   });
 });

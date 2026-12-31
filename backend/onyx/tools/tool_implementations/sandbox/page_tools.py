@@ -52,7 +52,8 @@ class HostPageTool(SandboxTool):
     DESCRIPTION = (
         "Publishes a published HTML file as an artifact: it then runs with its scripts "
         "in the file's tab of the chat and at its own link. Only the chat's "
-        "owner can open the link.\n\n"
+        "owner, and the people that the owner shares the artifact with, can open "
+        "the link.\n\n"
         "Usage:\n"
         "- Build the page with the artifact skill first. Any other HTML "
         "file can load unstyled or fail as an artifact.\n"

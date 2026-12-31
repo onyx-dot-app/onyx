@@ -175,6 +175,9 @@
     "settings": {
       "label": "설정"
     },
+    "sharedPages": {
+      "label": "공유된 아티팩트"
+    },
     "signOut": {
       "label": "로그아웃"
     }
@@ -971,7 +974,7 @@
             "loading": "다운그레이드 중..."
           },
           "deleted": {
-            "text": "**삭제:** 사용자 그룹, 서비스 계정 API 키, 토큰 속도 제한, 훅"
+            "text": "**삭제:** 사용자 그룹, 아티팩트의 사용자 그룹 공유, 서비스 계정 API 키, 토큰 속도 제한, 훅"
           },
           "description": "라이선스와 모든 유료 기능을 제거합니다.",
           "disabled": {
@@ -1490,6 +1493,9 @@
           "owner": {
             "header": "소유자"
           },
+          "sharedWith": {
+            "header": "공유 대상"
+          },
           "published": {
             "header": "마지막 게시"
           },
@@ -1498,6 +1504,14 @@
           }
         },
         "neverOpened": "없음",
+        "notShared": "공유 안 됨",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name}의 공유",
+            "title": "액세스 제거"
+          }
+        },
         "deleteButton": {
           "tooltip": "아티팩트 삭제",
           "label": "{name} 삭제"
@@ -1514,9 +1528,22 @@
           "label": "삭제"
         }
       },
+      "removeShareModal": {
+        "title": "공유 제거",
+        "description": {
+          "user": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 아티팩트를 다시 공유할 수 있습니다.",
+          "group": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 그룹 <strong>{sharedWith}</strong>와(과) 더 이상 공유하지 않으시겠습니까? 소유자는 아티팩트를 다시 공유할 수 있습니다."
+        },
+        "submit": {
+          "label": "제거"
+        }
+      },
       "toasts": {
         "deleted": "{name}을(를) 삭제했습니다.",
-        "deleteFailed": "아티팩트를 삭제할 수 없습니다."
+        "deleteFailed": "아티팩트를 삭제할 수 없습니다.",
+        "shareRemoved": "공유를 제거했습니다.",
+        "shareRemovedDetail": "{name}은(는) 더 이상 {sharedWith}와(과) 공유되지 않습니다.",
+        "shareRemoveFailed": "공유를 제거할 수 없습니다."
       }
     },
     "connector": {
@@ -14010,14 +14037,98 @@
       "openChatButton": {
         "label": "채팅 열기"
       },
+      "shareButton": {
+        "label": "공유",
+        "sharedLabel": "공유됨"
+      },
       "updated": {
         "label": "{time} 업데이트됨"
       },
       "refreshButton": {
         "tooltip": "새로 고침"
       },
+      "sharedBy": {
+        "label": "{owner} 님이 공유함 · {role}"
+      },
       "updatedOn": {
         "label": "{date}에 업데이트됨"
+      },
+      "role": {
+        "viewer": {
+          "label": "뷰어"
+        },
+        "commenter": {
+          "label": "댓글 작성자"
+        },
+        "editor": {
+          "label": "편집자"
+        },
+        "owner": {
+          "label": "소유자"
+        }
+      },
+      "shareModal": {
+        "title": "{name} 공유",
+        "loading": "공유 정보를 불러오는 중...",
+        "loadError": "아티팩트의 공유를 불러올 수 없습니다.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {사용자 및 그룹 추가} other {사용자 추가}}",
+          "loadError": "공유할 수 있는 사용자를 불러올 수 없습니다."
+        },
+        "people": {
+          "label": "액세스 권한이 있는 사용자"
+        },
+        "ownerRow": {
+          "title": "{email} (나)"
+        },
+        "accessMenu": {
+          "label": "{name}의 액세스 권한"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "아티팩트를 열고 댓글을 읽습니다"
+          },
+          "commenter": {
+            "description": "댓글을 작성하고 해결할 수도 있습니다"
+          },
+          "editor": {
+            "description": "아티팩트의 새 버전을 게시할 수도 있습니다"
+          }
+        },
+        "saveError": "공유 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
+        "saveFailedFor": "{names}의 변경 사항이 저장되지 않았습니다."
+      },
+      "sharedList": {
+        "title": "공유된 아티팩트",
+        "description": "다른 사용자가 나와 공유한 게시된 아티팩트입니다.",
+        "columns": {
+          "page": {
+            "header": "아티팩트"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "role": {
+            "header": "역할"
+          },
+          "updated": {
+            "header": "마지막 업데이트"
+          }
+        },
+        "openRow": {
+          "label": "{name} 열기"
+        },
+        "empty": {
+          "title": "아직 공유된 아티팩트가 없습니다",
+          "description": "소유자가 아티팩트를 나와 공유하면 여기에 표시됩니다."
+        },
+        "off": {
+          "title": "호스팅된 페이지가 꺼져 있습니다",
+          "description": "관리자가 이 워크스페이스에서 호스팅된 페이지를 켜지 않았습니다."
+        },
+        "error": {
+          "description": "공유된 아티팩트를 불러올 수 없습니다."
+        }
       }
     },
     "rightPanel": {
@@ -18157,7 +18268,7 @@
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
       "trigger": "{source, select, MANUAL_RUN_NOW {수동} other {예약}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} page_not_updated {{hasChat, select, true {실패: 실행이 아티팩트를 업데이트하지 않고 끝났습니다. 채팅을 열어 이유를 확인하세요.} other {실패: 실행이 아티팩트를 업데이트하지 않고 끝났습니다. 한 번 실행으로 다시 시도하세요.}}} page_gone {취소됨: 이 자동화의 아티팩트가 없어졌습니다. 자동화를 편집해 다른 아티팩트를 선택하거나 아티팩트 없음으로 바꾼 다음 재개하세요.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
       "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합 로그인을 기다리고 있었습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다. 이 실행을 보충하려면 이전 실행이 끝난 후 '한 번 실행'을 사용하세요.} other {건너뜀: 실행이 시작되지 않았습니다. '한 번 실행'으로 다시 시도하세요.}}",
       "retiredDetail": "이 실행은 자동화가 채팅으로 옮겨지기 전의 실행이므로 열 수 없습니다.",
       "errorDetail": "{hasChat, select, true {실패: {detail}. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: {detail}. 한 번 실행으로 다시 시도하세요.}}",

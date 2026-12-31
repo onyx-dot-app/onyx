@@ -400,6 +400,11 @@ def artifact_url(artifact_id: UUID, version: int) -> str:
     return f"{WEB_DOMAIN.rstrip('/')}/app/artifacts/{artifact_id}/v{version}"
 
 
+def shared_artifact_url(artifact_id: UUID) -> str:
+    """Where a user opens an artifact that another user shared with them."""
+    return f"{WEB_DOMAIN.rstrip('/')}/artifacts/{artifact_id}"
+
+
 def parse_artifact_url(url: str) -> tuple[UUID, int | None]:
     """The artifact and the version (None: the newest) of a link to an
     artifact, on any origin or without one, with any query or fragment.
@@ -611,10 +616,14 @@ class ListedArtifact(BaseModel):
     # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
-    chat_id: UUID
+    # None for a shared artifact: its chat is its owner's.
+    chat_id: UUID | None
     chat_title: str | None
     path: str
     url: str
+    # The owner's email, only for an artifact that another user shared with
+    # this user: the library tools only search and read its newest version.
+    shared_by: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:

@@ -8,16 +8,18 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 import {
   Button,
   Card,
+  Dropdown,
   InputSingleSelect,
   InputSwitch,
   MessageCard,
   OnyxLoader,
   Table,
+  Tag,
   Text,
   useCreateModal,
   type TableColumn,
 } from "@opal/components";
-import { SvgTrash } from "@opal/icons";
+import { SvgMinusCircle, SvgTrash, SvgUser, SvgUsers } from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import {
   ConfirmationModalLayout,
@@ -38,6 +40,10 @@ import { fetchErrorDetail } from "@/lib/fetcher";
 import {
   deleteHostedPageAsAdmin,
   fetchHostedPagesAsAdmin,
+  hostedPageShareKey,
+  hostedPageShareName,
+  removeHostedPageShareAsAdmin,
+  type HostedPageShare,
 } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { updateAdminSettings } from "@/lib/settings/svc";
@@ -133,9 +139,80 @@ function nameTag(chunks: ReactNode) {
   );
 }
 
+interface SharedPage {
+  page: AdminHostedPage;
+  share: HostedPageShare;
+}
+
+interface PageSharesProps {
+  page: AdminHostedPage;
+  onRemove: (share: HostedPageShare) => void;
+}
+
+/** Who a page is shared with: the first name and how many more. Each tag
+ * opens the list of every share, and a pick asks to remove that one. A group
+ * shows by its name, never by its members. */
+function PageShares({ page, onRemove }: PageSharesProps) {
+  const t = useTranslations("admin.hostedPages");
+  const shares: HostedPageShare[] = [
+    ...page.shares.users,
+    ...page.shares.groups,
+  ];
+  const [first] = shares;
+  if (!first)
+    return (
+      <Text as="span" font="secondary-body" color="text-03">
+        {t("table.notShared")}
+      </Text>
+    );
+  const shareIcon = (share: HostedPageShare) =>
+    "user_id" in share ? SvgUser : SvgUsers;
+  return (
+    <Dropdown>
+      <Section flexDirection="row" justifyContent="start" gap={1} height="fit">
+        <Dropdown.Trigger asChild>
+          <Tag
+            icon={shareIcon(first)}
+            title={hostedPageShareName(first)}
+            truncate
+            onClick={() => undefined}
+          />
+        </Dropdown.Trigger>
+        {/* Its own tag, so a long first name cannot cut the count off. */}
+        {shares.length > 1 && (
+          <Dropdown.Trigger asChild>
+            <Tag
+              title={t("table.shares.more", { count: shares.length - 1 })}
+              onClick={() => undefined}
+            />
+          </Dropdown.Trigger>
+        )}
+      </Section>
+      <Dropdown.Data
+        label={t("table.shares.menu.label", {
+          name: publishedFileLabel(page),
+        })}
+        items={[
+          {
+            kind: "group",
+            title: t("table.shares.menu.title"),
+            items: shares.map((share) => ({
+              kind: "action" as const,
+              id: hostedPageShareKey(share),
+              icon: shareIcon(share),
+              title: hostedPageShareName(share),
+              onSelect: () => onRemove(share),
+            })),
+          },
+        ]}
+      />
+    </Dropdown>
+  );
+}
+
 /** The settings for hosted pages, and every hosted page of the workspace,
- * for an admin, who can delete a page. The list also shows while the setting
- * is off. */
+ * for an admin, who can remove a share of a page and delete a page. The list
+ * also shows while the setting is off. */
 export default function HostedPagesPage() {
   const t = useTranslations("admin.hostedPages");
   const tList = useTranslations("admin.chatPreferences.hostedPages.manage");
@@ -154,9 +231,12 @@ export default function HostedPagesPage() {
   const [deleteTarget, setDeleteTarget] = useState<AdminHostedPage | null>(
     null
   );
+  const [shareTarget, setShareTarget] = useState<SharedPage | null>(null);
+  const [removingShare, setRemovingShare] = useState(false);
   // A target stays set on close so its modal stays mounted while it
   // animates out.
   const deleteModal = useCreateModal();
+  const shareModal = useCreateModal();
 
   const handleDelete = async (page: AdminHostedPage) => {
     try {
@@ -166,6 +246,22 @@ export default function HostedPagesPage() {
       toast.error(fetchErrorDetail(cause) ?? t("toasts.deleteFailed"));
     }
     // Also after a failure: another admin can have deleted the page.
+    await mutate();
+  };
+
+  const handleRemoveShare = async ({ page, share }: SharedPage) => {
+    try {
+      await removeHostedPageShareAsAdmin(page.artifact_id, share);
+      toast.success(t("toasts.shareRemoved"), {
+        description: t("toasts.shareRemovedDetail", {
+          name: publishedFileLabel(page),
+          sharedWith: hostedPageShareName(share),
+        }),
+      });
+    } catch (cause) {
+      toast.error(fetchErrorDetail(cause) ?? t("toasts.shareRemoveFailed"));
+    }
+    // Also after a failure: the owner can have removed the share.
     await mutate();
   };
 
@@ -198,6 +294,22 @@ export default function HostedPagesPage() {
         <Text as="span" font="secondary-body" color="text-03">
           {email}
         </Text>
+      ),
+    },
+    {
+      kind: "display",
+      id: "shares",
+      title: t("table.columns.sharedWith.header"),
+      width: { weight: 18, minWidth: 120 },
+      truncate: true,
+      cell: (row) => (
+        <PageShares
+          page={row}
+          onRemove={(share) => {
+            setShareTarget({ page: row, share });
+            shareModal.toggle(true);
+          }}
+        />
       ),
     },
     {
@@ -339,6 +451,46 @@ export default function HostedPagesPage() {
           </ConfirmationModalLayout>
         )}
       </deleteModal.Provider>
+
+      <shareModal.Provider>
+        {shareTarget && (
+          <ConfirmationModalLayout
+            icon={SvgMinusCircle}
+            title={t("removeShareModal.title")}
+            onClose={() => shareModal.toggle(false)}
+            submit={
+              <Button
+                variant="danger"
+                disabled={removingShare}
+                onClick={async () => {
+                  setRemovingShare(true);
+                  shareModal.toggle(false);
+                  await handleRemoveShare(shareTarget);
+                  setRemovingShare(false);
+                }}
+              >
+                {t("removeShareModal.submit.label")}
+              </Button>
+            }
+          >
+            <Text as="p" color="text-03">
+              {richNodes(
+                t.rich(
+                  "user_id" in shareTarget.share
+                    ? "removeShareModal.description.user"
+                    : "removeShareModal.description.group",
+                  {
+                    name: publishedFileLabel(shareTarget.page),
+                    owner: shareTarget.page.owner_email,
+                    sharedWith: hostedPageShareName(shareTarget.share),
+                    strong: nameTag,
+                  }
+                )
+              )}
+            </Text>
+          </ConfirmationModalLayout>
+        )}
+      </shareModal.Provider>
     </SettingsLayouts.Root>
   );
 }

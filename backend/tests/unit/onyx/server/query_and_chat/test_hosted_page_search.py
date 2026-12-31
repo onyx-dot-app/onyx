@@ -1,5 +1,6 @@
-"""The search of a user's hosted pages: only the user's own pages of chats
-that are not deleted, by a part of the title or the file name in any case."""
+"""The search of a user's hosted pages: the user's own pages and the pages
+shared with the user, of chats that are not deleted, by a part of the title
+or the file name in any case."""
 
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -54,6 +55,23 @@ def test_no_query_finds_every_own_page_of_a_chat_that_is_not_deleted(
     assert "chat_artifact.user_id = " in sql
     assert _USER.id in _params(statement)
     assert "ILIKE" not in sql
+
+
+def test_the_search_also_finds_the_pages_that_are_shared_with_the_user() -> None:
+    with patch("onyx.db.hosted_page._group_shares_apply", return_value=True):
+        sql = _sql(select_searched_hosted_pages(_USER.id, None))
+
+    assert "chat_artifact.user_id = " in sql
+    assert "hosted_page__user.user_id = " in sql
+    assert "user__user_group.user_id = " in sql
+    assert "WHERE false" not in sql
+
+
+def test_a_group_share_that_does_not_apply_finds_nothing() -> None:
+    with patch("onyx.db.hosted_page._group_shares_apply", return_value=False):
+        sql = _sql(select_searched_hosted_pages(_USER.id, None))
+
+    assert "WHERE false" in sql
 
 
 def test_a_query_matches_a_part_of_the_title_or_the_file_name_in_any_case() -> None:

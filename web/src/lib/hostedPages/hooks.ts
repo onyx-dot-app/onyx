@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import type {
+  HostedPageRole,
   HostedPageSearchResponse,
   HostedPageSearchResult,
   HostedPageState,
@@ -14,6 +16,19 @@ import {
 } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+
+const ROLE_LABEL_KEYS = {
+  VIEWER: "role.viewer.label",
+  COMMENTER: "role.commenter.label",
+  EDITOR: "role.editor.label",
+  OWNER: "role.owner.label",
+} as const satisfies Record<HostedPageRole, string>;
+
+/** Names a role on a hosted page, such as Viewer. */
+export function useHostedPageRoleLabel(): (role: HostedPageRole) => string {
+  const t = useTranslations("chat.hostedPage");
+  return (role) => t(ROLE_LABEL_KEYS[role]);
+}
 
 /** Whether the user's own chat artifact `artifactId` is a hosted page: null
  * until the first read ends, false for no artifact. */
@@ -71,6 +86,11 @@ export function useSetChatArtifactHosted(): (
       void mutate(SWR_KEYS.hostedPageState(artifactId), state, {
         revalidate: false,
       });
+      // A stop removes the shares, so a page hosted again starts with none.
+      if (!hosted)
+        void mutate(SWR_KEYS.hostedPageShares(artifactId), undefined, {
+          revalidate: false,
+        });
     },
     [mutate]
   );
@@ -89,9 +109,10 @@ interface HostedPageSearch {
   sentinelRef: (sentinel: HTMLDivElement | null) => void;
 }
 
-/** The user's own hosted pages whose title or file name has `searchQuery`,
- * or the most recent ones for no query. It reads nothing and finds nothing
- * while `enabled` is false or hosted pages are off. */
+/** The hosted pages that the user owns or has a share of, whose title or
+ * file name has `searchQuery`, or the most recent ones for no query. It
+ * reads nothing and finds nothing while `enabled` is false or hosted pages
+ * are off. */
 export function useHostedPageSearch(
   searchQuery: string,
   enabled: boolean

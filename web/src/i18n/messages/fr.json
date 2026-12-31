@@ -175,6 +175,9 @@
     "settings": {
       "label": "Paramètres"
     },
+    "sharedPages": {
+      "label": "Artefacts partagés"
+    },
     "signOut": {
       "label": "Se déconnecter"
     }
@@ -971,7 +974,7 @@
             "loading": "Rétrogradation..."
           },
           "deleted": {
-            "text": "**Supprimés :** groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
+            "text": "**Supprimés :** groupes d'utilisateurs, partages d'artefacts avec des groupes d'utilisateurs, clés API des comptes de service, limites de débit de jetons et hooks ;"
           },
           "description": "Supprime votre licence et toutes les fonctionnalités payantes.",
           "disabled": {
@@ -1490,6 +1493,9 @@
           "owner": {
             "header": "Propriétaire"
           },
+          "sharedWith": {
+            "header": "Partagé avec"
+          },
           "published": {
             "header": "Dernière publication"
           },
@@ -1498,6 +1504,14 @@
           }
         },
         "neverOpened": "Jamais",
+        "notShared": "Non partagé",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Partages de {name}",
+            "title": "Retirer l'accès"
+          }
+        },
         "deleteButton": {
           "tooltip": "Supprimer l'artefact",
           "label": "Supprimer {name}"
@@ -1514,9 +1528,22 @@
           "label": "Supprimer"
         }
       },
+      "removeShareModal": {
+        "title": "Retirer le partage",
+        "description": {
+          "user": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec <strong>{sharedWith}</strong> ? Le propriétaire peut partager l'artefact à nouveau.",
+          "group": "Ne plus partager <strong>{name}</strong> de <strong>{owner}</strong> avec le groupe <strong>{sharedWith}</strong> ? Le propriétaire peut partager l'artefact à nouveau."
+        },
+        "submit": {
+          "label": "Retirer"
+        }
+      },
       "toasts": {
         "deleted": "{name} a été supprimé.",
-        "deleteFailed": "Impossible de supprimer l'artefact."
+        "deleteFailed": "Impossible de supprimer l'artefact.",
+        "shareRemoved": "Partage retiré.",
+        "shareRemovedDetail": "{name} n'est plus partagé avec {sharedWith}.",
+        "shareRemoveFailed": "Impossible de retirer le partage."
       }
     },
     "connector": {
@@ -14010,14 +14037,98 @@
       "openChatButton": {
         "label": "Ouvrir le chat"
       },
+      "shareButton": {
+        "label": "Partager",
+        "sharedLabel": "Partagé"
+      },
       "updated": {
         "label": "Mis à jour {time}"
       },
       "refreshButton": {
         "tooltip": "Actualiser"
       },
+      "sharedBy": {
+        "label": "Partagé par {owner} · {role}"
+      },
       "updatedOn": {
         "label": "Mis à jour le {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Lecteur"
+        },
+        "commenter": {
+          "label": "Commentateur"
+        },
+        "editor": {
+          "label": "Éditeur"
+        },
+        "owner": {
+          "label": "Propriétaire"
+        }
+      },
+      "shareModal": {
+        "title": "Partager {name}",
+        "loading": "Chargement des détails de partage...",
+        "loadError": "Impossible de charger les partages de l'artefact.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Ajoutez des utilisateurs et des groupes} other {Ajoutez des utilisateurs}}",
+          "loadError": "Impossible de charger les personnes avec qui partager."
+        },
+        "people": {
+          "label": "Personnes ayant accès"
+        },
+        "ownerRow": {
+          "title": "{email} (vous)"
+        },
+        "accessMenu": {
+          "label": "Accès de {name}"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "Ouvre l'artefact et lit ses commentaires"
+          },
+          "commenter": {
+            "description": "Écrit et résout aussi des commentaires"
+          },
+          "editor": {
+            "description": "Publie aussi de nouvelles versions de l'artefact"
+          }
+        },
+        "saveError": "Impossible de mettre à jour le partage. Réessayez.",
+        "saveFailedFor": "Non enregistré pour {names}."
+      },
+      "sharedList": {
+        "title": "Artefacts partagés",
+        "description": "Artefacts publiés que d'autres utilisateurs ont partagés avec vous.",
+        "columns": {
+          "page": {
+            "header": "Artefact"
+          },
+          "owner": {
+            "header": "Propriétaire"
+          },
+          "role": {
+            "header": "Rôle"
+          },
+          "updated": {
+            "header": "Dernière modification"
+          }
+        },
+        "openRow": {
+          "label": "Ouvrir {name}"
+        },
+        "empty": {
+          "title": "Aucun artefact partagé pour le moment",
+          "description": "Un artefact apparaît ici après que son propriétaire l'a partagé avec vous."
+        },
+        "off": {
+          "title": "Les pages hébergées sont désactivées",
+          "description": "Votre administrateur n'a pas activé les pages hébergées pour cet espace de travail."
+        },
+        "error": {
+          "description": "Impossible de charger les artefacts partagés."
+        }
       }
     },
     "rightPanel": {
@@ -18157,7 +18268,7 @@
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manuel} other {Planifiée}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation. Si Autoriser n’est pas disponible, répondez à la prochaine approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : un problème de worker a arrêté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation si elle est en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible. Utilisez Exécuter une fois plus tard pour réessayer.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation. Si Autoriser n’est pas disponible, répondez à la prochaine approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : un problème de worker a arrêté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation si elle est en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible. Utilisez Exécuter une fois plus tard pour réessayer.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} page_not_updated {{hasChat, select, true {Échec : l’exécution s’est terminée sans mettre l’artefact à jour. Ouvrez le chat pour voir pourquoi.} other {Échec : l’exécution s’est terminée sans mettre l’artefact à jour. Utilisez Exécuter une fois pour réessayer.}}} page_gone {Annulée : l’artefact de cette automatisation n’existe plus. Modifiez l’automatisation pour choisir un autre artefact ou aucun, puis reprenez-la.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attendait la connexion d'une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours. Pour rattraper cette exécution, utilisez « Exécuter une fois » quand l’exécution précédente est terminée.} other {Ignorée : l'exécution n'a pas démarré. Utilisez « Exécuter une fois » pour réessayer.}}",
       "retiredDetail": "Cette exécution date d’avant le passage des automatisations au chat, elle ne peut donc pas s’ouvrir.",
       "errorDetail": "{hasChat, select, true {Échec : {detail}. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : {detail}. Utilisez Exécuter une fois pour réessayer.}}",

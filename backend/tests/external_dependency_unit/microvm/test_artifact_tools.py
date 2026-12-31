@@ -48,9 +48,7 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import (
-    ApprovalDecision,
-)
+from onyx.db.enums import ApprovalDecision
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -148,9 +146,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     VmChatFile,
     artifact_url,
 )
-from onyx.tools.tool_implementations.sandbox.page_tools import (
-    HostPageTool,
-)
+from onyx.tools.tool_implementations.sandbox.page_tools import HostPageTool
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryCreateLibraryFileTool,

@@ -18,7 +18,9 @@ import {
   SvgLink,
   SvgMoreHorizontal,
   SvgRefreshCw,
+  SvgShare,
   SvgTrash,
+  SvgUsers,
 } from "@opal/icons";
 import {
   ConfirmationModalLayout,
@@ -38,6 +40,7 @@ import {
 import { getFileIcon } from "@/lib/utils";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
 import {
+  useHostedPageRoleLabel,
   useRecordHostedPageOpen,
   useSetChatArtifactHosted,
 } from "@/lib/hostedPages/hooks";
@@ -48,10 +51,11 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
+import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
-// A revalidation would load a page that is in use again, and lose its state.
+// A read on focus brings a role that the owner changed. The frame loads again
+// only for a newer version, so the same page keeps its state.
 const HOSTED_PAGE_SWR_OPTIONS = {
-  revalidateOnFocus: false,
   revalidateOnReconnect: false,
   shouldRetryOnError: false,
 };
@@ -59,7 +63,7 @@ const HOSTED_PAGE_SWR_OPTIONS = {
 interface HostedPageBarProps {
   /** The page's name and its menu, after the way home. */
   children?: ReactNode;
-  /** The row under the name: when the page changed last. */
+  /** The row under the name: when the page changed last and what its reader can do. */
   status?: ReactNode;
 }
 
@@ -101,15 +105,24 @@ interface HostedPageProps {
   artifactId: string;
 }
 
+interface SharedPage {
+  page: HostedPageView;
+  onSaved: () => void;
+}
+
 interface HostedPageContentProps extends HostedPageProps {
   setHosted: ReturnType<typeof useSetChatArtifactHosted>;
   appName: string;
+  /** Opens the share dialog of the page, for its owner. `onSaved` runs after
+   * each change of a share. */
+  onShare: (page: HostedPageView, onSaved: () => void) => void;
 }
 
 function HostedPageContent({
   artifactId,
   appName,
   setHosted,
+  onShare,
 }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
@@ -128,6 +141,7 @@ function HostedPageContent({
   const [run, setRun] = useState(0);
   const locale = useLocale();
   const format = useFormatter();
+  const roleLabel = useHostedPageRoleLabel();
   const stopModal = useCreateModal();
   const name = page && !stopped ? publishedFileLabel(page) : null;
   useRecordHostedPageOpen(name === null ? null : artifactId);
@@ -181,13 +195,25 @@ function HostedPageContent({
       setStopping(false);
     }
   };
-  const chatId: string | null = page.chat_id;
+  // The owner alone shares the page, stops its hosting and has its chat. A
+  // share of a page is no share of its chat.
+  const isOwner = page.role === "OWNER";
+  const chatId: string | null = isOwner ? page.chat_id : null;
   const menuTitle = t("updatedOn.label", {
     date: format.dateTime(new Date(page.updated_at), {
       month: "short",
       day: "numeric",
     }),
   });
+  const readerLine = isOwner
+    ? null
+    : t("sharedBy.label", {
+        owner: page.owner_email,
+        role: roleLabel(page.role),
+      });
+  const shareLabel = page.has_shares
+    ? t("shareButton.sharedLabel")
+    : t("shareButton.label");
   const options: DropdownMenuRow[] = [];
   if (chatId !== null)
     options.push({
@@ -209,14 +235,15 @@ function HostedPageContent({
     icon: SvgLink,
     onSelect: () => void copyLink(),
   });
-  options.push({
-    kind: "action",
-    id: "stop-hosting",
-    title: t("stopButton.label"),
-    icon: SvgTrash,
-    danger: true,
-    onSelect: () => stopModal.toggle(true),
-  });
+  if (isOwner)
+    options.push({
+      kind: "action",
+      id: "stop-hosting",
+      title: t("stopButton.label"),
+      icon: SvgTrash,
+      danger: true,
+      onSelect: () => stopModal.toggle(true),
+    });
   return (
     <>
       <HostedPageBar
@@ -248,6 +275,24 @@ function HostedPageContent({
                   time: timeAgo(page.updated_at, locale) ?? "",
                 })}
               </Text>
+              {readerLine !== null && (
+                <Text font="secondary-body" color="text-03" maxLines={1}>
+                  {readerLine}
+                </Text>
+              )}
+            </Section>
+            <Section flexDirection="row" width="fit" gap={0.5}>
+              {isOwner && (
+                <Button
+                  icon={page.has_shares ? SvgUsers : SvgShare}
+                  prominence="tertiary"
+                  // The same HTML does not load the frame again, so the page
+                  // keeps its state.
+                  onClick={() => onShare(page, () => void mutate())}
+                >
+                  {shareLabel}
+                </Button>
+              )}
             </Section>
           </Section>
         }
@@ -277,24 +322,14 @@ function HostedPageContent({
           />
         </Dropdown>
       </HostedPageBar>
-      {/* The frame keeps its place in the row, so the panel does not load
-          the page again. */}
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="stretch"
-        gap={0}
-        className="relative"
-      >
-        <WidgetCard
-          // A frame keeps the code that it started with.
-          key={`${page.version}:${run}`}
-          page
-          title={name}
-          code={page.html}
-          state="complete"
-        />
-      </Section>
+      <WidgetCard
+        // A frame keeps the code that it started with.
+        key={`${page.version}:${run}`}
+        page
+        title={name}
+        code={page.html}
+        state="complete"
+      />
       <stopModal.Provider>
         <ConfirmationModalLayout
           icon={SvgTrash}
@@ -327,6 +362,11 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   // the chat panel reads the hosted state from the app's.
   const { appName } = useSettings();
   const setHosted = useSetChatArtifactHosted();
+  // The dialog is outside the page's cache too: it reads the app's users
+  // and groups. The page stays set on close so the dialog stays mounted
+  // while it animates out.
+  const shareModal = useCreateModal();
+  const [shared, setShared] = useState<SharedPage | null>(null);
   return (
     <>
       <FilePreviewScope>
@@ -340,9 +380,23 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
             artifactId={artifactId}
             appName={appName}
             setHosted={setHosted}
+            onShare={(page, onSaved) => {
+              setShared({ page, onSaved });
+              shareModal.toggle(true);
+            }}
           />
         </Section>
       </FilePreviewScope>
+      <shareModal.Provider>
+        {shared && (
+          <SharePageModal
+            artifactId={artifactId}
+            name={publishedFileLabel(shared.page)}
+            ownerEmail={shared.page.owner_email}
+            onSaved={shared.onSaved}
+          />
+        )}
+      </shareModal.Provider>
     </>
   );
 }

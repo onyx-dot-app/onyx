@@ -1,5 +1,8 @@
 import type {
   AdminHostedPage,
+  HostedPageGroupShare,
+  HostedPageShareRequest,
+  HostedPageUserShare,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
@@ -70,7 +73,6 @@ async function fetchEveryHostedPage<Page extends AdminHostedPage>(
 export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.adminHostedPages);
 }
-
 /** Deletes a hosted page of any user as an admin: its file with every
  * version. A failed response throws a `FetchError`. */
 export async function deleteHostedPageAsAdmin(
@@ -82,4 +84,73 @@ export async function deleteHostedPageAsAdmin(
   );
   if (!response.ok)
     throw await fetchErrorFrom(response, "Failed to delete the artifact.");
+}
+
+/** A share of a hosted page, with a user or with a user group. */
+export type HostedPageShare = HostedPageUserShare | HostedPageGroupShare;
+
+/** The user or the user group of a share of a hosted page. */
+export type HostedPageShareTarget =
+  | Pick<HostedPageUserShare, "user_id">
+  | Pick<HostedPageGroupShare, "group_id">;
+
+/** Who a share is with: the user's email or the group's name. */
+export function hostedPageShareName(share: HostedPageShare): string {
+  return "user_id" in share ? share.email : share.name;
+}
+
+/** A share's own part of its routes. It also tells the shares of one page
+ * apart, because a user's id and a group's id can be the same text. */
+export function hostedPageShareKey(target: HostedPageShareTarget): string {
+  return "user_id" in target
+    ? `users/${encodeURIComponent(target.user_id)}`
+    : `groups/${target.group_id}`;
+}
+
+/** Shares the user's own hosted page with a user or a user group, or changes
+ * the role of that share. A failed response throws a `FetchError`. */
+export async function setHostedPageShare(
+  artifactId: string,
+  target: HostedPageShareTarget,
+  role: HostedPageShareRequest["role"]
+): Promise<void> {
+  const request: HostedPageShareRequest = { role };
+  const response = await fetch(
+    `${SWR_KEYS.hostedPageShares(artifactId)}/${hostedPageShareKey(target)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    }
+  );
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to share the artifact.");
+}
+
+async function removeShare(url: string): Promise<void> {
+  const response = await fetch(url, { method: "DELETE" });
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to remove the share.");
+}
+
+/** Removes a share of the user's own hosted page. A share that is gone
+ * already changes nothing. A failed response throws a `FetchError`. */
+export function removeHostedPageShare(
+  artifactId: string,
+  target: HostedPageShareTarget
+): Promise<void> {
+  return removeShare(
+    `${SWR_KEYS.hostedPageShares(artifactId)}/${hostedPageShareKey(target)}`
+  );
+}
+
+/** Removes a share of a hosted page of any user as an admin. A failed
+ * response throws a `FetchError`, also for a share that is gone already. */
+export function removeHostedPageShareAsAdmin(
+  artifactId: string,
+  target: HostedPageShareTarget
+): Promise<void> {
+  return removeShare(
+    `${SWR_KEYS.adminHostedPages}/${encodeURIComponent(artifactId)}/shares/${hostedPageShareKey(target)}`
+  );
 }

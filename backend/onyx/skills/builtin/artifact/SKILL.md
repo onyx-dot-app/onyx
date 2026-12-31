@@ -19,7 +19,7 @@ A published artifact runs in the same sandboxed frame as a `show_widget` visual,
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file**, with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
 6. **Publish the artifact**, for the first version only: publish the published file as an artifact, with the `library_file_id` from the publish result. That returns the artifact's link.
-7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a page does not save what people enter. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
+7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a tool does not save entries. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
 
 To change an artifact, edit the same file and publish the same path again. That adds a version, which you do not publish as an artifact again, and the user's link shows it after a reload. A new file name makes a new artifact with a new link, so keep the name.
 
@@ -39,7 +39,7 @@ When the request leaves out something that the page must show, such as a currenc
 | Streaming | Draws in as you write it | Loads complete, so a script may fill in values and build table rows, in place of the guide's rule that every row and value is in the markup. Labels, headings and controls stay in the markup. A script changes a label's text only when a control changes what its value means |
 | `sendPrompt` | Sends a message to the chat | Does nothing. A page cannot talk to the chat. Leave out every `sendPrompt` call and "ask the chat" button that the guide's examples show, and the message length rules |
 | Theme switch | Updates in place | The page loads again in the new theme, so it needs no `onyx.onThemeChange` |
-| Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages). |
+| Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages) |
 
 Everything else is the same: the guide's helper classes, the theme variables, the Tabler icons, `onyx.applyChartTheme(Chart)`, the chart and table switch that a card with a chart gets, the number formats and the accessibility rules.
 
@@ -49,7 +49,7 @@ The frame blocks these. The checker finds the ones it can see in the text.
 
 - **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put the data in the file, as JSON in a `<script type="application/json">` element.
 - **No external files.** Stylesheets, fonts, images and scripts from other addresses do not load, and an `<iframe>` cannot load an address. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. Onyx serves three libraries for a page: `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`. Load them with the exact tags that the guide gives.
-- **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. A page that takes typed entries, such as amounts or names, says near the fields that it does not save them: "Your entries are not saved." A filter or a slider needs no such line.
+- **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. A page that takes typed entries, such as amounts or names, says so near the fields: "Your entries are not saved." A filter or a slider needs no such line.
 - **No dialogs, navigation or forms.** `alert`, `confirm` and `prompt` show nothing, and `window.open` opens nothing. A page that navigates (`location.href = …`, `location.reload()`) stops, and the user must reload it. A form does not submit, and its `submit` event never fires. Show messages in the page, and run each action from a click handler on a `<button type="button">`, as the guide says.
 - **Links ask first.** A link to a web address opens after the user confirms it.
 - **One file.** No second page, no imports.

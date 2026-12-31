@@ -48,10 +48,6 @@ from onyx.server.documents.models import (
     CredentialSharing,
     CredentialSnapshot,
 )
-from onyx.utils.variable_functionality import (
-    fetch_versioned_implementation,
-    global_version,
-)
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
 _SOURCE = DocumentSource.MOCK_CONNECTOR
@@ -154,17 +150,6 @@ def env(db_session: Session, tenant_context: None) -> Generator[_Env, None, None
     db_session.execute(delete(UserGroup).where(UserGroup.id.in_(group_ids)))
     db_session.commit()
     delete_test_user(db_session, *users)
-
-
-@pytest.fixture
-def community_edition() -> Generator[None, None, None]:
-    was_ee = global_version.is_ee_version()
-    global_version.unset_ee()
-    fetch_versioned_implementation.cache_clear()
-    yield
-    if was_ee:
-        global_version.set_ee()
-    fetch_versioned_implementation.cache_clear()
 
 
 def _visible_ids(user: User, db_session: Session) -> set[int]:

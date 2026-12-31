@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 
+from onyx.db.enums import HostedPageRole
 from onyx.server.api_key.api import (
     create_api_key,
     delete_api_key,
@@ -23,9 +24,14 @@ from onyx.server.api_key.api import (
 from onyx.server.manage.llm.api import delete_llm_provider
 from onyx.server.query_and_chat.chat_backend import (
     delete_hosted_page_as_admin,
+    remove_hosted_page_group_share_as_admin,
+    remove_hosted_page_user_share_as_admin,
 )
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
+    HostedPageGroupShare,
+    HostedPageShares,
+    HostedPageUserShare,
 )
 from tests.utils.audit import audit_events
 
@@ -135,6 +141,8 @@ def test_delete_llm_provider_emits_event(
 
 
 _PAGE_ID = UUID("5b1d2c3e-0000-4000-8000-000000000000")
+_SHARED_USER_ID = UUID("7c2e3d4f-0000-4000-8000-000000000000")
+_SHARED_GROUP_ID = 12
 
 
 def _listed_page() -> AdminHostedPage:
@@ -149,6 +157,20 @@ def _listed_page() -> AdminHostedPage:
         hosted_at=now,
         last_opened_at=None,
         published_at=now,
+        shares=HostedPageShares(
+            users=[
+                HostedPageUserShare(
+                    user_id=_SHARED_USER_ID,
+                    email="ben@example.com",
+                    role=HostedPageRole.VIEWER,
+                )
+            ],
+            groups=[
+                HostedPageGroupShare(
+                    group_id=_SHARED_GROUP_ID, name="Sales", role=HostedPageRole.EDITOR
+                )
+            ],
+        ),
     )
 
 
@@ -180,3 +202,32 @@ def test_an_admin_delete_of_a_hosted_page_emits_event(
         "name": "dashboard.html",
         "owner_email": "ana@example.com",
     }
+
+
+@patch("onyx.server.query_and_chat.chat_backend.remove_page_group_share__no_commit")
+@patch("onyx.server.query_and_chat.chat_backend.remove_page_user_share__no_commit")
+@patch("onyx.server.query_and_chat.chat_backend.get_listed_hosted_page")
+def test_an_admin_removal_of_a_hosted_page_share_emits_event(
+    mock_page: MagicMock,
+    _mock_remove_user: MagicMock,
+    _mock_remove_group: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mock_page.return_value = _listed_page()
+    user = MagicMock(id="admin-1", email="admin@example.com")
+
+    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+        remove_hosted_page_user_share_as_admin(
+            _PAGE_ID, _SHARED_USER_ID, user=user, db_session=MagicMock()
+        )
+        remove_hosted_page_group_share_as_admin(
+            _PAGE_ID, _SHARED_GROUP_ID, user=user, db_session=MagicMock()
+        )
+
+    events = audit_events(caplog)
+    assert [event["action"] for event in events] == ["hosted_page.share_remove"] * 2
+    assert all(event["resource_id"] == str(_PAGE_ID) for event in events)
+    assert all(event["actor"]["email"] == "admin@example.com" for event in events)
+    page = {"name": "dashboard.html", "owner_email": "ana@example.com"}
+    assert events[0]["extra"] == {**page, "user_email": "ben@example.com"}
+    assert events[1]["extra"] == {**page, "group_name": "Sales"}
