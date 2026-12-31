@@ -215,9 +215,10 @@ def combine_chat_instructions(
 
 
 def prompt_has_user_info(persona: PersonaPromptConfig | None, base_prompt: str) -> bool:
-    """Whether the chat prompt holds the user-information message, the only
-    place that shows the user's details and MEMORY.md. An agent that
-    replaces the base system prompt, or an empty base prompt, leaves it out."""
+    """Whether the chat prompt holds the full user information, the only place
+    that shows preferences and MEMORY.md. An empty base prompt gets only
+    `build_user_details_prompt`; an agent that replaces the base system prompt
+    gets neither."""
     return bool(base_prompt) and not (persona and persona.replace_base_system_prompt)
 
 
