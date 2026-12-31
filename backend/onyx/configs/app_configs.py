@@ -1453,6 +1453,15 @@ CONFLUENCE_USE_ONYX_USERS_FOR_GROUP_SYNC = (
     os.environ.get("CONFLUENCE_USE_ONYX_USERS_FOR_GROUP_SYNC", "").lower() == "true"
 )
 
+# Timeout (seconds) for the initial Confluence connection probe and max attempts
+# for transient retryable Confluence API errors (including read timeouts).
+CONFLUENCE_CONNECTOR_PROBE_TIMEOUT = max(
+    1, _non_negative_int_env("CONFLUENCE_CONNECTOR_PROBE_TIMEOUT", 15)
+)
+CONFLUENCE_CONNECTOR_MAX_RETRIES = max(
+    1, _non_negative_int_env("CONFLUENCE_CONNECTOR_MAX_RETRIES", 5)
+)
+
 GOOGLE_DRIVE_CONNECTOR_SIZE_THRESHOLD = int(
     os.environ.get("GOOGLE_DRIVE_CONNECTOR_SIZE_THRESHOLD", 10 * 1024 * 1024)
 )

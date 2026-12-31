@@ -633,6 +633,10 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `CONFLUENCE_TIMEZONE_OFFSET`: Timezone offset for CQL queries
 
+    `CONFLUENCE_CONNECTOR_PROBE_TIMEOUT`: Timeout in seconds for the initial Confluence connection probe (default `15`)
+
+    `CONFLUENCE_CONNECTOR_MAX_RETRIES`: Maximum attempts for retryable Confluence API errors including read timeouts (default `5`)
+
     **Google Drive Connector**
 
     `OAUTH_GOOGLE_DRIVE_CLIENT_ID`: Google Drive OAuth client ID
