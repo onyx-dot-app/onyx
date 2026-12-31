@@ -3107,9 +3107,14 @@
             "comment_email_blacklist": {
               "label": "Comment Email Blacklist",
               "description": "This is generally useful to ignore certain bots. Add user emails which comments should NOT be indexed."
-            }
-          }
-        },
+            },
+        "additional_fields_to_index": {
+          "label": "Additional Fields to Index",
+          "description": "Extra Jira field keys (for example customfield_10001) whose values should be included in the indexed issue text, separated by commas.",
+          "placeholder": "customfield_10001, customfield_10002"
+        }
+      }
+    },
         "salesforce": {
           "description": "Configure Salesforce connector",
           "fields": {
