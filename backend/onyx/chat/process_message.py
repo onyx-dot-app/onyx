@@ -38,6 +38,7 @@ from onyx.chat.chat_utils import (
     convert_chat_history,
     create_chat_session_from_request,
 )
+from onyx.chat.delegation import chat_can_delegate, delegated_agent_definitions
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
@@ -129,7 +130,7 @@ from onyx.db.enums import (
 )
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
-from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.db.models import ChatMessage, ChatSession, Persona, User
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -269,6 +270,7 @@ def _load_session(
 def _select_models(
     new_msg_req: SendMessageRequest,
     chat_session: ChatSession,
+    persona: Persona,
     user: User,
     user_defaults: UserChatDefaults,
     llm_overrides: list[LLMOverride] | None,
@@ -295,7 +297,7 @@ def _select_models(
     )
     for override in selected_overrides:
         llm = get_llm_for_persona(
-            persona=chat_session.persona,
+            persona=persona,
             user=user,
             user_defaults=user_defaults,
             llm_override=override,
@@ -680,12 +682,12 @@ def prepare_chat_turn(
             elif parent_is_history:
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
+            persona = chat_session.persona
             if (
                 not results_turn
                 and not parent_is_history
                 and resumed_response_id is None
             ):
-                persona = chat_session.persona
                 tenant_id = get_current_tenant_id()
                 # Record the user's first chat for milestone tracking.
                 mt_cloud_telemetry(
@@ -725,6 +727,7 @@ def prepare_chat_turn(
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
+                persona,
                 user,
                 preferences.chat_defaults,
                 llm_overrides,
@@ -1060,7 +1063,7 @@ def prepare_chat_turn(
                     chat_skills,
                     mentionable_integrations(
                         user,
-                        chat_session.persona_id,
+                        persona.id,
                         [picked],
                         db_session,
                     ),
@@ -1220,7 +1223,6 @@ def prepare_chat_turn(
                     tenant_id=get_current_tenant_id(),
                     user_id=limited_user_id(user),
                 )
-            persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             user_message_id = (
                 None
@@ -1372,6 +1374,14 @@ def prepare_chat_turn(
                         "integration_links": [],
                     }
                 )
+            # A search-only turn offers no agents to call.
+            delegated_agents = (
+                ()
+                if search_only
+                else delegated_agent_definitions(
+                    db_session, user, persona.id, chat_session.project_id
+                )
+            )
             previous_run_id = (
                 next(
                     (
@@ -1601,6 +1611,9 @@ def prepare_chat_turn(
             search_only=search_only,
             chat_skills=turn_skills,
             skill_authoring=skill_authoring,
+            delegated_agents=delegated_agents,
+            can_delegate=not search_only
+            and chat_can_delegate(persona.id, chat_session.project_id),
             agent_definitions=built_in_agent_definitions(
                 skill.built_in_skill_id
                 for skill in chat_skills

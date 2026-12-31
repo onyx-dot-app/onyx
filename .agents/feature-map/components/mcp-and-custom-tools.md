@@ -762,6 +762,20 @@ lacks them and its type allows them (`ChatConnections.tools`,
 "<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
 ID>`, `ChatFeature._connection_notices`) when it has at least one of the
 integration's tools, also for one that it already loads (a reconnect).
+The card decides the notice: for an answer to the card of an agent that
+Onyx called, the chat's agent hears "<App> is connected. The agent <Agent>
+asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it calls
+that agent again, also when it can use the app itself. A card of no other
+agent gives the plain notice, and so does an agent's card in the cases
+below. The chat's agent opens no card of its
+own for an app that another agent's open card asks for, while the user can
+use that agent and its links still load the app
+(`tools/tool_implementations/connectors/connector_tools.py:_asked_by_other_agents`).
+An agent's card decides the notice only while `ChatConnections.called_agents`
+names that agent. Once the user cannot use the agent, or the agent's links no
+longer load the integration, the answer gives the plain notice, if the chat's
+agent has the integration's tools. Not now, or a card that a new offer
+supersedes, tells nothing.
 Without code mode the chat's next turn loads the tools and tells. Only
 cards that this owner opened count; a released build's connect requests,
 which paused their response, lack `ConnectTarget.proactive`. When the
@@ -1124,6 +1138,16 @@ integration can write them. `backend/onyx/integrations/policy.py` resolves
 them. Policy precedence is in [[sandbox-egress-proxy]]. The sandbox proxy and the chat
 gate below read the same policies.
 
+**Argument headers.** An argument override can read a request header. A chat
+keeps the values of the headers that these overrides read
+(`backend/onyx/chat/argument_headers.py:_agent_header_names`): the overrides
+of the chat's agent, of every agent that a message of the chat named with `@`
+(`backend/onyx/db/chat.py:get_named_agent_ids`), of the agents that the
+turn's question names, of the agents that Onyx can call (only in a chat of a
+user that is not in a project), and of the task's links in the chat of a
+scheduled run. The preset hooks of the user's plugins add their headers
+(`backend/onyx/chat/argument_headers.py:_preset_header_names`).
+
 **Chat approvals.**
 
 ```
@@ -1331,7 +1355,7 @@ the chat's current approval mode decides Auto),
 with no chat grant. For a tool approval, the agent is the one that wrote the
 waiting response (`db/chat.py:get_responding_agent_id` with its
 `response_id`; a subagent's conversation has the agent of its root
-response). That
+response, or the agent that Onyx called). That
 agent's integrations alone apply: no merge with the other agents that Onyx
 called in the chat. Each caller names the agent
 (`integrations/policy.py:CallAgent`): the agent of a saved response, or a

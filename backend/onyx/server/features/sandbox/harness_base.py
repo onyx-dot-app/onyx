@@ -79,6 +79,9 @@ CHAT_FILES_DIR = "attachments"
 BROWSER_UPLOADS_DIR = "browser-uploads"
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
+# The files of each agent that Onyx calls, in a directory named by the
+# agent's ID (`delegated_agent_files_dir`).
+DELEGATED_AGENTS_FILES_DIR = f"{CHAT_FILES_DIR}/agents"
 # Published files that the model copied from the user's chats
 # (library_prepare_materialize), in CHAT_FILES_DIR. The chat file copies never
 # clean it up.
@@ -195,6 +198,10 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
         if tail:
             return f"{prefix}{tail}"
     return f"{prefix}file"
+
+
+def delegated_agent_files_dir(persona_id: int) -> str:
+    return f"{DELEGATED_AGENTS_FILES_DIR}/{persona_id}"
 
 
 def chat_file_name(file_id: str, name: str | None) -> str:

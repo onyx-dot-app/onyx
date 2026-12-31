@@ -549,6 +549,11 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # The agent that answered an assistant message, kept after a delete.
+    persona_id: int | None = None
+    persona_name: str | None = None
+    persona_icon_name: str | None = None
+    persona_uploaded_image_id: str | None = None
     is_multi_model_response: bool = False
     # A context summary is saved under this response: the next message
     # continues from the summary, not the full history.
@@ -616,6 +621,13 @@ class ChatSubagent(BaseModel):
     activity_tool: str | None = None
     model: str | None = None
     duration_seconds: float | None = None
+    # The agent of a subagent that Onyx called or that the user named.
+    persona_id: int | None = None
+    # That agent's current name. When the viewer cannot load the agent
+    # (deleted, or no access): the subagent's description, which is its task
+    # for an agent that Onyx called and its name for an agent that the user
+    # named.
+    agent_name: str | None = None
 
 
 class ChatSubagentHistory(BaseModel):

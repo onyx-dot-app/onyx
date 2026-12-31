@@ -191,7 +191,11 @@ regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:get
 **Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
-copies the root's user, agent, Slack flag and record mode. A child session has
+copies the root's user, Slack flag and record mode, and its agent: the agent
+that an `agent:<id>` or `mention:<id>` child names; else the parent session's
+called agent; else the root session's agent
+(`backend/onyx/db/chat_response.py:reserve_child_response__no_commit`,
+`backend/onyx/skills/naming.py:called_persona_id`). A child session has
 no `SYSTEM` root: its first question has no parent, and
 `invoking_tool_call_id` links it to the parent's `ToolCall`, which
 `ChatRunStore.reserve_run_id` saves first. A later call to the same sub-agent
@@ -718,6 +722,9 @@ Community downgrade clears it ([[billing]]).
     run closes a cell that its saved observation reports running as
     interrupted: the heading says that calls after the saved output are not
     known, and the record lists the calls that the saved observations hold.
+17. `answer-agent` **An answer's agent is its chat session's agent**
+    (`ChatSession.persona_id`), which `ChatMessageDetail` fills in with the
+    agent's name and avatar.
 
 ---
 

@@ -253,8 +253,9 @@ is `RUNNING`, or `SUSPENDED` without a checkpoint, and has no owner as
 interrupted (`chat/run_store.py:interrupt_ownerless_responses`). It starts a response with
 current session settings and fresh authorization checks. A queued turn whose
 owner lost `WRITE_CHAT`, or access to a saved document set, saves an error
-response, which pauses the queue. A turn the server starts uses the chat's
-saved tool options (NULL means the agent's tools). A saved
+response, which pauses the queue. A turn the server starts for the chat's
+own agent uses the chat's saved tool options (NULL means the agent's tools);
+a turn for another agent keeps all of its own tools ([[#turn-agent]]). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
 or interrupting message stores its mentions, which hold the web's Deep
@@ -454,6 +455,20 @@ termination grace period is much shorter, so it ends running turns first
     Image generation does not remove tools, even when the image call fails.
     The default cap is 100 cycles, including the final answer cycle. The
     extra step can make it 101.
+17. `turn-agent` **The chat's agent answers each turn.** `prepare_chat_turn`
+    uses `ChatSession.persona_id`, which is set only when the chat is created. A new chat that the user starts
+    from an agent (a pinned agent, Chat on its page or card, a starter, or
+    `?agentId=`) is created with that agent. Work that outlives the
+    turn keeps its agent: a subagent's `ChatSession.persona_id` is the root
+    response's agent, or the agent that Onyx called (`agent:<id>`)
+    (`db/chat_response.py`, `skills/naming.py:called_persona_id`),
+    approval re-checks read the agent of the waiting response
+    (`db/chat.py:get_responding_agent_id`), and a called agent's parked run
+    or child's work gets its agent's model and tools on any host
+    (`db/chat_subagents.py:delegated_owners`).
+    The chat's saved tool choices (`ChatSession.tool_options`) belong to the
+    chat's agent; another agent keeps all of its own tools. The chat's
+    approval mode applies to every agent.
 
 
 ---

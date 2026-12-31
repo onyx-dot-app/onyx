@@ -5,18 +5,21 @@ chat, and after the turn it starts a hidden follow-up turn; Not now dismisses
 the card."""
 
 import threading
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from onyx.agents.models import ExecutionStatus, InputSource, RunStatus
 from onyx.chat import execution
+from onyx.chat.connections import CardAgent, ChatConnections
 from onyx.chat.execution import chat_turn_work
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import (
@@ -26,6 +29,7 @@ from onyx.db.chat import (
 )
 from onyx.db.chat_connections import (
     NOTICE_ID_PREFIX,
+    Connection,
     connections_since_previous_turn,
     offer_apps__no_commit,
 )
@@ -45,9 +49,13 @@ from onyx.db.models import (
     ChatResponseItem,
     ChatSession,
     Integration,
+    Persona,
+    Persona__Integration,
     QuestionRequest,
     User,
 )
+from onyx.db.persona import upsert_persona
+from onyx.db.persona_access import write_persona_preferences__no_commit
 from onyx.db.question_request import (
     create_question_request__no_commit,
     resolve_question_requests__no_commit,
@@ -61,9 +69,11 @@ from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
 from onyx.llm.models import AssistantMessage, TextContent
+from onyx.prompts.connector_tools import CONNECTED_FOR_AGENT_NOTICE
 from onyx.server.query_and_chat.chat_backend import (
     _session_messages_and_packets,
     answer_questions,
+    get_chat_session_agents,
 )
 from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
 from onyx.server.query_and_chat.streaming_models import (
@@ -74,10 +84,13 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.skills.built_in import skills_for_tools
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     CODE_MODE_SHAPES,
 )
+from onyx.tools.tool_implementations.connectors import connector_tools
+from onyx.tools.tool_implementations.connectors.connector_tools import ConnectorTurn
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
@@ -761,6 +774,79 @@ def test_an_offer_keeps_the_app_needed_when_it_supersedes_a_needed_card(
     assert not ConnectTarget.model_validate(cards[1].questions[0]["connect"]).proactive
 
 
+def test_a_root_offer_never_cancels_a_card_that_another_agent_opens_meanwhile(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    """A called agent opens its card of an app after the chat's agent read
+    the held cards. Either the agent waits for the chat's lock, or the chat's
+    agent sees its card; the card stays open in each case."""
+    user, session = chat
+    response = _answered(db_session, user, session, RunStatus.COMPLETE)
+    sales = ConnectTarget(integration_id=orders.id, name=orders.name, agent_id=7)
+    waited: list[bool] = []
+
+    def called_agent_offers() -> None:
+        with get_session_with_current_tenant() as other:
+            offer_apps__no_commit(
+                other,
+                chat_session_id=session.id,
+                response_id=response.id,
+                tool_call_id="sales",
+                targets=[sales],
+            )
+            other.commit()
+
+    def held_then_card(*args: Any) -> dict[str, str]:
+        held = asked_by_other_agents(*args)
+        with get_session_with_current_tenant() as probe:
+            try:
+                probe.execute(
+                    select(ChatSession.id)
+                    .where(ChatSession.id == session.id)
+                    .with_for_update(nowait=True)
+                )
+            except OperationalError:
+                waited.append(True)
+                return held
+        called_agent_offers()
+        return held
+
+    [entry] = [
+        entry
+        for entry in ConnectorTurn(user, session.id).entries()
+        if entry.integration_id == orders.id
+    ]
+    invocation = Mock(run_id=str(response.id), call_id="root", in_program=False)
+    asked_by_other_agents = connector_tools._asked_by_other_agents
+    with (
+        patch.object(connector_tools, "_asked_by_other_agents", held_then_card),
+        patch.object(
+            connector_tools, "card_agent", return_value=CardAgent(name="Sales")
+        ),
+        patch.object(
+            connector_tools,
+            "chat_apps",
+            return_value=ChatApps(loaded=frozenset({orders.id})),
+        ),
+    ):
+        connector_tools._open_offer(
+            ConnectorTurn(user, session.id), invocation, [entry], []
+        )
+    if waited:
+        called_agent_offers()
+    db_session.expire_all()
+    outcomes = dict(
+        db_session.execute(
+            select(QuestionRequest.tool_call_id, QuestionRequest.outcome).where(
+                QuestionRequest.chat_session_id == session.id
+            )
+        )
+        .tuples()
+        .all()
+    )
+    assert outcomes["sales"] is None
+
+
 def test_a_connection_before_a_stop_waits_and_one_after_it_starts_a_turn(
     db_session: Session, chat: tuple[User, ChatSession], orders: Integration
 ) -> None:
@@ -1107,3 +1193,186 @@ def test_browser_switch_stream_replay_and_follow_up(
     if accept:
         assert "accepted the browser switch" in str(llm.requests[2]["prompt"])
     assert not _starts_a_turn(db_session, session)
+
+
+@contextmanager
+def _one_model(llm: ChatLLM) -> Iterator[None]:
+    """Onyx, in each of its turns, and its agents run on `llm`."""
+    with (
+        patch("onyx.chat.delegation.get_llm_for_persona", return_value=llm),
+        patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
+    ):
+        yield
+
+
+def _sales_agent(
+    db_session: Session,
+    owner: User,
+    orders: Integration,
+    marker: str,
+    *,
+    allow_delegation: bool,
+    is_public: bool = False,
+) -> Persona:
+    """An agent whose links give Orders; the integration's delete removes
+    the link."""
+    agent = upsert_persona(
+        user=owner,
+        name=f"Sales {uuid4().hex[:8]}",
+        description="Reads orders.",
+        starter_messages=None,
+        system_prompt=f"You are {marker}.",
+        task_prompt=None,
+        datetime_aware=None,
+        is_public=is_public,
+        tool_ids=[],
+        allow_delegation=allow_delegation,
+        db_session=db_session,
+    )
+    db_session.add(Persona__Integration(persona_id=agent.id, integration_id=orders.id))
+    db_session.commit()
+    return agent
+
+
+def _set_delegation(db_session: Session, agent: Persona, on: bool) -> None:
+    agent.allow_delegation = on
+    db_session.commit()
+
+
+def test_connect_on_a_called_agents_card_lets_onyx_call_the_agent_again(
+    db_session: Session,
+    chat: tuple[User, ChatSession],
+    orders: Integration,
+) -> None:
+    """Onyx calls an agent whose links give Orders, which the chat does not
+    use. The agent asks to connect Orders and ends. After Connect, the
+    chat's next turn starts by itself: Onyx reads the agent's name, not the
+    integration, and calls the agent again."""
+    user, session = chat
+    marker, second = f"agent-{uuid4().hex}", f"second-{uuid4().hex}"
+    agent = _sales_agent(db_session, user, orders, marker, allow_delegation=True)
+    write_persona_preferences__no_commit(user.id, [agent.id], True, db_session)
+    db_session.commit()
+    notice = CONNECTED_FOR_AGENT_NOTICE.format(name=orders.name, agent=agent.name)
+
+    def spawn(call_id: str, message: str) -> Delta:
+        return tool_step(
+            "spawn_agent",
+            call_id,
+            {
+                "task_name": call_id,
+                "message": message,
+                "agent_type": f"agent:{agent.id}",
+            },
+        )
+
+    def reply(prompt: list[Any]) -> Delta:
+        text = str(prompt)
+        if marker in text:
+            if second in text:
+                return Delta(content="Here are the orders.")
+            if "'offer'" in text:
+                return Delta(content="Connect Orders first.")
+            return _suggest(orders)
+        if notice in text:
+            if "'call-2'" in text:
+                return Delta(content="Asked again.")
+            return spawn("call-2", f"Show the orders. {second}")
+        if "'call-1'" in text:
+            return Delta(content="Asked.")
+        return spawn("call-1", "Show the orders.")
+
+    llm = ChatLLM([reply] * 12)
+    with _one_model(llm):
+        # The chat's tool options leave each integration out for Onyx.
+        send(
+            session.id,
+            user,
+            llm,
+            "Ask Sales for my orders",
+            code_mode=False,
+            tool_options=ToolOptions(allowed=[]),
+            accepts_follow_ups=True,
+        )
+        assert chat_turn_work.wait_idle(timeout=60)
+        offer = _offer(db_session, session)
+        target = ConnectTarget.model_validate(offer.questions[0]["connect"])
+        assert target.agent_id == agent.id
+        before = len(llm.requests)
+
+        add_connection(
+            db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+        )
+        db_session.commit()
+        # Once connected, the agent's directory shows Orders on: its links
+        # load it, not the chat's tool options.
+        enabled = {
+            agent_id: [
+                entry.enabled_in_chat
+                for entry in ConnectorTurn(user, session.id, agent_id).entries()
+                if entry.integration_id == orders.id
+            ]
+            for agent_id in (agent.id, None)
+        }
+        assert enabled == {agent.id: [True], None: [False]}
+        # Connect is refused while the user cannot call the agent.
+        _set_delegation(db_session, agent, False)
+        with pytest.raises(OnyxError):
+            _answer(db_session, user, offer, CONNECTED_LABEL)
+        db_session.rollback()
+        _set_delegation(db_session, agent, True)
+        _answer(db_session, user, offer, CONNECTED_LABEL)
+        assert chat_turn_work.wait_idle(timeout=60)
+
+        roots = [
+            request
+            for request in llm.requests[before:]
+            if marker not in str(request["prompt"])
+        ]
+        # The follow-up's first step reads the notice once and gets no
+        # Orders tool.
+        assert roots
+        assert str(roots[0]["prompt"]).count(notice) == 1
+        for request in roots:
+            names = {tool["function"]["name"] for tool in request.get("tools") or []}
+            assert not any("listOrders" in name for name in names)
+        # Onyx called the agent again, and it answered.
+        assert any(
+            marker in str(request["prompt"]) and second in str(request["prompt"])
+            for request in llm.requests[before:]
+        )
+
+    # The chat's agent reads the card's agent by name while the user can call
+    # it and its links still give Orders; the called agent reads no names.
+    card = Connection(
+        request_id=offer.id,
+        integration_id=orders.id,
+        name=orders.name,
+        agent_id=agent.id,
+    )
+
+    def called(agent_id: int | None = None) -> dict[UUID, CardAgent]:
+        connections = ChatConnections(session.id, 0, user, Mock(), agent_id=agent_id)
+        return connections.called_agents([card])
+
+    assert called() == {offer.id: CardAgent(name=agent.name)}
+    assert called(agent.id) == {}
+    _set_delegation(db_session, agent, False)
+    assert called() == {}
+    _set_delegation(db_session, agent, True)
+    db_session.execute(
+        delete(Persona__Integration).where(Persona__Integration.persona_id == agent.id)
+    )
+    db_session.commit()
+    assert called() == {}
+
+    # The agents list names the called agent, not the task that Onyx gave it.
+    # Once the user cannot see the agent, the task is the name.
+    def listed() -> list[str]:
+        agents = get_chat_session_agents(session.id, user)
+        return sorted(agent.agent_name or "" for agent in agents)
+
+    assert listed() == [agent.name, agent.name]
+    agent.deleted = True
+    db_session.commit()
+    assert listed() == ["Show the orders.", f"Show the orders. {second}"]

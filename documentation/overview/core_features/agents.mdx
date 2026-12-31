@@ -88,7 +88,7 @@ The page has a tab for each part of the Agent: **Overview**, **Instructions**, *
     Use **Add Integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for New Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
   </Step>
   <Step title="Set the settings (optional)">
-    On the **Settings** tab, pick a **Default Model**, set a **Knowledge Cutoff Date**, add **Labels**, or add [Tool Argument Overrides](#tool-argument-overrides).
+    On the **Settings** tab, pick a **Default Model**, set a **Knowledge Cutoff Date**, turn on [Let Onyx Call This Agent](#let-onyx-call-this-agent), add **Labels**, or add [Tool Argument Overrides](#tool-argument-overrides).
   </Step>
   <Step title="Save the changes">
     Click **Save** in the header. Onyx saves the changes of all tabs together.
@@ -128,7 +128,20 @@ Built-in actions let an Agent search the web, fetch web pages, and generate imag
 
 Linking an integration to an Agent does not grant users access to that integration. Each user who runs the Agent must have permission and an active connection for the integration; otherwise the chat runs without it.
 
-An Agent's action policies cannot override stricter admin rules. If an admin blocks an action or locks an integration setting, **Allow** is not available in the Agent editor.
+An Agent's action policies cannot override stricter admin rules. If an admin blocks an action or locks an integration setting, **Allow** is not available on the Agent's **Tools** tab.
+
+### Let Onyx Call This Agent
+
+When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off.
+
+- Only Onyx calls the Agent, only in a chat that is not in a project, and only for users for whom the Agent is on.
+- The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.
+- The search filters that you set in the chat apply to Onyx only. The Agent searches its own knowledge.
+- Onyx reads only the start of the description, on one line.
+- If the chat has a sandbox, Onyx copies the Agent's files into it for that turn. Onyx can also open these files.
+- The commands that the Agent runs in the chat's sandbox use the Agent's integrations and action settings, not the settings of the chat's agent. All agents of a chat use one sandbox, so this does not keep the files or processes of one agent from the other agents.
+- Search uses the permissions of the user who sent the message. The Agent's knowledge limits the search.
+- If the Agent is deleted, the option is turned off, or the user can no longer use the Agent, Onyx gets a message that the Agent is not available.
 
 ## Share an Agent
 

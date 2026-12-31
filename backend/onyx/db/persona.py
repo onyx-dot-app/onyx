@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -37,6 +37,8 @@ from onyx.db.integration_policy import (
     write_persona_integration_links__no_commit,
 )
 from onyx.db.models import (
+    ChatMessage,
+    ChatSession,
     Document,
     DocumentSet,
     HierarchyNode,
@@ -56,6 +58,7 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_access import (
+    get_active_persona_ids_for_user,
     write_persona_preferences__no_commit,
 )
 from onyx.db.persona_sharing import (
@@ -82,6 +85,7 @@ from onyx.server.features.persona.models import (
 from onyx.server.features.tool.tool_visibility import (
     should_expose_tool_to_fe,
 )
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
 
@@ -2250,6 +2254,41 @@ def update_default_assistant_configuration(
     return persona
 
 
+def get_delegated_personas_for_user(
+    db_session: Session,
+    user: User,
+    persona_id: int | None = None,
+    *,
+    called_in_chat: UUID | None = None,
+) -> Sequence[Persona]:
+    """The agents with `allow_delegation` on that are active for the user (the
+    user added them, or their setting turns them on); with `persona_id`, only
+    that one; with `called_in_chat`, only those that Onyx called in that
+    chat."""
+    # A concurrent save can clear the description of an agent that has it on.
+    stmt = select(Persona).where(
+        Persona.allow_delegation.is_(True),
+        Persona.deleted.is_(False),
+        func.trim(Persona.description) != "",
+        Persona.id.in_(get_active_persona_ids_for_user(user.id, db_session)),
+    )
+    if persona_id is not None:
+        stmt = stmt.where(Persona.id == persona_id)
+    if called_in_chat is not None:
+        stmt = stmt.where(
+            Persona.id.in_(
+                select(ChatSession.persona_id)
+                .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
+                .where(
+                    ChatMessage.chat_session_id == called_in_chat,
+                    ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+                )
+            )
+        )
+    stmt = _add_user_filters(stmt, user, get_editable=False).order_by(Persona.id)
+    return db_session.scalars(stmt).unique().all()
+
+
 def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
     return db_session.get_one(Persona, persona_id)
 
@@ -2271,3 +2310,26 @@ def user_can_access_persona(
     stmt = select(Persona).where(Persona.id == persona_id, Persona.deleted.is_(False))
     stmt = _add_user_filters(stmt, user, get_editable=get_editable)
     return db_session.scalar(stmt) is not None
+
+
+def get_persona_names(
+    db_session: Session, persona_ids: Collection[int], user: User | None = None
+) -> dict[int, str]:
+    """The name of each agent of `persona_ids` that exists, deleted ones
+    included; with `user`, only the agents that are not deleted and that the
+    user can see."""
+    if user is not None:
+        stmt = select(Persona).where(
+            Persona.id.in_(persona_ids), Persona.deleted.is_(False)
+        )
+        return {
+            persona.id: persona.name
+            for persona in db_session.scalars(_add_user_filters(stmt, user, False))
+        }
+    return dict(
+        db_session.execute(
+            select(Persona.id, Persona.name).where(Persona.id.in_(persona_ids))
+        )
+        .tuples()
+        .all()
+    )

@@ -16119,6 +16119,14 @@ export interface components {
             preferred_response_id?: number | null;
             /** Model Display Name */
             model_display_name?: string | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Persona Name */
+            persona_name?: string | null;
+            /** Persona Icon Name */
+            persona_icon_name?: string | null;
+            /** Persona Uploaded Image Id */
+            persona_uploaded_image_id?: string | null;
             /**
              * Is Multi Model Response
              * @default false
@@ -16505,6 +16513,10 @@ export interface components {
             model?: string | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Agent Name */
+            agent_name?: string | null;
         };
         /**
          * ChatSubagentHistory
@@ -16948,6 +16960,8 @@ export interface components {
              * @default false
              */
             proactive: boolean;
+            /** Agent Id */
+            agent_id?: number | null;
         };
         /** ConnectTemplateRequest */
         ConnectTemplateRequest: {

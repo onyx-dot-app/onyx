@@ -151,6 +151,14 @@ def load_user_persona_states(
     ]
 
 
+def get_active_persona_ids_for_user(user_id: UUID, db_session: Session) -> list[int]:
+    return [
+        state.persona_id
+        for state in load_user_persona_states(user_id, db_session)
+        if state.active
+    ]
+
+
 def lock_user_agent_choices__no_commit(user_id: UUID, db_session: Session) -> None:
     """Serialize a user's pin writes and Add or Disable, so a reorder cannot
     restore a pin that a concurrent Disable removed."""

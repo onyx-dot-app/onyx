@@ -121,6 +121,8 @@ link here from **Known issues** and do not restate the entry.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
 
+## Agents keep their own copies of knowledge files
+
 - **What:** An agent stores its own uploaded files (`Persona.user_files`).
   They are copies, separate from the user's Library and chat attachments.
 - **Why:** Agent knowledge was built before the Library. Two places to keep
