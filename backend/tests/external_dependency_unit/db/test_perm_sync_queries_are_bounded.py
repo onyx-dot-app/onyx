@@ -15,7 +15,10 @@ from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.connector_credential_pair import clear_perm_sync_pending__no_commit
+from ee.onyx.db.connector_credential_pair import (
+    PermSyncPendingPair,
+    clear_perm_sync_pending__no_commit,
+)
 from ee.onyx.db.external_perm import fetch_referenced_external_group_ids_for_cc_pair
 from onyx.configs.constants import DocumentSource
 from onyx.db.document import (
@@ -42,7 +45,14 @@ _DOCUMENT_TABLES = {
     DocumentByConnectorCredentialPair.__tablename__,
 }
 # These read all their input before they return the first row.
-_BLOCKING_NODES = {"Sort", "Incremental Sort", "Aggregate", "Unique", "SetOp"}
+_BLOCKING_NODES = {
+    "Sort",
+    "Incremental Sort",
+    "Aggregate",
+    "Unique",
+    "SetOp",
+    "Hash",
+}
 
 
 @pytest.fixture
@@ -147,7 +157,10 @@ def _unbounded_reads(db_session: Session, run: Callable[[], object]) -> list[str
             explain_cursor.execute("ROLLBACK TO SAVEPOINT explain")
         for node in nodes:
             if is_cursor:
-                if node["Node Type"] in _BLOCKING_NODES:
+                if node["Node Type"] in _BLOCKING_NODES and any(
+                    child.get("Relation Name") in _DOCUMENT_TABLES
+                    for child in _nodes(node)
+                ):
                     problems.append(f"{node['Node Type']}: {statement}")
                 continue
             if node.get("Relation Name") not in _DOCUMENT_TABLES:
@@ -233,21 +246,33 @@ def test_referenced_group_ids(db_session: Session, cc_pairs: CcPairs) -> None:
     assert group_ids == {f"smb_group-{number}" for number in range(GROUP_COUNT)}
 
 
-@pytest.mark.parametrize("is_waiting", [False, True])
-def test_clear_perm_sync_pending(
-    db_session: Session, cc_pairs: CcPairs, is_waiting: bool
-) -> None:
-    pair = cc_pairs[is_waiting]
-    pair.perm_sync_pending_since = MARKED_AT
-    pair.last_time_perm_sync = MARKED_AT + timedelta(seconds=1)
+def test_clear_perm_sync_pending(db_session: Session, cc_pairs: CcPairs) -> None:
+    synced, _ = cc_pairs
+    for pair in cc_pairs:
+        pair.perm_sync_pending_since = MARKED_AT
+        pair.last_time_perm_sync = MARKED_AT + timedelta(seconds=1)
     db_session.flush()
-    results: list[bool] = []
+    cleared: set[int] = set()
+    pages: list[None] = []
     assert not _unbounded_reads(
         db_session,
-        lambda: results.append(
+        lambda: cleared.update(
             clear_perm_sync_pending__no_commit(
-                db_session, pair.id, needs_doc_sync=True, needs_group_sync=False
+                db_session,
+                [
+                    PermSyncPendingPair(
+                        cc_pair_id=pair.id, needs_doc_sync=True, needs_group_sync=False
+                    )
+                    for pair in cc_pairs
+                ],
+                on_page=lambda: pages.append(None),
             )
         ),
     )
-    assert results == [not is_waiting]
+    assert cleared == {synced.id}
+    # One pass over the backlog, with a call after each full page
+    waiting_doc_count = db_session.scalar(
+        select(func.count()).where(Document.last_synced.is_(None))
+    )
+    assert waiting_doc_count is not None and waiting_doc_count >= DOC_COUNT
+    assert len(pages) == waiting_doc_count // BATCH_SIZE
