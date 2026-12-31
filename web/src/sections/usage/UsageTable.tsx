@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { InputTypeIn, Table, Text, type TableColumn } from "@opal/components";
-import { Section } from "@opal/layouts";
 import { BlockLoader } from "@opal/loaders";
 import type { IconFunctionComponent } from "@opal/types";
 import { formatCost, formatTokens } from "@/lib/utils";
@@ -17,20 +16,11 @@ export interface UsageTableRow {
   output_tokens: number;
 }
 
-interface UsageTableSearch {
-  placeholder: string;
-  ariaLabel: string;
-  /** Shown in the table when the search matches no row. */
-  noResults: string;
-}
-
 interface UsageTableProps {
   /** Undefined while the usage loads. */
   rows: UsageTableRow[] | undefined;
   nameHeader: string;
   icon: (row: UsageTableRow) => IconFunctionComponent;
-  /** A search of the names, for a list that can be long. */
-  search?: UsageTableSearch;
   onRowClick?: (row: UsageTableRow) => void;
   getRowLabel?: (row: UsageTableRow) => string;
 }
@@ -40,13 +30,11 @@ export default function UsageTable({
   rows,
   nameHeader,
   icon,
-  search,
   onRowClick,
   getRowLabel,
 }: UsageTableProps) {
   const t = useTranslations("admin.usage");
   const locale = useLocale();
-  const [searchTerm, setSearchTerm] = useState("");
   const clickable = onRowClick !== undefined;
 
   const columns = useMemo<TableColumn<UsageTableRow>[]>(() => {
@@ -125,46 +113,20 @@ export default function UsageTable({
     ];
   }, [t, locale, nameHeader, icon, clickable]);
 
-  // Filtered here: the Table's own filter matches each column, so a number would match the token counts too.
-  const visibleRows = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    if (!rows || !query) return rows ?? [];
-    return rows.filter((row) => row.name.toLowerCase().includes(query));
-  }, [rows, searchTerm]);
-
   if (!rows) return <BlockLoader />;
 
   // A period with no usage shows the figures above and no table.
   if (rows.length === 0) return null;
 
   return (
-    <Section alignItems="stretch" gap={2} height="fit">
-      {search && (
-        <div className="sm:max-w-72">
-          <InputTypeIn
-            value={searchTerm}
-            placeholder={search.placeholder}
-            aria-label={search.ariaLabel}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
-        </div>
-      )}
-      <Table
-        // A new search starts at the first page: fewer rows can leave the old page index past the last page.
-        key={searchTerm}
-        items={visibleRows}
-        columns={columns}
-        getRowId={(row) => row.id}
-        pageSize={10}
-        initialSorting={[{ id: "cost_cents", desc: true }]}
-        onRowClick={onRowClick}
-        getRowLabel={getRowLabel}
-        emptyState={
-          <Text font="main-ui-body" color="text-03">
-            {search?.noResults}
-          </Text>
-        }
-      />
-    </Section>
+    <Table
+      items={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      pageSize={10}
+      initialSorting={[{ id: "cost_cents", desc: true }]}
+      onRowClick={onRowClick}
+      getRowLabel={getRowLabel}
+    />
   );
 }

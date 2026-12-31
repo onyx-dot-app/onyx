@@ -8874,15 +8874,8 @@
             "header": "Usuario"
           }
         },
-        "empty": {
-          "description": "Ningún usuario coincide con esta búsqueda."
-        },
         "row": {
           "ariaLabel": "Ver los detalles de uso de {email}"
-        },
-        "search": {
-          "ariaLabel": "Buscar usuarios por correo",
-          "placeholder": "Buscar usuarios por correo…"
         }
       },
       "playgroundNote": {

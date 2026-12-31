@@ -8874,15 +8874,8 @@
             "header": "사용자"
           }
         },
-        "empty": {
-          "description": "이 검색과 일치하는 사용자가 없습니다."
-        },
         "row": {
           "ariaLabel": "{email}의 사용 내역 보기"
-        },
-        "search": {
-          "ariaLabel": "이메일로 사용자 검색",
-          "placeholder": "이메일로 사용자 검색…"
         }
       },
       "playgroundNote": {

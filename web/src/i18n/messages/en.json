@@ -8874,15 +8874,8 @@
             "header": "User"
           }
         },
-        "empty": {
-          "description": "No users match this search."
-        },
         "row": {
           "ariaLabel": "View usage details for {email}"
-        },
-        "search": {
-          "ariaLabel": "Search users by email",
-          "placeholder": "Search users by email…"
         }
       },
       "playgroundNote": {

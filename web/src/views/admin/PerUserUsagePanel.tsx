@@ -171,11 +171,6 @@ export default function PerUserUsagePanel({
             rows={rows}
             nameHeader={tUsage("spendByUser.columns.user.header")}
             icon={() => SvgUser}
-            search={{
-              placeholder: tUsage("spendByUser.search.placeholder"),
-              ariaLabel: tUsage("spendByUser.search.ariaLabel"),
-              noResults: tUsage("spendByUser.empty.description"),
-            }}
             onRowClick={(row) => {
               setSelectedEmail(row.id);
               detailModal.toggle(true);

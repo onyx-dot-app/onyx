@@ -8874,15 +8874,8 @@
             "header": "ユーザー"
           }
         },
-        "empty": {
-          "description": "この検索に一致するユーザーはいません。"
-        },
         "row": {
           "ariaLabel": "{email} の使用状況の詳細を表示"
-        },
-        "search": {
-          "ariaLabel": "メールアドレスでユーザーを検索",
-          "placeholder": "メールアドレスでユーザーを検索…"
         }
       },
       "playgroundNote": {

@@ -8874,15 +8874,8 @@
             "header": "用户"
           }
         },
-        "empty": {
-          "description": "没有与此搜索匹配的用户。"
-        },
         "row": {
           "ariaLabel": "查看 {email} 的用量详情"
-        },
-        "search": {
-          "ariaLabel": "按邮箱搜索用户",
-          "placeholder": "按邮箱搜索用户…"
         }
       },
       "playgroundNote": {
