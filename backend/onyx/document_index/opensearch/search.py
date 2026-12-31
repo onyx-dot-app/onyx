@@ -267,6 +267,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
         )
         final_get_ids_query: dict[str, Any] = {
             "query": {"bool": {"filter": filter_clauses}},
@@ -444,6 +445,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
         filters.append(
@@ -739,6 +741,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -865,6 +868,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -953,6 +957,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -1039,6 +1044,7 @@ class DocumentQuery:
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
             excluded_document_ids=index_filters.excluded_document_ids,
+            recheck_candidate_cc_pair_ids=index_filters.recheck_candidate_cc_pair_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
         final_random_search_query = {
@@ -1254,6 +1260,7 @@ class DocumentQuery:
         forced_document_sets: list[str] | None = None,
         restricted_cc_pair_guard: CCPairAccessFilter | None = None,
         excluded_document_ids: list[str] | None = None,
+        recheck_candidate_cc_pair_ids: list[int] | None = None,
     ) -> list[dict[str, Any]]:
         """Returns filters to be passed into the "filter" key of a search query.
 
@@ -1316,6 +1323,11 @@ class DocumentQuery:
                 contains any of these values.
             excluded_document_ids: Personal index: the user's exclusion set.
                 Chunks of these documents are never retrieved (must_not).
+            recheck_candidate_cc_pair_ids: Personal index: content pairs
+                whose chunks the user may see before their first listing.
+                Read only when the access control list is used. ORed with the
+                access clause; the re-check asks the source about each such
+                document after retrieval.
 
         Raises:
             ValueError: document_id and attached_document_ids were supplied
@@ -1760,21 +1772,49 @@ class DocumentQuery:
             # one acl provided here is present in the document's acl list. If
             # there is explicitly no list provided, we make no restrictions on
             # the documents that can be retrieved.
+            access_clauses: list[dict[str, Any]]
             if cc_pair_access is not None:
-                filter_clauses.append(
+                access_clauses = [
                     _get_cc_pair_access_visibility_filter(
                         cc_pair_access, access_control_list
                     )
-                )
+                ]
             else:
-                filter_clauses.append(_get_acl_visibility_filter(access_control_list))
+                access_clauses = [_get_acl_visibility_filter(access_control_list)]
                 if (
                     restricted_cc_pair_guard is not None
                     and restricted_cc_pair_guard.hidden_restricted_cc_pair_ids
                 ):
-                    filter_clauses.append(
+                    access_clauses.append(
                         _get_restricted_cc_pair_guard(restricted_cc_pair_guard)
                     )
+            if recheck_candidate_cc_pair_ids:
+                if (
+                    len(recheck_candidate_cc_pair_ids)
+                    > MAX_NUM_TERMS_ALLOWED_IN_TERMS_QUERY
+                ):
+                    raise ValueError(
+                        f"Too many re-check candidate pairs: {len(recheck_candidate_cc_pair_ids)}. Max allowed: {MAX_NUM_TERMS_ALLOWED_IN_TERMS_QUERY}."
+                    )
+                filter_clauses.append(
+                    {
+                        "bool": {
+                            "should": [
+                                {"bool": {"filter": access_clauses}},
+                                {
+                                    "terms": {
+                                        CC_PAIR_IDS_FIELD_NAME: list(
+                                            recheck_candidate_cc_pair_ids
+                                        )
+                                    }
+                                },
+                            ],
+                            "minimum_should_match": 1,
+                        }
+                    }
+                )
+            else:
+                filter_clauses.extend(access_clauses)
 
         if forced_document_sets:
             # Its own top-level AND clause (not merged into the OR-based

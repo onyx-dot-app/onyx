@@ -13,6 +13,7 @@ from onyx.db.connector_credential_pair import (
     has_guarded_cc_pairs,
 )
 from onyx.db.models import User
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 
 def build_access_filters_for_user(user: User, session: Session) -> UserAccessFilters:
@@ -20,6 +21,11 @@ def build_access_filters_for_user(user: User, session: Session) -> UserAccessFil
     return UserAccessFilters(
         access_control_list=list(user_acl),
         cc_pair_access=_build_cc_pair_access_filter(user, user_acl, session),
+        recheck_candidate_cc_pair_ids=fetch_ee_implementation_or_noop(
+            "onyx.personal_index.recheck.filters",
+            "get_recheck_candidate_cc_pair_ids",
+            [],
+        )(user, session),
     )
 
 
