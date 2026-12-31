@@ -447,6 +447,30 @@ def test_starts_after_a_passing_rerun_without_duplicates(
     assert beat.assert_started().id == waiting.id
 
 
+def test_a_waiting_attempt_that_is_not_sent_starts_again(
+    db_session: Session, slack_pair: ConnectorCredentialPair, beat: _Beat
+) -> None:
+    # Without a refresh, a FAILED attempt would never be due again.
+    slack_pair.connector.refresh_freq = None
+    _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.FAILED)])
+    beat.run()
+    waiting_id = beat.assert_waiting().id
+    _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
+
+    beat.celery_app.send_task.side_effect = ConnectionError("refused")
+    beat.run()
+    assert [attempt.status for attempt in beat.attempts()] == [
+        IndexingStatus.INTERRUPTED
+    ]
+
+    beat.celery_app = MagicMock()
+    beat.run()
+    lost, started = beat.attempts()
+    assert lost.id == waiting_id
+    assert started.celery_task_id is not None
+    assert beat.sent_attempt_ids() == [started.id]
+
+
 def test_a_dead_run_counts_as_failed_to_run(
     db_session: Session, slack_pair: ConnectorCredentialPair, beat: _Beat
 ) -> None:

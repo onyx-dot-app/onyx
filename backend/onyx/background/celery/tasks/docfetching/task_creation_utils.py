@@ -383,7 +383,9 @@ def try_dispatching_waiting_attempt(
         )
         db_session.rollback()
         if claimed:
-            mark_attempt_failed(index_attempt_id, db_session)
+            mark_attempt_worker_lost(
+                index_attempt_id, db_session, "The docfetching task was not sent"
+            )
         return False
     finally:
         _release_locks(db_session, lock)
