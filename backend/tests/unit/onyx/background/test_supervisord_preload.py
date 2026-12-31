@@ -33,10 +33,9 @@ PLAIN = "from supervisor.supervisord import main; main()"
 PRELOAD = "from onyx.background.supervisord_preload import main; main({modules!r})"
 # Loaded in no new interpreter, so it shows that a program is a fork.
 MARKER_MODULE = "colorsys"
-MODULES: tuple[str, ...] = (MARKER_MODULE, "numpy.random")
 
 PROBE = """
-import json, os, random, signal, sys, time
+import json, os, signal, sys, time
 import __main__
 fds = {}
 for fd in os.listdir("/proc/self/fd"):
@@ -49,7 +48,6 @@ os.umask(umask)
 report = {
     "forked": "colorsys" in sys.modules,
     "pid": os.getpid(),
-    "random": random.random(),
     "same": {
         "argv": sys.argv,
         "orig_argv": sys.orig_argv[1:],
@@ -73,8 +71,6 @@ report = {
     },
     "cmdline": open("/proc/self/cmdline").read().split("\\0"),
 }
-import numpy
-report["numpy_random"] = float(numpy.random.random())
 with open(sys.argv[1] + ".tmp", "w") as f:
     json.dump(report, f)
 os.rename(sys.argv[1] + ".tmp", sys.argv[1])
@@ -195,7 +191,7 @@ def start(
 
 
 def _preload(*modules: str) -> str:
-    return PRELOAD.format(modules=modules or MODULES)
+    return PRELOAD.format(modules=modules or (MARKER_MODULE,))
 
 
 def _program(name: str, command: str, extra: str = "") -> str:
@@ -241,14 +237,31 @@ def test_a_program_sees_what_a_new_interpreter_sees(
 
 
 def test_programs_draw_different_random_numbers(
-    start: Callable[[str, str], Supervisor],
+    start: Callable[[str, str], Supervisor], tmp_path: Path
 ) -> None:
-    supervisor = start(_preload(), _probe("one") + _probe("two"))
-    one, two = supervisor.report("one.json"), supervisor.report("two.json")
+    (tmp_path / "own_generator.py").write_text(
+        "import random\ngenerator = random.Random()\n"
+    )
+    (tmp_path / "draw.py").write_text(
+        "import random, numpy\n"
+        "from own_generator import generator\n"
+        "print(random.random(), numpy.random.random(), generator.random())\n"
+    )
+    supervisor = start(
+        f"import sys; sys.path.append({str(tmp_path)!r}); "
+        + _preload("numpy.random", "own_generator"),
+        "".join(
+            _program(name, f"python {tmp_path}/draw.py", "autorestart=false")
+            for name in ("one", "two")
+        ),
+    )
+    draws = []
+    for name in ("one", "two"):
+        supervisor.wait_for_log(f"exited: {name}")
+        draws.append((supervisor.directory / f"{name}.log").read_text().split())
 
-    assert one["forked"] and two["forked"]
-    assert one["random"] != two["random"]
-    assert one["numpy_random"] != two["numpy_random"]
+    assert len(draws[0]) == len(draws[1]) == 3
+    assert not set(draws[0]) & set(draws[1])
 
 
 def test_exit_statuses_do_not_change(
