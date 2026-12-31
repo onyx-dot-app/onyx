@@ -6846,7 +6846,7 @@
         }
       },
       "panel": {
-        "description": "L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
+        "description": "Activité LLM exécutée par {appName} en arrière-plan. Cela inclut les résumés d’images et le traitement RAG contextuel.",
         "title": "Système"
       },
       "summary": {

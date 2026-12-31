@@ -6846,7 +6846,7 @@
         }
       },
       "panel": {
-        "description": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
+        "description": "{appName} 在后台运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
         "title": "系统"
       },
       "summary": {

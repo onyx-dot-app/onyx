@@ -6846,7 +6846,7 @@
         }
       },
       "panel": {
-        "description": "O uso do sistema é a atividade de LLM que o {appName} executa em segundo plano, e não para um usuário específico. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
+        "description": "Atividade de LLM que o {appName} executa em segundo plano. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
         "title": "Sistema"
       },
       "summary": {

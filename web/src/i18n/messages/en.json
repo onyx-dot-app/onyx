@@ -6846,7 +6846,7 @@
         }
       },
       "panel": {
-        "description": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
+        "description": "LLM activity that {appName} runs in the background. Examples include image summaries and contextual RAG processing.",
         "title": "System"
       },
       "summary": {
