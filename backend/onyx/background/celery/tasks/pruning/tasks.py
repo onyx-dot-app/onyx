@@ -1,3 +1,4 @@
+import hashlib
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
@@ -32,6 +33,7 @@ from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_PRUNING_LOCK_TIMEOUT,
     DANSWER_REDIS_FUNCTION_LOCK_PREFIX,
+    PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S,
     PRUNING_GENERATOR_TASK_EXPIRES,
     DocumentSource,
     OnyxCeleryPriority,
@@ -62,6 +64,7 @@ from onyx.db.document import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     SyncStatus,
     SyncType,
@@ -277,12 +280,31 @@ CC_PAIR_STATUSES_BLOCKING_PRUNE = {
 }
 
 
+def prune_offset(cc_pair_id: int, prune_freq: int) -> timedelta:
+    """A stable offset in [0, prune_freq) from a hash of the pair id. Python's
+    hash() of a str is salted per process, so it is not used."""
+    if prune_freq <= 0:
+        return timedelta(0)
+    digest = hashlib.sha256(str(cc_pair_id).encode()).digest()
+    return timedelta(seconds=int.from_bytes(digest[:8], "big") % prune_freq)
+
+
+def scheduled_prune_freq(cc_pair: ConnectorCredentialPair) -> int | None:
+    """A personal index user pair always has a scheduled prune: it is the
+    safety net for documents nobody retrieves and for revoke tasks that
+    expired. A template without a prune_freq gets the default."""
+    if cc_pair.role == CCPairRole.USER:
+        return cc_pair.connector.prune_freq or PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S
+    return cc_pair.connector.prune_freq
+
+
 def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     """Returns boolean indicating if pruning is due.
 
-    Next pruning time is calculated as a delta from the last successful prune, or the
-    last successful indexing if pruning has never succeeded. A pending prune
-    request is due at once, without a prune frequency.
+    Next pruning time is calculated as a delta from the last successful prune. If
+    pruning has never succeeded, the delta starts at the connector's creation time,
+    or for a personal index USER pair at its credential's creation time. A pending
+    prune request is due at once, without a prune frequency.
 
     TODO(rkuo): consider whether we should allow pruning to be immediately rescheduled
     if pruning fails (which is what it does now). A backoff could be reasonable.
@@ -297,7 +319,8 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
 
     # skip pruning if no prune frequency is set
     # pruning can still be forced via the API which will run a pruning task directly
-    if not cc_pair.connector.prune_freq:
+    prune_freq = scheduled_prune_freq(cc_pair)
+    if not prune_freq:
         return False
 
     # skip pruning if the next scheduled prune time hasn't been reached yet
@@ -312,8 +335,18 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
         # that is a reasonably heavy operation. This is a reasonable approximation —
         # in the worst case, we'll prune a little bit earlier than we should.
         last_pruned = cc_pair.connector.time_created
+        if cc_pair.role == CCPairRole.USER:
+            # A template can be much older than the pair, and the pair's first
+            # index listed everything: a prune right after it lists again for
+            # nothing. The credential is created in the connect transaction,
+            # right before the first index, and nothing moves its time (old
+            # index attempts are cleaned up, so they cannot be the anchor).
+            last_pruned = cc_pair.credential.time_created
 
-    next_prune = last_pruned + timedelta(seconds=cc_pair.connector.prune_freq)
+    next_prune = last_pruned + timedelta(seconds=prune_freq)
+    if cc_pair.role == CCPairRole.USER:
+        # User pairs that connect together would otherwise come due together.
+        next_prune += prune_offset(cc_pair.id, prune_freq)
     return datetime.now(timezone.utc) >= next_prune
 
 
@@ -719,6 +752,9 @@ def connector_pruning_generator_task(
             connector_source = cc_pair.connector.source
             connector_type = connector_source.value
             is_connector_public = cc_pair.access_type == AccessType.PUBLIC
+            # A user's listing sees only part of the tree: it adds claims and
+            # never moves a stored node or document.
+            claim_only = cc_pair.role == CCPairRole.USER
             # A scheduled prune also removes documents older than the indexing
             # start, where the listing can filter by it. Same conversion as
             # the indexing run.
@@ -807,6 +843,7 @@ def connector_pruning_generator_task(
                     connector_id=connector_id,
                     credential_id=credential_id,
                     is_connector_public=is_connector_public,
+                    claim_only=claim_only,
                     commit=False,
                     new_parent_backfill=new_parent_backfill,
                 )
@@ -829,12 +866,13 @@ def connector_pruning_generator_task(
 
             # Resolve parent_hierarchy_raw_node_id → parent_hierarchy_node_id
             # and bulk-update documents, mirroring the docfetching resolution
-            _resolve_and_update_document_parents(
-                db_session=db_session,
-                redis_client=redis_client,
-                source=source,
-                raw_id_to_parent=all_connector_doc_ids,
-            )
+            if not claim_only:
+                _resolve_and_update_document_parents(
+                    db_session=db_session,
+                    redis_client=redis_client,
+                    source=source,
+                    raw_id_to_parent=all_connector_doc_ids,
+                )
 
             # Backfill source creation time collected during enumeration.
             backfill_docs_created_at__no_commit(

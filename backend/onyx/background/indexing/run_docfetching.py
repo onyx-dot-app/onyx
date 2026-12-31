@@ -22,6 +22,7 @@ from onyx.background.indexing.checkpointing_utils import (
 )
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.memory_tracer import MemoryTracer
+from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
     INDEXING_SIZE_WARNING_THRESHOLD,
@@ -47,6 +48,8 @@ from onyx.connectors.connector_runner import ConnectorRunner
 from onyx.connectors.event_inbox.connector import EventInboxConnector
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    CredentialExpiredError,
+    CredentialInvalidError,
     UnexpectedValidationError,
 )
 from onyx.connectors.factory import (
@@ -70,6 +73,11 @@ from onyx.connectors.models import (
     SlimDocumentStub,
     TextSection,
 )
+from onyx.connectors.personal_index.token_source import (
+    TokenRefreshPendingError,
+    rejected_token_kind,
+    report_rejected_token,
+)
 from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.connector_alerts import notify_admins_of_connector_alert
@@ -80,6 +88,7 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.constants import CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX
 from onyx.db.document import (
+    add_pair_rows_for_unchanged__no_commit,
     get_unchanged_document_ids,
     mark_cc_pair_documents_for_sync__no_commit,
 )
@@ -87,6 +96,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     IndexingMode,
     IndexingStatus,
@@ -100,6 +110,7 @@ from onyx.db.index_attempt import (
     get_recent_completed_attempts_for_cc_pair,
     mark_attempt_canceled,
     mark_attempt_failed,
+    resolve_index_attempt_errors_for_documents__no_commit,
     transition_attempt_to_in_progress,
 )
 from onyx.db.index_attempt_metrics import (
@@ -108,7 +119,13 @@ from onyx.db.index_attempt_metrics import (
     time_stage,
 )
 from onyx.db.indexing_coordination import IndexingCoordination
-from onyx.db.models import Connector, Credential, IndexAttempt, SearchSettings
+from onyx.db.models import (
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    IndexAttempt,
+    SearchSettings,
+)
 from onyx.db.new_parent_backfill import mark_hierarchy_nodes_linked__no_commit
 from onyx.db.port_attempt import reindex_finalizing
 from onyx.db.search_settings import get_search_settings_by_id
@@ -122,6 +139,7 @@ from onyx.file_store.staging import (
     build_raw_file_callback,
     reap_prior_attempt_staged_files,
 )
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.redis.redis_docprocessing import RedisDocprocessing
 from onyx.redis.redis_hierarchy import (
@@ -139,9 +157,15 @@ from onyx.utils.postgres_sanitization import (
     sanitize_document_for_postgres,
     sanitize_hierarchy_nodes_for_postgres,
 )
-from onyx.utils.variable_functionality import global_version
+from onyx.utils.variable_functionality import (
+    fetch_ee_implementation_or_noop,
+    global_version,
+)
 from shared_configs.configs import MULTI_TENANT
-from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
+from shared_configs.contextvars import (
+    INDEX_ATTEMPT_INFO_CONTEXTVAR,
+    get_current_tenant_id,
+)
 
 logger = setup_logger(propagate=False)
 
@@ -283,6 +307,64 @@ def _build_start_checkpoint(
     )
 
 
+def credential_error_in(
+    error: BaseException,
+) -> CredentialExpiredError | CredentialInvalidError | None:
+    """The credential error that ``error`` is, or that it wraps (``raise ...
+    from``, or raised while handling it). None when there is none, or when
+    the chain shows a token refresh that did not complete
+    (TokenRefreshPendingError): the source refused nothing then."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, TokenRefreshPendingError):
+            return None
+        if isinstance(current, (CredentialExpiredError, CredentialInvalidError)):
+            return current
+        if current.__cause__ is not None:
+            current = current.__cause__
+        elif current.__suppress_context__:
+            current = None
+        else:
+            current = current.__context__
+    return None
+
+
+def _report_rejected_token(error: Exception, connection_id: int | None) -> None:
+    """A personal index pair's source refused the user's token. The
+    connection shows Reconnect when a refresh cannot fix it."""
+    credential_error = credential_error_in(error)
+    rejected = (
+        rejected_token_kind(credential_error) if credential_error is not None else None
+    )
+    if rejected is not None and connection_id is not None:
+        report_rejected_token(
+            get_current_tenant_id(), rejected, connection_id=connection_id
+        )
+
+
+def _set_user_pair_invalid(cc_pair_id: int) -> None:
+    """The source refused the token of a personal index USER pair during the
+    fetch: the pair stops as INVALID until a new sign-in, as for a refusal
+    at validation. Only an ACTIVE pair changes, so an admin pause stays."""
+    with get_session_with_current_tenant() as db_session:
+        cc_pair = get_connector_credential_pair_from_id(
+            db_session=db_session, cc_pair_id=cc_pair_id
+        )
+        if (
+            cc_pair is not None
+            and cc_pair.role == CCPairRole.USER
+            and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+        ):
+            update_connector_credential_pair(
+                db_session=db_session,
+                connector_id=cc_pair.connector_id,
+                credential_id=cc_pair.credential_id,
+                status=ConnectorCredentialPairStatus.INVALID,
+            )
+
+
 def _get_connector_runner(
     db_session: Session,
     attempt: IndexAttempt,
@@ -378,6 +460,9 @@ def _get_connector_runner(
     except Exception as e:
         logger.exception("Unable to instantiate connector. Pausing until fixed.")
         _record_outcome(e, perm_sync_validated=False)
+        _report_rejected_token(
+            e, attempt.connector_credential_pair.credential.integration_connection_id
+        )
         # since we failed to even instantiate the connector, we pause the CCPair since
         # it will never succeed
 
@@ -390,7 +475,20 @@ def _get_connector_runner(
         # Validation can wait on the source for minutes, and a database or proxy
         # can drop a connection that waits that long, so the pause uses a new
         # session.
-        if not leave_connector_active and not is_backfill:
+        # A credential error on a personal index USER pair sets it INVALID,
+        # not PAUSED: only the system sets INVALID, so a new sign-in can set
+        # it back to ACTIVE (ee/onyx/personal_index/connect.py) and an admin
+        # pause stays. The member sees Reconnect. A refresh that did not
+        # complete is not a refusal by the source: the pair stays active.
+        pause_status: ConnectorCredentialPairStatus | None = (
+            ConnectorCredentialPairStatus.PAUSED
+        )
+        if attempt.connector_credential_pair.role == CCPairRole.USER:
+            if credential_error_in(e) is not None:
+                pause_status = ConnectorCredentialPairStatus.INVALID
+            elif isinstance(e, TokenRefreshPendingError):
+                pause_status = None
+        if not leave_connector_active and not is_backfill and pause_status is not None:
             with get_session_with_current_tenant() as pause_session:
                 cc_pair = get_connector_credential_pair_from_id(
                     db_session=pause_session,
@@ -401,7 +499,7 @@ def _get_connector_runner(
                         db_session=pause_session,
                         connector_id=attempt.connector_credential_pair.connector.id,
                         credential_id=attempt.connector_credential_pair.credential.id,
-                        status=ConnectorCredentialPairStatus.PAUSED,
+                        status=pause_status,
                     )
         raise e
 
@@ -515,12 +613,28 @@ def connector_uses_conversion_stage(connector: BaseConnector) -> bool:
     )
 
 
+def pair_uses_match_any_gate(cc_pair: ConnectorCredentialPair) -> bool:
+    """A personal index user pair also skips a document that another pair
+    indexed at the listed version, and adds its own row for it. The user's
+    access then comes from the row, with no download and no embedding."""
+    return cc_pair.role == CCPairRole.USER
+
+
 def drop_unchanged_stubs(
-    stubs: list[SlimDocumentStub], connector_id: int, credential_id: int
+    stubs: list[SlimDocumentStub],
+    connector_id: int,
+    credential_id: int,
+    *,
+    cc_pair_id: int,
+    index_attempt_id: int,
+    match_any_pair: bool = False,
 ) -> list[SlimDocumentStub]:
     """Drops the stubs whose document is in the index with the same modified
     time and size, so the conversion stage does not fetch it again. A stub
-    with no modified time is kept."""
+    with no modified time is kept. With `match_any_pair`, a document that
+    another pair indexed at that version is dropped too, this pair's row for
+    it is added, and the pair's open errors for it close (``index_attempt_id``
+    resolves them), as when docprocessing indexes it."""
     listed = {
         stub.id: (stub.doc_updated_at, stub.size_bytes)
         for stub in stubs
@@ -530,7 +644,81 @@ def drop_unchanged_stubs(
         unchanged = get_unchanged_document_ids(
             db_session, connector_id, credential_id, listed
         )
-    return [stub for stub in stubs if stub.id not in unchanged]
+    if match_any_pair:
+        unchanged |= _add_rows_for_documents_of_other_pairs(
+            {
+                doc_id: version
+                for doc_id, version in listed.items()
+                if doc_id not in unchanged
+            },
+            connector_id,
+            credential_id,
+            cc_pair_id,
+            index_attempt_id,
+        )
+    # A batch can list one id twice (a Drive run past its dedup cap); only
+    # the stub whose version matched is dropped.
+    return [
+        stub
+        for stub in stubs
+        if stub.id not in unchanged
+        or (stub.doc_updated_at, stub.size_bytes) != listed[stub.id]
+    ]
+
+
+def _add_rows_for_documents_of_other_pairs(
+    listed: dict[str, tuple[datetime, int | None]],
+    connector_id: int,
+    credential_id: int,
+    cc_pair_id: int,
+    index_attempt_id: int,
+) -> set[str]:
+    """Adds this pair's row for each listed document that another pair
+    indexed at the listed version, and returns their ids.
+
+    The write locks keep a cleanup task of the other pair from deleting a
+    document between its plan and its delete, which would also delete the new
+    row. Under the locks the match runs again, so a document deleted or
+    changed meanwhile is downloaded. When the locks are busy, the documents
+    are downloaded."""
+    with get_session_with_current_tenant() as db_session:
+        candidates = get_unchanged_document_ids(
+            db_session, connector_id, credential_id, listed, match_any_pair=True
+        )
+    if not candidates:
+        return set()
+    try:
+        with document_write_lock(get_current_tenant_id(), candidates) as confirm_held:
+            with get_session_with_current_tenant() as db_session:
+                matched = get_unchanged_document_ids(
+                    db_session,
+                    connector_id,
+                    credential_id,
+                    {doc_id: listed[doc_id] for doc_id in candidates},
+                    match_any_pair=True,
+                )
+                new_row_ids = add_pair_rows_for_unchanged__no_commit(
+                    db_session, connector_id, credential_id, matched
+                )
+                resolve_index_attempt_errors_for_documents__no_commit(
+                    db_session, cc_pair_id, matched, index_attempt_id
+                )
+                confirm_held()
+                db_session.commit()
+                # Personal index: see forget_revoked_answers_for_new_rows.
+                fetch_ee_implementation_or_noop(
+                    "onyx.personal_index.revocation",
+                    "forget_revoked_answers_for_new_rows",
+                )(db_session, connector_id, credential_id, new_row_ids)
+    except (CacheLockAcquisitionError, CacheLockLostError):
+        logger.warning(
+            "Document write locks busy; downloading %s listed documents that another pair indexed: connector=%s credential=%s",
+            len(candidates),
+            connector_id,
+            credential_id,
+        )
+        return set()
+    return matched
 
 
 _ListerYield = tuple[
@@ -850,6 +1038,9 @@ def connector_document_extraction(
         is_connector_public = (
             index_attempt.connector_credential_pair.access_type == AccessType.PUBLIC
         )
+        hierarchy_claim_only = (
+            index_attempt.connector_credential_pair.role == CCPairRole.USER
+        )
 
         from_beginning = index_attempt.from_beginning
         has_successful_attempt = (
@@ -1001,6 +1192,9 @@ def connector_document_extraction(
         # A run from the beginning and a run for a new index need every
         # document, so they drop none.
         skip_unchanged_stubs = lister_mode and is_primary and not from_beginning
+        match_any_gate = pair_uses_match_any_gate(
+            index_attempt.connector_credential_pair
+        )
         stub_storage = get_stub_batch_storage(
             cc_pair_id, index_attempt_id, is_backfill=is_backfill
         )
@@ -1239,6 +1433,7 @@ def connector_document_extraction(
                             is_connector_public,
                             hierarchy_node_batch,
                             new_parent_backfill,
+                            claim_only=hierarchy_claim_only,
                         )
 
                     logger.debug(
@@ -1254,7 +1449,12 @@ def connector_document_extraction(
                     document_count += listed_count
                     if skip_unchanged_stubs:
                         stub_batch = drop_unchanged_stubs(
-                            stub_batch, db_connector.id, db_credential.id
+                            stub_batch,
+                            db_connector.id,
+                            db_credential.id,
+                            cc_pair_id=cc_pair_id,
+                            index_attempt_id=index_attempt_id,
+                            match_any_pair=match_any_gate,
                         )
                     with get_session_with_current_tenant() as db_session:
                         IndexingCoordination.record_stubs_listed(
@@ -1424,6 +1624,15 @@ def connector_document_extraction(
 
         # Do NOT clean up batches on failure; future runs will use those batches
         # while docfetching will continue from the saved checkpoint if one exists
+
+        # The source can refuse the token after validation passed: it was
+        # revoked during the run, or validation does not call the source. A
+        # USER pair then stops as INVALID, as at validation. A connector
+        # can wrap the error, so the chain is searched.
+        if credential_error_in(e) is not None:
+            _report_rejected_token(e, db_credential.integration_connection_id)
+            if not is_backfill:
+                _set_user_pair_invalid(cc_pair_id)
 
         if isinstance(e, ConnectorValidationError):
             # On validation errors during indexing, we want to cancel the indexing attempt
@@ -1706,6 +1915,8 @@ def cache_and_upsert_hierarchy_nodes(
     is_connector_public: bool,
     hierarchy_node_batch: list[HierarchyNode],
     new_parent_backfill: NewParentBackfill | None,
+    *,
+    claim_only: bool,
 ) -> int:
     hierarchy_node_batch_cleaned = sanitize_hierarchy_nodes_for_postgres(
         hierarchy_node_batch
@@ -1722,6 +1933,7 @@ def cache_and_upsert_hierarchy_nodes(
             credential_id=db_credential.id,
             is_connector_public=is_connector_public,
             new_parent_backfill=new_parent_backfill,
+            claim_only=claim_only,
         )
 
         # Cache in Redis for fast ancestor resolution during doc processing

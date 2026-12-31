@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
-from onyx.context.search.models import SearchDoc
+from onyx.context.search.models import RecheckNotice, SearchDoc
 from onyx.db.enums import IntegrationKind
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ChangedSkill,
     FileToolName,
     PublishedFileView,
+    PublishedPageVersion,
     PublishFileArgument,
 )
 
@@ -247,6 +248,10 @@ class SearchToolFilterDelta(BaseObj):
     sources: list[str] = []
     time_filter_start: datetime | None = None
     time_filter_end: datetime | None = None
+    # Personal index: results of a connector that the re-check left out, and
+    # why. The card shows them under the search step; CREDENTIAL_ERROR shows
+    # Reconnect. Each packet holds all notices so far, as `sources` does.
+    recheck_notices: list[RecheckNotice] = []
 
 
 class SearchToolDocumentsDelta(BaseObj):
@@ -591,6 +596,8 @@ class PublishFilesEnd(BaseObj):
     type: Literal["publish_files_end"] = StreamingType.PUBLISH_FILES_END.value
     # In the order of the start's files; each downloads from /chat/file/{file_id}.
     files: list[PublishedFileView] = []
+    # Set by a publish to a hosted page. An editor's publish has no files.
+    page: PublishedPageVersion | None = None
     # Set when the call failed; it published no file then.
     error: str | None = None
 

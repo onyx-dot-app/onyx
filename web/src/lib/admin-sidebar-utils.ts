@@ -28,6 +28,7 @@ export type AdminNavItemId =
   | "agents"
   | "integrations"
   | "plugins"
+  | "artifacts"
   | "indexingStatus"
   | "connectors"
   | "documentSets"
@@ -45,7 +46,6 @@ export type AdminNavItemId =
   | "ssoProviders"
   | "usage"
   | "spendingLimits"
-  | "analytics"
   | "queryHistory"
   | "tracing"
   | "exportLogs"
@@ -58,6 +58,7 @@ export type AdminNavItemId =
  */
 export type AdminNavSectionId =
   | "agentsAndPlugins"
+  | "appsAndArtifacts"
   | "documentsAndKnowledge"
   | "channels"
   | "permissions"
@@ -82,6 +83,7 @@ export const NAV_ITEM_IDS: Record<
   AGENTS: "agents",
   INTEGRATIONS: "integrations",
   PLUGINS: "plugins",
+  ARTIFACTS: "artifacts",
   INDEXING_STATUS: "indexingStatus",
   CONNECTORS: "connectors",
   DOCUMENT_SETS: "documentSets",
@@ -103,7 +105,6 @@ export const NAV_ITEM_IDS: Record<
   SSO_PROVIDERS: "ssoProviders",
   USAGE: "usage",
   SPENDING_LIMITS: "spendingLimits",
-  WORKSPACE_ANALYTICS: "analytics",
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
@@ -161,11 +162,12 @@ const NAV_SECTION_IDS: readonly (readonly [
   id: AdminNavSectionId,
 ])[] = [
   ["Agents & Plugins", "agentsAndPlugins"],
+  ["Apps and Artifacts", "appsAndArtifacts"],
   ["Documents & Knowledge", "documentsAndKnowledge"],
   ["Channels", "channels"],
   ["Permissions", "permissions"],
   ["Organization", "organization"],
-  ["Usage", "usage"],
+  ["Monitoring", "usage"],
 ];
 
 /** `null` for the unlabeled (default) section. */

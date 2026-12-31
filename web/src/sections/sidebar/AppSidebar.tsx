@@ -85,6 +85,7 @@ import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
+import PinnedSection from "@/sections/sidebar/PinnedSection";
 import { useCreateModal } from "@opal/components";
 import {
   SvgBubbleText,
@@ -271,7 +272,7 @@ export default function AppSidebar() {
   useTrackChatRuns();
 
   const {
-    chatSessions,
+    recentChatSessions: chatSessions,
     refreshChatSessions,
     isLoading: isLoadingChatSessions,
     hasMore,
@@ -635,6 +636,8 @@ export default function AppSidebar() {
                       )}
                     </SidebarLayouts.Section>
                   </div>
+
+                  <PinnedSection />
 
                   <SharedSection />
 

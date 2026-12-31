@@ -111,9 +111,11 @@ def test_search_ui_holds_no_connection_during_llm_and_index_calls(
     db_session: Session, make_test_user: MakeTestUser
 ) -> None:
     user = make_test_user("search_ui_connection")
+    # A user file has no pair rows by design, so the personal index re-check
+    # keeps it without a pair row in Postgres.
     chunk = MockInternalSearchResult(
         document_id="connection-doc",
-        source_type=DocumentSource.FILE,
+        source_type=DocumentSource.USER_FILE,
         semantic_identifier="Connection doc",
         chunk_ind=0,
         content="text",

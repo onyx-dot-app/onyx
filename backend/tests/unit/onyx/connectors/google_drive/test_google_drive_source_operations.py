@@ -14,7 +14,7 @@ from googleapiclient.errors import HttpError
 from googleapiclient.http import HttpRequest
 
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
-from onyx.connectors.exceptions import UnexpectedValidationError
+from onyx.connectors.exceptions import CredentialExpiredError, UnexpectedValidationError
 from onyx.connectors.google_drive import source_operations
 from onyx.connectors.google_drive.connector import GoogleDriveConnector
 from onyx.connectors.google_drive.file_retrieval import (
@@ -28,6 +28,7 @@ from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
 )
+from onyx.connectors.google_utils import google_utils
 from onyx.connectors.google_utils.google_auth import GoogleUnreachableError
 from onyx.connectors.google_utils.google_utils import TRANSIENT_CONNECTION_ERRORS
 from onyx.connectors.google_utils.shared_constants import (
@@ -1100,6 +1101,35 @@ def test_a_rate_limit_in_validation_is_not_a_permission_error() -> None:
         connector.validate_connector_settings()
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        GoogleDriveHttpError(
+            status_code=503,
+            reasons=("backendError",),
+            access_denied=False,
+            message="Service Unavailable",
+        ),
+        requests.Timeout("timed out"),
+        TimeoutError("timed out"),
+        ConnectionResetError("reset"),
+    ],
+)
+def test_a_server_error_in_validation_does_not_pause_the_pair(
+    error: Exception,
+) -> None:
+    """A ConnectorValidationError pauses the pair. A 5xx or a lost connection
+    says nothing about its settings."""
+    connector = GoogleDriveConnector(include_my_drives=True)
+    ops = mock.MagicMock(spec=GoogleDriveSourceOperations)
+    ops.list_files.side_effect = error
+    connector._ops = ops
+    connector._primary_admin_email = "admin@co.com"
+
+    with pytest.raises(UnexpectedValidationError):
+        connector.validate_connector_settings()
+
+
 def test_a_rate_limit_in_the_directory_probe_is_not_a_permission_error() -> None:
     connector = GoogleDriveConnector(include_my_drives=True)
     ops = mock.MagicMock(spec=GoogleDriveSourceOperations)
@@ -1342,3 +1372,62 @@ def test_a_refusal_that_outlasts_the_retries_stays_an_error() -> None:
     assert isinstance(error, GoogleDriveHttpError) and error.rate_limited
     # 3 tries in this test's retry policy.
     assert len(refusals) == 2
+
+
+def _directory_answers(gateway: GoogleDriveSourceOperations, *answers: Any) -> Any:
+    lookup = mock.Mock()
+    lookup.execute.side_effect = list(answers)
+    directory = mock.Mock()
+    directory.users.return_value.get.return_value = lookup
+    return mock.patch.object(gateway, "_directory", return_value=directory)
+
+
+def test_the_admin_lookup_retries_a_server_error() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, _http_error(503), {"isAdmin": True}),
+    ):
+        assert gateway.get_admin_user().is_admin
+
+
+def _rate_limited() -> HttpError:
+    return HttpError(
+        httplib2.Response({"status": 403, "retry-after": "30"}), _RATE_LIMIT_BODY
+    )
+
+
+def test_the_admin_lookup_waits_before_the_second_request() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, _rate_limited(), {"isAdmin": True}),
+        mock.patch.object(google_utils.time, "sleep") as sleep,
+    ):
+        assert gateway.get_admin_user().is_admin
+    (wait,) = sleep.call_args.args
+    assert wait >= 30
+
+
+def test_a_lasting_rate_limit_of_the_admin_lookup_keeps_its_error() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, *[_rate_limited() for _ in range(10)]),
+        mock.patch.object(google_utils.time, "sleep"),
+        pytest.raises(GoogleDriveHttpError) as raised,
+    ):
+        gateway.get_admin_user()
+    assert raised.value.rate_limited
+    assert not raised.value.access_denied
+
+
+def test_an_expired_token_in_validation_stays_credential_expired() -> None:
+    connector = GoogleDriveConnector(include_my_drives=True)
+    ops = mock.MagicMock(spec=GoogleDriveSourceOperations)
+    ops.list_files.side_effect = CredentialExpiredError("token refused")
+    connector._ops = ops
+    connector._primary_admin_email = "admin@co.com"
+
+    with pytest.raises(CredentialExpiredError, match="token refused"):
+        connector.validate_connector_settings()

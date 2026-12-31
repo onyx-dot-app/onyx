@@ -186,6 +186,10 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # Search UI sets it from FORCED_DOCUMENT_SET_NAMES; chat sets it from the
     # request's sets when the agent has its own knowledge. None = no restriction.
     forced_document_set: list[str] | None = None
+    # Personal index: the user's exclusion set, documents that the source
+    # recently answered REVOKED for this user. The index leaves them out, so a
+    # search after a revocation fills its results with other documents.
+    excluded_document_ids: list[str] | None = None
 
 
 class BasicChunkRequest(BaseModel):
@@ -422,6 +426,29 @@ def new_or_changed[K](
     }
 
 
+class RecheckNoticeReason(str, Enum):
+    # Timeout, rate limit, server error, or past the time budget.
+    UNKNOWN = "UNKNOWN"
+    # The user's sign-in for the source expired or was revoked: show Reconnect.
+    CREDENTIAL_ERROR = "CREDENTIAL_ERROR"
+    REVOKED = "REVOKED"
+    # Stack C: a SYNC_CHECK target, and the user has no connection.
+    NOT_CONNECTED = "NOT_CONNECTED"
+
+
+class RecheckNotice(BaseModel):
+    """Personal index: results of one connector that the re-check left out,
+    and why. It has no title, link or text, because the source did not
+    confirm that the user may read those documents."""
+
+    source: DocumentSource
+    connector_id: int
+    connector_name: str
+    integration_id: int
+    reason: RecheckNoticeReason
+    document_count: int
+
+
 class SearchDocsResponse(BaseModel):
     type: Literal["search_result"] = "search_result"
     queries: list[str] = Field(default_factory=list)
@@ -438,6 +465,8 @@ class SearchDocsResponse(BaseModel):
     displayed_docs: list[SearchDoc] | None = None
     # open_url only: the requested URLs that these documents answer.
     opened_urls: list[str] = Field(default_factory=list)
+    # Personal index: documents that the source did not confirm for the user.
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)
 
 
 class SavedSearchDoc(SearchDoc):

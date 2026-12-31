@@ -190,8 +190,9 @@ for `get_chat_session` and a shared `resume-stream`): the viewer may
 not have access to the integration.
 `can_approve_for_chat` is false for an action that asks each time
 (`integrations/policy.py:always_asks`): the other-request action of an app,
-a new scheduled task of an agent (`onyx:scheduled_tasks.create`), and an
-agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`): the
+a new scheduled task of an agent (`onyx:scheduled_tasks.create`), an
+agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`), and
+a publish of a published artifact's data requests (`onyx:pages.data_requests`): the
 card offers no approval for the chat, no saved grant skips its card, and the
 decision route saves such an approval as a single one. An exec_command or
 write_stdin call also sends both packets, from its progress, for an app
@@ -383,15 +384,21 @@ that the model got (cut to its character budget), which replaces the streamed
 preview. When the output went to a file in the sandbox VM, it is the head and
 tail of the output with a plain note instead ([[code-execution]]); `session_id` is set while the command runs, and `error` (with no
 output) when the call failed. A replayed call sends the start and `exec_end`
-only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file` or `library_replace_library_file`
-call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
+only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file`, `library_replace_library_file`, `publish_page` or
+`publish_page_version` call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
 `file_paths`, as the entries), starts with `publish_files_start`: `files`, the `{path, title}` entries
 as the model wrote them, and `description`. An `artifact` publish with `path`
 copies a stored file as a version (an update) and shows the generic card
 (`chat/renderer.py:publish_card_files`). It ends with
 `publish_files_end`:
 `files`, one `PublishedFile` per entry in the same order, or `error` and no
-files when the call published none (it publishes all or none). A
+files when the call published none (it publishes all or none). A publish to
+a published artifact (`publish_page`, `publish_page_version`) also sets `page`, the
+version that it made: `page_id`, `name`, `title`, `version_number` and `url`
+(`tools/tool_implementations/sandbox/models.py:PublishedPageVersion`). `page`
+is null for every other publish. An editor's publish of another user's page
+has `page` and no files, because the file stays in the owner's chat, so a
+client that reads only `files` shows a publish of nothing. A
 `PublishedFile` has `file_id` (download it from `/chat/file/{file_id}`; each
 publish gives a new one), `artifact_id` and `version` (every publish of one
 `path` in the chat is a version of one artifact, numbered from 1; both are

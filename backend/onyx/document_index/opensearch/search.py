@@ -266,6 +266,7 @@ class DocumentQuery:
             document_id=document_id,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
         )
         final_get_ids_query: dict[str, Any] = {
             "query": {"bool": {"filter": filter_clauses}},
@@ -442,6 +443,7 @@ class DocumentQuery:
             max_chunk_index=None,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
         filters.append(
@@ -736,6 +738,7 @@ class DocumentQuery:
             max_chunk_index=None,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -861,6 +864,7 @@ class DocumentQuery:
             max_chunk_index=None,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -948,6 +952,7 @@ class DocumentQuery:
             max_chunk_index=None,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
 
@@ -1033,6 +1038,7 @@ class DocumentQuery:
             max_chunk_index=None,
             attached_document_ids=index_filters.attached_document_ids,
             hierarchy_node_ids=index_filters.hierarchy_node_ids,
+            excluded_document_ids=index_filters.excluded_document_ids,
             forced_document_sets=index_filters.forced_document_set,
         )
         final_random_search_query = {
@@ -1247,6 +1253,7 @@ class DocumentQuery:
         hierarchy_node_ids: list[int] | None = None,
         forced_document_sets: list[str] | None = None,
         restricted_cc_pair_guard: CCPairAccessFilter | None = None,
+        excluded_document_ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Returns filters to be passed into the "filter" key of a search query.
 
@@ -1307,6 +1314,8 @@ class DocumentQuery:
             hierarchy_node_ids: Hierarchy node IDs (folders/spaces) attached to
                 the assistant. Matches chunks where ancestor_hierarchy_node_ids
                 contains any of these values.
+            excluded_document_ids: Personal index: the user's exclusion set.
+                Chunks of these documents are never retrieved (must_not).
 
         Raises:
             ValueError: document_id and attached_document_ids were supplied
@@ -1851,6 +1860,25 @@ class DocumentQuery:
         if max_chunk_size is not None:
             filter_clauses.append(
                 {"term": {MAX_CHUNK_SIZE_FIELD_NAME: {"value": max_chunk_size}}}
+            )
+
+        if excluded_document_ids:
+            if len(excluded_document_ids) > MAX_NUM_TERMS_ALLOWED_IN_TERMS_QUERY:
+                raise ValueError(
+                    f"Too many excluded document IDs: {len(excluded_document_ids)}. Max allowed: {MAX_NUM_TERMS_ALLOWED_IN_TERMS_QUERY}."
+                )
+            filter_clauses.append(
+                {
+                    "bool": {
+                        "must_not": [
+                            {
+                                "terms": {
+                                    DOCUMENT_ID_FIELD_NAME: list(excluded_document_ids)
+                                }
+                            }
+                        ]
+                    }
+                }
             )
 
         if tenant_state.multitenant:

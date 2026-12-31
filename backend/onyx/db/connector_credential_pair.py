@@ -18,6 +18,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
     IndexingMode,
@@ -43,6 +44,7 @@ from onyx.db.models import (
     UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
+from onyx.db.personal_index import is_template
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
 from onyx.db.usage import (
     UsageLimitExceededError,
@@ -81,7 +83,7 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
     ("open" pairs): PUBLIC pairs, and non-perm-synced pairs where the user owns
     the credential or is in a data-access group of the pair. Perm-synced pairs are
     never open; their documents need an ACL match. Does not exclude non-granting
-    pairs (see _granting_cc_pair_clause)."""
+    pairs (see granting_cc_pair_clause)."""
     credential_owner = (
         select(1)
         .select_from(Credential)
@@ -123,7 +125,7 @@ def build_user_acl_cc_pair_filter(user_id: UUID | None) -> ColumnElement[bool]:
     """Pairs whose documents the user may see on a document ACL match ("ACL"
     pairs): SYNC pairs, and SYNC_RESTRICTED pairs where the user is in a
     data-access group of the pair. Anonymous users (None) get only SYNC pairs.
-    Does not exclude non-granting pairs (see _granting_cc_pair_clause)."""
+    Does not exclude non-granting pairs (see granting_cc_pair_clause)."""
     is_sync = ConnectorCredentialPair.access_type == AccessType.SYNC
     if user_id is None:
         return is_sync
@@ -139,7 +141,7 @@ def build_user_acl_cc_pair_filter(user_id: UUID | None) -> ColumnElement[bool]:
     )
 
 
-def _granting_cc_pair_clause() -> ColumnElement[bool]:
+def granting_cc_pair_clause() -> ColumnElement[bool]:
     """Pairs that may grant access at query time. A DELETING pair grants
     nothing, and neither does a pair awaiting its first permission sync: its
     chunks can still carry the access of its previous access type."""
@@ -168,7 +170,7 @@ def build_restricted_acl_guard(
 
     has_cc_pair(clause) is an EXISTS over the item's pairs that match clause."""
     visible_acl_pair = and_(
-        _granting_cc_pair_clause(), build_user_acl_cc_pair_filter(user_id)
+        granting_cc_pair_clause(), build_user_acl_cc_pair_filter(user_id)
     )
     hidden_pair = and_(_guarded_cc_pair_clause(), ~visible_acl_pair)
     return or_(~has_cc_pair(hidden_pair), has_cc_pair(visible_acl_pair))
@@ -258,7 +260,7 @@ def get_cc_pair_access_sets_for_user(
         else build_user_cc_pair_access_filter(user.id)
     )
     acl_clause = build_user_acl_cc_pair_filter(None if user.is_anonymous else user.id)
-    is_granting = _granting_cc_pair_clause()
+    is_granting = granting_cc_pair_clause()
     rows = db_session.execute(
         select(
             ConnectorCredentialPair.id,
@@ -890,6 +892,15 @@ def get_connector_credential_pair_from_id(
     return result.scalar_one_or_none()
 
 
+def fetch_cc_pair_role(db_session: Session, cc_pair_id: int) -> CCPairRole | None:
+    """The pair's role, or None when the pair does not exist."""
+    return db_session.scalar(
+        select(ConnectorCredentialPair.role).where(
+            ConnectorCredentialPair.id == cc_pair_id
+        )
+    )
+
+
 def lock_connector_credential_pair_row(
     db_session: Session, cc_pair_id: int
 ) -> ConnectorCredentialPair | None:
@@ -1025,18 +1036,51 @@ def _update_connector_credential_pair(
     if net_docs is not None:
         cc_pair.total_docs_indexed += net_docs
     if status is not None:
-        if (
-            cc_pair.status == ConnectorCredentialPairStatus.INVALID
-            and status != ConnectorCredentialPairStatus.INVALID
-        ):
-            clear_connector_alerts__no_commit(
-                db_session=db_session,
-                cc_pair_id=cc_pair.id,
-                notif_type=NotificationType.CONNECTOR_INVALID,
-            )
-        cc_pair.status = status
+        set_cc_pair_status__no_commit(db_session, cc_pair, status)
 
     db_session.commit()
+
+
+def advance_cc_pair_status__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    *,
+    from_statuses: Collection[ConnectorCredentialPairStatus],
+    to_status: ConnectorCredentialPairStatus,
+) -> None:
+    """Moves the pair to ``to_status`` only while its stored status is one of
+    ``from_statuses``. The database checks the status in the write, so a pause
+    or a deletion that commits after the caller read the pair stays."""
+    db_session.execute(
+        update(ConnectorCredentialPair)
+        .where(
+            ConnectorCredentialPair.id == cc_pair_id,
+            ConnectorCredentialPair.status.in_(from_statuses),
+        )
+        .values(status=to_status)
+    )
+
+
+def set_cc_pair_status__no_commit(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    status: ConnectorCredentialPairStatus,
+) -> None:
+    """Sets the pair's status, and clears its invalid-connector alert when
+    the pair leaves INVALID. Flushes; the caller commits. Lock the row first
+    (``lock_connector_credential_pair_row``) when the change must not race
+    another status change."""
+    if (
+        cc_pair.status == ConnectorCredentialPairStatus.INVALID
+        and status != ConnectorCredentialPairStatus.INVALID
+    ):
+        clear_connector_alerts__no_commit(
+            db_session=db_session,
+            cc_pair_id=cc_pair.id,
+            notif_type=NotificationType.CONNECTOR_INVALID,
+        )
+    cc_pair.status = status
+    db_session.flush()
 
 
 def update_connector_credential_pair_from_id(
@@ -1244,6 +1288,12 @@ def reserve_connector_slot__no_commit(db_session: Session, connector_cap: int) -
         )
 
 
+TEMPLATE_PAIRING_REFUSAL = (
+    "This connector is a personal index template. Users connect it with their "
+    "own sign-in; a credential cannot be added to it."
+)
+
+
 def add_credential_to_connector(
     db_session: Session,
     user: User,
@@ -1281,6 +1331,8 @@ def add_credential_to_connector(
 
     if connector is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector does not exist")
+    if is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_PAIRING_REFUSAL)
 
     if credential is None:
         error_msg = (

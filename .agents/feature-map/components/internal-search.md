@@ -38,8 +38,10 @@
   and its citation opens the file's artifact link. Other users, agents with
   knowledge and project chats never find it
   ([[file-store-and-user-files]] "Published file text and search").
-  In a sandbox chat, `library_search` searches only the user's published
-  files through the same retrieval ([[code-execution]]).
+  In a sandbox chat, `library_search` searches the user's published files,
+  and the artifacts that are shared with the user
+  ([[hosted-pages#shared-page-search-and-read-only]]), through the same
+  retrieval ([[code-execution]]).
 
 ---
 
@@ -119,11 +121,15 @@ lane and its weight. Other errors still fail the call, and a call whose every la
 exceeds the limit returns a tool error.
 
 **Filters live in the index query.** For index lanes, source, document set,
-time, ACL, cc-pair access and project or agent scope compile into one
+time, ACL, cc-pair access, project or agent scope and the personal index
+exclusion set (`excluded_document_ids`) compile into one
 `IndexFilters` in `context/search/pipeline.py:_build_index_filters`. Nothing
-filters results afterwards except EE censoring
-(`backend/onyx/access/access.py:censor_chunks_for_user`). The
-Slack lane gets none of these filters.
+filters results afterwards except EE censoring and the personal index
+re-check (`backend/onyx/access/access.py:censor_chunks_for_user`). The tool
+result carries the re-check's notices in the model note and in
+`SearchDocsResponse.recheck_notices`, which the renderer streams in
+`SearchToolFilterDelta.recheck_notices`. The Slack lane gets none of these
+filters.
 
 **No cross-encoder.** The selection step replaces one. One LLM call sees all
 candidate sections together, so it can compare across documents. `RerankingModel` exists in

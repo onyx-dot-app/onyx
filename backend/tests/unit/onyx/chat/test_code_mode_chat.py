@@ -763,6 +763,7 @@ def test_the_token_estimate_covers_a_sandbox_turn(
         token_counter=len,
         tool_family=family,
         sandbox_tools=True,
+        files_section=None,
         browser_target=BrowserTarget.SANDBOX if browser else None,
     )
     assert estimate >= actual
@@ -1218,6 +1219,7 @@ def test_the_token_estimate_names_the_model_s_tools(
         token_counter=count,
         tool_family=family,
         sandbox_tools=True,
+        files_section=None,
         browser_target=None,
     )
     [estimate] = prompts

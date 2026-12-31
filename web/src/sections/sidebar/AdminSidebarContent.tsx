@@ -87,6 +87,7 @@ export default function AdminSidebarContent() {
   const sectionLabels = useMemo<Record<AdminNavSectionId, string>>(
     () => ({
       agentsAndPlugins: t("adminNav.sections.agentsAndPlugins.label"),
+      appsAndArtifacts: t("adminNav.sections.appsAndArtifacts.label"),
       documentsAndKnowledge: t("adminNav.sections.documentsAndKnowledge.label"),
       channels: t("adminNav.sections.channels.label"),
       permissions: t("adminNav.sections.permissions.label"),

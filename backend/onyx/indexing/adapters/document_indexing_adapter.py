@@ -9,6 +9,7 @@ from onyx.access.models import DocumentAccess
 from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
+from onyx.db.connector_credential_pair import get_connector_credential_pair
 from onyx.db.document import (
     fetch_chunk_counts_for_documents,
     filter_existing_document_ids,
@@ -23,6 +24,8 @@ from onyx.db.document import (
 )
 from onyx.db.document_set import fetch_document_sets_for_documents
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import CCPairRole
+from onyx.db.hierarchy import get_document_parent_hierarchy_node_ids
 from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.indexing.document_write_lock import document_write_lock
@@ -201,7 +204,10 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
                 )
             ),
             doc_id_to_ancestor_ids=self._get_ancestor_ids_for_documents(
-                context.updatable_docs, tenant_id, db_session
+                context.updatable_docs,
+                tenant_id,
+                db_session,
+                stored_parent_ids=self._kept_parent_ids(db_session, updatable_ids),
             ),
             doc_id_to_source_types=get_document_source_types(
                 db_session=db_session,
@@ -229,11 +235,28 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         )
         return enricher
 
+    def _kept_parent_ids(
+        self, db_session: Session, document_ids: list[str]
+    ) -> dict[str, int | None]:
+        """For a personal index USER pair, the stored parent of each document:
+        ``upsert_documents`` keeps it (``keep_existing_parent``), so the
+        index must take its ancestors from it too, not from the listing.
+        Empty for any other pair."""
+        cc_pair = get_connector_credential_pair(
+            db_session,
+            self.index_attempt_metadata.connector_id,
+            self.index_attempt_metadata.credential_id,
+        )
+        if cc_pair is None or cc_pair.role != CCPairRole.USER:
+            return {}
+        return get_document_parent_hierarchy_node_ids(db_session, document_ids)
+
     def _get_ancestor_ids_for_documents(
         self,
         documents: list[Document],
         tenant_id: str,
         db_session: Session,
+        stored_parent_ids: dict[str, int | None],
     ) -> dict[str, list[int]]:
         """
         Get ancestor hierarchy node IDs for a batch of documents.
@@ -252,6 +275,15 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         result: dict[str, list[int]] = {}
 
         for doc in documents:
+            stored_parent_id = stored_parent_ids.get(doc.id)
+            if stored_parent_id is not None:
+                result[doc.id] = get_ancestors_from_node_id(
+                    redis_client=redis_client,
+                    source=doc.source,
+                    node_id=stored_parent_id,
+                    db_session=db_session,
+                )
+                continue
             # The raw id first: resolving it refreshes the cache on a miss,
             # so it recovers an ancestry docfetching had to fall back on. Its
             # fallback is the SOURCE node, which reads here as a document that

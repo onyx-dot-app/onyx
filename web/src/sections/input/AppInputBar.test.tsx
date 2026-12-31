@@ -292,7 +292,7 @@ beforeEach(() => {
   mockSttEnabled = false;
   mockMicrophone = null;
   mockProjectsContext.currentMessageFiles = [];
-  mockProjectsContext.setCurrentMessageFiles.mockClear();
+  mockProjectsContext.setCurrentMessageFiles.mockReset();
   mockChatId = null;
   mockSettings = { appName: "Onyx" };
   mockHandoff = NO_HANDOFF;
@@ -486,6 +486,37 @@ test("text typed before the user loads stays, and an account change clears it", 
   rerender(<Composer />);
   expect(message()).toBeEmptyDOMElement();
 });
+
+test.each([
+  ["chat-b", []],
+  ["chat-a", ["chat-a-file.txt"]],
+])(
+  "chat A's files, left before the user loads, are in %s after it loads: %j",
+  (nextChat, expected) => {
+    // Applies the composer's updates to the shared list, as the provider does.
+    let files: ProjectFile[] = [];
+    mockProjectsContext.setCurrentMessageFiles.mockImplementation(
+      (update: React.SetStateAction<ProjectFile[]>) => {
+        files = typeof update === "function" ? update(files) : update;
+        mockProjectsContext.currentMessageFiles = files;
+      }
+    );
+    mockUser = null;
+    mockChatId = "chat-a";
+    const first = render(<Composer />);
+    files = [projectFile("chat-a-file")];
+    mockProjectsContext.currentMessageFiles = files;
+    first.rerender(<Composer />);
+    first.unmount();
+
+    mockChatId = nextChat;
+    const { rerender } = render(<Composer />);
+    mockUser = { id: "test-user", preferences: {} };
+    rerender(<Composer />);
+    rerender(<Composer />);
+    expect(files.map((file) => file.name)).toEqual(expected);
+  }
+);
 
 describe("a held send of files with no text", () => {
   const sendFiles = () =>

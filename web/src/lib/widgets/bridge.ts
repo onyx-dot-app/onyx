@@ -10,7 +10,14 @@
  *   the content resizes, `alive` every second, `leaving` when the document
  *   unloads, `error` for an uncaught error or rejection, and
  *   `prompt {text}` from `window.onyx.sendPrompt`, once per user action
- *   in the frame.
+ *   in the frame. A hosted page also sends the requests of
+ *   `window.onyx.data` for its saved data, each with an `id`: `listData`,
+ *   `getData {name}`, and the writes `setData {name, json, revision}` and
+ *   `deleteData {name, revision}`. A write takes a user action of the last
+ *   five seconds in the frame: the time that a browser keeps a user
+ *   activation, which the Onyx page checks. So a page can read a value and
+ *   write it on one press. `window.onyx.request` sends `runRequest {name}`
+ *   with an `id` of the same count: a read, so it takes no user action.
  * - From the page, accepted only from the window that was its parent when
  *   the script ran: `theme {mode, variables, reducedMotion}` sets the
  *   variables on `:root` and `data-motion`
@@ -18,10 +25,20 @@
  *   final}` morphs the body to `code`, which a document built without the
  *   visual's code receives while the model writes it. New elements fade in.
  *   The final render then runs the scripts once, in document order.
+ * - To a hosted page, accepted only in an event that the browser made, from
+ *   the Onyx page, which is the parent of the page's wrapper: `data {id, ok,
+ *   result | error}` settles the request with that `id`. A `conflict` gives
+ *   the write's user action back, counted from the answer. An error can
+ *   have a `cause`, which the page's code gets on the error.
  *
  * It removes WebRTC, which the frame's `connect-src` does not cover.
  */
-import { WIDGET_MAX_HEIGHT } from "@onyx-ai/shared/widgets";
+import {
+  PAGE_DATA_NAME,
+  PAGE_DATA_VALUE_MAX_CHARACTERS,
+  PAGE_REQUEST_NAME,
+  WIDGET_MAX_HEIGHT,
+} from "@onyx-ai/shared/widgets";
 
 export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   "use strict";
@@ -143,10 +160,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     var body = document.body;
     if (!body) return;
     layoutWidths();
+    // A hosted page fills its frame, so its height changes nothing outside.
+    if (init.page) {
+      root.style.overflowY = "auto";
+      return;
+    }
     var height = Math.ceil(
       Math.max(body.scrollHeight, body.getBoundingClientRect().height)
     );
-    // The page grows the frame one message later: until then, content that
+    // The chat page grows the frame one message later: until then, content that
     // fits under the limit overflows, and only past the limit may it scroll.
     root.style.overflowY = init.native ? (init.zoom ? "auto" : "hidden") : height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
     if (height === lastHeight) return;
@@ -1111,6 +1133,55 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     event.preventDefault();
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
+  // A hosted page's tabs work from their roles alone: a tab shows the panel
+  // that its aria-controls names, and the arrow, Home and End keys move
+  // between the tabs of a list. A chart that was drawn in a hidden panel
+  // takes its size when the panel shows.
+  var TAB = '[role="tab"]';
+  function tabsOf(tab) {
+    var list = tab.closest('[role="tablist"]');
+    return list ? Array.prototype.slice.call(list.querySelectorAll(TAB)) : [];
+  }
+  function selectTab(tab) {
+    tabsOf(tab).forEach(function (other) {
+      var selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      var panel = document.getElementById(other.getAttribute("aria-controls") || "");
+      if (!panel) return;
+      panel.hidden = !selected;
+      if (!selected) return;
+      chartLibraries.forEach(function (Chart) {
+        Object.keys(Chart.instances).forEach(function (id) {
+          var chart = Chart.instances[id];
+          if (panel.contains(chart.canvas)) chart.resize();
+        });
+      });
+    });
+  }
+  function layoutTabs() {
+    document.body.querySelectorAll('[role="tablist"]').forEach(function (list) {
+      var tab = list.querySelector(TAB + '[aria-selected="true"]') || list.querySelector(TAB);
+      if (tab) selectTab(tab);
+    });
+  }
+  if (init.page) {
+    document.addEventListener("click", function (event) {
+      var tab = event.target && event.target.closest && event.target.closest(TAB);
+      if (tab) selectTab(tab);
+    });
+    document.addEventListener("keydown", function (event) {
+      var tab = event.target && event.target.closest && event.target.closest(TAB);
+      var tabs = tab ? tabsOf(tab) : [];
+      var at = tabs.indexOf(tab);
+      var moves = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 };
+      if (at < 0 || !Object.prototype.hasOwnProperty.call(moves, event.key)) return;
+      event.preventDefault();
+      var next = tabs[(moves[event.key] + tabs.length) % tabs.length];
+      selectTab(next);
+      next.focus();
+    });
+  }
   // The outline icon font loads when the visual first uses its classes.
   var iconsLoaded = false;
   function loadIcons() {
@@ -1251,7 +1322,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         );
       });
     });
+    // New values keep the reader's place in a long table.
+    var top = view.table.scrollTop;
     view.table.replaceChildren(table);
+    view.table.scrollTop = top;
   }
   function removeTableView(chart) {
     var view = tables.get(chart);
@@ -1263,7 +1337,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   }
   // A chart in a card gets a chart and table switch at the card's top right.
   // The switch belongs to the card's live chart: a chart that the visual
-  // destroys, or whose canvas it replaced, gives it up to the next.
+  // destroys, or whose canvas it replaced, gives it up to the next. The
+  // table lies over the chart's box and scrolls in it, so the switch moves
+  // nothing: the keyboard reaches the scroll area.
   function addTableView(chart) {
     var box = chart.canvas.parentNode;
     var card = chart.canvas.closest(".card");
@@ -1293,6 +1369,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       '<button type="button" aria-label="Table" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M2 9.5h12M6 2.5v11"/></svg></button>';
     var table = document.createElement("div");
     table.className = "onyx-chart-table";
+    table.tabIndex = 0;
+    table.setAttribute("role", "region");
+    table.setAttribute("aria-label", "Table");
     var show = function (showTable) {
       toggle.firstChild.setAttribute("aria-pressed", String(!showTable));
       toggle.lastChild.setAttribute("aria-pressed", String(showTable));
@@ -1374,6 +1453,21 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     d.plugins.tooltip.padding = 8;
     d.plugins.tooltip.cornerRadius = 8;
     d.plugins.tooltip.boxPadding = 4;
+    // A hosted page's charts: the legend above the chart, bars as wide as
+    // their slots allow, no axis line, and thin lines with a dot per point.
+    if (init.page) {
+      d.plugins.legend.position = "top";
+      d.plugins.legend.labels.font = { size: 12 };
+      d.elements.bar.borderRadius = 2;
+      d.datasets.bar.maxBarThickness = 40;
+      d.scales.category.border = { display: false };
+      d.elements.line.borderWidth = 1.5;
+      d.elements.point.radius = 3;
+      // A dot takes its line's colour, not the line's translucent fill.
+      d.datasets.line.pointBackgroundColor = function (context) {
+        return context.dataset.borderColor;
+      };
+    }
     // A chart fills its container, which then needs a height of its own. In
     // a container whose height follows its content, such as a card, the
     // chart keeps its canvas's own height, or 260px, instead of growing.
@@ -1406,6 +1500,31 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (view && !view.table.hidden) fillTable(chart);
       },
       afterDestroy: removeTableView
+    });
+    // A dataset's endLabel is a text at its last point: the value of a
+    // target line, or the name of a goal. It sits after the point where the
+    // chart has room, else above the line and ending at the point.
+    Chart.register({
+      id: "onyxEndLabel",
+      afterDatasetsDraw: function (chart) {
+        chart.data.datasets.forEach(function (dataset, index) {
+          if (typeof dataset.endLabel !== "string" || !chart.isDatasetVisible(index)) return;
+          var points = chart.getDatasetMeta(index).data;
+          var last = null;
+          for (var i = points.length - 1; i >= 0 && !last; i--)
+            if (!points[i].skip && isFinite(points[i].x) && isFinite(points[i].y)) last = points[i];
+          if (!last) return;
+          var ctx = chart.ctx;
+          ctx.save();
+          ctx.font = "11px " + d.font.family;
+          ctx.fillStyle = "var(--color-text-muted)";
+          var after = last.x + 8 + ctx.measureText(dataset.endLabel).width <= chart.chartArea.right;
+          ctx.textAlign = after ? "left" : "right";
+          ctx.textBaseline = after ? "middle" : "bottom";
+          ctx.fillText(dataset.endLabel, after ? last.x + 8 : last.x - 8, after ? last.y : last.y - 5);
+          ctx.restore();
+        });
+      }
     });
     // Datasets without colours of their own take the series colours.
     Chart.register({
@@ -1455,6 +1574,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var action;
   var now = Date.now;
   var actedAt;
+  var ACTION_MS = 1000;
+  // A write of saved data can follow a read on the same press, so it gets
+  // the time that a browser keeps a user activation, which the Onyx page checks.
+  var DATA_ACTION_MS = 5000;
   ["pointerdown", "keydown"].forEach(function (type) {
     window.addEventListener(
       type,
@@ -1467,6 +1590,14 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     );
   });
   function receive(event) {
+    // The page's code shares this window. It can dispatch an event with any
+    // source and replace an event's getters, but the browser trusts only its
+    // own events, and these getters are from before that code ran.
+    if (hostWindow && event.isTrusted && messageSource(event) === hostWindow) {
+      var answer = messageData(event);
+      if (answer && answer.type === "data") settleData(answer);
+      return;
+    }
     var data = event.data;
     if (init.native) {
       if (typeof data !== "string") return;
@@ -1613,7 +1744,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // web link asks for that; any other link stays in the frame.
   function requestAction(message) {
     if (init.native) {
-      if (!action || now() - actedAt > 1000) return;
+      if (!action || now() - actedAt > ACTION_MS) return;
       if (action === "keydown") message = { ...message, keyboard: true };
     }
     if (init.native || message.type === "prompt") action = undefined;
@@ -1644,6 +1775,113 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (!action) return;
     requestAction({ secret: secret, type: "prompt", text: String(text) });
   }
+  // A hosted page's saved data. The Onyx page answers each request by its
+  // id, straight to this frame: the page's wrapper passes nothing down.
+  var hostWindow = init.page ? parentWindow.parent : null;
+  var callGetter = Function.prototype.call;
+  function messageGetter(name) {
+    return callGetter.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype, name).get);
+  }
+  var messageSource = hostWindow && messageGetter("source");
+  var messageData = hostWindow && messageGetter("data");
+  var NativePromise = Promise;
+  var isCount = function (value) {
+    return Number.isSafeInteger(value) && value >= 0;
+  };
+  var dataRequests = Object.create(null);
+  var lastDataRequest = 0;
+  function dataError(code, message, current) {
+    var error = new Error(message);
+    error.code = code;
+    if (current !== undefined) error.current = current;
+    return error;
+  }
+  function refuseData(code, message) {
+    return NativePromise.reject(dataError(code, message));
+  }
+  // \`build\` gives the message as a literal, as every message is.
+  function requestData(write, build) {
+    return new NativePromise(function (resolve, reject) {
+      if (write && (!action || now() - actedAt > DATA_ACTION_MS)) {
+        reject(dataError("no_user_action", "An artifact can change its saved data only within five seconds after a click or a key press, one change for each."));
+        return;
+      }
+      var id = ++lastDataRequest;
+      dataRequests[id] = { resolve: resolve, reject: reject, action: write ? action : undefined };
+      if (write) action = undefined;
+      post(build(id));
+    });
+  }
+  function settleData(answer) {
+    var request = dataRequests[answer.id];
+    if (!request) return;
+    delete dataRequests[answer.id];
+    if (answer.ok === true) {
+      request.resolve(answer.result);
+      return;
+    }
+    var error = answer.error || {};
+    // A stale write did not land. Its user action counts again from now, so
+    // the page can write from the current value.
+    if (request.action && !action && error.code === "conflict") {
+      action = request.action;
+      actedAt = now();
+    }
+    var failure = dataError(String(error.code || "unavailable"), String(error.message || "The data is not available now."), error.current);
+    if (typeof error.cause === "string") failure.cause = error.cause;
+    request.reject(failure);
+  }
+  var DATA_NAME = ${PAGE_DATA_NAME};
+  var DATA_NAME_RULE = "A name has 1 to 128 characters: letters, digits and . _ : - after a first letter or digit.";
+  var DATA_REVISION_RULE = "A revision is the number that a read or a write of the value gave.";
+  function isDataName(name) {
+    return typeof name === "string" && DATA_NAME.test(name);
+  }
+  var pageData = Object.freeze({
+    list: function () {
+      return requestData(false, function (id) {
+        return { secret: secret, type: "listData", id: id };
+      });
+    },
+    get: function (name) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      return requestData(false, function (id) {
+        return { secret: secret, type: "getData", id: id, name: name };
+      });
+    },
+    set: function (name, value, revision) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      if (revision === undefined) revision = null;
+      if (revision !== null && !isCount(revision)) return refuseData("invalid", DATA_REVISION_RULE);
+      var json;
+      try {
+        json = stringify(value);
+      } catch (error) {}
+      if (typeof json !== "string") return refuseData("invalid", "A saved value must be JSON.");
+      if (json.length > ${PAGE_DATA_VALUE_MAX_CHARACTERS})
+        return refuseData("too_large", "A saved value can have at most ${PAGE_DATA_VALUE_MAX_CHARACTERS >> 20} MiB.");
+      return requestData(true, function (id) {
+        return { secret: secret, type: "setData", id: id, name: name, json: json, revision: revision };
+      });
+    },
+    delete: function (name, revision) {
+      if (!isDataName(name)) return refuseData("invalid", DATA_NAME_RULE);
+      if (!isCount(revision)) return refuseData("invalid", DATA_REVISION_RULE);
+      return requestData(true, function (id) {
+        return { secret: secret, type: "deleteData", id: id, name: name, revision: revision };
+      });
+    }
+  });
+  var REQUEST_NAME = ${PAGE_REQUEST_NAME};
+  // A page names one of its data requests. It sends nothing else, so the
+  // request does what its publish fixed.
+  function runRequest(name) {
+    if (typeof name !== "string" || !REQUEST_NAME.test(name))
+      return refuseData("invalid", String(init.invalidRequest || "This artifact asked for a data request with a name that is not valid."));
+    return requestData(false, function (id) {
+      return { secret: secret, type: "runRequest", id: id, name: name };
+    });
+  }
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({
       get theme() {
@@ -1658,7 +1896,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       },
       applyChartTheme: applyChartTheme,
       sendPrompt: sendPrompt,
-      openLink: openLink
+      openLink: openLink,
+      // Only a hosted page has saved data and data requests.
+      data: init.page ? pageData : undefined,
+      request: init.page ? runRequest : undefined
     })
   });
   // The plain globals, for compatibility with Claude models.
@@ -1682,6 +1923,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     layoutDiagrams(true);
     loadIcons();
     markClickable();
+    if (init.page) layoutTabs();
     size();
     new ResizeObserver(size).observe(document.body);
   });

@@ -50,6 +50,7 @@ from onyx.connectors.confluence.utils import (
     build_cql_url,
     confluence_refresh_tokens,
     get_start_param_from_url,
+    is_dropped_connection,
     update_param_in_path,
 )
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import scoped_url
@@ -753,9 +754,10 @@ class _OnyxConfluence:
         """Runs ``call`` on the SDK client with OAuth refresh and retries.
 
         Retries a 403 (Confluence Server rate limit), 429 and 5xx as
-        ``_handle_http_error`` allows. ``retry_forbidden=False`` raises a 403 at
-        once. Raises ``ConfluenceRetriesExhaustedError`` when every attempt
-        failed with a retryable error.
+        ``_handle_http_error`` allows, and a connection that Confluence drops.
+        ``retry_forbidden=False`` raises a 403 at once. Raises
+        ``ConfluenceRetriesExhaustedError`` when every attempt failed with a
+        retryable error.
         """
         MAX_RETRIES = 5
 
@@ -793,6 +795,15 @@ class _OnyxConfluence:
                 while time.monotonic() < delay_until:
                     # in the future, check a signal here to exit
                     time.sleep(1)
+            except requests.RequestException as e:
+                if not is_dropped_connection(e) or attempt == MAX_RETRIES - 1:
+                    raise
+                delay = 2**attempt
+                logger.warning(
+                    "Confluence dropped the connection. Retrying in %s seconds...",
+                    delay,
+                )
+                time.sleep(delay)
             except AttributeError as e:
                 # Some error within the Confluence library, unclear why it fails.
                 # Users reported it to be intermittent, so just retry

@@ -82,8 +82,9 @@
   later calls of that tool in the chat session with no card. An action that
   always asks (`integrations/policy.py:always_asks`: an app's other-request
   action, and the built-in actions of
-  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
-  an agent's update that turns a paused task on)
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task,
+  an agent's update that turns a paused task on, and a publish of a hosted
+  page's data requests)
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
@@ -409,9 +410,12 @@ or API app). Queries are in `db/integration_connection.py`.
   `secret.headers` (headers the connection itself sends) with `header_template`
   on top. A placeholder with no value raises, so a call never goes out with a
   header missing.
-- `ensure_fresh_connection` is the one refresh. It holds one cache lock per
+- `ensure_fresh_connection` refreshes a token near its expiry. It holds one cache lock per
   connection (`integrations/connection_models.py:connection_refresh_lock_name`), which the
-  MCP SDK storage also uses. `invalid_grant`, or a 400 or 401 without an OAuth
+  MCP SDK storage also uses. `refresh_after_rejected_token` does one refresh
+  under the same lock when a source refuses a token before its expiry (the
+  personal index); there a refused token with no refresh token also sets
+  `needs_reconnect`. `invalid_grant`, or a 400 or 401 without an OAuth
   error, sets `needs_reconnect` with a reason and keeps the row. Other errors,
   including `invalid_client`, keep the token. The refresh writes in a session
   that it opens and then re-reads the row of the caller, so it never commits or
@@ -1153,7 +1157,10 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
      -> tools/interface.py:Tool.approval_details(arguments, run ID, call ID),
         the IDs that the call runs with (the browser keys its site check
         by them), before any
-        database work: None -> run; else the card's headline and payload
+        database work of the run (a tool that reads for its card, such as a
+        delete of files or a publish of a page's data requests, opens a short
+        session of its own and never raises): None -> run; else the card's
+        headline and payload
         (default: the tool's display name and the call's arguments); a
         details builtin_action replaces the scope's built-in key for this
         call, so its session grant covers only that key (the browser site
@@ -1285,7 +1292,9 @@ integration grant matches rows with the same action id
 (`db/integration_policy.py:list_session_granted_actions`). The code that builds a built-in tool must
 resolve the run's `ApprovalMode`, as
 `integrations/policy.py:decide_action_policy` does for integrations: under
-`RUN_WITHOUT_ASKING` it sets no scope.
+`RUN_WITHOUT_ASKING` it sets no scope
+(`chat/execution.py:construct_chat_tools` clears the scope of the sandbox
+tools and of the page tools).
 
 **Policy order** (`integrations/policy.py`):
 saved values are Allow < Ask < Blocked (`SavedPolicy`; migration

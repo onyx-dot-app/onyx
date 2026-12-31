@@ -71,7 +71,7 @@ the audit stream status, the audit event switches, and the user activity switche
 | --- | --- | --- |
 | `authentication` | `auth.*` | On |
 | `user_and_group_management` | `user.*`, `user_group.*`, `oauth_grant.*` | On |
-| `configuration` | Settings, resources, agents, document sets, keys and tokens, `oauth_client.register`, `permission.denied` | On |
+| `configuration` | Settings, resources, agents, document sets, keys and tokens, `hosted_page.*`, `oauth_client.register`, `permission.denied` | On |
 | `credential_access` | `credential.access` and the [credential access](#credential-access) stream | On |
 | `data_export` | `export.*` | On |
 | `chat` | `chat.message_send` | Off |
@@ -275,6 +275,9 @@ Changes that arrive through SCIM reuse these actions. They carry `extra.source: 
 | `pat.create` / `pat.revoke` | A personal access token is created or revoked | `pat` | token id | `name`, `expiration_days`, `scopes` (on create) |
 | `persona.create` / `.update` / `.delete` | An agent is created, changed, or deleted | `persona` | agent id | `change` (on update): `config`, `share`, `public_status`, `transfer_ownership`, or `undelete`; create and update events carry the saved sharing state (`is_public`, `public_permission`, `owner_user_id`, `owner_group_id`, `user_shares`, `group_shares`), and delete events carry no `extra` |
 | `document_set.create` / `.update` / `.delete` | A document set is created, changed, or deleted | `document_set` | document-set id | `name`, `is_public`, `cc_pair_ids`, `users`, `groups` |
+| `hosted_page.delete` | An admin deletes a published artifact of a user | `hosted_page` | artifact id | `name`, `owner_email` |
+| `hosted_page.hand_over` | An admin hands a published artifact of a user to another user | `hosted_page` | artifact id | `name`, `owner_email`, `new_owner_email` |
+| `hosted_page.share_remove` | An admin removes a share of a published artifact of a user | `hosted_page` | artifact id | `name`, `owner_email`, and the `user_email` or the `group_name` of the removed share |
 | `oauth_client.register` | An MCP client registers itself (OAuth dynamic client registration) | `oauth_client` | OAuth `client_id` | `client_name`, `redirect_uris`; the event has no actor |
 | `permission.denied` | A scoped permission gate refuses a write | — | — | `gate` (`within_scope`, `manages_group`, or `global_only`); `outcome` is `denied` |
 | `credential.access` | A stored credential is decrypted for use | — | — | Emitted on a **different schema** — see [Credential access](#credential-access) below |
@@ -287,6 +290,8 @@ Changes that arrive through SCIM reuse these actions. They carry `extra.source: 
 | --- | --- | --- | --- |
 | `export.query_history` | A query history CSV is downloaded | `query_history_export` | export request id |
 | `export.usage_report` | A usage report is downloaded | `usage_report` | report name |
+| `usage_report.delete` | A usage report is deleted | `usage_report` | report name |
+| `usage_report.cancel` | A usage report that waits or builds is cancelled | `usage_report` | report id |
 | `export.logs` | A log export ZIP is downloaded | `log_export` | export id |
 
 ### User activity
