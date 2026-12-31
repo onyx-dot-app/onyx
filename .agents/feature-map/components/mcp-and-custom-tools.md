@@ -82,8 +82,9 @@
   later calls of that tool in the chat session with no card. An action that
   always asks (`integrations/policy.py:always_asks`: an app's other-request
   action, and the built-in actions of
-  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task and
-  an agent's update that turns a paused task on)
+  `integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`, a new scheduled task,
+  an agent's update that turns a paused task on, and a publish of a hosted
+  page's data requests)
   has no Approve for this
   chat, no saved grant skips its card, and `decide_approval` saves such an
   approval as a single one. Reject gives the
@@ -1156,7 +1157,10 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
      -> tools/interface.py:Tool.approval_details(arguments, run ID, call ID),
         the IDs that the call runs with (the browser keys its site check
         by them), before any
-        database work: None -> run; else the card's headline and payload
+        database work of the run (a tool that reads for its card, such as a
+        delete of files or a publish of a page's data requests, opens a short
+        session of its own and never raises): None -> run; else the card's
+        headline and payload
         (default: the tool's display name and the call's arguments); a
         details builtin_action replaces the scope's built-in key for this
         call, so its session grant covers only that key (the browser site
@@ -1288,7 +1292,9 @@ integration grant matches rows with the same action id
 (`db/integration_policy.py:list_session_granted_actions`). The code that builds a built-in tool must
 resolve the run's `ApprovalMode`, as
 `integrations/policy.py:decide_action_policy` does for integrations: under
-`RUN_WITHOUT_ASKING` it sets no scope.
+`RUN_WITHOUT_ASKING` it sets no scope
+(`chat/execution.py:construct_chat_tools` clears the scope of the sandbox
+tools and of the page tools).
 
 **Policy order** (`integrations/policy.py`):
 saved values are Allow < Ask < Blocked (`SavedPolicy`; migration

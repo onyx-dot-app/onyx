@@ -184,8 +184,8 @@ class Settings(BaseModel):
     memory_enabled: bool = True
 
     # Whether a user can host an HTML chat file as a page that runs its
-    # scripts. Off until an admin turns it on.
-    hosted_pages_enabled: bool = False
+    # scripts. Default on.
+    hosted_pages_enabled: bool = True
     # A hosted page that no person opens for this long is deleted. Its owner
     # gets a warning a week before, so the period is longer than a week.
     hosted_page_retention_days: int = Field(default=90, ge=8, le=36500)

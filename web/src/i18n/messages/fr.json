@@ -14332,8 +14332,8 @@
           "description": "Un artefact apparaît ici après que son propriétaire l'a partagé avec vous."
         },
         "off": {
-          "title": "Les pages hébergées sont désactivées",
-          "description": "Votre administrateur n'a pas activé les pages hébergées pour cet espace de travail."
+          "title": "Les artefacts publiés sont désactivés",
+          "description": "Votre administrateur a désactivé les artefacts publiés pour cet espace de travail."
         },
         "error": {
           "description": "Impossible de charger les artefacts partagés."

@@ -133,6 +133,12 @@ Expo web points readers to the web app. If the server lacks the frame runtime,
 the native app links to the web app for visuals and shows the source for Mermaid diagrams.
 On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
+A link in an answer opens in the in-app browser
+(`chat/openSource.ts:openUrl`). The app has no view for a published artifact
+([[hosted-pages]]), so the page's path on the Onyx server
+(`/artifacts/{artifact_id}`) also opens there, as the page's full address does.
+Any other path does not open.
+
 The WebView loads a blank document with no bearer token. The host validates the
 document secret and requires a recent touch for each direct send. Keyboard
 sends and links require native confirmation. `ChatSurface` submits visual

@@ -14332,8 +14332,8 @@
           "description": "Un artefacto aparece aquí cuando su propietario lo comparte contigo."
         },
         "off": {
-          "title": "Las páginas alojadas están desactivadas",
-          "description": "Tu administrador no ha activado las páginas alojadas en este espacio de trabajo."
+          "title": "Los artefactos publicados están desactivados",
+          "description": "Tu administrador ha desactivado los artefactos publicados en este espacio de trabajo."
         },
         "error": {
           "description": "No se pudieron cargar los artefactos compartidos."

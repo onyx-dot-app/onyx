@@ -14332,8 +14332,8 @@
           "description": "Um artefato aparece aqui depois que o proprietário o compartilha com você."
         },
         "off": {
-          "title": "As páginas hospedadas estão desativadas",
-          "description": "O administrador não ativou as páginas hospedadas neste espaço de trabalho."
+          "title": "Os artefatos publicados estão desativados",
+          "description": "O administrador desativou os artefatos publicados neste espaço de trabalho."
         },
         "error": {
           "description": "Não foi possível carregar os artefatos compartilhados."

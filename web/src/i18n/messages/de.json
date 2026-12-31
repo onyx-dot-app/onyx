@@ -14332,8 +14332,8 @@
           "description": "Ein Artefakt erscheint hier, nachdem sein Eigentümer es mit Ihnen geteilt hat."
         },
         "off": {
-          "title": "Gehostete Seiten sind deaktiviert",
-          "description": "Ihr Admin hat gehostete Seiten für diesen Arbeitsbereich nicht aktiviert."
+          "title": "Veröffentlichte Artefakte sind deaktiviert",
+          "description": "Ihr Admin hat veröffentlichte Artefakte für diesen Arbeitsbereich deaktiviert."
         },
         "error": {
           "description": "Die geteilten Artefakte konnten nicht geladen werden."
