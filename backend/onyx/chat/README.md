@@ -53,9 +53,12 @@ the context instead (see "Reminders").
 
 ## Custom Agent Prompt
 
-The custom agent instructions are a separate user message in the fixed preamble, before project files and chronological history.
-They stay in the same position as the conversation grows. If the agent replaces the base system prompt, its system instructions
-use the system-message role; project instructions remain a separate user message.
+The custom agent instructions are a system message in the fixed preamble, after the base prompt, the user information and the
+agent-role block, and before project files and chronological history. They stay in the same position as the conversation grows. If the agent replaces
+the base system prompt, its system instructions come first; project instructions follow as a separate system message.
+
+System messages hold instructions and lead the prompt. Files, the compaction summary and the conversation go in user messages
+after them, because they hold data. Some chat templates, such as Qwen's on vLLM, reject a system message that is not first.
 
 ## How Files are handled
 
@@ -183,9 +186,24 @@ The earlier design kept custom instructions separate from the system prompt beca
 following in prior experiments. It also moved those instructions and project files near each new question to improve attention.
 
 The fixed preamble deliberately revises that placement decision: moving existing blocks breaks exact-prefix caching on each
-user turn. Instructions retain their separate user-message role, and focused reminders remain near generation. Cross-turn
-prefix tests verify stability, but model evaluations must also check instruction following and project-file recall in long chats.
-Do not infer answer quality from cache-hit rates alone.
+user turn. Focused reminders remain near generation. Cross-turn prefix tests verify stability, but model evaluations must also
+check instruction following and project-file recall in long chats. Do not infer answer quality from cache-hit rates alone.
+
+Custom instructions were a user message until December 2026. Live runs of both roles on six GPT-6 and Claude models showed a trade:
+
+- As a system message, models keep the instructions when the user asks to drop them: 67% to 100% of runs, against 11% to 39%.
+- Some models treat a maximum length as less strict when it is in a system message. With 12 limits of 30 to 150 words, GPT-6 Luna
+  stayed within 10% of the limit in 65% of replies, against 97% before, and GPT-6.1 Terra in 83%, against 93%. GPT-6.2 Astra and
+  the Haiku models did not change. The role is the cause: the gap stays when the limit is the only text in the prompt.
+- Word ranges, bullet counts and output formats did not change much.
+
+These fixes for the length limits were tried and not used:
+
+- Separate system messages, a firmer sentence, a generic trailing reminder, and "aim for 70% of the limit" gave little or no gain.
+- A copy of the instructions at the end helped GPT-6.1 Terra, but Claude Haiku 5.5 then missed word ranges.
+- Instructions in a tagged user message that the system prompt gives system authority helped a little, but a user who writes the
+  same tags could replace them on Claude Sonnet 5.5 in half of the runs.
+
 Different LLMs vary in this but some now have a section that cannot be set via the API layer called the "System Prompt" (OpenAI terminology) which contains
 information like the model cutoff date, identity, and some other basic non-changing information. The System prompt described above is in that convention called
 the "Developer Prompt". It seems the distribution of the System Prompt, by which I mean the style of wording and terms used can also affect the behavior. This

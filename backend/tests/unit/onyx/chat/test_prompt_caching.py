@@ -2,6 +2,8 @@
 
 import pytest
 
+from onyx.agents.compaction import working_messages
+from onyx.agents.models import CompactionCheckpoint
 from onyx.chat.context_snapshot import StepContext
 from onyx.chat.models import (
     ContextSnapshot,
@@ -15,11 +17,13 @@ from onyx.chat.prompt_utils import (
     build_step_context,
     prepare_prompt,
 )
+from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
+    GenerationRequest,
     Message,
     SystemMessage,
     TextContent,
@@ -28,6 +32,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.llm.multi_llm import prepare_request_messages
 from onyx.prompts.chat_prompts import REQUIRE_CITATION_GUIDANCE
 from onyx.skills.models import SkillsCatalog
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
@@ -47,7 +52,7 @@ def test_stable_prefix_precedes_file_notices(with_history: bool) -> None:
         else []
     )
     original_history = [message.model_copy(deep=True) for message in history]
-    task = UserMessage(content="Task instructions")
+    task = SystemMessage(content="Task instructions")
     reminder = UserMessage(
         content="Cite sources", metadata=PromptMetadata(is_reminder=True)
     )
@@ -140,7 +145,6 @@ def test_citation_results_do_not_change_prompt_prefix(
 
 def test_followup_preserves_complete_prefix_with_project_text_and_images() -> None:
     from onyx.file_store.models import ChatFileType, ChatLoadedFile
-    from onyx.llm.interfaces import LLMConfig
     from onyx.llm.models import ImageContentPart, TextContent
 
     image = ChatLoadedFile(
@@ -181,7 +185,7 @@ def test_followup_preserves_complete_prefix_with_project_text_and_images() -> No
             messages,
             system_prompt=SystemMessage(content="System"),
             user_info_prompt=SystemMessage(content="User info"),
-            custom_agent_prompt=UserMessage(content="Agent instructions"),
+            custom_agent_prompt=SystemMessage(content="Agent instructions"),
             context_files=files,
             request_context_message=UserMessage(
                 content=request_context,
@@ -229,12 +233,8 @@ def test_memory_section_stays_out_of_the_users_turn(
     head breakpoint still caches the base prompt across users."""
     from litellm.llms.anthropic.chat.transformation import AnthropicConfig
 
-    from onyx.context.models import UserInfo, UserMemoryContext
-    from onyx.llm.interfaces import LLMConfig
     from onyx.llm.model_request import SystemMessage as ProviderSystemMessage
     from onyx.llm.model_request import UserMessage as ProviderUserMessage
-    from onyx.llm.models import GenerationRequest
-    from onyx.llm.multi_llm import prepare_request_messages
 
     monkeypatch.setattr("onyx.chat.prompt_utils.get_company_context", lambda: None)
     config = LLMConfig(
@@ -324,6 +324,91 @@ def test_memory_section_stays_out_of_the_users_turn(
     assert [turn["role"] for turn in turns] == ["user"]
     assert [block["text"] for block in turns[0]["content"]] == ["Question"]
     assert any("- Keeps bees" in block["text"] for block in request["system"])
+
+
+@pytest.mark.parametrize("agent_instructions", [None, "Agent role"])
+@pytest.mark.parametrize("session_files", [None, "Files in this chat"])
+@pytest.mark.parametrize("compacted", [False, True])
+def test_only_the_first_provider_message_is_a_system_message(
+    agent_instructions: str | None,
+    session_files: str | None,
+    compacted: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Some chat templates, such as Qwen's on vLLM, refuse any other order."""
+    monkeypatch.setattr("onyx.chat.prompt_utils.get_company_context", lambda: None)
+    files = ExtractedContextFiles(
+        file_texts=["Project contents"],
+        image_files=[],
+        use_as_search_filter=False,
+        total_token_count=2,
+        file_metadata=[],
+        uncapped_token_count=None,
+    )
+    prompt = build_chat_prompt(
+        tools=[],
+        persona=None,
+        custom_prompt="Answer in French.",
+        base_prompt="Base instructions.",
+        files=files,
+        memory=UserMemoryContext(
+            user_info=UserInfo(name="Ada"), memory_index="- Keeps bees"
+        ),
+        memory_reader=None,
+        inject_memories=True,
+        reminders_enabled=False,
+        results=[],
+        previous_results=[],
+        is_last_step=False,
+    )
+    history: list[Message] = [
+        UserMessage(id="question", content="Question"),
+        AssistantMessage(id="answer", content=[TextContent(text="Answer")]),
+        UserMessage(id="followup", content="Follow-up"),
+    ]
+    checkpoint = CompactionCheckpoint(
+        summary="Ada asked a question.", covered_through_message_id="answer"
+    )
+    config = LLMConfig(
+        model_provider="openai_compatible",
+        model_name="Qwen/Qwen3.8-Flash-Next-FP8",
+        temperature=0,
+        max_input_tokens=100_000,
+    )
+    messages, _ = prepare_request_messages(
+        GenerationRequest(
+            messages=prepare_prompt(
+                working_messages(history, checkpoint if compacted else None),
+                system_prompt=prompt.system_prompt,
+                user_info_prompt=prompt.user_info_prompt,
+                custom_agent_prompt=prompt.custom_prompt,
+                agent_instructions=agent_instructions,
+                session_files_message=UserMessage(content=session_files)
+                if session_files
+                else None,
+                reminder_message=None,
+                context_files=files,
+                token_counter=len,
+                search_passage_cache={},
+                llm_config=config,
+            )
+        ),
+        config,
+    )
+    assert [message.role == "system" for message in messages] == [True] + [False] * (
+        len(messages) - 1
+    )
+    instructions = str(messages[0].content)
+    # The heading keeps the instructions apart from the memory before them.
+    assert instructions.index("- Keeps bees") < instructions.index(
+        "# Custom Instructions"
+    )
+    assert "Answer in French." in instructions
+    assert "Ada asked a question." not in instructions
+    assert (
+        any("Ada asked a question." in str(message.content) for message in messages)
+        is compacted
+    )
 
 
 def test_thinking_model_keeps_each_step_context_in_place() -> None:

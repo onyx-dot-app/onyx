@@ -38,6 +38,10 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.prompts.chat_prompts import (
+    CONVERSATION_SUMMARY,
+    CONVERSATION_SUMMARY_REQUEST,
+)
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_BATCH_PROMPT,
     AGENT_COMPACTION_PROMPT,
@@ -233,7 +237,9 @@ def messages_after_compaction(
     prefix = messages[:boundary]
     retained: list[Message] = [m for m in prefix if isinstance(m, SystemMessage)]
     if summary:
-        retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
+        retained.append(
+            UserMessage(content=CONVERSATION_SUMMARY.format(summary=summary))
+        )
     # Between-step input and input context do not replace the question that
     # started this task. A retained question keeps no context messages.
     latest_user = next(
@@ -367,8 +373,10 @@ def _summarize_from_step_request(
             "messages": [
                 *prefix,
                 UserMessage(
-                    content=AGENT_COMPACTION_PROMPT.format(
-                        summary_tokens=budget.summary
+                    content=CONVERSATION_SUMMARY_REQUEST.format(
+                        request=AGENT_COMPACTION_PROMPT.format(
+                            summary_tokens=budget.summary
+                        )
                     )
                 ),
             ]
