@@ -1,0 +1,108 @@
+---
+title: "Service Status"
+description: "Monitor OpenSearch cluster health, search activity, data nodes, indexes, background workers, and chat sandboxes"
+icon: "hard-drive"
+---
+
+import EnterpriseEditionInfo from "/snippets/enterprise-edition-info.mdx";
+
+<EnterpriseEditionInfo />
+
+The **Service Status** page shows the health of your OpenSearch cluster, its background workers, and your chat sandboxes. Open **Admin Panel → Usage → Service Status** (`/admin/service-status`). The page requires full admin panel access and is available on self-hosted Enterprise Edition deployments.
+
+<Note>
+  Service Status is not available on Onyx Cloud, or on deployments running without a document index (`DISABLE_VECTOR_DB=true`).
+</Note>
+
+Onyx caches cluster status for 60 seconds so page loads share one set of cluster API calls. Click **Refresh** in the page header to request a fresh read (at most once every 10 seconds). If a refresh fails, Onyx keeps the last result and shows an error toast.
+
+## Search cluster - OpenSearch
+
+The top summary card displays the overall cluster state:
+
+- **Cluster Status**:
+  - **Green**: every primary and replica shard copy is assigned.
+  - **Yellow**: some replica shards are unassigned. Search works, but losing a data node can lose data. On a single-node cluster, yellow is normal because replicas require a second data node.
+  - **Red**: some primary shards are unassigned, so part of the index cannot be searched.
+- **OpenSearch version** and **Updated** timestamp.
+- **Data Nodes**, **Shards** (`primaries × copies`), **Index Size**, and **Chunks**.
+
+## Search activity
+
+The search activity card summarizes recent OpenSearch queries over the active window:
+
+- **Search Load**: query rate in `calls/s`, including failed query counts per minute.
+- **Search Latency**: 90th percentile (`p90`) and 10th percentile (`p10`) response times per minute in milliseconds or seconds.
+
+## Data Nodes
+
+Lists each OpenSearch data node that answered the status request:
+
+- **Node name** (with a copy button) and **shard count**.
+- **Disk Usage**: percentage and used versus total storage.
+- **Vector Memory**: estimated vector bytes on the node as a share of its OS file cache, because Lucene reads vectors through the OS file cache.
+
+## Indexes
+
+Lists each Onyx OpenSearch index, including the current index and any secondary index during a reindex:
+
+- **Embedding model**, vector **dimensions**, and **vector quantization** (when quantized).
+- **Chunks** (including percentage of deleted chunks), **Shards**, and **Reindex** progress (`% of current`) when a reindex is active.
+
+## Issues & Recommendations
+
+Open the **Issues & Recommendations** side panel using the panel toggle button beside the cluster heading. When an active issue exists, the panel opens automatically. You can dismiss individual warnings; critical issues cannot be dismissed.
+
+| Issue | Severity | Meaning and recommended action |
+| --- | --- | --- |
+| **The cluster status is red** | Critical | Primary shards are unassigned and part of the index cannot be searched. Check the OpenSearch logs. |
+| **Shard copies not assigned** | Warning | OpenSearch has no data node to place replica shards on. Add data nodes or lower the replica count. |
+| **Disk usage high** | Warning / Critical | A reindex needs space for a second index; OpenSearch stops placing shards on a node at 85% disk usage. Add storage or data nodes. |
+| **Vector memory high** | Warning / Critical | Vectors do not fit in memory, causing slower disk reads. Add memory or data nodes, or use a smaller vector quantization. |
+| **JVM heap high** | Warning | OpenSearch can reject requests when the JVM heap is full (85% or higher). Add memory or data nodes. |
+| **The search index is missing** | Critical | No index exists for the current search settings, so search returns nothing. Check OpenSearch logs and start a reindex from **Index Settings**. |
+| **Data nodes did not answer** | Critical | One or more data nodes did not respond to stats requests; their disk and memory are omitted. Verify all data nodes are running and click **Refresh**. |
+
+## Chat Sandbox
+
+The **Chat Sandbox** section shows whether chats get sandbox tools and where new sandboxes start. It replaces the separate Sandbox Status page of earlier versions. Old `/admin/sandbox` links open this page.
+
+<img
+  className="rounded-image"
+  src="/assets/deployment/service_status_sandbox.webp"
+  alt="The Chat Sandbox section of the Service Status page. It shows that chat has sandbox tools, the runtime, the sandbox backend, and two KVM nodes."
+/>
+
+The summary card shows:
+
+- **Sandbox Status**: **Tools Available** or **Tools Off**.
+- **Runtime**: the value of `SANDBOX_RUNTIME`.
+- **Sandbox Backend**: **Firecracker VMs**, **Containers**, or **None**. It shows where new sandboxes start.
+- **Live Nodes** and **VMs on Live Nodes**: the KVM nodes whose host agent reports, and the microVMs that run on them.
+
+When new sandboxes do not start on Firecracker, the card shows the reason:
+
+| Reason | What to do |
+| --- | --- |
+| The sandbox runtime is not Firecracker | Set `SANDBOX_RUNTIME` to `auto` or `firecracker` on a cluster with KVM nodes. |
+| No sandbox template is set | Set `SANDBOX_FC_TEMPLATE` to the sandbox template version for your deployment. |
+| No sandbox node is registered | Add KVM nodes with the label `onyx.app/kvm=true`. |
+| No live sandbox node has the sandbox template | Check the host agent pods and their reports. |
+| Every live sandbox node with the template is draining | A draining node takes no new sandboxes. Wait for the drain to end, or add nodes. |
+| Unable to read the sandbox node state | Check the backend logs and the cache connection. |
+
+With the `auto` runtime and a container backend, new sandboxes start as containers while Firecracker cannot serve them. With the `pod` or `off` runtime, the section hides the node list.
+
+The **Sandbox Nodes** list shows each registered KVM node:
+
+| Field or badge | Description |
+| --- | --- |
+| **Live** / **Not Reporting** | Whether the host agent reported within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS` (default 180 seconds). |
+| **Draining** | The node takes no new sandboxes. |
+| **Template Ready** / **No Template** | Whether the node has the configured sandbox template. |
+| **Last Report** | Time since the host agent's last report, or **No report yet**. |
+| **VMs** | Running microVMs, against the node's VM cap when one is set. |
+
+Click **Refresh** in the page header to read the sandbox status again. If a read fails, the page keeps the last status and tries again every 20 seconds.
+
+For setup, see [Choose your setup](/deployment/getting_started/choose_your_setup) and [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
