@@ -2,6 +2,7 @@
 once (real Postgres and Redis)."""
 
 from collections.abc import Generator
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 from uuid import UUID
@@ -12,6 +13,10 @@ import requests
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.tasks.shared.embedding_provider_pause import (
+    embedding_provider_is_paused,
+    pause_embedding_provider,
+)
 from onyx.background.celery.tasks.user_file_processing import tasks as user_file_tasks
 from onyx.background.celery.tasks.user_file_processing.tasks import (
     _user_file_lock_key,
@@ -20,7 +25,8 @@ from onyx.background.celery.tasks.user_file_processing.tasks import (
     check_user_file_processing,
     process_user_file_impl,
 )
-from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS
+from onyx.configs.app_configs import EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS
+from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS, OnyxRedisLocks
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import UserFile
 from onyx.document_index.opensearch.opensearch_document_index import (
@@ -41,6 +47,10 @@ from tests.external_dependency_unit.indexing_helpers import (
 )
 
 _TENANT = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+_PAUSE_KEYS = (
+    OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE,
+    OnyxRedisLocks.USER_FILE_EMBEDDING_REFUSED,
+)
 _PG_DOWN = OperationalError("select", {}, Exception("server closed the connection"))
 
 
@@ -51,7 +61,11 @@ def user_file(
 ) -> Generator[UserFile, None, None]:
     user = create_test_user(db_session, "uf_retry")
     row = create_processing_user_file(db_session, user.id)
-    keys = [_user_file_queued_key(row.id), _user_file_retry_wait_key(row.id)]
+    keys = [
+        _user_file_queued_key(row.id),
+        _user_file_retry_wait_key(row.id),
+        *_PAUSE_KEYS,
+    ]
     try:
         yield row
     finally:
@@ -249,29 +263,109 @@ def test_the_embedder_answer_decides(
     assert user_file.status == status
 
 
-@pytest.mark.parametrize(
-    ("error", "status"),
-    [
-        (ModelServerRateLimitError("slow down"), UserFileStatus.PROCESSING),
-        (no_credit_error(), UserFileStatus.FAILED),
-    ],
-)
-def test_a_rate_limited_provider_does_not_hold_the_thread(
-    db_session: Session, user_file: UserFile, error: Exception, status: UserFileStatus
-) -> None:
-    embedder = RateLimitedEmbedder(error)
+def _pick_up_with_embedder(user_file_id: UUID, embedder: RateLimitedEmbedder) -> bool:
+    """Returns whether the pickup read the file."""
+    load = MagicMock(side_effect=lambda file_id, *_: ([make_doc(file_id)], []))
     with (
-        patch.object(
-            user_file_tasks,
-            "_load_user_file_documents",
-            lambda file_id, *_: ([make_doc(file_id)], []),
-        ),
+        patch.object(user_file_tasks, "_load_user_file_documents", load),
         embedder.patched(),
     ):
         process_user_file_impl(
-            user_file_id=str(user_file.id), tenant_id=_TENANT, redis_locking=True
+            user_file_id=str(user_file_id), tenant_id=_TENANT, redis_locking=True
         )
-    assert embedder.requests > 1
+    return load.called
+
+
+def _end_pause() -> None:
+    get_redis_client(tenant_id=_TENANT).delete(OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE)
+
+
+def _rate_limited() -> RateLimitedEmbedder:
+    return RateLimitedEmbedder(ModelServerRateLimitError("slow down"))
+
+
+def test_a_rate_limit_uses_up_no_pickup_and_later_tries_do_not_wait(
+    db_session: Session, user_file: UserFile
+) -> None:
+    embedder = _rate_limited()
+    assert _pick_up_with_embedder(user_file.id, embedder)
     assert 60 < embedder.waited_seconds < 120
+
+    for _ in range(USER_FILE_PROCESSING_MAX_ATTEMPTS + 1):
+        paused = _rate_limited()
+        assert not _pick_up_with_embedder(user_file.id, paused)
+        assert paused.requests == 0
+
+        _end_pause()
+        embedder = _rate_limited()
+        # Asks before the slow read of the file.
+        assert not _pick_up_with_embedder(user_file.id, embedder)
+        assert (embedder.requests, embedder.waited_seconds) == (1, 0)
+
+        db_session.refresh(user_file)
+        assert user_file.status == UserFileStatus.PROCESSING
+        assert user_file.processing_attempts == 0
+
+
+def test_a_rate_limit_longer_than_the_longest_wait_fails_the_file(
+    db_session: Session, user_file: UserFile
+) -> None:
+    user_file.created_at -= timedelta(seconds=EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS)
+    db_session.commit()
+    for pickup in range(1, USER_FILE_PROCESSING_MAX_ATTEMPTS + 1):
+        _pick_up_with_embedder(user_file.id, _rate_limited())
+        db_session.refresh(user_file)
+        assert user_file.processing_attempts == pickup
+        _end_pause()
+        _end_wait(user_file.id)
+    assert user_file.status == UserFileStatus.FAILED
+
+
+def test_a_file_that_kills_its_worker_still_fails_between_rate_limits(
+    db_session: Session, user_file: UserFile
+) -> None:
+    for dead_workers in range(1, USER_FILE_PROCESSING_MAX_ATTEMPTS + 1):
+        with (
+            patch.object(
+                user_file_tasks, "_load_user_file_documents", side_effect=SystemExit
+            ),
+            pytest.raises(SystemExit),
+        ):
+            process_user_file_impl(
+                user_file_id=str(user_file.id), tenant_id=_TENANT, redis_locking=True
+            )
+        db_session.refresh(user_file)
+        assert user_file.processing_attempts == dead_workers
+        if dead_workers == USER_FILE_PROCESSING_MAX_ATTEMPTS:
+            break
+        _pick_up_with_embedder(user_file.id, _rate_limited())
+        db_session.refresh(user_file)
+        assert user_file.processing_attempts == dead_workers
+        # The provider answers again.
+        get_redis_client(tenant_id=_TENANT).delete(*_PAUSE_KEYS)
+
+    assert not _pick_up_with_embedder(user_file.id, _rate_limited())
     db_session.refresh(user_file)
-    assert user_file.status == status
+    assert user_file.status == UserFileStatus.FAILED
+
+
+def test_a_pause_does_not_hold_a_file_that_needs_no_embeddings(
+    db_session: Session, user_file: UserFile
+) -> None:
+    pause_embedding_provider(_TENANT)
+    user_file.incognito = True
+    db_session.commit()
+    with patch.object(
+        user_file_tasks, "_process_user_file_without_vector_db"
+    ) as process:
+        assert _pick_up_with_embedder(user_file.id, _rate_limited())
+    process.assert_called_once()
+
+
+def test_an_account_without_credit_fails_the_file(
+    db_session: Session, user_file: UserFile
+) -> None:
+    _pick_up_with_embedder(user_file.id, RateLimitedEmbedder(no_credit_error()))
+    db_session.refresh(user_file)
+    assert user_file.status == UserFileStatus.FAILED
+    assert not embedding_provider_is_paused(_TENANT)

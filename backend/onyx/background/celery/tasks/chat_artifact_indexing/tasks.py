@@ -12,6 +12,12 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
     celery_get_queue_length,
 )
+from onyx.background.celery.tasks.shared.embedding_provider_pause import (
+    check_refused_embedding_provider,
+    embedding_provider_is_paused,
+    is_provider_rate_limit,
+    pause_embedding_provider,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.lease import cache_lease
 from onyx.configs.constants import (
@@ -44,7 +50,7 @@ from onyx.indexing.chat_artifact_index import (
 )
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
-from onyx.natural_language_processing.embedding_providers.errors import is_quota_error
+from onyx.indexing.models import ChatArtifactIndexInput
 from onyx.natural_language_processing.embedding_rate_limit import (
     USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
     EmbeddingWaitTimeoutError,
@@ -126,22 +132,32 @@ def process_single_chat_artifact(
             _index_chat_artifact(artifact_uuid, tenant_id)
 
 
-def _can_pass(error: Exception | None) -> bool:
-    """Whether a provider's rate limit outlasted the wait. An account with no
-    money left looks the same, but more pickups do not help it."""
-    if not isinstance(error, EmbeddingWaitTimeoutError):
-        return False
-    provider_error = error.__cause__
-    return provider_error is None or not is_quota_error(provider_error)
+def _end_rate_limited_pickup(indexed: ChatArtifactIndexInput, tenant_id: str) -> None:
+    pause_embedding_provider(tenant_id)
+    with get_session_with_current_tenant() as db_session:
+        return_chat_artifact_pickup(db_session, indexed)
+    task_logger.warning(
+        "process_single_chat_artifact - rate-limited, the beat retries %s",
+        indexed.artifact_id,
+    )
 
 
 def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
+    if embedding_provider_is_paused(tenant_id):
+        return
     with get_session_with_current_tenant() as db_session:
         indexed = start_chat_artifact_indexing(db_session, artifact_uuid)
     if indexed == "remove":
         delete_chat_artifacts_from_index([artifact_uuid])
         return
     if indexed == "skip":
+        return
+    try:
+        check_refused_embedding_provider(tenant_id)
+    except EmbeddingWaitTimeoutError as error:
+        if not is_provider_rate_limit(error):
+            raise
+        _end_rate_limited_pickup(indexed, tenant_id)
         return
 
     text = get_or_extract_artifact_text(
@@ -189,13 +205,8 @@ def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
                 "process_single_chat_artifact - skipped %s: %s", artifact_uuid, skip
             )
             return
-    if any(_can_pass(failure.exception) for failure in result.failures):
-        with get_session_with_current_tenant() as db_session:
-            return_chat_artifact_pickup(db_session, indexed)
-        task_logger.warning(
-            "process_single_chat_artifact - rate-limited, the beat retries %s",
-            artifact_uuid,
-        )
+    if any(is_provider_rate_limit(failure.exception) for failure in result.failures):
+        _end_rate_limited_pickup(indexed, tenant_id)
         return
     if result.failures or result.total_docs != 1:
         raise RuntimeError(

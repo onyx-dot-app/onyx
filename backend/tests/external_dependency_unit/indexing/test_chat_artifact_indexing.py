@@ -32,6 +32,7 @@ from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
     OnyxCeleryTask,
+    OnyxRedisLocks,
 )
 from onyx.context.search.models import IndexFilters, InferenceChunk
 from onyx.db import chat as chat_db
@@ -104,6 +105,20 @@ def indexed_artifacts() -> Generator[list[UUID], None, None]:
     artifact_ids: list[UUID] = []
     yield artifact_ids
     delete_chat_artifacts_from_index(artifact_ids)
+
+
+def _delete_provider_pause(*keys: str) -> None:
+    for key in keys:
+        get_cache_backend(tenant_id=_TENANT).delete(key)
+
+
+@pytest.fixture(autouse=True)
+def _no_provider_pause(tenant_context: None) -> Generator[None, None, None]:  # noqa: ARG001
+    yield
+    _delete_provider_pause(
+        OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE,
+        OnyxRedisLocks.USER_FILE_EMBEDDING_REFUSED,
+    )
 
 
 def _chat(db_session: Session, user: User) -> ChatSession:
@@ -352,17 +367,22 @@ def test_a_rate_limited_provider_holds_the_artifact_pending(
         real_embedder.setattr(
             EmbeddingModel, "_make_model_server_request", _REAL_MODEL_SERVER_REQUEST
         )
-        for _ in range(CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS + 1):
+        for pickup in range(CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS + 1):
+            _delete_provider_pause(OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE)
             embedder = RateLimitedEmbedder(ModelServerRateLimitError("slow down"))
             with embedder.patched():
                 _index(artifact_id)
-            assert 60 < embedder.waited_seconds < 120
+                # This one ends at the pause.
+                _index(artifact_id)
+            # Only the first one waits. The others send one request.
+            assert embedder.waited_seconds == (90 if pickup == 0 else 0)
             artifact = _artifact(db_session, artifact_id)
             assert (artifact.index_status, artifact.index_attempts) == (
                 ChatArtifactIndexStatus.PENDING,
                 0,
             )
 
+    _delete_provider_pause(OnyxRedisLocks.USER_FILE_EMBEDDING_PAUSE)
     _index(artifact_id)
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.INDEXED

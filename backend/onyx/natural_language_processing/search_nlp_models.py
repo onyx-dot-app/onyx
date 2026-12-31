@@ -58,6 +58,7 @@ from onyx.natural_language_processing.embedding_providers.vertex import (
 from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingWaitTimeoutError,
     EmbeddingWaitTotals,
+    ProviderWaitLimit,
     load_embedding_rate_limiter,
 )
 from onyx.natural_language_processing.embedding_request_policy import (
@@ -961,7 +962,11 @@ class EmbeddingModel:
             model_name=model_name, provider_type=provider_type
         )
         self.callback = callback
-        self.max_provider_wait_seconds = max_provider_wait_seconds
+        self.provider_wait_limit = (
+            None
+            if max_provider_wait_seconds is None
+            else ProviderWaitLimit(max_provider_wait_seconds)
+        )
         # Time this model's requests spent waiting on rate limits.
         self.wait_totals = EmbeddingWaitTotals()
 
@@ -1133,7 +1138,7 @@ class EmbeddingModel:
                 rate_limiter=load_embedding_rate_limiter(),
                 should_stop=self.callback.should_stop if self.callback else None,
                 block_on_provider_rate_limit=True,
-                max_provider_wait_seconds=self.max_provider_wait_seconds,
+                provider_wait_limit=self.provider_wait_limit,
                 wait_totals=self.wait_totals,
             )
             if text_type == EmbedTextType.PASSAGE

@@ -294,6 +294,6 @@ The embedding rate limit sets the maximum number of embedding requests that inde
   alt="Embedding rate limit section with the Requests per window and Window length fields"
 />
 
-When indexing reaches the limit, it waits and tries again. It also waits and tries again when the provider sends a rate-limit error. A batch of a connector fails only if it waits for more than six hours. A file that a user uploads waits for the provider for a shorter time: Onyx tries it three times in about 10 minutes, and then the file fails. The limit does not apply to search queries.
+When indexing reaches the limit, it waits and tries again. It also waits and tries again when the provider sends a rate-limit error. A batch of a connector fails only if it waits for more than six hours. When the provider limits a file that a user uploads, Onyx tries the file again about every minute. The file fails only if the limit lasts for more than six hours. The limit does not apply to search queries.
 
 Each field saves when you leave it. The new limit applies to the next embedding batch and does not need a re-index. You can change the limit during a re-index.

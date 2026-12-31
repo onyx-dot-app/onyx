@@ -160,11 +160,16 @@ A final error does that at once. Without workers (`DISABLE_VECTOR_DB`) each
 error is final: the drain loop knows no wait, and would use up the pickups at once.
 
 **Rate-limited embedding provider.** Uploads, published files and file deletes
-share the few threads of the user file worker. So an upload or a published file
-waits at most 90 seconds for a provider that answers 429
-(`natural_language_processing/embedding_rate_limit.py:USER_FILE_MAX_PROVIDER_WAIT_SECONDS`), and a later
-pickup tries again. For a published file such a pickup does not count. An
-OpenAI account with no money left is not retried for an upload.
+share the few threads of the user file worker. So all requests of one pickup
+together wait at most 90 seconds for a provider that answers 429
+(`natural_language_processing/embedding_rate_limit.py:ProviderWaitLimit`). The
+time starts again when a request goes through. Then
+`background/celery/tasks/shared/embedding_provider_pause.py` holds back all
+uploads and published files of the tenant for 30 seconds, and the next pickup
+sends one short request before it reads the file. Such a pickup does not count.
+An upload that is older than `EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS` (6 hours,
+Cloud 1 minute) uses up its pickups again and then fails. An OpenAI account with
+no money left makes an upload fail at once.
 
 **Generated files.** The image tool (through
 `file_store/utils.py:save_files`) saves blobs with

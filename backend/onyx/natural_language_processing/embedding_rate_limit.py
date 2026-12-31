@@ -93,6 +93,42 @@ def wait_sleeps(
         yield min(remaining, _STOP_CHECK_INTERVAL_SECONDS)
 
 
+class ProviderWaitLimit:
+    """How long all requests of one file together wait for a provider that
+    rate-limits them. The time counts from the first refusal after the last
+    request that went through, so a large file that makes progress goes on. Once
+    the time is over, no request of the file is sent any more. Thread-safe."""
+
+    def __init__(self, max_seconds: float) -> None:
+        self.max_seconds = max_seconds
+        self._lock = threading.Lock()
+        self._refused_since: float | None = None
+        self._last_refusal: Exception | None = None
+
+    def refused_since(self) -> float:
+        """Call after a refusal. Returns when the wait started (monotonic)."""
+        with self._lock:
+            if self._refused_since is None:
+                self._refused_since = time.monotonic()
+            return self._refused_since
+
+    def accepted(self) -> None:
+        with self._lock:
+            self._refused_since = None
+
+    def end(self, refusal: Exception) -> None:
+        with self._lock:
+            self._last_refusal = refusal
+
+    def raise_if_ended(self) -> None:
+        with self._lock:
+            refusal = self._last_refusal
+        if refusal is not None:
+            raise EmbeddingWaitTimeoutError(
+                "The embedding provider rate-limited another request of the file"
+            ) from refusal
+
+
 class EmbeddingWaitTotals:
     """Thread-safe running totals of the time embedding requests spent
     waiting, summed over all threads."""

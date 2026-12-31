@@ -12,6 +12,12 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
     celery_get_queue_length,
 )
+from onyx.background.celery.tasks.shared.embedding_provider_pause import (
+    check_refused_embedding_provider,
+    embedding_provider_is_paused,
+    is_provider_rate_limit,
+    pause_embedding_provider,
+)
 from onyx.background.celery.tasks.user_file_processing.transient_errors import (
     is_transient_error,
 )
@@ -28,7 +34,10 @@ from onyx.chat.incognito import (
     sweep_stale_incognito_user_files,
 )
 from onyx.chat.incognito_context import retry_incognito_teardowns
-from onyx.configs.app_configs import DISABLE_VECTOR_DB
+from onyx.configs.app_configs import (
+    DISABLE_VECTOR_DB,
+    EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS,
+)
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_USER_FILE_DELETE_TASK_EXPIRES,
@@ -70,6 +79,7 @@ from onyx.db.user_file import (
     lock_user_file_statuses,
     mark_user_file_needs_project_sync,
     mark_user_file_reconcile_pending,
+    return_user_file_pickup,
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
@@ -693,7 +703,25 @@ def _end_failed_pickup(
     can_retry: bool,
 ) -> None:
     """Leave the file to a later pickup when the error can pass and a pickup is
-    left. Else mark it FAILED. `pickup` is None when the pickup is not counted yet."""
+    left. Else mark it FAILED. `pickup` is None when the pickup is not counted yet.
+
+    A rate limit of the embedding provider uses up no pickup, until the file is as
+    old as the longest wait of one indexing request."""
+    if can_retry and pickup is not None and is_provider_rate_limit(error):
+        pause_embedding_provider(tenant_id)
+        with get_session_with_current_tenant() as db_session:
+            if return_user_file_pickup(
+                db_session,
+                _as_uuid(user_file_id),
+                pickup,
+                max_age=datetime.timedelta(
+                    seconds=EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS
+                ),
+            ):
+                task_logger.warning(
+                    f"process_user_file_impl - Rate-limited, retry later id={user_file_id}"
+                )
+                return
     retry = (
         can_retry
         and pickup is not None
@@ -748,6 +776,17 @@ def _process_user_file(user_file_id: str, tenant_id: str, *, can_retry: bool) ->
                 )
                 return
 
+            uses_embeddings = not DISABLE_VECTOR_DB and not uf.incognito
+            if (
+                can_retry
+                and uses_embeddings
+                and embedding_provider_is_paused(tenant_id)
+            ):
+                task_logger.info(
+                    f"process_user_file_impl - Provider pause, skipping id={user_file_id}"
+                )
+                return
+
             pickup = consume_user_file_processing_attempt(db_session, uf)
             if pickup is None:
                 task_logger.error(
@@ -757,17 +796,18 @@ def _process_user_file(user_file_id: str, tenant_id: str, *, can_retry: bool) ->
 
             file_id = uf.file_id
             file_name = uf.name
-            skip_search_index = uf.incognito
         # DB connection returned to pool here; file I/O and indexing run without it.
 
         try:
+            if can_retry and uses_embeddings:
+                check_refused_embedding_provider(tenant_id)
             documents, staged_csv_ids = _load_user_file_documents(
                 user_file_id, file_id, file_name, tenant_id
             )
             try:
                 # Incognito uploads get text extraction for chat use but never
                 # enter the search index.
-                if DISABLE_VECTOR_DB or skip_search_index:
+                if not uses_embeddings:
                     _process_user_file_without_vector_db(
                         user_file_id=user_file_id,
                         documents=documents,

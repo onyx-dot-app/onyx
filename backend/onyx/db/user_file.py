@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import NamedTuple
 from uuid import UUID
 
@@ -534,6 +535,32 @@ def end_user_file_pickup(
     )
     db_session.commit()
     return ended is not None
+
+
+def return_user_file_pickup(
+    db_session: Session, user_file_id: UUID, pickup: int, max_age: timedelta
+) -> bool:
+    """End `pickup` without counting it, for a file that was uploaded less than
+    `max_age` ago. Returns whether it did. A delete or a later pickup wins, as in
+    `end_user_file_pickup`. A pickup returns only its own number, so the pickups
+    that ended with a dead worker stay counted."""
+    returned = db_session.scalar(
+        update(UserFile)
+        .where(
+            UserFile.id == user_file_id,
+            UserFile.status.in_([UserFileStatus.PROCESSING, UserFileStatus.INDEXING]),
+            UserFile.processing_attempts == pickup,
+            UserFile.created_at > func.now() - max_age,
+        )
+        .values(
+            status=UserFileStatus.PROCESSING,
+            processing_attempts=UserFile.processing_attempts - 1,
+        )
+        .returning(UserFile.id)
+        .execution_options(synchronize_session=False)
+    )
+    db_session.commit()
+    return returned is not None
 
 
 def get_user_file_processing_info(
