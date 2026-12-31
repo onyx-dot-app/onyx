@@ -409,9 +409,12 @@ or API app). Queries are in `db/integration_connection.py`.
   `secret.headers` (headers the connection itself sends) with `header_template`
   on top. A placeholder with no value raises, so a call never goes out with a
   header missing.
-- `ensure_fresh_connection` is the one refresh. It holds one cache lock per
+- `ensure_fresh_connection` refreshes a token near its expiry. It holds one cache lock per
   connection (`integrations/connection_models.py:connection_refresh_lock_name`), which the
-  MCP SDK storage also uses. `invalid_grant`, or a 400 or 401 without an OAuth
+  MCP SDK storage also uses. `refresh_after_rejected_token` does one refresh
+  under the same lock when a source refuses a token before its expiry (the
+  personal index); there a refused token with no refresh token also sets
+  `needs_reconnect`. `invalid_grant`, or a 400 or 401 without an OAuth
   error, sets `needs_reconnect` with a reason and keeps the row. Other errors,
   including `invalid_client`, keep the token. The refresh writes in a session
   that it opens and then re-reads the row of the caller, so it never commits or

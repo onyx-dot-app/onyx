@@ -58,6 +58,8 @@ DocumentSource ── registry.py:CONNECTOR_CLASS_MAP ──> ConnectorMapping(m
                                                        │ class imported lazily on first use
 factory.py:instantiate_connector                       │ config_class imported eagerly
   ├─ build_connector_kwargs        stored config -> typed config -> __init__ kwargs
+  ├─ personal index credential (integration_connection_id, or a user pair's unlinked credential)?
+  │                         yes -> IntegrationTokenConnector.set_integration_token_source; no load_credentials
   ├─ CredentialsConnector?  yes -> set_credentials_provider(DB provider)
   │                         no  -> load_credentials(decrypted JSON); a returned dict is written back
   └─ set_allow_images, set_raw_file_callback
@@ -324,7 +326,11 @@ downloaded file with
    `[start, end)`.
 7. `one-credential-path` **Pick one credential path.**
    `connectors/factory.py:instantiate_connector` calls `set_credentials_provider` for a `CredentialsConnector` and
-   `load_credentials` for the others. A connector that implements the provider
+   `load_credentials` for the others. A personal index credential (a user pair
+   of a template) holds no secret: the connector must be an
+   `IntegrationTokenConnector`, and it gets an `IntegrationTokenSource`
+   (`connectors/personal_index/token_source.py`) that reads the user's
+   integration connection through `ensure_fresh_connection`. A connector that implements the provider
    path makes `load_credentials` raise `NotImplementedError`, as Confluence and
    Slack do. Entering the provider takes its lock. When the provider's
    `is_dynamic()` is true, wrap each renewal in `with <provider>:`, or
