@@ -138,6 +138,8 @@ export interface TableActionsColumn<TData> {
   kind: "actions";
   /** The row's action buttons. */
   cell?: (row: TData) => ReactNode;
+  /** How many buttons a row shows side by side, for the width. @default 1 */
+  rowButtons?: number;
   /** The column-visibility popover in the header. @default true */
   showColumnVisibility?: boolean;
   /** The sorting popover in the header. @default true */

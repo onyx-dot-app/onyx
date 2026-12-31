@@ -1,5 +1,6 @@
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupUser,
@@ -145,8 +146,23 @@ const mockFolderRefresh = jest.fn();
 const mockDrivesRefresh = jest.fn();
 const mockFolderIds: (string | null)[] = [];
 let mockChildren: PaginatedReturnLibraryChild = { items: [], total_items: 0 };
+let mockFoldersComplete = true;
+let mockSearch: PaginatedReturnLibraryChild = { items: [], total_items: 0 };
 jest.mock("@/lib/library/hooks", () => ({
   useCurrentLibraryView: () => "myFiles",
+  useLibraryNameSearch: jest.requireActual<
+    typeof import("@/lib/library/hooks")
+  >("@/lib/library/hooks").useLibraryNameSearch,
+  useLibrarySearch: () => ({
+    data: mockSearch,
+    isLoading: false,
+    error: undefined,
+  }),
+  useLibrarySubfolders: () => ({
+    folders: mockChildren.items.filter((row) => row.kind === "folder"),
+    complete: mockFoldersComplete,
+    isLoading: false,
+  }),
   useLibraryDrives: () => ({
     root: mockDrivesError ? undefined : ROOT,
     isLoading: false,
@@ -162,11 +178,17 @@ jest.mock("@/lib/library/hooks", () => ({
       refresh: mockFolderRefresh,
     };
   },
-  useLibraryChildren: () => ({
-    data: mockChildren,
-    isLoading: false,
-    error: undefined,
-  }),
+  // The server's `kind` filter.
+  useLibraryChildren: (_id: string | null, query: { kind?: string }) => {
+    const items = mockChildren.items.filter(
+      (row) => !query.kind || row.kind === query.kind
+    );
+    return {
+      data: { items, total_items: items.length },
+      isLoading: false,
+      error: undefined,
+    };
+  },
 }));
 
 beforeEach(() => {
@@ -186,6 +208,8 @@ beforeEach(() => {
   mockDrivesRefresh.mockReset().mockResolvedValue(undefined);
   mockFolderIds.length = 0;
   mockChildren = { items: [], total_items: 0 };
+  mockFoldersComplete = true;
+  mockSearch = { items: [], total_items: 0 };
   mockIsMobile = false;
 });
 
@@ -283,8 +307,9 @@ describe("LibraryFolderPage", () => {
     const user = setupUser();
     render(<LibraryFolderPage folderId={SUB_ID} />);
 
-    await user.click(await screen.findByLabelText("Open Q4"));
-    expect(mockGo).toHaveBeenLastCalledWith("/app/library/folders/child-1");
+    expect(
+      await screen.findByRole("link", { name: "Open Q4" })
+    ).toHaveAttribute("href", "/app/library/folders/child-1");
 
     const breadcrumb = screen.getByTestId("library-breadcrumb");
     await user.click(
@@ -293,22 +318,90 @@ describe("LibraryFolderPage", () => {
     expect(mockGo).toHaveBeenLastCalledWith("/app/library/my-files");
   });
 
-  it("puts the breadcrumb in a bar over the header, out of the title block", async () => {
+  it("shows the path as the title of a folder below My files", async () => {
     mockFolder = SUB;
     render(<LibraryFolderPage folderId={SUB_ID} />);
 
     const breadcrumb = await screen.findByTestId("library-breadcrumb");
-    const title = screen.getByRole("heading", { level: 1, name: "Reports" });
+    const title = within(breadcrumb).getByRole("heading", {
+      level: 1,
+      name: "Reports",
+    });
+    expect(title.closest("[aria-current]")).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("shows folders as tiles over a list of the files", async () => {
+    mockChildren = {
+      items: [CHILD_FOLDER, childFile("f1", "draft.txt")],
+      total_items: 2,
+    };
+    render(<LibraryFolderPage folderId={null} />);
+
+    expect(await screen.findAllByTestId("library-folder-tile")).toHaveLength(1);
     expect(
-      breadcrumb.compareDocumentPosition(title) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+      screen.getByRole("heading", { level: 2, name: "Files" })
+    ).toBeInTheDocument();
     expect(
-      title.closest("[aria-label='admin-page-title']")
-    ).not.toContainElement(breadcrumb);
+      screen.getByRole("row", { name: "Open draft.txt" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: "Open Q4" })).toBeNull();
+  });
+
+  it("shows only the tiles when the folder has no files", async () => {
+    mockChildren = { items: [CHILD_FOLDER], total_items: 1 };
+    render(<LibraryFolderPage folderId={null} />);
+
+    await screen.findByTestId("library-folder-tile");
+    expect(screen.queryByText("No files yet")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("lists the folders with the files when there are too many for tiles", async () => {
+    mockFoldersComplete = false;
+    mockChildren = {
+      items: [CHILD_FOLDER, childFile("f1", "draft.txt")],
+      total_items: 2,
+    };
+    render(<LibraryFolderPage folderId={null} />);
+
     expect(
-      within(breadcrumb).getByText("Reports").closest("[aria-current]")
-    ).toHaveAttribute("aria-current", "page");
+      await screen.findByRole("row", { name: "Open Q4" })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("library-folder-tile")).toBeNull();
+  });
+
+  it("opens a tile's menu with a right-click", async () => {
+    mockChildren = { items: [CHILD_FOLDER], total_items: 1 };
+    render(<LibraryFolderPage folderId={null} />);
+
+    fireEvent.contextMenu(await screen.findByTestId("library-folder-tile"));
+    expect(
+      await screen.findByRole("menuitem", { name: "Rename" })
+    ).toBeInTheDocument();
+  });
+
+  it("searches the whole Library, and a folder result ends the search", async () => {
+    mockFolder = SUB;
+    mockSearch = {
+      items: [{ ...CHILD_FOLDER, id: "far-1", name: "Far away" }],
+      total_items: 1,
+    };
+    const user = setupUser();
+    render(<LibraryFolderPage folderId={SUB_ID} />);
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search names in Library",
+    });
+    await user.type(search, "far");
+    await user.click(await screen.findByLabelText("Open Far away"));
+
+    expect(mockGo).toHaveBeenLastCalledWith("/app/library/folders/far-1");
+    expect(search).toHaveValue("");
+    expect(screen.queryByTestId("library-results-heading")).toBeNull();
   });
 
   it("shows no breadcrumb on My files", async () => {

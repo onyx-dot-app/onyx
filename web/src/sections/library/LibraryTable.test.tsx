@@ -77,7 +77,37 @@ test("renders a page of 60 rows with folders first", () => {
   );
   expect(names[10]).toBe("Open File 1.txt");
   expect(screen.getByText("Modified")).toBeVisible();
-  expect(screen.queryByText("Size")).not.toBeInTheDocument();
+  expect(screen.getByText("Size")).toBeVisible();
+});
+
+test("a file row has an Ask Onyx button, and a folder row has none", async () => {
+  const user = setupUser();
+  const onAskOnyx = jest.fn();
+  const { onOpen } = renderTable({
+    onAskOnyx,
+    rowActions: () => [
+      { kind: "action", id: "rename", title: "Rename", onSelect: jest.fn() },
+    ],
+  });
+
+  await user.click(
+    screen.getByRole("button", { name: "Ask Onyx about File 3.txt" })
+  );
+  expect(onAskOnyx).toHaveBeenCalledWith(PAGE[12]);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "Ask Onyx about Folder 1" })
+  ).toBeNull();
+});
+
+test("sorts by size", async () => {
+  const user = setupUser();
+  const { onSortChange } = renderTable();
+  await user.click(screen.getByRole("button", { name: "Sort by Size" }));
+  expect(onSortChange).toHaveBeenLastCalledWith({
+    sort: "size",
+    order: expect.stringMatching(/^(asc|desc)$/),
+  });
 });
 
 test("changes page through onPageChange", async () => {

@@ -1,15 +1,11 @@
 "use client";
 
-import { Fragment, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, FilePickerButton } from "@opal/components";
+import { Button, FilePickerButton, Text } from "@opal/components";
 import { ErrorState, Section, SettingsLayouts } from "@opal/layouts";
-import {
-  SvgFolder,
-  SvgFolderPlus,
-  SvgSparkle,
-  SvgUploadCloud,
-} from "@opal/icons";
+import { PageLoader } from "@opal/loaders";
+import { SvgFolderPlus, SvgSparkle, SvgUploadCloud } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { usePageDocumentTitle } from "@/lib/app/hooks";
 import { MissingState, NoItems } from "@/lib/common/components";
@@ -22,6 +18,8 @@ import {
   useLibraryChildren,
   useLibraryDrives,
   useLibraryFolder,
+  useLibraryNameSearch,
+  useLibrarySubfolders,
 } from "@/lib/library/hooks";
 import { useLibraryCrumbs } from "@/lib/library/labelHooks";
 import {
@@ -29,6 +27,7 @@ import {
   LIBRARY_MY_FILES_PATH,
   folderTrail,
   libraryFileHref,
+  libraryRowFolderId,
 } from "@/lib/library/paths";
 import { useNewSessionLink } from "@/lib/sidebar/hooks";
 import type {
@@ -36,12 +35,13 @@ import type {
   LibraryFolderView,
   LibrarySortState,
 } from "@/lib/library/types";
-import LibraryBreadcrumb from "@/sections/library/LibraryBreadcrumb";
+import LibraryFolderTiles from "@/sections/library/LibraryFolderTiles";
+import LibraryPageHeader from "@/sections/library/LibraryPageHeader";
+import LibrarySearchResults from "@/sections/library/LibrarySearchResults";
 import LibraryTable from "@/sections/library/LibraryTable";
 import { useLibraryNewActions } from "@/sections/library/LibraryNewMenu";
 import { UploadTraySpacer } from "@/sections/library/useLibraryUploads";
 import { FileDropOverlay } from "@/sections/input/FileDropOverlay";
-import LibraryViewSwitch from "@/sections/library/LibraryViewSwitch";
 import { useLibraryItemActions } from "@/sections/library/useLibraryItemActions";
 
 /** A folder that is gone, or an id that names no folder. */
@@ -115,7 +115,10 @@ interface LibraryFolderPageProps {
   folderId: string | null;
 }
 
-/** A Library folder: breadcrumb, New menu and the paged list of children. */
+/**
+ * A Library folder: its folders as tiles over the paged list of its files.
+ * A name search of the whole Library takes their place.
+ */
 export default function LibraryFolderPage({
   folderId,
 }: LibraryFolderPageProps) {
@@ -128,20 +131,24 @@ export default function LibraryFolderPage({
   const myRootId = drives.root?.id ?? null;
   const folder: LibraryFolderView | undefined =
     folderId === null ? drives.root : folderQuery.data;
-  const folderLoading =
-    folderId === null ? drives.isLoading : folderQuery.isLoading;
   const folderError = folderId === null ? drives.error : folderQuery.error;
 
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<LibrarySortState>(DEFAULT_LIBRARY_SORT);
+  const subfolders = useLibrarySubfolders(folder?.id ?? null);
+  // Too many folders for one request, or a failed one: the list has them.
+  const tiles = subfolders.complete ? subfolders.folders : [];
   const children = useLibraryChildren(folder?.id ?? null, {
     page,
     pageSize: LIBRARY_PAGE_SIZE,
     sort: sort.sort,
     order: sort.order,
+    kind: subfolders.complete ? "file" : undefined,
   });
+  const { query, setQuery, term, searching } = useLibraryNameSearch();
 
   const tUpload = useTranslations("library.upload");
+  const tHome = useTranslations("library.home");
   // The drop target shows over the page while files are dragged anywhere.
   const newActions = useLibraryNewActions(folder?.id ?? null, {
     trackPageDrag: true,
@@ -152,12 +159,20 @@ export default function LibraryFolderPage({
   const { labelOf, openFolder } = useLibraryCrumbs(myRootId);
   const openRow = useCallback(
     (row: LibraryChild) => {
-      if (row.kind === "folder") openFolder(row.id);
-      else navigation.go(libraryFileHref(row.id));
+      if (row.kind === "file") {
+        navigation.go(libraryFileHref(row.id));
+        return;
+      }
+      // The result can be the open folder, which would leave the results up.
+      setQuery("");
+      openFolder(row.id);
     },
-    [openFolder, navigation]
+    [openFolder, navigation, setQuery]
   );
-  const folderSource = useCallback(() => folder?.id, [folder?.id]);
+  const folderSource = useCallback(
+    (row: LibraryChild) => libraryRowFolderId(row) ?? folder?.id,
+    [folder?.id]
+  );
   const itemActions = useLibraryItemActions({
     onOpen: openRow,
     moveSourceOf: folderSource,
@@ -174,78 +189,109 @@ export default function LibraryFolderPage({
   const notFoundOrNoRoot =
     folderId === null && !drives.isLoading && !drives.error && !drives.root;
 
-  const newMenu = folder ? (
-    <Fragment key="new">{newActions.menu}</Fragment>
-  ) : null;
-
   if (folderNotFound) return <LibraryFolderNotFound />;
 
-  return (
-    <SettingsLayouts.Root
-      width="xl"
-      loading={folderLoading}
-      error={folderError || notFoundOrNoRoot ? t("loadError") : false}
-      errorAction={
-        <Button
-          prominence="secondary"
-          onClick={() =>
-            void (folderId === null ? drives.refresh() : folderQuery.refresh())
-          }
-        >
-          {t("retry")}
-        </Button>
-      }
-    >
-      {trail.length > 1 && (
-        // The bar lies over the header's top space, so the title stays where
-        // My files has it, and it holds the breadcrumb where a file page does.
-        <div className="sticky top-0 z-20 -mb-[3.25rem] h-[3.25rem] bg-background-tint-01">
-          <Section
-            data-testid="library-breadcrumb"
-            alignItems="start"
-            height="full"
-            padding={[0, 4]}
-          >
-            <LibraryBreadcrumb trail={trail} myRootId={myRootId} />
-          </Section>
-        </div>
-      )}
-      <SettingsLayouts.Header
-        icon={SvgFolder}
-        title={title}
-        actions={newMenu ? [newMenu] : undefined}
-      >
-        <LibraryViewSwitch />
-      </SettingsLayouts.Header>
-      <SettingsLayouts.Body>
-        {folder && (
-          <LibraryTable
-            key={folder.id}
-            label={title}
-            items={children.data?.items ?? []}
-            totalItems={children.data?.total_items ?? 0}
-            isLoading={children.isLoading}
-            onPageChange={setPage}
-            initialSort={sort}
-            onSortChange={(next) => {
-              setSort(next);
-              setPage(0);
-            }}
-            onOpen={openRow}
-            rowActions={itemActions.rowActions}
-            emptyState={
-              children.error ? (
-                <ErrorState title={t("childrenError")} />
-              ) : (
-                <FolderEmptyState
-                  isMyRoot={isMyRoot}
-                  onFiles={uploadFiles}
-                  onNewFolder={newActions.openNewFolder}
-                />
-              )
+  let content: React.ReactNode;
+  if (folderError || notFoundOrNoRoot)
+    content = (
+      <ErrorState
+        title={t("loadError")}
+        action={
+          <Button
+            prominence="secondary"
+            onClick={() =>
+              void (folderId === null
+                ? drives.refresh()
+                : folderQuery.refresh())
             }
-          />
+          >
+            {t("retry")}
+          </Button>
+        }
+      />
+    );
+  else if (!folder) content = <PageLoader />;
+  else if (searching)
+    content = (
+      <LibrarySearchResults
+        key={term}
+        term={term}
+        myRootId={myRootId}
+        onOpen={openRow}
+        rowActions={itemActions.rowActions}
+        onAskOnyx={itemActions.askOnyx}
+      />
+    );
+  else {
+    const noFiles = !children.error && children.data?.total_items === 0;
+    content = (
+      <>
+        {tiles.length > 0 && (
+          <Section height="auto" alignItems="stretch" gap={2}>
+            <Text as="h2" font="main-ui-action" color="text-03">
+              {t("folders")}
+            </Text>
+            <LibraryFolderTiles
+              folders={tiles}
+              rowActions={itemActions.rowActions}
+            />
+          </Section>
         )}
+        {/* With folders only, an empty list would say that nothing is here. */}
+        {!(tiles.length > 0 && noFiles) && (
+          <Section height="auto" alignItems="stretch" gap={1}>
+            {tiles.length > 0 && (
+              <Text as="h2" font="main-ui-action" color="text-03">
+                {t("files")}
+              </Text>
+            )}
+            <LibraryTable
+              key={folder.id}
+              label={title}
+              items={children.data?.items ?? []}
+              totalItems={children.data?.total_items ?? 0}
+              // The folders decide whether this list or the page is empty.
+              isLoading={children.isLoading || subfolders.isLoading}
+              onPageChange={setPage}
+              initialSort={sort}
+              onSortChange={(next) => {
+                setSort(next);
+                setPage(0);
+              }}
+              onOpen={openRow}
+              rowActions={itemActions.rowActions}
+              onAskOnyx={itemActions.askOnyx}
+              myRootId={myRootId}
+              emptyState={
+                children.error ? (
+                  <ErrorState title={t("childrenError")} />
+                ) : (
+                  <FolderEmptyState
+                    isMyRoot={isMyRoot}
+                    onFiles={uploadFiles}
+                    onNewFolder={newActions.openNewFolder}
+                  />
+                )
+              }
+            />
+          </Section>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <SettingsLayouts.Root width="xl">
+      <LibraryPageHeader
+        title={searching ? tHome("searchResults") : title}
+        trail={!searching && trail.length > 1 ? trail : undefined}
+        myRootId={myRootId}
+        query={query}
+        onQueryChange={setQuery}
+        newMenu={folder ? newActions.menu : null}
+      />
+      <SettingsLayouts.Body gap={6} paddingTop={5}>
+        {content}
         <UploadTraySpacer />
       </SettingsLayouts.Body>
       {itemActions.modals}

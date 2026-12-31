@@ -84,6 +84,9 @@ let mockSearch: PaginatedReturnLibraryChild = { items: [], total_items: 0 };
 // The term whose rows `mockSearch` holds; another term still loads.
 let mockSearchLoadedTerm: string | null = null;
 jest.mock("@/lib/library/hooks", () => ({
+  useLibraryNameSearch: jest.requireActual<
+    typeof import("@/lib/library/hooks")
+  >("@/lib/library/hooks").useLibraryNameSearch,
   useCurrentLibraryView: () => mockCurrentView,
   useLibraryDrives: () => ({ root: mockRoot, isLoading: false }),
   useLibrarySuggested: () => ({
@@ -170,18 +173,18 @@ describe("LibraryListPage", () => {
     expect(screen.getByRole("table", { name: "Recent" })).toBeInTheDocument();
   });
 
-  it("lays out the home title and New like My files", async () => {
+  it("holds the title, the search and New in one header", async () => {
     mockRoot = { id: "root-1" };
     render(<LibraryListPage />);
 
-    // The header holds the title, New and the search, as on a folder page.
-    const titleBlock = (
-      await screen.findByRole("heading", { level: 1, name: "Library" })
-    ).closest("[aria-label='admin-page-title']");
-    expect(titleBlock).not.toBeNull();
-    const header = titleBlock!.parentElement!.parentElement!;
-    expect(header).toContainElement(screen.getByTestId("library-new-menu"));
-    expect(header).toContainElement(screen.getByTestId("library-home-search"));
+    const header = await screen.findByTestId("library-page-header");
+    expect(
+      within(header).getByRole("heading", { level: 1, name: "Home" })
+    ).toBeInTheDocument();
+    expect(within(header).getByTestId("library-new-menu")).toBeInTheDocument();
+    expect(
+      within(header).getByTestId("library-home-search")
+    ).toBeInTheDocument();
   });
 
   it("shows the view switch on a phone", async () => {
@@ -197,7 +200,7 @@ describe("LibraryListPage", () => {
     expect(
       within(views).queryByRole("tab", { name: "Shared with me" })
     ).toBeNull();
-    await user.click(within(views).getByRole("tab", { name: "All" }));
+    await user.click(within(views).getByRole("tab", { name: "Home" }));
     expect(mockGo).toHaveBeenCalledWith("/app/library");
   });
 
@@ -217,6 +220,31 @@ describe("LibraryListPage", () => {
     mockList = { items: [], total_items: 0 };
     rerender(<LibraryListPage />);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("names a row's folder and who changed it", async () => {
+    mockRoot = { id: "root-1" };
+    const myFiles = { id: "root-1", name: "My files" };
+    mockList = {
+      items: [
+        {
+          ...file("f1", "plan.txt"),
+          location: [myFiles, { id: "plans", name: "Plans" }],
+          newest_version: 2,
+          newest_made_by_onyx: true,
+        },
+        { ...file("f2", "top.txt"), location: [myFiles] },
+      ],
+      total_items: 2,
+    };
+    render(<LibraryListPage />);
+
+    const inFolder = await screen.findByRole("row", { name: "Open plan.txt" });
+    expect(within(inFolder).getByText("Plans")).toBeInTheDocument();
+    expect(within(inFolder).getByText(/ by Onyx$/)).toBeInTheDocument();
+    const atTop = screen.getByRole("row", { name: "Open top.txt" });
+    expect(within(atTop).queryByText("My files")).toBeNull();
+    expect(within(atTop).queryByText(/ by /)).toBeNull();
   });
 
   it("asks to confirm, then deletes a row for good", async () => {
@@ -337,6 +365,9 @@ describe("LibraryListPage", () => {
       expect(
         await screen.findByTestId("library-results-heading")
       ).toHaveTextContent("Results for “match”");
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Search results" })
+      ).toBeInTheDocument();
       expect(
         await screen.findByLabelText("Open match.txt")
       ).toBeInTheDocument();

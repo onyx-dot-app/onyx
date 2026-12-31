@@ -61,7 +61,9 @@ test.describe("Library home", () => {
     await expect(library.homeSearch).toBeVisible();
     await expect(library.row(planName)).toBeVisible();
     await expect(library.row(notesName)).toBeVisible();
-    await expect(library.locationColumnHeader).toBeVisible();
+    await expect(library.listRow(planName)).toContainText(folderName);
+    await expect(library.listRow(planName)).toContainText("by you");
+    await expect(library.sidebarTab(folderName)).toBeVisible();
 
     await expect(library.recentHeading).toHaveText("Recent");
 
@@ -82,10 +84,10 @@ test.describe("Library home", () => {
     await page.waitForURL(
       (url) => url.pathname === `/app/library/files/${notesId}`
     );
-    await expect(library.fileHeader).toContainText(notesName);
+    await library.expectOpenFile(notesName);
   });
 
-  test("@exclusive the title and New stay in place across home, My files and a folder", async ({
+  test("@exclusive the title, search and New stay in one row across home, My files and a folder", async ({
     page,
   }) => {
     const library = new LibraryPage(page);
@@ -98,18 +100,11 @@ test.describe("Library home", () => {
     createdFolderId = folderId;
 
     await library.gotoView("all");
-    const home = await library.titleAndNewTops();
+    const home = await library.headerTops();
     await library.gotoMyFiles();
-    expect(await library.titleAndNewTops()).toEqual(home);
-
-    // A folder holds its breadcrumb in the bar above, as a file page does,
-    // so the title and New stay where My files has them.
+    expect(await library.headerTops()).toEqual(home);
+    // A folder's path takes the place of the title.
     await library.gotoFolder(folderId);
-    expect(await library.titleAndNewTops()).toEqual(home);
-    const crumbs = await library.breadcrumb.boundingBox();
-    expect(crumbs).not.toBeNull();
-    expect((crumbs?.y ?? 0) + (crumbs?.height ?? 0)).toBeLessThanOrEqual(
-      home.title
-    );
+    expect(await library.headerTops()).toEqual(home);
   });
 });

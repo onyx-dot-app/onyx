@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "Nom",
         "updated": "Modifié le",
-        "location": "Emplacement"
+        "size": "Taille"
       },
       "open": "Ouvrir {name}",
       "menu": "Plus pour {name}",
@@ -18455,12 +18455,15 @@
         "justNow": "À l’instant",
         "minutesAgo": "il y a {count} min",
         "today": "Aujourd’hui {time}"
-      }
+      },
+      "modifiedBy": "{modified} par {who, select, you {vous} other {{author}}}",
+      "askOnyx": "Interroger Onyx sur {name}"
     },
     "sidebar": {
       "title": "Bibliothèque",
-      "all": "Tout",
-      "myFiles": "Mes fichiers"
+      "all": "Accueil",
+      "myFiles": "Mes fichiers",
+      "allFolders": "Tous les dossiers"
     },
     "folder": {
       "loading": "Bibliothèque",
@@ -18481,7 +18484,9 @@
         "title": "Dossier introuvable",
         "description": "Ce dossier n'existe pas, ou son lien n'est pas correct.",
         "back": "Retour à Mes fichiers"
-      }
+      },
+      "folders": "Dossiers",
+      "files": "Fichiers"
     },
     "newFolder": {
       "title": "Nouveau dossier",
@@ -18559,7 +18564,8 @@
         "no": "Non",
         "noByFolder": "Non : le dossier {folder} est exclu de la recherche",
         "openChat": "Ouvrir le chat qui l'a créé",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "Ouvrir le dossier"
       },
       "versionNotFound": {
         "title": "Version introuvable",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "Ouvrir Mes fichiers",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "Plus récente",
         "onyx": "Onyx",
         "unknownAuthor": "Inconnu",
-        "byline": "{author} · {time}",
-        "open": "Ouvrir",
         "openAriaLabel": "Ouvrir la version {version}",
         "loadError": "Impossible de charger les versions.",
         "retry": "Réessayer",
@@ -18608,7 +18611,9 @@
           "truncated": "Affichage des {count, number} premières lignes.",
           "loadError": "Impossible de charger les versions.",
           "retry": "Réessayer"
-        }
+        },
+        "today": "Aujourd’hui",
+        "yesterday": "Hier"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "Rechercher des noms dans la bibliothèque",
       "suggested": "Suggestions",
       "suggestedError": "Les fichiers suggérés n’ont pas pu être chargés.",
-      "location": "{drive} / {folder}",
       "newIn": "Nouveau dans {place}",
       "updatedByIn": "Mis à jour par {author} dans {place}",
       "updatedByYouIn": "Mis à jour par vous dans {place}",
@@ -18740,7 +18744,8 @@
       "openSuggested": "Ouvrir le fichier suggéré {name}",
       "recent": "Récents",
       "askOnyxSearch": "Demander à Onyx de chercher dans le contenu",
-      "askOnyxSearchPrompt": "Cherche dans le contenu des fichiers de ma bibliothèque : {query}"
+      "askOnyxSearchPrompt": "Cherche dans le contenu des fichiers de ma bibliothèque : {query}",
+      "searchResults": "Résultats de la recherche"
     },
     "tabs": {
       "label": "Fichiers ouverts",

@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, Tabs } from "@opal/components";
 import { KeyValue, Section } from "@opal/layouts";
-import { SvgX } from "@opal/icons";
+import { SvgFolderOpen, SvgX } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { cn } from "@opal/utils";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
@@ -11,7 +11,7 @@ import type {
   LibraryDrawerTab,
   LibraryVersionRestore,
 } from "@/lib/library/hooks";
-import { libraryFileHref } from "@/lib/library/paths";
+import { libraryFolderHref } from "@/lib/library/paths";
 import type { LibraryFileView } from "@/lib/library/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import LibraryVersionsPanel from "@/sections/library/LibraryVersionsPanel";
@@ -42,6 +42,7 @@ function LibraryFileDetails({
   const format = useFormatter();
   const formatBytes = useFormatBytes();
   const appPosition = useAppPosition();
+  const navigation = useNavigation();
 
   return (
     <Section
@@ -52,6 +53,15 @@ function LibraryFileDetails({
       height="auto"
     >
       <KeyValue label={t("location")} value={location} />
+      <Section alignItems="start" height="auto">
+        <Button
+          prominence="secondary"
+          icon={SvgFolderOpen}
+          {...navigation.linkTo(libraryFolderHref(file.folder_id))}
+        >
+          {t("openFolder")}
+        </Button>
+      </Section>
       {shown === null ? (
         // The preview says "Version not found"; do not show the newest's data.
         <KeyValue label={t("version")} value={tMissing("title")} />

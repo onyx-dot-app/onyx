@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "Nome",
         "updated": "Modificado",
-        "location": "Local"
+        "size": "Tamanho"
       },
       "open": "Abrir {name}",
       "menu": "Mais para {name}",
@@ -18455,12 +18455,15 @@
         "justNow": "Agora mesmo",
         "minutesAgo": "há {count} min",
         "today": "Hoje {time}"
-      }
+      },
+      "modifiedBy": "{modified} por {who, select, you {você} other {{author}}}",
+      "askOnyx": "Perguntar ao Onyx sobre {name}"
     },
     "sidebar": {
       "title": "Biblioteca",
-      "all": "Todos",
-      "myFiles": "Meus arquivos"
+      "all": "Início",
+      "myFiles": "Meus arquivos",
+      "allFolders": "Todas as pastas"
     },
     "folder": {
       "loading": "Biblioteca",
@@ -18481,7 +18484,9 @@
         "title": "Pasta não encontrada",
         "description": "Esta pasta não existe ou o link dela não está correto.",
         "back": "Voltar para Meus arquivos"
-      }
+      },
+      "folders": "Pastas",
+      "files": "Arquivos"
     },
     "newFolder": {
       "title": "Nova pasta",
@@ -18559,7 +18564,8 @@
         "no": "Não",
         "noByFolder": "Não: a pasta {folder} não é pesquisável",
         "openChat": "Abrir o chat que o criou",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "Abrir a pasta"
       },
       "versionNotFound": {
         "title": "Versão não encontrada",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "Abrir Meus arquivos",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "Mais recente",
         "onyx": "Onyx",
         "unknownAuthor": "Desconhecido",
-        "byline": "{author} · {time}",
-        "open": "Abrir",
         "openAriaLabel": "Abrir a versão {version}",
         "loadError": "Não foi possível carregar as versões.",
         "retry": "Tentar novamente",
@@ -18608,7 +18611,9 @@
           "truncated": "Mostrando as primeiras {count, number} linhas.",
           "loadError": "Não foi possível carregar as versões.",
           "retry": "Tentar novamente"
-        }
+        },
+        "today": "Hoje",
+        "yesterday": "Ontem"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "Pesquisar nomes na biblioteca",
       "suggested": "Sugeridos",
       "suggestedError": "Não foi possível carregar os arquivos sugeridos.",
-      "location": "{drive} / {folder}",
       "newIn": "Novo em {place}",
       "updatedByIn": "Atualizado por {author} em {place}",
       "updatedByYouIn": "Atualizado por você em {place}",
@@ -18740,7 +18744,8 @@
       "openSuggested": "Abrir o arquivo sugerido {name}",
       "recent": "Recentes",
       "askOnyxSearch": "Pedir ao Onyx para pesquisar no conteúdo",
-      "askOnyxSearchPrompt": "Pesquise no conteúdo dos arquivos da minha biblioteca: {query}"
+      "askOnyxSearchPrompt": "Pesquise no conteúdo dos arquivos da minha biblioteca: {query}",
+      "searchResults": "Resultados da pesquisa"
     },
     "tabs": {
       "label": "Arquivos abertos",

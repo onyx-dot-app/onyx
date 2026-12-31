@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "名前",
         "updated": "変更日",
-        "location": "場所"
+        "size": "サイズ"
       },
       "open": "{name} を開く",
       "menu": "{name} のその他の操作",
@@ -18455,12 +18455,15 @@
         "justNow": "たった今",
         "minutesAgo": "{count}分前",
         "today": "今日 {time}"
-      }
+      },
+      "modifiedBy": "{modified}（{who, select, you {あなた} other {{author}}}）",
+      "askOnyx": "{name} について Onyx に質問"
     },
     "sidebar": {
       "title": "ライブラリ",
-      "all": "すべて",
-      "myFiles": "マイファイル"
+      "all": "ホーム",
+      "myFiles": "マイファイル",
+      "allFolders": "すべてのフォルダー"
     },
     "folder": {
       "loading": "ライブラリ",
@@ -18481,7 +18484,9 @@
         "title": "フォルダーが見つかりません",
         "description": "このフォルダーは存在しないか、リンクが正しくありません。",
         "back": "マイファイルに戻る"
-      }
+      },
+      "folders": "フォルダー",
+      "files": "ファイル"
     },
     "newFolder": {
       "title": "新しいフォルダー",
@@ -18559,7 +18564,8 @@
         "no": "いいえ",
         "noByFolder": "いいえ: フォルダー {folder} は検索対象外です",
         "openChat": "作成元のチャットを開く",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "フォルダーを開く"
       },
       "versionNotFound": {
         "title": "バージョンが見つかりません",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "マイファイルを開く",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "最新",
         "onyx": "Onyx",
         "unknownAuthor": "不明",
-        "byline": "{author} · {time}",
-        "open": "開く",
         "openAriaLabel": "バージョン {version} を開く",
         "loadError": "バージョンを読み込めませんでした。",
         "retry": "再試行",
@@ -18608,7 +18611,9 @@
           "truncated": "最初の {count, number} 行を表示しています。",
           "loadError": "バージョンを読み込めませんでした。",
           "retry": "再試行"
-        }
+        },
+        "today": "今日",
+        "yesterday": "昨日"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "ライブラリ内の名前を検索",
       "suggested": "おすすめ",
       "suggestedError": "おすすめのファイルを読み込めませんでした。",
-      "location": "{drive} / {folder}",
       "newIn": "{place} に新規",
       "updatedByIn": "{author} が {place} で更新",
       "updatedByYouIn": "{place} であなたが更新",
@@ -18740,7 +18744,8 @@
       "openSuggested": "おすすめのファイル {name} を開く",
       "recent": "最近",
       "askOnyxSearch": "内容の検索を Onyx に依頼",
-      "askOnyxSearchPrompt": "ライブラリのファイルの内容から次を検索してください: {query}"
+      "askOnyxSearchPrompt": "ライブラリのファイルの内容から次を検索してください: {query}",
+      "searchResults": "検索結果"
     },
     "tabs": {
       "label": "開いているファイル",

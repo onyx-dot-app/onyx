@@ -22,6 +22,7 @@ import type { LibraryChild } from "@/lib/library/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { getFileIcon } from "@/lib/utils";
 import { LazyFileThumbnail } from "@/sections/file-preview/FileThumbnail";
+import { FAMILY_ICON_CLASS } from "@/sections/library/LibraryFileIcon";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import { OutputImageThumbnail } from "@/sections/output-panel/OutputTile";
 
@@ -34,15 +35,15 @@ const DOCX_FIRST_PAGE_ONLY_CSS =
   "section.docx + section.docx { display: none; } section.docx { margin: 0; border-radius: 0; }";
 const TYPE_ICON_PX = 44;
 
-const FAMILY_TINT = {
-  doc: { panel: "bg-theme-blue-01", icon: "stroke-theme-blue-05" },
-  sheet: { panel: "bg-theme-green-01", icon: "stroke-theme-green-05" },
-  slides: { panel: "bg-theme-orange-01", icon: "stroke-theme-orange-05" },
-  pdf: { panel: "bg-theme-red-01", icon: "stroke-theme-red-05" },
-  code: { panel: "bg-theme-purple-01", icon: "stroke-theme-purple-05" },
-  image: { panel: "bg-theme-sky-01", icon: "stroke-theme-sky-05" },
-  other: { panel: "bg-background-tint-02", icon: "stroke-text-03" },
-} satisfies Record<FileHeroFamily, { panel: string; icon: string }>;
+const FAMILY_PANEL_CLASS = {
+  doc: "bg-theme-blue-01",
+  sheet: "bg-theme-green-01",
+  slides: "bg-theme-orange-01",
+  pdf: "bg-theme-red-01",
+  code: "bg-theme-purple-01",
+  image: "bg-theme-sky-01",
+  other: "bg-background-tint-02",
+} satisfies Record<FileHeroFamily, string>;
 
 /** A Library row's stored file, for its hero; null for a folder. */
 export function libraryFileHeroOf(row: LibraryChild): FileHeroFile | null {
@@ -66,10 +67,10 @@ function TypeHero({ file }: TypeHeroProps) {
   const Icon = getFileIcon(file.name);
   const extension = fileExtension(file.name);
   return (
-    <Section height="full" gap={1} className={FAMILY_TINT[family].panel}>
+    <Section height="full" gap={1} className={FAMILY_PANEL_CLASS[family]}>
       <Icon
         size={TYPE_ICON_PX}
-        className={cn(FAMILY_TINT[family].icon, "[&_*]:stroke-[1.25]")}
+        className={cn(FAMILY_ICON_CLASS[family], "[&_*]:stroke-[1.25]")}
       />
       {extension && (
         <Text font="secondary-action" color="text-03">
@@ -88,7 +89,7 @@ interface PaperProps {
 /** A white page on the family's tint, cut at the bottom with a fade. */
 function Paper({ family, children }: PaperProps) {
   return (
-    <div className={cn("relative h-full w-full", FAMILY_TINT[family].panel)}>
+    <div className={cn("relative h-full w-full", FAMILY_PANEL_CLASS[family])}>
       <div className="absolute inset-x-5 top-4 -bottom-1 overflow-hidden rounded-t-08 bg-background-neutral-00 shadow-box-01">
         {children}
         <div className="absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-background-neutral-00 to-transparent" />
@@ -194,7 +195,7 @@ function LoadedHero({ file, data }: LoadedHeroProps) {
   const typeHero = <TypeHero file={file} />;
   if (data.kind === "svg")
     return (
-      <div className={cn("h-full w-full p-4", FAMILY_TINT[family].panel)}>
+      <div className={cn("h-full w-full p-4", FAMILY_PANEL_CLASS[family])}>
         <OutputImageThumbnail src={svgDataUrl(data.text)} fallback={typeHero} />
       </div>
     );

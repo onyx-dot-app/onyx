@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  Badge,
   Button,
   MessageCard,
   Tag,
@@ -13,20 +12,27 @@ import {
 import { ErrorState, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgBubbleText, SvgColumn, SvgEye, SvgHistory } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { Hoverable } from "@opal/core";
+import { NavLink } from "@opal/navigation";
+import { cn } from "@opal/utils";
 import { isLibraryTextFile, newestKnownVersion } from "@/lib/library/constants";
 import {
   type LibraryVersionRestore,
   useLibraryViewer,
   useLibraryVersions,
 } from "@/lib/library/hooks";
-import { useLibraryVersionAuthor } from "@/lib/library/labelHooks";
+import {
+  useLibraryDayLabel,
+  useLibraryVersionAuthor,
+} from "@/lib/library/labelHooks";
 import { libraryFileHref } from "@/lib/library/paths";
 import type { LibraryFileView, LibraryVersionView } from "@/lib/library/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import LibraryVersionCompare, {
   type ComparedVersion,
 } from "@/sections/library/LibraryVersionCompare";
+
+const HOVER_GROUP = "library-version-row";
 
 interface LibraryVersionsPanelProps {
   file: LibraryFileView;
@@ -55,6 +61,10 @@ interface VersionRowProps {
   onRestore: () => void;
 }
 
+/**
+ * One version on one line. The row is a link to the version; its actions
+ * show on hover and focus, and always on a touch screen.
+ */
 function VersionRow({
   fileId,
   version,
@@ -68,118 +78,149 @@ function VersionRow({
 }: VersionRowProps) {
   const t = useTranslations("library.file.versions");
   const format = useFormatter();
-  const navigation = useNavigation();
   const appPosition = useAppPosition();
+  const compareLabel =
+    compareWith &&
+    t("compare.ariaLabel", {
+      version: version.version,
+      other: compareWith.version,
+    });
   return (
-    <Section
-      data-testid="library-version-row"
-      gap={1}
-      alignItems="stretch"
-      justifyContent="start"
-      height="auto"
-    >
-      <Section flexDirection="row" justifyContent="start" gap={1} height="auto">
-        <Text font="main-ui-action" color="text-04">
-          {t("versionLabel", { version: version.version })}
-        </Text>
-        {version.version === newest && (
-          <Badge title={t("newestBadge")} color="info" />
+    <Hoverable.Root group={HOVER_GROUP}>
+      <div
+        data-testid="library-version-row"
+        className={cn(
+          "relative rounded-08 px-2 py-1 transition-colors",
+          shown ? "bg-action-selection-01" : "hover:bg-background-tint-02"
         )}
-      </Section>
-      {version.restored_from_version != null && (
-        <Text as="p" font="secondary-body" color="text-04">
-          {t("restoredFrom", { version: version.restored_from_version })}
-        </Text>
-      )}
-      {version.reason && (
-        <Text as="p" font="secondary-body" color="text-04" maxLines={2}>
-          {version.reason}
-        </Text>
-      )}
-      <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-        {t("byline", {
-          author,
-          time: format.dateTime(new Date(version.created_at), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }),
-        })}
-      </Text>
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        gap={2}
-        wrap
-        height="auto"
       >
-        {shown ? (
-          <Tag
-            data-testid="library-version-shown"
-            icon={SvgEye}
-            title={t("shown")}
-            tooltip={t("shownTooltip")}
-          />
-        ) : (
-          <Button
-            prominence="secondary"
-            size="sm"
-            aria-label={t("openAriaLabel", { version: version.version })}
-            {...navigation.linkTo(
-              libraryFileHref(
-                fileId,
-                version.version === newest ? null : version.version
-              )
+        {!shown && (
+          <NavLink
+            href={libraryFileHref(
+              fileId,
+              version.version === newest ? null : version.version
             )}
-          >
-            {t("open")}
-          </Button>
+            aria-label={t("openAriaLabel", { version: version.version })}
+            className="absolute inset-0 rounded-08 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
+          />
         )}
-        {compareWith && (
-          <Button
-            prominence="secondary"
-            size="sm"
-            icon={SvgColumn}
-            aria-label={t("compare.ariaLabel", {
-              version: version.version,
-              other: compareWith.version,
-            })}
-            onClick={() => onCompare(compareWith)}
-          >
-            {t("compare.label")}
-          </Button>
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          gap={2}
+          height="auto"
+          className="min-h-7"
+        >
+          <div className="min-w-7 shrink-0">
+            <Text font="main-ui-action" color="text-04">
+              {t("versionLabel", { version: version.version })}
+            </Text>
+          </div>
+          <div className="min-w-0 flex-1">
+            <Text as="p" font="main-ui-body" color="text-04" maxLines={1}>
+              {version.restored_from_version != null
+                ? t("restoredFrom", { version: version.restored_from_version })
+                : author}
+            </Text>
+          </div>
+          <div className="shrink-0">
+            <Text font="secondary-body" color="text-03">
+              {format.dateTime(new Date(version.created_at), {
+                timeStyle: "short",
+              })}
+            </Text>
+          </div>
+          {/* Above the row's link. A passive part lets the click through. */}
+          <div className="relative shrink-0">
+            <Hoverable.Item group={HOVER_GROUP} variant="appear-on-hover">
+              <Section
+                flexDirection="row"
+                justifyContent="end"
+                gap={0}
+                width="fit"
+                height="auto"
+              >
+                {compareWith && compareLabel && (
+                  <Button
+                    prominence="tertiary"
+                    size="sm"
+                    icon={SvgColumn}
+                    aria-label={compareLabel}
+                    tooltip={compareLabel}
+                    onClick={() => onCompare(compareWith)}
+                  />
+                )}
+                {version.made_by_onyx && version.chat_id && (
+                  <Button
+                    prominence="tertiary"
+                    size="sm"
+                    icon={SvgBubbleText}
+                    aria-label={t("openChatAriaLabel", {
+                      version: version.version,
+                    })}
+                    tooltip={t("openChat")}
+                    {...appPosition.linkToChat(version.chat_id)}
+                  />
+                )}
+                {version.version !== newest && (
+                  <Button
+                    prominence="tertiary"
+                    size="sm"
+                    icon={SvgHistory}
+                    disabled={restoreDisabled}
+                    aria-label={t("restore.ariaLabel", {
+                      version: version.version,
+                    })}
+                    tooltip={t("restore.label")}
+                    onClick={onRestore}
+                  />
+                )}
+              </Section>
+            </Hoverable.Item>
+          </div>
+          {shown && (
+            <Tag
+              data-testid="library-version-shown"
+              icon={SvgEye}
+              title={t("shown")}
+              tooltip={t("shownTooltip")}
+            />
+          )}
+        </Section>
+        {version.reason && (
+          <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+            {version.reason}
+          </Text>
         )}
-        {version.made_by_onyx && version.chat_id && (
-          <Button
-            prominence="secondary"
-            size="sm"
-            icon={SvgBubbleText}
-            aria-label={t("openChatAriaLabel", { version: version.version })}
-            {...appPosition.linkToChat(version.chat_id)}
-          >
-            {t("openChat")}
-          </Button>
-        )}
-        {version.version !== newest && (
-          <Button
-            prominence="secondary"
-            size="sm"
-            icon={SvgHistory}
-            disabled={restoreDisabled}
-            aria-label={t("restore.ariaLabel", { version: version.version })}
-            onClick={onRestore}
-          >
-            {t("restore.label")}
-          </Button>
-        )}
-      </Section>
-    </Section>
+      </div>
+    </Hoverable.Root>
   );
 }
 
+interface VersionDay {
+  label: string;
+  versions: LibraryVersionView[];
+}
+
+/** The versions, newest first, in runs of the same day. */
+function groupByDay(
+  versions: LibraryVersionView[],
+  dayLabel: (at: string) => string
+): VersionDay[] {
+  const days: VersionDay[] = [];
+  for (const version of versions) {
+    const label = dayLabel(version.created_at);
+    const last = days.at(-1);
+    if (last?.label === label) last.versions.push(version);
+    else days.push({ label, versions: [version] });
+  }
+  return days;
+}
+
 /**
- * The Versions tab: each version with Open, or a Shown tag for the version on
- * screen, Compare for a text file, Open chat for a version that a chat the
- * viewer can read made, and Restore.
+ * The Versions tab: a short list by day. A row opens its version; the version
+ * on screen has a Shown tag. A row also has Compare for a text file, Open chat
+ * for a version that a chat the viewer can read made, and Restore.
  */
 export default function LibraryVersionsPanel({
   file,
@@ -188,6 +229,7 @@ export default function LibraryVersionsPanel({
 }: LibraryVersionsPanelProps) {
   const t = useTranslations("library.file.versions");
   const author = useLibraryVersionAuthor(useLibraryViewer());
+  const dayLabel = useLibraryDayLabel();
   const versions = useLibraryVersions(file.id);
   const newest = newestKnownVersion(file, versions.data);
   const shownVersion = requestedVersion ?? file.newest_version;
@@ -255,19 +297,33 @@ export default function LibraryVersionsPanel({
           }
         />
       )}
-      {versions.data.map((version) => (
-        <VersionRow
-          key={version.version}
-          fileId={file.id}
-          version={version}
-          newest={newest}
-          shown={version.version === shownVersion}
-          author={author(version)}
-          compareWith={canCompare ? compareTarget(version) : null}
-          onCompare={(other) => openCompare(version, other)}
-          restoreDisabled={busy || isStale}
-          onRestore={() => void restore(version.version)}
-        />
+      {groupByDay(versions.data, dayLabel).map((day) => (
+        <Section
+          key={day.versions[0]?.version}
+          gap={0.5}
+          alignItems="stretch"
+          height="auto"
+        >
+          <div className="px-2">
+            <Text as="p" font="secondary-action" color="text-03">
+              {day.label}
+            </Text>
+          </div>
+          {day.versions.map((version) => (
+            <VersionRow
+              key={version.version}
+              fileId={file.id}
+              version={version}
+              newest={newest}
+              shown={version.version === shownVersion}
+              author={author(version)}
+              compareWith={canCompare ? compareTarget(version) : null}
+              onCompare={(other) => openCompare(version, other)}
+              restoreDisabled={busy || isStale}
+              onRestore={() => void restore(version.version)}
+            />
+          ))}
+        </Section>
       ))}
       {compared && (
         <compareModal.Provider>

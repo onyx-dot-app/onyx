@@ -190,9 +190,9 @@ interface LibraryFilePageProps {
 }
 
 /**
- * A Library file, document first: a slim header with the breadcrumb and the
- * actions, the document on a gray canvas, and Details and Versions in a
- * drawer. `?version=N` shows an older version; `?tab=versions` opens the
+ * A Library file, document first: the document on a gray canvas right under
+ * the tab strip, which holds the file's actions, and Details and Versions in
+ * a drawer. `?version=N` shows an older version; `?tab=versions` opens the
  * drawer on Versions.
  */
 export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
@@ -292,7 +292,6 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
   const restoreBefore =
     liveView === "changed" ? versionOf(live.event?.seenFrom) : undefined;
 
-  const trail = [...file.breadcrumb, { id: file.id, name: file.name }];
   const location = locationOf(file.breadcrumb);
   const askOnyxLink = askOnyxLinkOf(appPosition, file);
   const detailsItem: DropdownMenuItem = {
@@ -358,18 +357,15 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
 
   return (
     <Section gap={0} justifyContent="start" alignItems="stretch" height="full">
-      <div className="contents" inert={covered}>
-        <LibraryFileHeader
-          trail={trail}
-          myRootId={myRootId}
-          chipRef={chipRef}
-          newest={file.newest_version}
-          olderVersion={olderVersion}
-          onOpenVersions={() => drawer.open("versions")}
-          askOnyxLink={isMobile ? undefined : askOnyxLink}
-          menu={menu}
-        />
-      </div>
+      <LibraryFileHeader
+        chipRef={chipRef}
+        newest={file.newest_version}
+        olderVersion={olderVersion}
+        onOpenVersions={() => drawer.open("versions")}
+        askOnyxLink={isMobile ? undefined : askOnyxLink}
+        menu={menu}
+        covered={covered}
+      />
       <Section
         flexDirection="row"
         gap={0}

@@ -10,6 +10,9 @@ import type {
 
 export const LIBRARY_PAGE_SIZE = 50;
 
+/** The most folders that one request gives (the server's page limit). */
+export const LIBRARY_SUBFOLDERS_MAX = 200;
+
 /** Focuses the Library home's search (`useHotkey` syntax). */
 export const LIBRARY_SEARCH_HOTKEY = "mod+p";
 export const LIBRARY_SEARCH_DEBOUNCE_MS = 300;

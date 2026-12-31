@@ -153,7 +153,6 @@ describe("LibraryVersionsPanel", () => {
     const rows = screen.getAllByTestId("library-version-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("v2");
-    expect(rows[0]).toHaveTextContent("Newest");
     expect(rows[0]).toHaveTextContent("owner@example.com");
     expect(rows[1]).toHaveTextContent("First draft");
     expect(rows[1]).toHaveTextContent("Onyx");
@@ -166,6 +165,37 @@ describe("LibraryVersionsPanel", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeInTheDocument();
+  });
+
+  it("groups the versions by day", () => {
+    const at = (daysAgo: number, hour: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - daysAgo);
+      date.setHours(hour, 0, 0, 0);
+      return date.toISOString();
+    };
+    mockVersionsState = {
+      data: [
+        { ...VERSIONS[0]!, version: 3, created_at: at(0, 11) },
+        { ...VERSIONS[0]!, version: 2, created_at: at(0, 9) },
+        { ...VERSIONS[1]!, version: 1, created_at: at(1, 23) },
+      ],
+      error: undefined,
+    };
+    render(
+      <Panel file={{ ...FILE, newest_version: 3 }} requestedVersion={null} />
+    );
+
+    const today = screen.getByText("Today");
+    const yesterday = screen.getByText("Yesterday");
+    const rows = screen.getAllByTestId("library-version-row");
+    const isBefore = (first: Element, second: Element) =>
+      Boolean(
+        first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    expect(isBefore(today, rows[0]!)).toBe(true);
+    expect(isBefore(rows[1]!, yesterday)).toBe(true);
+    expect(isBefore(yesterday, rows[2]!)).toBe(true);
   });
 
   it("names the person that Onyx saved a version for", () => {
@@ -189,11 +219,11 @@ describe("LibraryVersionsPanel", () => {
     render(<Panel file={FILE} requestedVersion={null} />);
 
     const row = screen.getByTestId("library-version-row");
-    expect(row).toHaveTextContent("Onyx for Ana ·");
+    expect(row).toHaveTextContent("Onyx for Ana");
     expect(row).not.toHaveTextContent("ana@example.com");
   });
 
-  it("names the author and labels a restored version", () => {
+  it("says which version a restore came from", () => {
     mockVersionsState = {
       data: [
         {
@@ -211,10 +241,7 @@ describe("LibraryVersionsPanel", () => {
     );
 
     const rows = screen.getAllByTestId("library-version-row");
-    expect(rows[0]).toHaveTextContent("Ada Lovelace");
-    expect(rows[0]).not.toHaveTextContent("owner@example.com");
     expect(rows[0]).toHaveTextContent("Restored from v1");
-    // No name: the email stands in; a save that is no restore has no label.
     expect(rows[1]).toHaveTextContent("owner@example.com");
     expect(rows[1]).not.toHaveTextContent("Restored from");
   });
@@ -311,7 +338,7 @@ describe("LibraryVersionsPanel", () => {
     );
   });
 
-  it("marks the top row Newest when the list is ahead of the file", () => {
+  it("offers Restore for the file's version when the list is ahead of it", () => {
     mockVersionsState = {
       data: [{ ...VERSIONS[0]!, version: 3 }, ...VERSIONS],
       error: undefined,
@@ -319,8 +346,6 @@ describe("LibraryVersionsPanel", () => {
     render(<Panel file={FILE} requestedVersion={null} />);
 
     const rows = screen.getAllByTestId("library-version-row");
-    expect(rows[0]).toHaveTextContent("Newest");
-    expect(rows[1]).not.toHaveTextContent("Newest");
     // The page still shows v2.
     expect(rows[1]).toHaveTextContent("Shown");
     expect(screen.getByRole("link", { name: "Open version 3" })).toBeVisible();
@@ -462,10 +487,10 @@ describe("LibraryVersionsPanel", () => {
     );
 
     const rows = screen.getAllByTestId("library-version-row");
-    expect(rows[0]).toHaveTextContent("Onyx for you ·");
-    expect(rows[1]).toHaveTextContent("You ·");
+    expect(rows[0]).toHaveTextContent("Onyx for you");
+    expect(rows[1]).toHaveTextContent("You");
     expect(rows[1]).not.toHaveTextContent("me@example.com");
     // A chat publish names no person: it names the owner, as v3 names one.
-    expect(rows[2]).toHaveTextContent("Onyx for owner@example.com ·");
+    expect(rows[2]).toHaveTextContent("Onyx for owner@example.com");
   });
 });

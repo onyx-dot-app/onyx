@@ -155,6 +155,25 @@ export function useLibraryItemActions({
     [t, serial]
   );
 
+  // Ask Onyx goes back to the file's chat, or starts one with the file
+  // (`askOnyxLink`). A list row does not carry the file's chat, so the pick
+  // reads the file first, from the cache when a page read it.
+  const askOnyx = useCallback(
+    (row: LibraryChild): void => {
+      const fallback = {
+        id: row.id,
+        origin_chat_id: null,
+        origin_chat_owned: false,
+      };
+      void readFile(row.id)
+        .catch(() => undefined)
+        .then((file) =>
+          navigation.go(askOnyxLink(appPosition, file ?? fallback).href)
+        );
+    },
+    [appPosition, navigation, readFile]
+  );
+
   // Stable, so the table keeps its cells and an open row menu on a re-render.
   const rowActions = useCallback(
     (row: LibraryChild): DropdownMenuItem[] => {
@@ -170,10 +189,7 @@ export function useLibraryItemActions({
             },
           ]
         : [];
-      // Ask Onyx goes back to the file's chat, or starts one with the file
-      // (`askOnyxLink`). A list row does not carry the file's chat, so the
-      // pick reads the file first, from the cache when a page read it.
-      const askOnyx: DropdownMenuItem[] =
+      const askOnyxItem: DropdownMenuItem[] =
         row.kind === "file"
           ? [
               {
@@ -181,20 +197,7 @@ export function useLibraryItemActions({
                 id: "ask-onyx",
                 title: tFile("askOnyx"),
                 icon: SvgSparkle,
-                onSelect: () => {
-                  const fallback = {
-                    id: row.id,
-                    origin_chat_id: null,
-                    origin_chat_owned: false,
-                  };
-                  void readFile(row.id)
-                    .catch(() => undefined)
-                    .then((file) =>
-                      navigation.go(
-                        askOnyxLink(appPosition, file ?? fallback).href
-                      )
-                    );
-                },
+                onSelect: () => askOnyx(row),
               },
             ]
           : [];
@@ -238,7 +241,7 @@ export function useLibraryItemActions({
             ];
       return [
         ...open,
-        ...askOnyx,
+        ...askOnyxItem,
         {
           kind: "action",
           id: "rename",
@@ -288,8 +291,7 @@ export function useLibraryItemActions({
     [
       t,
       tFile,
-      appPosition,
-      readFile,
+      askOnyx,
       onOpen,
       moveSourceOf,
       navigation,
@@ -349,6 +351,8 @@ export function useLibraryItemActions({
 
   return {
     rowActions,
+    /** Ask Onyx about a file row, for a button on the row. Stable. */
+    askOnyx,
     /** Render once beside the list. */
     modals,
   };

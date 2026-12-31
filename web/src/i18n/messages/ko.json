@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "이름",
         "updated": "수정한 날짜",
-        "location": "위치"
+        "size": "크기"
       },
       "open": "{name} 열기",
       "menu": "{name} 더보기",
@@ -18455,12 +18455,15 @@
         "justNow": "방금",
         "minutesAgo": "{count}분 전",
         "today": "오늘 {time}"
-      }
+      },
+      "modifiedBy": "{modified} · {who, select, you {회원님} other {{author}}}",
+      "askOnyx": "{name}에 대해 Onyx에게 질문"
     },
     "sidebar": {
       "title": "라이브러리",
-      "all": "전체",
-      "myFiles": "내 파일"
+      "all": "홈",
+      "myFiles": "내 파일",
+      "allFolders": "모든 폴더"
     },
     "folder": {
       "loading": "라이브러리",
@@ -18481,7 +18484,9 @@
         "title": "폴더를 찾을 수 없습니다",
         "description": "이 폴더가 없거나 링크가 올바르지 않습니다.",
         "back": "내 파일로 돌아가기"
-      }
+      },
+      "folders": "폴더",
+      "files": "파일"
     },
     "newFolder": {
       "title": "새 폴더",
@@ -18559,7 +18564,8 @@
         "no": "아니요",
         "noByFolder": "아니요: {folder} 폴더는 검색할 수 없습니다",
         "openChat": "이 파일을 만든 채팅 열기",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "폴더 열기"
       },
       "versionNotFound": {
         "title": "버전을 찾을 수 없음",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "내 파일 열기",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "최신",
         "onyx": "Onyx",
         "unknownAuthor": "알 수 없음",
-        "byline": "{author} · {time}",
-        "open": "열기",
         "openAriaLabel": "버전 {version} 열기",
         "loadError": "버전을 불러올 수 없습니다.",
         "retry": "다시 시도",
@@ -18608,7 +18611,9 @@
           "truncated": "처음 {count, number}줄을 표시합니다.",
           "loadError": "버전을 불러올 수 없습니다.",
           "retry": "다시 시도"
-        }
+        },
+        "today": "오늘",
+        "yesterday": "어제"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "라이브러리에서 이름 검색",
       "suggested": "추천",
       "suggestedError": "추천 파일을 불러올 수 없습니다.",
-      "location": "{drive} / {folder}",
       "newIn": "{place}에 새로 추가됨",
       "updatedByIn": "{author}님이 {place}에서 업데이트함",
       "updatedByYouIn": "{place}에서 내가 업데이트함",
@@ -18740,7 +18744,8 @@
       "openSuggested": "추천 파일 {name} 열기",
       "recent": "최근",
       "askOnyxSearch": "Onyx에게 내용 검색 요청",
-      "askOnyxSearchPrompt": "내 라이브러리 파일의 내용에서 다음을 검색해 주세요: {query}"
+      "askOnyxSearchPrompt": "내 라이브러리 파일의 내용에서 다음을 검색해 주세요: {query}",
+      "searchResults": "검색 결과"
     },
     "tabs": {
       "label": "열린 파일",

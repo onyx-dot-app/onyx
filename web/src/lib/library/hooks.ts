@@ -21,14 +21,18 @@ import {
 import {
   isLibraryItemGone,
   isStaleVersionError,
+  LIBRARY_SEARCH_DEBOUNCE_MS,
+  LIBRARY_SUBFOLDERS_MAX,
 } from "@/lib/library/constants";
 import { useLibraryVersionMaker } from "@/lib/library/labelHooks";
 import {
+  folderTrail,
   LIBRARY_VERSIONS_TAB,
   libraryFileHref,
   libraryFolderHref,
   type LibraryView,
   libraryViewOf,
+  parseLibraryItemPath,
 } from "@/lib/library/paths";
 import type {
   LibraryChild,
@@ -164,6 +168,29 @@ export function useLibraryChildren(
   );
 }
 
+/**
+ * The folders in a folder, by name, for the sidebar and the folder tiles.
+ * `complete` is false when there are more than one request gives, or when
+ * they could not be read.
+ */
+export function useLibrarySubfolders(folderId: string | null) {
+  const query = useLibraryChildren(folderId, {
+    page: 0,
+    pageSize: LIBRARY_SUBFOLDERS_MAX,
+    sort: "name",
+    order: "asc",
+    kind: "folder",
+  });
+  const folders = query.data?.items ?? [];
+  return {
+    folders,
+    complete: query.data
+      ? query.data.total_items <= folders.length
+      : query.error === undefined,
+    isLoading: query.isLoading,
+  };
+}
+
 /** The file. A read records no view: the file page calls `recordLibraryView`. */
 export function useLibraryFile(
   fileId: string | null,
@@ -214,6 +241,37 @@ export function useLibrarySearch(
 /** The Library view of the open page. */
 export function useCurrentLibraryView(): LibraryView | null {
   return libraryViewOf(usePathname());
+}
+
+/**
+ * The one of `topFolders` that is open or holds the open folder or file: null
+ * when none does, undefined while the page's item loads.
+ */
+export function useCurrentTopFolderId(
+  topFolders: LibraryChild[]
+): string | null | undefined {
+  const item = parseLibraryItemPath(usePathname());
+  const folder = useLibraryFolder(item?.kind === "folder" ? item.id : null);
+  const file = useLibraryFile(item?.kind === "file" ? item.id : null, {
+    revalidateOnFocus: false,
+  });
+  const isTop = (id?: string) => topFolders.some((top) => top.id === id);
+  // Known from the URL, so a click on a folder selects it at once.
+  if (item?.kind === "folder" && isTop(item.id)) return item.id;
+  if (folder.isLoading || file.isLoading) return undefined;
+  const trail = folder.data ? folderTrail(folder.data) : file.data?.breadcrumb;
+  // The first crumb is My files.
+  const top = trail?.[1]?.id;
+  return top !== undefined && isTop(top) ? top : null;
+}
+
+/** The text of a page's name search, and the term it searches for. */
+export function useLibraryNameSearch() {
+  const [query, setQuery] = useState("");
+  const debounced = useDebouncedValue(query, LIBRARY_SEARCH_DEBOUNCE_MS);
+  // Clearing the field returns at once; typing waits for the debounce.
+  const term = query.trim() ? debounced.trim() : "";
+  return { query, setQuery, term, searching: term !== "" };
 }
 
 /**

@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "Name",
         "updated": "Modified",
-        "location": "Location"
+        "size": "Size"
       },
       "open": "Open {name}",
       "menu": "More for {name}",
@@ -18455,12 +18455,15 @@
         "justNow": "Just now",
         "minutesAgo": "{count} min ago",
         "today": "Today {time}"
-      }
+      },
+      "modifiedBy": "{modified} by {who, select, you {you} other {{author}}}",
+      "askOnyx": "Ask Onyx about {name}"
     },
     "sidebar": {
       "title": "Library",
-      "all": "All",
-      "myFiles": "My files"
+      "all": "Home",
+      "myFiles": "My files",
+      "allFolders": "All folders"
     },
     "folder": {
       "loading": "Library",
@@ -18481,7 +18484,9 @@
         "title": "Folder not found",
         "description": "This folder does not exist, or its link is not correct.",
         "back": "Back to My files"
-      }
+      },
+      "folders": "Folders",
+      "files": "Files"
     },
     "newFolder": {
       "title": "New folder",
@@ -18559,7 +18564,8 @@
         "no": "No",
         "noByFolder": "No: the folder {folder} is not searchable",
         "openChat": "Open the chat that made it",
-        "locationSeparator": " › "
+        "locationSeparator": " › ",
+        "openFolder": "Open folder"
       },
       "versionNotFound": {
         "title": "Version not found",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "Open My files",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "Newest",
         "onyx": "Onyx",
         "unknownAuthor": "Unknown",
-        "byline": "{author} · {time}",
-        "open": "Open",
         "openAriaLabel": "Open version {version}",
         "loadError": "The versions could not be loaded.",
         "retry": "Try again",
@@ -18608,7 +18611,9 @@
           "truncated": "Showing the first {count, number} lines.",
           "loadError": "The versions could not be loaded.",
           "retry": "Try again"
-        }
+        },
+        "today": "Today",
+        "yesterday": "Yesterday"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "Search names in Library",
       "suggested": "Suggested",
       "suggestedError": "Suggested files could not be loaded.",
-      "location": "{drive} / {folder}",
       "newIn": "New in {place}",
       "updatedByIn": "Updated by {author} in {place}",
       "updatedByYouIn": "Updated by you in {place}",
@@ -18740,7 +18744,8 @@
       "openSuggested": "Open suggested file {name}",
       "recent": "Recent",
       "askOnyxSearch": "Ask Onyx to search the content",
-      "askOnyxSearchPrompt": "Search the content of my Library files for: {query}"
+      "askOnyxSearchPrompt": "Search the content of my Library files for: {query}",
+      "searchResults": "Search results"
     },
     "tabs": {
       "label": "Open files",

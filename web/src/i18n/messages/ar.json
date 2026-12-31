@@ -18445,7 +18445,7 @@
       "columns": {
         "name": "الاسم",
         "updated": "تاريخ التعديل",
-        "location": "الموقع"
+        "size": "الحجم"
       },
       "open": "فتح {name}",
       "menu": "المزيد لـ {name}",
@@ -18455,12 +18455,15 @@
         "justNow": "الآن",
         "minutesAgo": "منذ {count} دقيقة",
         "today": "اليوم {time}"
-      }
+      },
+      "modifiedBy": "{modified} {who, select, you {بواسطتك} other {بواسطة {author}}}",
+      "askOnyx": "اسأل Onyx عن {name}"
     },
     "sidebar": {
       "title": "المكتبة",
-      "all": "الكل",
-      "myFiles": "ملفاتي"
+      "all": "الصفحة الرئيسية",
+      "myFiles": "ملفاتي",
+      "allFolders": "كل المجلدات"
     },
     "folder": {
       "loading": "المكتبة",
@@ -18481,7 +18484,9 @@
         "title": "المجلد غير موجود",
         "description": "هذا المجلد غير موجود، أو رابطه غير صحيح.",
         "back": "العودة إلى ملفاتي"
-      }
+      },
+      "folders": "المجلدات",
+      "files": "الملفات"
     },
     "newFolder": {
       "title": "مجلد جديد",
@@ -18559,7 +18564,8 @@
         "no": "لا",
         "noByFolder": "لا: المجلد {folder} غير قابل للبحث",
         "openChat": "فتح الدردشة التي أنشأته",
-        "locationSeparator": " ‹ "
+        "locationSeparator": " ‹ ",
+        "openFolder": "فتح المجلد"
       },
       "versionNotFound": {
         "title": "الإصدار غير موجود",
@@ -18571,11 +18577,8 @@
       "openMyFiles": "فتح ملفاتي",
       "versions": {
         "versionLabel": "v{version}",
-        "newestBadge": "الأحدث",
         "onyx": "Onyx",
         "unknownAuthor": "غير معروف",
-        "byline": "{author} · {time}",
-        "open": "فتح",
         "openAriaLabel": "فتح الإصدار {version}",
         "loadError": "تعذّر تحميل الإصدارات.",
         "retry": "إعادة المحاولة",
@@ -18608,7 +18611,9 @@
           "truncated": "يتم عرض أول {count, number} سطر.",
           "loadError": "تعذر تحميل الإصدارات.",
           "retry": "إعادة المحاولة"
-        }
+        },
+        "today": "اليوم",
+        "yesterday": "أمس"
       },
       "chip": {
         "version": "v{version}",
@@ -18728,7 +18733,6 @@
       "searchPlaceholder": "البحث في الأسماء في المكتبة",
       "suggested": "مقترحة",
       "suggestedError": "تعذّر تحميل الملفات المقترحة.",
-      "location": "{drive} / {folder}",
       "newIn": "جديد في {place}",
       "updatedByIn": "حدّثه {author} في {place}",
       "updatedByYouIn": "حدّثته في {place}",
@@ -18740,7 +18744,8 @@
       "openSuggested": "فتح الملف المقترح {name}",
       "recent": "الأحدث",
       "askOnyxSearch": "اطلب من Onyx البحث في المحتوى",
-      "askOnyxSearchPrompt": "ابحث في محتوى ملفات مكتبتي عن: {query}"
+      "askOnyxSearchPrompt": "ابحث في محتوى ملفات مكتبتي عن: {query}",
+      "searchResults": "نتائج البحث"
     },
     "tabs": {
       "label": "الملفات المفتوحة",

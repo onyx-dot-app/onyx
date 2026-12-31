@@ -15,23 +15,30 @@ To open the Library, select **Library** in the rail at the left of the app. It o
 <img
   className="rounded-image"
   src="/assets/overview/core_features/library/my_files.webp"
-  alt="A folder in My files, with two subfolders and four files, and the Library sidebar with All and My files"
+  alt="My files, with folders as tiles above a list of files, and the Library sidebar with Home, My files and the same folders"
 />
 
-The Library sidebar has two views:
+The Library sidebar has these places:
 
-| View | What it shows |
+| Place | What it shows |
 | --- | --- |
-| **All** | The Library home. See below. |
+| **Home** | The Library home. See below. |
 | **My files** | Your own folders and files. |
+| The folders under **My files** | The folders at the top of **My files**. Select one to open it. |
 
-On a phone, a switch at the top of the page goes between **All** and **My files**.
+On a phone, a switch at the top of the page goes between **Home** and **My files**.
 
-The Library home has these parts:
+The home, **My files** and each folder have these parts at the top:
 
-- A search box. Type part of a name to find your files and folders. Press **Ctrl+P** (**⌘P** on a Mac) to go to the box, and **Esc** to clear it. The search looks only at names, not at the text in the files. If no name matches, select **Ask Onyx to search the content** to start a new chat with your search in the message box.
-- **New**, which makes a folder or uploads files into **My files**.
-- **Recent**: a table of the files that you opened, uploaded, or changed, newest first, with the location of each file.
+- A search box. Type part of a name to find files and folders in all of your Library. Press **Ctrl+P** (**⌘P** on a Mac) to go to the box, and **Esc** to clear it. The search looks only at names, not at the text in the files. If no name matches, select **Ask Onyx to search the content** to start a new chat with your search in the message box.
+- **New**, which makes a folder or uploads files into the folder that is open. On the home, it uses **My files**.
+
+The home also shows these files:
+
+- **Suggested**: small cards for files that changed recently. A card says who changed the file.
+- **Recent**: a table of the files that you opened, uploaded, or changed, newest first. Each row shows the folder of the file, when it changed, who made its newest version, and its size.
+
+**My files** and each folder show their folders as tiles, and their files in a table below. Select a column heading to sort the files by name, date, or size. In a folder, the path at the top left leads back to the folders above it.
 
 ## Files that Onyx makes
 
@@ -52,7 +59,7 @@ Use the **New** menu at the top right of a folder:
 - **New folder** makes a folder in the folder that is open.
 - **Upload files** uploads files into the folder that is open. You can also drag files onto the page.
 
-Open the **…** menu on a row, or right-click the row, to **Open**, **Rename**, **Move**, **Download**, open the **Version history**, turn **Searchable** on or off, or **Delete**.
+Open the **…** menu on a file or folder, or right-click it, to **Open**, **Rename**, **Move**, **Download**, open the **Version history**, turn **Searchable** on or off, or **Delete**.
 
 **Move** opens a list of folders. Select one folder, or open a folder and select **Move here**. The folder that holds the item shows **Current folder**. After the move, the message has **Open folder**, which opens the new folder, and **Undo**, which moves the item back.
 
@@ -73,26 +80,29 @@ The Library accepts the same file types and sizes as chat attachments, with no t
 
 ## Open a file and its versions
 
-Select a file to open its page. The page shows a preview of the file, with **Download** and **Ask Onyx**. If Onyx made the file in one of your chats, and that chat still exists, **Ask Onyx** opens that chat with the file open on the right. Otherwise, **Ask Onyx** starts a new chat with the file attached and open on the right. The message box is empty, so type your request. **Ask Onyx** is also in the **…** menu of each file in a list. Onyx reads the newest version of the attached file, and it saves any change it makes as a new version of the same file.
+Select a file to open it in a tab above the page. The tab shows the name of the file. The right end of the tab row has the version of the file, **Ask Onyx**, and the **…** menu with **Download** and the other actions. If Onyx made the file in one of your chats, and that chat still exists, **Ask Onyx** opens that chat with the file open on the right. Otherwise, **Ask Onyx** starts a new chat with the file attached and open on the right. The message box is empty, so type your request. **Ask Onyx** is also in the **…** menu of each file in a list, and as a button when you point at the row. Onyx reads the newest version of the attached file, and it saves any change it makes as a new version of the same file.
 
 <img
   className="rounded-image"
   src="/assets/overview/core_features/library/file_versions.webp"
-  alt="The page of a Markdown file with its preview and the Versions tab, which lists three versions with Open and Restore"
+  alt="The page of a Markdown file with its preview and the Versions tab, which lists the versions by day"
 />
 
 The preview supports PDF, Word, and PowerPoint files, spreadsheets (CSV and XLSX), Markdown, text and code, images, and HTML. HTML shows as a static page, and its scripts do not run. In a spreadsheet, select a cell to see its formula above the grid. Other file types show a download card.
 
-The **Details** tab shows the location, the date of the last change, the size, and the Searchable setting. If you can open the chat that made the file, the tab also links to that chat. Above the file, the line under the title says who made the version on the page and when. For a version that Onyx made, **Drafted by Onyx** in that line links to the chat that made the version, if you can open that chat.
+The **Details** tab shows the location, with **Open folder** to go to the folder of the file, the date of the last change, the size, and the Searchable setting. If you can open the chat that made the file, the tab also links to that chat. Above the file, the line under the title says who made the version on the page and when. For a version that Onyx made, **Drafted by Onyx** in that line links to the chat that made the version, if you can open that chat.
 
-The **Versions** tab lists every version, newest first, with who made it and when. A version that Onyx made shows **Onyx for you**.
+To open the **Versions** tab, select the version number at the right end of the tab row. The tab lists every version by day, newest first, with who made it and the time. A version that Onyx made shows **Onyx for you**.
 
-- **Open** shows that version. To link to one version, add `?version=` and its number to the link of the file, for example `?version=2`.
+Select a version to show it. To link to one version, add `?version=` and its number to the link of the file, for example `?version=2`.
+
+Point at a version to see its other actions:
+
 - **Compare** shows the lines that differ between that version and the version on the page. On the version on the page, it compares with the newest version. Removed lines are red, and added lines are green. A very large change shows only its first 2,000 removed lines and its first 2,000 added lines. Only Markdown, text, and code files have **Compare**.
 - **Open chat**, on a version that Onyx made, opens the chat that made it, if you can open that chat.
 - **Restore** copies that version as a new, newest version. Onyx deletes no version. The new version shows **Restored from v2** when it is a copy of version 2.
 
-The version on the page shows **Shown** in place of **Open**. When the page shows an older version, a bar above the preview says **You are viewing version 2 of 3**, with **Restore this version** and **Open newest**. **Restore this version** is the same as **Restore** in the **Versions** tab.
+The version on the page shows **Shown**. When the page shows an older version, a bar above the preview says **You are viewing version 2 of 3**, with **Restore this version** and **Open newest**. **Restore this version** is the same as **Restore** in the **Versions** tab.
 
 If the file got a new version after you opened the page, **Restore** stops and asks you to reload the page.
 

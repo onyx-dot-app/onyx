@@ -156,7 +156,10 @@ function resolveActions<TData>(
 
   const showColumnVisibility = col.showColumnVisibility ?? true;
   const showSorting = col.showSorting ?? true;
-  const buttonCount = (showColumnVisibility ? 1 : 0) + (showSorting ? 1 : 0);
+  const buttonCount = Math.max(
+    (showColumnVisibility ? 1 : 0) + (showSorting ? 1 : 0),
+    col.rowButtons ?? 1
+  );
 
   return {
     kind: "actions",
@@ -165,7 +168,7 @@ function resolveActions<TData>(
     width: (size: TableSize) => {
       const button = size === 2.25 ? ACTION_BUTTON_SM : ACTION_BUTTON_MD;
       return {
-        fixed: Math.max(buttonCount * button, button) + ACTIONS_PADDING,
+        fixed: buttonCount * button + ACTIONS_PADDING,
       };
     },
     showColumnVisibility,

@@ -93,3 +93,15 @@ test("a rich label renders as markdown, with no browser tooltip", () => {
   expect(last).toHaveTextContent("Last item");
   expect(last).not.toHaveAttribute("title");
 });
+
+test("a heading path makes the last segment the page's h1", async () => {
+  const onNavigate = jest.fn();
+  const user = setupUser();
+  render(<Breadcrumb items={makeItems(3)} onNavigate={onNavigate} heading />);
+
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Item 2" })
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Item 1" }));
+  expect(onNavigate).toHaveBeenLastCalledWith(1);
+});

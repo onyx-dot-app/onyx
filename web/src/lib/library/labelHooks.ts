@@ -64,40 +64,50 @@ export function useLibraryCrumbs(myRootId: string | null) {
   return { labelOf, openFolder, crumbsOf, locationOf, navigateCrumbs };
 }
 
-/** How the Library home names where a row is: "My files", then its folder. */
-export function useLibraryRowPlaces(rootId: string | null) {
+/** How a list row and a Suggested card name where a file is and who changed
+ * it. */
+export function useLibraryRowLabels(rootId: string | null) {
   const t = useTranslations("library.home");
+  const tTable = useTranslations("library.table");
   const tSidebar = useTranslations("library.sidebar");
-  const locationOf = useCallback(
-    (row: LibraryChild): string => {
-      const drive = tSidebar("myFiles");
+  const modifiedLabel = useLibraryModifiedLabel();
+  /** The folder that holds the row, or null at the top of My files. */
+  const folderOf = useCallback(
+    (row: LibraryChild): string | null => {
       const parent = row.location?.at(-1);
-      if (!parent || parent.id === rootId) return drive;
-      return t("location", { drive, folder: parent.name });
+      return !parent || parent.id === rootId ? null : parent.name;
     },
-    [rootId, t, tSidebar]
+    [rootId]
   );
   const makerOf = useLibraryVersionMaker();
   const subtitleOf = useCallback(
     (row: LibraryChild): string => {
-      const parent = row.location?.at(-1);
-      const place =
-        !parent || parent.id === rootId ? tSidebar("myFiles") : parent.name;
+      const place = folderOf(row) ?? tSidebar("myFiles");
       if (row.newest_version === 1) return t("newIn", { place });
-      const maker = makerOf({
-        made_by_onyx: row.newest_made_by_onyx,
-        on_behalf_of: null,
-        created_by: row.newest_author ?? null,
-      });
+      const maker = makerOf(newestMaker(row));
       if (maker.kind === "unknown") return t("updatedIn", { place });
       if (maker.kind === "onyx")
         return t("updatedByIn", { author: t("onyx"), place });
       if (maker.person.who === "you") return t("updatedByYouIn", { place });
       return t("updatedByIn", { author: maker.person.label, place });
     },
-    [rootId, t, tSidebar, makerOf]
+    [folderOf, t, tSidebar, makerOf]
   );
-  return { locationOf, subtitleOf };
+  /** "Today 10:34 AM by Onyx"; only the time when no one is known. */
+  const modifiedOf = useCallback(
+    (row: LibraryChild): string => {
+      const modified = modifiedLabel(row.updated_at);
+      const maker = makerOf(newestMaker(row));
+      if (maker.kind === "unknown") return modified;
+      const by =
+        maker.kind === "onyx"
+          ? { label: t("onyx"), who: "other" as const }
+          : maker.person;
+      return tTable("modifiedBy", { modified, who: by.who, author: by.label });
+    },
+    [modifiedLabel, makerOf, t, tTable]
+  );
+  return { folderOf, subtitleOf, modifiedOf };
 }
 
 /**
@@ -128,6 +138,15 @@ type VersionMakerFields = Pick<
   LibraryVersionView,
   "made_by_onyx" | "on_behalf_of" | "created_by"
 >;
+
+/** Who made a row's newest version; a folder has no version. */
+function newestMaker(row: LibraryChild): VersionMakerFields {
+  return {
+    made_by_onyx: row.newest_made_by_onyx,
+    on_behalf_of: null,
+    created_by: row.newest_author ?? null,
+  };
+}
 
 /**
  * Who made a version, for a message to word: Onyx (for the person it acted
@@ -233,6 +252,24 @@ export function useLibraryModifiedLabel(): (
         day: "numeric",
         year: "numeric",
       });
+    },
+    [format, t]
+  );
+}
+
+/** The day of a version, as a heading: "Today", "Yesterday" or "Nov 10, 2026". */
+export function useLibraryDayLabel(): (at: string, now?: Date) => string {
+  const t = useTranslations("library.file.versions");
+  const format = useFormatter();
+  return useCallback(
+    (at: string, now: Date = new Date()) => {
+      const date = new Date(at);
+      const days = Math.round(
+        (startOfDay(now) - startOfDay(date)) / (24 * HOUR_MS)
+      );
+      if (days === 0) return t("today");
+      if (days === 1) return t("yesterday");
+      return format.dateTime(date, { dateStyle: "medium" });
     },
     [format, t]
   );

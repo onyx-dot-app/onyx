@@ -1,111 +1,112 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { useTranslations } from "next-intl";
 import {
   Button,
-  Dropdown,
   OnyxLoader,
   Table,
   Text,
   type DropdownMenuItem,
   type TableColumn,
 } from "@opal/components";
-import {
-  useContextMenuAnchor,
-  type UseContextMenuAnchorReturn,
-} from "@opal/hooks";
 import { Section } from "@opal/layouts";
-import { SvgFolder, SvgMoreHorizontal } from "@opal/icons";
+import { SvgFolder, SvgSparkle } from "@opal/icons";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
-import { getFileIcon } from "@/lib/utils";
 import {
   DEFAULT_LIBRARY_SORT,
   LIBRARY_PAGE_SIZE,
 } from "@/lib/library/constants";
-import { useLibraryModifiedLabel } from "@/lib/library/labelHooks";
+import {
+  useLibraryModifiedLabel,
+  useLibraryRowLabels,
+} from "@/lib/library/labelHooks";
 import type {
   LibraryChild,
   LibrarySort,
   LibrarySortState,
 } from "@/lib/library/types";
+import { libraryFileIcon } from "@/sections/library/LibraryFileIcon";
+import {
+  LibraryRowMenu,
+  LibraryRowMenuProvider,
+  libraryRowKey,
+  useLibraryRowMenu,
+} from "@/sections/library/LibraryRowMenu";
 
-// The sortable columns of the table; the server can also sort by size.
-const SORT_COLUMNS: readonly LibrarySort[] = ["name", "updated"];
-interface RowMenuState {
-  /** The row whose menu a right-click opened, or null. */
-  rowKey: string | null;
-  virtualAnchor: UseContextMenuAnchorReturn["virtualAnchor"];
-  close: () => void;
-}
-
-// A context, not a column dependency: new columns would close an open menu.
-const RowMenuContext = createContext<RowMenuState>({
-  rowKey: null,
-  virtualAnchor: undefined,
-  close: () => undefined,
-});
-
-interface LibraryRowMenuProps {
-  row: LibraryChild;
-  items: DropdownMenuItem[];
-}
-
-/** The row's "..." menu. A right-click on the row opens it at the pointer. */
-function LibraryRowMenu({ row, items }: LibraryRowMenuProps) {
-  const t = useTranslations("library.table");
-  const { rowKey, virtualAnchor, close } = useContext(RowMenuContext);
-  const [open, setOpen] = useState(false);
-  const atPoint = rowKey === libraryRowKey(row);
-
-  return (
-    <Dropdown
-      align="end"
-      open={open || atPoint}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next && atPoint) close();
-      }}
-      virtualAnchor={atPoint ? virtualAnchor : undefined}
-    >
-      <Dropdown.Trigger asChild>
-        <Button
-          size="sm"
-          prominence="tertiary"
-          icon={SvgMoreHorizontal}
-          aria-label={t("menu", { name: row.name })}
-          tooltip={t("menu", { name: row.name })}
-        />
-      </Dropdown.Trigger>
-      <Dropdown.Data
-        label={t("menu", { name: row.name })}
-        // The default 15rem cap hides "Delete" below a scroll.
-        maxHeight="none"
-        items={items}
-      />
-    </Dropdown>
-  );
-}
-
-/** A row's key: files and folders have separate id spaces. */
-function libraryRowKey(row: Pick<LibraryChild, "kind" | "id">): string {
-  return `${row.kind}:${row.id}`;
-}
+const SORT_COLUMNS: readonly LibrarySort[] = ["name", "updated", "size"];
 
 function toSortState(sorting: SortingState): LibrarySortState {
   const first = sorting[0];
   const sort = SORT_COLUMNS.find((column) => column === first?.id);
   if (!first || !sort) return DEFAULT_LIBRARY_SORT;
   return { sort, order: first.desc ? "desc" : "asc" };
+}
+
+interface WideNameProps {
+  name: string;
+  /** The folder that holds the file, after its name. */
+  folder: string | null;
+}
+
+/** A row's name on a wide screen; the folder gives way to a long name. */
+function WideName({ name, folder }: WideNameProps) {
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      alignItems="center"
+      gap={2}
+      height="auto"
+    >
+      <div className="min-w-0">
+        <Text
+          as="p"
+          font="main-ui-body"
+          color="text-05"
+          maxLines={1}
+          overflowTooltip
+        >
+          {name}
+        </Text>
+      </div>
+      {folder && (
+        <div className="min-w-0 max-w-[40%] shrink-[4]">
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
+            {folder}
+          </Text>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+interface AskOnyxButtonProps {
+  row: LibraryChild;
+  onAskOnyx: (row: LibraryChild) => void;
+}
+
+function AskOnyxButton({ row, onAskOnyx }: AskOnyxButtonProps) {
+  const t = useTranslations("library.table");
+  const label = t("askOnyx", { name: row.name });
+  return (
+    <Button
+      size="sm"
+      prominence="tertiary"
+      icon={SvgSparkle}
+      aria-label={label}
+      tooltip={label}
+      onClick={() => onAskOnyx(row)}
+    />
+  );
 }
 
 interface LibraryTableProps {
@@ -126,8 +127,14 @@ interface LibraryTableProps {
   onOpen?: (row: LibraryChild) => void;
   /** The row menu. An empty list hides the menu button. */
   rowActions?: (row: LibraryChild) => DropdownMenuItem[];
-  /** Adds a Location column on wide screens. */
-  locationOf?: (row: LibraryChild) => string;
+  /** Adds an Ask Onyx button to each file row on wide screens. Keep it
+   * stable. */
+  onAskOnyx?: (row: LibraryChild) => void;
+  /** The viewer's My files root: a row in it names no folder. */
+  myRootId?: string | null;
+  /** Names a row's folder beside its name on wide screens, for a list of
+   * files from many folders. @default false */
+  showFolder?: boolean;
   /**
    * A phone's columns: "details" puts Modified and size under
    * the name; "modified" shows the name and a Modified column.
@@ -152,12 +159,15 @@ export default function LibraryTable({
   onSortChange,
   onOpen,
   rowActions,
-  locationOf,
+  onAskOnyx,
+  myRootId = null,
+  showFolder = false,
   phoneLayout = "details",
   emptyState,
 }: LibraryTableProps) {
   const t = useTranslations("library.table");
   const modifiedLabel = useLibraryModifiedLabel();
+  const { folderOf, modifiedOf } = useLibraryRowLabels(myRootId);
   const formatBytes = useFormatBytes();
   const { isMobile } = useScreenSize();
   const sortable = initialSort !== undefined;
@@ -166,24 +176,8 @@ export default function LibraryTable({
   const hasRows = items.length > 0 || totalItems > 0;
   // Kept so a phone/wide layout switch remounts the table with the same sort.
   const [sortState, setSortState] = useState(initialSort);
-  const anchor = useContextMenuAnchor();
-  const [menuRowKey, setMenuRowKey] = useState<string | null>(null);
-  const { virtualAnchor, clear: clearAnchor } = anchor;
-  const rowMenuState = useMemo<RowMenuState>(
-    () => ({
-      rowKey: virtualAnchor ? menuRowKey : null,
-      virtualAnchor,
-      close: () => {
-        setMenuRowKey(null);
-        clearAnchor();
-      },
-    }),
-    [menuRowKey, virtualAnchor, clearAnchor]
-  );
-  const rowMenuItems = useCallback(
-    (row: LibraryChild) => rowActions?.(row) ?? [],
-    [rowActions]
-  );
+  const rowMenu = useLibraryRowMenu(rowActions);
+  const rowMenuItems = rowMenu.itemsOf;
 
   // Stable columns keep the cells, and an open row menu, across re-renders.
   const columns = useMemo((): TableColumn<LibraryChild>[] => {
@@ -199,7 +193,7 @@ export default function LibraryTable({
       kind: "data",
       field: "name",
       title: t("columns.name"),
-      weight: phoneModified ? 65 : isMobile ? 100 : locationOf ? 42 : 56,
+      weight: phoneModified ? 65 : isMobile ? 100 : 56,
       truncate: true,
       sortable,
       hideable: false,
@@ -221,15 +215,24 @@ export default function LibraryTable({
             </Text>
           </Section>
         ) : (
-          <Text
-            font="main-ui-body"
-            color="text-04"
-            maxLines={1}
-            overflowTooltip
-          >
-            {name}
-          </Text>
+          <WideName
+            name={name}
+            folder={showFolder && !isMobile ? folderOf(row) : null}
+          />
         ),
+    };
+
+    const sizeColumn: TableColumn<LibraryChild> = {
+      kind: "data",
+      field: "size",
+      title: t("columns.size"),
+      weight: 10,
+      sortable,
+      cell: (size) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1}>
+          {size === null ? "" : formatBytes(size)}
+        </Text>
+      ),
     };
 
     return [
@@ -237,67 +240,71 @@ export default function LibraryTable({
         kind: "qualifier",
         content: "icon",
         icon: (row) =>
-          row.kind === "folder" ? SvgFolder : getFileIcon(row.name),
+          row.kind === "folder"
+            ? SvgFolder
+            : libraryFileIcon(row.name, row.mime_type),
       },
       nameColumn,
-      ...(locationOf && !isMobile
-        ? [
-            {
-              kind: "display" as const,
-              id: "location",
-              title: t("columns.location"),
-              width: { weight: 18 },
-              cell: (row: LibraryChild) => (
-                <Text
-                  font="main-ui-body"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {locationOf(row)}
-                </Text>
-              ),
-            },
-          ]
-        : []),
       {
         kind: "data",
         field: "updated_at",
         id: "updated",
         title: t("columns.updated"),
-        weight: phoneModified ? 35 : locationOf ? 20 : 18,
+        weight: phoneModified ? 35 : 26,
         sortable,
-        cell: (updatedAt) => (
-          <Text font="main-ui-body" color="text-03" maxLines={1}>
-            {modifiedLabel(updatedAt)}
+        cell: (updatedAt, row) => (
+          <Text
+            font="main-ui-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
+            {isMobile ? modifiedLabel(updatedAt) : modifiedOf(row)}
           </Text>
         ),
       },
+      ...(phoneModified ? [] : [sizeColumn]),
       {
         kind: "actions",
         // A phone has no Modified header, so it sorts from this popover.
         showSorting: sortable && isMobile,
         showColumnVisibility: false,
+        rowButtons: onAskOnyx && !isMobile ? 2 : 1,
         cell: (row) => {
           const menu = rowMenuItems(row);
           if (menu.length === 0) return null;
-          return <LibraryRowMenu row={row} items={menu} />;
+          return (
+            <Section
+              flexDirection="row"
+              justifyContent="end"
+              gap={0}
+              height="auto"
+            >
+              {!isMobile && onAskOnyx && row.kind === "file" && (
+                <AskOnyxButton row={row} onAskOnyx={onAskOnyx} />
+              )}
+              <LibraryRowMenu row={row} items={menu} />
+            </Section>
+          );
         },
       },
     ];
   }, [
+    folderOf,
     formatBytes,
     isMobile,
-    locationOf,
     modifiedLabel,
+    modifiedOf,
+    onAskOnyx,
     phoneModified,
     rowMenuItems,
+    showFolder,
     sortable,
     t,
   ]);
 
   return (
-    <RowMenuContext.Provider value={rowMenuState}>
+    <LibraryRowMenuProvider value={rowMenu.state}>
       <Table
         key={isMobile ? "phone" : "wide"}
         label={label}
@@ -307,23 +314,16 @@ export default function LibraryTable({
         columns={columns}
         // A phone shows the date and size under the name instead.
         initialColumnVisibility={
-          isMobile && !phoneModified ? { updated: false } : undefined
+          isMobile && !phoneModified
+            ? { updated: false, size: false }
+            : undefined
         }
         getRowId={libraryRowKey}
         pageSize={pageSize}
         footer={hasRows ? { units: t("units") } : undefined}
         selectionBehavior="no-select"
         onRowClick={onOpen}
-        onRowContextMenu={(row, event) => {
-          // A row with no menu keeps the browser's own menu.
-          if (rowMenuItems(row).length === 0) return;
-          anchor.openAt(event);
-          // The menu takes its keys on its trigger, so focus goes there.
-          event.currentTarget
-            .querySelector<HTMLElement>("[aria-haspopup]")
-            ?.focus();
-          setMenuRowKey(libraryRowKey(row));
-        }}
+        onRowContextMenu={rowMenu.openAt}
         getRowLabel={
           onOpen ? (row) => t("open", { name: row.name }) : undefined
         }
@@ -361,6 +361,6 @@ export default function LibraryTable({
           )
         }
       />
-    </RowMenuContext.Provider>
+    </LibraryRowMenuProvider>
   );
 }
