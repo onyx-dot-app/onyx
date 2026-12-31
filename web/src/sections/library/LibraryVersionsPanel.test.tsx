@@ -160,6 +160,9 @@ describe("LibraryVersionsPanel", () => {
       screen.getByRole("link", { name: "Open version 1" })
     ).toHaveAttribute("href", `/app/library/files/${FILE_ID}?version=1`);
     expect(
+      screen.getByRole("link", { name: "Open version 1" })
+    ).toHaveAccessibleDescription(/Onyx.*First draft/);
+    expect(
       screen.queryByRole("button", { name: "Restore version 2" })
     ).not.toBeInTheDocument();
     expect(

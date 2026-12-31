@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
@@ -79,6 +79,7 @@ function VersionRow({
   const t = useTranslations("library.file.versions");
   const format = useFormatter();
   const appPosition = useAppPosition();
+  const summaryId = useId();
   const compareLabel =
     compareWith &&
     t("compare.ariaLabel", {
@@ -153,9 +154,10 @@ function VersionRow({
                 version.version === newest ? null : version.version
               )}
               aria-label={t("openAriaLabel", { version: version.version })}
+              aria-describedby={summaryId}
               className="min-w-0 flex-1 rounded-08 py-1 ps-2 outline-none focus-visible:ring-2 focus-visible:ring-border-04"
             >
-              {summary}
+              <div id={summaryId}>{summary}</div>
             </NavLink>
           )}
           <div className="shrink-0">

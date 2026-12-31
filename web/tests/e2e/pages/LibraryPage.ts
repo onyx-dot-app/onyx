@@ -425,14 +425,20 @@ export class LibraryPage {
     const separators = this.breadcrumbSeparators;
     await expect(separators).not.toHaveCount(0);
     // The next chevron does not cover the end of "My files".
-    const root = await this.breadcrumb
-      .getByRole("button")
-      .first()
-      .boundingBox();
+    const rootButton = this.breadcrumb.getByRole("button").first();
+    const root = await rootButton.boundingBox();
     const chevron = await separators.first().boundingBox();
     expect((root?.x ?? 0) + (root?.width ?? 0)).toBeLessThanOrEqual(
       chevron?.x ?? 0
     );
+    // The button's own width limit does not cut the name.
+    await expect
+      .poll(() =>
+        rootButton.evaluate(
+          (element) => element.scrollWidth - element.clientWidth
+        )
+      )
+      .toBeLessThanOrEqual(0);
     for (const separator of await separators.all()) {
       await expect
         .poll(async () => (await separator.boundingBox())?.width ?? 0)

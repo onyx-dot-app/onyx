@@ -47,11 +47,13 @@ interface SuggestedCardProps {
 
 function SuggestedCard({ row, subtitle, onOpen }: SuggestedCardProps) {
   const t = useTranslations("library.home");
+  const subtitleId = useId();
   return (
     <SelectCard
       role="button"
       tabIndex={0}
       aria-label={t("openSuggested", { name: row.name })}
+      aria-describedby={subtitleId}
       data-testid="library-suggested-card"
       state="empty"
       border="solid"
@@ -75,15 +77,17 @@ function SuggestedCard({ row, subtitle, onOpen }: SuggestedCardProps) {
           >
             {row.name}
           </Text>
-          <Text
-            as="p"
-            font="secondary-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
-          >
-            {subtitle}
-          </Text>
+          <div id={subtitleId}>
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
+              {subtitle}
+            </Text>
+          </div>
         </div>
       </Section>
     </SelectCard>

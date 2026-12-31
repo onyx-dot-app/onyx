@@ -335,6 +335,9 @@ describe("LibraryListPage", () => {
       expect(cards[0]).toHaveTextContent("New in Q1 Planning");
       expect(cards[1]).toHaveTextContent("Updated by Onyx in Q1 Planning");
       expect(cards[2]).toHaveTextContent("Updated by Sam Lee in My files");
+      expect(cards[2]).toHaveAccessibleDescription(
+        "Updated by Sam Lee in My files"
+      );
       await user.click(cards[1]!);
       expect(mockGo).toHaveBeenCalledWith("/app/library/files/s2");
     });
