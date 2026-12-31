@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.connector_runner import CheckpointOutputWrapper
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.jira.connector import process_jira_issue
 from onyx.connectors.jira.models import JiraIssueIdPage
@@ -122,17 +123,25 @@ def test_cloud_resume_ignores_moved_tickets_and_internal_notes() -> None:
 
 def test_server_offset_counts_unmatched_rows_and_prune_propagates_errors() -> None:
     reader = connector(cloud=False)
+    issues = [ticket("HELP-1"), ticket("OTHER-2"), ticket("HELP-3")]
+
+    def search_page(
+        *, start_at: int, max_results: int, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
+        return issues[start_at : start_at + max_results]
+
     with (
         patch("onyx.connectors.jira_service_management.connector._PAGE_SIZE", 2),
         patch.object(
-            JiraSourceOperations,
-            "search_issues",
-            side_effect=[[ticket("OTHER-1"), ticket("HELP-2")], [ticket("HELP-3")]],
+            JiraSourceOperations, "search_issues", side_effect=search_page
         ) as search,
     ):
         output = load_all_from_connector(reader, 0, 20)
-        assert [c.kwargs["start_at"] for c in search.call_args_list] == [0, 2]
-        assert len(output.documents) == 2
+        assert [c.kwargs["start_at"] for c in search.call_args_list] == [0, 1, 2]
+        assert [d.id for d in output.documents] == [
+            f"jsm:{SITE}/browse/HELP-1",
+            f"jsm:{SITE}/browse/HELP-3",
+        ]
     with patch.object(
         JiraSourceOperations, "search_issues", side_effect=RuntimeError("unavailable")
     ):
@@ -142,16 +151,18 @@ def test_server_offset_counts_unmatched_rows_and_prune_propagates_errors() -> No
 
 def test_pruning_keeps_edited_rows_in_offset_pages() -> None:
     reader = connector(cloud=False)
-    issues = [ticket("HELP-1"), ticket("HELP-2")]
+    issues = [ticket(f"HELP-{n}") for n in range(1, 5)]
 
-    def search_page(*, jql: str, start_at: int, **_kwargs: Any) -> list[dict[str, Any]]:
+    def search_page(
+        *, jql: str, start_at: int, max_results: int, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
         # The first ticket was edited after its page was read. A fixed end
         # removes it from the next search and shifts the second row to offset 0.
         rows = issues[1:] if start_at and "updated <=" in jql else issues
-        return rows[start_at : start_at + 1]
+        return rows[start_at : start_at + max_results]
 
     with (
-        patch("onyx.connectors.jira_service_management.connector._PAGE_SIZE", 1),
+        patch("onyx.connectors.jira_service_management.connector._PAGE_SIZE", 3),
         patch.object(
             JiraSourceOperations, "search_issues", side_effect=search_page
         ) as search,
@@ -162,8 +173,58 @@ def test_pruning_keeps_edited_rows_in_offset_pages() -> None:
             for d in batch
             if isinstance(d, SlimDocument)
         ]
-    assert ids == [f"jsm:{SITE}/browse/HELP-{n}" for n in (1, 2)]
+    assert ids == [f"jsm:{SITE}/browse/HELP-{n}" for n in range(1, 5)]
     assert all(
         call.kwargs["jql"] == 'project = "HELP" AND updated >= 10000 ORDER BY key ASC'
         for call in search.call_args_list
     )
+
+
+@pytest.mark.parametrize("ticket_count", [50, 51])
+def test_prune_aborts_when_a_previously_read_ticket_is_deleted(
+    ticket_count: int,
+) -> None:
+    reader = connector(cloud=False)
+    issues = [ticket(f"HELP-{n}") for n in range(1, ticket_count + 1)]
+
+    def search_page(
+        *, start_at: int, max_results: int, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
+        return issues[start_at : start_at + max_results]
+
+    with patch.object(JiraSourceOperations, "search_issues", side_effect=search_page):
+        pages = reader.retrieve_all_slim_docs()
+        assert len(next(pages)) == 50
+        del issues[0]
+        with pytest.raises(RuntimeError, match="page boundary"):
+            list(pages)
+
+
+def test_bounded_sync_detects_an_edit_after_checkpoint_resume() -> None:
+    reader = connector(cloud=False)
+    issues = [ticket(f"HELP-{n}") for n in range(1, 52)]
+
+    def search_page(
+        *, jql: str, start_at: int, max_results: int, **_kwargs: Any
+    ) -> list[dict[str, Any]]:
+        assert "updated >= 10000 AND updated <= 20000" in jql
+        return issues[start_at : start_at + max_results]
+
+    with patch.object(
+        JiraSourceOperations, "search_issues", side_effect=search_page
+    ) as search:
+        first = list(
+            CheckpointOutputWrapper()(
+                reader.load_from_checkpoint(10, 20, reader.build_dummy_checkpoint())
+            )
+        )
+        checkpoint = first[-1][3]
+        assert checkpoint is not None and checkpoint.has_more
+        restored = reader.validate_checkpoint_json(checkpoint.model_dump_json())
+        # An edit moved the first ticket past the end of the search window.
+        del issues[0]
+        with pytest.raises(RuntimeError, match="page boundary"):
+            list(reader.load_from_checkpoint(10, 20, restored))
+        assert all(
+            c.kwargs["jql"].endswith("ORDER BY key ASC") for c in search.call_args_list
+        )

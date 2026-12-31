@@ -19,7 +19,7 @@ from onyx.connectors.jira.connector import (
     process_jira_issue,
     scope_jql,
 )
-from onyx.connectors.jira.source_operations import JiraApiError
+from onyx.connectors.jira.source_operations import JiraApiError, is_cloud_gateway
 from onyx.connectors.jira.utils import build_jira_url, get_issue_field
 from onyx.connectors.jira_service_management.config import JiraServiceManagementConfig
 from onyx.connectors.models import ConnectorFailure, DocumentFailure, SlimDocument
@@ -33,8 +33,12 @@ _FIELDS = (
 )
 
 
+class JiraServiceManagementCheckpoint(JiraConnectorCheckpoint):
+    last_issue_key: str | None = None
+
+
 class JiraServiceManagementConnector(
-    CheckpointedConnector[JiraConnectorCheckpoint], SlimConnector
+    CheckpointedConnector[JiraServiceManagementCheckpoint], SlimConnector
 ):
     """Read the whole service project, including issues without portal requests."""
 
@@ -82,13 +86,13 @@ class JiraServiceManagementConnector(
         self,
         start: SecondsSinceUnixEpoch,
         end: SecondsSinceUnixEpoch | None,
-        checkpoint: JiraConnectorCheckpoint,
+        checkpoint: JiraServiceManagementCheckpoint,
         *,
         slim: bool,
     ) -> list[JiraIssue]:
+        cloud = is_cloud_gateway(self._jira.source_operations)
         if end is None:
-            # Pruning uses offsets on Data Center. Keep edited tickets in the
-            # result set and sort by key so an edit cannot shift the next page.
+            # Keep edited tickets in the result set during unbounded pruning.
             jql = scope_jql(
                 project_key=self.project_key,
                 jql_query=None,
@@ -98,7 +102,17 @@ class JiraServiceManagementConnector(
             jql = build_jql_query(
                 project_key=self.project_key, jql_query=None, start=start, end=end
             )
-        offset = checkpoint.offset or 0
+            if not cloud:
+                jql += " ORDER BY key ASC"
+
+        # Server/Data Center offsets shift if an earlier ticket leaves the
+        # result set. Re-read the last raw row, even if it was filtered out.
+        # Older checkpoints without a boundary must restart at the beginning.
+        offset = 0
+        boundary = None
+        if not cloud and checkpoint.offset and checkpoint.last_issue_key:
+            offset = checkpoint.offset - 1
+            boundary = checkpoint.last_issue_key
         issues = list(
             _perform_jql_search(
                 source_operations=self._jira.source_operations,
@@ -112,9 +126,17 @@ class JiraServiceManagementConnector(
                 ids_done=checkpoint.ids_done,
             )
         )
+        if boundary is not None and (not issues or issues[0]["key"] != boundary):
+            raise RuntimeError(
+                "Jira service project page boundary changed. Restart the listing."
+            )
         self._jira.update_checkpoint_for_next_run(
             checkpoint, offset + len(issues), offset, _PAGE_SIZE
         )
+        if not cloud:
+            checkpoint.last_issue_key = issues[-1]["key"] if issues else None
+            if boundary is not None:
+                issues = issues[1:]
         # A ticket can move between the Cloud ID search and the bulk fetch.
         return [
             issue
@@ -133,8 +155,8 @@ class JiraServiceManagementConnector(
         self,
         start: SecondsSinceUnixEpoch,
         end: SecondsSinceUnixEpoch,
-        checkpoint: JiraConnectorCheckpoint,
-    ) -> CheckpointOutput[JiraConnectorCheckpoint]:
+        checkpoint: JiraServiceManagementCheckpoint,
+    ) -> CheckpointOutput[JiraServiceManagementCheckpoint]:
         next_checkpoint = checkpoint.model_copy(deep=True)
         for issue in self._page(start, end, next_checkpoint, slim=False):
             document_id = self._id(issue)
@@ -177,8 +199,10 @@ class JiraServiceManagementConnector(
             if page:
                 yield [SlimDocument(id=self._id(issue)) for issue in page]
 
-    def build_dummy_checkpoint(self) -> JiraConnectorCheckpoint:
-        return self._jira.build_dummy_checkpoint()
+    def build_dummy_checkpoint(self) -> JiraServiceManagementCheckpoint:
+        return JiraServiceManagementCheckpoint(has_more=True)
 
-    def validate_checkpoint_json(self, checkpoint_json: str) -> JiraConnectorCheckpoint:
-        return self._jira.validate_checkpoint_json(checkpoint_json)
+    def validate_checkpoint_json(
+        self, checkpoint_json: str
+    ) -> JiraServiceManagementCheckpoint:
+        return JiraServiceManagementCheckpoint.model_validate_json(checkpoint_json)
