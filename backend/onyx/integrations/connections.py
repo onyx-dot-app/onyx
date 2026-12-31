@@ -139,6 +139,16 @@ CLIENT_CREDENTIALS_REJECTED_REASON = (
 )
 
 
+_SIGN_IN_NOT_RENEWED = ConnectionProblem(
+    code=ConnectionState.NEEDS_RECONNECT,
+    reason=SIGN_IN_NOT_RENEWED_REASON,
+    retry_later=True,
+)
+_ONYX_LOGIN_LOST = ConnectionProblem(
+    code=ConnectionState.NEEDS_RECONNECT, reason=ONYX_LOGIN_UNAVAILABLE_REASON
+)
+
+
 class MissingHeaderValueError(OnyxError):
     def __init__(self, placeholders: list[str]) -> None:
         super().__init__(
@@ -205,11 +215,7 @@ def _connection_or_problem(
                 code=ConnectionState.NEEDS_RECONNECT, reason=SIGN_IN_EXPIRED_REASON
             )
         if refresh:
-            return ConnectionProblem(
-                code=ConnectionState.NEEDS_RECONNECT,
-                reason=SIGN_IN_NOT_RENEWED_REASON,
-                retry_later=True,
-            )
+            return _SIGN_IN_NOT_RENEWED
     return ResolvedConnection(
         integration_id=integration.id,
         connection_id=connection.id,
@@ -463,10 +469,10 @@ def _refresh_login_account(user_id: UUID, account_id: UUID) -> bool:
 
 def _fresh_onyx_login_account(
     user: User, account: OAuthAccount, db_session: Session
-) -> OAuthAccount | None:
+) -> OAuthAccount | ConnectionProblem:
     """Refreshes a token near expiry with no web request and returns the
-    account with the current token and expiry. None when the token expired and
-    could not be renewed, or the account was deleted."""
+    account with the current token and expiry. A problem when the token expired
+    and was not renewed, or the account was deleted."""
     if not _login_token_stale(account, datetime.now(timezone.utc).timestamp()):
         return account
     refreshed = False
@@ -485,10 +491,15 @@ def _fresh_onyx_login_account(
     # row in the session of the caller.
     current = reload_oauth_account(db_session, account.id)
     if current is None:
-        return None
+        return _ONYX_LOGIN_LOST
     # A refresh with no expires_in keeps the old expiry.
     if not refreshed and _login_token_expired(current):
-        return None
+        return (
+            _SIGN_IN_NOT_RENEWED
+            if current.refresh_token
+            and not login_refresh_refused(current.refresh_token)
+            else _ONYX_LOGIN_LOST
+        )
     return current
 
 
@@ -500,19 +511,15 @@ def _resolve_onyx_login(
         return ConnectionProblem(
             code=ConnectionState.NOT_CONNECTED, reason=ONYX_LOGIN_UNAVAILABLE_REASON
         )
-    current: OAuthAccount | None
+    current: OAuthAccount | ConnectionProblem = account
     if refresh:
         current = _fresh_onyx_login_account(user, account, db_session)
     elif _login_token_expired(account) and (
         not account.refresh_token or login_refresh_refused(account.refresh_token)
     ):
-        current = None
-    else:
-        current = account
-    if current is None:
-        return ConnectionProblem(
-            code=ConnectionState.NEEDS_RECONNECT, reason=ONYX_LOGIN_UNAVAILABLE_REASON
-        )
+        current = _ONYX_LOGIN_LOST
+    if isinstance(current, ConnectionProblem):
+        return current
     return ResolvedConnection(
         integration_id=integration.id,
         connection_id=None,
@@ -613,7 +620,7 @@ def ensure_fresh_connection(
     keeps the row. None when another caller deleted the row."""
     if not _needs_refresh(read_connection(connection), datetime.now(timezone.utc)):
         return connection
-    _refresh_with_lock(connection, integration, rejected=False)
+    renew_connection(connection.id, connection.user_id, integration)
     # Another caller can refresh or delete the row while this one waits.
     return connection if reload_connection(db_session, connection) else None
 
@@ -628,26 +635,32 @@ def refresh_after_rejected_token(
     the grant) sets Needs reconnect, and so does a refused token with no
     refresh token. A new token serves the next call. A short refresh error
     changes nothing."""
-    _refresh_with_lock(connection, integration, rejected=True)
+    renew_connection(connection.id, connection.user_id, integration, rejected=True)
 
 
-def _refresh_with_lock(
-    connection: IntegrationConnection, integration: Integration, *, rejected: bool
+def renew_connection(
+    connection_id: int,
+    user_id: UUID | None,
+    integration: Integration,
+    *,
+    rejected: bool = False,
 ) -> None:
-    """One refresh under the connection's lock. When the lock is taken,
-    another caller is refreshing the connection now: nothing to do."""
+    """One refresh under the connection's lock, in a session of its own.
+    When the lock is taken, another caller is refreshing the connection now:
+    nothing to do. ``user_id``: the user of the connection, None for the
+    organization connection."""
     try:
         with cache_shared_lock(
-            connection_refresh_lock_name(integration.id, connection.user_id),
+            connection_refresh_lock_name(integration.id, user_id),
             max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
-            _refresh_under_lock(connection.id, integration, rejected=rejected)
+            _refresh_under_lock(connection_id, integration, rejected=rejected)
     except CacheLockAcquisitionError:
         logger.info(
             "integration_connection.refresh.lock_contended connection_id=%s",
-            connection.id,
+            connection_id,
         )
 
 

@@ -613,7 +613,10 @@ header of a migrated OpenAPI tool) loses to the token. A problem means
 no action of the integration is offered. Construction only reads
 (`refresh=False`), so no sign-in server can hold up a turn, and the tool list
 stays the same when a token that Onyx can renew expires. The call renews its
-own token. So a sign-in that the service revoked keeps its actions until a call
+own token. Some services end a refresh token that nobody uses for some days, so
+a turn also starts `integrations/keep_alive.py:renew_idle_in_background`: a
+thread renews each connection of the turn whose access token expired more than a
+day ago, at most once a day, with a limit of threads for the process. So a sign-in that the service revoked keeps its actions until a call
 finds it: that call fails with the reconnect text, and the next turn does not
 offer them (an Onyx login: while `login_refresh_refused` holds the refusal). When
 the token endpoint gives no answer that decides (`ConnectionProblem.retry_later`),

@@ -4,13 +4,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from onyx.auth.oauth_refresher import _RefreshContext
+from onyx.auth.oauth_refresher import _back_off_refresh, _RefreshContext
 from onyx.auth.schemas import RefreshedLoginToken
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -418,6 +418,44 @@ def test_onyx_login_account_deleted_during_the_lock_wait_needs_reconnect(
             result = expect_problem(resolve_connection(integration, user, db_session))
 
         assert result.code is ConnectionState.NEEDS_RECONNECT
+        assert not result.retry_later
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(OAuthAccount).where(OAuthAccount.__table__.c.user_id == user.id)
+        )
+        db_session.commit()
+
+
+@pytest.mark.parametrize("refused", [True, False])
+def test_an_onyx_login_that_is_not_renewed_now_asks_for_no_new_sign_in(
+    db_session: Session, make_test_user: MakeTestUser, refused: bool
+) -> None:
+    """Only an identity provider that refused the refresh token makes the
+    user sign in again, not one that is down for a short time."""
+    integration, _ = make_app_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.ONYX_LOGIN,
+    )
+    user = make_test_user("onyx_login_provider_down")
+    refresh_token = uuid4().hex
+    try:
+        now = int(datetime.now(timezone.utc).timestamp())
+        _add_login_account(
+            db_session, user, expires_at=now - 60, refresh_token=refresh_token
+        )
+        if refused:
+            _back_off_refresh(refresh_token)
+
+        with patch(
+            "onyx.integrations.connections.refresh_oauth_account_sync",
+            return_value=False,
+        ):
+            result = expect_problem(resolve_connection(integration, user, db_session))
+
+        assert result.retry_later is not refused
+        assert (result.reason == ONYX_LOGIN_UNAVAILABLE_REASON) is refused
     finally:
         db_session.rollback()
         db_session.execute(

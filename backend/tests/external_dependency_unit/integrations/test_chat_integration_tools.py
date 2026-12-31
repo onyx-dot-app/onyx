@@ -7,14 +7,17 @@ from collections.abc import Collection, Generator
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.auth.oauth_refresher import _back_off_refresh
 from onyx.auth.users import get_anonymous_user
+from onyx.cache.factory import get_cache_backend
 from onyx.chat.mention_models import IntegrationMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.search.models import PersonaSearchInfo
@@ -52,8 +55,16 @@ from onyx.integrations.chat_tools import (
     build_integration_chat_tools,
     chat_apps,
 )
-from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connection_models import (
+    ConnectionSecret,
+    read_connection_secret,
+)
 from onyx.integrations.directory import directory_entries
+from onyx.integrations.keep_alive import (
+    _ATTEMPT_KEY_PREFIX,
+    MAX_RENEWAL_THREADS,
+    renew_idle_in_background,
+)
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
@@ -639,14 +650,17 @@ def test_each_user_calls_with_their_own_key_and_everyone_with_the_org_key(
 
 
 def _oauth_openapi(
-    db_session: Session, created: list[int], user: User
+    db_session: Session,
+    created: list[int],
+    user: User,
+    auth_mode: IntegrationAuthMode = IntegrationAuthMode.INDIVIDUAL,
 ) -> tuple[Integration, int]:
-    """An API with a personal OAuth sign-in of `user` whose access token
+    """An API with an OAuth sign-in, of `user` or shared, whose access token
     expired, and the id of the connection."""
     api = _openapi(
         db_session,
         created,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_mode=auth_mode,
         auth_method=IntegrationAuthMethod.OAUTH2,
     )
     oauth_client = new_oauth_client(
@@ -658,7 +672,7 @@ def _oauth_openapi(
     connection = add_connection(
         db_session,
         api,
-        user.id,
+        user.id if auth_mode is IntegrationAuthMode.INDIVIDUAL else None,
         ConnectionSecret(access_token="old", refresh_token="refresh"),
         expires_at=expired(),
     )
@@ -710,6 +724,109 @@ def test_a_turn_does_not_wait_for_a_sign_in_server_and_a_call_renews_the_token(
     assert not result.is_error
     assert sent == [{"Authorization": "Bearer new-access"}]
     assert len(token_endpoint.requests) == 1
+
+
+class _IdleGrants:
+    """A service that rotates each refresh token, and ends one that nobody
+    renews for ``limit``."""
+
+    def __init__(self, limit: timedelta) -> None:
+        self.limit = limit
+        self.now = datetime.now(timezone.utc)
+        self.renewed_at = self.now
+        self.live = "refresh"
+        self.requests = 0
+
+    def send(self, request: httpx.Request, *, mcp: bool) -> httpx.Response:  # noqa: ARG002
+        self.requests += 1
+        sent = parse_qs(request.content.decode())["refresh_token"][0]
+        if sent != self.live or self.now - self.renewed_at > self.limit:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        self.live, self.renewed_at = uuid4().hex, self.now
+        return httpx.Response(
+            200,
+            json={
+                "access_token": uuid4().hex,
+                "refresh_token": self.live,
+                "expires_in": 3600,
+            },
+        )
+
+
+def _wait_for_renewals() -> None:
+    for thread in threading.enumerate():
+        if thread.name == "integration-keep-alive":
+            thread.join(timeout=30)
+            assert not thread.is_alive()
+
+
+@pytest.mark.parametrize(
+    "auth_mode", [IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMode.SHARED]
+)
+def test_a_sign_in_that_no_call_uses_stays_alive_while_its_member_chats(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    auth_mode: IntegrationAuthMode,
+) -> None:
+    api, connection_id = _oauth_openapi(db_session, integration_ids, user, auth_mode)
+    grants = _IdleGrants(limit=timedelta(days=7))
+    configuration = _configuration({api.id: {}})
+
+    with patch("onyx.integrations.connections._send_token_request", grants.send):
+        for _ in range(4):
+            # Three days pass, and the member chats two times without the app.
+            grants.now += timedelta(days=3)
+            connection = get_connection_by_id(db_session, connection_id)
+            assert connection is not None
+            connection.expires_at = datetime.now(timezone.utc) - timedelta(days=3)
+            db_session.commit()
+            get_cache_backend().delete(f"{_ATTEMPT_KEY_PREFIX}{connection_id}")
+            for _ in range(2):
+                assert _build(db_session, user, configuration)
+                _wait_for_renewals()
+            db_session.expire_all()
+
+    assert grants.requests == 4
+    connection = get_connection_by_id(db_session, connection_id)
+    assert connection is not None
+    assert connection.status is IntegrationConnectionStatus.CONNECTED
+    assert read_connection_secret(connection).refresh_token == grants.live
+
+
+def test_idle_sign_ins_of_a_server_that_does_not_answer_take_few_threads(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    count = MAX_RENEWAL_THREADS + 2
+    connections = []
+    for _ in range(count):
+        _, connection_id = _oauth_openapi(db_session, integration_ids, user)
+        connection = get_connection_by_id(db_session, connection_id)
+        assert connection is not None
+        connections.append(connection)
+    token_endpoint.release = threading.Event()
+
+    try:
+        for connection in connections:
+            renew_idle_in_background([connection])
+        running = [
+            thread
+            for thread in threading.enumerate()
+            if thread.name == "integration-keep-alive"
+        ]
+    finally:
+        token_endpoint.release.set()
+        _wait_for_renewals()
+
+    assert len(running) == MAX_RENEWAL_THREADS
+    assert len(token_endpoint.requests) == MAX_RENEWAL_THREADS
+    # The turn that found no free thread did not use up the attempt of the day.
+    renew_idle_in_background(connections[MAX_RENEWAL_THREADS:])
+    _wait_for_renewals()
+    assert len(token_endpoint.requests) == count
 
 
 def test_a_revoked_sign_in_fails_its_call_and_then_gives_no_tool(
