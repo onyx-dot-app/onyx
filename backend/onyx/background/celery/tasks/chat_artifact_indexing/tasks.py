@@ -24,7 +24,11 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
 )
 from onyx.connectors.models import Document, TextSection
-from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
+from onyx.db.chat import (
+    fetch_pending_chat_artifact_ids,
+    return_chat_artifact_pickup,
+    start_chat_artifact_indexing,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
@@ -40,6 +44,11 @@ from onyx.indexing.chat_artifact_index import (
 )
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
+from onyx.natural_language_processing.embedding_providers.errors import is_quota_error
+from onyx.natural_language_processing.embedding_rate_limit import (
+    USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
+    EmbeddingWaitTimeoutError,
+)
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -105,7 +114,8 @@ def process_single_chat_artifact(
 ) -> None:
     """Index the newest available version of one artifact. One pickup is
     counted before the slow work. A failure raises and leaves the artifact
-    PENDING for the beat, until its pickups run out and it is FAILED."""
+    PENDING for the beat, until its pickups run out and it is FAILED. A provider
+    that still rate-limits after the wait does not use up a pickup."""
     artifact_uuid = UUID(artifact_id)
     cache = get_cache_backend(tenant_id=tenant_id)
     cache.delete(chat_artifact_queued_key(artifact_uuid))
@@ -114,6 +124,15 @@ def process_single_chat_artifact(
     ) as held:
         if held:
             _index_chat_artifact(artifact_uuid, tenant_id)
+
+
+def _can_pass(error: Exception | None) -> bool:
+    """Whether a provider's rate limit outlasted the wait. An account with no
+    money left looks the same, but more pickups do not help it."""
+    if not isinstance(error, EmbeddingWaitTimeoutError):
+        return False
+    provider_error = error.__cause__
+    return provider_error is None or not is_quota_error(provider_error)
 
 
 def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
@@ -150,7 +169,8 @@ def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
         try:
             result = run_indexing_pipeline(
                 embedder=DefaultIndexingEmbedder.from_db_search_settings(
-                    search_settings=search_settings
+                    search_settings=search_settings,
+                    max_provider_wait_seconds=USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
                 ),
                 document_index=get_default_document_index(search_settings, None),
                 ignore_time_skip=True,
@@ -169,6 +189,14 @@ def _index_chat_artifact(artifact_uuid: UUID, tenant_id: str) -> None:
                 "process_single_chat_artifact - skipped %s: %s", artifact_uuid, skip
             )
             return
+    if any(_can_pass(failure.exception) for failure in result.failures):
+        with get_session_with_current_tenant() as db_session:
+            return_chat_artifact_pickup(db_session, indexed)
+        task_logger.warning(
+            "process_single_chat_artifact - rate-limited, the beat retries %s",
+            artifact_uuid,
+        )
+        return
     if result.failures or result.total_docs != 1:
         raise RuntimeError(
             f"Indexing published file {artifact_uuid} failed: {result.failures}"

@@ -12,6 +12,7 @@ from onyx.natural_language_processing.embedding_providers.errors import (
 )
 from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingRateLimiter,
+    EmbeddingWaitTimeoutError,
     EmbeddingWaitTotals,
     wait_sleeps,
 )
@@ -47,6 +48,8 @@ class EmbeddingRequestPolicy(BaseModel):
     # Indexing blocks on a provider rate limit until the request goes
     # through, so rate limits never fail documents.
     block_on_provider_rate_limit: bool = False
+    # Lowers the time limit of that wait, for a caller that tries again later.
+    max_provider_wait_seconds: float | None = None
     wait_totals: EmbeddingWaitTotals | None = None
 
     def send(self, request: Callable[[], _T]) -> _T:
@@ -70,6 +73,9 @@ class EmbeddingRequestPolicy(BaseModel):
                         throttle_attempt, started_at
                     ):
                         time.sleep(sleep_seconds)
+                except EmbeddingWaitTimeoutError as timeout:
+                    # The context of an error can change on its way up, its cause not.
+                    raise timeout from e
                 finally:
                     self._add_provider_throttle_wait(time.monotonic() - start)
                 throttle_attempt += 1
@@ -101,6 +107,9 @@ class EmbeddingRequestPolicy(BaseModel):
                         throttle_attempt, started_at
                     ):
                         await asyncio.sleep(sleep_seconds)
+                except EmbeddingWaitTimeoutError as timeout:
+                    # The context of an error can change on its way up, its cause not.
+                    raise timeout from e
                 finally:
                     self._add_provider_throttle_wait(time.monotonic() - start)
                 throttle_attempt += 1
@@ -131,6 +140,7 @@ class EmbeddingRequestPolicy(BaseModel):
             attempt,
             started_at,
             self.should_stop,
+            max_wait_seconds=self.max_provider_wait_seconds,
         )
 
     @property

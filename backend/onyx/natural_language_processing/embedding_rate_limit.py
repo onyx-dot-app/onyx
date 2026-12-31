@@ -40,6 +40,10 @@ _RETRY_INTERVAL_JITTER_SECONDS = 10.0
 _CLOUD_BACKOFF_SCALE_SECONDS = 1.0
 _CLOUD_BACKOFF_JITTER_RATIO = 0.1
 _MAX_TOTAL_WAIT_SECONDS = EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS
+# For the tasks of the user file worker. Uploads, published files and file
+# deletes share its few threads, so a rate-limited provider must not hold one for
+# hours. Long enough to outlast a limit for each minute.
+USER_FILE_MAX_PROVIDER_WAIT_SECONDS = 90.0
 # The longest single sleep, so that a blocked worker sees a stop signal soon.
 _STOP_CHECK_INTERVAL_SECONDS = 5.0
 
@@ -65,17 +69,22 @@ def wait_sleeps(
     attempt: int,
     started_at: float,
     should_stop: Callable[[], bool] | None,
+    max_wait_seconds: float | None = None,
 ) -> Iterator[float]:
     """Yields the sleeps of retry wait number `attempt` (from 0) for a request
     that started waiting at `started_at` (monotonic). No wait runs past the
-    time limit. Raises EmbeddingWaitTimeoutError once the request has waited
-    the time limit, and ConnectorStopSignal when `should_stop` turns true."""
+    time limit, which `max_wait_seconds` can only lower. Raises
+    EmbeddingWaitTimeoutError once the request has waited the time limit, and
+    ConnectorStopSignal when `should_stop` turns true."""
+    time_limit = _MAX_TOTAL_WAIT_SECONDS
+    if max_wait_seconds is not None:
+        time_limit = min(time_limit, max_wait_seconds)
     waited = time.monotonic() - started_at
-    if waited >= _MAX_TOTAL_WAIT_SECONDS:
+    if waited >= time_limit:
         raise EmbeddingWaitTimeoutError(
             f"{reason}; gave up after waiting {waited:.0f}s"
         )
-    wait = min(_retry_wait_seconds(attempt), _MAX_TOTAL_WAIT_SECONDS - waited)
+    wait = min(_retry_wait_seconds(attempt), time_limit - waited)
     logger.info("%s; waiting %.1fs.", reason, wait)
     deadline = time.monotonic() + wait
     while (remaining := deadline - time.monotonic()) > 0:

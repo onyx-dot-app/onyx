@@ -97,6 +97,9 @@ from onyx.indexing.indexing_pipeline import (
     IndexingPipelineResult,
     run_indexing_pipeline,
 )
+from onyx.natural_language_processing.embedding_rate_limit import (
+    USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
+)
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.server.features.suggested_questions.scheduling import (
@@ -440,6 +443,7 @@ def _process_user_file_with_indexing(
             )
         embedding_model = DefaultIndexingEmbedder.from_db_search_settings(
             search_settings=current_search_settings,
+            max_provider_wait_seconds=USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
         )
         document_index = get_default_document_index(current_search_settings, None)
         written_search_settings_id = current_search_settings.id
@@ -528,6 +532,7 @@ def _index_user_file_to_secondary(
             return
         embedder = DefaultIndexingEmbedder.from_db_search_settings(
             search_settings=bound_secondary,
+            max_provider_wait_seconds=USER_FILE_MAX_PROVIDER_WAIT_SECONDS,
         )
         document_index = get_default_document_index(bound_secondary, None)
 

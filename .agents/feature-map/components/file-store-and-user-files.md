@@ -159,6 +159,13 @@ file stays `PROCESSING`, and a key in the cache makes each pickup wait, for
 A final error does that at once. Without workers (`DISABLE_VECTOR_DB`) each
 error is final: the drain loop knows no wait, and would use up the pickups at once.
 
+**Rate-limited embedding provider.** Uploads, published files and file deletes
+share the few threads of the user file worker. So an upload or a published file
+waits at most 90 seconds for a provider that answers 429
+(`natural_language_processing/embedding_rate_limit.py:USER_FILE_MAX_PROVIDER_WAIT_SECONDS`), and a later
+pickup tries again. For a published file such a pickup does not count. An
+OpenAI account with no money left is not retried for an upload.
+
 **Generated files.** The image tool (through
 `file_store/utils.py:save_files`) saves blobs with
 `FileOrigin.CHAT_IMAGE_GEN` and the session stamp (as the removed Python tool did), through

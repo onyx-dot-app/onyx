@@ -2379,6 +2379,24 @@ def mark_chat_artifact_indexed__no_commit(
     )
 
 
+def return_chat_artifact_pickup(
+    db_session: Session, indexed: ChatArtifactIndexInput
+) -> None:
+    """Do not count this pickup. A publish or a newer pickup since then keeps
+    its own count."""
+    db_session.execute(
+        update(ChatArtifact)
+        .where(
+            ChatArtifact.id == indexed.artifact_id,
+            ChatArtifact.index_status == ChatArtifactIndexStatus.PENDING,
+            ChatArtifact.updated_at == indexed.updated_at,
+            ChatArtifact.index_attempts == indexed.index_attempts,
+        )
+        .values(index_attempts=ChatArtifact.index_attempts - 1)
+    )
+    db_session.commit()
+
+
 def fetch_pending_chat_artifact_ids(db_session: Session, limit: int) -> list[UUID]:
     """At most `limit` PENDING artifacts, from ix_chat_artifact_index_pending."""
     return list(

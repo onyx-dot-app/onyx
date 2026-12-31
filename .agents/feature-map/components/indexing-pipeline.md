@@ -482,7 +482,8 @@ the error type on purpose in auth code.
   sliding window per tenant in Redis
   (`natural_language_processing/embedding_rate_limit.py`). A full window or a
   provider 429 makes the worker thread wait, so it takes no new task.
-  Self-hosted waits up to hours. Cloud workers are shared by all tenants, so
+  Self-hosted waits up to hours, but an upload or a published file waits at
+  most 90 seconds for a provider 429. Cloud workers are shared by all tenants, so
   cloud backs off for about a minute and then fails the batch.
 - **LLM enrichment respects the global spend limit.** When the global token
   budget is spent, documents that need contextual RAG or an image summary

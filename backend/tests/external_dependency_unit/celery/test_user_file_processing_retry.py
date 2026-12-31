@@ -26,6 +26,7 @@ from onyx.db.models import UserFile
 from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchIndexPair,
 )
+from onyx.natural_language_processing.exceptions import ModelServerRateLimitError
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import (
@@ -33,7 +34,11 @@ from tests.external_dependency_unit.conftest import (
     create_test_user,
     delete_test_users_and_owned_rows,
 )
-from tests.external_dependency_unit.indexing_helpers import make_doc
+from tests.external_dependency_unit.indexing_helpers import (
+    RateLimitedEmbedder,
+    make_doc,
+    no_credit_error,
+)
 
 _TENANT = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 _PG_DOWN = OperationalError("select", {}, Exception("server closed the connection"))
@@ -240,5 +245,33 @@ def test_the_embedder_answer_decides(
             user_file_id=str(user_file.id), tenant_id=_TENANT, redis_locking=True
         )
     assert post.called
+    db_session.refresh(user_file)
+    assert user_file.status == status
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (ModelServerRateLimitError("slow down"), UserFileStatus.PROCESSING),
+        (no_credit_error(), UserFileStatus.FAILED),
+    ],
+)
+def test_a_rate_limited_provider_does_not_hold_the_thread(
+    db_session: Session, user_file: UserFile, error: Exception, status: UserFileStatus
+) -> None:
+    embedder = RateLimitedEmbedder(error)
+    with (
+        patch.object(
+            user_file_tasks,
+            "_load_user_file_documents",
+            lambda file_id, *_: ([make_doc(file_id)], []),
+        ),
+        embedder.patched(),
+    ):
+        process_user_file_impl(
+            user_file_id=str(user_file.id), tenant_id=_TENANT, redis_locking=True
+        )
+    assert embedder.requests > 1
+    assert 60 < embedder.waited_seconds < 120
     db_session.refresh(user_file)
     assert user_file.status == status
