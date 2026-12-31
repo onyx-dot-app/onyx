@@ -145,8 +145,12 @@ def issue_field_text(value: Any) -> str:
             return extract_text_from_adf(value)
         for key in ("value", "name", "displayName"):
             if key in value:
-                return issue_field_text(value[key])
-    return ""
+                # Cascading selects nest the child option under "child";
+                # index both levels, e.g. "Hardware, Laptop".
+                child_text = issue_field_text(value.get("child"))
+                parts = [issue_field_text(value[key]), child_text]
+                return ", ".join(part for part in parts if part)
+        return issue_field_text(value.get("child"))
 
 
 def build_jira_url(jira_base_url: str, issue_key: str) -> str:
