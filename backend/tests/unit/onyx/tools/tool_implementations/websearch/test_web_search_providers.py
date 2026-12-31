@@ -1,6 +1,9 @@
 import pytest
 
 from onyx.tools.tool_implementations.web_search.clients.brave_client import BraveClient
+from onyx.tools.tool_implementations.web_search.clients.context_dev_client import (
+    ContextDevSearchClient,
+)
 from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import (
     FirecrawlSearchClient,
 )
@@ -22,6 +25,7 @@ def test_provider_requires_api_key() -> None:
     assert provider_requires_api_key(WebSearchProviderType.GOOGLE_PSE) is True
     assert provider_requires_api_key(WebSearchProviderType.FIRECRAWL) is True
     assert provider_requires_api_key(WebSearchProviderType.PARALLEL) is True
+    assert provider_requires_api_key(WebSearchProviderType.CONTEXT_DEV) is True
     assert provider_requires_api_key(WebSearchProviderType.SEARXNG) is False
 
 
@@ -43,6 +47,27 @@ def test_build_searxng_provider_requires_base_url() -> None:
             api_key=None,
             config={},
         )
+
+
+def test_build_context_dev_provider_requires_api_key() -> None:
+    """Test that Context.dev provider requires an API key."""
+    with pytest.raises(ValueError, match="API key is required"):
+        build_search_provider_from_config(
+            provider_type=WebSearchProviderType.CONTEXT_DEV,
+            api_key=None,
+            config={},
+        )
+
+
+def test_build_context_dev_provider_with_optional_config() -> None:
+    provider = build_search_provider_from_config(
+        provider_type=WebSearchProviderType.CONTEXT_DEV,
+        api_key="test-api-key",
+        config={"num_results": "5", "timeout_seconds": "45"},
+    )
+    assert isinstance(provider, ContextDevSearchClient)
+    assert provider._num_results == 5  # noqa: SLF001
+    assert provider._timeout_seconds == 45  # noqa: SLF001
 
 
 def test_build_exa_provider_requires_api_key() -> None:

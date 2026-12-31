@@ -13,6 +13,9 @@ from onyx.tools.tool_implementations.open_url.onyx_web_crawler import (
 )
 from onyx.tools.tool_implementations.open_url.tavily import TavilyExtractClient
 from onyx.tools.tool_implementations.web_search.clients.brave_client import BraveClient
+from onyx.tools.tool_implementations.web_search.clients.context_dev_client import (
+    ContextDevSearchClient,
+)
 from onyx.tools.tool_implementations.web_search.clients.exa_client import ExaClient
 from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import (
     FirecrawlSearchClient,
@@ -148,6 +151,17 @@ def build_search_provider_from_config(
             ),
             mode=config.get("mode"),
             location=config.get("location"),
+        )
+    if provider_type == WebSearchProviderType.CONTEXT_DEV:
+        return ContextDevSearchClient(
+            api_key=api_key,
+            num_results=num_results,
+            timeout_seconds=_parse_positive_int_config(
+                raw_value=config.get("timeout_seconds"),
+                default=30,
+                provider_name="Context.dev",
+                config_key="timeout_seconds",
+            ),
         )
     if provider_type == WebSearchProviderType.GOOGLE_PSE:
         search_engine_id = (
