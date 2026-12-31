@@ -267,6 +267,10 @@ _CLEARABLE_PATCH_FIELDS = frozenset(
 )
 
 
+# Who an agent is shared with is for these levels to know.
+SHARING_VISIBLE_TO = (PersonaAccessLevel.OWNER, PersonaAccessLevel.EDITOR)
+
+
 class MinimalPersonaSnapshot(BaseModel):
     """Minimal persona model optimized for ChatPage.tsx - only includes fields actually used"""
 
@@ -320,6 +324,8 @@ class MinimalPersonaSnapshot(BaseModel):
         # Fail closed: the owner email is PII and is only included when a caller
         # explicitly opts in (owner / admin paths). See the DB-layer callers.
         include_owner_email: bool = False,
+        # Whether a user or group share exists. None reads the share relations.
+        has_shares: bool | None = None,
     ) -> "MinimalPersonaSnapshot":
         sources: set[DocumentSource] = set()
 
@@ -340,6 +346,9 @@ class MinimalPersonaSnapshot(BaseModel):
 
         if persona.user_files:
             sources.add(DocumentSource.USER_FILE)
+
+        if has_shares is None and user_permission in SHARING_VISIBLE_TO:
+            has_shares = bool(persona.user_shares or persona.group_shares)
 
         return MinimalPersonaSnapshot(
             id=persona.id,
@@ -363,13 +372,8 @@ class MinimalPersonaSnapshot(BaseModel):
             icon_name=persona.icon_name,
             is_public=persona.is_public,
             is_shared=(
-                bool(
-                    persona.user_shares
-                    or persona.group_shares
-                    or persona.owner_group_id is not None
-                )
-                if user_permission
-                in (PersonaAccessLevel.OWNER, PersonaAccessLevel.EDITOR)
+                has_shares or persona.owner_group_id is not None
+                if user_permission in SHARING_VISIBLE_TO
                 else None
             ),
             display_priority=persona.display_priority,

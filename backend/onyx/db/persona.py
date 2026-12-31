@@ -64,6 +64,7 @@ from onyx.db.persona_access import (
 from onyx.db.persona_sharing import (
     get_own_share_permissions,
     get_persona_access_level,
+    get_persona_ids_with_user_shares,
     get_user_group_ids_for_user,
     persona_ownership_is_vacant,
 )
@@ -77,6 +78,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import PersonaIntegrationLink
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
+    SHARING_VISIBLE_TO,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaSharedNotificationData,
@@ -1091,6 +1093,42 @@ def _user_may_view_persona_owner_email(user: User, persona: Persona) -> bool:
     )
 
 
+def _minimal_snapshots(
+    personas: Sequence[Persona],
+    user: User,
+    user_group_ids: set[int],
+    db_session: Session,
+) -> list[MinimalPersonaSnapshot]:
+    """The snapshots without a load of ``Persona.user_shares`` and
+    ``Persona.group_shares``, which hold the rows of every person."""
+    own_share_permissions = get_own_share_permissions(
+        db_session, user.id, user_group_ids, [persona.id for persona in personas]
+    )
+    levels = {
+        persona.id: get_persona_access_level(
+            persona, user, user_group_ids, own_share_permissions.get(persona.id, ())
+        )
+        for persona in personas
+    }
+    ids_with_user_shares = get_persona_ids_with_user_shares(
+        db_session,
+        [
+            persona_id
+            for persona_id, level in levels.items()
+            if level in SHARING_VISIBLE_TO
+        ],
+    )
+    return [
+        MinimalPersonaSnapshot.from_model(
+            persona,
+            user_permission=levels[persona.id],
+            include_owner_email=_user_may_view_persona_owner_email(user, persona),
+            has_shares=bool(persona.groups) or persona.id in ids_with_user_shares,
+        )
+        for persona in personas
+    ]
+
+
 def get_minimal_persona_snapshots_for_user(
     user: User,
     db_session: Session,
@@ -1121,19 +1159,7 @@ def get_minimal_persona_snapshots_for_user(
     )
     results = db_session.scalars(stmt).all()
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
-    own_share_permissions = get_own_share_permissions(
-        db_session, user.id, user_group_ids, [persona.id for persona in results]
-    )
-    snapshots = [
-        MinimalPersonaSnapshot.from_model(
-            persona,
-            user_permission=get_persona_access_level(
-                persona, user, user_group_ids, own_share_permissions.get(persona.id, ())
-            ),
-            include_owner_email=_user_may_view_persona_owner_email(user, persona),
-        )
-        for persona in results
-    ]
+    snapshots = _minimal_snapshots(results, user, user_group_ids, db_session)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
 
@@ -1274,19 +1300,7 @@ def get_minimal_persona_snapshots_paginated(
 
     results = db_session.scalars(stmt).all()
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
-    own_share_permissions = get_own_share_permissions(
-        db_session, user.id, user_group_ids, [persona.id for persona in results]
-    )
-    snapshots = [
-        MinimalPersonaSnapshot.from_model(
-            persona,
-            user_permission=get_persona_access_level(
-                persona, user, user_group_ids, own_share_permissions.get(persona.id, ())
-            ),
-            include_owner_email=_user_may_view_persona_owner_email(user, persona),
-        )
-        for persona in results
-    ]
+    snapshots = _minimal_snapshots(results, user, user_group_ids, db_session)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
 

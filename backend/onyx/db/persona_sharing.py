@@ -78,6 +78,19 @@ def get_own_share_permissions(
     return dict(permissions)
 
 
+def get_persona_ids_with_user_shares(
+    db_session: Session, persona_ids: Collection[int]
+) -> set[int]:
+    """Which of the personas have a share row for a person."""
+    return set(
+        db_session.scalars(
+            select(Persona__User.persona_id)
+            .where(Persona__User.persona_id.in_(persona_ids))
+            .distinct()
+        )
+    )
+
+
 def get_persona_access_level(
     persona: Persona,
     user: User,

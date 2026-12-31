@@ -371,3 +371,25 @@ def test_agent_list_leaves_no_partial_share_list_on_the_agent(
         world.other.id,
     }
     assert len(agent.group_shares) == 2
+
+
+@pytest.mark.parametrize("paginated", [False, True])
+def test_agent_list_shows_its_owner_what_is_shared_without_the_share_rows(
+    db_session: Session, paginated: bool
+) -> None:
+    world = World(db_session)
+    private = world.agent(world.user)
+    to_user = world.share(world.agent(world.user), world.other, VIEWER)
+    to_group = world.share(world.agent(world.user), world.group(world.other), VIEWER)
+    owned_by_group = _owned_by_group(world, world.group(world.user))
+    others = world.share(world.agent(), world.user, VIEWER)
+    agents = [private, to_user, to_group, owned_by_group, others]
+    ids = [agent.id for agent in agents]
+    db_session.expire_all()
+
+    listed = _agent_list(db_session, world.user, paginated)
+
+    assert [listed[id_].is_shared for id_ in ids] == [False, True, True, True, None]
+    assert all(
+        {"user_shares", "group_shares"} <= inspect(agent).unloaded for agent in agents
+    )
