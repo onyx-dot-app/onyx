@@ -2415,7 +2415,7 @@ def approve_hosted_page_requests(
     call."""
     _page_for_reader(artifact_id, user, db_session)
     approve_reviewed_requests__no_commit(
-        db_session, artifact_id, user, reviewed_list_hash=body.list_hash
+        db_session, artifact_id, user, reviewed_hash=body.approval_hash
     )
     db_session.commit()
     return review_page_requests(db_session, artifact_id, user)

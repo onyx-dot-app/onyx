@@ -2,7 +2,7 @@
 
 A data request runs on the login of the user who has the page open since
 db6106743108, so no code reads or writes the owner of a request or the
-owner's sign-in that a publish saw. The ORM no longer maps the three columns.
+owner's sign-in that a publish saw. The ORM does not map the three columns.
 Downgrade restores them empty: a request with no owner does not run on the
 earlier code until the page's owner turns it on.
 """

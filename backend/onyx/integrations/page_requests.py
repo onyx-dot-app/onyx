@@ -26,6 +26,7 @@ from onyx.db.enums import (
     IntegrationKind,
 )
 from onyx.db.hosted_page import (
+    get_page_publisher_id,
     is_hosted_page,
     lock_hosted_page__no_commit,
     lock_page_and_owner__no_commit,
@@ -35,8 +36,9 @@ from onyx.db.hosted_page_data import HOSTED_PAGE_DATA_MAX_DEPTH, is_deeper_than
 from onyx.db.hosted_page_request import (
     NewPageRequest,
     approve_page_requests__no_commit,
-    get_approved_list_hash,
+    get_approval_hash,
     get_page_request,
+    get_page_request_integration_ids,
     list_page_requests,
     replace_page_requests__no_commit,
 )
@@ -64,6 +66,7 @@ from onyx.integrations.models import (
 from onyx.integrations.policy import resolve_action_policies
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolResult
+from onyx.oauth.authorization_attempt import canonical_json_fingerprint
 from onyx.server.settings.store import load_page_data_requests_enabled
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -193,7 +196,8 @@ class PageRequestsApproval(BaseModel):
 
 def definition_hash(action: IntegrationAction) -> str:
     """A digest of what a call of the action sends and of its read mark. A
-    new description or display name does not change it."""
+    new description or display name does not change it. Stored with each
+    request: a change of its inputs stops every request until a new publish."""
     return hashlib.sha256(
         json.dumps(
             [
@@ -275,11 +279,40 @@ def same_json(left: JsonValue, right: JsonValue) -> bool:
     return left == right
 
 
-def list_hash(requests: Sequence[HostedPageRequest]) -> str:
-    """A digest of the list that a user approves: what each request reads,
-    and what its publish saw of its action."""
-    return hashlib.sha256(
-        json.dumps(
+def _shown_requests(
+    db_session: Session, user_id: UUID, artifact_id: UUID, version: int
+) -> set[str]:
+    """The names of the version's requests on an integration that the user
+    has access to. A user learns only the name of each other request."""
+    integration_ids = get_page_request_integration_ids(db_session, artifact_id, version)
+    usable = {
+        state.integration_id
+        for state in load_user_integration_states(
+            [user_id], db_session, set(integration_ids.values())
+        )
+    }
+    return {
+        name
+        for name, integration_id in integration_ids.items()
+        if integration_id in usable
+    }
+
+
+def approval_hash(
+    db_session: Session,
+    user_id: UUID,
+    artifact_id: UUID,
+    version: int,
+    requests: Sequence[HostedPageRequest],
+) -> str:
+    """A digest of what a user approves for a page: who published the
+    version, and what each request that the user is shown reads. Stored with
+    each approval: a change of its inputs asks the user again."""
+    shown = _shown_requests(db_session, user_id, artifact_id, version)
+    publisher = get_page_publisher_id(db_session, artifact_id, version)
+    return canonical_json_fingerprint(
+        [
+            str(publisher) if publisher is not None else None,
             [
                 [
                     request.name,
@@ -288,10 +321,22 @@ def list_hash(requests: Sequence[HostedPageRequest]) -> str:
                     request.definition_hash,
                 ]
                 for request in sorted(requests, key=lambda request: request.name)
+                if request.name in shown
             ],
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
+        ]
+    )
+
+
+def _is_approved(
+    db_session: Session,
+    user_id: UUID,
+    artifact_id: UUID,
+    version: int,
+    requests: Sequence[HostedPageRequest],
+) -> bool:
+    return get_approval_hash(db_session, artifact_id, user_id) == approval_hash(
+        db_session, user_id, artifact_id, version, requests
+    )
 
 
 def _page_not_found() -> OnyxError:
@@ -314,14 +359,6 @@ def _editable_page(
     if not may_publish:
         raise _page_not_found()
     return found[1]
-
-
-def _lock_page(db_session: Session, artifact_id: UUID) -> None:
-    """Locks the hosted page and its artifact until the transaction ends, so
-    a stop of the hosting, a publish of a file version and another publish
-    of the page's list wait."""
-    if lock_page_and_owner__no_commit(db_session, artifact_id) is None:
-        raise _page_not_found()
 
 
 def _stored_action(
@@ -452,8 +489,8 @@ def plan_page_requests(
     """What `user` approves to make `specs` the data requests of the page's
     newest version. None when the page already has exactly this list, so
     there is nothing to approve. Raises NOT_FOUND for a page that the user
-    may not publish to, and INVALID_INPUT for a new request that the user's
-    login cannot run."""
+    may not publish to, and INVALID_INPUT for a request of a new list that
+    the user's login cannot run."""
     page = _editable_page(db_session, artifact_id, user)
     if page.version is None:
         raise _page_not_found()
@@ -490,9 +527,11 @@ def publish_page_requests__no_commit(
 ) -> None:
     """Stores the list that `approver` approved for the page's newest
     version, and that approval, which lets the list run on the approver's
-    login. Every other user approves it when the page first asks for data.
-    CONFLICT for a newer version than the card's."""
-    _lock_page(db_session, approval.artifact_id)
+    login. CONFLICT for a newer version than the card's."""
+    # A stop of the hosting, a publish of a file version and another publish
+    # of the page's list wait.
+    if lock_page_and_owner__no_commit(db_session, approval.artifact_id) is None:
+        raise _page_not_found()
     page = _editable_page(db_session, approval.artifact_id, approver)
     if page.version != approval.version:
         raise OnyxError(
@@ -523,8 +562,12 @@ def publish_page_requests__no_commit(
         db_session,
         approval.artifact_id,
         approver.id,
-        list_hash(
-            list_page_requests(db_session, approval.artifact_id, approval.version)
+        approval_hash(
+            db_session,
+            approver.id,
+            approval.artifact_id,
+            approval.version,
+            list_page_requests(db_session, approval.artifact_id, approval.version),
         ),
     )
 
@@ -534,7 +577,8 @@ class PageRequestReview(BaseModel):
     what it reads, and why it does not run on that user's login now."""
 
     name: str
-    # None: the action is gone.
+    # None for a request on an integration that the user has no access to,
+    # and for one whose action is gone: the user gets only its name.
     integration_id: int | None
     app: str | None
     action: str | None
@@ -546,11 +590,8 @@ class PageRequestsReview(BaseModel):
     """What a user reviews before that user's login reads data for a page
     (GET /chat/pages/{artifact_id}/requests)."""
 
-    # The version that has these requests.
-    version: int
-    # The digest of this list. An approval names it.
-    list_hash: str
-    # The user approved this list.
+    # An approval names it.
+    approval_hash: str
     approved: bool
     requests: list[PageRequestReview]
 
@@ -569,50 +610,67 @@ def review_page_requests(
     user can open the page."""
     version = _newest_version(db_session, artifact_id)
     rows = list_page_requests(db_session, artifact_id, version)
+    shown = _shown_requests(db_session, user.id, artifact_id, version)
     requests: list[PageRequestReview] = []
     for row in rows:
         action = _stored_action(db_session, row)
+        if action is None or row.name not in shown:
+            requests.append(
+                PageRequestReview(
+                    name=row.name,
+                    integration_id=None,
+                    app=None,
+                    action=None,
+                    arguments={},
+                    cause=PageRequestStopCause.ACTION_UNAVAILABLE
+                    if action is None
+                    else PageRequestStopCause.NO_ACCESS,
+                )
+            )
+            continue
         requests.append(
             PageRequestReview(
                 name=row.name,
-                integration_id=action.integration_id if action is not None else None,
-                app=action.integration.name if action is not None else None,
-                action=action.display_name if action is not None else None,
+                integration_id=action.integration_id,
+                app=action.integration.name,
+                action=action.display_name,
                 arguments=row.arguments,
                 cause=page_request_problem(
                     db_session, user, action, row.definition_hash
                 ),
             )
         )
-    current = list_hash(rows)
+    current = approval_hash(db_session, user.id, artifact_id, version, rows)
     return PageRequestsReview(
-        version=version,
-        list_hash=current,
-        approved=get_approved_list_hash(db_session, artifact_id, user.id) == current,
+        approval_hash=current,
+        approved=get_approval_hash(db_session, artifact_id, user.id) == current,
         requests=requests,
     )
 
 
 def approve_reviewed_requests__no_commit(
-    db_session: Session, artifact_id: UUID, user: User, *, reviewed_list_hash: str
+    db_session: Session, artifact_id: UUID, user: User, *, reviewed_hash: str
 ) -> None:
-    """`user` approves the list that the user reviewed, which lets it run on
-    the user's login. The caller checks that the user can open the page.
-    CONFLICT when the page has another list now."""
+    """`user` approves the review with the digest `reviewed_hash`, which
+    lets its list run on the user's login. The caller checks that the user
+    can open the page. CONFLICT when the user's review differs now."""
     # A stop of the hosting waits, so the approval's page is there.
     if not lock_hosted_page__no_commit(db_session, artifact_id):
         raise _page_not_found()
-    rows = list_page_requests(
-        db_session, artifact_id, _newest_version(db_session, artifact_id)
+    version = _newest_version(db_session, artifact_id)
+    current = approval_hash(
+        db_session,
+        user.id,
+        artifact_id,
+        version,
+        list_page_requests(db_session, artifact_id, version),
     )
-    if list_hash(rows) != reviewed_list_hash:
+    if current != reviewed_hash:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "The artifact has other data requests now. Review them again.",
         )
-    approve_page_requests__no_commit(
-        db_session, artifact_id, user.id, reviewed_list_hash
-    )
+    approve_page_requests__no_commit(db_session, artifact_id, user.id, reviewed_hash)
 
 
 class PageRequestErrorReason(str, Enum):
@@ -735,9 +793,12 @@ def _checked_request(
         raise _stopped(cause)
     if action is None:
         raise RuntimeError("Bug: the rule passed a data request with no action")
-    approved = get_approved_list_hash(db_session, artifact_id, user_id)
-    if approved is None or approved != list_hash(
-        list_page_requests(db_session, artifact_id, version)
+    if not _is_approved(
+        db_session,
+        user_id,
+        artifact_id,
+        version,
+        list_page_requests(db_session, artifact_id, version),
     ):
         raise _stopped(PageRequestStopCause.NOT_APPROVED)
     return _CheckedRequest(
@@ -769,17 +830,14 @@ def kept_result_key(
             connection.id if connection is not None else None,
             enabled_at.isoformat() if enabled_at is not None else None,
         ]
-    digest = hashlib.sha256(
-        json.dumps(
-            [
-                request.integration_action_id,
-                request.arguments,
-                request.definition_hash,
-                own_sign_in,
-            ],
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
+    digest = canonical_json_fingerprint(
+        [
+            request.integration_action_id,
+            request.arguments,
+            request.definition_hash,
+            own_sign_in,
+        ]
+    )
     return f"hosted_page_request:{request.artifact_id}:{user.id}:{digest}"
 
 
@@ -930,15 +988,9 @@ def _check_again(
 def run_page_request(
     artifact_id: UUID, name: str, *, user_id: UUID, version: int, newest_version: int
 ) -> PageRequestData:
-    """The result of the data request `name` of a hosted page on the login
-    of the user, who may open the page and whose page shows `version`. Only
-    a request of the newest version runs, and only while the rule passes it
-    for the user and the user approved the list. Onyx keeps what one call
-    gave, also its failure, for that user only. Runs of one user's request
-    with nothing kept make one call between them: one run makes it, and the
-    others wait PAGE_REQUEST_WAIT_S for its answer and then get
-    `in_progress`. Raises OnyxError with a `reason`, a
-    PageRequestErrorReason."""
+    """The result of the data request `name` on the login of the user, whose
+    page shows `version`. One user's runs with nothing kept make one call
+    between them. Raises OnyxError with a `reason`, a PageRequestErrorReason."""
     if version != newest_version:
         raise _run_error(
             OnyxErrorCode.CONFLICT,

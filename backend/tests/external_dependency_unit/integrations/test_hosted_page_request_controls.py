@@ -204,11 +204,11 @@ def test_a_publish_is_the_publishers_approval_and_a_new_file_version_keeps_each_
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
     dashboard.add_viewer(db_session, other)
-    approved = page.list_hash(db_session)
+    approved = page.approval_hash(db_session)
     assert _approvals(db_session, page.id) == {owner.id: approved, other.id: approved}
 
     _publish_file(page.chat)
-    assert page.list_hash(db_session, 2) == approved
+    assert page.approval_hash(db_session, 2) == approved
     for user in (owner, other):
         assert dashboard.review(db_session, user).approved
         assert dashboard.run(user, version=2).result == {"open": 3}
@@ -299,7 +299,7 @@ def test_a_request_runs_only_with_the_callers_approval_of_the_list_that_the_page
     dashboard = _Dashboard(db_session, owner, server)
     of_page = HostedPageRequestApproval.artifact_id == dashboard.page.id
     db_session.execute(
-        update(HostedPageRequestApproval).where(of_page).values(list_hash="0" * 64)
+        update(HostedPageRequestApproval).where(of_page).values(approval_hash="0" * 64)
     )
     db_session.commit()
     assert dashboard.refused() == _stopped(Cause.NOT_APPROVED)
@@ -347,11 +347,11 @@ def test_a_publish_of_another_list_asks_each_earlier_approver_again(
     page = dashboard.page
     dashboard.add_viewer(db_session, other)
     assert dashboard.run(other).result == {"open": 3}
-    approved = page.list_hash(db_session)
+    approved = page.approval_hash(db_session)
 
     dashboard.publish(db_session, another_list(db_session, dashboard.app))
 
-    published = page.list_hash(db_session)
+    published = page.approval_hash(db_session)
     assert published != approved
     assert _approvals(db_session, page.id) == {owner.id: published, other.id: approved}
     # The publish is the owner's approval of the new list.
@@ -368,14 +368,14 @@ def test_an_approval_of_an_older_list_is_refused_and_stores_nothing(
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
     dashboard.add_viewer(db_session, other)
-    first = page.list_hash(db_session)
+    first = page.approval_hash(db_session)
     dashboard.publish(db_session, _other_arguments(db_session, dashboard.app))
-    reviewed = dashboard.review(db_session, other).list_hash
+    reviewed = dashboard.review(db_session, other).approval_hash
     dashboard.publish(db_session, _one_more_request(db_session, dashboard.app))
 
     with pytest.raises(OnyxError) as refused:
         approve_reviewed_requests__no_commit(
-            db_session, page.id, other, reviewed_list_hash=reviewed
+            db_session, page.id, other, reviewed_hash=reviewed
         )
     assert refused.value.error_code is OnyxErrorCode.CONFLICT
     db_session.rollback()
@@ -391,10 +391,10 @@ def test_the_review_tells_a_reader_what_stops_each_request_on_that_readers_login
     page = dashboard.page
     app = dashboard.app
     dashboard.share(db_session, other)
-    listed = page.list_hash(db_session)
+    listed = page.approval_hash(db_session)
 
     review = dashboard.review(db_session, owner)
-    assert (review.version, review.list_hash, review.approved) == (1, listed, True)
+    assert (review.approval_hash, review.approved) == (listed, True)
     assert review.requests == [
         PageRequestReview(
             name=REQUEST,
@@ -409,7 +409,7 @@ def test_the_review_tells_a_reader_what_stops_each_request_on_that_readers_login
     def on_viewers_login() -> tuple[bool, Cause | None]:
         review = dashboard.review(db_session, other)
         [request] = review.requests
-        assert (review.list_hash, request.name) == (listed, REQUEST)
+        assert (review.approval_hash, request.name) == (listed, REQUEST)
         return review.approved, request.cause
 
     assert on_viewers_login() == (False, Cause.NO_ACCESS)
@@ -474,18 +474,19 @@ def test_a_duplicate_has_the_list_and_asks_its_owner_to_approve_it(
         run_copy()
     assert (refused.value.extra or {}).get("cause") == Cause.NOT_APPROVED.value
     review = review_hosted_page_requests(copy_id, user=user, db_session=db_session)
-    assert (review.list_hash, review.approved) == (page.list_hash(db_session), False)
+    assert not review.approved
+    assert review.requests == dashboard.review(db_session, user).requests
 
     approve_hosted_page_requests(
         copy_id,
-        PageRequestsApprove(list_hash=review.list_hash),
+        PageRequestsApprove(approval_hash=review.approval_hash),
         user=user,
         db_session=db_session,
     )
     assert run_copy().result == {"open": 3}
     assert [call["authorization"] for call in server.calls] == [key, key]
     # The approval of the copy's list is for the copy only.
-    assert _approvals(db_session, copy_id) == {user.id: review.list_hash}
+    assert _approvals(db_session, copy_id) == {user.id: review.approval_hash}
 
 
 def _make_run_chat(db_session: Session, user: User, chat_id: UUID) -> None:

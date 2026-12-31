@@ -154,10 +154,8 @@ export function usePageRequestStopText(): (
 
 /** Answers the hosted page `artifactId`, for a `PageDataContext` around its
  * frame: its saved data, and the data requests of `version`, which the frame
- * shows. The requests run on the user's own login, so before the first one
- * of a frame, `showAsk` gets the question that `PageRequestsAccessModal`
- * asks, and the frame's calls wait for its end. `onStale` runs when the
- * server has a newer version. Null answers none. */
+ * shows. A frame's calls wait while `showAsk` holds its question. `onStale`
+ * runs when the server has a newer version. Null answers none. */
 export function usePageData(
   artifactId: string | null,
   version: number | null,

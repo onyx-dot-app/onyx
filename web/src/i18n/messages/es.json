@@ -14084,6 +14084,7 @@
         "app": {
           "requests": "{count, plural, one {# solicitud} other {# solicitudes}}",
           "requestsLabel": "Solicitudes de datos de {name}",
+          "noAccess": "Una aplicación que no puedes usar",
           "gone": "Una aplicación que ya no existe"
         },
         "skipButton": {

@@ -190,14 +190,14 @@ export async function handOverHostedPageAsAdmin(
 }
 
 /** The user allows the data requests of a hosted page, the list that the
- * user reviewed, to run on the user's own login. `listHash` is the
+ * user reviewed, to run on the user's own login. `approvalHash` is the
  * review's. The answer is the review after the call. A failed response
  * throws a `FetchError`, also when the page has another list now. */
 export function approveHostedPageRequests(
   artifactId: string,
-  listHash: string
+  approvalHash: string
 ): Promise<PageRequestsReview> {
-  const body: PageRequestsApprove = { list_hash: listHash };
+  const body: PageRequestsApprove = { approval_hash: approvalHash };
   return errorHandlingFetchWith<PageRequestsReview>(
     `${SWR_KEYS.hostedPageRequests(artifactId)}/approve`,
     {

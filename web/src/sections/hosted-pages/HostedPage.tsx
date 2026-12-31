@@ -659,7 +659,6 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   const [shared, setShared] = useState<SharedPage | null>(null);
   const detailsModal = useCreateModal();
   const [edited, setEdited] = useState<EditedPage | null>(null);
-  // Outside the page's cache, so a connect updates the app's integrations.
   const [ask, setAsk] = useState<PageRequestsAsk | null>(null);
   return (
     <>

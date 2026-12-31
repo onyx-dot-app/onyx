@@ -18,6 +18,7 @@ import {
   PAGE_REQUEST_STOP_CAUSES,
   type PageRequestsAsk,
   type PageRequestTarget,
+  waitsForItsApp,
 } from "@/lib/hostedPages/requests";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
@@ -40,6 +41,15 @@ const GITHUB = makeMemberIntegration({ id: 1, name: "GitHub" });
 const NOT_ALLOWED = makePageRequestsReview({ approved: false });
 const NEEDS_SIGN_IN = makePageRequestsReview({
   requests: [makePageRequest({ cause: "not_connected" })],
+});
+
+describe("waitsForItsApp", () => {
+  test("only a missing sign-in and an app that is off wait for the app", () => {
+    const waiting = [null, ...PAGE_REQUEST_STOP_CAUSES].filter((cause) =>
+      waitsForItsApp(makePageRequest({ cause }))
+    );
+    expect(waiting).toEqual(["no_access", "not_connected"]);
+  });
 });
 
 describe("canConnectAnApp", () => {

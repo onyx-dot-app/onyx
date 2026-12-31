@@ -1,9 +1,9 @@
 """add hosted page request approval
 
 hosted_page_request_approval has one row for each user who approved the data
-requests of a hosted page, with a digest of the list that the user approved.
-A data request runs on the login of the user who has the page open, and only
-after that user's approval of the page's list.
+requests of a hosted page, with a digest of what the user approved. A data
+request runs on the login of the user who has the page open, and only after
+that user's approval.
 
 Its foreign keys wait for open transactions that wrote hosted_page and user,
 so the table is created with a bounded lock wait.
@@ -32,7 +32,7 @@ def _create_approval_table() -> None:
         "hosted_page_request_approval",
         sa.Column("user_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("artifact_id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("list_hash", sa.String(), nullable=False),
+        sa.Column("approval_hash", sa.String(), nullable=False),
         sa.Column(
             "approved_at",
             sa.DateTime(timezone=True),

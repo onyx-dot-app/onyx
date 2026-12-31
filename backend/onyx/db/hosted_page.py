@@ -45,7 +45,6 @@ from onyx.db.hosted_page_request import (
     copy_page_requests__no_commit,
     delete_page_requests__no_commit,
     get_page_integration_names,
-    get_page_owner_id,
     list_page_requests,
 )
 from onyx.db.models import (
@@ -221,7 +220,11 @@ def lock_page_and_owner__no_commit(
     """The owner of the hosted page, or None for an artifact that is no page.
     It locks the artifact's row, then the page's, as a delete of the page
     does. Both stay locked until the transaction ends."""
-    owner_id = get_page_owner_id(db_session, artifact_id, lock=True)
+    owner_id = db_session.scalar(
+        select(ChatArtifact.user_id)
+        .where(ChatArtifact.id == artifact_id)
+        .with_for_update()
+    )
     if owner_id is None or not lock_hosted_page__no_commit(db_session, artifact_id):
         return None
     return owner_id
@@ -430,6 +433,19 @@ def note_page_version_published(
             db_session, artifact_id, publisher_id, old_version, new_version
         ):
             db_session.commit()
+
+
+def get_page_publisher_id(
+    db_session: Session, artifact_id: UUID, version: int
+) -> UUID | None:
+    """The user who published `version` of the page. None for a version of
+    an earlier release."""
+    return db_session.scalar(
+        select(ChatArtifactVersion.published_by).where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.version == version,
+        )
+    )
 
 
 def get_page_publisher_email(
@@ -1206,7 +1222,8 @@ def duplicate_page_for_user(
     of a new page in a new, empty chat of the user, and returns the new page.
     The copy has its own file and the data requests of `source`, and no
     shares, comments, pins, saved data or approvals. The caller checks that
-    the user can open `source`. The file store commits the file with its version, so the chat,
+    the user can open `source`. The file store commits the file with its
+    version, so the chat,
     the file and the hosting are three commits: a failure deletes the chat
     with what it has, and a process that stops between them leaves the user
     a chat that is empty or has the file, not hosted."""

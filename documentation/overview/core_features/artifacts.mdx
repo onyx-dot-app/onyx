@@ -272,21 +272,21 @@ Data requests work as follows:
 
 ### Allow an artifact to use your apps
 
-Before an artifact reads live data on your login, Onyx asks you. The dialog lists each app that the artifact reads. Select the number of requests of an app to see each request with its action and its inputs.
+Before an artifact reads live data on your login, Onyx asks you. The dialog lists each app that the artifact reads, and each request with its action and its inputs. For an app that you have no access to, the dialog shows only **An app that you cannot use** and the number of its requests.
 
 <Steps>
   <Step title="Connect the apps">
     Select **Connect** for an app that is not connected, and sign in or enter your key. An app that your admin did not give you shows **Ask your admin for access.**
   </Step>
   <Step title="Allow the requests">
-    Select **Allow**. The artifact then loads its data.
+    Read the requests, then select **Allow**. The button works one second after the dialog shows. The artifact then loads its data.
   </Step>
 </Steps>
 
 The dialog works as follows:
 
 - **Skip** closes the dialog. The artifact opens without the data that you did not allow or connect, and shows a message in its place. Reload the artifact to see the dialog again.
-- Onyx remembers that you allowed the requests of an artifact. It asks again when the artifact gets another list of requests.
+- Onyx remembers that you allowed the requests of an artifact. It asks again when the artifact gets another list of requests, when another person publishes a version of the artifact, and when you get access to another app of the list.
 - You do not see the dialog for requests that you published yourself: your approval on the card in the chat counts.
 - While an app of an artifact that you allowed is not connected, Onyx shows the dialog with **Connect** each time you open the artifact.
 
@@ -296,9 +296,9 @@ A request runs for you only while it could still be listed on your login. When a
 
 | Cause | What to do |
 | --- | --- |
-| You did not allow the artifact's requests, or the artifact has another list of requests now | Reload the artifact and select **Allow**. |
+| You did not allow the artifact's requests, or the artifact has another list of requests or a version from another person now | Reload the artifact and select **Allow**. |
 | You are not signed in to the app, or you turned the app off | Reload the artifact and select **Connect**. |
-| You have no access to the app, or a rule blocks the action or requires approval for it | Ask your admin. The request runs when the cause ends. |
+| You have no access to the app, or a rule blocks the action or requires approval for it | Ask your admin, or change your own rule for the action. The request runs when the cause ends. |
 | The action changed after the requests were published | The owner or an editor asks Onyx in a chat to publish the data requests again, and approves the list. |
 | Your admin has **Data Requests** off on the [Artifacts](/admins/managing_features/artifacts#settings) page of the Admin Panel | The request runs again when your admin turns the setting on. |
 

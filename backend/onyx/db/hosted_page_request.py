@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
 
 from onyx.db.models import (
-    ChatArtifact,
     HostedPageRequest,
     HostedPageRequestApproval,
     Integration,
@@ -22,18 +21,6 @@ class NewPageRequest(BaseModel):
     arguments: dict[str, JsonValue]
     # What the publish saw of the action.
     definition_hash: str
-
-
-def get_page_owner_id(
-    db_session: Session, artifact_id: UUID, *, lock: bool = False
-) -> UUID | None:
-    """The page's owner. With `lock`, the page's artifact stays locked until
-    the transaction ends, so a publish of a file version comes before or
-    after."""
-    statement = select(ChatArtifact.user_id).where(ChatArtifact.id == artifact_id)
-    if lock:
-        statement = statement.with_for_update()
-    return db_session.scalar(statement)
 
 
 def list_page_requests(
@@ -137,9 +124,7 @@ def copy_page_requests__no_commit(
     to_version: int,
 ) -> None:
     """Gives version `to_version` of an artifact the data requests of a
-    version, of the same artifact or of another one. A new version of a
-    page's file copies the version that the page showed, which is the one
-    that a publish of a list writes to, so it changes no request."""
+    version, of the same artifact or of another one."""
     copied = [
         HostedPageRequest.name,
         HostedPageRequest.integration_action_id,
@@ -157,13 +142,35 @@ def copy_page_requests__no_commit(
     )
 
 
-def get_approved_list_hash(
+def get_page_request_integration_ids(
+    db_session: Session, artifact_id: UUID, version: int
+) -> dict[str, int]:
+    """The integration of each data request of the version, by the request's
+    name. A request whose action is gone has none."""
+    return dict(
+        db_session.execute(
+            select(HostedPageRequest.name, IntegrationAction.integration_id)
+            .join(
+                IntegrationAction,
+                IntegrationAction.id == HostedPageRequest.integration_action_id,
+            )
+            .where(
+                HostedPageRequest.artifact_id == artifact_id,
+                HostedPageRequest.version == version,
+            )
+        )
+        .tuples()
+        .all()
+    )
+
+
+def get_approval_hash(
     db_session: Session, artifact_id: UUID, user_id: UUID
 ) -> str | None:
-    """The digest of the list of data requests that the user approved for
-    the page, or None for no approval."""
+    """The digest of what the user approved for the page, or None for no
+    approval."""
     return db_session.scalar(
-        select(HostedPageRequestApproval.list_hash).where(
+        select(HostedPageRequestApproval.approval_hash).where(
             HostedPageRequestApproval.artifact_id == artifact_id,
             HostedPageRequestApproval.user_id == user_id,
         )
@@ -171,12 +178,12 @@ def get_approved_list_hash(
 
 
 def approve_page_requests__no_commit(
-    db_session: Session, artifact_id: UUID, user_id: UUID, list_hash: str
+    db_session: Session, artifact_id: UUID, user_id: UUID, approval_hash: str
 ) -> None:
-    """Records that the user approved the list with this digest for the
-    page, in place of an approval of an earlier list."""
+    """Records the user's approval with this digest for the page, in place
+    of the user's approval before it."""
     statement = pg_insert(HostedPageRequestApproval).values(
-        artifact_id=artifact_id, user_id=user_id, list_hash=list_hash
+        artifact_id=artifact_id, user_id=user_id, approval_hash=approval_hash
     )
     db_session.execute(
         statement.on_conflict_do_update(
@@ -184,6 +191,9 @@ def approve_page_requests__no_commit(
                 HostedPageRequestApproval.user_id,
                 HostedPageRequestApproval.artifact_id,
             ],
-            set_={"list_hash": statement.excluded.list_hash, "approved_at": func.now()},
+            set_={
+                "approval_hash": statement.excluded.approval_hash,
+                "approved_at": func.now(),
+            },
         )
     )

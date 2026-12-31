@@ -14084,6 +14084,7 @@
         "app": {
           "requests": "{count, plural, one {طلب واحد} other {# طلبات}}",
           "requestsLabel": "طلبات بيانات {name}",
+          "noAccess": "تطبيق لا يمكنك استخدامه",
           "gone": "تطبيق لم يعد موجودًا"
         },
         "skipButton": {

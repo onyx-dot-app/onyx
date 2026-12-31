@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import type {
@@ -9,12 +9,13 @@ import type {
 } from "@onyx-ai/shared/api";
 import { Button, Collapsible, Modal } from "@opal/components";
 import { SvgPlug } from "@opal/icons";
-import { Content, Section, toast } from "@opal/layouts";
+import { Content, ContentAction, Section, toast } from "@opal/layouts";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { usePageRequestStopText } from "@/lib/hostedPages/hooks";
 import {
   canConnectAnApp,
+  waitsForItsApp,
   type PageRequestsAsk,
 } from "@/lib/hostedPages/requests";
 import { approveHostedPageRequests } from "@/lib/hostedPages/svc";
@@ -28,59 +29,72 @@ import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
-/** The requests of one app, in the list's order. `id` is null for the
- * requests whose action is gone. */
+// A page picks when the question shows, so Allow takes no press that the
+// page timed for it.
+const ALLOW_ARMS_AFTER_MS = 1000;
+
+/** The requests of one app, in the list's order. The user gets only the
+ * names of the other requests: `hidden` holds those of apps that the user
+ * has no access to, and `gone` those whose action is gone. */
 interface AppRequests {
-  id: number | null;
+  id: number | "hidden" | "gone";
   name: string | null;
   requests: PageRequestReview[];
 }
 
 function byApp(requests: readonly PageRequestReview[]): AppRequests[] {
-  const apps = new Map<number | null, AppRequests>();
+  const apps = new Map<AppRequests["id"], AppRequests>();
   for (const request of requests) {
-    const app = apps.get(request.integration_id) ?? {
-      id: request.integration_id,
-      name: request.app,
-      requests: [],
-    };
+    const id =
+      request.integration_id ??
+      (request.cause === "no_access" ? "hidden" : "gone");
+    const app = apps.get(id) ?? { id, name: request.app, requests: [] };
     app.requests.push(request);
-    apps.set(app.id, app);
+    apps.set(id, app);
   }
   return [...apps.values()];
 }
 
-// The app's own row says these, with Connect or the reason.
-const APP_CAUSES: readonly PageRequestReview["cause"][] = [
-  "not_connected",
-  "no_access",
-];
-
 interface AppRowProps {
   app: AppRequests;
-  /** The same app in the user's own list. Undefined: the user has no access
-   * to it, or the list did not load yet. */
+  /** The same app in the user's own list. Undefined: the list did not load
+   * yet, or the app left it. */
   member: MemberIntegration | undefined;
-  membersLoaded: boolean;
+  /** Shows the requests unfolded, for a list that the user answers. */
+  unfolded: boolean;
   onConnected: () => void;
 }
 
-function AppRow({ app, member, membersLoaded, onConnected }: AppRowProps) {
+function AppRow({ app, member, unfolded, onConnected }: AppRowProps) {
   const t = useTranslations("chat.hostedPage.requestsAccess");
   const stateCopy = useIntegrationStateCopy();
   const stopText = usePageRequestStopText();
   const returnPath = useReturnPath();
+  const count = t("app.requests", { count: app.requests.length });
+  if (typeof app.id !== "number")
+    return (
+      <ContentAction
+        icon={SvgPlug}
+        title={t(app.id === "hidden" ? "app.noAccess" : "app.gone")}
+        description={count}
+        rightChildren={
+          app.id === "hidden" && (
+            <MemberReasonText
+              access={{ state: "not_available", reason: "no_access" }}
+            />
+          )
+        }
+      />
+    );
   // Apps choose these names.
-  const name = app.name === null ? t("app.gone") : stripBidiControls(app.name);
-  const state =
-    member?.access.state ?? (membersLoaded ? "not_available" : undefined);
+  const name = stripBidiControls(app.name ?? "");
   return (
-    <Collapsible.Root>
+    <Collapsible.Root defaultOpen={unfolded}>
       <Collapsible.Header
         name={name}
-        foldLabel={t("app.requests", { count: app.requests.length })}
+        foldLabel={count}
         rightChildren={
-          member ? (
+          member && (
             <IntegrationConnectButton
               integration={member}
               returnPath={returnPath}
@@ -88,13 +102,6 @@ function AppRow({ app, member, membersLoaded, onConnected }: AppRowProps) {
               size="sm"
               prominence="primary"
             />
-          ) : (
-            membersLoaded &&
-            app.id !== null && (
-              <MemberReasonText
-                access={{ state: "not_available", reason: "no_access" }}
-              />
-            )
           )
         }
       >
@@ -102,11 +109,7 @@ function AppRow({ app, member, membersLoaded, onConnected }: AppRowProps) {
           icon={member ? integrationLogo(member) : SvgPlug}
           title={name}
           titleMaxLines={1}
-          description={
-            app.id === null || state === undefined
-              ? undefined
-              : stateCopy.memberLabel(state)
-          }
+          description={member && stateCopy.memberLabel(member.access.state)}
         />
       </Collapsible.Header>
       <Collapsible.Content paddingTop={2}>
@@ -114,8 +117,9 @@ function AppRow({ app, member, membersLoaded, onConnected }: AppRowProps) {
           label={t("app.requestsLabel", { name })}
           requests={app.requests.map((request) => ({
             ...request,
+            // The app's own row says what Connect can fix.
             note:
-              request.cause === null || APP_CAUSES.includes(request.cause)
+              request.cause === null || waitsForItsApp(request)
                 ? undefined
                 : stopText(request.cause),
           }))}
@@ -131,10 +135,8 @@ interface PageRequestsAccessModalProps {
 }
 
 /** What a user answers before a hosted page reads data on the user's own
- * login: each app that the page reads with its requests, Connect for an app
- * that needs it, and Allow for the list. Skip leaves the page without the
- * data that the user did not allow or connect. Mount it outside the page's
- * own SWR cache, so a connect updates the app's list of integrations. */
+ * login. Mount it outside the page's own SWR cache, so a connect updates
+ * the app's list of integrations. */
 export default function PageRequestsAccessModal({
   ask,
 }: PageRequestsAccessModalProps) {
@@ -143,7 +145,19 @@ export default function PageRequestsAccessModal({
   const { data: members } = useMemberIntegrations();
   const [review, setReview] = useState(ask.review);
   const [saving, setSaving] = useState(false);
+  // The digest of the list that Allow takes a press for. A list that shows
+  // in its place starts the wait again.
+  const [armedFor, setArmedFor] = useState<string | null>(null);
   const copy = review.approved ? "connect" : "allow";
+  const shownHash = review.approval_hash;
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setArmedFor(shownHash),
+      ALLOW_ARMS_AFTER_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [shownHash]);
 
   /** Shows the review as it is now, and ends the question once the user
    * allowed the list and Connect can fix no more of it. */
@@ -167,7 +181,9 @@ export default function PageRequestsAccessModal({
   async function allow() {
     setSaving(true);
     try {
-      await show(approveHostedPageRequests(ask.artifactId, review.list_hash));
+      await show(
+        approveHostedPageRequests(ask.artifactId, review.approval_hash)
+      );
     } catch (error) {
       toast.error(fetchErrorDetail(error) ?? t("allowError"));
       // The page can have another list now: the user reviews that one.
@@ -195,10 +211,10 @@ export default function PageRequestsAccessModal({
           <Section gap={1} height="auto" alignItems="stretch">
             {byApp(review.requests).map((app) => (
               <AppRow
-                key={app.id ?? "gone"}
+                key={app.id}
                 app={app}
                 member={members?.find((item) => item.id === app.id)}
-                membersLoaded={members !== undefined}
+                unfolded={!ask.review.approved}
                 onConnected={() => void readAgain()}
               />
             ))}
@@ -209,7 +225,10 @@ export default function PageRequestsAccessModal({
             {t("skipButton.label")}
           </Button>
           {!review.approved && (
-            <Button disabled={saving} onClick={() => void allow()}>
+            <Button
+              disabled={saving || armedFor !== shownHash}
+              onClick={() => void allow()}
+            >
               {t("allowButton.label")}
             </Button>
           )}

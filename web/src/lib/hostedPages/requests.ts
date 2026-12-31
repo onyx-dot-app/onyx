@@ -122,7 +122,11 @@ export interface PageRequestsAsk {
   done: () => void;
 }
 
-function waitsForItsApp(request: PageRequestsReview["requests"][number]) {
+/** Whether the request waits for its app: the user's sign-in, or the app
+ * turned on. */
+export function waitsForItsApp(
+  request: PageRequestsReview["requests"][number]
+): boolean {
   return request.cause === "not_connected" || request.cause === "no_access";
 }
 
@@ -157,12 +161,10 @@ async function hasAnAnswer(review: PageRequestsReview): Promise<boolean> {
   );
 }
 
-/** Asks the user about the data requests of a hosted page, before the first
- * call of a frame runs: `show` gets the question while an answer of the
- * user can make a request run, and null when it ends. It resolves when the
- * question ends, when there is none to ask, and when the frame goes. A
- * review that does not load asks nothing: the run route still refuses what
- * the user did not allow. */
+/** Shows the question of a page's data requests while an answer of the user
+ * can make one run, and resolves when it ends or there is none. A review
+ * that does not load asks nothing: the run route refuses what is not
+ * allowed. */
 export async function askBeforeFirstRequest(
   artifactId: string,
   frameGone: AbortSignal,
@@ -179,7 +181,7 @@ export async function askBeforeFirstRequest(
   }
   if (frameGone.aborted) return;
   await new Promise<void>((resolve) => {
-    // Skip, the close button and the frame's end can each end it.
+    // It can end more than one time. Only the first counts.
     let ended = false;
     const done = () => {
       if (ended) return;
@@ -194,9 +196,9 @@ export async function askBeforeFirstRequest(
 }
 
 /** Runs a data request of a hosted page on the server, on the login of the
- * user who has the page open, and gives the answer for the page's frame. It asks again
- * while another run makes the request's call, until `frameGone` ends. It
- * never rejects. */
+ * user who has the page open, and gives the answer for the page's frame. It
+ * asks again while another run makes the request's call, until `frameGone`
+ * ends. It never rejects. */
 export async function answerPageRequest(
   { artifactId, version, describe, onStale }: PageRequestTarget,
   call: PageRequestCall,

@@ -14084,6 +14084,7 @@
         "app": {
           "requests": "{count, plural, one {# 件のリクエスト} other {# 件のリクエスト}}",
           "requestsLabel": "{name} のデータリクエスト",
+          "noAccess": "利用できないアプリ",
           "gone": "存在しなくなったアプリ"
         },
         "skipButton": {

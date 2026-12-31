@@ -555,13 +555,13 @@ def test_a_hand_over_keeps_the_list_and_each_approval_and_asks_the_new_owner(
     dashboard.add_viewer(db_session, viewer)
     assert dashboard.run(owner).result == {"open": 3}
     assert dashboard.run(viewer).result == {"open": 3}
-    listed = page.list_hash(db_session)
+    listed = page.approval_hash(db_session)
     approvals = {owner.id: listed, viewer.id: listed}
     assert _approvals(db_session, page.id) == approvals
 
     _hand_over(db_session, admin, page.id, heir.id)
 
-    assert page.list_hash(db_session) == listed
+    assert page.approval_hash(db_session) == listed
     assert _approvals(db_session, page.id) == approvals
     # The viewer approved this list, on the viewer's own login.
     assert dashboard.review(db_session, viewer).approved
@@ -569,7 +569,7 @@ def test_a_hand_over_keeps_the_list_and_each_approval_and_asks_the_new_owner(
 
     # The new owner has no access to the app yet, and the review says so.
     review = dashboard.review(db_session, heir)
-    assert (review.list_hash, review.approved) == (listed, False)
+    assert (review.approval_hash, review.approved) == (listed, False)
     [request] = review.requests
     assert (request.name, request.app, request.action, request.arguments) == (
         REQUEST,
@@ -696,7 +696,7 @@ def test_a_hand_over_back_to_an_earlier_owner_keeps_that_owners_approval(
     _hand_over(db_session, admin, page_id, owner.id)
     # The first owner approved this list, and it runs on that owner's login.
     review = dashboard.review(db_session, owner)
-    assert (review.version, review.approved) == (2, True)
+    assert review.approved
     assert dashboard.run(owner, version=2).result == {"open": 3}
     # Not on the first owner's login for the shares of the second.
     dashboard.connect(db_session, viewer, "viewer-key")
@@ -708,7 +708,7 @@ def test_a_hand_over_back_to_an_earlier_owner_keeps_that_owners_approval(
         db_session,
         lambda: approve_hosted_page_requests(
             page_id,
-            PageRequestsApprove(list_hash="0" * 64),
+            PageRequestsApprove(approval_hash="0" * 64),
             user=viewer,
             db_session=db_session,
         ),
@@ -827,7 +827,7 @@ def test_a_card_that_the_old_owner_approves_after_the_hand_over_publishes_nothin
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
-    listed = page.list_hash(db_session)
+    listed = page.approval_hash(db_session)
     new_list = [_request(dashboard.app, name="closed_issues")]
     card = page.ask(new_list)
     assert isinstance(card, PendingToolInput)

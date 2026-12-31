@@ -251,7 +251,7 @@ def test_an_editors_list_runs_on_the_editors_login_at_once_and_the_owner_is_told
     assert len(_told(db_session, owner)) == 2
 
 
-def test_an_editors_version_that_keeps_the_list_keeps_each_approval_and_tells_nobody(
+def test_an_editors_version_that_keeps_the_list_asks_each_user_again_and_tells_nobody(
     db_session: Session, owner: User, editor: User, server: _Server
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
@@ -259,7 +259,7 @@ def test_an_editors_version_that_keeps_the_list_keeps_each_approval_and_tells_no
     publisher = _editor_of(db_session, dashboard, editor)
     same_list = [_request(dashboard.app)]
     approved = _approvals(db_session, page.id)
-    assert approved == {owner.id: page.list_hash(db_session)}
+    assert approved == {owner.id: page.approval_hash(db_session)}
 
     # A call that names no list, and one that names the list that the page has.
     assert publisher.ask(1, None) is None
@@ -270,10 +270,14 @@ def test_an_editors_version_that_keeps_the_list_keeps_each_approval_and_tells_no
     assert not named.is_error, named.content
     assert json.loads(str(named.content))["data_requests"] == [REQUEST]
     assert _versions(db_session, page.id) == [1, 2, 3]
-    assert page.list_hash(db_session, 3) == approved[owner.id]
+    # The owner approved the list under a version of the owner's own. The
+    # code of the page is the editor's now, so the owner answers again.
+    assert _approvals(db_session, page.id) == approved
+    assert page.approval_hash(db_session, 3) != approved[owner.id]
+    assert dashboard.refused(owner, version=3) == NOT_APPROVED
+    dashboard.approve(db_session, owner)
     assert dashboard.run(owner, version=3).result == {"open": 3}
     # The editor got no card for the list that the page has, so approved nothing.
-    assert _approvals(db_session, page.id) == approved
     assert dashboard.refused(editor, version=3) == NOT_APPROVED
     assert _told(db_session, owner) == []
 

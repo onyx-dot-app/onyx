@@ -14084,6 +14084,7 @@
         "app": {
           "requests": "{count, plural, one {# 个请求} other {# 个请求}}",
           "requestsLabel": "{name} 的数据请求",
+          "noAccess": "你无法使用的应用",
           "gone": "已不存在的应用"
         },
         "skipButton": {

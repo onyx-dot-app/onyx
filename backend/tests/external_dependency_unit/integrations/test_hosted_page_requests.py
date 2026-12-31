@@ -74,15 +74,17 @@ from onyx.integrations.models import (
 from onyx.integrations.page_requests import (
     PAGE_REQUEST_ARGUMENTS_MAX_BYTES,
     PAGE_REQUESTS_MAX,
+    PageRequestReview,
     PageRequestsApproval,
     PageRequestSpec,
     PageRequestStopCause,
+    approval_hash,
     approve_reviewed_requests__no_commit,
     definition_hash,
-    list_hash,
     page_request_problem,
     plan_page_requests,
     publish_page_requests__no_commit,
+    review_page_requests,
 )
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -331,8 +333,17 @@ class _Page:
         db_session.expire_all()
         return list_page_requests(db_session, self.id, version)
 
-    def list_hash(self, db_session: Session, version: int = 1) -> str:
-        return list_hash(self.requests(db_session, version))
+    def approval_hash(
+        self, db_session: Session, version: int = 1, *, user: User | None = None
+    ) -> str:
+        """What the page's owner, or `user`, approves for the version."""
+        return approval_hash(
+            db_session,
+            (user or self.user).id,
+            self.id,
+            version,
+            self.requests(db_session, version),
+        )
 
 
 def _approve(db_session: Session, request_id: str) -> None:
@@ -348,7 +359,8 @@ def _approvals(db_session: Session, page_id: UUID) -> dict[UUID, str]:
     return dict(
         db_session.execute(
             select(
-                HostedPageRequestApproval.user_id, HostedPageRequestApproval.list_hash
+                HostedPageRequestApproval.user_id,
+                HostedPageRequestApproval.approval_hash,
             ).where(HostedPageRequestApproval.artifact_id == page_id)
         )
         .tuples()
@@ -654,7 +666,7 @@ def test_a_new_list_waits_for_the_users_approval_and_the_card_is_what_is_stored(
     )
     assert stored.definition_hash == definition_hash(read)
     # The card is also the user's approval to run the list on the user's login.
-    assert _approvals(db_session, page.id) == {owner.id: list_hash([stored])}
+    assert _approvals(db_session, page.id) == {owner.id: page.approval_hash(db_session)}
 
     # The page has this list, so a second call asks nothing and changes nothing.
     assert page.ask(requests) is None
@@ -883,7 +895,9 @@ def test_a_list_is_checked_on_the_login_of_the_user_who_publishes_it(
     db_session.commit()
     [stored] = page.requests(db_session)
     assert stored.integration_action_id == editors_action_id
-    assert _approvals(db_session, page.id) == {other.id: list_hash([stored])}
+    assert _approvals(db_session, page.id) == {
+        other.id: page.approval_hash(db_session, user=other)
+    }
 
     with pytest.raises(OnyxError) as refused:
         plan_page_requests(db_session, page.id, other, [_spec(owners_app)])
@@ -922,7 +936,7 @@ def test_a_publish_of_the_pages_own_list_asks_nothing_of_the_publisher(
     _editor(db_session, page, other)
 
     assert plan_page_requests(db_session, page.id, other, [_spec(owners_app)]) is None
-    assert _approvals(db_session, page.id) == {owner.id: page.list_hash(db_session)}
+    assert _approvals(db_session, page.id) == {owner.id: page.approval_hash(db_session)}
     # Another list on that app is new, so the editor's own login must run it.
     with pytest.raises(OnyxError) as refused:
         plan_page_requests(
@@ -932,6 +946,48 @@ def test_a_publish_of_the_pages_own_list_asks_nothing_of_the_publisher(
             [_spec(owners_app, arguments={"state": "closed"})],
         )
     assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_a_user_with_no_access_to_an_app_gets_only_the_names_of_its_requests(
+    db_session: Session, owner: User, other: User
+) -> None:
+    private = _app(db_session, owner, own_sign_in=True, only_for=owner)
+    add_connection(db_session, private, owner.id, _key("k1"))
+    shared = _app(db_session, owner, other)
+    page = _Page(db_session, owner)
+    page.publish(
+        db_session,
+        [_request(private, name="private"), _request(shared, name="shared")],
+    )
+
+    review = review_page_requests(db_session, page.id, other)
+    hidden, shown = review.requests
+    assert hidden == PageRequestReview(
+        name="private",
+        integration_id=None,
+        app=None,
+        action=None,
+        arguments={},
+        cause=Cause.NO_ACCESS,
+    )
+    assert (shown.integration_id, shown.arguments, shown.cause) == (
+        shared.id,
+        {"state": "open"},
+        None,
+    )
+    # The owner is shown both, so the two users approve different things.
+    assert review.approval_hash != page.approval_hash(db_session)
+
+    approve_reviewed_requests__no_commit(
+        db_session, page.id, other, reviewed_hash=review.approval_hash
+    )
+    db_session.commit()
+    assert review_page_requests(db_session, page.id, other).approved
+    # With access to the other app the user is shown more, and answers again.
+    give_access(db_session, [private])
+    again = review_page_requests(db_session, page.id, other)
+    assert not again.approved
+    assert [request.app for request in again.requests] == [private.name, shared.name]
 
 
 def test_a_new_file_version_keeps_the_list_and_a_deleted_version_drops_its_rows(
@@ -947,7 +1003,7 @@ def test_a_new_file_version_keeps_the_list_and_a_deleted_version_drops_its_rows(
     ]
     assert len(first) == 2
     approved = _approvals(db_session, page.id)
-    assert approved == {owner.id: page.list_hash(db_session)}
+    assert approved == {owner.id: page.approval_hash(db_session)}
 
     assert _publish_file(page.chat).version == 2
     assert [
@@ -956,7 +1012,7 @@ def test_a_new_file_version_keeps_the_list_and_a_deleted_version_drops_its_rows(
     ] == first
     # The same list, so the approval of it stands for the new version.
     assert _approvals(db_session, page.id) == approved
-    assert page.list_hash(db_session, 2) == approved[owner.id]
+    assert page.approval_hash(db_session, 2) == approved[owner.id]
     # The newest version has the list, so the same list asks nothing.
     assert page.ask([_request(app), _request(app, name="all_issues")]) is None
 
@@ -1229,9 +1285,9 @@ def test_a_stop_of_the_hosting_removes_each_users_approval(
     app = _app(db_session, owner, other)
     page = _Page(db_session, owner)
     page.publish(db_session, [_request(app)])
-    approved = page.list_hash(db_session)
+    approved = page.approval_hash(db_session)
     approve_reviewed_requests__no_commit(
-        db_session, page.id, other, reviewed_list_hash=approved
+        db_session, page.id, other, reviewed_hash=approved
     )
     db_session.commit()
     assert _approvals(db_session, page.id) == {owner.id: approved, other.id: approved}
@@ -1242,7 +1298,7 @@ def test_a_stop_of_the_hosting_removes_each_users_approval(
 
     # The page is hosted again with the same list: only its publisher approved it.
     page.publish(db_session, [_request(app)])
-    assert page.list_hash(db_session) == approved
+    assert page.approval_hash(db_session) == approved
     assert _approvals(db_session, page.id) == {owner.id: approved}
 
 

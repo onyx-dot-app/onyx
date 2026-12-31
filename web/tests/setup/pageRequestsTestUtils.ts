@@ -23,8 +23,7 @@ export function makePageRequestsReview(
   overrides: Partial<PageRequestsReview> = {}
 ): PageRequestsReview {
   return {
-    version: 3,
-    list_hash: "hash-1",
+    approval_hash: "hash-1",
     approved: true,
     requests: [makePageRequest()],
     ...overrides,

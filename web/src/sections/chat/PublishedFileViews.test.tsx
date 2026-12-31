@@ -330,7 +330,7 @@ describe("a file that the user can host as a page", () => {
 
   async function expectPreviewFrame(
     hosted: boolean,
-    review = makePageRequestsReview({ version: 4 })
+    review = makePageRequestsReview()
   ) {
     jest
       .mocked(fetchChatFile)
@@ -424,7 +424,7 @@ describe("a file that the user can host as a page", () => {
   test("a page that runs in the preview asks about its list before its data requests run", async () => {
     const frame = await expectPreviewFrame(
       true,
-      makePageRequestsReview({ version: 4, approved: false })
+      makePageRequestsReview({ approved: false })
     );
     await fromPage(frame, { type: "runRequest", id: 1, name: "open_issues" });
     const dialog = within(await screen.findByRole("dialog"));

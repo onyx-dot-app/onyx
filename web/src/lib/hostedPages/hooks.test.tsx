@@ -173,8 +173,8 @@ describe("usePageData", () => {
     fetched_at: "now",
   };
   const ANSWER = { ok: true, result: { result: 1, fetchedAt: "now" } };
-  const ALLOWED = makePageRequestsReview({ version: 2 });
-  const NOT_ALLOWED = makePageRequestsReview({ version: 2, approved: false });
+  const ALLOWED = makePageRequestsReview();
+  const NOT_ALLOWED = makePageRequestsReview({ approved: false });
   const copy = messages.chat.hostedPage.dataRequest.error;
   const open = new AbortController().signal;
 

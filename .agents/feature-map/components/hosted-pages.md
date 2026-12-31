@@ -484,12 +484,15 @@ stops when its action is not what the publish saw.
 A stop from a rule, from lost access or from a missing sign-in ends when its cause ends. A digest that
 differs needs a new publish. `PageRequestStopCause` names each cause.
 A user approves a list, not a request: `hosted_page_request_approval` has one
-row for each user and page with `integrations/page_requests.py:list_hash`
-of the list that the user approved, a digest of each request's name, action,
-arguments and definition digest. A run with no row, or with the digest of
-another list, is stopped with `not_approved`. So a publish of another list
-asks every user again, and a new file version, which copies the list, asks
-nobody. The row hangs on `hosted_page`, so a stop of the hosting removes it.
+row for each user and page with `integrations/page_requests.py:approval_hash`
+of what the user approved. The digest covers who published the newest
+version, and the name, action, arguments and definition digest of each
+request on an integration that the user has access to
+(`_shown_requests`). A run with no row, or with another digest, is stopped
+with `not_approved`. So a publish of another list asks every other user
+again, a version that another user publishes asks each user again, a grant
+of access to another app of the list asks that user again, and a new
+version by the same publisher, which copies the list, asks nobody. The row hangs on `hosted_page`, so a stop of the hosting removes it.
 The agent publishes a list with the `data_requests` argument of `host_page`,
 or of `publish_page_version`
 (`tools/tool_implementations/sandbox/page_tools.py:PublishPageVersionTool`)
@@ -593,12 +596,14 @@ A user who can open a page reads
 `GET /chat/pages/{artifact_id}/requests`
 (`integrations/page_requests.py:review_page_requests`): each request of the
 newest version with its integration, its action, its arguments and the cause
-that stops it on this user's login, the digest of the list, and whether the
-user approved it. A reader sees the name of each app that a page reads, also
-of an app that the reader cannot use. `POST /chat/pages/{artifact_id}/requests/approve`
-(`approve_reviewed_requests__no_commit`) records the user's approval of the
-list with the digest that the user reviewed, and answers CONFLICT when the
-page has another list now. Both routes resolve the page with `_page_for_reader`.
+that stops it on this user's login, the user's digest, and whether the
+user approved it. Of a request on an integration that the user has no access
+to, and of one whose action is gone, the user gets only the name, as the
+member routes of [[mcp-and-custom-tools]] hide such an integration.
+`POST /chat/pages/{artifact_id}/requests/approve`
+(`approve_reviewed_requests__no_commit`) records the user's approval with
+the digest that the user reviewed, and answers CONFLICT when the user's
+digest differs now. Both routes resolve the page with `_page_for_reader`.
 
 A page runs a request with
 `POST /chat/pages/{artifact_id}/requests/{name}/run`
@@ -803,16 +808,20 @@ admin's setting, shown as the Data Requests switch of the admin page
 (`views/admin/HostedPagesPage.tsx`) while published artifacts are on.
 Before the first `runRequest` of a frame goes to the server,
 `lib/hostedPages/requests.ts:askBeforeFirstRequest` reads the review, and
-the frame's calls wait in their queue. It asks nothing for a list that the
-user approved and whose apps Connect cannot fix
+the frame's calls wait in their queue. It asks nothing when no answer of the
+user can make a request run (`hasAnAnswer`): the list is approved or the
+rule passes none of its requests, and Connect can fix no app
 (`canConnectAnApp`, from the user's own list of integrations). Else
 `sections/hosted-pages/HostedPage.tsx` and the chat's file tab
 (`sections/chat/PublishedFileViews.tsx`) show
 `sections/hosted-pages/PageRequestsAccessModal.tsx`: one row for each app
 with its state and its requests (`sections/hosted-pages/PageRequestList.tsx`, which the
-approval card also uses), `sections/plugins/IntegrationConnectButton.tsx`
+approval card also uses), unfolded while the list is not approved, one row
+for the requests that the user gets only by name,
+`sections/plugins/IntegrationConnectButton.tsx`
 for an app that the user can connect, Allow while the list is not approved,
-and Skip. The question ends when the user approved the list and Connect can
+and Skip. The page picks when the question shows, so Allow takes a press
+only `ALLOW_ARMS_AFTER_MS` after it. The question ends when the user approved the list and Connect can
 fix no more of it, on Skip, and when the frame goes. The calls then go to
 the server, which stops each one that the user did not allow or cannot run.
 The question is one for each frame, so a page that loads again asks again.
@@ -907,8 +916,9 @@ page's code cannot draw or answer it.
    rule serves data after an admin, the user or the app stopped it.
 8. `page-requests-run-on-the-caller` **A data request runs only on the login
    of the user who asked for it, and only after that user approved the
-   page's list.** `integrations/page_requests.py:run_page_request` takes the
-   caller, checks the approval (`list_hash`) beside the rule, and keeps each
+   page's list as that user is shown it, from that publisher.**
+   `integrations/page_requests.py:run_page_request` takes the
+   caller, checks the approval (`approval_hash`) beside the rule, and keeps each
    outcome under that user (`kept_result_key`). Code that runs a request
    for a user on another login, that returns one user's kept outcome to
    another user, or that skips the approval reads a person's data for a

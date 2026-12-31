@@ -343,7 +343,9 @@ class _Dashboard:
         """The user's approval of the list that the user's review shows."""
         return approve_hosted_page_requests(
             self.page.id,
-            PageRequestsApprove(list_hash=self.review(db_session, user).list_hash),
+            PageRequestsApprove(
+                approval_hash=self.review(db_session, user).approval_hash
+            ),
             user=user,
             db_session=db_session,
         )
@@ -592,13 +594,14 @@ class _Http:
         return response.status_code, response.json()
 
     def approve(
-        self, user: User, page_id: UUID, list_hash: str
+        self, user: User, page_id: UUID, approval_hash: str
     ) -> tuple[int, dict[str, JsonValue]]:
         """The status and the JSON body of the approval by `user` of the
         list with this digest."""
         self.caller = user
         response = self.client.post(
-            f"/chat/pages/{page_id}/requests/approve", json={"list_hash": list_hash}
+            f"/chat/pages/{page_id}/requests/approve",
+            json={"approval_hash": approval_hash},
         )
         return response.status_code, response.json()
 
@@ -652,7 +655,7 @@ def test_the_review_and_approval_routes_answer_a_shared_viewer_only(
     the answer of a page that does not exist, and approves nothing."""
     dashboard = _Dashboard(db_session, owner, server)
     page_id = dashboard.page.id
-    listed = dashboard.page.list_hash(db_session)
+    listed = dashboard.page.approval_hash(db_session)
     dashboard.connect(db_session, other, "viewer-key")
     http = _Http(other)
     no_page = http.review(other, uuid4())
@@ -666,7 +669,7 @@ def test_the_review_and_approval_routes_answer_a_shared_viewer_only(
     status, body = http.review(other, page_id)
     assert status == 200
     review = PageRequestsReview.model_validate(body)
-    assert (review.version, review.list_hash, review.approved) == (1, listed, False)
+    assert (review.approval_hash, review.approved) == (listed, False)
     assert [(request.name, request.cause) for request in review.requests] == [
         (REQUEST, None)
     ]

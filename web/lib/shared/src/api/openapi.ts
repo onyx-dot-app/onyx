@@ -23474,8 +23474,8 @@ export interface components {
          *     user's login (POST /chat/pages/{artifact_id}/requests/approve).
          */
         PageRequestsApprove: {
-            /** List Hash */
-            list_hash: string;
+            /** Approval Hash */
+            approval_hash: string;
         };
         /**
          * PageRequestsReview
@@ -23483,10 +23483,8 @@ export interface components {
          *     (GET /chat/pages/{artifact_id}/requests).
          */
         PageRequestsReview: {
-            /** Version */
-            version: number;
-            /** List Hash */
-            list_hash: string;
+            /** Approval Hash */
+            approval_hash: string;
             /** Approved */
             approved: boolean;
             /** Requests */

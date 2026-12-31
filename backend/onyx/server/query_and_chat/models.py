@@ -1011,8 +1011,8 @@ class PageRequestsApprove(BaseModel):
     """A user's approval of a hosted page's data requests, which run on that
     user's login (POST /chat/pages/{artifact_id}/requests/approve)."""
 
-    # The digest of the list that the user reviewed.
-    list_hash: str
+    # The digest of the review that the user answers.
+    approval_hash: str
 
 
 class PageRequestResult(BaseModel):

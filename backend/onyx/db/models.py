@@ -6524,7 +6524,7 @@ class HostedPageRequestApproval(Base):
         primary_key=True,
     )
     # A digest of the list that the user approved.
-    list_hash: Mapped[str] = mapped_column(String, nullable=False)
+    approval_hash: Mapped[str] = mapped_column(String, nullable=False)
     approved_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

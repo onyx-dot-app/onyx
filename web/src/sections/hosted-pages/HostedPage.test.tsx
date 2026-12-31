@@ -421,16 +421,29 @@ describe("HostedPage", () => {
   });
 
   test("Allow saves the user's approval, and then the data request runs in the same frame", async () => {
-    await renderPage(json(PAGE));
-    const { frame, answered, dialog } = await askForData(NOT_ALLOWED);
-    await setupUser().click(dialog.getByRole("button", { name: "Allow" }));
+    jest.useFakeTimers();
+    try {
+      await renderPage(json(PAGE));
+      const { frame, answered, dialog } = await askForData(NOT_ALLOWED);
+      const allow = dialog.getByRole("button", { name: "Allow" });
+      // Allow takes no press in the first second after the dialog shows.
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(allow).toBeEnabled();
+      await setupUser({ advanceTimers: jest.advanceTimersByTime }).click(allow);
 
-    await waitFor(() => expect(answered).toHaveBeenCalledWith(ANSWER, "*"));
-    const sent = fetchMock.mock.calls.map(([url]) => url);
-    expect(sent).toContain(`${REQUESTS}/approve`);
-    expect(sent.indexOf(`${REQUESTS}/approve`)).toBeLessThan(sent.indexOf(RUN));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.querySelector("iframe")).toBe(frame);
+      await waitFor(() => expect(answered).toHaveBeenCalledWith(ANSWER, "*"));
+      const sent = fetchMock.mock.calls.map(([url]) => url);
+      expect(sent).toContain(`${REQUESTS}/approve`);
+      expect(sent.indexOf(`${REQUESTS}/approve`)).toBeLessThan(
+        sent.indexOf(RUN)
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector("iframe")).toBe(frame);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a page that loads again asks again, and the calls of one frame ask one time", async () => {

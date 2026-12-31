@@ -22,7 +22,7 @@ Open **Admin Panel → Artifacts** (`/admin/artifacts`), in the **Apps and Artif
 | --- | --- | --- |
 | **Artifacts** | On | Lets users publish an HTML file from a chat as an artifact, open artifacts, and share them. |
 | **Keep Unused Artifacts For** | 90 days | Sets how long Onyx keeps an artifact that nobody opens. Select 30, 60, 90, 180, or 365 days. The setting shows while **Artifacts** is on. |
-| **Data Requests** | On | Lets a published artifact read data through its owner's integrations, for everyone who can open the artifact. The setting shows while **Artifacts** is on. |
+| **Data Requests** | On | Lets a published artifact read data through the integrations of each person who opens it, after that person allows it. The setting shows while **Artifacts** is on. |
 
 **Artifacts** and **Data Requests** are on by default, also on a deployment that you upgrade from a release without published artifacts. To keep published artifacts off for your workspace, turn **Artifacts** off. A setting that you turn off stays off.
 
@@ -69,7 +69,8 @@ Data requests also follow these rules:
 
 - A request runs for a person only while the integration marks its action as a read action, the person has the integration turned on and is signed in to it, and no rule of an admin or of that person blocks the action or requires approval for it. No new control is needed for integrations: the rules that decide who can use an integration decide who can build an artifact on it and who gets its live data.
 - A data request never runs on the login of another person. A person who has no access to the integration, or who does not allow the requests, sees the artifact without that data.
-- An editor of the artifact can change its data requests. The owner gets a notification, and Onyx asks each person again before the new list runs on their login.
+- An editor of the artifact can change its data requests. The owner gets a notification, and Onyx asks each person again before the new list runs on their login. Onyx also asks again when another person publishes a version of the artifact.
+- A person sees the app, the action, and the inputs of a request only for an app that the person has access to.
 - An automation cannot change the data requests of an artifact. A new version that a run publishes keeps the list that the artifact has.
 - When the owner of an artifact is deactivated, the artifact still opens for the people that it is shared with, and its data requests still run on their logins.
 

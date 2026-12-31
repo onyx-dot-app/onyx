@@ -14084,6 +14084,7 @@
         "app": {
           "requests": "{count, plural, one {요청 #개} other {요청 #개}}",
           "requestsLabel": "{name}의 데이터 요청",
+          "noAccess": "사용할 수 없는 앱",
           "gone": "더 이상 없는 앱"
         },
         "skipButton": {
