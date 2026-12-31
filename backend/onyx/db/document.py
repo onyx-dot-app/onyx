@@ -1,7 +1,7 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
@@ -12,6 +12,7 @@ from sqlalchemy import (
     CompoundSelect,
     Integer,
     Result,
+    Row,
     ScalarResult,
     Select,
     String,
@@ -297,16 +298,49 @@ def get_documents_for_cc_pair(
     return list(db_session.scalars(stmt).all())
 
 
+# Reads of every document of a cc-pair read at most this many rows per command,
+# so that each stays far under a statement_timeout on the role. A pair can hold
+# millions of documents.
+_CC_PAIR_READ_BATCH_SIZE = 5000
+
+
+def _stream_document_id_batches(
+    db_session: Session, connector_id: int, credential_id: int
+) -> Iterator[Sequence[str]]:
+    """The ids of the pair's documents, through a server-side cursor."""
+    doc_ids_stmt = select(DocumentByConnectorCredentialPair.id).where(
+        DocumentByConnectorCredentialPair.connector_id == connector_id,
+        DocumentByConnectorCredentialPair.credential_id == credential_id,
+    )
+    yield from db_session.scalars(
+        doc_ids_stmt.execution_options(yield_per=_CC_PAIR_READ_BATCH_SIZE)
+    ).partitions()
+
+
 def get_document_ids_for_connector_credential_pair(
     db_session: Session, connector_id: int, credential_id: int
 ) -> list[str]:
-    doc_ids_stmt = select(DocumentByConnectorCredentialPair.id).where(
-        and_(
-            DocumentByConnectorCredentialPair.connector_id == connector_id,
-            DocumentByConnectorCredentialPair.credential_id == credential_id,
+    return [
+        doc_id
+        for batch in _stream_document_id_batches(
+            db_session, connector_id, credential_id
         )
-    )
-    return list(db_session.execute(doc_ids_stmt).scalars().all())
+        for doc_id in batch
+    ]
+
+
+def stream_document_columns_for_connector_credential_pair(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    columns: Select[Any],
+) -> Iterator[Row[Any]]:
+    """The rows of `columns`, a select of Document columns, for the documents of
+    the pair, in no order. Each batch loads its documents by id. One cursor over
+    a join is not bounded: Postgres can read a whole table into a hash before it
+    returns the first row."""
+    for batch in _stream_document_id_batches(db_session, connector_id, credential_id):
+        yield from db_session.execute(columns.where(DbDocument.id.in_(batch)))
 
 
 def get_document_ids_for_cc_pair_batch(
@@ -541,42 +575,30 @@ def get_documents_for_connector_credential_pair_limited_columns(
     credential_id: int,
     sort_order: SortOrder | None = None,
 ) -> Sequence[DocumentRow]:
-    doc_ids_subquery = select(DocumentByConnectorCredentialPair.id).where(
-        and_(
-            DocumentByConnectorCredentialPair.connector_id == connector_id,
-            DocumentByConnectorCredentialPair.credential_id == credential_id,
-        )
-    )
-    doc_ids_subquery = doc_ids_subquery.join(
-        DbDocument, DocumentByConnectorCredentialPair.id == DbDocument.id
-    )
-
-    stmt = select(
+    columns = select(
         DbDocument.id,
         DbDocument.doc_metadata,
         DbDocument.external_user_group_ids,
         DbDocument.external_user_emails,
+        DbDocument.last_modified,
     )
-
-    stmt = stmt.where(DbDocument.id.in_(doc_ids_subquery))
-
-    if sort_order == SortOrder.ASC:
-        stmt = stmt.order_by(DbDocument.last_modified.asc())
-    elif sort_order == SortOrder.DESC:
-        stmt = stmt.order_by(DbDocument.last_modified.desc())
-
-    rows = db_session.execute(stmt).mappings().all()
-
-    doc_rows: list[DocumentRow] = []
-    for row in rows:
-        doc_row = DocumentRow(
-            id=row.id,
-            doc_metadata=row.doc_metadata or {},
-            external_user_group_ids=row.external_user_group_ids or [],
-            external_user_emails=row.external_user_emails or [],
+    rows = [
+        (
+            row.last_modified,
+            DocumentRow(
+                id=row.id,
+                doc_metadata=row.doc_metadata or {},
+                external_user_group_ids=row.external_user_group_ids or [],
+                external_user_emails=row.external_user_emails or [],
+            ),
         )
-        doc_rows.append(doc_row)
-    return doc_rows
+        for row in stream_document_columns_for_connector_credential_pair(
+            db_session, connector_id, credential_id, columns
+        )
+    ]
+    if sort_order is not None:
+        rows.sort(key=lambda row: row[0], reverse=sort_order == SortOrder.DESC)
+    return [doc_row for _, doc_row in rows]
 
 
 def get_documents_for_connector_credential_pair(
@@ -1664,32 +1686,74 @@ def mark_cc_pair_documents_for_sync__no_commit(
     )
 
 
-def build_cc_pair_has_unsynced_documents_clause() -> ColumnElement[bool]:
-    """EXISTS over the indexed documents of the enclosing query's
-    ConnectorCredentialPair row that wait for metadata sync: the documents
-    mark_cc_pair_documents_for_sync__no_commit marks, not yet synced.
+# Each query reads at most this many documents that wait for metadata sync.
+_UNSYNCED_PAGE_SIZE = 5000
+
+
+def fetch_cc_pair_ids_with_unsynced_documents(
+    db_session: Session,
+    cc_pair_ids: Collection[int],
+    on_page: Callable[[], object] | None = None,
+) -> set[int]:
+    """Of these pairs, the ones with an indexed document that waits for metadata
+    sync: the documents mark_cc_pair_documents_for_sync__no_commit marks, not yet
+    synced.
+
+    Reads the waiting documents of the tenant once for all the pairs, in pages
+    in the order of ix_document_needs_sync, and looks up each page in the pairs.
+    One EXISTS query for a pair can read every waiting document in one
+    statement. A backlog of millions takes many pages, so `on_page` runs after
+    each, for example to keep a lock.
 
     Documents with a NULL chunk_count (indexed before the column existed) are
     left out. Metadata sync skips their chunks and still marks them synced, so
     waiting for them protects nothing. Only a re-index rewrites their access,
     and the perm-sync-pending guarantee does not cover them."""
-    return (
-        select(DocumentByConnectorCredentialPair.id)
-        .join(DbDocument, DbDocument.id == DocumentByConnectorCredentialPair.id)
-        .where(
-            DocumentByConnectorCredentialPair.connector_id
-            == ConnectorCredentialPair.connector_id,
-            DocumentByConnectorCredentialPair.credential_id
-            == ConnectorCredentialPair.credential_id,
-            DbDocument.chunk_count.is_not(None),
-            or_(
-                DbDocument.last_modified > DbDocument.last_synced,
-                DbDocument.last_synced.is_(None),
-            ),
+    unmatched = {
+        (row.connector_id, row.credential_id): row.id
+        for row in db_session.execute(
+            select(
+                ConnectorCredentialPair.id,
+                ConnectorCredentialPair.connector_id,
+                ConnectorCredentialPair.credential_id,
+            ).where(ConnectorCredentialPair.id.in_(cc_pair_ids))
         )
-        .correlate(ConnectorCredentialPair)
-        .exists()
-    )
+    }
+    waiting_cc_pair_ids: set[int] = set()
+    after_doc_id = ""
+    while unmatched:
+        page = db_session.execute(
+            select(DbDocument.id, DbDocument.chunk_count)
+            .where(
+                or_(
+                    DbDocument.last_modified > DbDocument.last_synced,
+                    DbDocument.last_synced.is_(None),
+                ),
+                DbDocument.id > after_doc_id,
+            )
+            .order_by(DbDocument.id)
+            .limit(_UNSYNCED_PAGE_SIZE)
+        ).all()
+        indexed_ids = [row.id for row in page if row.chunk_count is not None]
+        if indexed_ids:
+            links = db_session.execute(
+                select(
+                    DocumentByConnectorCredentialPair.connector_id,
+                    DocumentByConnectorCredentialPair.credential_id,
+                )
+                .where(DocumentByConnectorCredentialPair.id.in_(indexed_ids))
+                .distinct()
+            )
+            for connector_id, credential_id in links:
+                cc_pair_id = unmatched.pop((connector_id, credential_id), None)
+                if cc_pair_id is not None:
+                    waiting_cc_pair_ids.add(cc_pair_id)
+        if len(page) < _UNSYNCED_PAGE_SIZE:
+            break
+        after_doc_id = page[-1].id
+        if on_page is not None:
+            on_page()
+    return waiting_cc_pair_ids
 
 
 def update_docs_chunk_count__no_commit(
