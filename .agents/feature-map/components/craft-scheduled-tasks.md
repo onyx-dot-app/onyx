@@ -70,6 +70,31 @@ run of a deleted task, and a parked fire of a paused task, that the delete or
 the pause missed
 (`scheduled_tasks/cancel.py:cancel_parked_runs_of_stopped_tasks__no_commit`).
 
+The form has **Artifact**
+(`web/src/sections/scheduledTasks/TaskPagePicker.tsx`): a select of the
+published artifacts that the user can edit, their own and those that another user
+shares with them as editor (`GET /chat/pages`, which gives each page's owner
+and the user's role, read in batches of 100 until it
+has all of them,
+`web/src/lib/hostedPages/hooks.ts:useEditableHostedPages`) with **None**, which a
+new task starts with. A page of another user names its owner. It shows while published artifacts are on, and for a task that
+names a page, so that its owner can take the page off while they are off. A
+save sends `page_id` only when the user changed the page; null removes it.
+Duplicate copies a page that is still there. A new task sends no page while
+published artifacts are off, when the form has no field for it. A task that names a page shows
+the result of its last refresh where a task shows its last run
+(`sections/scheduledTasks/StatusBadges.tsx`): **Artifact updated** for a
+succeeded run that published a version (`published_page_version`) or wrote
+the page's saved data (`page_data_revision`), Awaiting
+approval, and Failed, whose run history detail says that the run did not
+update the page (`page_not_updated`). A task whose page is gone
+(`lib/scheduledTasks/utils.ts:isTaskPageGone`, from `page.available` of the
+task views) shows **Paused: artifact is gone** on its row and on its page, with
+no next run, also in the seconds before the dispatcher pauses it. A
+completed task stays **Completed** (`isPausedForGonePage`). Run once,
+and Resume of a paused task, are off for it, with the reason as their
+tooltip; Pause and Edit stay. The Overview tab links to the page.
+
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
 names the task and the trigger of the run (scheduled or manual, from its
@@ -205,8 +230,10 @@ Beat (per tenant, every 30 s, primary queue)
   dispatch_due_scheduled_tasks
     _sync_chat_runs: interrupt ownerless responses, then
                      sync_chat_run__no_commit for each in-flight chat run
+    pause_tasks_whose_page_is_gone__no_commit   (see Published artifact)
     claim_due_scheduled_tasks            FOR UPDATE SKIP LOCKED
-    per task: cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
+    per task: names a page, published artifacts off -> SKIPPED (hosted_pages_off)
+              cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
               run QUEUED or RUNNING     -> SKIPPED (prior_in_flight)
               else                      -> QUEUED run row
               always advance next_run_at (rule fire + per-task offset;
@@ -220,8 +247,11 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
     one notification
+    a task that names a page: published artifacts off -> SKIPPED
+    (hosted_pages_off); its page gone -> CANCELLED (page_gone), an ACTIVE
+    task PAUSED
   2 create the chat (default agent, Auto approval mode), link
-    run.chat_session_id, RUNNING:
+    run.chat_session_id, copy the task's page to run.page_id, RUNNING:
     one commit, under the run's row lock
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
   4 sync_chat_run__no_commit: the response status gives the run status
@@ -251,9 +281,99 @@ running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
 SUCCEEDED with a summary, limit (the agent used all its steps and wanted to
 go on) → SUCCEEDED with a summary and `error_class` `step_limit`, which the
 run history shows as a "Stopped early" warning badge, cancelled → CANCELLED,
-error → FAILED. It notifies
+error → FAILED. A complete or limit response of a run with a page is
+FAILED with `page_not_updated` unless the run published the page or wrote
+its saved data (see Published artifact). It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
+
+**Published artifact.** A task can name one published artifact that its runs refresh
+(`scheduled_task.page_id`, the page's artifact ID). The column has no foreign
+key: the ID stays when the page is gone, and that is what pauses the task. A
+create or a patch sets it with `page_id`; a patch changes it only when its
+body has the field, and null removes it. A save that gives a task a page
+refuses a page that the task's owner cannot edit
+(`operations._require_editable_page`). Who can edit a page is one function,
+`backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: the user whose role on the
+page is OWNER or EDITOR ([[hosted-pages]]), and nobody while
+published artifacts are off. So an editor's automation refreshes a page of another
+user, and it pauses when the share ends. The pages that keep a task from the
+pause are `backend/onyx/db/hosted_page.py:select_pages_kept_by_automations`: the editable
+pages, with each group share as its row has it, whatever the tier, and
+without a read of the setting. A tier that reads Community for a time
+therefore pauses no task. A run of such a task does not start: it fails
+with `page_not_updated` (`executor._start_run`), and a run that is under way
+publishes nothing.
+A page is gone when that select does not have it
+(`db/scheduled_task.py:page_is_gone`).
+
+A run keeps the page that its task named when the run started
+(`scheduled_task_run.page_id`, set by `executor._start_run`). A run with a
+page is a page run for its whole life, and a run that started before its
+task got a page is not one. The chat of a page run gets the `publish_page`
+tool (`tools/tool_implementations/sandbox/page_tools.py:PublishPageTool`) in
+place of `host_page`, with `copy_page` (`CopyPageTool`) to read the page's newest version, when the turn has the sandbox tools and published artifacts
+are on (`chat/process_message.py`, `ChatTurnSetup.publish_page`), also in a
+later turn that the owner sends in that chat. The tool takes no page. Each
+call reads the run's page and whether the task still names it
+(`db/scheduled_task.py:get_page_of_run_chat`), and refuses when the task
+names another page or none. It then publishes a file of the VM as the next
+version of the run's page
+(`tools/tool_implementations/sandbox/artifact_operations.py:publish_page`,
+with the page size limit), and records the version on the run
+(`ScheduledTaskRun.published_page_version`,
+`record_page_publish__no_commit`, only while the run is in flight, so a
+later turn in the chat of a run that ended changes nothing on it). The record is a second transaction,
+because the shared save of a version commits (`db/chat.py:save_chat_artifact`).
+Each call must name the version that its file was built from
+(`expected_current_version`), and a page with a newer version refuses it, so
+a run never replaces a version that someone published meanwhile. The
+executor names the run's page, its library file and its version to the agent
+in the turn's additional context (`executor._page_context`,
+`backend/onyx/prompts/page_tools.py`), which a resumed response keeps. The
+artifact skill has the steps.
+
+The chat of a page run also has the saved data tools
+(`tools/tool_implementations/sandbox/page_data_tools.py`,
+`build_page_data_tools`). In that chat they take the run's page only, and
+refuse once the task names another page or none. A write records its revision
+on the run (`ScheduledTaskRun.page_data_revision`,
+`record_page_data_write__no_commit`) in the transaction of the write, while
+the run is RUNNING or AWAITING_APPROVAL. A write in a later turn that the
+owner sends in the chat of a run that ended lands and records nothing. A
+read records nothing.
+
+A page run is SUCCEEDED only with a recorded version or a recorded saved
+data write (`sync_chat_run__no_commit`). A response that waits
+for an approval is AWAITING_APPROVAL, and one that needs an integration fails
+as `needs_integration`, as for each task.
+
+A task pauses when its page is gone. Each dispatch tick pauses those tasks
+before the claim (`pause_tasks_whose_page_is_gone__no_commit`), so no path
+that removes a page has a hook: a stop of the hosting, a delete of the file
+or of its chat, the retention task and an admin's delete all end the same
+way. One statement finds the tasks and locks their rows (`FOR NO KEY UPDATE
+SKIP LOCKED`), so a save that changes a task's page comes first or the task
+waits for the next tick. The pause cancels the QUEUED runs (`page_gone`) and
+sends one `SCHEDULED_TASK_PAUSED` notification
+(`pause_for_gone_page__no_commit`). `executor._start_run` checks again, for a
+page that goes after the tick or after a Run once. `run_task_now` and a
+resume answer INVALID_INPUT while the page is gone
+(`operations._require_runnable_page`). A page that comes back does not resume
+the task; its owner does.
+
+While published artifacts are off, a task that names a page starts no run and stays
+as it is: the dispatcher records its fire as SKIPPED (`hosted_pages_off`) and
+advances `next_run_at`, the executor skips a run that waited in the queue,
+and the sweep pauses nothing. `run_task_now` and a resume answer
+FEATURE_DISABLED, and a save refuses to give a task a page. The task fires
+again at its next time after the setting is on. Each of those paths reads
+`load_hosted_pages_enabled` itself.
+
+The task views give `page` (`scheduled_tasks/models.py:TaskPage`), read at
+each request in one query for all tasks of the list
+(`operations._task_pages`), so a client knows that the page is gone before
+the next tick pauses the task. `available` does not follow the setting.
 
 **Schedules.** A task stores an RFC 5545 rule (`scheduled_task.rrule`: a
 `DTSTART` line with a local time and no `TZID`, then `RRULE` lines that form
@@ -493,6 +613,16 @@ desktop launcher's Ask send none (UTC).
     task lock is `FOR NO KEY UPDATE`: the foreign key check of a run update
     does not wait for it. A Connect answer that resumes a failed run
     (`resume_needs_integration_run__no_commit`) locks the task first too.
+13. `page-run-one-door` **A page run changes a published artifact only through
+    `publish_page` and the saved data tools, and only its own page.** In the chat of such a run, the
+    turn gets no `host_page` and no `publish_page_version` tool, and the tools over the
+    user's files refuse to add a version to any published artifact
+    (`tools/tool_implementations/sandbox/artifact_operations.py:_refuse_page_version_in_page_run`),
+    so untrusted text that the run reads cannot make it replace another page
+    while nobody watches. A new operation that adds a version to an artifact
+    by its ID must go in that check. The success rule reads only the version
+    that `publish_page` recorded and the revision that a saved data write
+    recorded.
 
 ---
 

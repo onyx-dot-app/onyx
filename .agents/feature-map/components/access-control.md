@@ -366,7 +366,9 @@ folder the source confirmed, and the route fills `recheck_notices`.
   `DocumentSet__UserGroup`. List the link tables there when a group delete
   does not cascade to yours, or the delete fails on the foreign key.
   `_make_group_shared_resources_public__no_commit` must make the resource
-  public on downgrade, or it stays private with no groups ([[billing]]). Its
+  public on downgrade, or it stays private with no groups ([[billing]]). A
+  published artifact is the exception by design: the downgrade removes its group
+  shares and never makes it public ([[hosted-pages]]). Its
   manager rules go in [[authorization#scoped-manager-rights]].
 - `investigate-acl-mismatch` **Investigate "a user sees a document they should not", or the reverse.**
   Compare the user's ACL with the document's stored access:

@@ -14332,8 +14332,8 @@
           "description": "An artifact shows here after its owner shares it with you."
         },
         "off": {
-          "title": "Hosted pages are off",
-          "description": "Your admin has not turned on hosted pages for this workspace."
+          "title": "Published artifacts are off",
+          "description": "Your admin turned off published artifacts for this workspace."
         },
         "error": {
           "description": "Could not load the shared artifacts."

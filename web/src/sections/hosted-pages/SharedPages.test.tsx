@@ -162,8 +162,11 @@ describe("SharedPages", () => {
     renderList(false);
 
     expect(
+      await screen.findByText("Published artifacts are off")
+    ).toBeVisible();
+    expect(
       screen.getByText(
-        "Your admin has not turned on hosted pages for this workspace."
+        "Your admin turned off published artifacts for this workspace."
       )
     ).toBeVisible();
     expect(screen.queryByRole("table")).toBeNull();

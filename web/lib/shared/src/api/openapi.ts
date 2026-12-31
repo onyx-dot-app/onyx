@@ -26634,7 +26634,7 @@ export interface components {
             memory_enabled: boolean;
             /**
              * Hosted Pages Enabled
-             * @default false
+             * @default true
              */
             hosted_pages_enabled: boolean;
             /**
@@ -29921,7 +29921,7 @@ export interface components {
             memory_enabled: boolean;
             /**
              * Hosted Pages Enabled
-             * @default false
+             * @default true
              */
             hosted_pages_enabled: boolean;
             /**

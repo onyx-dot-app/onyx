@@ -74,7 +74,7 @@
   (`sections/sidebar/ChatSearchCommandMenu.tsx`). One menu wraps the
   sidebar in every app window (`AppSidebar`; Admin has no search menu), and the Chat sidebar's `ChatSearchTrigger` opens
   it, so a window switch or a docking peek keeps an open search. The menu
-  shows Recent Sessions and Shortcuts. Search matches chat sessions and shortcut labels.
+  shows Recent Sessions, Recent Artifacts and Shortcuts. Search matches chat sessions, published artifacts ([[hosted-pages]] "Finding a page") and shortcut labels.
   Shortcuts includes New Session and shows the keys for the user's platform.
   Each shortcut action runs after the menu closes.
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
@@ -714,7 +714,10 @@
   and starts the bridge before it writes the visual's code. The runtime
   installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
   `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
-  classes against the guide. After each render the bridge lays out diagrams: it centers node
+  classes against the guide. A published artifact's frame adds `PAGE_STYLE` of the
+  same file, the page look that the `artifact` skill teaches, and there
+  the bridge runs `role="tab"` buttons and sets the page's chart defaults.
+  A chat visual gets neither. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and
@@ -739,7 +742,10 @@
   `onyx.applyChartTheme(Chart)` themes Chart.js with CSS colours, so a
   theme change only clears the colour cache and updates each chart. A chart
   in a `.card` with 1–40 labels gets a chart/table switch (`onyxTable`
-  plugin; `options.plugins.onyxTable: false` opts out). A
+  plugin; `options.plugins.onyxTable: false` opts out). The table lies over
+  the chart's box and scrolls in it, so the switch changes no height. A
+  dataset's `endLabel` is a text that the `onyxEndLabel` plugin draws at
+  its last point. A
   visual's `sendPrompt` sends once per trusted pointer or key action in the
   frame (the bridge keeps that state), and the page accepts it only while the
   frame has focus and the page's user activation is active, at most once a
@@ -1071,6 +1077,10 @@ view) opens the version once the chat has loaded, pinned when the URL names
 a version, then drops the parameters. Any other user gets not-found. `parseArtifactLink` and the
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
+A published artifact's own view at `/artifacts/{artifact_id}`, its share dialog and
+comments panel, the list of shared pages, the Open as published artifact action of the
+panel, the frame's calls for saved data and data requests, and the approval
+card of a publish of data requests are in [[hosted-pages]] ("The web app").
 The right panel (`sections/chat/ChatRightPanel.tsx`)
 is built from the output-panel parts (`sections/output-panel/` and
 `lib/outputPanel/`): the presentational parts,
@@ -1101,15 +1111,17 @@ of these formats skips the request for the original. `lib/chat/svc.ts:fetchChatF
 owns the method and URL of each form (`ChatFileVariant`). An image or an unsupported
 file reads no body: the image loads from the file URL in an `<img>`. SVG loads as text, because the server
 serves it as `application/octet-stream`, and renders from a `data:` URL. HTML
+that does not run as a published artifact ([[hosted-pages]])
 renders through `srcdoc` with an empty `sandbox`: an opaque origin with no
 scripts, so it cannot reach Onyx's page, cookies or API, and the sandbox
 refuses a meta refresh. A fixed prologue (`<!DOCTYPE html>` and a CSP meta)
 that `sections/file-preview/FilePreview.tsx` puts before the file also sets
 `script-src 'none'` and stops every network load: the page shows only its
 inline styles and its `data:`/`blob:` images, fonts and media, so it cannot
-send the file's contents to another site. Scripted or CDN parts do not show. Decision: scripts
-and CDN loads come back only with a real browser surface for previews, not by
-loosening this policy; the page's CSP applies too. Other bodies
+send the file's contents to another site. Scripted or CDN parts do not show. Decision: this
+policy is not loosened. Scripts run only for a published artifact, in the visual's
+frame. Other scripted or CDN parts come back only with a real browser surface
+for previews; the page's CSP applies too. Other bodies
 are read up to the format's limit while they stream, because the server sends
 no length. Text over 100,000 characters shows without highlighting, and
 markdown over 200,000 shows as source. Nothing makes an object URL. PDF.js loads only for a PDF, from
@@ -1790,6 +1802,18 @@ successful `lib/users/svc.ts:logout` forgets every place. The macOS app's inject
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
+**Pinned chats.** A chat row's menu (`sections/sidebar/ChatButton.tsx`) has
+Pin or Unpin, also for a chat of a project.
+`hooks/useChatSessions.ts` reads `pinned_sessions` from the first page of the
+chat list ([[chat-persistence]]) as `pinnedChatSessions`, and gives Recents
+and the Recents shortcuts `recentChatSessions`, the list without the pinned
+chats. Its `setChatSessionPinned` changes both lists at once and puts them
+back when the server refuses. `sections/sidebar/PinnedSection.tsx` shows the
+pinned chats with the pinned artifacts ([[hosted-pages]]), newest pin first,
+and renders nothing with no pin. A pinned chat of a project stays in its
+project too. A reader of `chatSessions` for Recents shows a pinned chat
+twice.
+
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
 `usePinnedAgents` stays loading until the user's pins are in its list. The
@@ -2080,6 +2104,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - [[projects]]: `ProjectsProvider` and project context.
 - [[llm-providers]]: `useLlmManager` and model capabilities.
 - [[file-store-and-user-files]]: `beginUpload` and attached files.
+- [[hosted-pages]]: the panel runs a hosted HTML file of the chat as a page.
 - [[voice]]: `VoiceModeProvider` wraps the layout.
 - [[plugins]]: the Action-preference rule and the member plugins sent with a turn.
 - [[rate-and-usage-limits]]: the 429 usage-limit response shape.

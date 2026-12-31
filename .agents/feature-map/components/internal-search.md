@@ -38,8 +38,10 @@
   and its citation opens the file's artifact link. Other users, agents with
   knowledge and project chats never find it
   ([[file-store-and-user-files]] "Published file text and search").
-  In a sandbox chat, `library_search` searches only the user's published
-  files through the same retrieval ([[code-execution]]).
+  In a sandbox chat, `library_search` searches the user's published files,
+  and the artifacts that are shared with the user
+  ([[hosted-pages#shared-page-search-and-read-only]]), through the same
+  retrieval ([[code-execution]]).
 
 ---
 

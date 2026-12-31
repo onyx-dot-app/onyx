@@ -29,7 +29,7 @@ Select the **Files** tab to browse all files from the chat. The Output Panel ren
 | **Word, PowerPoint, PDF** | Page-by-page preview. Shows a download button if a preview cannot be generated. |
 | **Spreadsheets (CSV, XLSX)** | Interactive table view. |
 | **Images and SVG** | Rendered picture preview. |
-| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. Download the file to run scripts in your browser. |
+| **HTML** | Static isolated preview with no scripts, external network requests, or Onyx session access. To run its scripts, [publish the file](#publish-an-html-artifact) or download it. In the chat that created the file, the newest version of a [published artifact](/overview/core_features/artifacts) also runs in the panel. |
 | **Code and Markdown** | Formatted text with line numbers. |
 
 Use the panel toolbar to work with files:
@@ -40,18 +40,24 @@ Use the panel toolbar to work with files:
 - **View all files** to list every file in the chat.
 - **Expand panel** / **Restore panel** or drag the left border to resize the panel.
 
+## Publish an HTML artifact
+
+An HTML artifact, such as a dashboard, can run with its scripts as a [published artifact](/overview/core_features/artifacts) with its own link. To publish a file that shows as a static preview, open it in the Output Panel and select **Open as published artifact** in the panel toolbar.
+
+You share a published artifact with other users, and the artifact can keep saved data and load live data from an app that you connected. See [Artifacts](/overview/core_features/artifacts).
+
 ## Your File Library
 
 When Onyx creates a deliverable in the sandbox and publishes it, the file appears as a download card under the answer and is saved in your personal **File Library**.
 
-Each published file keeps its earlier versions, and each version opens in the Output Panel. Across your chats, Onyx can:
+Each published file keeps its earlier versions, and each version opens in the Output Panel. A published artifact keeps its newest 20 versions. Across your chats, Onyx can:
 
 - **Publish and update versions**: publish a new file or add a new version to an existing file in your library.
 - **Search and read**: find your published files by name, title, or content, and read them.
 - **Reuse across chats**: copy any version of a published file into a new chat's sandbox working directory.
 - **Rename, restore, or delete**: rename files, restore an older version, or delete a file (deleting always requires your approval).
 
-Your published files also appear in your unscoped [Internal Search](/overview/core_features/internal_search) results. Other users, knowledge-scoped custom Agents, and Project chats never see your published files.
+Your published files also appear in your unscoped [Internal Search](/overview/core_features/internal_search) results. Other users, knowledge-scoped custom Agents, and Project chats never see your published files. The one exception is a [published artifact that you share](/overview/core_features/artifacts#share-an-artifact): the people that you share it with can open the artifact.
 
 Owners and viewers of a shared chat can download files published in that chat. Hard-deleting a chat deletes its published files.
 
