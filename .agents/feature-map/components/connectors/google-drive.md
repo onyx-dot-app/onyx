@@ -191,11 +191,27 @@ them (`_interleave_by_user`), so conversions spread over per-user quotas. A
 file does not wait for its folder: docfetching gives a document a STUB parent
 until the folder's node arrives.
 
+**Personal index token.** For a personal index user pair,
+`GoogleDriveConnector.set_integration_token_source` calls
+`connectors/google_drive/source_operations.py:attach_integration_token_source`: the gateway then acts
+as the user of that OAuth token. It never impersonates, and its calls see
+only what the user can see. `_token_user_email` reads the user's email with
+one `about.get`. Docs reads leave out suggestions (`reads_as_token_user`),
+because users share one indexed copy. A token that Google refuses raises
+`CredentialExpiredError` (`_raise_if_token_refused`). The access re-check
+(`check_document_access`, `check_hierarchy_node_access`) calls
+`check_files_access`: one `files.get` batch (id and trashed) on a client of
+its own with a short timeout (`_ClientKind.DRIVE_ACCESS_CHECK`), with no
+retry. `check_files_access` and `_token_user_email` do not spend from the
+shared API budget: the re-check has its own time budget and must not wait
+behind an indexing backoff.
+
 **Shared API budget.** When the quota settings are valid integers
 (`SOURCE_API_LIMITER_ENABLED`),
 `connectors/factory.py:instantiate_connector` passes the connector a
 `SourceApiLimiter` (`connectors/source_api_limiter.py`). The gateway
-spends from it before each Drive and Docs request
+spends from it before each Drive and Docs request of indexing, pruning and
+permission sync (the two personal index calls below spend nothing)
 (`connectors/google_drive/source_operations.py:attach_source_api_limiter`) and
 reports a rate-limit answer with its scope
 (`connectors/google_drive/source_operations.py:_is_user_rate_limit`): 403
