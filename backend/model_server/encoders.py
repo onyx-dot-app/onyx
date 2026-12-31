@@ -172,12 +172,13 @@ _CPU_TEXT_POOL: _CpuTextPool | None = None
 _POOL_MIN_TEXTS = 6
 _POOL_MIN_MEAN_CHARS = 1000
 
-# Models with a check that the pool returns the vectors of a padded batch.
+# Models with a check that the pool returns the vectors of a padded batch. Not
+# nomic: its large chunks use a longer context, and a request that changes
+# max_seq_length between two texts of a batch would cut off the later ones.
 _POOL_MODELS = frozenset(
     {
         DEFAULT_DOCUMENT_ENCODER_MODEL,
         "voyageai/voyage-4-nano",
-        "nomic-ai/nomic-embed-text-v1",
         "intfloat/e5-small-v2",
         "intfloat/multilingual-e5-small",
     }
@@ -203,8 +204,12 @@ def start_cpu_text_pool(num_threads: int, num_cpus: int) -> None:
     def use_one_torch_thread() -> None:
         # The first call copies the last count. Without it, a later torch call
         # would do that and replace the 1.
-        torch.get_num_threads()
-        torch.set_num_threads(1)
+        try:
+            torch.get_num_threads()
+            torch.set_num_threads(1)
+        except BaseException:
+            all_started.abort()
+            raise
         all_started.wait()
 
     executor = ThreadPoolExecutor(
@@ -212,11 +217,20 @@ def start_cpu_text_pool(num_threads: int, num_cpus: int) -> None:
         thread_name_prefix="embed-text",
         initializer=use_one_torch_thread,
     )
-    # An executor starts a worker for each task while no worker is idle.
-    for _ in range(num_workers):
-        executor.submit(int)
-    all_started.wait()
-    torch.set_num_threads(num_threads)
+    try:
+        # An executor starts a worker for each task while no worker is idle.
+        for _ in range(num_workers):
+            executor.submit(int)
+        all_started.wait()
+    except RuntimeError as e:
+        # For example the container's limit of threads. Release the workers that
+        # wait, or the process cannot exit. Batches then run without the pool.
+        all_started.abort()
+        executor.shutdown()
+        logger.warning("Could not start the CPU text pool: %s", e)
+        return
+    finally:
+        torch.set_num_threads(num_threads)
     _CPU_TEXT_POOL = _CpuTextPool(executor=executor, workers_per_batch=num_threads)
 
 

@@ -141,3 +141,26 @@ def test_later_threads_get_the_full_thread_count() -> None:
 
     assert counts == [_NUM_THREADS]
     assert torch.get_num_threads() == _NUM_THREADS
+
+
+def test_server_starts_without_the_pool_when_a_thread_cannot_start() -> None:
+    before = torch.get_num_threads()
+    start = threading.Thread.start
+    started: list[threading.Thread] = []
+
+    def start_two_threads(thread: threading.Thread) -> None:
+        if len(started) == 2:
+            raise RuntimeError("can't start new thread")
+        started.append(thread)
+        start(thread)
+
+    with patch.object(encoders, "_CPU_TEXT_POOL", None):
+        with patch.object(threading.Thread, "start", start_two_threads):
+            start_cpu_text_pool(_NUM_THREADS, _NUM_CPUS)
+        model = _FakeModel()
+        _embed(model, [_LONG] * 8)
+
+    assert len(started) == 2
+    assert not any(thread.is_alive() for thread in started)
+    assert model.calls == [([_LONG] * 8, _NUM_THREADS)]
+    torch.set_num_threads(before)
