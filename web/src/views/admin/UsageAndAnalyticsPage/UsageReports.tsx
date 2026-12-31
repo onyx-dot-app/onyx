@@ -660,7 +660,7 @@ export default function UsageReports() {
             hasMatches={matchingReports.length > 0 || shownJobs.length > 0}
             item={t("reports.search.item")}
             emptyDescription={t("reports.empty.description")}
-            quiet
+            fillPage={false}
           >
             <Section
               ref={gridRef}
