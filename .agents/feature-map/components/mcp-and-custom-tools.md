@@ -610,7 +610,13 @@ calls `resolve_connection` and renders the `header_template`. An OAuth2 or Onyx
 login token goes in `Authorization: Bearer` unless the template fills
 Authorization from a placeholder; a literal Authorization value (the static
 header of a migrated OpenAPI tool) loses to the token. A problem means
-no action of the integration is offered. The migration copies stored MCP actions.
+no action of the integration is offered. Construction only reads
+(`refresh=False`), so no sign-in server can hold up a turn, and the tool list
+stays the same when a token expires. The call renews its own token. So a
+sign-in that the service revoked keeps its actions until a call finds it: that
+call fails with the reconnect text, and the next turn does not offer them. One
+exception: a `client_credentials` integration with no token row asks for its
+first token at construction. The migration copies stored MCP actions.
 For an API integration with no stored actions, chat derives them from its
 OpenAPI spec or app settings in the current session.
 `MCPTool._run` sends the credential that construction resolved. An OAuth2 or Onyx

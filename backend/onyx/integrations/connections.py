@@ -60,6 +60,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import (
     ONYX_LOGIN_UNAVAILABLE_REASON,
     SIGN_IN_EXPIRED_REASON,
+    SIGN_IN_NOT_RENEWED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     ConnectionProblem,
     ConnectionRecord,
@@ -195,14 +196,18 @@ def _connection_or_problem(
             reason=_needs_reconnect_reason(integration, record),
         )
     # After a refresh attempt, a token that is still expired is not usable.
-    if (
-        record.expires_at is not None
-        and record.expires_at <= datetime.now(timezone.utc)
-        and (refresh or not _can_renew(integration, record.secret))
+    if record.expires_at is not None and record.expires_at <= datetime.now(
+        timezone.utc
     ):
-        return ConnectionProblem(
-            code=ConnectionState.NEEDS_RECONNECT, reason=SIGN_IN_EXPIRED_REASON
-        )
+        if not _can_renew(integration, record.secret):
+            return ConnectionProblem(
+                code=ConnectionState.NEEDS_RECONNECT, reason=SIGN_IN_EXPIRED_REASON
+            )
+        if refresh:
+            return ConnectionProblem(
+                code=ConnectionState.NEEDS_RECONNECT,
+                reason=SIGN_IN_NOT_RENEWED_REASON,
+            )
     return ResolvedConnection(
         integration_id=integration.id,
         connection_id=connection.id,

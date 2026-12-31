@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.chat import get_saved_tool_options
 from onyx.db.enums import (
+    IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationKind,
     ModelRole,
@@ -79,7 +80,7 @@ def _integration_tools(
     request: IntegrationChatRequest,
     *,
     actions: Sequence[IntegrationAction],
-    connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
+    connections: Mapping[tuple[int, UUID | None], IntegrationConnection],
     policy_rows: PolicyRows | None = None,
     granted_actions: set[int] | None = None,
     chat_auto: bool = False,
@@ -112,7 +113,17 @@ def _integration_tools(
         if policies[action.id] is not EffectivePolicy.BLOCKED
     ]
     credentials = resolve_call_credentials(
-        integration, acting_user, db_session, connections=connections
+        integration,
+        acting_user,
+        db_session,
+        # Each call renews its own token (``credentials_near_expiry``), so a
+        # slow sign-in server of one app does not hold up the turn. Only a
+        # client credentials app with no token yet has nothing to offer.
+        refresh=(
+            integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+            and (integration.id, None) not in connections
+        ),
+        connections=connections,
     )
     if isinstance(credentials, ConnectionProblem):
         logger.debug(
