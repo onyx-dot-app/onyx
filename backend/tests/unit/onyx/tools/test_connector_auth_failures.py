@@ -158,6 +158,24 @@ def test_a_sign_in_that_does_not_resolve_gives_the_ids(code: ConnectionState) ->
     assert "connector_id integration:9" in outcome.text
 
 
+def test_a_token_that_is_not_renewed_now_offers_no_connect_card() -> None:
+    tool = _mcp_tool()
+    tool._awaits_reconnect = True
+    problem = ConnectionProblem(
+        code=ConnectionState.NEEDS_RECONNECT, reason="Try again.", retry_later=True
+    )
+    with (
+        patch(f"{MCP_MODULE}.resolve_fresh_call_credentials", return_value=problem),
+        patch(f"{MCP_MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        outcome = tool.run(_invocation(), _noted())
+    assert isinstance(outcome, ToolResult) and outcome.is_error
+    assert "connector_id" not in outcome.text
+    assert isinstance(outcome.details, CustomToolCallSummary)
+    assert outcome.details.error is not None
+    assert not outcome.details.error.is_auth_error
+
+
 def test_an_mcp_call_after_a_failed_sign_in_reads_the_new_sign_in() -> None:
     tool = _mcp_tool()
     renewed = tool._credentials.model_copy(

@@ -111,7 +111,7 @@ def _refresh_backoff_key(refresh_token: str) -> str:
     return f"oauth_refresh_backoff:{digest}"
 
 
-def _refresh_backed_off(refresh_token: str) -> bool:
+def login_refresh_refused(refresh_token: str) -> bool:
     """True while a refusal of this token is cached. Fails open."""
     try:
         return get_cache_backend().exists(_refresh_backoff_key(refresh_token))
@@ -353,7 +353,7 @@ async def _request_login_token_refresh(
 ) -> Optional[RefreshedLoginToken]:
     """POST the refresh grant. None when the IdP refuses it, or refused this
     token within the backoff window."""
-    if await asyncio.to_thread(_refresh_backed_off, refresh_token):
+    if await asyncio.to_thread(login_refresh_refused, refresh_token):
         return None
     async with SSRFGuardAsyncClient(
         outbound_ssrf_params(get_security_settings().ssrf_protection_level)
@@ -552,7 +552,7 @@ async def _stored_token_backed_off(
     """True when the refresh token in the database is in backoff. A login
     since this request loaded the user can store a new token and a new
     oidc_expiry, so both are re-read before the skip."""
-    if not await asyncio.to_thread(_refresh_backed_off, oauth_account.refresh_token):
+    if not await asyncio.to_thread(login_refresh_refused, oauth_account.refresh_token):
         return False
     try:
         await db_session.refresh(oauth_account)
@@ -561,7 +561,7 @@ async def _stored_token_backed_off(
     await _reload_oidc_expiry(db_session, user)
     stored_token = oauth_account.refresh_token
     return not stored_token or await asyncio.to_thread(
-        _refresh_backed_off, stored_token
+        login_refresh_refused, stored_token
     )
 
 

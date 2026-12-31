@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.auth.oauth_refresher import _back_off_refresh
 from onyx.auth.users import get_anonymous_user
 from onyx.chat.mention_models import IntegrationMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
@@ -71,6 +72,7 @@ from onyx.skills.built_in import skills_for_tools
 from onyx.tools.constants import SEARCH_PLUGINS_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
+    CustomToolCallSummary,
     IntegrationChatRequest,
     IntegrationEntry,
     IntegrationLinkConfiguration,
@@ -681,7 +683,7 @@ def _call(tool: Tool) -> tuple[ToolResult, list[dict[str, str]]]:
                 cancellation=CancellationSignal(),
                 update=lambda _progress: None,
             ),
-            ToolContext(),
+            ToolContext(connector_auth_note=lambda _failure: "connector ids"),
         )
     assert isinstance(result, ToolResult)
     return result, [call.kwargs["headers"] for call in send.call_args_list]
@@ -726,6 +728,7 @@ def test_a_revoked_sign_in_fails_its_call_and_then_gives_no_tool(
 
     assert result.is_error
     assert "refused to renew the sign-in" in result.text
+    assert "connector ids" in result.text
     assert sent == []
     db_session.expire_all()
     connection = get_connection_by_id(db_session, connection_id)
@@ -750,6 +753,11 @@ def test_a_sign_in_that_is_not_renewed_now_does_not_say_it_is_lost(
 
     assert result.is_error
     assert "Try again later" in result.text
+    # No connect card: the sign-in can still be good.
+    assert "connector ids" not in result.text
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.error is not None
+    assert not result.details.error.is_auth_error
     assert sent == []
     assert set(_build(db_session, user, configuration)) == set(tools)
 
@@ -1136,10 +1144,14 @@ def test_an_onyx_login_integration_sends_the_login_token(
         "onyx.integrations.connections._fresh_onyx_login_account"
     ) as renew_login:
         lost = build(timedelta(hours=-1), refresh_token=None)
-        renewable = build(timedelta(hours=-1), refresh_token="refresh")
+        refused_token = uuid4().hex
+        _back_off_refresh(refused_token)
+        refused = build(timedelta(hours=-1), refresh_token=refused_token)
+        renewable = build(timedelta(hours=-1), refresh_token=uuid4().hex)
         tools = build(timedelta(hours=1), refresh_token=None)
 
     assert lost == {}
+    assert refused == {}
     # A call renews the login token, as it renews the token of an app.
     assert set(renewable) == set(tools)
     renew_login.assert_not_called()

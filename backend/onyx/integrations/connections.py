@@ -10,6 +10,7 @@ from pydantic import JsonValue, ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_refresher import (
+    login_refresh_refused,
     onyx_login_refresh_lock_name,
     refresh_oauth_account_sync,
 )
@@ -207,6 +208,7 @@ def _connection_or_problem(
             return ConnectionProblem(
                 code=ConnectionState.NEEDS_RECONNECT,
                 reason=SIGN_IN_NOT_RENEWED_REASON,
+                retry_later=True,
             )
     return ResolvedConnection(
         integration_id=integration.id,
@@ -501,7 +503,9 @@ def _resolve_onyx_login(
     current: OAuthAccount | None
     if refresh:
         current = _fresh_onyx_login_account(user, account, db_session)
-    elif _login_token_expired(account) and not account.refresh_token:
+    elif _login_token_expired(account) and (
+        not account.refresh_token or login_refresh_refused(account.refresh_token)
+    ):
         current = None
     else:
         current = account
@@ -1031,6 +1035,7 @@ def _connect_client_credentials_under_lock(
                         code=ConnectionState.NOT_SET_UP,
                         reason=f"Onyx could not get a token for {integration.name}. "
                         "Try again later.",
+                        retry_later=True,
                     )
                 except _RefreshPermanentError as error:
                     connection = upsert_connection__no_commit(

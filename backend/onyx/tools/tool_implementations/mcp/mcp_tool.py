@@ -600,8 +600,10 @@ class MCPTool(Tool):
                         integration_kind=IntegrationKind.MCP,
                         message=f"The {self._name} tool from "
                         f"{self._integration_name} cannot run: {resolved.reason}",
-                        is_auth_error=True,
+                        is_auth_error=not resolved.retry_later,
                     )
+                    if resolved.retry_later:
+                        return failure
                     return self._sign_in_failed(failure, context)
                 self._credentials = resolved
                 self._awaits_reconnect = False
