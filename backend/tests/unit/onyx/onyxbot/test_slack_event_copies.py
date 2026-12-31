@@ -19,11 +19,13 @@ def new_client() -> Iterator[Callable[[], TenantSocketModeClient]]:
     clients: list[TenantSocketModeClient] = []
 
     def build() -> TenantSocketModeClient:
+        web_client = MagicMock()
+        web_client.auth_test.return_value = {"user_id": "U1", "bot_id": "B1"}
         client = TenantSocketModeClient(
-            tenant_id="public",
+            tenant_id="slack-event-copies",
             slack_bot_id=1,
             app_token="xapp-test",
-            web_client=MagicMock(),
+            web_client=web_client,
         )
         client.current_session = MagicMock()
         client.current_session.is_active.return_value = False
@@ -49,12 +51,11 @@ def answer(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(listener, "_check_tenant_gated", lambda *_: False)
     monkeypatch.setattr(listener, "prefilter_requests", lambda *_: True)
     monkeypatch.setattr(listener, "build_request_details", MagicMock())
-    monkeypatch.setattr(
-        listener, "get_channel_name_from_id", MagicMock(return_value=("c", False))
-    )
     monkeypatch.setattr(listener, "get_session_with_current_tenant", MagicMock())
     monkeypatch.setattr(
-        listener, "get_slack_channel_config_for_bot_and_channel", MagicMock()
+        listener,
+        "get_slack_channel_config_for_bot_and_channel",
+        MagicMock(return_value=MagicMock(channel_config={})),
     )
     monkeypatch.setattr(listener, "schedule_feedback_reminder", MagicMock())
     monkeypatch.setattr(listener, "remove_scheduled_feedback_reminder", MagicMock())
