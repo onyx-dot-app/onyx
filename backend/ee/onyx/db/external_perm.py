@@ -21,10 +21,8 @@ from sqlalchemy.types import UserDefinedType
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
-from onyx.db.document import (
-    mark_documents_for_sync__no_commit,
-    select_indexed_cc_pair_document_ids,
-)
+from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
+from onyx.db.document import mark_documents_for_sync__no_commit
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -111,13 +109,30 @@ def _mark_group_documents_for_sync__no_commit(
     """Marks the cc-pair's indexed documents that grant access to these groups
     as modified. A group's public flag is part of each document's index access,
     and a document permission sync sees no change when only the group changed."""
-    # One group per lookup: for many groups the planner expects many matches, and
-    # then reads every document instead of ix_document_external_user_group_ids.
+    if not external_group_ids:
+        return
+    cc_pair = get_connector_credential_pair_from_id(db_session, cc_pair_id)
+    if cc_pair is None:
+        return
+    # Two rules keep the planner on ix_document_external_user_group_ids, and not
+    # on a read of every document. One group per lookup, because for many groups
+    # it expects many matches. And the pair's ids as values, because a join with
+    # connector_credential_pair, which is often too small to have statistics,
+    # makes it expect that the pair has almost no documents.
     for external_group_id in external_group_ids:
         mark_documents_for_sync__no_commit(
             db_session,
-            select_indexed_cc_pair_document_ids([cc_pair_id]).where(
-                Document.external_user_group_ids.overlap([external_group_id])
+            select(Document.id)
+            .join(
+                DocumentByConnectorCredentialPair,
+                DocumentByConnectorCredentialPair.id == Document.id,
+            )
+            .where(
+                DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == cc_pair.credential_id,
+                Document.chunk_count.is_not(None),
+                Document.external_user_group_ids.overlap([external_group_id]),
             ),
         )
 

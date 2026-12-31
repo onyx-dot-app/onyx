@@ -3,7 +3,8 @@ grant access to the group. Without an index on external_user_group_ids, that
 lookup reads every document of the cc-pair, and a role with
 statement_timeout = '60s' cancelled it on a pair with millions of documents. A
 lookup of many groups at once does the same, because the planner then does not
-use the index."""
+use the index. So does a join with connector_credential_pair, which has no
+statistics on a new database."""
 
 from collections.abc import Generator
 from contextlib import closing
@@ -105,7 +106,7 @@ def test_group_document_lookup_uses_the_group_index(
         executemany: bool,  # noqa: ARG001
     ) -> None:
         # Explained as a cursor, because Postgres plans a cursor differently.
-        if statement.startswith("SELECT"):
+        if statement.startswith("SELECT") and " && " in statement:
             with closing(conn.connection.cursor()) as explain_cursor:
                 explain_cursor.execute(
                     f"EXPLAIN (FORMAT JSON) DECLARE plan CURSOR FOR {statement}",
