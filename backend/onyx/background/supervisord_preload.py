@@ -1,0 +1,235 @@
+"""supervisord that loads the code of the background programs one time.
+
+Each background program loads almost the same modules. Here supervisord loads them before
+it starts the programs, and a program starts as a fork of supervisord, so all programs
+share that memory. supervisord manages them as before: each one is its own process and
+its direct child.
+
+A program starts with its command from the config file, as a new interpreter, when a fork
+could give it other settings or an unsafe state.
+"""
+
+import atexit
+import ctypes
+import gc
+import importlib
+import os
+import random
+import signal
+import sys
+import threading
+import time
+from types import ModuleType
+from typing import NoReturn
+
+from supervisor import supervisord
+from supervisor.options import ServerOptions
+
+from onyx.utils.logger import close_log_files, setup_logger
+
+logger = setup_logger()
+
+# Most programs load these modules, or load what these modules import. A module that
+# defines Celery tasks or a Celery app must not be here: it registers tasks and signal
+# handlers in every program.
+PRELOADED_MODULES: tuple[str, ...] = (
+    "celery.apps.beat",
+    "celery.apps.worker",
+    "celery.bin.celery",
+    "onyx.connectors.capability_checks.registry",
+    "onyx.indexing.indexing_pipeline",
+    "onyx.llm.litellm_singleton",
+    "onyx.tools.tool_implementations.web_search.providers",
+)
+
+# supervisord sets these variables for each program. No code reads them at import.
+_SUPERVISOR_ENV_PREFIX = "SUPERVISOR_"
+
+_random_generators: list[random.Random] = []
+
+
+def _open_files() -> set[str]:
+    files: set[str] = set()
+    for fd in os.listdir("/proc/self/fd"):
+        try:
+            files.add(f"{fd}: {os.readlink(f'/proc/self/fd/{fd}')}")
+        except FileNotFoundError:
+            continue  # the descriptor of listdir itself
+    return files
+
+
+def preload(modules: tuple[str, ...]) -> None:
+    """Raises if a fork of this process is not safe after the imports."""
+    files_before = _open_files()
+    for module in modules:
+        importlib.import_module(module)
+    close_log_files()
+
+    if threading.active_count() > 1:
+        raise RuntimeError(f"An import started a thread: {threading.enumerate()}")
+    if new_files := _open_files() - files_before:
+        raise RuntimeError(f"An import left a file or a socket open: {new_files}")
+
+    # Some libraries keep a generator of their own.
+    _random_generators.extend(
+        found for found in gc.get_objects() if type(found) is random.Random
+    )
+
+    # A collection writes to each object that it scans, and a write copies the page.
+    gc.collect()
+    gc.freeze()
+
+
+def _program_arguments(filename: str, argv: list[str]) -> list[str] | None:
+    """sys.argv of the program, or None if the command is not a script that can run in
+    this interpreter."""
+    if argv[0] == "celery":
+        return [filename, *argv[1:]]
+    if argv[0] == "python" and len(argv) > 1 and argv[1].endswith(".py"):
+        return argv[1:]
+    return None
+
+
+def _changed_variables(old: dict[str, str], new: dict[str, str]) -> set[str]:
+    return {name for name in old.keys() | new.keys() if old.get(name) != new.get(name)}
+
+
+def _set_process_title(argv: list[str]) -> None:
+    """monitor_process_memory and operators find a program by its command line."""
+    with open("/proc/self/stat", "rb") as stat:
+        # The process name can contain spaces, so count from its closing parenthesis.
+        fields = stat.read().rpartition(b")")[2].split()
+    arg_start, arg_end = int(fields[45]), int(fields[46])
+    size = arg_end - arg_start
+    if arg_start and size > 0:
+        title = "\0".join(argv).encode()[: size - 1]
+        ctypes.memmove(arg_start, title.ljust(size, b"\0"), size)
+    with open("/proc/self/comm", "w") as comm:
+        comm.write(argv[0])
+
+
+def _reset_process_state(argv: list[str], program_argv: list[str]) -> None:
+    """Undo what a new interpreter would not have."""
+    for number in signal.valid_signals():
+        if callable(signal.getsignal(number)):
+            signal.signal(number, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    # Without new seeds, all programs draw the same random numbers.
+    for generator in _random_generators:
+        generator.seed()
+    if numpy_random := sys.modules.get("numpy.random"):
+        numpy_random.seed()
+
+    # stdout was maybe a terminal. In the program it is a pipe.
+    sys.stdout.reconfigure(  # ty: ignore[unresolved-attribute]
+        line_buffering=os.isatty(1)
+    )
+
+    sys.argv = program_argv
+    sys.orig_argv = [sys.executable, *program_argv]
+    sys.path[0] = os.path.dirname(os.path.realpath(program_argv[0]))
+
+    try:
+        _set_process_title(argv)
+    except Exception:
+        logger.warning("Could not set the process title.", exc_info=True)
+
+
+def _run_script(path: str) -> None:
+    """runpy.run_path() also changes sys.argv, and removes the module at the end."""
+    module = ModuleType("__main__")
+    module.__file__ = os.path.abspath(path)
+    sys.modules["__main__"] = module
+    with open(path, "rb") as script:
+        code = compile(script.read(), module.__file__, "exec", dont_inherit=True)
+    exec(code, module.__dict__)  # noqa: S102
+
+
+def _exit_code(error: SystemExit) -> int:
+    if error.code is None:
+        return 0
+    if isinstance(error.code, int):
+        return error.code & 0xFF
+    print(error.code, file=sys.stderr)
+    return 1
+
+
+def _run_program(argv: list[str], program_argv: list[str]) -> NoReturn:
+    """Run the script as `python <script>` does. The stack below belongs to supervisord,
+    so the process must end here."""
+    code = 1
+    try:
+        _reset_process_state(argv, program_argv)
+        _run_script(program_argv[0])
+        code = 0
+    except SystemExit as e:
+        code = _exit_code(e)
+    except BaseException as e:
+        sys.excepthook(type(e), e, e.__traceback__)
+    try:
+        # The steps of a normal interpreter exit, in the same order.
+        threading._shutdown()  # ty: ignore[unresolved-attribute]
+        atexit._run_exitfuncs()
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(code)
+
+
+class PreloadedServerOptions(ServerOptions):
+    env_before_preload: dict[str, str] = {}
+    env_after_preload: dict[str, str] = {}
+
+    def execve(self, filename: str, argv: list[str], env: dict[str, str]) -> None:
+        """supervisord calls this in the forked child, as the last step of a start."""
+        # The preloaded modules read their settings from the environment at import.
+        has_same_settings = all(
+            name.startswith(_SUPERVISOR_ENV_PREFIX)
+            for name in _changed_variables(self.env_after_preload, env)
+        )
+        program_argv = _program_arguments(filename, argv)
+        if program_argv is not None and has_same_settings:
+            os.environ.update(env)
+            _run_program(argv, program_argv)
+
+        for name in _changed_variables(self.env_before_preload, self.env_after_preload):
+            if env.get(name) != self.env_after_preload.get(name):
+                continue
+            if name in self.env_before_preload:
+                env[name] = self.env_before_preload[name]
+            else:
+                env.pop(name, None)
+        super().execve(filename, argv, env)
+
+
+def main(modules: tuple[str, ...] = PRELOADED_MODULES) -> None:
+    # As process 1 of a container, Python ignores SIGTERM without a handler.
+    # supervisord installs its own handlers later.
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(128 + signal.SIGTERM))
+
+    env_before = dict(os.environ)
+    start = time.monotonic()
+    try:
+        preload(modules)
+    except (Exception, SystemExit):
+        logger.exception("Could not preload. Each program loads its own modules.")
+        os.execve(  # noqa: S606
+            sys.executable,
+            [sys.executable, "-m", "supervisor.supervisord", *sys.argv[1:]],
+            env_before,
+        )
+    print(
+        f"supervisord_preload: {len(sys.modules)} modules in "
+        f"{time.monotonic() - start:.1f} s",
+        flush=True,
+    )
+
+    PreloadedServerOptions.env_before_preload = env_before
+    PreloadedServerOptions.env_after_preload = dict(os.environ)
+    supervisord.ServerOptions = PreloadedServerOptions  # ty: ignore[invalid-assignment]
+    supervisord.main()
+
+
+if __name__ == "__main__":
+    main()

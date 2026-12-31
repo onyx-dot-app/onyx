@@ -198,10 +198,16 @@ logger = setup_logger()
 FULL_GC_INTERVAL_SECONDS = 300.0
 _last_full_gc_at: float | None = None
 _full_gc_lock = threading.Lock()
+# Under supervisord_preload, the frozen objects are in memory that all background
+# programs share. A full collection writes to them, which gives this worker its own copy.
+_SHARES_FROZEN_OBJECTS = gc.get_freeze_count() > 0
 
 
 def _collect_batch_garbage() -> None:
     global _last_full_gc_at
+    if _SHARES_FROZEN_OBJECTS:
+        gc.collect()
+        return
     now = time.monotonic()
     with _full_gc_lock:
         full = (

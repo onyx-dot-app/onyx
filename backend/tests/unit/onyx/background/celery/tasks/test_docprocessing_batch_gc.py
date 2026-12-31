@@ -44,3 +44,15 @@ def test_frozen_objects_are_collected_again_each_interval() -> None:
 
     # Unfreeze comes first, or a cycle frozen with a batch is never collected.
     assert calls == [*_FULL, "collect", *_FULL]
+
+
+def test_objects_shared_with_other_programs_stay_frozen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tasks, "_SHARES_FROZEN_OBJECTS", True)
+    calls: list[str] = []
+    _collect(100.0, calls)
+    _collect(100.0 + FULL_GC_INTERVAL_SECONDS, calls)
+
+    # An unfreeze and a collection copy every shared page into this worker.
+    assert calls == ["collect", "collect"]
