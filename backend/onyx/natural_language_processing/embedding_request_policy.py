@@ -135,7 +135,7 @@ class EmbeddingRequestPolicy(BaseModel):
     ) -> Iterator[float]:
         if isinstance(error, ModelServerBusyError):
             return wait_sleeps(
-                "The embedding model server is busy",
+                "The embedding model server is busy or not ready (HTTP 503)",
                 attempt,
                 started_at,
                 self.should_stop,

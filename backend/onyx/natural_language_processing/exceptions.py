@@ -6,8 +6,9 @@ class ModelServerRateLimitError(Exception):
 
 class ModelServerBusyError(ModelServerRateLimitError):
     """
-    Raised when the model server answers 503, for example because it has as many
-    open requests as `indexCapability.limitConcurrency` of the Helm chart allows.
+    Raised when the model server answers 503 to a caller that can wait: it has as
+    many open requests as `indexCapability.limitConcurrency` of the Helm chart
+    allows, or it is not ready.
     """
 
 

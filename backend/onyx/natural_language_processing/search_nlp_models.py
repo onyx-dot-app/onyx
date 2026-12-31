@@ -1076,7 +1076,9 @@ class EmbeddingModel:
                 )
                 if response.status_code == 429:
                     raise ModelServerRateLimitError(response.text)
-                if response.status_code == 503 and policy.block_on_provider_rate_limit:
+                # Only a caller that can be stopped (a connector run) waits. For
+                # an upload, a 503 is an error like any other.
+                if response.status_code == 503 and policy.should_stop is not None:
                     raise ModelServerBusyError(response.text)
                 return response
 
@@ -1086,8 +1088,9 @@ class EmbeddingModel:
 
         final_make_request_func = _make_request
 
-        # Passage requests retry errors here. A 429 or a 503 never reaches this
-        # retry: the passage policy blocks on it in `policy.send`.
+        # Passage requests retry errors here. A 429 never reaches this retry:
+        # the passage policy blocks on it in `policy.send`. The same is true for
+        # a 503 of a caller that can be stopped.
         if embed_request.text_type == EmbedTextType.PASSAGE:
             final_make_request_func = retry(
                 retry=retry_if_exception_type(
