@@ -292,6 +292,10 @@ use the credentials.
 capabilities. It fetches each provider's `price_table/<provider>.json` from the
 `main` branch on GitHub, with a TTL and a negative cache. The vendored copy is
 the floor when the fetch fails or `ONYX_AIRGAPPED` is set.
+LiteLLM downloads its own model list at import, in each process, and uses it to
+choose the request parameters of a model. `ONYX_AIRGAPPED` makes it use the copy in
+its package (`backend/shared_configs/configs.py`). Do not do that for all deployments:
+the copy does not know new models, and LiteLLM then drops tools or reasoning for them.
 
 **Playground models.** On the playground (`IS_PLAYGROUND`), every tenant runs on
 Onyx's keys, so `llm/playground_models.py` bounds the models by price, not by
