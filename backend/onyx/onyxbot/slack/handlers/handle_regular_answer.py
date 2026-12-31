@@ -1,6 +1,6 @@
 import functools
 from collections.abc import Callable
-from typing import Any, Optional, TypeVar
+from typing import Any, NamedTuple, Optional, TypeVar
 
 from slack_sdk import WebClient
 
@@ -141,6 +141,56 @@ def build_slack_context_str(
     return slack_context_str + "\n\n".join(message_strs)
 
 
+class AnswerSetup(NamedTuple):
+    persona: Persona
+    user: User
+    usage_user: User
+    document_set_names: list[str]
+    search_tool_id: int | None
+
+
+def load_answer_setup(email: str | None, persona_id: int) -> AnswerSetup | None:
+    """Read everything the answer needs in one short session; None when the
+    asker cannot use the agent. The answer opens its own sessions, so no
+    connection stays checked out across the LLM, search, rate-limit waits and
+    Slack calls."""
+    with get_session_with_current_tenant() as db_session:
+        resolved_user = get_user_by_email(email, db_session) if email else None
+        user = resolved_user or get_anonymous_user()
+        try:
+            persona = get_persona_by_id(
+                persona_id=persona_id,
+                user=user,
+                db_session=db_session,
+                is_for_edit=False,
+            )
+        except ValueError:
+            return None
+        return AnswerSetup(
+            persona=persona,
+            user=user,
+            usage_user=resolved_user or get_or_create_slack_service_account(db_session),
+            document_set_names=[
+                document_set.name for document_set in persona.document_sets
+            ],
+            search_tool_id=next(
+                (
+                    tool.id
+                    for tool in persona.tools
+                    if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
+                ),
+                None,
+            ),
+        )
+
+
+def usable_search_tool_id(setup: AnswerSetup) -> int | None:
+    if setup.search_tool_id is None:
+        return None
+    with get_session_with_current_tenant() as db_session:
+        return setup.search_tool_id if SearchTool.is_available(db_session) else None
+
+
 def handle_regular_answer(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
@@ -187,49 +237,8 @@ def handle_regular_answer(
         logger.warning("No persona found for channel config, using default persona")
         persona_id = DEFAULT_PERSONA_ID
 
-    # Read everything the answer needs in one short session. The answer opens
-    # its own sessions, so no connection stays checked out across the LLM,
-    # search, rate-limit waits and Slack calls.
-    persona: Persona | None = None
-    usage_user: User | None = None
-    document_set_names: list[str] = []
-    preferred_search_tool_id: int | None = None
-    with get_session_with_current_tenant() as db_session:
-        resolved_user = (
-            get_user_by_email(message_info.email, db_session)
-            if message_info.email
-            else None
-        )
-        user = resolved_user or get_anonymous_user()
-
-        try:
-            persona = get_persona_by_id(
-                persona_id=persona_id,
-                user=user,
-                db_session=db_session,
-                is_for_edit=False,
-            )
-        except ValueError:
-            pass
-
-        if persona is not None:
-            usage_user = resolved_user or get_or_create_slack_service_account(
-                db_session
-            )
-            document_set_names = [
-                document_set.name for document_set in persona.document_sets
-            ]
-            preferred_search_tool_id = next(
-                (
-                    tool.id
-                    for tool in persona.tools
-                    if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
-                ),
-                None,
-            )
-
-    # usage_user is set whenever persona is; the check narrows its type.
-    if persona is None or usage_user is None:
+    setup = load_answer_setup(message_info.email, persona_id)
+    if setup is None:
         logger.info(
             "Skipping Slack answer: user cannot access persona %s",
             persona_id,
@@ -277,6 +286,8 @@ def handle_regular_answer(
             )
         return False
 
+    persona, user, usage_user = setup.persona, setup.user, setup.usage_user
+    document_set_names = setup.document_set_names
     logger.info(
         "Using persona %s for channel config. Restricting bot to use document sets: %s",
         persona.name,
@@ -388,11 +399,7 @@ def handle_regular_answer(
 
         # Prefer retrieval when this persona has usable search. Evidence and
         # citation safeguards still apply when the model chooses to search.
-        if preferred_search_tool_id is not None:
-            with get_session_with_current_tenant() as db_session:
-                search_available = SearchTool.is_available(db_session)
-            if not search_available:
-                preferred_search_tool_id = None
+        preferred_search_tool_id = usable_search_tool_id(setup)
 
         new_message_request = SendMessageRequest(
             message=user_message.message,

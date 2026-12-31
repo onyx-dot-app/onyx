@@ -15941,6 +15941,8 @@ export interface components {
             respond_tag_only?: boolean;
             /** Respond To Bots */
             respond_to_bots?: boolean;
+            /** Require Tag In Threads */
+            require_tag_in_threads?: boolean;
             /** Is Ephemeral */
             is_ephemeral?: boolean;
             /** Respond Member Group List */
@@ -27820,6 +27822,11 @@ export interface components {
              * @default false
              */
             respond_to_bots: boolean;
+            /**
+             * Require Tag In Threads
+             * @default false
+             */
+            require_tag_in_threads: boolean;
             /**
              * Is Ephemeral
              * @default false
