@@ -488,6 +488,13 @@ def _get_connector_runner(
                 pause_status = ConnectorCredentialPairStatus.INVALID
             elif isinstance(e, TokenRefreshPendingError):
                 pause_status = None
+        elif attempt.connector_credential_pair.role == CCPairRole.CONTENT:
+            # A content pair that fails its check is INVALID, not PAUSED: the
+            # template's pairs then grant nothing
+            # (personal_index_granting_clause), and an admin's own pause
+            # keeps the grants. Resume sets it ACTIVE, and the next index
+            # attempt validates again.
+            pause_status = ConnectorCredentialPairStatus.INVALID
         if not leave_connector_active and not is_backfill and pause_status is not None:
             with get_session_with_current_tenant() as pause_session:
                 cc_pair = get_connector_credential_pair_from_id(

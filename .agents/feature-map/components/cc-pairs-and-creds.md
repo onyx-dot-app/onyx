@@ -222,7 +222,10 @@ status page reads the same builders across every pair the caller can read
    setting needs the same check. A pair-level setting goes on the pair.
 5. `delete-only-through-deleting` **Only the `DELETING` flow removes
    documents.** It keeps a document that another pair still indexes
-   ([[background-jobs]]).
+   ([[background-jobs]]). One exception: when a personal index content pair
+   lets a document go, cleanup also removes the rows of the user pairs of the
+   same template, so the document is deleted unless a pair of another
+   connector links it.
    `backend/onyx/server/documents/connector.py:delete_connector_by_id` deletes
    only a connector with no pairs, through
    `backend/onyx/db/connector.py:delete_connector_if_unpaired`, and answers 409

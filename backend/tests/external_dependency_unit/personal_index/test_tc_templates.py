@@ -98,6 +98,9 @@ from onyx.server.features.document_set.models import (
     DocumentSetSummary,
 )
 from tests.external_dependency_unit.indexing_helpers import make_cc_pair
+from tests.external_dependency_unit.personal_index.pi_fixtures import (
+    create_content_pair,
+)
 
 _TEMPLATE_MODULE = "onyx.connectors.edit_plan.template"
 _TEMPLATES_MODULE = "ee.onyx.personal_index.templates"
@@ -1053,6 +1056,7 @@ def test_community_downgrade_deletes_personal_index_pairs_and_makes_none_public(
     created, cleanup = rows
     template = _template(db_session, created, cleanup)
     user_pair = _user_pair(db_session, template, created.alice, cleanup)
+    content_pair = create_content_pair(db_session, template, created.alice.id)
     standard_pair = make_cc_pair(db_session, commit=False)
     standard_pair.access_type = AccessType.PRIVATE
     db_session.flush()
@@ -1064,9 +1068,11 @@ def test_community_downgrade_deletes_personal_index_pairs_and_makes_none_public(
 
         assert standard_pair.id in made_public
         assert user_pair.id not in made_public
-        db_session.refresh(user_pair)
-        assert user_pair.status == ConnectorCredentialPairStatus.DELETING
-        assert user_pair.access_type == AccessType.PERSONAL
+        assert content_pair.id not in made_public
+        for pair in (user_pair, content_pair):
+            db_session.refresh(pair)
+            assert pair.status == ConnectorCredentialPairStatus.DELETING
+            assert pair.access_type == AccessType.PERSONAL
         db_session.refresh(standard_pair)
         assert standard_pair.access_type == AccessType.PUBLIC
         db_session.refresh(template)

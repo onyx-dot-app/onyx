@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import String, and_, any_, cast, or_, select
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.configs.constants import DocumentSource
@@ -16,7 +16,7 @@ from onyx.db.connector_credential_pair import (
     build_user_cc_pair_access_filter,
     granting_cc_pair_clause,
 )
-from onyx.db.enums import AccessType, CCPairRole
+from onyx.db.enums import AccessType, CCPairRole, ConnectorCredentialPairStatus
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -25,6 +25,35 @@ from onyx.db.models import (
     DocumentByConnectorCredentialPair,
     PublicExternalUserGroup,
 )
+
+
+def personal_index_granting_clause() -> ColumnElement[bool]:
+    """``granting_cc_pair_clause`` for the personal index. Also, while a
+    template's content pair is INVALID (it failed its validation), the
+    template's pairs (its content pair and its user pairs) grant nothing: the
+    content of their documents was read with the admin's content credential,
+    and the failed check can mean that the source now hides part of that
+    content (a field ACL, for example) from users. The documents drop with
+    no source call (fail closed). The grants come back when the content pair
+    is ACTIVE again. An admin's pause keeps the grants, as on any connector."""
+    content_pair = aliased(ConnectorCredentialPair)
+    failed_content_pair = (
+        select(1)
+        .select_from(content_pair)
+        .where(
+            content_pair.connector_id == ConnectorCredentialPair.connector_id,
+            content_pair.role == CCPairRole.CONTENT,
+            content_pair.status == ConnectorCredentialPairStatus.INVALID,
+        )
+        .exists()
+    )
+    return and_(
+        granting_cc_pair_clause(),
+        ~and_(
+            ConnectorCredentialPair.role.in_([CCPairRole.USER, CCPairRole.CONTENT]),
+            failed_content_pair,
+        ),
+    )
 
 
 class DocumentGrantRow(BaseModel):
@@ -43,7 +72,7 @@ class DocumentGrantRow(BaseModel):
     hidden_from_chat: bool
     credential_user_id: UUID | None
     search_time_check: bool
-    # The pair may grant access now (granting_cc_pair_clause). Rows of every state are
+    # The pair may grant access now (personal_index_granting_clause). Rows of every state are
     # returned, so a document whose only link to the user is the user's own
     # non-granting user pair still gets a target and drops.
     is_granting: bool
@@ -128,7 +157,7 @@ def get_document_grant_rows(
             ConnectorCredentialPair.hidden_from_chat,
             Credential.user_id,
             Connector.search_time_check,
-            granting_cc_pair_clause(),
+            personal_index_granting_clause(),
             is_open,
             build_user_acl_cc_pair_filter(user_id),
             _document_acl_match(
@@ -192,7 +221,7 @@ def get_personal_only_document_ids(
 ) -> set[str]:
     """The documents that a user pair holds and that no other pair grants
     now: users' personal documents, in one query. A STANDARD or CONTENT pair
-    that may grant (``granting_cc_pair_clause``) keeps a document out of the
+    that may grant (``personal_index_granting_clause``) keeps a document out of the
     result, whatever its access type."""
     if not document_ids:
         return set()
@@ -200,7 +229,7 @@ def get_personal_only_document_ids(
         select(
             DocumentByConnectorCredentialPair.id,
             ConnectorCredentialPair.role,
-            granting_cc_pair_clause(),
+            personal_index_granting_clause(),
         )
         .select_from(DocumentByConnectorCredentialPair)
         .join(
