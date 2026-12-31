@@ -46,7 +46,7 @@ export interface SkillGroupShare {
 }
 
 /** One group row of a skill: a share, a group install setting, or both. */
-export interface SkillGroupSummary {
+interface SkillGroupSummary {
   group_id: number;
   group_name: string;
   /** Null for a row that holds only a setting. */

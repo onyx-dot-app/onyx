@@ -558,10 +558,13 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       // A control in a cell acts on its own, and so does
                       // content that it portals out, such as its modal.
                       const target = event.target as Element;
+                      // A draggable row is itself a button; only a control
+                      // inside it counts.
                       const control = target.closest(ROW_CONTROLS);
                       if (
                         !event.currentTarget.contains(target) ||
                         (control !== null &&
+                          control !== event.currentTarget &&
                           event.currentTarget.contains(control))
                       ) {
                         return;

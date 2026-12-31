@@ -13,6 +13,15 @@ export const INSTALLATION_POLICIES: readonly SkillInstallationPolicy[] = [
   "NOT_AVAILABLE",
 ];
 
+/** The settings of an agent, which has no Not available. */
+export const AGENT_INSTALLATION_POLICIES = [
+  "REQUIRED",
+  "DEFAULT",
+  "AVAILABLE",
+] as const satisfies readonly SkillInstallationPolicy[];
+export type AgentInstallationPolicy =
+  (typeof AGENT_INSTALLATION_POLICIES)[number];
+
 export function isPolicyChoice(value: string): value is PolicyChoice {
   return (
     value === INHERIT ||

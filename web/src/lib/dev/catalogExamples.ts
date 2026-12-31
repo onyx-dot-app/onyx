@@ -90,6 +90,7 @@ export const agents: FullAgent[] = agentExamples.map(
       is_public: sharing_status === "PUBLIC",
       is_listed: sharing_status !== "PRIVATE",
       is_featured: i === 0,
+      installation_policy: i === 0 ? "DEFAULT" : "AVAILABLE",
       display_priority: i === 0 ? 1 : null,
       builtin_persona: false,
       owner: shared
@@ -104,6 +105,7 @@ export const agents: FullAgent[] = agentExamples.map(
       task_prompt: prompt,
       datetime_aware: i !== 2,
       replace_base_system_prompt: i === 2,
+      allow_delegation: false,
       search_start_date: null,
       permissions: {},
       user_shares: [],

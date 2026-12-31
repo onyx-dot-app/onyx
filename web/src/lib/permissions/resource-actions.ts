@@ -14,6 +14,7 @@ export const RESOURCE_ACTIONS = {
     "publish",
     "feature",
     "list",
+    "set_policy",
     "reorder",
   ],
   DocumentSet: ["edit", "manage_access", "delete", "publish"],

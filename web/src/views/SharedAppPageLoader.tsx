@@ -35,6 +35,7 @@ function sharedChatAgent(name: string, id: number): Agent {
     starter_messages: null,
     builtin_persona: false,
     is_featured: false,
+    installation_policy: "AVAILABLE",
     users: [],
     groups: [],
     user_file_ids: [],
@@ -42,6 +43,7 @@ function sharedChatAgent(name: string, id: number): Agent {
     task_prompt: null,
     datetime_aware: true,
     replace_base_system_prompt: false,
+    allow_delegation: false,
   };
 }
 
