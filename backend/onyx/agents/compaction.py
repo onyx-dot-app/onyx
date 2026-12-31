@@ -38,10 +38,10 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_BATCH_PROMPT,
     AGENT_COMPACTION_PROMPT,
-    CONVERSATION_SUMMARY,
 )
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.logger import setup_logger

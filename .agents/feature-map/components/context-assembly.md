@@ -324,7 +324,7 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 **Compaction.** The runtime summarizes or truncates older history before a model
 call ([[agent-runtime]]). The summary reaches the model as a user message in
 `<conversation_summary>` tags after the head
-(`prompts/compression_prompts.py:CONVERSATION_SUMMARY`), and the history after
+(`prompts/chat_prompts.py:CONVERSATION_SUMMARY`), and the history after
 its cutoff follows. The summary request is the cacheable prefix of the assembled request
 with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
 last user message. A provider with prompt caching reads the cached prefix, and

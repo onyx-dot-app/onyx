@@ -98,9 +98,9 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_PROMPT,
-    CONVERSATION_SUMMARY,
 )
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode

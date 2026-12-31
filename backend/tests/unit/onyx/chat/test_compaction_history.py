@@ -9,7 +9,7 @@ from onyx.chat.models import ChatHistoryMessage
 from onyx.configs.constants import MessageType
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.models import AssistantMessage, TextContent
-from onyx.prompts.compression_prompts import CONVERSATION_SUMMARY
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 
 
 @pytest.mark.parametrize("file_was_loaded", [False, True])

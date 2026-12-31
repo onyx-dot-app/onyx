@@ -51,7 +51,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.compression_prompts import CONVERSATION_SUMMARY
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME

@@ -176,7 +176,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.prompts.compression_prompts import CONVERSATION_SUMMARY
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.session_loading import (
     load_session_tools,

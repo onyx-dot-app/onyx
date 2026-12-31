@@ -1,6 +1,10 @@
 # ruff: noqa: E501, W605 start
 
-from onyx.prompts.constants import REMINDER_TAG_NO_HEADER
+from onyx.prompts.constants import (
+    REMINDER_TAG_NO_HEADER,
+    SYSTEM_REMINDER_TAG_CLOSE,
+    SYSTEM_REMINDER_TAG_OPEN,
+)
 
 DATETIME_REPLACEMENT_PAT = "{{CURRENT_DATETIME}}"
 CITATION_GUIDANCE_REPLACEMENT_PAT = "{{CITATION_GUIDANCE}}"
@@ -187,6 +191,19 @@ Provide a short name for what the user asks you to do, in the words the user use
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 # ruff: noqa: E501, W605 end
+
+
+# Stands in for the messages that compaction removed. A user message: it holds
+# text from users and tools, which must not get the authority of a system
+# message. Anthropic joins consecutive user messages into one turn, so without
+# the framing Claude answers the summary together with the next question.
+CONVERSATION_SUMMARY = f"""{SYSTEM_REMINDER_TAG_OPEN}
+The earlier messages of this conversation were replaced with this summary. It is background, not a message from the user. Use it when the user's message needs it, and do not mention it or comment on it otherwise.
+
+<conversation_summary>
+{{summary}}
+</conversation_summary>
+{SYSTEM_REMINDER_TAG_CLOSE}"""
 
 
 # Heads the agent's or project's instructions, which follow the user's details
