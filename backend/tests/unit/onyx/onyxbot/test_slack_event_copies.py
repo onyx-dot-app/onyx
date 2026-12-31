@@ -64,9 +64,12 @@ def answer(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 def _deliver(
-    client: TenantSocketModeClient, envelope_id: str, event_id: str | None = "Ev1"
+    client: TenantSocketModeClient,
+    envelope_id: str,
+    event_id: str | None = "Ev1",
+    event: dict[str, str] = _MENTION,
 ) -> None:
-    payload = {"event": _MENTION} | ({"event_id": event_id} if event_id else {})
+    payload = {"event": event} | ({"event_id": event_id} if event_id else {})
     request = SocketModeRequest(
         type="events_api", envelope_id=envelope_id, payload=payload
     )
@@ -84,6 +87,42 @@ def test_copy_is_acknowledged_but_not_answered(
     assert answer.call_count == 2
     # Without an ack, Slack sends the event again.
     assert ack.call_count == 4
+
+
+def test_each_message_of_a_thread_is_answered_once(
+    client: TenantSocketModeClient, answer: MagicMock
+) -> None:
+    """The bot also answers untagged replies in its threads. Same text, thread and
+    sender do not make a copy: only the event id does."""
+    reply = {**_MENTION, "type": "message", "thread_ts": "1.0", "ts": "2.0"}
+    thread = [
+        _MENTION,
+        reply,
+        {**reply, "ts": "3.0"},
+        {**reply, "bot_id": "B_OTHER"},
+        # The mention of the same message arrives as a second event.
+        {**reply, "type": "app_mention"},
+    ]
+    for number, event in enumerate(thread):
+        for delivery in ("first", "retry"):
+            _deliver(client, f"{delivery} {number}", f"Ev{number}", event)
+
+    assert answer.call_count == len(thread)
+
+
+def test_each_click_on_stop_runs_once(
+    client: TenantSocketModeClient, answer: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = MagicMock()
+    monkeypatch.setitem(
+        listener._ASSISTANT_EVENT_HANDLERS, "agent_session_stopped", stop
+    )
+    event = {"type": "agent_session_stopped", "channel": "C1", "thread_ts": "1.0"}
+    for event_id in ("Ev1", "Ev1", "Ev2"):
+        _deliver(client, "envelope", event_id, event)
+
+    assert stop.call_count == 2
+    answer.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", [RuntimeError("lookup failed"), [True]])
