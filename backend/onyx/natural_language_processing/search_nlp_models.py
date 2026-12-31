@@ -68,6 +68,7 @@ from onyx.natural_language_processing.exceptions import (
     CohereBillingLimitError,
     EmbeddingRequestFailedError,
     EmbeddingRequestRejectedError,
+    ModelServerBusyError,
     ModelServerRateLimitError,
 )
 from onyx.natural_language_processing.utils import get_tokenizer, tokenizer_trim_content
@@ -1075,6 +1076,8 @@ class EmbeddingModel:
                 )
                 if response.status_code == 429:
                     raise ModelServerRateLimitError(response.text)
+                if response.status_code == 503 and policy.block_on_provider_rate_limit:
+                    raise ModelServerBusyError(response.text)
                 return response
 
             response = policy.send(post)
@@ -1083,8 +1086,8 @@ class EmbeddingModel:
 
         final_make_request_func = _make_request
 
-        # Passage requests retry errors here. A 429 never reaches this retry:
-        # the passage policy blocks on it in `policy.send`.
+        # Passage requests retry errors here. A 429 or a 503 never reaches this
+        # retry: the passage policy blocks on it in `policy.send`.
         if embed_request.text_type == EmbedTextType.PASSAGE:
             final_make_request_func = retry(
                 retry=retry_if_exception_type(

@@ -65,3 +65,18 @@ def test_cloud_backs_off_exponentially_for_one_minute(clock: _FakeClock) -> None
         assert 2**attempt <= wait <= 2**attempt * 1.1
     # The last wait is cut short so the total stops at the time limit.
     assert sum(waits) == pytest.approx(60.0)
+
+
+def test_retry_seconds_replaces_the_default_time_between_attempts(
+    clock: _FakeClock,
+) -> None:
+    started_at = clock.now
+    with patch(f"{_MODULE}._MAX_TOTAL_WAIT_SECONDS", 12.0):
+        for expected in (5.0, 5.0, 2.0):
+            sleeps = wait_sleeps("busy", 0, started_at, None, retry_seconds=5.0)
+            before = clock.now
+            for sleep_seconds in sleeps:
+                clock.now += sleep_seconds
+            assert clock.now - before == pytest.approx(expected)
+        with pytest.raises(EmbeddingWaitTimeoutError):
+            list(wait_sleeps("busy", 0, started_at, None, retry_seconds=5.0))

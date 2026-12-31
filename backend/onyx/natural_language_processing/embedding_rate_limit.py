@@ -65,17 +65,21 @@ def wait_sleeps(
     attempt: int,
     started_at: float,
     should_stop: Callable[[], bool] | None,
+    retry_seconds: float | None = None,
 ) -> Iterator[float]:
     """Yields the sleeps of retry wait number `attempt` (from 0) for a request
-    that started waiting at `started_at` (monotonic). No wait runs past the
-    time limit. Raises EmbeddingWaitTimeoutError once the request has waited
-    the time limit, and ConnectorStopSignal when `should_stop` turns true."""
+    that started waiting at `started_at` (monotonic). `retry_seconds` replaces
+    the default time between attempts. No wait runs past the time limit. Raises
+    EmbeddingWaitTimeoutError once the request has waited the time limit, and
+    ConnectorStopSignal when `should_stop` turns true."""
     waited = time.monotonic() - started_at
     if waited >= _MAX_TOTAL_WAIT_SECONDS:
         raise EmbeddingWaitTimeoutError(
             f"{reason}; gave up after waiting {waited:.0f}s"
         )
-    wait = min(_retry_wait_seconds(attempt), _MAX_TOTAL_WAIT_SECONDS - waited)
+    if retry_seconds is None:
+        retry_seconds = _retry_wait_seconds(attempt)
+    wait = min(retry_seconds, _MAX_TOTAL_WAIT_SECONDS - waited)
     logger.info("%s; waiting %.1fs.", reason, wait)
     deadline = time.monotonic() + wait
     while (remaining := deadline - time.monotonic()) > 0:
