@@ -1,8 +1,15 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
-import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  within,
+} from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import { useMarketplaces } from "@/lib/marketplaces/hooks";
+import type { MarketplaceSummary } from "@/lib/marketplaces/types";
 import MarketplacesPages, {
   type MarketplacesView,
 } from "@/sections/marketplaces/MarketplacesPages";
@@ -40,7 +47,10 @@ function Pages({ view }: { view: MarketplacesView }) {
   );
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 test("the list's Add is the primary button at the end of the header", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
@@ -101,4 +111,26 @@ test("a marketplace page deletes from the trash after a confirmation, with no Un
   expect(
     await within(dialog).findByRole("list", { name: "Plugins to delete" })
   ).toBeInTheDocument();
+});
+
+test("a marketplace page that waits for GitHub refreshes until the answer", async () => {
+  jest.useFakeTimers();
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  let state: MarketplaceSummary["sync_on_push"] = "waiting";
+  const fetchMock = mockFetch({
+    "/api/marketplaces": { marketplaces: [summaryFixture()] },
+    [DETAIL_URL]: () => detailFixture({ sync_on_push: state }),
+  });
+  const detailCalls = () =>
+    fetchMock.mock.calls.filter(([url]) => String(url) === DETAIL_URL).length;
+  render(<Pages view={{ kind: "detail", id: MARKETPLACE_ID }} />);
+
+  expect(await screen.findByText(/waiting for GitHub/i)).toBeVisible();
+  state = "on";
+  await act(() => jest.advanceTimersByTimeAsync(3000));
+  expect(screen.queryByText(/waiting for GitHub/i)).not.toBeInTheDocument();
+
+  const calls = detailCalls();
+  await act(() => jest.advanceTimersByTimeAsync(10_000));
+  expect(detailCalls()).toBe(calls);
 });

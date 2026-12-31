@@ -52,16 +52,22 @@ def push_matches_ref(body: bytes, ref: str) -> bool:
 def push_hook_cleanup(
     marketplace: Marketplace, db_session: Session
 ) -> GitHubHookCleanup | None:
-    """Call before the marketplace delete. None when there is no hook or the
-    login has no GitHub connection."""
-    if marketplace.webhook_id is None or marketplace.login_user_id is None:
+    """Call before the marketplace delete. None when there is no hook or no
+    login with a GitHub connection."""
+    if marketplace.webhook_id is None:
         return None
-    authorization = github_authorization_for(marketplace.login_user_id, db_session)
-    if authorization is None:
+    user_ids = dict.fromkeys((marketplace.webhook_user_id, marketplace.login_user_id))
+    authorizations = [
+        authorization
+        for user_id in user_ids
+        if user_id is not None
+        and (authorization := github_authorization_for(user_id, db_session)) is not None
+    ]
+    if not authorizations:
         return None
     config = marketplace_config(marketplace)
     return GitHubHookCleanup(
         source=GitHubSource(owner=config.owner, repo=config.repo),
         hook_id=marketplace.webhook_id,
-        authorization=authorization,
+        authorizations=authorizations,
     )

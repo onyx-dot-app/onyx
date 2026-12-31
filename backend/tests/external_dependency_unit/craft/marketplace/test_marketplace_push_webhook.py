@@ -238,3 +238,71 @@ def test_deleting_the_owner_deletes_the_hook_of_a_personal_marketplace(
     db_session.commit()
     finish_user_delete(cleanup)
     assert fake_github.hooks == {}
+
+
+@pytest.mark.parametrize("connected", [False, True])
+def test_delete_uses_the_login_that_saved_the_hook(
+    db_session: Session,
+    admin: User,
+    created_user_ids: list[UUID],
+    connections: Connections,
+    fake_github: FakeGitHub,
+    enqueued: list[UUID],  # noqa: ARG001
+    connected: bool,
+) -> None:
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    marketplace_id = _create(db_session, admin)
+    other = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(other.id)
+    if connected:
+        connections.members.add(other.id)
+
+    api.replace_marketplace_login(
+        http_request(), marketplace_id, BackgroundTasks(), other, db_session
+    )
+    assert len(fake_github.hooks) == 1
+    api.delete_marketplace(http_request(), marketplace_id, other, db_session)
+    assert fake_github.hooks == {}
+
+
+def test_delete_falls_back_to_the_current_login(
+    db_session: Session,
+    admin: User,
+    created_user_ids: list[UUID],
+    connections: Connections,
+    fake_github: FakeGitHub,
+    enqueued: list[UUID],  # noqa: ARG001
+) -> None:
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    marketplace_id = _create(db_session, admin)
+    other = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(other.id)
+    api.replace_marketplace_login(
+        http_request(), marketplace_id, BackgroundTasks(), other, db_session
+    )
+    # The first login lost its admin access, and the current one has it.
+    connections.members.add(admin.id)
+    connections.connected.add(other.id)
+    api.delete_marketplace(http_request(), marketplace_id, other, db_session)
+    assert fake_github.hooks == {}
+
+
+def test_a_hook_that_cannot_be_saved_is_deleted(
+    db_session: Session,
+    admin: User,
+    fake_github: FakeGitHub,
+    enqueued: list[UUID],  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    with monkeypatch.context() as database_down:
+        database_down.setattr(
+            api,
+            "set_marketplace_webhook__no_commit",
+            MagicMock(side_effect=RuntimeError("database down")),
+        )
+        with pytest.raises(RuntimeError, match="database down"):
+            _create(db_session, admin)
+    assert fake_github.hook_count == 1 and fake_github.hooks == {}

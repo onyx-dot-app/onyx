@@ -6666,6 +6666,15 @@ class Marketplace(Base):
     webhook_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
         EncryptedString(), nullable=True
     )
+    # The login that last saved the webhook. A later login may not be a
+    # repository admin, and then only this one can delete the webhook.
+    webhook_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(
+            "user.id", ondelete="SET NULL", name="fk_plugin_marketplace_webhook_user"
+        ),
+        nullable=True,
+    )
     webhook_created_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

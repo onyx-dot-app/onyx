@@ -14,6 +14,8 @@ from tests.unit.onyx.skills.marketplace_fixtures import tar_archive
 API = "https://api.github.fake"
 ARCHIVE = "https://codeload.github.fake"
 GOOD_TOKEN = "Bearer fake-good-token"
+# Reads every repository and is an admin of none.
+MEMBER_TOKEN = "Bearer fake-member-token"
 
 
 def _sha(*parts: bytes) -> str:
@@ -154,7 +156,7 @@ class FakeGitHub:
                     },
                 )
             authorization = (headers or {}).get("Authorization")
-            if authorization is not None and authorization != GOOD_TOKEN:
+            if authorization not in (None, GOOD_TOKEN, MEMBER_TOKEN):
                 return self._response(401)
             parsed = urlparse(url)
             parts = [part for part in parsed.path.split("/") if part]
@@ -211,6 +213,8 @@ class FakeGitHub:
     ) -> requests.Response:
         """The repository hooks API: POST /repos/{o}/{r}/hooks, and PATCH,
         DELETE and POST .../pings of /repos/{o}/{r}/hooks/{id}."""
+        if headers.get("Authorization") == MEMBER_TOKEN:
+            return self._response(404)
         if headers.get("Authorization") != GOOD_TOKEN:
             return self._response(401)
         _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")

@@ -589,13 +589,19 @@ def ping_github_hook(
 
 
 class GitHubHookCleanup(BaseModel):
-    """A hook to delete after a commit. The authorization is read before the
-    delete, which can remove the login's GitHub connection."""
+    """A hook to delete after a commit. The authorizations are read before the
+    delete, which can remove a login's GitHub connection."""
 
     source: GitHubSource
     hook_id: int
-    authorization: str
+    authorizations: list[str]
 
     def delete(self) -> None:
-        """Best effort: a hook left behind gets 404 answers from Onyx."""
-        _hook_request("DELETE", self.source, self.authorization, f"/{self.hook_id}")
+        """Best effort: a hook left behind gets 404 answers from Onyx. GitHub
+        refuses a login that is not a repository admin, so each one is tried."""
+        for authorization in self.authorizations:
+            response = _hook_request(
+                "DELETE", self.source, authorization, f"/{self.hook_id}"
+            )
+            if response is not None and response.status_code == 204:
+                return

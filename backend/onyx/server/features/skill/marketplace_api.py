@@ -265,7 +265,8 @@ def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
         return
     config = marketplace_config(marketplace)
     repository = GitHubSource(owner=config.owner, repo=config.repo)
-    authorization = github_authorization_for(marketplace.login_user_id, db_session)
+    login_user_id = marketplace.login_user_id
+    authorization = github_authorization_for(login_user_id, db_session)
     old_id = marketplace.webhook_id
     # Kept, so a push that arrives during an update has a valid signature.
     secret = (
@@ -283,18 +284,23 @@ def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
     )
     if hook_id is None:
         return
-    if set_marketplace_webhook__no_commit(
-        marketplace_id, hook_id, secret, db_session, replaces=old_id
-    ):
-        db_session.commit()
+    saved = False
+    try:
+        if set_marketplace_webhook__no_commit(
+            marketplace_id, hook_id, secret, login_user_id, db_session, replaces=old_id
+        ):
+            db_session.commit()
+            saved = True
+    finally:
+        if not saved:
+            db_session.rollback()
+            if hook_id != old_id:
+                GitHubHookCleanup(
+                    source=repository, hook_id=hook_id, authorizations=[authorization]
+                ).delete()
+    if saved:
         # GitHub's own ping can arrive before the commit above and get a 404.
         ping_github_hook(repository, authorization, hook_id)
-        return
-    db_session.rollback()
-    if hook_id != old_id:
-        GitHubHookCleanup(
-            source=repository, hook_id=hook_id, authorization=authorization
-        ).delete()
 
 
 def _source_config(

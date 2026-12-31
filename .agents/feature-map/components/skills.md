@@ -1626,8 +1626,9 @@ publishes.
     lost task retries. A run reads the column again after it releases the lock
     and queues a `full` run for a newer push, because the push's own task can
     find the lock held and quit. Deletes (the route, and a user delete for personal
-    marketplaces) read the login's GitHub authorization first and delete the
-    hook after the commit. Only budget continuations are not
+    marketplaces) read the GitHub authorizations of `webhook_user_id` (the login
+    that last saved the hook) and of the current login first, and delete the
+    hook after the commit with the first one that GitHub accepts. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
