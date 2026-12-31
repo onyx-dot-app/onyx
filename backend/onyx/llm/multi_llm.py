@@ -96,6 +96,7 @@ from onyx.llm.model_request import (
     ChatCompletionMessage,
     RequestFunctionCall,
     cache_split_stats,
+    later_system_messages_as_user,
     merge_leading_system_messages,
     serialize_request,
     serialize_tools,
@@ -975,6 +976,7 @@ def prepare_request_messages(
         messages, cacheable_prefix = merge_leading_system_messages(
             messages, cacheable_prefix
         )
+        messages = later_system_messages_as_user(messages)
     if cacheable_prefix:
         messages = process_with_prompt_cache(
             llm_config=config,
