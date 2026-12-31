@@ -8,7 +8,9 @@ tests/unit/onyx/utils/test_audit.py.
 """
 
 import logging
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 
@@ -19,6 +21,12 @@ from onyx.server.api_key.api import (
     update_existing_api_key,
 )
 from onyx.server.manage.llm.api import delete_llm_provider
+from onyx.server.query_and_chat.chat_backend import (
+    delete_hosted_page_as_admin,
+)
+from onyx.server.query_and_chat.models import (
+    AdminHostedPage,
+)
 from tests.utils.audit import audit_events
 
 # Audit emission needs EE and the Enterprise tier.
@@ -124,3 +132,51 @@ def test_delete_llm_provider_emits_event(
     assert events[0]["action"] == "llm_provider.delete"
     assert events[0]["ocsf_class"] == "api_activity"
     assert events[0]["resource_id"] == "5"
+
+
+_PAGE_ID = UUID("5b1d2c3e-0000-4000-8000-000000000000")
+
+
+def _listed_page() -> AdminHostedPage:
+    now = datetime.now(timezone.utc)
+    return AdminHostedPage(
+        artifact_id=_PAGE_ID,
+        name="dashboard.html",
+        title="Sales dashboard",
+        version=2,
+        owner_email="ana@example.com",
+        updated_at=now,
+        hosted_at=now,
+        last_opened_at=None,
+        published_at=now,
+    )
+
+
+@patch("onyx.server.query_and_chat.chat_backend.delete_chat_artifacts_from_index")
+@patch("onyx.server.query_and_chat.chat_backend.delete_chat_artifact")
+@patch("onyx.server.query_and_chat.chat_backend.get_listed_hosted_page")
+@patch("onyx.server.query_and_chat.chat_backend.get_session_with_current_tenant")
+def test_an_admin_delete_of_a_hosted_page_emits_event(
+    _mock_session: MagicMock,
+    mock_page: MagicMock,
+    mock_delete: MagicMock,
+    _mock_index: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mock_page.return_value = _listed_page()
+    mock_delete.return_value = 2
+    user = MagicMock(id="admin-1", email="admin@example.com")
+
+    with caplog.at_level(logging.INFO, logger="onyx.audit"):
+        delete_hosted_page_as_admin(_PAGE_ID, user=user)
+
+    events = audit_events(caplog)
+    assert len(events) == 1
+    assert events[0]["action"] == "hosted_page.delete"
+    assert events[0]["outcome"] == "success"
+    assert events[0]["resource_id"] == str(_PAGE_ID)
+    # The page is gone after the delete, so the event says whose it was.
+    assert events[0]["extra"] == {
+        "name": "dashboard.html",
+        "owner_email": "ana@example.com",
+    }

@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import morphdom from "morphdom";
+import { BASE_STYLE } from "@/lib/widgets/baseStyle";
 import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
 
 interface OnyxApi {
@@ -341,6 +342,7 @@ function fakeChart() {
     afterInit?(chart: unknown): void;
     afterUpdate?(chart: unknown): void;
     afterDestroy?(chart: unknown): void;
+    afterDatasetsDraw?(chart: unknown): void;
   }> = [];
   const update = jest.fn();
   const Chart = {
@@ -375,6 +377,7 @@ test("applies the Onyx chart theme as CSS colours and colours datasets without c
   expect(plugins.map((plugin) => plugin.id)).toEqual([
     "onyxHeight",
     "onyxTable",
+    "onyxEndLabel",
     "onyxSeries",
   ]);
   const d = Chart.defaults;
@@ -546,7 +549,6 @@ test("a chart in a card switches to a table of its values", () => {
   tableButton!.click();
   expect(tableButton).toHaveAttribute("aria-pressed", "true");
   expect(view.hidden).toBe(false);
-  // The table takes its rows' height in place of the chart and its legend.
   expect(view.parentElement).toHaveClass("onyx-table-view");
   expect(
     Array.from(view.querySelectorAll("tr"), (row) =>
@@ -581,4 +583,186 @@ test("a chart in a card switches to a table of its values", () => {
   table.afterDestroy!(inCard);
   expect(box).not.toHaveClass("onyx-table-view");
   document.body.innerHTML = "";
+});
+
+// jsdom lays nothing out, so these read what the base styles give each box:
+// a box that keeps its height and its chart, under a table that lies over it.
+describe("the table view of a chart", () => {
+  const style = document.createElement("style");
+  const table = () => {
+    const { Chart, plugins } = fakeChart();
+    onyx().applyChartTheme(Chart);
+    return plugins.find((plugin) => plugin.id === "onyxTable")!;
+  };
+  const chart = (id: string, labels = ["Q1", "Q2"]) => ({
+    canvas: document.getElementById(id)!,
+    data: {
+      labels,
+      datasets: [{ label: "Revenue", data: labels.map(() => 1) }],
+    },
+    getDatasetMeta: () => ({
+      controller: { getLabelAndValue: () => ({ value: "1" }) },
+    }),
+  });
+  const css = (element: Element, property: string) =>
+    getComputedStyle(element).getPropertyValue(property);
+  const button = (card: Element, label: string) =>
+    card.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+
+  beforeEach(() => {
+    style.textContent = BASE_STYLE + ".tall { height: 320px; }";
+    document.head.appendChild(style);
+    document.body.innerHTML =
+      '<div class="grid">' +
+      '<div class="card" id="one"><h3>Revenue</h3><div class="chart"><canvas id="a"></canvas></div></div>' +
+      '<div class="card" id="two"><h3>Costs</h3><div class="chart tall"><canvas id="b"></canvas></div></div>' +
+      "</div><p id='below'>Below</p>";
+  });
+  afterEach(() => {
+    style.remove();
+    document.body.innerHTML = "";
+  });
+
+  test.each([
+    ["a", "260px"],
+    ["b", "320px"],
+  ])("takes the box of chart %s, which keeps its %s", (id, height) => {
+    const plugin = table();
+    plugin.afterInit!(chart(id));
+    const canvas = document.getElementById(id)!;
+    const box = canvas.parentElement!;
+    const card = box.parentElement!;
+    expect(css(box, "height")).toBe(height);
+
+    button(card, "Table").click();
+    const view = box.querySelector(".onyx-chart-table")!;
+    expect(css(box, "height")).toBe(height);
+    // The chart keeps its place, unseen, so its box follows it as before.
+    expect(css(canvas, "display")).not.toBe("none");
+    expect(css(canvas, "visibility")).toBe("hidden");
+    // The table lies over the box and scrolls in it.
+    expect(css(view, "position")).toBe("absolute");
+    expect(css(view, "inset")).toBe("0");
+    expect(css(view, "overflow")).toBe("auto");
+    expect(css(view, "max-height")).toBe("");
+    expect(css(view.querySelector("th")!, "position")).toBe("sticky");
+    // The frame sets no size by script, so a resize needs nothing from it.
+    expect(box.getAttribute("style")).toBeNull();
+    expect(view.getAttribute("style")).toBeNull();
+
+    button(card, "Chart").click();
+    expect(css(box, "height")).toBe(height);
+    expect(css(canvas, "visibility")).not.toBe("hidden");
+  });
+
+  test("changes nothing outside its card", () => {
+    const plugin = table();
+    plugin.afterInit!(chart("a"));
+    plugin.afterInit!(chart("b"));
+    const one = document.getElementById("one")!;
+    const outside = () => [
+      document.getElementById("two")!.outerHTML,
+      document.getElementById("below")!.outerHTML,
+      one.getAttribute("class"),
+      one.getAttribute("style"),
+      one.parentElement!.getAttribute("style"),
+      document.body.getAttribute("style"),
+    ];
+    const before = outside();
+    button(one, "Table").click();
+    expect(outside()).toEqual(before);
+    button(one, "Chart").click();
+    expect(outside()).toEqual(before);
+  });
+
+  test("is a scroll area that the keyboard reaches", () => {
+    const plugin = table();
+    plugin.afterInit!(chart("a"));
+    button(document.getElementById("one")!, "Table").click();
+    const view = document.querySelector<HTMLElement>(".onyx-chart-table")!;
+    expect(view.tabIndex).toBe(0);
+    expect(view).toHaveAttribute("role", "region");
+    expect(view).toHaveAttribute("aria-label", "Table");
+    expect(BASE_STYLE).toContain(
+      ".onyx-chart-table:focus-visible { outline: 2px solid var(--color-accent);"
+    );
+  });
+
+  test("keeps the box and the reader's place when the page draws the chart again", () => {
+    const plugin = table();
+    const months = Array.from({ length: 30 }, (_, month) => `M${month}`);
+    const first = chart("a", months);
+    plugin.afterInit!(first);
+    const card = document.getElementById("one")!;
+    const box = document.getElementById("a")!.parentElement!;
+    button(card, "Table").click();
+    const view = box.querySelector<HTMLElement>(".onyx-chart-table")!;
+    view.scrollTop = 120;
+
+    plugin.afterUpdate!(first);
+    expect(view.scrollTop).toBe(120);
+    expect(css(box, "height")).toBe("260px");
+
+    // destroy() and new Chart() while the table shows.
+    plugin.afterDestroy!(first);
+    plugin.afterInit!(chart("a", months));
+    expect(box).toHaveClass("onyx-table-view");
+    expect(css(box, "height")).toBe("260px");
+    expect(css(document.getElementById("a")!, "visibility")).toBe("hidden");
+    expect(box.querySelectorAll(".onyx-chart-table")).toHaveLength(1);
+  });
+});
+
+test("a dataset's end label is drawn at its last point, where the chart has room", () => {
+  const { Chart, plugins } = fakeChart();
+  onyx().applyChartTheme(Chart);
+  const plugin = plugins.find((entry) => entry.id === "onyxEndLabel")!;
+  const drawn: Array<{ text: string; x: number; y: number; align: string }> =
+    [];
+  const ctx = {
+    font: "",
+    fillStyle: "",
+    textAlign: "",
+    textBaseline: "",
+    save() {},
+    restore() {},
+    measureText: (text: string) => ({ width: text.length * 6 }),
+    fillText(text: string, x: number, y: number) {
+      drawn.push({ text, x, y, align: this.textAlign });
+    },
+  };
+  const points = [
+    [
+      { x: 10, y: 50 },
+      { x: 300, y: 50 },
+    ],
+    [
+      { x: 10, y: 90 },
+      { x: 60, y: 80 },
+      { x: 110, y: NaN, skip: true },
+    ],
+    [{ x: 10, y: 20 }],
+    [{ x: 10, y: 30 }],
+  ];
+  plugin.afterDatasetsDraw!({
+    ctx,
+    chartArea: { right: 300 },
+    data: {
+      datasets: [
+        { endLabel: "Target 55" },
+        { endLabel: "61" },
+        { endLabel: "Hidden" },
+        { label: "No end label" },
+      ],
+    },
+    isDatasetVisible: (index: number) => index !== 2,
+    getDatasetMeta: (index: number) => ({ data: points[index] }),
+  });
+  expect(drawn).toEqual([
+    // At the chart's edge: above the line, ending at the point.
+    { text: "Target 55", x: 292, y: 45, align: "right" },
+    // After the last point that has a value.
+    { text: "61", x: 68, y: 80, align: "left" },
+  ]);
+  expect(ctx.fillStyle).toBe("var(--color-text-muted)");
 });

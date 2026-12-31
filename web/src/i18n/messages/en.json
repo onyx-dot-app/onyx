@@ -1449,9 +1449,74 @@
         "title": "Memory",
         "description": "Let the agent remember facts about each user across chats. Once a day, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
       },
+      "hostedPages": {
+        "title": "Artifacts",
+        "description": "Let users publish an HTML file from a chat as an artifact with its own link. An artifact runs its scripts. Only its owner and the people that the owner shares it with can open it.",
+        "retention": {
+          "title": "Keep Unused Artifacts For",
+          "description": "Onyx deletes a published artifact, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
+          "days": "{days, plural, one {# day} other {# days}}"
+        },
+        "manage": {
+          "title": "All Artifacts",
+          "description": "See every published artifact in the workspace and who it is shared with. Remove a share or delete an artifact."
+        }
+      },
       "memoryDreamingModel": {
         "description": "Tidies each user's memory once a day. Use a small model, such as Claude Haiku or GPT-6 Luna. A frontier model costs 40 to 80 times more.",
         "title": "Memory Model"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "Every published artifact in the workspace. An admin cannot open an artifact of another user.",
+        "error": {
+          "description": "Could not load the artifacts."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Search artifacts or owners..."
+        },
+        "empty": {
+          "description": "No artifacts yet. An artifact shows here after a user publishes an HTML file from a chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Artifact"
+          },
+          "owner": {
+            "header": "Owner"
+          },
+          "published": {
+            "header": "Last Published"
+          },
+          "lastOpened": {
+            "header": "Last Opened"
+          }
+        },
+        "neverOpened": "Never",
+        "deleteButton": {
+          "tooltip": "Delete artifact",
+          "label": "Delete {name}"
+        },
+        "noMatch": {
+          "title": "No artifacts found",
+          "description": "No artifact or owner matches your search."
+        }
+      },
+      "deleteModal": {
+        "title": "Delete Artifact",
+        "description": "Delete <strong>{name}</strong> of <strong>{owner}</strong>? This deletes the file with every version, and the owner cannot restore it.",
+        "submit": {
+          "label": "Delete"
+        }
+      },
+      "toasts": {
+        "deleted": "Deleted {name}.",
+        "deleteFailed": "Could not delete the artifact."
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "Stopped",
           "failed": "Could not draw this visual",
           "unavailable": "This visual could not be shown",
-          "runtimeError": "This visual has an error"
+          "runtimeError": "This visual has an error",
+          "pageRuntimeError": "This artifact has an error"
         },
         "sendFailed": "Could not send the visual's message",
         "retry": "Retry",
@@ -12462,6 +12528,13 @@
           "title": "Open this link?",
           "open": "Open link",
           "cancel": "Cancel"
+        },
+        "pageStopped": {
+          "title": "This artifact stopped working",
+          "description": "Reload the artifact to open it again."
+        },
+        "pageReloadButton": {
+          "label": "Reload artifact"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "Could not publish files"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Publishing the artifact...} failed {Could not publish the artifact} other {Published **{name}** as an artifact}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "This file is not available",
         "description": "It was deleted, or you do not have access to it."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Open as published artifact",
+        "error": "Could not open the artifact. Try again."
+      },
+      "stopButton": {
+        "label": "Delete",
+        "error": "Could not delete the artifact. Try again."
+      },
+      "stopModal": {
+        "title": "Delete Artifact",
+        "description": "The artifact's link stops working for everyone, its shares, comments, saved data and pins are deleted, and its file stays in your chat."
+      },
+      "unavailable": {
+        "title": "This artifact is not available",
+        "description": "It is not published, or you do not have access to it."
+      },
+      "homeButton": {
+        "tooltip": "Home"
+      },
+      "optionsMenu": {
+        "label": "Artifact options"
+      },
+      "copyLinkItem": {
+        "title": "Copy link",
+        "copied": "Link copied",
+        "error": "Could not copy the link."
+      },
+      "openChatButton": {
+        "label": "Open chat"
+      },
+      "updated": {
+        "label": "Updated {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Refresh"
+      },
+      "updatedOn": {
+        "label": "Updated {date}"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "AI Providers"
+        },
+        "artifacts": {
+          "label": "Artifacts"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "Channels"
+        },
+        "appsAndArtifacts": {
+          "label": "Apps and Artifacts"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "Artifacts"
+      },
       "footer": {
         "openAction": {
           "label": "Open"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "New Session"
+      },
+      "recentArtifactsFilter": {
+        "label": "Recent Artifacts"
       },
       "recentFilter": {
         "label": "Recent"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Skills and plugins that Onyx provides."
     },
     "builtinNames": {
-      "pptx": "Presentations"
+      "pptx": "Presentations",
+      "hostedPage": "Published artifacts"
     }
   },
   "scheduledTasks": {

@@ -4,6 +4,7 @@
 from collections.abc import Callable
 
 import pytest
+from pydantic import ValidationError
 
 from onyx.server.settings import store
 from onyx.server.settings.models import Settings
@@ -58,3 +59,8 @@ def test_chrome_is_off_until_an_admin_turns_it_on(
     )
     assert load_browser_enabled() is True
     assert load_browser_enabled(chrome=True) is False
+
+
+def test_page_retention_is_longer_than_the_warning_week() -> None:
+    with pytest.raises(ValidationError):
+        Settings(hosted_page_retention_days=7)

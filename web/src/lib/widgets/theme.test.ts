@@ -39,6 +39,15 @@ describe("widgetThemeVariables", () => {
     );
   });
 
+  test("a hosted page gets the app's deepest background", () => {
+    const page = (name: string) =>
+      name === "background-tint-00" ? "#ffffff" : token(name);
+    expect(widgetThemeVariables(page, "light", true)).toMatchObject({
+      "--color-background": "#ffffff",
+      "--color-surface": "#f5f5f5",
+    });
+  });
+
   test("leaves out a value that could end its rule", () => {
     expect(widgetThemeVariables(token, "light")).not.toHaveProperty(
       "--color-border"

@@ -9,13 +9,20 @@ import threading
 from datetime import datetime, timedelta, timezone
 from itertools import count, product
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
+from onyx.agents.tools import ToolInvocation
+from onyx.configs.constants import (
+    DEFAULT_PERSONA_ID,
+    MessageType,
+    NotificationType,
+)
+from onyx.db import hosted_page
 from onyx.db.access import user_can_read_chat_session
 from onyx.db.chat import (
     get_or_create_root_message,
@@ -32,6 +39,8 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    HostedPage,
+    Notification,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -42,16 +51,31 @@ from onyx.file_store.file_store import (
 )
 from onyx.file_store.utils import save_chat_output_file
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResult
 from onyx.server.features.sandbox.harness_base import chat_file_name
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
 from onyx.server.query_and_chat import chat_backend
-from onyx.server.query_and_chat.chat_backend import get_chat_artifact
-from onyx.server.query_and_chat.models import ChatArtifactFile
-from onyx.tools.models import ToolCallException
-from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.server.query_and_chat.chat_backend import (
+    delete_hosted_page_as_admin,
+    get_chat_artifact,
+    get_hosted_page,
+    get_hosted_page_state,
+    host_chat_artifact_as_page,
+    list_hosted_pages_as_admin,
+    record_hosted_page_open,
+    stop_hosting_chat_artifact,
+)
+from onyx.server.query_and_chat.models import (
+    AdminHostedPage,
+    ChatArtifactFile,
+    HostedPageView,
+)
+from onyx.tools.models import CustomToolCallSummary, ToolCallException, ToolContext
+from onyx.tools.tool_implementations.sandbox import artifact_operations, page_tools
 from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
@@ -72,6 +96,8 @@ from onyx.tools.tool_implementations.sandbox.models import (
     UpdateOperation,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_tools import HostPageTool
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from tests.external_dependency_unit.conftest import MakeTestUser
 
@@ -752,6 +778,159 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert opened(other, 1) is None
 
 
+def test_only_the_owner_hosts_an_html_artifact_as_a_page(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
+    note_id = _publish(db_session, chat, "/w/note.md").artifact_id
+    assert page_id is not None and note_id is not None
+
+    def host(artifact_id: UUID, user: User) -> OnyxErrorCode | None:
+        try:
+            host_chat_artifact_as_page(artifact_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    def page(user: User) -> HostedPageView | OnyxErrorCode:
+        try:
+            return get_hosted_page(page_id, Response(), user=user)
+        except OnyxError as error:
+            return error.error_code
+
+    def is_hosted(user: User) -> bool | OnyxErrorCode:
+        try:
+            state = get_hosted_page_state(page_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return state.hosted
+
+    def record_open(user: User) -> OnyxErrorCode | None:
+        try:
+            record_hosted_page_open(page_id, user=user, db_session=db_session)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
+    assert host(page_id, owner) is OnyxErrorCode.FEATURE_DISABLED
+    assert is_hosted(owner) is OnyxErrorCode.FEATURE_DISABLED
+    assert record_open(owner) is OnyxErrorCode.FEATURE_DISABLED
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
+
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
+    assert record_open(owner) is OnyxErrorCode.NOT_FOUND
+    assert host(note_id, owner) is OnyxErrorCode.INVALID_INPUT
+    assert host(page_id, other) is OnyxErrorCode.NOT_FOUND
+    assert host(page_id, owner) is None
+    assert host(page_id, owner) is None
+
+    def last_open() -> datetime | None:
+        db_session.expire_all()
+        page_row = db_session.get(HostedPage, page_id)
+        assert page_row is not None
+        return page_row.last_opened_at
+
+    assert is_hosted(owner) is True
+    assert is_hosted(other) is OnyxErrorCode.NOT_FOUND
+
+    response = Response()
+    hosted = get_hosted_page(page_id, response, user=owner)
+    # A read is not an open: the web app reports the open of a page it runs.
+    assert last_open() is None
+    assert record_open(other) is OnyxErrorCode.NOT_FOUND
+    assert last_open() is None
+    assert record_open(owner) is None
+    assert last_open() is not None
+    # `_publish` saves the file's name as its content.
+    assert (hosted.name, hosted.title, hosted.version, hosted.html) == (
+        "report.html",
+        "Report",
+        1,
+        "report.html",
+    )
+    assert hosted.chat_id == chat.id
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert page(other) is OnyxErrorCode.NOT_FOUND
+
+    _publish(db_session, chat, "/w/report.html", "Second")
+    newest = page(owner)
+    assert isinstance(newest, HostedPageView) and newest.version == 2
+    assert newest.updated_at > hosted.updated_at
+
+    # A version that grew past the limit after the page was hosted.
+    monkeypatch.setattr(hosted_page, "HOSTED_PAGE_MAX_BYTES", 1)
+    assert page(owner) is OnyxErrorCode.INVALID_INPUT
+
+    stop_hosting_chat_artifact(page_id, user=owner, db_session=db_session)
+    assert page(owner) is OnyxErrorCode.NOT_FOUND
+    assert is_hosted(owner) is False
+
+
+def test_the_agent_hosts_a_page_of_its_turns_chat_only(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    page_id = _publish(db_session, chat, "/w/report.html", "Report").artifact_id
+    assert page_id is not None
+
+    def host(user: User, chat_session: ChatSession) -> ToolResult:
+        turn = MagicMock(spec=SandboxTurn)
+        turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
+        turn.user_id = user.id
+        turn.chat_session_id = chat_session.id
+        result = HostPageTool(turn).run(
+            ToolInvocation(
+                call_id="host",
+                arguments={"library_file_id": str(page_id)},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+        assert isinstance(result, ToolResult)
+        return result
+
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: False)
+    refused = host(owner, chat)
+    assert (refused.is_error, refused.content) == (
+        True,
+        "Published artifacts are turned off.",
+    )
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
+
+    refused = host(other, chat)
+    assert (refused.is_error, refused.content) == (True, "Artifact not found")
+    refused = host(owner, _chat(db_session, owner, "Another"))
+    assert (refused.is_error, refused.content) == (
+        True,
+        "Only a file of this chat can be published here.",
+    )
+    assert not hosted_page.is_hosted_page(db_session, page_id)
+
+    hosted = host(owner, chat)
+    assert not hosted.is_error
+    assert str(hosted.content).endswith(f"/artifacts/{page_id}")
+    assert hosted.details == CustomToolCallSummary(
+        tool_name="host_page",
+        response_type="json",
+        tool_result={
+            "library_file_id": str(page_id),
+            "name": "report.html",
+            "title": "Report",
+        },
+    )
+    assert hosted_page.is_hosted_page(db_session, page_id)
+
+
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(
     db_session: Session, owner: User
 ) -> None:
@@ -1040,3 +1219,111 @@ def test_a_readable_file_whose_record_is_gone_is_not_found(
     with pytest.raises(OnyxError) as error:
         chat_backend._readable_chat_file_record(str(uuid4()), owner, db_session)
     assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def _all_hosted_pages(db_session: Session, admin: User) -> list[AdminHostedPage]:
+    """Every page of the admin's list, read in pages of two."""
+    pages: list[AdminHostedPage] = []
+    while True:
+        result = list_hosted_pages_as_admin(
+            page_num=len(pages) // 2, page_size=2, _=admin, db_session=db_session
+        )
+        pages.extend(result.items)
+        if len(result.items) < 2:
+            assert result.total_items == len(pages)
+            return pages
+
+
+def test_an_admin_lists_the_hosted_pages_of_every_user(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
+    mine = _chat(db_session, owner, "Mine")
+    theirs = _chat(db_session, other, "Theirs")
+    deleted = _chat(db_session, owner, "Deleted")
+    older = _publish(db_session, theirs, "/w/older.html").artifact_id
+    newer = _publish(db_session, mine, "/w/newer.html", "First").artifact_id
+    plain = _publish(db_session, mine, "/w/plain.html").artifact_id
+    gone = _publish(db_session, deleted, "/w/gone.html").artifact_id
+    assert older and newer and plain and gone
+    host_chat_artifact_as_page(older, user=other, db_session=db_session)
+    host_chat_artifact_as_page(newer, user=owner, db_session=db_session)
+    host_chat_artifact_as_page(gone, user=owner, db_session=db_session)
+    _publish(db_session, mine, "/w/newer.html", "Second")
+    record_hosted_page_open(older, user=other, db_session=db_session)
+    deleted.deleted = True
+    db_session.commit()
+
+    # The setting does not gate the list: an admin cleans up while it is off.
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
+    listed = {page.artifact_id: page for page in _all_hosted_pages(db_session, owner)}
+
+    assert plain not in listed and gone not in listed
+    assert list(listed).index(newer) < list(listed).index(older)
+    assert (
+        listed[newer].name,
+        listed[newer].title,
+        listed[newer].version,
+        listed[newer].owner_email,
+        listed[newer].last_opened_at,
+    ) == ("newer.html", "Second", 2, owner.email, None)
+    assert listed[older].owner_email == other.email
+    assert listed[older].last_opened_at is not None
+
+
+def test_an_admin_deletes_a_hosted_page_of_another_user(
+    db_session: Session,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: True)
+    chat = _chat(db_session, owner, "Mine")
+    page = _publish(db_session, chat, "/w/page.html").artifact_id
+    plain = _publish(db_session, chat, "/w/plain.html").artifact_id
+    assert page and plain
+    _publish(db_session, chat, "/w/page.html", "Second")
+    host_chat_artifact_as_page(page, user=owner, db_session=db_session)
+    assert hosted_page.notify_page_owner__no_commit(db_session, page)
+    db_session.commit()
+
+    def warnings() -> int | None:
+        return db_session.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.notif_type == NotificationType.HOSTED_PAGE_EXPIRING,
+                Notification.additional_data["artifact_id"].astext == str(page),
+            )
+        )
+
+    assert warnings() == 1
+
+    def delete(artifact_id: UUID) -> OnyxErrorCode | None:
+        try:
+            delete_hosted_page_as_admin(artifact_id, user=other)
+        except OnyxError as error:
+            return error.error_code
+        return None
+
+    # A file that is not hosted is not the admin's to delete here.
+    assert delete(plain) is OnyxErrorCode.NOT_FOUND
+    assert delete(page) is None
+
+    db_session.expire_all()
+    assert db_session.get(HostedPage, page) is None
+    assert db_session.get(ChatArtifact, page) is None
+    assert (
+        db_session.scalar(
+            select(func.count())
+            .select_from(ChatArtifactVersion)
+            .where(ChatArtifactVersion.artifact_id == page)
+        )
+        == 0
+    )
+    assert warnings() == 0
+    assert db_session.get(ChatArtifact, plain) is not None
+    assert delete(page) is OnyxErrorCode.NOT_FOUND

@@ -143,10 +143,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     var body = document.body;
     if (!body) return;
     layoutWidths();
+    // A hosted page fills its frame, so its height changes nothing outside.
+    if (init.page) {
+      root.style.overflowY = "auto";
+      return;
+    }
     var height = Math.ceil(
       Math.max(body.scrollHeight, body.getBoundingClientRect().height)
     );
-    // The page grows the frame one message later: until then, content that
+    // The chat page grows the frame one message later: until then, content that
     // fits under the limit overflows, and only past the limit may it scroll.
     root.style.overflowY = init.native ? (init.zoom ? "auto" : "hidden") : height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
     if (height === lastHeight) return;
@@ -1111,6 +1116,55 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     event.preventDefault();
     target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
+  // A hosted page's tabs work from their roles alone: a tab shows the panel
+  // that its aria-controls names, and the arrow, Home and End keys move
+  // between the tabs of a list. A chart that was drawn in a hidden panel
+  // takes its size when the panel shows.
+  var TAB = '[role="tab"]';
+  function tabsOf(tab) {
+    var list = tab.closest('[role="tablist"]');
+    return list ? Array.prototype.slice.call(list.querySelectorAll(TAB)) : [];
+  }
+  function selectTab(tab) {
+    tabsOf(tab).forEach(function (other) {
+      var selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      var panel = document.getElementById(other.getAttribute("aria-controls") || "");
+      if (!panel) return;
+      panel.hidden = !selected;
+      if (!selected) return;
+      chartLibraries.forEach(function (Chart) {
+        Object.keys(Chart.instances).forEach(function (id) {
+          var chart = Chart.instances[id];
+          if (panel.contains(chart.canvas)) chart.resize();
+        });
+      });
+    });
+  }
+  function layoutTabs() {
+    document.body.querySelectorAll('[role="tablist"]').forEach(function (list) {
+      var tab = list.querySelector(TAB + '[aria-selected="true"]') || list.querySelector(TAB);
+      if (tab) selectTab(tab);
+    });
+  }
+  if (init.page) {
+    document.addEventListener("click", function (event) {
+      var tab = event.target && event.target.closest && event.target.closest(TAB);
+      if (tab) selectTab(tab);
+    });
+    document.addEventListener("keydown", function (event) {
+      var tab = event.target && event.target.closest && event.target.closest(TAB);
+      var tabs = tab ? tabsOf(tab) : [];
+      var at = tabs.indexOf(tab);
+      var moves = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 };
+      if (at < 0 || !Object.prototype.hasOwnProperty.call(moves, event.key)) return;
+      event.preventDefault();
+      var next = tabs[(moves[event.key] + tabs.length) % tabs.length];
+      selectTab(next);
+      next.focus();
+    });
+  }
   // The outline icon font loads when the visual first uses its classes.
   var iconsLoaded = false;
   function loadIcons() {
@@ -1251,7 +1305,10 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         );
       });
     });
+    // New values keep the reader's place in a long table.
+    var top = view.table.scrollTop;
     view.table.replaceChildren(table);
+    view.table.scrollTop = top;
   }
   function removeTableView(chart) {
     var view = tables.get(chart);
@@ -1263,7 +1320,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   }
   // A chart in a card gets a chart and table switch at the card's top right.
   // The switch belongs to the card's live chart: a chart that the visual
-  // destroys, or whose canvas it replaced, gives it up to the next.
+  // destroys, or whose canvas it replaced, gives it up to the next. The
+  // table lies over the chart's box and scrolls in it, so the switch moves
+  // nothing: the keyboard reaches the scroll area.
   function addTableView(chart) {
     var box = chart.canvas.parentNode;
     var card = chart.canvas.closest(".card");
@@ -1293,6 +1352,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       '<button type="button" aria-label="Table" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6h12M2 9.5h12M6 2.5v11"/></svg></button>';
     var table = document.createElement("div");
     table.className = "onyx-chart-table";
+    table.tabIndex = 0;
+    table.setAttribute("role", "region");
+    table.setAttribute("aria-label", "Table");
     var show = function (showTable) {
       toggle.firstChild.setAttribute("aria-pressed", String(!showTable));
       toggle.lastChild.setAttribute("aria-pressed", String(showTable));
@@ -1374,6 +1436,21 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     d.plugins.tooltip.padding = 8;
     d.plugins.tooltip.cornerRadius = 8;
     d.plugins.tooltip.boxPadding = 4;
+    // A hosted page's charts: the legend above the chart, bars as wide as
+    // their slots allow, no axis line, and thin lines with a dot per point.
+    if (init.page) {
+      d.plugins.legend.position = "top";
+      d.plugins.legend.labels.font = { size: 12 };
+      d.elements.bar.borderRadius = 2;
+      d.datasets.bar.maxBarThickness = 40;
+      d.scales.category.border = { display: false };
+      d.elements.line.borderWidth = 1.5;
+      d.elements.point.radius = 3;
+      // A dot takes its line's colour, not the line's translucent fill.
+      d.datasets.line.pointBackgroundColor = function (context) {
+        return context.dataset.borderColor;
+      };
+    }
     // A chart fills its container, which then needs a height of its own. In
     // a container whose height follows its content, such as a card, the
     // chart keeps its canvas's own height, or 260px, instead of growing.
@@ -1406,6 +1483,31 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         if (view && !view.table.hidden) fillTable(chart);
       },
       afterDestroy: removeTableView
+    });
+    // A dataset's endLabel is a text at its last point: the value of a
+    // target line, or the name of a goal. It sits after the point where the
+    // chart has room, else above the line and ending at the point.
+    Chart.register({
+      id: "onyxEndLabel",
+      afterDatasetsDraw: function (chart) {
+        chart.data.datasets.forEach(function (dataset, index) {
+          if (typeof dataset.endLabel !== "string" || !chart.isDatasetVisible(index)) return;
+          var points = chart.getDatasetMeta(index).data;
+          var last = null;
+          for (var i = points.length - 1; i >= 0 && !last; i--)
+            if (!points[i].skip && isFinite(points[i].x) && isFinite(points[i].y)) last = points[i];
+          if (!last) return;
+          var ctx = chart.ctx;
+          ctx.save();
+          ctx.font = "11px " + d.font.family;
+          ctx.fillStyle = "var(--color-text-muted)";
+          var after = last.x + 8 + ctx.measureText(dataset.endLabel).width <= chart.chartArea.right;
+          ctx.textAlign = after ? "left" : "right";
+          ctx.textBaseline = after ? "middle" : "bottom";
+          ctx.fillText(dataset.endLabel, after ? last.x + 8 : last.x - 8, after ? last.y : last.y - 5);
+          ctx.restore();
+        });
+      }
     });
     // Datasets without colours of their own take the series colours.
     Chart.register({
@@ -1455,6 +1557,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var action;
   var now = Date.now;
   var actedAt;
+  var ACTION_MS = 1000;
   ["pointerdown", "keydown"].forEach(function (type) {
     window.addEventListener(
       type,
@@ -1613,7 +1716,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // web link asks for that; any other link stays in the frame.
   function requestAction(message) {
     if (init.native) {
-      if (!action || now() - actedAt > 1000) return;
+      if (!action || now() - actedAt > ACTION_MS) return;
       if (action === "keydown") message = { ...message, keyboard: true };
     }
     if (init.native || message.type === "prompt") action = undefined;
@@ -1658,7 +1761,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       },
       applyChartTheme: applyChartTheme,
       sendPrompt: sendPrompt,
-      openLink: openLink
+      openLink: openLink,
     })
   });
   // The plain globals, for compatibility with Claude models.
@@ -1682,6 +1785,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     layoutDiagrams(true);
     loadIcons();
     markClickable();
+    if (init.page) layoutTabs();
     size();
     new ResizeObserver(size).observe(document.body);
   });

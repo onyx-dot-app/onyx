@@ -5,6 +5,7 @@ import { IconFunctionComponent } from "@opal/types";
 import {
   SvgLink,
   SvgBlocks,
+  SvgBrowserFile,
   SvgActivity,
   SvgArrowExchange,
   SvgShareWebhook,
@@ -202,6 +203,17 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Plugins",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Agents & Plugins",
+    requiredTier: null,
+    visibleWhen: null,
+  },
+
+  ARTIFACTS: {
+    path: "/admin/artifacts",
+    icon: SvgBrowserFile,
+    title: "Artifacts",
+    sidebarLabel: "Artifacts",
+    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
+    section: "Apps and Artifacts",
     requiredTier: null,
     visibleWhen: null,
   },

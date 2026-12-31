@@ -1449,9 +1449,74 @@
         "title": "メモリ",
         "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。1 日に 1 回、チャットした各ユーザーのメモリを整理します。抜けている情報を追加し、重複をまとめ、古いメモを削除します。ユーザーは設定で自分のメモリを確認できます。"
       },
+      "hostedPages": {
+        "title": "アーティファクト",
+        "description": "ユーザーがチャットの HTML ファイルを、専用のリンクを持つアーティファクトとして公開できるようにします。アーティファクトはスクリプトを実行します。アーティファクトを開けるのは、所有者と、所有者が共有した相手だけです。",
+        "retention": {
+          "title": "未使用のアーティファクトを保持する期間",
+          "description": "この期間だれも開かなかった公開されたアーティファクトを、Onyx はファイルごと削除します。所有者には 1 週間前に通知が届きます。",
+          "days": "{days, plural, other {# 日}}"
+        },
+        "manage": {
+          "title": "すべてのアーティファクト",
+          "description": "ワークスペースの公開されたアーティファクトとその共有先をすべて表示します。共有の削除とアーティファクトの削除ができます。"
+        }
+      },
       "memoryDreamingModel": {
         "description": "1 日に 1 回、各ユーザーのメモリを整理します。Claude Haiku や GPT-6 Luna などの小さなモデルを使ってください。最先端モデルは 40〜80 倍のコストがかかります。",
         "title": "メモリモデル"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "ワークスペースの公開されたアーティファクトの一覧です。管理者は他のユーザーのアーティファクトを開けません。",
+        "error": {
+          "description": "アーティファクトを読み込めませんでした。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "アーティファクトまたは所有者を検索..."
+        },
+        "empty": {
+          "description": "アーティファクトはまだありません。ユーザーがチャットの HTML ファイルを公開すると、ここに表示されます。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "アーティファクト"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "published": {
+            "header": "最終公開"
+          },
+          "lastOpened": {
+            "header": "最後に開いた日時"
+          }
+        },
+        "neverOpened": "なし",
+        "deleteButton": {
+          "tooltip": "アーティファクトを削除",
+          "label": "{name} を削除"
+        },
+        "noMatch": {
+          "title": "アーティファクトが見つかりません",
+          "description": "検索に一致するアーティファクトまたは所有者がありません。"
+        }
+      },
+      "deleteModal": {
+        "title": "アーティファクトを削除",
+        "description": "<strong>{owner}</strong> の <strong>{name}</strong> を削除しますか？ファイルがすべてのバージョンごと削除され、所有者は復元できません。",
+        "submit": {
+          "label": "削除"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} を削除しました。",
+        "deleteFailed": "アーティファクトを削除できませんでした。"
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "停止しました",
           "failed": "このビジュアルを描画できませんでした",
           "unavailable": "このビジュアルを表示できませんでした",
-          "runtimeError": "このビジュアルにエラーがあります"
+          "runtimeError": "このビジュアルにエラーがあります",
+          "pageRuntimeError": "このアーティファクトにエラーがあります"
         },
         "sendFailed": "ビジュアルのメッセージを送信できませんでした",
         "retry": "再試行",
@@ -12462,6 +12528,13 @@
           "title": "このリンクを開きますか？",
           "open": "リンクを開く",
           "cancel": "キャンセル"
+        },
+        "pageStopped": {
+          "title": "このアーティファクトは動作を停止しました",
+          "description": "アーティファクトを再読み込みすると、もう一度開けます。"
+        },
+        "pageReloadButton": {
+          "label": "アーティファクトを再読み込み"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "ファイルを公開できませんでした"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {アーティファクトを公開しています...} failed {アーティファクトを公開できませんでした} other {**{name}** をアーティファクトとして公開しました}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "このファイルは利用できません",
         "description": "削除されたか、アクセス権がありません。"
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "公開されたアーティファクトとして開く",
+        "error": "アーティファクトを開けませんでした。もう一度お試しください。"
+      },
+      "stopButton": {
+        "label": "削除",
+        "error": "アーティファクトを削除できませんでした。もう一度お試しください。"
+      },
+      "stopModal": {
+        "title": "アーティファクトを削除",
+        "description": "アーティファクトのリンクはすべてのユーザーに対して無効になり、共有、コメント、保存データ、ピン留めは削除され、ファイルはチャットに残ります。"
+      },
+      "unavailable": {
+        "title": "このアーティファクトは利用できません",
+        "description": "公開されていないか、アクセス権がありません。"
+      },
+      "homeButton": {
+        "tooltip": "ホーム"
+      },
+      "optionsMenu": {
+        "label": "アーティファクトのオプション"
+      },
+      "copyLinkItem": {
+        "title": "リンクをコピー",
+        "copied": "リンクをコピーしました",
+        "error": "リンクをコピーできませんでした。"
+      },
+      "openChatButton": {
+        "label": "チャットを開く"
+      },
+      "updated": {
+        "label": "{time}に更新"
+      },
+      "refreshButton": {
+        "tooltip": "更新"
+      },
+      "updatedOn": {
+        "label": "{date} に更新"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "AI プロバイダー"
+        },
+        "artifacts": {
+          "label": "アーティファクト"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "チャンネル"
+        },
+        "appsAndArtifacts": {
+          "label": "アプリとアーティファクト"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "アーティファクト"
+      },
       "footer": {
         "openAction": {
           "label": "開く"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "新しいセッション"
+      },
+      "recentArtifactsFilter": {
+        "label": "最近のアーティファクト"
       },
       "recentFilter": {
         "label": "最近"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Onyx が提供するスキルとプラグイン。"
     },
     "builtinNames": {
-      "pptx": "プレゼンテーション"
+      "pptx": "プレゼンテーション",
+      "hostedPage": "公開されたアーティファクト"
     }
   },
   "scheduledTasks": {

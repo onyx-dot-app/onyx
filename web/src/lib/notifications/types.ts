@@ -16,6 +16,7 @@ export enum NotificationType {
   SCHEDULED_TASK_PAUSED = "scheduled_task_paused",
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
   SPENDING_LIMIT_ALERT = "spending_limit_alert",
+  HOSTED_PAGE_EXPIRING = "hosted_page_expiring",
 
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",

@@ -3,6 +3,7 @@
 import {
   createContext,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -12,16 +13,20 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { Button, Text } from "@opal/components";
+import { Button, OnyxLoader, Text } from "@opal/components";
 import { SvgAlertCircle } from "@opal/icons";
+import { SvgPlugBroken } from "@opal/illustrations";
+import { IllustrationContent } from "@opal/layouts";
 import { BlockLoader } from "@opal/loaders";
 import { prefersReducedMotion, subscribeReducedMotion } from "@opal/utils";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { readThemeTokens } from "@/lib/appearance/themeTokens";
 import {
+  buildPageFrameDocument,
   buildWidgetDocument,
   compatibleWidgetCode,
   partialWidgetMarkup,
+  toPageMessage,
   widgetContentPolicy,
   WIDGET_PROMPT_INTERVAL_MS,
   WIDGET_MIN_HEIGHT,
@@ -31,6 +36,7 @@ import {
 import { parseWidgetMessage } from "@/lib/widgets/messages";
 import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
+import "@/lib/answerText/styles.css";
 
 /** Outside the chat, a visual mounts once its card is this close to the view. */
 const MOUNT_MARGIN = "800px 0px";
@@ -50,10 +56,13 @@ export const WidgetSendContext = createContext<
 >(null);
 
 interface WidgetCardProps {
-  /** The visual's snake_case ID. */
+  /** The visual's snake_case ID, or a hosted page's name. */
   title: string;
   code: string;
   state: WidgetState;
+  /** A hosted page: `code` is a whole HTML document that fills its view, in a
+   * wrapper that stops it from navigating. It sends no chat message. */
+  page?: boolean;
 }
 
 interface WidgetMount {
@@ -75,6 +84,7 @@ export const WidgetCard = memo(function WidgetCard({
   title,
   code,
   state,
+  page = false,
 }: WidgetCardProps) {
   const t = useTranslations("chat.messages.widget");
   const mode: WidgetThemeMode =
@@ -82,7 +92,7 @@ export const WidgetCard = memo(function WidgetCard({
   const send = useContext(WidgetSendContext);
   const observeNearViewport = useOptionalScrollContainer()?.observeNearViewport;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
-  const [near, setNear] = useState(state === "streaming");
+  const [near, setNear] = useState(state === "streaming" || page);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const [mount, setMount] = useState<WidgetMount | null>(null);
   const [retried, setRetried] = useState(false);
@@ -138,23 +148,40 @@ export const WidgetCard = memo(function WidgetCard({
     ).join("");
     frameTheme.current = `${mode} ${reducedMotion}`;
     rendered.current = null;
+    const live = !page && state !== "complete";
+    const content = {
+      code,
+      theme: {
+        mode,
+        variables: widgetThemeVariables(readThemeTokens(), mode, page),
+        reducedMotion,
+      },
+      assetBase: window.location.origin,
+      secret,
+      fontFaces: readWidgetFontFaces(),
+    };
     setMount({
       secret,
-      live: state !== "complete",
-      srcDoc: buildWidgetDocument({
-        code,
-        live: state !== "complete",
-        theme: {
-          mode,
-          variables: widgetThemeVariables(readThemeTokens(), mode),
-          reducedMotion,
-        },
-        assetBase: window.location.origin,
-        secret,
-        fontFaces: readWidgetFontFaces(),
-      }),
+      live,
+      srcDoc: page
+        ? buildPageFrameDocument({
+            ...content,
+            title,
+          })
+        : buildWidgetDocument({ ...content, live }),
     });
-  }, [near, mount, lost, hasCode, state, code, mode, reducedMotion]);
+  }, [
+    near,
+    mount,
+    lost,
+    hasCode,
+    state,
+    code,
+    mode,
+    reducedMotion,
+    page,
+    title,
+  ]);
 
   // A document that did not load gets one more try, as a new document with
   // the code as it is then.
@@ -175,12 +202,19 @@ export const WidgetCard = memo(function WidgetCard({
   // cannot arrive before the listener.
   useLayoutEffect(() => {
     if (!frame || !mount) return;
+    // A frame acts only while it has the focus and the user has just acted on
+    // the page: a click or key press in the frame makes the page's user
+    // activation active. Its script can take the focus, but cannot make that.
+    const userActed = () =>
+      document.activeElement === frame &&
+      navigator.userActivation?.isActive === true;
     const onMessage = (event: MessageEvent) => {
-      const message = parseWidgetMessage(
+      const parsed = parseWidgetMessage(
         event,
         frame.contentWindow,
         mount.secret
       );
+      const message = page ? toPageMessage(parsed) : parsed;
       if (!message) return;
       switch (message.type) {
         case "ready":
@@ -205,16 +239,7 @@ export const WidgetCard = memo(function WidgetCard({
           setRuntimeError(true);
           return;
         case "prompt": {
-          // A visual sends only while it has the focus and the user has just
-          // acted on the page. Its script can take the focus back, but it
-          // cannot make a user action: a click or key press in the frame is
-          // what makes the page's user activation active.
-          if (
-            !send ||
-            document.activeElement !== frame ||
-            !navigator.userActivation?.isActive
-          )
-            return;
+          if (!send || !userActed()) return;
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;
@@ -230,11 +255,7 @@ export const WidgetCard = memo(function WidgetCard({
         case "link": {
           // A link opens only after the user confirms it here, also in a
           // shared chat; the same user action gate as a message applies.
-          if (
-            document.activeElement !== frame ||
-            !navigator.userActivation?.isActive
-          )
-            return;
+          if (!userActed()) return;
           const now = Date.now();
           if (now - lastLinkAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastLinkAt.current = now;
@@ -246,9 +267,9 @@ export const WidgetCard = memo(function WidgetCard({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [frame, mount, send]);
+  }, [frame, mount, send, page]);
 
-  // A hidden page slows the frame's timers, so only a visible page counts
+  // A hidden tab slows the frame's timers, so only a visible tab counts
   // the silence, from when it shows again.
   useEffect(() => {
     if (!ready || lost) return;
@@ -283,35 +304,55 @@ export const WidgetCard = memo(function WidgetCard({
     );
   }, [mount, ready, lost, state, code, frame]);
 
-  // A theme change goes to the visual as a message, so it keeps its state.
+  // Starts a new document from the same code, with two new tries to load.
+  const restart = useCallback(() => {
+    setReady(false);
+    setRetried(false);
+    setRuntimeError(false);
+    setMount(null);
+  }, []);
+
+  // A theme change goes to a visual as a message, so it keeps its state. A
+  // hosted page loads again.
   useEffect(() => {
     const key = `${mode} ${reducedMotion}`;
     if (!frame || !ready || frameTheme.current === key) return;
-    // The page's theme class changes in an effect after this one.
+    // The app's theme class changes in an effect after this one.
     const request = requestAnimationFrame(() => {
       frameTheme.current = key;
+      if (page) {
+        // A page's wrapper passes no message down.
+        restart();
+        return;
+      }
       frame.contentWindow?.postMessage(
         {
           type: "theme",
           mode,
-          variables: widgetThemeVariables(readThemeTokens(), mode),
+          variables: widgetThemeVariables(readThemeTokens(), mode, page),
           reducedMotion,
         },
         "*"
       );
     });
     return () => cancelAnimationFrame(request);
-  }, [frame, ready, mode, reducedMotion]);
+  }, [frame, ready, mode, reducedMotion, page, restart]);
 
-  const notice = lost
-    ? t("notice.unavailable")
-    : state === "failed"
-      ? t("notice.failed")
-      : state === "stopped"
-        ? t("notice.stopped")
-        : runtimeError
-          ? t("notice.runtimeError")
-          : null;
+  const stoppedPage = page && lost;
+  const reloadPage = () => {
+    setLost(false);
+    setLink(null);
+    restart();
+  };
+
+  function noticeText(): string | null {
+    if (lost) return page ? null : t("notice.unavailable");
+    if (state === "failed") return t("notice.failed");
+    if (state === "stopped") return t("notice.stopped");
+    if (!runtimeError) return null;
+    return t(page ? "notice.pageRuntimeError" : "notice.runtimeError");
+  }
+  const notice = noticeText();
 
   // While the model writes a visual that shows nothing yet, such as an
   // empty element that a script fills at the end, a placeholder stands in.
@@ -322,11 +363,29 @@ export const WidgetCard = memo(function WidgetCard({
       ref={setElement}
       data-testid="widget-card"
       data-state={state}
+      data-page={page || undefined}
       // Takes the focus from the frame after each send.
       tabIndex={-1}
       className="answer-widget"
     >
       {drawing && <BlockLoader label={t("drawing")} />}
+      {page && hasCode && !ready && !lost && (
+        <div className="answer-widget-page-loader">
+          <OnyxLoader />
+        </div>
+      )}
+      {stoppedPage && (
+        <div role="status" className="answer-widget-page-stopped">
+          <IllustrationContent
+            illustration={SvgPlugBroken}
+            title={t("pageStopped.title")}
+            description={t("pageStopped.description")}
+          />
+          <Button prominence="secondary" onClick={reloadPage}>
+            {t("pageReloadButton.label")}
+          </Button>
+        </div>
+      )}
       {!lost &&
         (mount ? (
           <iframe
@@ -346,7 +405,7 @@ export const WidgetCard = memo(function WidgetCard({
             data-ready={ready || undefined}
             // Over the placeholder, so the frame keeps a size and draws.
             data-drawing={drawing || undefined}
-            style={drawing ? undefined : { height }}
+            style={page || drawing ? undefined : { height }}
           />
         ) : (
           hasCode &&

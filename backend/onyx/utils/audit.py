@@ -102,6 +102,7 @@ class AuditAction(str, Enum):
     DOCUMENT_SET_CREATE = "document_set.create"
     DOCUMENT_SET_UPDATE = "document_set.update"
     DOCUMENT_SET_DELETE = "document_set.delete"
+    HOSTED_PAGE_DELETE = "hosted_page.delete"
     # Exports fire when the file is downloaded, which is when data leaves Onyx.
     EXPORT_QUERY_HISTORY = "export.query_history"
     EXPORT_USAGE_REPORT = "export.usage_report"

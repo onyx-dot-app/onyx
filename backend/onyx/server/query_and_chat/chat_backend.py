@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future
 from datetime import timedelta
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -119,10 +120,12 @@ from onyx.db.chat import (
     agent_subtree_ids,
     compacted_response_ids,
     delete_all_chat_sessions_for_user,
+    delete_chat_artifact,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
     foreground_tree_response_ids,
     get_chat_artifact_file,
+    get_chat_artifact_version_time,
     get_chat_message,
     get_chat_message_page_ids,
     get_chat_messages_by_session,
@@ -182,6 +185,19 @@ from onyx.db.enums import (
 )
 from onyx.db.feedback import create_chat_message_feedback, remove_chat_message_feedback
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.db.hosted_page import (
+    check_page_size,
+    get_listed_hosted_page,
+    get_own_page_file,
+    host_own_chat_artifact__no_commit,
+    is_hosted_page,
+    list_hosted_pages,
+    lock_hosted_page_for_delete__no_commit,
+    record_page_open__no_commit,
+    require_hosted_pages,
+    search_hosted_pages,
+    stop_hosting_chat_artifact__no_commit,
+)
 from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
@@ -213,7 +229,9 @@ from onyx.file_store.serving import (
     ensure_filename_extension,
     resolve_inline_disposition,
 )
-from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.indexing.chat_artifact_index import (
+    delete_chat_artifacts_from_index,
+)
 from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import action_always_asks
@@ -233,6 +251,7 @@ from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
 from onyx.server.api_key_usage import check_api_key_usage
+from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
@@ -249,6 +268,7 @@ from onyx.server.query_and_chat.command_approvals import (
 )
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.models import (
+    AdminHostedPage,
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
     ChatArtifactAccess,
@@ -270,6 +290,9 @@ from onyx.server.query_and_chat.models import (
     ChatSubagent,
     ChatSubagentHistory,
     CurrentStreamInfo,
+    HostedPageSearchResponse,
+    HostedPageState,
+    HostedPageView,
     MessageOrigin,
     PendingChatMessageRequest,
     QuestionAnswersResponse,
@@ -310,7 +333,10 @@ from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
-from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.models import (
+    BrowserTarget,
+    PublishedFileView,
+)
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -1475,6 +1501,168 @@ def get_chat_artifact(
         # The same 404, so callers cannot probe for artifacts of others.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
     return ChatArtifactFile(**file.model_dump(exclude={"display_path"}), access=access)
+
+
+def _own_artifact_for_page(
+    artifact_id: UUID, user: User, db_session: Session
+) -> PublishedFileView:
+    """The newest version of the user's own artifact `artifact_id`.
+    FEATURE_DISABLED while hosted pages are off."""
+    require_hosted_pages()
+    return get_own_page_file(db_session, artifact_id, user.id)
+
+
+@router.put("/artifacts/{artifact_id}/page")
+def host_chat_artifact_as_page(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """A second call changes nothing. INVALID_INPUT for a file that is not
+    HTML or is too large."""
+    require_hosted_pages()
+    host_own_chat_artifact__no_commit(db_session, artifact_id, user.id, chat_id=None)
+    db_session.commit()
+
+
+@router.delete("/artifacts/{artifact_id}/page")
+def stop_hosting_chat_artifact(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    _own_artifact_for_page(artifact_id, user, db_session)
+    stop_hosting_chat_artifact__no_commit(db_session, artifact_id)
+    db_session.commit()
+
+
+@router.get("/artifacts/{artifact_id}/page")
+def get_hosted_page_state(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageState:
+    _own_artifact_for_page(artifact_id, user, db_session)
+    return HostedPageState(hosted=is_hosted_page(db_session, artifact_id))
+
+
+@router.get("/admin/pages")
+def list_hosted_pages_as_admin(
+    page_num: int = Query(default=0, ge=0),
+    page_size: int = Query(default=25, ge=1, le=100),
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PaginatedReturn[AdminHostedPage]:
+    """The hosted pages of every user, latest change first. It
+    also answers while hosted pages are off, so that an admin can still
+    delete a page."""
+    pages, total = list_hosted_pages(
+        db_session, offset=page_num * page_size, limit=page_size
+    )
+    return PaginatedReturn(items=pages, total_items=total)
+
+
+@router.delete("/admin/pages/{artifact_id}")
+def delete_hosted_page_as_admin(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+) -> None:
+    """Deletes a hosted page of the admin's list: its file with every
+    version. NOT_FOUND for any other file."""
+    # A short session: the delete of the files holds no connection of it.
+    with get_session_with_current_tenant() as db_session:
+        page = get_listed_hosted_page(db_session, artifact_id)
+    # The lock makes a stop of the hosting that comes first keep the file.
+    if page is None or not delete_chat_artifact(
+        artifact_id,
+        only_if=partial(
+            lock_hosted_page_for_delete__no_commit, artifact_id=artifact_id
+        ),
+    ):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
+    delete_chat_artifacts_from_index([artifact_id])
+    # The page is gone, so the event names it and its owner.
+    emit_audit_event(
+        AuditAction.HOSTED_PAGE_DELETE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="hosted_page",
+        resource_id=str(artifact_id),
+        extra={"name": page.name, "owner_email": page.owner_email},
+    )
+
+
+@router.post("/pages/{artifact_id}/open")
+def record_hosted_page_open(
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Records that the user opened their hosted page, which keeps the page
+    from the delete of unused pages. The web app calls it when it runs the
+    page."""
+    _own_artifact_for_page(artifact_id, user, db_session)
+    # The record waits for a delete of the page that runs now, so the check
+    # comes after it.
+    record_page_open__no_commit(db_session, artifact_id)
+    if not is_hosted_page(db_session, artifact_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
+    db_session.commit()
+
+
+@router.get("/page-search")
+def search_hosted_pages_of_user(
+    query: str | None = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageSearchResponse:
+    """The user's own hosted pages whose title or file name has `query`,
+    latest change first. With no query, the most recent ones."""
+    require_hosted_pages()
+    pages, has_more = search_hosted_pages(
+        db_session,
+        user.id,
+        query=query,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+    )
+    return HostedPageSearchResponse(pages=pages, has_more=has_more)
+
+
+@router.get("/pages/{artifact_id}")
+def get_hosted_page(
+    artifact_id: UUID,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> HostedPageView:
+    """The newest version of the user's own hosted page. No cache keeps it, so
+    a page that stops being hosted stops being served."""
+    # A short session: the file read holds no database connection.
+    with get_session_with_current_tenant() as db_session:
+        file = _own_artifact_for_page(artifact_id, user, db_session)
+        if not is_hosted_page(db_session, artifact_id):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
+        if file.version is None:
+            raise RuntimeError("Bug: a hosted page has no version number")
+        updated_at = get_chat_artifact_version_time(
+            db_session, artifact_id, file.version
+        )
+    # A newer version can be larger than the one that was hosted.
+    check_page_size(file)
+    html = get_default_file_store().read_file(file.file_id, mode="b").read()
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
+    return HostedPageView(
+        artifact_id=artifact_id,
+        chat_id=file.chat_id,
+        name=file.name,
+        title=file.title,
+        version=file.version,
+        updated_at=updated_at,
+        html=html.decode("utf-8", errors="replace"),
+    )
 
 
 def _readable_chat_file_record(

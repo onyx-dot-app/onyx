@@ -1449,9 +1449,74 @@
         "title": "记忆",
         "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
       },
+      "hostedPages": {
+        "title": "产物",
+        "description": "允许用户将聊天中的 HTML 文件发布为带有专属链接的产物。产物会运行其脚本。只有所有者以及所有者与之共享的人员可以打开产物。",
+        "retention": {
+          "title": "未使用产物的保留时间",
+          "description": "如果在这段时间内无人打开已发布的产物，Onyx 会删除该产物及其文件。所有者会提前一周收到通知。",
+          "days": "{days, plural, other {# 天}}"
+        },
+        "manage": {
+          "title": "所有产物",
+          "description": "查看工作区中的所有已发布的产物及其共享对象。可移除共享或删除产物。"
+        }
+      },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "工作区中的所有已发布的产物。管理员无法打开其他用户的产物。",
+        "error": {
+          "description": "无法加载产物。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "搜索产物或所有者..."
+        },
+        "empty": {
+          "description": "还没有产物。用户发布聊天中的 HTML 文件后，产物会显示在这里。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "published": {
+            "header": "上次发布"
+          },
+          "lastOpened": {
+            "header": "上次打开"
+          }
+        },
+        "neverOpened": "从未",
+        "deleteButton": {
+          "tooltip": "删除产物",
+          "label": "删除 {name}"
+        },
+        "noMatch": {
+          "title": "未找到产物",
+          "description": "没有与搜索匹配的产物或所有者。"
+        }
+      },
+      "deleteModal": {
+        "title": "删除产物",
+        "description": "要删除 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？文件及其所有版本都会被删除，所有者无法恢复。",
+        "submit": {
+          "label": "删除"
+        }
+      },
+      "toasts": {
+        "deleted": "已删除 {name}。",
+        "deleteFailed": "无法删除产物。"
       }
     },
     "connector": {
@@ -12454,7 +12519,8 @@
           "stopped": "已停止",
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
-          "runtimeError": "此可视化有错误"
+          "runtimeError": "此可视化有错误",
+          "pageRuntimeError": "此产物有错误"
         },
         "sendFailed": "无法发送可视化的消息",
         "retry": "重试",
@@ -12462,6 +12528,13 @@
           "title": "打开此链接？",
           "open": "打开链接",
           "cancel": "取消"
+        },
+        "pageStopped": {
+          "title": "此产物已停止工作",
+          "description": "重新加载产物即可再次打开。"
+        },
+        "pageReloadButton": {
+          "label": "重新加载产物"
         }
       },
       "messageSwitcher": {
@@ -12995,6 +13068,9 @@
             "failed": {
               "status": "无法发布文件"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {正在发布产物...} failed {无法发布产物} other {已将 **{name}** 发布为产物}}"
           },
           "browser": {
             "open": {
@@ -13901,6 +13977,47 @@
       "unavailable": {
         "title": "此文件不可用",
         "description": "它已被删除，或者您没有访问权限。"
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "以已发布产物的形式打开",
+        "error": "无法打开产物。请重试。"
+      },
+      "stopButton": {
+        "label": "删除",
+        "error": "无法删除产物。请重试。"
+      },
+      "stopModal": {
+        "title": "删除产物",
+        "description": "产物的链接将对所有人失效，其共享、评论、已保存数据和固定将被删除，其文件仍保留在您的聊天中。"
+      },
+      "unavailable": {
+        "title": "此产物不可用",
+        "description": "它未发布，或者您没有访问权限。"
+      },
+      "homeButton": {
+        "tooltip": "主页"
+      },
+      "optionsMenu": {
+        "label": "产物选项"
+      },
+      "copyLinkItem": {
+        "title": "复制链接",
+        "copied": "链接已复制",
+        "error": "无法复制链接。"
+      },
+      "openChatButton": {
+        "label": "打开聊天"
+      },
+      "updated": {
+        "label": "{time}更新"
+      },
+      "refreshButton": {
+        "tooltip": "刷新"
+      },
+      "updatedOn": {
+        "label": "更新于 {date}"
       }
     },
     "rightPanel": {
@@ -16349,6 +16466,9 @@
         },
         "aiProviders": {
           "label": "AI 提供商"
+        },
+        "artifacts": {
+          "label": "产物"
         }
       },
       "sections": {
@@ -16369,6 +16489,9 @@
         },
         "channels": {
           "label": "频道"
+        },
+        "appsAndArtifacts": {
+          "label": "应用与产物"
         }
       }
     },
@@ -16505,6 +16628,9 @@
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "产物"
+      },
       "footer": {
         "openAction": {
           "label": "打开"
@@ -16531,6 +16657,9 @@
       },
       "newSession": {
         "label": "新建会话"
+      },
+      "recentArtifactsFilter": {
+        "label": "最近产物"
       },
       "recentFilter": {
         "label": "最近"
@@ -17955,7 +18084,8 @@
       "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
-      "pptx": "演示文稿"
+      "pptx": "演示文稿",
+      "hostedPage": "已发布的产物"
     }
   },
   "scheduledTasks": {

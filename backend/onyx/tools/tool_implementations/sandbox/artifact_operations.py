@@ -69,7 +69,6 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.features.sandbox.models import (
     RenderedPreview,
     RenderSessionFile,
-    session_workspace,
 )
 from onyx.tools.models import ToolApprovalDetails, ToolCallException
 from onyx.tools.tool_implementations.sandbox import file_copies
@@ -138,6 +137,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     artifact_extension,
     artifact_url,
     parse_file_reference,
+    published_path,
     shown_artifact,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -302,9 +302,7 @@ def publish(
                 )
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
-                path = posixpath.normpath(
-                    posixpath.join(session_workspace(ref.session_id), requested.path)
-                )
+                path = published_path(ref.session_id, requested.path)
                 name = (
                     posixpath.basename(path) if artifact is None else artifact.file_name
                 )

@@ -1,0 +1,123 @@
+---
+name: artifact
+description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
+---
+
+# Published artifacts
+
+A published artifact is one HTML file that you publish from this chat as a file and then publish as an artifact. A published artifact runs with its scripts in the file's tab of this chat, and in its own window at a link that stays the same and ends in `/artifacts/<id>`. Both show the newest version of the file. When you talk to the user, call it an artifact. In this skill, "the page" is the artifact's HTML document.
+
+A published artifact runs in the same sandboxed frame as a `show_widget` visual, with the same design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
+
+> **Path convention**: Run all commands from your working directory, the chat session folder. The skill files are read-only at `${CLAUDE_SKILL_DIR}/`. Never `cd` into the skill directory.
+
+## Steps
+
+1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
+2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a published artifact cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step.
+3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
+4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
+5. **Publish the file**, with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
+6. **Publish the artifact**, for the first version only: publish the published file as an artifact, with the `library_file_id` from the publish result. That returns the artifact's link.
+7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a page does not save what people enter. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
+
+To change an artifact, edit the same file and publish the same path again. That adds a version, which you do not publish as an artifact again, and the user's link shows it after a reload. A new file name makes a new artifact with a new link, so keep the name.
+
+When the request leaves out something that the page must show, such as a currency or a date range, pick the common default and state it in the header line.
+
+## A page is not a visual
+
+| | Visual (`show_widget`) | Published artifact |
+|---|---|---|
+| Code | An HTML fragment, at most 64 KB | A whole HTML file, at most 5 MiB |
+| Document | Onyx supplies all of it | Onyx still supplies the head: the charset, the viewport, the fonts and the theme. From your `<head>`, only `<style>` and `<script>` elements have an effect |
+| Text | The reply explains the visual, which holds no prose | The page explains itself: a title, a line with its scope and date, section headings, and short notes where a reader needs them |
+| Title | A snake_case ID | A sentence case title on publish, and a lowercase file name with hyphens |
+| Width | The chat column, 340 to 760px | The whole window, from a 360px phone to a wide desktop. The guide's advice for a narrow column, and its expanded view, do not apply |
+| Look | Outlined cards, and a legend under the chart | The page look of [Page layout](#page-layout): filled cards, a display face for the title and the key numbers, and a legend above the chart. The guide's sizes for `card`, `tile`, `stat`, `label` and `chart` are other sizes in a page |
+| Height | At most 1600px | Any height. The page scrolls |
+| Streaming | Draws in as you write it | Loads complete, so a script may fill in values and build table rows, in place of the guide's rule that every row and value is in the markup. Labels, headings and controls stay in the markup. A script changes a label's text only when a control changes what its value means |
+| `sendPrompt` | Sends a message to the chat | Does nothing. A page cannot talk to the chat. Leave out every `sendPrompt` call and "ask the chat" button that the guide's examples show, and the message length rules |
+| Theme switch | Updates in place | The page loads again in the new theme, so it needs no `onyx.onThemeChange` |
+| Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages). |
+
+Everything else is the same: the guide's helper classes, the theme variables, the Tabler icons, `onyx.applyChartTheme(Chart)`, the chart and table switch that a card with a chart gets, the number formats and the accessibility rules.
+
+## What a page cannot do
+
+The frame blocks these. The checker finds the ones it can see in the text.
+
+- **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put the data in the file, as JSON in a `<script type="application/json">` element.
+- **No external files.** Stylesheets, fonts, images and scripts from other addresses do not load, and an `<iframe>` cannot load an address. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. Onyx serves three libraries for a page: `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`. Load them with the exact tags that the guide gives.
+- **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. A page that takes typed entries, such as amounts or names, says near the fields that it does not save them: "Your entries are not saved." A filter or a slider needs no such line.
+- **No dialogs, navigation or forms.** `alert`, `confirm` and `prompt` show nothing, and `window.open` opens nothing. A page that navigates (`location.href = …`, `location.reload()`) stops, and the user must reload it. A form does not submit, and its `submit` event never fires. Show messages in the page, and run each action from a click handler on a `<button type="button">`, as the guide says.
+- **Links ask first.** A link to a web address opens after the user confirms it.
+- **One file.** No second page, no imports.
+
+## Data that ages
+
+- The header line gives the date of the data: "Open deals as of Nov 28, 2026". Keep that date in the data block, as the template does. Made-up data gets a date too.
+- Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
+- When the values are estimates or made up, the header line says so: "Illustrative values".
+- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file.
+
+## Page layout
+
+`template.html` is a complete dashboard in the page look. Start from it. A page's frame gives these, in light and dark mode:
+
+| Write | For |
+|---|---|
+| `<main class="page">` | The container: the whole window, with 24px at its sides. Give it no `max-width` |
+| An `h1`, then a `p` | The title in the display face, and one line with the scope and the date of the data. The key values of the line go in `<b>` |
+| `role="tablist"`, `role="tab"`, `role="tabpanel"` | Tabs, for a page with several views. The frame shows the selected tab's panel and moves between tabs with the arrow keys, so write no script for them |
+| `grid`, `grid start` | A row of up to four tiles or cards, 16px apart, that wraps down to one on a phone. The cards of a row have one height. With `start`, each card keeps its own height: use it for a row of cards with text or lists |
+| `tile` | A key number: a `label`, a `stat` and a `label` line under it. The unit goes after the value, in a `<small>`. A value that is off target takes `style="color: var(--color-caution)"` |
+| `card` | A chart, a table, a list or a text, under an `h3` and a `label` line. A `<footer>` in it is a muted last line under a rule |
+| `display` | A larger line in the display face, such as the name of the next item. The font is `var(--font-display)` |
+| `pill`, `pill dashed`, `pill quiet` | A small outline label before a text: for what is fixed, what is planned, and what is missing |
+| `list` | A `ul` of rows under hairlines. Each `li` has a muted first element, such as a date, and a second element with one `div` for each line |
+| `note` | A muted, indented block of small lines, under a table or a text |
+| `num` | On a `th` or `td`: a right-aligned column of numbers. A `<small>` in a cell is a muted second line, and a `td` with `label` is a muted row number |
+| `legend` | A chart's legend, between the `label` line and the `chart` area: one `<span><i class="swatch tone-1"></i>Name</span>` for each entry. `swatch dashed` is the key of a dashed line |
+
+```html
+<div role="tablist" aria-label="Views">
+  <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">Overview</button>
+  <button type="button" role="tab" id="tab-orders" aria-controls="orders">Orders</button>
+</div>
+<section role="tabpanel" id="overview" aria-labelledby="tab-overview">
+  <div class="grid">
+    <div class="tile"><span class="label">Sales, 7-day average</span><span class="stat" style="color: var(--color-caution)">$512<small>per day</small></span><span class="label">Target $600</span></div>
+  </div>
+</section>
+<section role="tabpanel" id="orders" aria-labelledby="tab-orders" hidden>
+  <div class="card">
+    <h3>Next order</h3>
+    <div><span class="pill dashed">Tomorrow · 9:00 AM</span></div>
+    <p class="display">Fiction restock</p>
+    <footer>Then Friday: the children's shelf</footer>
+  </div>
+</section>
+```
+
+- **Header.** The `h1` names the page's subject. Page-wide filters sit at the end of the header row.
+- **A dashboard or report.** Key numbers come first, as a `grid` of `tile`, then charts, then tables, each in a `card` in a `grid`. A control that changes the numbers, such as a what-if slider, gets its own `card` under the header. Each tab's panel holds its own rows.
+- **A tool** (a calculator, a converter, a planner). The controls come first, in their own section under the header, and the results sit right under them, as the `interactive` module says. Each field has a visible label, above it or at its start, and room for an error line under it.
+- **Charts.** A `chart` area is 190px tall in a page. Write the legend in markup and turn off the chart's own with `plugins: { legend: { display: false } }`. Bars that a rule colors take an array of colors, and the `label` line states the rule. A series that only gives context, such as a plan beside the actual values, takes `var(--series-quiet)`. A target is a dashed line dataset with an `endLabel`, as the guide says. A chart beside a long table stretches, so put those in two rows.
+- **Narrow screens.** You cannot preview the page, so rely on rules that wrap. Give a table at most four columns at 360px: hide the others under 560px with a media query, as the template does.
+- **Background.** Leave `html` and `body` alone. Onyx supplies the background, the fonts and the text color.
+- **Your CSS.** The page look needs none. A rule styles your own class names: `.page-head`, `.deal-table`. A rule that ends in a base element or an Onyx class, such as `table`, `.page table` or `.card`, changes the Onyx look of that element, so give the element a class of your own. Spacing follows the guide's scale: 4, 8, 12, 16, 24 and 32px.
+- **Units.** Each chart's `label` line states its unit, as the guide says, because the chart's table view shows plain numbers. A table column states its unit in its heading or in each value. A currency amount keeps its symbol.
+- **Controls.** Every filter and field has a visible label, and the first view already shows a result. One `render()` function updates every number, chart and table from the state, and each chart's `aria-label` with its key values. Controls call it on `input`. A slider or a text field is at most 560px wide.
+- **Invalid and empty states.** For invalid input, show the message by the field, keep the last valid result and dim it. A filter that matches nothing hides the table and shows a sentence.
+- **No comments** in the code, as in a visual.
+
+## Checklist before you publish
+
+1. The checker prints no errors, and no warning that you can fix.
+2. All data is in the file. Every number on the page is rounded, and its unit is stated.
+3. Every color is a theme variable, a tone class or `light-dark()`.
+4. Every number, chart and table changes with every filter, or its label says which scope it keeps.
+5. The header says what the page shows and, for data, its date.
+6. A page that takes entries says that they are not saved.
+7. The file name is the same as the earlier version's, when this is a change to a page.

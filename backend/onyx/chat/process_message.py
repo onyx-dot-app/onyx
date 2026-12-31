@@ -193,6 +193,7 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import (
     load_browser_enabled,
+    load_hosted_pages_enabled,
     load_memory_enabled,
 )
 from onyx.server.usage_limits import (
@@ -1536,6 +1537,7 @@ def prepare_chat_turn(
             )
         ]
         is_multi = bool(llm_overrides)
+        hosted_pages = sandbox_tools and load_hosted_pages_enabled()
         return ChatTurnSetup(
             new_msg_req=new_msg_req,
             chat_session_id=chat_session_id,
@@ -1549,6 +1551,7 @@ def prepare_chat_turn(
             files_section=files_section,
             browser_target=browser_target,
             browser_switch=browser_switch,
+            host_page=hosted_pages,
             chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,

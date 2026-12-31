@@ -509,6 +509,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/artifacts/{artifact_id}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Hosted Page State */
+        get: operations["get_hosted_page_state"];
+        /**
+         * Host Chat Artifact As Page
+         * @description A second call changes nothing. INVALID_INPUT for a file that is not
+         *     HTML or is too large.
+         */
+        put: operations["host_chat_artifact_as_page"];
+        post?: never;
+        /** Stop Hosting Chat Artifact */
+        delete: operations["stop_hosting_chat_artifact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/admin/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Pages As Admin
+         * @description The hosted pages of every user, latest change first. It
+         *     also answers while hosted pages are off, so that an admin can still
+         *     delete a page.
+         */
+        get: operations["list_hosted_pages_as_admin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/admin/pages/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Hosted Page As Admin
+         * @description Deletes a hosted page of the admin's list: its file with every
+         *     version. NOT_FOUND for any other file.
+         */
+        delete: operations["delete_hosted_page_as_admin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Hosted Page Open
+         * @description Records that the user opened their hosted page, which keeps the page
+         *     from the delete of unused pages. The web app calls it when it runs the
+         *     page.
+         */
+        post: operations["record_hosted_page_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/page-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Hosted Pages Of User
+         * @description The user's own hosted pages whose title or file name has `query`,
+         *     latest change first. With no query, the most recent ones.
+         */
+        get: operations["search_hosted_pages_of_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Hosted Page
+         * @description The newest version of the user's own hosted page. No cache keeps it, so
+         *     a page that stops being hosted stops being served.
+         */
+        get: operations["get_hosted_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/file/{file_id}": {
         parameters: {
             query?: never;
@@ -13170,6 +13300,42 @@ export interface components {
              */
             show_as_popup: boolean;
         };
+        /**
+         * AdminHostedPage
+         * @description A hosted page of any user, for an admin (GET /chat/admin/pages).
+         */
+        AdminHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+            /** Owner Email */
+            owner_email: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Hosted At
+             * Format: date-time
+             */
+            hosted_at: string;
+            /** Last Opened At */
+            last_opened_at: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+        };
         /** AdminIntegration */
         AdminIntegration: {
             /** Id */
@@ -18947,6 +19113,69 @@ export interface components {
          * @enum {string}
          */
         HookValidateStatus: "passed" | "auth_failed" | "timeout" | "cannot_connect";
+        /**
+         * HostedPageSearchResponse
+         * @description The user's hosted pages that match a search (GET /chat/page-search).
+         */
+        HostedPageSearchResponse: {
+            /** Pages */
+            pages: components["schemas"]["HostedPageSearchResult"][];
+            /** Has More */
+            has_more: boolean;
+        };
+        /** HostedPageSearchResult */
+        HostedPageSearchResult: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Title */
+            title: string;
+            /** Name */
+            name: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+        };
+        /**
+         * HostedPageState
+         * @description Whether the user's own chat artifact is a hosted page
+         *     (GET /chat/artifacts/{artifact_id}/page).
+         */
+        HostedPageState: {
+            /** Hosted */
+            hosted: boolean;
+        };
+        /**
+         * HostedPageView
+         * @description The newest version of a hosted page, for its owner
+         *     (GET /chat/pages/{artifact_id}).
+         */
+        HostedPageView: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Chat Id */
+            chat_id: string | null;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Html */
+            html: string;
+        };
         /** IdReturn */
         IdReturn: {
             /** Id */
@@ -21678,7 +21907,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -22186,6 +22415,13 @@ export interface components {
             page_size: number;
             /** Has More */
             has_more: boolean;
+        };
+        /** PaginatedReturn[AdminHostedPage] */
+        PaginatedReturn_AdminHostedPage_: {
+            /** Items */
+            items: components["schemas"]["AdminHostedPage"][];
+            /** Total Items */
+            total_items: number;
         };
         /** PaginatedReturn[ChatSessionMinimal] */
         PaginatedReturn_ChatSessionMinimal_: {
@@ -25461,6 +25697,16 @@ export interface components {
              * @default true
              */
             memory_enabled: boolean;
+            /**
+             * Hosted Pages Enabled
+             * @default false
+             */
+            hosted_pages_enabled: boolean;
+            /**
+             * Hosted Page Retention Days
+             * @default 90
+             */
+            hosted_page_retention_days: number;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */
@@ -28694,6 +28940,16 @@ export interface components {
              * @default true
              */
             memory_enabled: boolean;
+            /**
+             * Hosted Pages Enabled
+             * @default false
+             */
+            hosted_pages_enabled: boolean;
+            /**
+             * Hosted Page Retention Days
+             * @default 90
+             */
+            hosted_page_retention_days: number;
             /** @default OPEN */
             plugin_publishing: components["schemas"]["PluginPublishingPolicy"];
             /** @default ALL */
@@ -29720,6 +29976,7 @@ export type ActionSettings = components['schemas']['ActionSettings'];
 export type AddUsersToUserGroupRequest = components['schemas']['AddUsersToUserGroupRequest'];
 export type AdminBanner = components['schemas']['AdminBanner'];
 export type AdminBannerUpdateRequest = components['schemas']['AdminBannerUpdateRequest'];
+export type AdminHostedPage = components['schemas']['AdminHostedPage'];
 export type AdminIntegration = components['schemas']['AdminIntegration'];
 export type AdminIntegrationDetail = components['schemas']['AdminIntegrationDetail'];
 export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
@@ -30131,6 +30388,10 @@ export type HookResponse = components['schemas']['HookResponse'];
 export type HookUpdateRequest = components['schemas']['HookUpdateRequest'];
 export type HookValidateResponse = components['schemas']['HookValidateResponse'];
 export type HookValidateStatus = components['schemas']['HookValidateStatus'];
+export type HostedPageSearchResponse = components['schemas']['HostedPageSearchResponse'];
+export type HostedPageSearchResult = components['schemas']['HostedPageSearchResult'];
+export type HostedPageState = components['schemas']['HostedPageState'];
+export type HostedPageView = components['schemas']['HostedPageView'];
 export type IdReturn = components['schemas']['IdReturn'];
 export type ImageGenerationFinal = components['schemas']['ImageGenerationFinal'];
 export type ImageGenerationLlmProvider = components['schemas']['ImageGenerationLLMProvider'];
@@ -30355,6 +30616,7 @@ export type OverallStop = components['schemas']['OverallStop'];
 export type Packet = components['schemas']['Packet'];
 export type PacketException = components['schemas']['PacketException'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
+export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
@@ -31653,6 +31915,257 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatArtifactFile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_hosted_page_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    host_chat_artifact_as_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_hosting_chat_artifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_pages_as_admin: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_AdminHostedPage_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_hosted_page_as_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_hosted_page_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_hosted_pages_of_user: {
+        parameters: {
+            query?: {
+                query?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_hosted_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageView"];
                 };
             };
             /** @description Validation Error */

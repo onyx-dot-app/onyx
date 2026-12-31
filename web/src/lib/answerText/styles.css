@@ -545,6 +545,42 @@ pre[class*="language-"] {
   height: 120px;
 }
 
+/* A hosted page fills its view, with its notices under it. */
+.answer-widget[data-page] {
+  background: var(--background-tint-00);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.answer-widget[data-page] > .answer-widget-frame {
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* A page's loader covers its frame until the page shows. */
+.answer-widget-page-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* What stands in for a page that stopped, in the frame's place. */
+.answer-widget-page-stopped {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 0;
+}
+/* The view clips a ring outside the page. */
+.answer-widget[data-page]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .answer-widget-frame {
     transition: none;
