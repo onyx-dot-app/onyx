@@ -1430,6 +1430,9 @@
             "header": "上次打开"
           }
         },
+        "openRow": {
+          "label": "打开 {name}"
+        },
         "neverOpened": "从未",
         "notShared": "未共享",
         "readsNothing": "无",
@@ -13987,6 +13990,9 @@
       },
       "sharedBy": {
         "label": "由 {owner} 共享 · {role}"
+      },
+      "adminView": {
+        "label": "所有者：{owner} · 管理员视图"
       },
       "updatedOn": {
         "label": "更新于 {date}"

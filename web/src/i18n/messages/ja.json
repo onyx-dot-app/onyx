@@ -1430,6 +1430,9 @@
             "header": "最後に開いた日時"
           }
         },
+        "openRow": {
+          "label": "{name} を開く"
+        },
         "neverOpened": "なし",
         "notShared": "共有なし",
         "readsNothing": "なし",
@@ -13987,6 +13990,9 @@
       },
       "sharedBy": {
         "label": "{owner} が共有 · {role}"
+      },
+      "adminView": {
+        "label": "所有者: {owner} · 管理者表示"
       },
       "updatedOn": {
         "label": "{date} に更新"

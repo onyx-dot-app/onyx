@@ -805,7 +805,11 @@ def test_a_full_admin_reads_every_page_as_a_viewer(
         owner.email,
         None,
     )
+    # The admin's look at the page is no use of it.
     assert _report_open(db_session, page, admin) is None
+    db_session.expire_all()
+    assert db_session.get_one(HostedPage, page).last_opened_at is None
+    assert opened.admin_read and not opened.has_shares
     # The admin right reads the page. It is no role of the page.
     assert _role(db_session, page, admin) is None
     assert not user_can_edit_hosted_page(db_session, page, admin)
@@ -823,7 +827,8 @@ def test_a_full_admin_reads_every_page_as_a_viewer(
     # A share of the admin's own comes first.
     assert _share(db_session, page, owner, admin.id, HostedPageRole.EDITOR) is None
     shared = _open(page, admin)
-    assert isinstance(shared, HostedPageView) and shared.role is HostedPageRole.EDITOR
+    assert isinstance(shared, HostedPageView)
+    assert (shared.role, shared.admin_read) == (HostedPageRole.EDITOR, False)
 
     # Not an artifact that is no page, and not while published artifacts are off.
     assert _open(uuid4(), admin) is OnyxErrorCode.NOT_FOUND

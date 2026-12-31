@@ -26,7 +26,7 @@ below is the code word for publish.
 - **A reader** opens the link after a sign-in. Onyx shows the page's name
   above the frame, with Refresh, the time of the shown version, Comments and
   a menu. A user with no share sees the same not-available state as for no
-  page. A viewer reads the comments, a commenter also writes and resolves
+  page, except a full admin, who reads every page as a viewer. A viewer reads the comments, a commenter also writes and resolves
   them, and an editor also publishes a version from a chat of their own and
   changes the saved data. A role that the owner changes, and a newer
   version, reach an open page when its reader comes back to the tab.
@@ -365,9 +365,13 @@ on the admin's own login, and pins or duplicates the page. The right is no
 role of the page (`backend/onyx/db/hosted_page.py:get_hosted_page_role` gives
 None), so the admin's own lists, search and agent tools do not have the
 page, except the admin's pins
-(`list_pinned_hosted_pages` with `opens_every_page`). `get_hosted_page`
+(`list_pinned_hosted_pages` with `opens_every_page`). `_page_for_reader`
 emits `hosted_page.admin_open` with the page's name and owner for such a
-read, one event for each admin and page in the dedup window. A row of the
+read on every route of a reader, one event for each admin and page in the
+dedup window. The admin's look is no open: `record_hosted_page_open`
+records nothing for it, so it does not keep an unused page. The view names
+the owner and says that it is an admin's view
+(`HostedPageView.admin_read`). A row of the
 admin's list (`views/admin/HostedPagesPage.tsx`) opens its page while
 published artifacts are on.
 
@@ -875,7 +879,8 @@ page's code cannot draw or answer it.
    the call names `version`: a share opens the artifact as it is at the time
    of the read, and an earlier version can hold what the owner removed before
    the share. A user with no
-   share gets the same 404 as for no page, so a link cannot probe.
+   share gets the same 404 as for no page, so a link cannot probe. A full
+   admin is the one user who reads a page with no share, as a viewer.
 2. `page-comments-outside-frame` **The comments of a published artifact never reach
    the page's frame.** The comment routes serve the Onyx page, which shows
    the comments beside the frame. The page's code is not trusted. It runs
@@ -1027,5 +1032,5 @@ page's code cannot draw or answer it.
 - `web/src/sections/hosted-pages/`, `web/src/lib/hostedPages/` and
   `web/src/lib/widgets/` hold the Jest tests of the view, the data calls and
   the bridge.
-- By hand: open a page as a user with no share and as a viewer, and check
+- By hand: open a page as a user with no share who is no admin and as a viewer, and check
   that the first gets the not-available state and the second cannot write.

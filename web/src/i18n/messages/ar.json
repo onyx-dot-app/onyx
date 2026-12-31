@@ -1430,6 +1430,9 @@
             "header": "آخر فتح"
           }
         },
+        "openRow": {
+          "label": "فتح {name}"
+        },
         "neverOpened": "أبدًا",
         "notShared": "غير مشترك",
         "readsNothing": "لا شيء",
@@ -13987,6 +13990,9 @@
       },
       "sharedBy": {
         "label": "تمت المشاركة بواسطة {owner} · {role}"
+      },
+      "adminView": {
+        "label": "المالك: {owner} · عرض المسؤول"
       },
       "updatedOn": {
         "label": "تم التحديث في {date}"

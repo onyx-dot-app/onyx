@@ -953,9 +953,9 @@ export interface paths {
         put?: never;
         /**
          * Record Hosted Page Open
-         * @description Records that the user opened a hosted page that the user can read,
-         *     which keeps the page from the delete of unused pages. The web app calls
-         *     it when it runs the page.
+         * @description Records that the user opened a hosted page that the user has a role
+         *     of, which keeps the page from the delete of unused pages. The web app
+         *     calls it when it runs the page.
          */
         post: operations["record_hosted_page_open"];
         delete?: never;
@@ -20189,6 +20189,11 @@ export interface components {
             has_shares: boolean;
             /** Pinned */
             pinned: boolean;
+            /**
+             * Admin Read
+             * @default false
+             */
+            admin_read: boolean;
         };
         /** IdReturn */
         IdReturn: {

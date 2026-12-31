@@ -30,7 +30,7 @@ Open **Admin Panel → Artifacts** (`/admin/artifacts`), in the **Apps and Artif
 
 With **Artifacts** on:
 
-- Only the owner of the file can publish it, share the artifact, and delete it. The owner and the users and user groups that the owner shares the artifact with can open it. The artifact needs a sign-in to Onyx.
+- Only the owner of the file can publish it, share the artifact, and delete it. The owner and the users and user groups that the owner shares the artifact with can open it. An admin with full access to the Admin Panel can open every artifact as a viewer. The artifact needs a sign-in to Onyx.
 - Each person who can open an artifact sees all the data in the artifact's file and in its saved data. This includes data from a source that the person cannot read in Onyx. Live data from a data request is different: each person gets it on their own login. See [Share an artifact](/overview/core_features/artifacts#share-an-artifact).
 - An editor publishes versions of the artifact, which go live at once, with no review by the owner.
 - The artifact runs in a sandboxed frame. It cannot read the user's Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
@@ -84,7 +84,7 @@ Open **Admin Panel → Artifacts**. The list is under **All Artifacts**, below t
   alt="The All Artifacts list on the Artifacts page of the Admin Panel with the owner, shares, and integrations of each artifact"
 />
 
-Select a row to open its artifact. An admin with full access to the Admin Panel opens every artifact as a viewer, also one that is not shared with the admin. You see the file and the saved data of the artifact, and its live data loads on your own login after you allow it. You cannot change the artifact or write a comment. A row does not open while **Artifacts** is off.
+Select a row to open its artifact. An admin with full access to the Admin Panel opens every artifact as a viewer, also one that is not shared with the admin. You see the file and the saved data of the artifact, and its live data loads on your own login after you allow it. You cannot change the artifact or write a comment. Your look at the artifact does not count as an open: it does not change **Last Opened**, and it does not keep an unused artifact. A row does not open while **Artifacts** is off.
 
 The list shows these columns for each artifact:
 
@@ -97,7 +97,7 @@ The list shows these columns for each artifact:
 | **Last Published** | The time of the newest version of the artifact. |
 | **Last Opened** | When a person last opened the artifact. |
 
-Use the search field to find an artifact by its name or its owner. You cannot open an artifact of another user, unless the owner shares it with you.
+Use the search field to find an artifact by its name or its owner.
 
 ## Remove a share
 

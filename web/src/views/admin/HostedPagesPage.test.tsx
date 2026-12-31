@@ -150,6 +150,10 @@ describe("HostedPagesPage", () => {
       expect(mockReplace.mock.calls.map(([href]) => href)).toEqual([
         `/artifacts/${DASHBOARD.artifact_id}`,
       ]);
+      // The row is a control with a name for a screen reader.
+      expect(
+        screen.getByRole("row", { name: "Open Sales dashboard" })
+      ).toBeVisible();
     });
 
     test("opens nothing while artifacts are off", async () => {

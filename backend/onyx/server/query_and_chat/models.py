@@ -765,6 +765,8 @@ class HostedPageView(BaseModel):
     has_shares: bool
     # Whether the user who reads the page pinned it to their sidebar.
     pinned: bool
+    # The user has no role of the page and reads it as a full admin.
+    admin_read: bool = False
 
 
 class HostedPageForReader(BaseModel):
@@ -775,7 +777,7 @@ class HostedPageForReader(BaseModel):
     owner_id: UUID
     role: HostedPageRole
     # The user has no role of their own and reads the page as a full admin.
-    admin_read: bool = False
+    admin_read: bool
 
 
 class HostedPageShareRequest(BaseModel):

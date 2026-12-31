@@ -359,10 +359,12 @@ function HostedPageContent({
   });
   const readerLine = isOwner
     ? null
-    : t("sharedBy.label", {
-        owner: page.owner_email,
-        role: roleLabel(page.role),
-      });
+    : page.admin_read
+      ? t("adminView.label", { owner: page.owner_email })
+      : t("sharedBy.label", {
+          owner: page.owner_email,
+          role: roleLabel(page.role),
+        });
   const commentsLabel = t("comments.title");
   const shareLabel = page.has_shares
     ? t("shareButton.sharedLabel")

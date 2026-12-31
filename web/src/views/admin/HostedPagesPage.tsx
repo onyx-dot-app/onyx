@@ -577,6 +577,9 @@ export default function HostedPagesPage() {
                     navigation.go(hostedPagePath(row.artifact_id))
                   }
                   canClickRow={() => pagesOpen}
+                  getRowLabel={(row) =>
+                    t("table.openRow.label", { name: publishedFileLabel(row) })
+                  }
                   emptyState={
                     <IllustrationContent
                       illustration={SvgNoResult}

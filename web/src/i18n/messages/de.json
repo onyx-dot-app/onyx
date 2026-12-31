@@ -1430,6 +1430,9 @@
             "header": "Zuletzt geöffnet"
           }
         },
+        "openRow": {
+          "label": "{name} öffnen"
+        },
         "neverOpened": "Nie",
         "notShared": "Nicht geteilt",
         "readsNothing": "Nichts",
@@ -13987,6 +13990,9 @@
       },
       "sharedBy": {
         "label": "Geteilt von {owner} · {role}"
+      },
+      "adminView": {
+        "label": "Eigentum von {owner} · Admin-Ansicht"
       },
       "updatedOn": {
         "label": "Aktualisiert am {date}"
