@@ -566,8 +566,6 @@
         "src/sections/usage/SpendByUserTable.tsx",
         "src/sections/usage/UserUsageDetailModal.tsx",
         "src/views/AppPage.tsx",
-        "src/views/admin/AgentsPage/AgentRowActions.tsx",
-        "src/views/admin/AgentsPage/AgentsTable.tsx",
         "src/views/admin/ChatPreferencesPage.tsx",
         "src/views/admin/CostOverridesPanel.tsx",
         "src/views/admin/GroupsPage/EditGroupPage.tsx",

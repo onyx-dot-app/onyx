@@ -108,5 +108,3 @@ export const DEFAULT_AVATAR_SIZE_PX = 18;
 export const DEFAULT_LOGO_SIZE_PX = 24;
 
 export const DEFAULT_CONTEXT_TOKENS = 120_000;
-
-export const DEFAULT_PAGE_SIZE = 10;

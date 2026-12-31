@@ -25,7 +25,10 @@ import {
   type FetchError,
 } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
-import { pinAgents } from "@/lib/agents/svc";
+import { bulkUpdateAgents, pinAgents } from "@/lib/agents/svc";
+import type { AgentBulkSharing } from "@onyx-ai/shared/api";
+import { can } from "@/lib/permissions/resource-actions";
+import { useBulkSelection, type BulkSelection } from "@/hooks/useBulkSelection";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
 import {
@@ -140,6 +143,76 @@ export function useRefreshAgentLists(): () => Promise<void> {
   return useCallback(async () => {
     await mutate((key) => typeof key === "string" && isAgentListKey(key));
   }, [mutate]);
+}
+
+/** Selection plus bulk share and delete requests for the admin table of
+ * agents. */
+export function useAgentBulkSelection(
+  items: readonly Agent[]
+): BulkSelection<Agent, AgentBulkSharing> {
+  const t = useTranslations("admin.agents.bulk");
+  const listCopy = useTranslations("customize.agents");
+  const { mutate, cache } = useSWRConfig();
+  const refreshLists = useRefreshAgentLists();
+  return useBulkSelection<Agent, AgentBulkSharing>({
+    items,
+    adapter: {
+      async send(action, targets, sharing) {
+        const persona_ids = targets.map((agent) => agent.id);
+        const result = await bulkUpdateAgents(
+          action === "share"
+            ? {
+                action,
+                persona_ids,
+                sharing: sharing ?? { user_shares: [], group_shares: [] },
+              }
+            : { action, persona_ids }
+        );
+        // An agent's page caches its detail and does not load it again on
+        // its next visit, so a changed or deleted agent's detail goes.
+        await Promise.all(
+          result.succeeded.map((id) =>
+            mutate(SWR_KEYS.agent(id), undefined, { revalidate: true })
+          )
+        );
+        return {
+          succeeded: result.succeeded,
+          failed: result.failed.map((failure) => ({
+            id: failure.persona_id,
+            detail: failure.detail,
+          })),
+        };
+      },
+      async dropDeleted(deleted) {
+        await mutate<Agent[]>(
+          (key) =>
+            typeof key === "string" && key.startsWith(SWR_KEYS.adminPersona),
+          (current) =>
+            Array.isArray(current)
+              ? current.filter((agent) => !deleted.has(String(agent.id)))
+              : current,
+          { revalidate: false }
+        );
+      },
+      async refresh() {
+        await refreshLists();
+        return [...cache.keys()]
+          .filter((key) => key.startsWith(SWR_KEYS.adminPersona))
+          .every((key) => cache.get(key)?.error === undefined);
+      },
+      canShare: (agent) => can(agent, "share"),
+      copy: {
+        done: (action, count) =>
+          t(action === "delete" ? "deleted" : "updated", { count }),
+        failure: (action, count) =>
+          t(action === "delete" ? "deleteFailure" : "partialFailure", {
+            count,
+          }),
+        failed: t("failed"),
+        refreshFailed: listCopy("loadFailed"),
+      },
+    },
+  });
 }
 
 /** The agents the user can add, by id, with whether each is on. A guest

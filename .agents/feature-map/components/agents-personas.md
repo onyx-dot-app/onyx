@@ -172,6 +172,32 @@ and per-agent usage stats.
   mobile has no Pin control. Pins drive the Chat sidebar's Pinned Agents
   ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
   the default assistant is off.
+- **Admin → Agents** (`web/src/views/AdminAgentsPage.tsx`,
+  `web/src/sections/agents/AdminAgentsTable.tsx`) uses the shared
+  `AdminTable` like Admin → Skills and Plugins: search, owner, group and
+  access filters, drag reorder, and multi-select with bulk Availability,
+  Edit sharing and Delete through `POST /admin/agents/bulk` (each failure is reported, the rest
+  apply). The route admits scoped agent managers like the page, checks each
+  agent, and needs global `MANAGE_AGENTS` only to set availability; the
+  toolbar shows Availability only to such a holder
+  (`web/src/sections/agents/useAgentBulkActions.tsx:useAgentBulkActions`). The
+  table leaves out the default Assistant, which has its own admin page. Add
+  shows for a global or a scoped `ADD_AGENTS` holder, as the server
+  lets both create. A
+  drag in a filtered or searched view renumbers the whole list
+  (`web/src/views/AdminAgentsPage.tsx:buildDisplayPriorityMap`), since agents
+  that do not show can have old or null priorities. Rows do not drag while a
+  bulk action runs. The selection core is `web/src/hooks/useBulkSelection.ts` and the
+  toolbar is `web/src/sections/customize/useBulkActions.tsx`, shared with
+  skills and plugins: Availability is its `leadingItems` slot, where skills
+  and plugins put Installation. The bulk dialog
+  (`web/src/sections/modals/agents/BulkAgentSharingModal.tsx`) uses the
+  shared share layout of [[skills]]. `/admin/agents/<id>` renders the Customize agent page in
+  admin mode, with its tabs edited in place, and `/admin/agents/new` renders
+  the create page in the admin panel; no admin control links to
+  `/app/customize`. A global `MANAGE_AGENTS` holder can edit every agent: the
+  persona endpoints stamp `edit` and `PATCH /persona/{id}` and
+  `PATCH /persona/{id}/fields` skip the user filter for them.
 - **No unlisting.** Sharing and availability replaced `is_listed`
   (migration `6f859e35489c` made each unlisted agent private, deleted its
   shares and marked its files for a search permission sync). The persona responses keep `is_listed`, always true and

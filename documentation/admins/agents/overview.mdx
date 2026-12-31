@@ -4,7 +4,7 @@ description: "Managing AI agents"
 icon: "robot"
 ---
 
-Onyx Agents are customized AI assistants with their own instructions, knowledge, and Actions. Any user can create an Agent. Admins manage which Agents are featured and listed for the organization.
+Onyx Agents are customized AI assistants with their own instructions, knowledge, and Actions. Any user can create an Agent. Admins manage which Agents are on for users and who can use each Agent.
 
 <Note>
   In older Onyx versions Agents were called **Assistants** or **Personas**. The product now uses **Agents** everywhere.
@@ -14,14 +14,29 @@ Onyx Agents are customized AI assistants with their own instructions, knowledge,
 
 Open **Admin Panel > Agents** to see all Agents in your organization.
 
-From this page, you can:
+Use the search box and the filters to find Agents. You can filter by owner, by group, and by access (**Required**, **On by default**, **Available**, **People or groups**, or **Only the owner**). The **Audience** column shows the availability of an organization Agent, **Shared with people or groups**, or the owner's email for a private Agent, as **Admin Panel > Skills** does. Full admins can drag a row to change the order of this list. Click an Agent to open its page. Click **Add** to create an Agent.
 
-- **Set as Featured** or **Remove Featured**. Featured Agents appear at the top of the Explore Agents list. Onyx also pins them to the sidebar for new users who have access.
-- **Unlist** or **Relist** an Agent. Unlisted Agents do not appear in Explore Agents, but users who have the link can still use them.
+From the menu of an Agent, you can:
+
+- **Edit Agent**. The Agent's page opens in edit mode on its **Overview** tab.
+- **Share** an Agent and set its availability. See [Agent Availability](#agent-availability).
+- **Delete** the Agent.
+
+The Agent's page stays in the Admin Panel. Click the gear in the header to edit the Agent: the **Overview**, **Instructions**, **Knowledge**, **Tools** and **Settings** tabs become editable together, and **Save** in the header saves the changes of all tabs at once. An admin with the **Manage Agents** permission for the whole organization can edit every Agent, also the Agents of other users.
 
 ### Agent activity
 
 On Enterprise and Onyx Cloud, the **Activity** tab of an Agent's page shows the number of messages and unique users for each day. Select a date range above the chart. The tab shows only to users who can see the statistics of the Agent. Users with the **View Agent Analytics** permission see it for the Agents they own. Users with **Manage Agents** see it for every Agent.
+
+### Change many Agents at once
+
+Select the checkboxes of the Agents that you want to change. You can select only the Agents that you can share or delete. Then open **More actions** above the table:
+
+- **Availability** sets the availability of every selected Agent. You must have the **Manage Agents** permission for the whole organization.
+- **Edit sharing** adds people and groups to every selected Agent, and can change who in the organization can use them and their availability. Settings that you do not change keep their current values.
+- **Delete** removes every selected Agent for everyone who has access.
+
+If Onyx cannot change some of the Agents, it shows which Agents failed and why. It changes the other Agents.
 
 <img
   className="rounded-image"

@@ -352,7 +352,7 @@ covers new files that match it.
 | `web/src/app/admin/sso-providers/`, `web/src/app/admin/security-and-hardening/`, `web/src/app/admin/oauth-test/`, `web/src/views/admin/SSOProvidersPage.tsx`, `web/src/views/admin/SecurityHardeningPage.tsx`, `web/src/views/admin/RetentionField.tsx`, `web/src/sections/modals/sso/` | auth-and-identity |
 | `web/src/app/auth/`, `web/src/sections/auth/`, `web/src/app/oauth-config/`, `web/src/app/oauth/`, `web/src/lib/oauth/`, `web/src/app/anonymous/` | auth-and-identity |
 | `web/src/app/oauth-provider/`, `web/src/sections/oauth-provider/`, `web/src/lib/oauth-provider/`, `web/src/lib/sso/`, `web/src/lib/users/`, `web/src/lib/auth/` | auth-and-identity |
-| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/admin/AgentsPage.tsx`, `web/src/views/admin/AgentsPage/`, `web/src/app/ee/agents/stats/` | agents-personas |
+| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/AdminAgentsPage.tsx`, `web/src/sections/modals/agents/`, `web/src/app/ee/agents/stats/` | agents-personas |
 | `web/src/sections/modals/SharePeoplePicker.tsx`, `web/src/sections/modals/TransferOwnershipView.tsx`, `web/src/sections/modals/ShareAccessTable.tsx` | agents-personas, skills, plugins |
 | `web/src/app/admin/chat-preferences/` | chat-preferences |
 | `web/src/lib/hostedPages/`, `web/src/sections/hosted-pages/`, `web/src/app/artifacts/`, `web/src/app/admin/artifacts/`, `web/src/views/admin/HostedPagesPage.tsx` | hosted-pages |

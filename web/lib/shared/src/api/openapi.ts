@@ -5900,27 +5900,6 @@ export interface paths {
         patch: operations["patch_agent_installation_policy"];
         trace?: never;
     };
-    "/admin/persona/{persona_id}/featured": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Patch Persona Featured Status
-         * @deprecated
-         * @description Deprecated: featured is On by default, not featured is Available.
-         */
-        patch: operations["patch_persona_featured_status"];
-        trace?: never;
-    };
     "/admin/persona": {
         parameters: {
             query?: never;
@@ -19344,8 +19323,6 @@ export interface components {
             user_file_ids: string[];
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
@@ -21142,11 +21119,6 @@ export interface components {
             /** Email */
             email: string;
         };
-        /** IsFeaturedRequest */
-        IsFeaturedRequest: {
-            /** Is Featured */
-            is_featured: boolean;
-        };
         /** IsListedRequest */
         IsListedRequest: {
             /** Is Listed */
@@ -22601,8 +22573,6 @@ export interface components {
             is_listed: true;
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
@@ -23942,8 +23912,6 @@ export interface components {
             user_file_ids: string[];
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
@@ -24565,10 +24533,6 @@ export interface components {
             project: components["schemas"]["UserProjectSnapshot"];
             /** Files */
             files?: components["schemas"]["UserFileSnapshot"][] | null;
-            /** Persona Id To Is Featured */
-            persona_id_to_is_featured?: {
-                [key: string]: boolean;
-            } | null;
         };
         /**
          * ProposedPairState
@@ -31772,7 +31736,6 @@ export type IntermediateReportDelta = components['schemas']['IntermediateReportD
 export type IntermediateReportStart = components['schemas']['IntermediateReportStart'];
 export type IntervalPayload = components['schemas']['IntervalPayload'];
 export type InvitedUserSnapshot = components['schemas']['InvitedUserSnapshot'];
-export type IsFeaturedRequest = components['schemas']['IsFeaturedRequest'];
 export type IsListedRequest = components['schemas']['IsListedRequest'];
 export type IsPublicRequest = components['schemas']['IsPublicRequest'];
 export type JsonValue = components['schemas']['JsonValue'];
@@ -42801,41 +42764,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentInstallationPolicyRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_persona_featured_status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                persona_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IsFeaturedRequest"];
             };
         };
         responses: {

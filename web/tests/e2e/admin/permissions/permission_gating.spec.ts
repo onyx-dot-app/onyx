@@ -4,6 +4,7 @@ import { Permission } from "@/lib/types";
 import { apiLogin, loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminAgentsPage } from "@tests/e2e/pages/AdminAgentsPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPage";
 import { IndexingStatusPage } from "@tests/e2e/admin/connector/IndexingStatusPage";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
@@ -34,15 +35,17 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     const { groupId, email, password } = testUserContext;
 
-    // Phase 1: Without permission — button should be disabled
+    // Phase 1: Without permission — the page shows no Add button
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    const customize = new CustomizePage(page);
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    const newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    const newAgentButton = customize.newAgentButton;
+    // The list has loaded, so a missing button is not a page still loading.
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
     await page.context().clearCookies();
     await loginAs(page, "admin");
@@ -50,7 +53,7 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
     await expect(newAgentButton).toBeVisible();
@@ -62,13 +65,13 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
-    // The disabled button is only a hint — assert the API itself rejects creation without
+    // The hidden button is only a hint — assert the API itself rejects creation without
     // ADD_AGENTS, so a hidden control over an open endpoint can't be a false green.
     const createResp = await page.request.post("/api/persona", {
       data: {
@@ -126,20 +129,15 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
       await page.waitForLoadState("networkidle");
 
       expect(page.url()).toContain(ADMIN_ROUTES.AGENTS.path);
-      await expect(page.getByRole("link", { name: "New Agent" })).toBeVisible({
-        timeout: 10000,
-      });
       const agentsPage = new AdminAgentsPage(page);
+      await expect(agentsPage.addAgentLink).toBeVisible({ timeout: 10000 });
       await agentsPage.search(agentName);
-      await expect(page.getByText(agentName)).toBeVisible();
+      await expect(agentsPage.row(agentName)).toBeVisible();
 
       // Row controls come from the server-stamped affordance map; a wrong projection
       // empties the overflow menu instead of erroring, so assert the items.
-      await expect(agentsPage.editButton(agentId)).toBeVisible({
-        timeout: 10000,
-      });
-      await agentsPage.expectActions(agentId, {
-        visible: ["Share", "Stats", "Delete"],
+      await agentsPage.expectActions(agentName, {
+        visible: ["Edit Agent", "Share", "Delete"],
         hidden: [],
       });
 

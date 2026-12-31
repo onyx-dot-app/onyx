@@ -28,12 +28,7 @@ from onyx.auth.users import (
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
-from onyx.db.enums import (
-    Permission,
-    PermissionAuthority,
-    PersonaSharePermission,
-    PluginInstallationPolicy,
-)
+from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
@@ -243,10 +238,6 @@ class IsPublicRequest(BaseModel):
     is_public: bool
 
 
-class IsFeaturedRequest(BaseModel):
-    is_featured: bool
-
-
 @admin_router.patch("/{persona_id}/listed", deprecated=True)
 def patch_persona_visibility(
     persona_id: int,
@@ -352,28 +343,6 @@ def patch_agent_installation_policy(
                 for group_id, policy in group_settings.items()
             },
         },
-    )
-
-
-@admin_router.patch("/{persona_id}/featured", deprecated=True)
-def patch_persona_featured_status(
-    persona_id: int,
-    is_featured_request: IsFeaturedRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    """Deprecated: featured is On by default, not featured is Available."""
-    patch_agent_installation_policy(
-        persona_id,
-        AgentInstallationPolicyRequest(
-            installation_policy=(
-                PluginInstallationPolicy.DEFAULT
-                if is_featured_request.is_featured
-                else PluginInstallationPolicy.AVAILABLE
-            )
-        ),
-        user,
-        db_session,
     )
 
 

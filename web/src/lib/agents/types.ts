@@ -88,9 +88,7 @@ export interface MinimalAgent extends Pick<
   uploaded_image_id?: string;
   icon_name?: string;
   is_public: boolean;
-  is_listed: boolean;
   display_priority: number | null;
-  is_featured: boolean;
   builtin_persona: boolean;
   labels?: AgentLabel[];
   owner: MinimalUserSnapshot | null;
