@@ -76,8 +76,9 @@ logger = setup_logger()
 
 THREAD_LIST_FIELDS = "nextPageToken, threads(id)"
 
-PARTS_FIELDS = "parts(body(data), mimeType)"
-PAYLOAD_FIELDS = f"payload(headers, {PARTS_FIELDS})"
+# `parts` has no field list, so that Gmail returns the nested parts too. The text
+# of a message with an attachment or an inline image can be in a nested part.
+PAYLOAD_FIELDS = "payload(headers, mimeType, body(data), parts)"
 MESSAGES_FIELDS = f"messages(id, {PAYLOAD_FIELDS})"
 THREAD_FIELDS = f"id, {MESSAGES_FIELDS}"
 REINDEX_THREAD_FIELDS = f"id, messages(id, labelIds, {PAYLOAD_FIELDS})"
@@ -189,7 +190,12 @@ def _get_message_body(payload: dict[str, Any]) -> str:
         if not part:
             continue
 
-        children = part.get("parts", [])
+        # The text of an attached email is not the text of this message.
+        children = [
+            child
+            for child in part.get("parts", [])
+            if child.get("mimeType") != "message/rfc822"
+        ]
         stack.extend(reversed(children))
 
         mime_type = part.get("mimeType")

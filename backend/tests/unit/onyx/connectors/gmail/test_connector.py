@@ -2,6 +2,7 @@ import copy
 import datetime
 import json
 import os
+from base64 import urlsafe_b64encode
 from collections.abc import Callable
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -30,7 +31,12 @@ from onyx.connectors.models import (
     SlimDocument,
     TextSection,
 )
+from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.fields import (
+    apply_mask,
+    parse_fields,
+)
 from tests.unit.onyx.connectors.utils import (
+    load_everything_from_checkpoint_connector,
     load_everything_from_checkpoint_connector_from_checkpoint,
 )
 
@@ -477,13 +483,17 @@ class _FakeGmailBatch:
             if isinstance(outcome, HttpError):
                 self._callback(request_id, None, outcome)
             else:
-                self._callback(request_id, copy.deepcopy(outcome), None)
+                mask = parse_fields(self._gmail.fields)
+                self._callback(
+                    request_id, apply_mask(copy.deepcopy(outcome), mask), None
+                )
 
 
 class _FakeGmail:
     """Gmail client fake for batched threads.get. Each (mailbox, thread id)
     returns its outcomes in order, and the last one repeats. Any other thread
-    gets a 404. ``batch_errors`` fail whole batch requests, in order."""
+    gets a 404. ``batch_errors`` fail whole batch requests, in order. A thread
+    has only the requested ``fields``, as from Gmail."""
 
     def __init__(
         self,
@@ -493,6 +503,7 @@ class _FakeGmail:
         self.outcomes = outcomes
         self.batch_errors = list(batch_errors or [])
         self.reads: list[tuple[str, str]] = []
+        self.fields: str | None = None
 
     def users(self) -> "_FakeGmail":
         return self
@@ -500,7 +511,8 @@ class _FakeGmail:
     def threads(self) -> "_FakeGmail":
         return self
 
-    def get(self, userId: str, id: str, fields: str) -> tuple[str, str]:  # noqa: A002, ARG002
+    def get(self, userId: str, id: str, fields: str) -> tuple[str, str]:  # noqa: A002
+        self.fields = fields
         return userId, id
 
     def new_batch_http_request(
@@ -688,3 +700,100 @@ def test_a_lasting_rate_limit_does_not_fall_back_to_one_user() -> None:
         pytest.raises(HttpError),
     ):
         _slim_listing_connector()._get_all_user_emails()
+
+
+def _text_part(mime_type: str, text: str) -> dict[str, Any]:
+    data = urlsafe_b64encode(text.encode()).decode()
+    return {"mimeType": mime_type, "body": {"data": data}}
+
+
+def _container_part(mime_type: str, *parts: dict[str, Any]) -> dict[str, Any]:
+    return {"mimeType": mime_type, "body": {"size": 0}, "parts": list(parts)}
+
+
+def _attachment(mime_type: str) -> dict[str, Any]:
+    return {"mimeType": mime_type, "body": {"attachmentId": "a1", "size": 2048}}
+
+
+_PLAIN_TEXT = _text_part("text/plain", "See the invoice.\n")
+_PLAIN_AND_HTML_TEXT = _container_part(
+    "multipart/alternative",
+    _PLAIN_TEXT,
+    _text_part("text/html", "<p>See the invoice.</p>"),
+)
+_with_each_message_shape = pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param(_PLAIN_TEXT, id="plain text only"),
+        pytest.param(_PLAIN_AND_HTML_TEXT, id="plain text and html"),
+        pytest.param(
+            _container_part(
+                "multipart/mixed",
+                _container_part(
+                    "multipart/related", _PLAIN_AND_HTML_TEXT, _attachment("image/png")
+                ),
+                _attachment("application/pdf"),
+            ),
+            id="inline image and attachment",
+        ),
+        pytest.param(
+            _container_part(
+                "multipart/mixed",
+                _PLAIN_AND_HTML_TEXT,
+                _container_part(
+                    "message/rfc822", _text_part("text/plain", "Attached email.\n")
+                ),
+            ),
+            id="attached email",
+        ),
+    ],
+)
+
+
+def _thread_with_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    headers = [{"name": "Subject", "value": "Invoice"}]
+    message = {"id": "bbbb", "payload": {**payload, "headers": headers}}
+    return {"id": "aaaa", "messages": [message]}
+
+
+def _section_texts(document: object) -> list[str | None]:
+    assert isinstance(document, Document)
+    return [section.text for section in document.sections]
+
+
+@_with_each_message_shape
+def test_crawl_indexes_the_message_text(payload: dict[str, Any]) -> None:
+    thread = _thread_with_payload(payload)
+
+    def get_thread(*, fields: str, **_: object) -> MagicMock:
+        request = MagicMock()
+        request.execute.return_value = apply_mask(thread, parse_fields(fields))
+        return request
+
+    gmail_service = MagicMock()
+    threads = gmail_service.users.return_value.threads.return_value
+    threads.list.return_value.execute.return_value = {"threads": [{"id": "aaaa"}]}
+    threads.get.side_effect = get_thread
+
+    connector = _slim_listing_connector()
+    with (
+        patch.object(connector, "_get_all_user_emails", return_value=[_MAILBOX]),
+        patch.object(
+            gmail_connector_module, "get_google_service", return_value=gmail_service
+        ),
+    ):
+        outputs = load_everything_from_checkpoint_connector(connector, 0, 1_000)
+
+    [document] = [item for output in outputs for item in output.items]
+    assert _section_texts(document) == ["See the invoice.\nsubject: Invoice\n"]
+
+
+@_with_each_message_shape
+def test_reindex_indexes_the_message_text(payload: dict[str, Any]) -> None:
+    gmail = _FakeGmail({(_MAILBOX, "aaaa"): [_thread_with_payload(payload)]})
+
+    [document] = _reindex_with_fake_gmail(
+        gmail, ["aaaa"], _admin_service_listing([_MAILBOX])
+    )
+
+    assert _section_texts(document) == ["See the invoice.\nsubject: Invoice\n"]
