@@ -10,7 +10,14 @@ import {
   Text,
   type TableColumn,
 } from "@opal/components";
-import { SvgCpu } from "@opal/icons";
+import {
+  SvgBlocks,
+  SvgFileText,
+  SvgHelpCircle,
+  SvgImage,
+  SvgMoreHorizontal,
+} from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import { Content, Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import { formatCalendarDay } from "@/lib/dateUtils";
@@ -46,6 +53,21 @@ function emptyTotals(): UsageExportTotals {
     cache_creation_tokens: 0,
     cost_cents: 0,
   };
+}
+
+function categoryIcon(category: string): IconFunctionComponent {
+  switch (category) {
+    case IMAGE_SUMMARIZATION_FLOW:
+      return SvgImage;
+    case CONTEXTUAL_RAG_DOC_SUMMARY_FLOW:
+      return SvgFileText;
+    case CONTEXTUAL_RAG_CHUNK_CONTEXT_FLOW:
+      return SvgBlocks;
+    case UNATTRIBUTED_CATEGORY:
+      return SvgHelpCircle;
+    default:
+      return SvgMoreHorizontal;
+  }
 }
 
 function categoryLabel(category: string, t: SystemUsageTranslate): string {
@@ -111,7 +133,11 @@ function topSpend(
 
 function buildColumns(t: SystemUsageTranslate): TableColumn<SystemUsageRow>[] {
   return [
-    { kind: "qualifier", content: "icon", icon: () => SvgCpu },
+    {
+      kind: "qualifier",
+      content: "icon",
+      icon: (row) => categoryIcon(row.category),
+    },
     {
       kind: "data",
       field: "category",
