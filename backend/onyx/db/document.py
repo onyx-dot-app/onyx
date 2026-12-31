@@ -1084,6 +1084,27 @@ def get_document_type_breakdown_for_cc_pair(
     return CCPairDocumentTypeBreakdown(types=types, untyped_count=untyped_count)
 
 
+def indexed_document_counts_by_cc_pair_id(
+    db_session: Session, cc_pairs: Sequence[ConnectorCredentialPair]
+) -> dict[int, int]:
+    """The indexed document count of each cc-pair, by cc-pair ID, from the
+    query the admin connector page uses (``get_document_counts_for_cc_pairs``).
+    A cc-pair with no indexed document maps to 0."""
+    ids_by_key = {(pair.connector_id, pair.credential_id): pair.id for pair in cc_pairs}
+    counts = dict.fromkeys(ids_by_key.values(), 0)
+    for connector_id, credential_id, count in get_document_counts_for_cc_pairs(
+        db_session,
+        [
+            ConnectorCredentialPairIdentifier(
+                connector_id=connector_id, credential_id=credential_id
+            )
+            for connector_id, credential_id in ids_by_key
+        ],
+    ):
+        counts[ids_by_key[(connector_id, credential_id)]] = count
+    return counts
+
+
 def count_documents_by_cc_pair_ids(
     db_session: Session, cc_pair_ids: list[int]
 ) -> dict[int, int]:

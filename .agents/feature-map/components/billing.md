@@ -184,9 +184,14 @@ The web client blocks pages separately, through
 (`backend/ee/onyx/server/license/api.py:downgrade_to_community`) runs only while
 `is_access_gated` is true, the same rule that sets `GATED_ACCESS` in settings. In
 one commit (`backend/ee/onyx/db/community_downgrade.py`):
+- `backend/ee/onyx/personal_index/templates.py:delete_all_personal_index_data__no_commit`
+  runs first. The personal index is Enterprise only, and its pairs must never
+  become public. It deletes every template as the admin delete does and sets
+  every other live personal index pair (role not `STANDARD`) to DELETING
+  ([[cc-pairs-and-creds]]).
 - `make_all_cc_pairs_public__no_commit` deletes the data-access group links
   first (their foreign key rejects a pair leaving a group type while it has
-  them), sets every pair that is not PUBLIC to PUBLIC, clears the sync options
+  them), sets every `STANDARD` pair that is not PUBLIC to PUBLIC, clears the sync options
   and timestamps, deletes the external group rows, clears the external ACL columns on documents
   and hierarchy nodes, and marks the pairs' documents for the metadata sync.
   Chunk ACLs stay old until that sync runs ([[document-index]]). A permission sync
@@ -207,7 +212,8 @@ one commit (`backend/ee/onyx/db/community_downgrade.py`):
   turns off standard answers, sets every SCIM token inactive and removes API keys
   through `backend/onyx/db/api_key.py:remove_all_api_keys__no_commit`.
 
-After the commit, `downgrade_to_community` runs `finish_user_delete` for the
+After the commit, `downgrade_to_community` sends the connector deletion check
+when a personal index pair is now DELETING, and runs `finish_user_delete` for the
 removed API-key users. Then it clears the LLM provider listing cache (listings are
 cached per group set), resets the enterprise settings, clears chat retention and
 deletes the license. The enterprise settings reset
