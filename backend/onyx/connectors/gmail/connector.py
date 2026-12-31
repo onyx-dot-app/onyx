@@ -78,7 +78,7 @@ THREAD_LIST_FIELDS = "nextPageToken, threads(id)"
 
 # `parts` has no field list, so that Gmail returns the nested parts too. The text
 # of a message with an attachment or an inline image can be in a nested part.
-PAYLOAD_FIELDS = "payload(headers, mimeType, body(data), parts)"
+PAYLOAD_FIELDS = "payload(headers, mimeType, filename, body(data), parts)"
 MESSAGES_FIELDS = f"messages(id, {PAYLOAD_FIELDS})"
 THREAD_FIELDS = f"id, {MESSAGES_FIELDS}"
 REINDEX_THREAD_FIELDS = f"id, messages(id, labelIds, {PAYLOAD_FIELDS})"
@@ -191,7 +191,9 @@ def _get_message_body(payload: dict[str, Any]) -> str:
     """
 
     message_body_chunks: list[str] = []
-    stack = [payload]
+    # An email can be only a file. `_is_attachment` is too broad here: an email
+    # that only wraps another email keeps its text.
+    stack = [] if payload.get("filename") else [payload]
 
     while stack:
         part = stack.pop()

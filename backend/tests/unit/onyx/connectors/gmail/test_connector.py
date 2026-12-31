@@ -716,23 +716,26 @@ def _container_part(mime_type: str, *parts: dict[str, Any]) -> dict[str, Any]:
     return {"mimeType": mime_type, "body": {"size": 0}, "parts": list(parts)}
 
 
-_PLAIN_TEXT = _text_part("text/plain", "See the invoice.\n")
+_BODY_TEXT = "See the invoice.\n"
+_PLAIN_TEXT = _text_part("text/plain", _BODY_TEXT)
+_TEXT_FILE = {**_text_part("text/plain", "Attached file.\n"), "filename": "a.txt"}
 _PLAIN_AND_HTML_TEXT = _container_part(
     "multipart/alternative",
     _PLAIN_TEXT,
     _text_part("text/html", "<p>See the invoice.</p>"),
 )
 _with_each_message_shape = pytest.mark.parametrize(
-    "payload",
+    ("payload", "body_text"),
     [
-        pytest.param(_PLAIN_TEXT, id="plain text only"),
-        pytest.param(_PLAIN_AND_HTML_TEXT, id="plain text and html"),
+        pytest.param(_PLAIN_TEXT, _BODY_TEXT, id="plain text only"),
+        pytest.param(_PLAIN_AND_HTML_TEXT, _BODY_TEXT, id="plain text and html"),
         pytest.param(
             _container_part(
                 "multipart/mixed",
                 _container_part("multipart/related", _PLAIN_AND_HTML_TEXT),
-                {**_text_part("text/plain", "Attached file.\n"), "filename": "a.txt"},
+                _TEXT_FILE,
             ),
+            _BODY_TEXT,
             id="nested text and attached file",
         ),
         pytest.param(
@@ -743,7 +746,14 @@ _with_each_message_shape = pytest.mark.parametrize(
                     "message/rfc822", _text_part("text/plain", "Attached email.\n")
                 ),
             ),
+            _BODY_TEXT,
             id="attached email",
+        ),
+        pytest.param(_TEXT_FILE, "", id="file only"),
+        pytest.param(
+            _container_part("message/rfc822", _PLAIN_TEXT),
+            _BODY_TEXT,
+            id="wrapped email only",
         ),
     ],
 )
@@ -761,7 +771,9 @@ def _section_texts(document: object) -> list[str | None]:
 
 
 @_with_each_message_shape
-def test_crawl_indexes_the_message_text(payload: dict[str, Any]) -> None:
+def test_crawl_indexes_the_message_text(
+    payload: dict[str, Any], body_text: str
+) -> None:
     thread = _thread_with_payload(payload)
 
     def get_thread(*, fields: str, **_: object) -> MagicMock:
@@ -784,15 +796,17 @@ def test_crawl_indexes_the_message_text(payload: dict[str, Any]) -> None:
         outputs = load_everything_from_checkpoint_connector(connector, 0, 1_000)
 
     [document] = [item for output in outputs for item in output.items]
-    assert _section_texts(document) == ["See the invoice.\nsubject: Invoice\n"]
+    assert _section_texts(document) == [f"{body_text}subject: Invoice\n"]
 
 
 @_with_each_message_shape
-def test_reindex_indexes_the_message_text(payload: dict[str, Any]) -> None:
+def test_reindex_indexes_the_message_text(
+    payload: dict[str, Any], body_text: str
+) -> None:
     gmail = _FakeGmail({(_MAILBOX, "aaaa"): [_thread_with_payload(payload)]})
 
     [document] = _reindex_with_fake_gmail(
         gmail, ["aaaa"], _admin_service_listing([_MAILBOX])
     )
 
-    assert _section_texts(document) == ["See the invoice.\nsubject: Invoice\n"]
+    assert _section_texts(document) == [f"{body_text}subject: Invoice\n"]
