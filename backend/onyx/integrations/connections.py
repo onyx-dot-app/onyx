@@ -10,6 +10,7 @@ import httpx
 import httpx2
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_refresher import (
@@ -92,6 +93,11 @@ from onyx.integrations.integration_catalog import (
     uses_onyx_client,
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
+from onyx.integrations.unsaved_grant import (
+    UnsavedGrant,
+    keep_unsaved_grant,
+    read_unsaved_grant,
+)
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
 from onyx.oauth.protocol import authenticate_token_request
 from onyx.server.features.integrations.models import CredentialField
@@ -701,15 +707,24 @@ def _refresh_under_lock(
     """Works in sessions of its own, so the session of the caller stays
     unchanged. ``rejected``: a source refused the token, so refresh a
     connected row also before its expiry."""
-    with get_session_with_current_tenant() as db_session:
-        connection = get_connection_by_id(db_session, connection_id)
-        if connection is None:
-            return
-        record = read_connection(connection)
-    if _needs_refresh(record, datetime.now(timezone.utc)) or (
-        rejected and record.status is IntegrationConnectionStatus.CONNECTED
-    ):
-        _refresh_connection(connection, record, integration, rejected=rejected)
+    while True:
+        with get_session_with_current_tenant() as db_session:
+            connection = get_connection_by_id(db_session, connection_id)
+            if connection is None:
+                return
+            record = read_connection(connection)
+            if not _needs_refresh(record, datetime.now(timezone.utc)) and not (
+                rejected and record.status is IntegrationConnectionStatus.CONNECTED
+            ):
+                return
+            # An earlier renewal got this grant, and could not save it.
+            unsaved = read_unsaved_grant(connection_id, record.secret.refresh_token)
+            if unsaved is None:
+                break
+            _save_grant(connection_id, record, unsaved, db_session)
+        # The row has another token now. It can have expired in the meantime.
+        rejected = False
+    _refresh_connection(connection, record, integration, rejected=rejected)
 
 
 def _needs_reconnect_if_unchanged(
@@ -759,33 +774,36 @@ def _refresh_connection(
         _needs_reconnect_if_unchanged(connection.id, secret, error.reason)
         return
 
-    expires_at = expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc))
+    renewed = UnsavedGrant(
+        secret=grant.secret,
+        expires_at=expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc)),
+    )
     # The service can have ended the old refresh token, so only this process has
-    # one that works. The save does not wait for the pool. The pool is the last
-    # try, for a database that takes no new connection.
-    for wait_s in _SAVE_WAITS_S:
+    # one that works. When no try saves it, or the process ends, the next renewal
+    # finds the grant in the cache.
+    keep_unsaved_grant(connection.id, secret.refresh_token, renewed)
+    # The save does not wait for the pool. The pool is the last try, for a
+    # database that takes no new connection.
+    tries = [(wait_s, open_save_session) for wait_s in _SAVE_WAITS_S]
+    for wait_s, open_session in [*tries, (0.0, get_session_with_current_tenant)]:
         time.sleep(wait_s)
         try:
-            with open_save_session() as db_session:
-                _save_refreshed_grant(
-                    connection.id, record, grant, expires_at, db_session
-                )
+            with open_session() as db_session:
+                _save_grant(connection.id, record, renewed, db_session)
             return
-        except OperationalError:
+        except (OperationalError, DatabaseTimeoutError) as error:
+            # Only the type: the text of the error can hold the values of the row.
             logger.warning(
-                "integration_connection.refresh.save_retry connection_id=%s",
+                "integration_connection.refresh.save_failed connection_id=%s error=%s",
                 connection.id,
-                exc_info=True,
+                type(error).__name__,
             )
-    with get_session_with_current_tenant() as db_session:
-        _save_refreshed_grant(connection.id, record, grant, expires_at, db_session)
 
 
-def _save_refreshed_grant(
+def _save_grant(
     connection_id: int,
     record: ConnectionRecord,
-    grant: RefreshedGrant,
-    expires_at: datetime | None,
+    grant: UnsavedGrant,
     db_session: Session,
 ) -> None:
     secret = record.secret
@@ -804,10 +822,11 @@ def _save_refreshed_grant(
         db_session,
         current,
         secret=refreshed.model_dump(mode="json"),
-        expires_at=expires_at,
+        expires_at=grant.expires_at,
         granted_scopes=record.granted_scopes,
     )
     db_session.commit()
+    keep_unsaved_grant(connection_id, secret.refresh_token, None)
     logger.info(
         "integration_connection.refresh.succeeded connection_id=%s", connection_id
     )
