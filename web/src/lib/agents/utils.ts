@@ -57,3 +57,14 @@ export function buildAgentAvatarUrl(agentId: number) {
 export function isAssistant(agent: MinimalAgent | undefined): boolean {
   return agent?.id === DEFAULT_AGENT_ID;
 }
+
+/** Whether the chat's agent is still unknown: the agents load, or agents
+ * exist and their states load (the agent that is on comes from the states).
+ * A failed or empty agent list is known at once. */
+export function agentStillLoading(
+  agentsLoading: boolean,
+  agentCount: number,
+  statesLoading: boolean
+): boolean {
+  return agentsLoading || (agentCount > 0 && statesLoading);
+}

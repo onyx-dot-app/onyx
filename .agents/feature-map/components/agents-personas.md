@@ -107,6 +107,11 @@ and per-agent usage stats.
 - **Shared note.** The list responses carry `is_shared` (a user or group
   share, or an owner group) for the owner and editors only, null for others,
   so Customize notes an own agent as shared when it is public or shared.
+  The web `MinimalAgent` takes `installation_policy` and `is_shared` from the
+  generated `MinimalPersonaSnapshot` type ([[onyx-api]]), not from a typed
+  copy (`web/src/lib/agents/types.ts:MinimalAgent`), so a change to
+  `backend/onyx/server/features/persona/models.py:MinimalPersonaSnapshot`
+  reaches the web types when the OpenAPI types are generated again.
 - **The default "Assistant"** is the agent for every chat that names no agent.
   An admin edits only its system prompt and tools, at Admin > Chat
   Preferences. Nobody can delete it.

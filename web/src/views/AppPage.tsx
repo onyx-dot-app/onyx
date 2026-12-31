@@ -41,7 +41,7 @@ import { FileDropOverlay } from "@/sections/input/FileDropOverlay";
 import useChatSessions from "@/hooks/useChatSessions";
 import useCCPairs from "@/hooks/useCCPairs";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
-import { useAgents } from "@/lib/agents/hooks";
+import { useAgents, useAgentStates } from "@/lib/agents/hooks";
 import { AppPopup } from "@/app/app/components/AppPopup";
 import { useUser } from "@/providers/UserProvider";
 import { useCurrentUser } from "@/lib/users/hooks";
@@ -64,7 +64,7 @@ import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
 import { useActiveAgent } from "@/lib/agents/hooks";
 import useChatSessionController from "@/hooks/useChatSessionController";
 import { useIncognito } from "@/providers/IncognitoProvider";
-import { isAssistant } from "@/lib/agents/utils";
+import { agentStillLoading, isAssistant } from "@/lib/agents/utils";
 import AgentDescription from "@/app/app/components/AgentDescription";
 import {
   useChatSessionStore,
@@ -227,6 +227,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const isInitialLoad = useRef(true);
 
   const { agents, isLoading: isLoadingAgents } = useAgents();
+  const { isLoading: isLoadingAgentStates } = useAgentStates();
 
   const { user, userResolution } = useUser();
   // `useUser()` reports null while loading, so gating on it would redirect during
@@ -909,7 +910,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // Handle error case where no agents are available.
   // Only show this after agents have loaded to prevent flash during initial load.
-  if (!activeAgent && !isLoadingAgents) {
+  if (
+    !activeAgent &&
+    !agentStillLoading(isLoadingAgents, agents.length, isLoadingAgentStates)
+  ) {
     return (
       <ShownOnly>
         <NoAgentModal />

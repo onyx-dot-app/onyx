@@ -5,7 +5,8 @@ import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { SWR_KEYS } from "@/lib/swr-keys";
+import { create } from "zustand";
+import { isAgentListKey, SWR_KEYS } from "@/lib/swr-keys";
 import {
   DefaultAssistantConfiguration,
   AgentLabel,
@@ -14,8 +15,13 @@ import {
   Agent,
   PaginatedAgentsResponse,
 } from "@/lib/agents/types";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
-import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  parseErrorDetail,
+  type FetchError,
+} from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
 import { pinAgents } from "@/lib/agents/svc";
 import type { ChatSession } from "@/app/app/types";
@@ -28,7 +34,7 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import useChatSessions from "@/hooks/useChatSessions";
 
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
+import { Permission, type User } from "@/lib/types";
 
 /**
  * Fetches the full list of agents visible to the current user.
@@ -36,7 +42,7 @@ import { Permission } from "@/lib/types";
  * redundant round-trips across the app.
  */
 export function useAgents({ includeExamples = false } = {}) {
-  const { data, error, isLoading, mutate } = useSWR<MinimalAgent[]>(
+  const { data, error, isLoading, mutate } = useSWR<MinimalAgent[], Error>(
     SWR_KEYS.agents,
     errorHandlingFetcher,
     {
@@ -107,7 +113,8 @@ export function useAdminAgents(
       });
 
   const { data, error, isLoading, mutate } = useSWR<
-    Agent[] | PaginatedAgentsResponse
+    Agent[] | PaginatedAgentsResponse,
+    FetchError
   >(url, errorHandlingFetcher);
 
   const agents =
@@ -121,25 +128,100 @@ export function useAdminAgents(
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }
 
+/** Loads every agent list and agent page again, as after a change of an
+ * agent's access. */
+export function useRefreshAgentLists(): () => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(async () => {
+    await mutate((key) => typeof key === "string" && isAgentListKey(key));
+  }, [mutate]);
+}
+
+/** The agents the user can add, by id, with whether each is on. A guest
+ * has no states: the route needs a signed-in user, and a guest turns
+ * nothing on. */
+export function useAgentStates() {
+  const { user, userResolution } = useUser();
+  const guest = !!user?.is_anonymous_user;
+  const { data, error, isLoading, mutate } = useSWR<AgentUserState[], Error>(
+    guest || userResolution === "loading" ? null : SWR_KEYS.agentStates,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  const states = useMemo(
+    () => new Map((data ?? []).map((state) => [state.persona_id, state])),
+    [data]
+  );
+  // The server has no state for a local example agent. It shows as one the
+  // user can add; its actions are disabled.
+  const stateOf = useCallback(
+    (agentId: number): AgentUserState | undefined =>
+      states.get(agentId) ??
+      (isFixtureId(agentId)
+        ? {
+            persona_id: agentId,
+            installation_policy: "AVAILABLE",
+            active: false,
+            can_toggle: true,
+          }
+        : undefined),
+    [states]
+  );
+  return {
+    states,
+    stateOf,
+    guest,
+    error,
+    isLoading: isLoading || userResolution === "loading",
+    refresh: mutate,
+  };
+}
+
+// One queue for the pin writes of every usePinnedAgents caller.
+const usePinWriteQueue = create<{ queued: MinimalAgent[] | null }>(() => ({
+  queued: null,
+}));
+let pinWriteChain: Promise<void> = Promise.resolve();
+let pinWritesInFlight = 0;
+// The account of the newest pin read. A write queued under another account,
+// before a sign-out and a sign-in, does not run: the cookies would be the
+// new account's.
+let pinWriterId: string | null = null;
+
+/** The pinned agent IDs: the newest queued pin write, from any caller, else
+ * the saved pins. Every view of the pins reads them here. */
+export function usePinnedAgentIds(): number[] {
+  const { user } = useUser();
+  const queued = usePinWriteQueue((state) => state.queued);
+  const saved = user?.preferences?.pinned_assistants;
+  return useMemo(
+    () => queued?.map((agent) => agent.id) ?? saved ?? [],
+    [queued, saved]
+  );
+}
+
 /**
  * The agents pinned to the sidebar, and the writes that reorder or toggle them.
  *
- * A user with no pins has none — there is no featured-agent fallback here.
- * Featured agents reach a new user by seeding their pins at account creation,
- * server-side, so by the time this reads them they are ordinary pins.
+ * A user with no pins has none. {@link useSessionAgent} falls back to the
+ * agents that are on for the user.
  *
- * Writes apply locally before the server confirms. That optimistic copy lives
- * per hook instance rather than in shared state, so between a toggle and the
- * user refresh that follows it, two components calling this hook can briefly
- * disagree about what is pinned.
+ * Writes show before the server confirms. Every caller shares one queue of
+ * writes, so all of them show the same list.
  */
 export function usePinnedAgents() {
   const { user, userResolution, refreshUser } = useUser();
   const { agents, isLoading: isLoadingAgents } = useAgents();
+  const { mutate, cache } = useSWRConfig();
 
-  const [localPinnedAgents, setLocalPinnedAgents] = useState<MinimalAgent[]>(
-    []
-  );
+  const queuedPins = usePinWriteQueue((state) => state.queued);
+  useEffect(() => {
+    const userId = user?.id ?? null;
+    if (userId === pinWriterId) return;
+    pinWriterId = userId;
+    // Another account's queued list is not this account's pins.
+    usePinWriteQueue.setState({ queued: null });
+  }, [user?.id]);
 
   const serverPinnedAgents = useMemo(() => {
     if (agents.length === 0) return [];
@@ -149,86 +231,137 @@ export function usePinnedAgents() {
       .filter((agent): agent is MinimalAgent => !!agent);
   }, [agents, user?.preferences.pinned_assistants]);
 
-  // The user state the local list was last copied under, set with the list
-  // itself so the two never disagree. Until a copy, the list can be empty
-  // although the user has pins.
-  const [pinsCopiedFrom, setPinsCopiedFrom] = useState<UserResolution | null>(
-    null
-  );
-  // Whose pins the list holds, so a user switch never writes another's list.
-  const [pinsCopiedFor, setPinsCopiedFor] = useState<string | null>(null);
-  // Writes still in flight. The shown list falls back to the saved pins only
-  // once the last one settles, so a failure never hides a write that later
-  // succeeds, and an earlier write's unsaved change never sticks.
-  const pendingWritesRef = useRef(0);
-  // The pins the server holds, as last copied or written.
-  const savedPinsRef = useRef<MinimalAgent[]>([]);
-  // Whose pins those are, so a write that settles after an account switch
-  // never becomes the new account's baseline.
-  const savedPinsForRef = useRef<string | null>(null);
-
+  // The user state the pins were last read under, so a write never sends a
+  // partial list: not while /api/me loads or is unavailable, and never
+  // another account's pins.
+  const [pinsReadFrom, setPinsReadFrom] = useState<UserResolution | null>(null);
+  const [pinsReadFor, setPinsReadFor] = useState<string | null>(null);
   useEffect(() => {
     if (agents.length > 0) {
-      setLocalPinnedAgents(serverPinnedAgents);
-      setPinsCopiedFrom(userResolution);
-      setPinsCopiedFor(user?.id ?? null);
-      savedPinsRef.current = serverPinnedAgents;
-      savedPinsForRef.current = user?.id ?? null;
+      setPinsReadFrom(userResolution);
+      setPinsReadFor(user?.id ?? null);
     }
   }, [serverPinnedAgents, agents.length, userResolution, user?.id]);
-  const hasSyncedPins = pinsCopiedFrom !== null && pinsCopiedFrom !== "loading";
+  const hasSyncedPins = pinsReadFrom !== null && pinsReadFrom !== "loading";
 
   // Loading until the agents and the user's pins are both in the list.
   const isLoading =
     isLoadingAgents ||
     userResolution === "loading" ||
     (agents.length > 0 && !hasSyncedPins);
-  // A write sends the whole list, so it needs the saved pins in it: copied
-  // from a resolved user, not while /api/me is unavailable, and not in the
-  // render where it recovers before the copy lands.
   const canWritePins =
     !isLoading &&
     userResolution === "resolved" &&
-    pinsCopiedFrom === "resolved" &&
+    pinsReadFrom === "resolved" &&
     user !== null &&
-    pinsCopiedFor === user.id;
+    pinsReadFor === user.id;
+  const pinnedIds = usePinnedAgentIds();
+  const pinnedAgents = useMemo(
+    () =>
+      pinnedIds
+        .map(
+          (id) =>
+            queuedPins?.find((agent) => agent.id === id) ??
+            agents.find((agent) => agent.id === id)
+        )
+        .filter((agent): agent is MinimalAgent => !!agent),
+    [pinnedIds, queuedPins, agents]
+  );
 
-  // Sends a whole list and settles it: a success becomes the saved pins (for
-  // the account that sent it); after the last write in flight, the shown list
-  // is the saved pins.
+  // Each write sends the whole list, so writes from every caller (the
+  // sidebar, Customize, the agent page) run one at a time, in the order
+  // they were made, and each builds on the newest queued list: an earlier
+  // write that landed late, or a list copied before another write, would put
+  // an older list back. The queue clears after the last write and the user
+  // refresh, so the list never shows the old pins in between.
   const writePins = useCallback(
     async (list: MinimalAgent[]) => {
       if (list.some((agent) => isFixtureId(agent.id))) return;
-      setLocalPinnedAgents(list);
-      pendingWritesRef.current += 1;
-      const writer = savedPinsForRef.current;
+      usePinWriteQueue.setState({ queued: list });
+      pinWritesInFlight += 1;
+      const writer = user?.id ?? null;
+      const write = pinWriteChain.then(() =>
+        pinWriterId === writer ? pinAgents(list.map((a) => a.id)) : null
+      );
+      pinWriteChain = write.then(
+        () => undefined,
+        () => undefined
+      );
       try {
-        await pinAgents(list.map((a) => a.id));
-        if (savedPinsForRef.current === writer) savedPinsRef.current = list;
-        refreshUser();
+        // The server drops pins the user cannot make; cache what it kept, so
+        // a failed refresh shows neither the old pins nor a rejected one.
+        const ids = await write;
+        // The account changed while the write ran: its pins are not the
+        // cached user's.
+        if (ids === null || pinWriterId !== writer) return;
+        // Writing data clears a failed read of the user, such as an ended
+        // session, and that hides the session-ended dialog.
+        if (cache.get(SWR_KEYS.me)?.error === undefined) {
+          await mutate<User | null>(
+            SWR_KEYS.me,
+            (current) =>
+              current && current.id === writer
+                ? {
+                    ...current,
+                    preferences: {
+                      ...current.preferences,
+                      pinned_assistants: ids,
+                    },
+                  }
+                : current,
+            { revalidate: false }
+          );
+        }
+        await refreshUser();
+        // A new pin also adds the agent.
+        void mutate(SWR_KEYS.agentStates);
       } finally {
-        pendingWritesRef.current -= 1;
-        if (pendingWritesRef.current === 0)
-          setLocalPinnedAgents(savedPinsRef.current);
+        pinWritesInFlight -= 1;
+        if (pinWritesInFlight === 0)
+          usePinWriteQueue.setState({ queued: null });
       }
     },
-    [refreshUser]
+    [refreshUser, mutate, cache, user?.id]
   );
 
   const togglePinnedAgent = useCallback(
     async (agent: MinimalAgent, shouldPin: boolean) => {
       // A write before the pins sync would send a partial list and drop pins.
-      // Pins here are mostly automatic (opening a chat), so a refused one is
-      // skipped quietly; the pin button is disabled meanwhile.
+      // The pin buttons are disabled meanwhile, so a refused one is skipped
+      // quietly.
       if (!canWritePins || isFixtureId(agent.id)) return;
-      // Shown before the server agrees; `writePins` puts back the saved pins
-      // after a failure, or callers keep reading a pin that never happened.
-      const newPinned = shouldPin
-        ? [...localPinnedAgents, agent]
-        : localPinnedAgents.filter((a) => a.id !== agent.id);
-      await writePins(newPinned);
+      const current = usePinWriteQueue.getState().queued ?? serverPinnedAgents;
+      if (shouldPin === current.some((a) => a.id === agent.id)) return;
+      await writePins(
+        shouldPin
+          ? [...current, agent]
+          : current.filter((a) => a.id !== agent.id)
+      );
     },
-    [canWritePins, localPinnedAgents, writePins]
+    [canWritePins, serverPinnedAgents, writePins]
+  );
+
+  // Disable unpins the agent on the server. The cached user drops the pin
+  // too, so a failed refresh of the user does not leave it showing.
+  const dropCachedPin = useCallback(
+    async (agentId: number) => {
+      if (cache.get(SWR_KEYS.me)?.error !== undefined) return;
+      await mutate<User | null>(
+        SWR_KEYS.me,
+        (current) =>
+          current && {
+            ...current,
+            preferences: {
+              ...current.preferences,
+              pinned_assistants: (
+                current.preferences.pinned_assistants ?? []
+              ).filter((id) => id !== agentId),
+            },
+          },
+        { revalidate: false }
+      );
+    },
+    [mutate, cache]
   );
 
   const updatePinnedAgents = useCallback(
@@ -241,9 +374,10 @@ export function usePinnedAgents() {
   );
 
   return {
-    pinnedAgents: localPinnedAgents,
+    pinnedAgents,
     togglePinnedAgent,
     updatePinnedAgents,
+    dropCachedPin,
     isLoading,
     canWritePins,
   };
@@ -301,11 +435,11 @@ export function usePinChatAgent() {
  *    on screen came from the session's agent, and the URL's would mislabel
  *    them.
  * 2. the Assistant, when eligible — the plain-chat default
- * 3. the first pinned agent. A new user's pins are seeded from the featured
- *    agents at account creation, which is what "Set featured agents to help new
- *    users get started" means — by the time this runs they are ordinary pins.
- *    A user who has unpinned everything has nothing here and falls to step 4.
- * 4. anything eligible
+ * 3. the first pinned agent. A user who has unpinned everything has nothing
+ *    here and falls to step 4.
+ * 4. the first agent that is on for the user (Required, On by default, or
+ *    added), so a new user with no pins gets an agent the organization chose
+ * 5. anything eligible
  *
  * "Always Start with an Agent" (`disable_default_assistant`) is a constraint,
  * not a preference: with it on the Assistant is never a valid answer, so it
@@ -317,10 +451,8 @@ export function usePinChatAgent() {
  * inaccessible, or disabled agent degrades.
  *
  * This is a derivation, not state, so it re-resolves on navigation rather than
- * latching. Its inputs are shared — the URL, the open session, the SWR-backed
- * agent list — with one exception: {@link usePinnedAgents} keeps an optimistic
- * copy per hook instance, so during the moment after a pin toggle two callers
- * can disagree on step 3. Steps 1 and 2 answer in every ordinary case.
+ * latching. Its inputs are shared: the open session, the SWR-backed agent
+ * list and the pin queue of {@link usePinnedAgents}.
  */
 export function useActiveAgent(): MinimalAgent | undefined {
   const { agents } = useAgents();
@@ -328,6 +460,11 @@ export function useActiveAgent(): MinimalAgent | undefined {
   const seeds = useSeeds();
   const examples = path === "/app" ? seeds.agents : undefined;
   const { pinnedAgents } = usePinnedAgents();
+  const {
+    states,
+    isLoading: statesLoading,
+    error: statesError,
+  } = useAgentStates();
   const settings = useSettings();
   const searchParams = useSearchParams();
   const { currentChatSession } = useChatSessions();
@@ -356,16 +493,29 @@ export function useActiveAgent(): MinimalAgent | undefined {
     const pinned = pinnedAgents.find((pinnedAgent) =>
       eligible.some((agent) => agent.id === pinnedAgent.id)
     );
-    return pinned ?? eligible[0];
+    if (pinned) return pinned;
+
+    // Until the states load, the agent that is on is not known; the
+    // composer holds a send meanwhile, so a chat never starts with one that
+    // is off. A failed load falls back to the first readable agent.
+    if (statesLoading && !statesError) return undefined;
+    const active = eligible.find((agent) => states.get(agent.id)?.active);
+    return active ?? eligible[0];
   }, [
     agents,
     examples,
     assistantDisabled,
     pinnedAgents,
+    states,
+    statesLoading,
+    statesError,
     sessionAgentId,
     urlAgentIdRaw,
   ]);
 }
+
+// The key of a new chat's chip starts with this; the URL's agent follows.
+const NEW_CHAT_CHIP_KEY = "new:";
 
 /**
  * The files attached to the agent in the editor. An upload can end before the

@@ -55,6 +55,7 @@ jest.mock("@/lib/agents/hooks", () => ({
             id: 101,
             is_featured: false,
             is_listed: true,
+            installation_policy: "AVAILABLE",
             is_public: false,
             labels: [],
             name: "Demo Agent",
