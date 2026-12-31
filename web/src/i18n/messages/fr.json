@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "Entrée (lectures du cache incluses) et sortie",
-          "label": "Total des jetons"
+          "label": "Jetons système"
         },
         "topCategory": {
           "detail": "Dépense la plus élevée par catégorie",
@@ -6911,6 +6911,22 @@
         "activeUsers": {
           "detail": "Utilisateurs avec une utilisation enregistrée",
           "label": "Utilisateurs actifs"
+        },
+        "busiestDay": {
+          "detail": "Dépense la plus élevée en une journée",
+          "label": "Jour le plus actif"
+        },
+        "cacheReads": {
+          "detail": "Tokens lus depuis le cache",
+          "label": "Lectures du cache"
+        },
+        "cacheWrites": {
+          "detail": "Tokens écrits dans le cache",
+          "label": "Écritures du cache"
+        },
+        "topModel": {
+          "detail": "Dépense la plus élevée par modèle",
+          "label": "Modèle principal"
         },
         "topSpender": {
           "detail": "Dépense la plus élevée sur cette période",

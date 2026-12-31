@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "입력(캐시 읽기 포함) 및 출력",
-          "label": "총 토큰"
+          "label": "시스템 토큰"
         },
         "topCategory": {
           "detail": "카테고리별 최고 지출",
@@ -6911,6 +6911,22 @@
         "activeUsers": {
           "detail": "사용량이 기록된 사용자",
           "label": "활성 사용자"
+        },
+        "busiestDay": {
+          "detail": "하루 최고 지출",
+          "label": "가장 사용량이 많은 날"
+        },
+        "cacheReads": {
+          "detail": "캐시에서 읽은 토큰",
+          "label": "캐시 읽기"
+        },
+        "cacheWrites": {
+          "detail": "캐시에 기록한 토큰",
+          "label": "캐시 쓰기"
+        },
+        "topModel": {
+          "detail": "모델별 최고 지출",
+          "label": "최다 모델"
         },
         "topSpender": {
           "detail": "이 기간의 최고 지출",

@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "输入(包括缓存读取)和输出",
-          "label": "总 Token 数"
+          "label": "系统 Token 数"
         },
         "topCategory": {
           "detail": "按类别支出最高",
@@ -6912,13 +6912,29 @@
           "detail": "有用量记录的用户",
           "label": "活跃用户"
         },
+        "busiestDay": {
+          "detail": "单日支出最高",
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
+        "topModel": {
+          "detail": "按模型支出最高",
+          "label": "最高模型"
+        },
         "topSpender": {
           "detail": "此期间支出最高",
           "label": "支出最高的用户"
         },
         "totalTokens": {
           "detail": "输入（含缓存读取）和输出",
-          "label": "用户令牌"
+          "label": "用户 Token 数"
         },
         "workspaceSpend": {
           "detail": "所有列出用户的合计",

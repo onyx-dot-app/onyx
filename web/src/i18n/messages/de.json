@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "Eingabe (einschließlich Cache-Lesezugriffe) und Ausgabe",
-          "label": "Token insgesamt"
+          "label": "System-Token"
         },
         "topCategory": {
           "detail": "Höchste Ausgaben nach Kategorie",
@@ -6912,13 +6912,29 @@
           "detail": "Nutzer mit erfasster Nutzung",
           "label": "Aktive Benutzer"
         },
+        "busiestDay": {
+          "detail": "Höchste Ausgaben an einem Tag",
+          "label": "Aktivster Tag"
+        },
+        "cacheReads": {
+          "detail": "Aus dem Cache gelesene Tokens",
+          "label": "Cache-Lesezugriffe"
+        },
+        "cacheWrites": {
+          "detail": "In den Cache geschriebene Tokens",
+          "label": "Cache-Schreibzugriffe"
+        },
+        "topModel": {
+          "detail": "Höchste Ausgaben nach Modell",
+          "label": "Top-Modell"
+        },
         "topSpender": {
           "detail": "Höchste Ausgaben in diesem Zeitraum",
           "label": "Höchste Ausgaben"
         },
         "totalTokens": {
           "detail": "Eingabe (einschließlich Cache-Lesevorgängen) und Ausgabe",
-          "label": "Benutzer-Tokens"
+          "label": "Benutzer-Token"
         },
         "workspaceSpend": {
           "detail": "Über alle aufgeführten Benutzer",

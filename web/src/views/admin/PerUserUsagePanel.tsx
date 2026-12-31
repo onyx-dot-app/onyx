@@ -7,7 +7,7 @@ import { Content, Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
-import { useUsageExport } from "@/lib/usage/userUsage";
+import { type UsageExportRecord, useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
 import SpendByUserTable from "@/sections/usage/SpendByUserTable";
@@ -16,6 +16,27 @@ import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
 
 function formatDate(value: string, locale: string): string {
   return formatCalendarDay(value, locale, { withYear: true });
+}
+
+/** The key with the highest total spend, or null when nothing was spent. */
+function topKeyBySpend(
+  records: UsageExportRecord[],
+  keyOf: (record: UsageExportRecord) => string
+): string | null {
+  const spend = new Map<string, number>();
+  for (const record of records) {
+    const key = keyOf(record);
+    spend.set(key, (spend.get(key) ?? 0) + record.cost_cents);
+  }
+  let top: string | null = null;
+  let topCents = 0;
+  for (const [key, cents] of spend) {
+    if (cents > topCents) {
+      top = key;
+      topCents = cents;
+    }
+  }
+  return top;
 }
 
 interface PerUserUsagePanelProps {
@@ -56,6 +77,17 @@ export default function PerUserUsagePanel({
       user.totals.cache_read_tokens > 0 ||
       user.totals.cost_cents > 0
   ).length;
+  const cacheReadTokens = users.reduce(
+    (sum, user) => sum + user.totals.cache_read_tokens,
+    0
+  );
+  const cacheWriteTokens = users.reduce(
+    (sum, user) => sum + user.totals.cache_creation_tokens,
+    0
+  );
+  const records = users.flatMap((user) => user.records);
+  const topModel = topKeyBySpend(records, (record) => record.model);
+  const busiestDay = topKeyBySpend(records, (record) => record.day);
   const topSpender = users.reduce<(typeof users)[number] | null>(
     (top, user) =>
       user.totals.cost_cents > 0 &&
@@ -91,6 +123,16 @@ export default function PerUserUsagePanel({
                 detail: t("summary.totalTokens.detail"),
               },
               {
+                label: t("summary.cacheReads.label"),
+                value: formatTokens(cacheReadTokens, locale),
+                detail: t("summary.cacheReads.detail"),
+              },
+              {
+                label: t("summary.cacheWrites.label"),
+                value: formatTokens(cacheWriteTokens, locale),
+                detail: t("summary.cacheWrites.detail"),
+              },
+              {
                 label: t("summary.activeUsers.label"),
                 value: formatTokens(activeUsers, locale),
                 detail: t("summary.activeUsers.detail"),
@@ -99,6 +141,16 @@ export default function PerUserUsagePanel({
                 label: t("summary.topSpender.label"),
                 value: topSpender?.email ?? "—",
                 detail: t("summary.topSpender.detail"),
+              },
+              {
+                label: t("summary.topModel.label"),
+                value: topModel ?? "—",
+                detail: t("summary.topModel.detail"),
+              },
+              {
+                label: t("summary.busiestDay.label"),
+                value: busiestDay ? formatDate(busiestDay, locale) : "—",
+                detail: t("summary.busiestDay.detail"),
               },
             ]}
           />

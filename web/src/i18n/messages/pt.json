@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "Entrada (incluindo leituras de cache) e saída",
-          "label": "Total de tokens"
+          "label": "Tokens do sistema"
         },
         "topCategory": {
           "detail": "Maior gasto por categoria",
@@ -6911,6 +6911,22 @@
         "activeUsers": {
           "detail": "Usuários com uso registrado",
           "label": "Usuários ativos"
+        },
+        "busiestDay": {
+          "detail": "Maior gasto em um dia",
+          "label": "Dia de maior uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens lidos do cache",
+          "label": "Leituras de cache"
+        },
+        "cacheWrites": {
+          "detail": "Tokens gravados no cache",
+          "label": "Gravações de cache"
+        },
+        "topModel": {
+          "detail": "Maior gasto por modelo",
+          "label": "Modelo principal"
         },
         "topSpender": {
           "detail": "Maior gasto neste período",

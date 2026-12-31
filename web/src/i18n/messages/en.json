@@ -6868,7 +6868,7 @@
         },
         "tokens": {
           "detail": "Input (including cache reads) and output",
-          "label": "Total Tokens"
+          "label": "System Tokens"
         },
         "topCategory": {
           "detail": "Highest spend by category",
@@ -6911,6 +6911,22 @@
         "activeUsers": {
           "detail": "Users with recorded usage",
           "label": "Active Users"
+        },
+        "busiestDay": {
+          "detail": "Highest spend in one day",
+          "label": "Busiest Day"
+        },
+        "cacheReads": {
+          "detail": "Tokens read from the cache",
+          "label": "Cache Reads"
+        },
+        "cacheWrites": {
+          "detail": "Tokens written to the cache",
+          "label": "Cache Writes"
+        },
+        "topModel": {
+          "detail": "Highest spend by model",
+          "label": "Top Model"
         },
         "topSpender": {
           "detail": "Highest spend in this period",
