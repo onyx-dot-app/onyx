@@ -18,8 +18,12 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, call
 
+import numpy as np
 import psutil
 import pytest
+import sentry_sdk
+from sentry_sdk.envelope import Envelope
+from sentry_sdk.transport import Transport
 
 from onyx.background.indexing import job_client
 from onyx.background.indexing.job_client import (
@@ -46,7 +50,13 @@ for module in sys.argv[1:]:
 
 # Runs in a new interpreter, as the fork server does.
 _IMPORT_AND_REPORT = """
-import importlib, json, os, sys
+import atexit, gc, importlib, json, os, random, sys, threading
+callbacks = []
+register = atexit.register
+def record(func, *args, **kwargs):
+    callbacks.append(getattr(func, "__module__", None) or "")
+    return register(func, *args, **kwargs)
+atexit.register = record
 before = set(os.listdir("/proc/self/fd"))
 importlib.import_module(sys.argv[1])
 sockets = []
@@ -57,11 +67,31 @@ for fd in set(os.listdir("/proc/self/fd")) - before:
         continue
     if target.startswith(("socket:", "anon_inode:")):
         sockets.append(target)
+lock_types = (type(threading.Lock()), type(threading.RLock()))
 print("REPORT" + json.dumps(
     {
         "threads": len(os.listdir("/proc/self/task")),
         "sockets": sockets,
         "numpy_random": "numpy.random" in sys.modules,
+        "onyx_exit_callbacks": [
+            module for module in callbacks if module.startswith(("onyx.", "ee."))
+        ],
+        "onyx_random_generators": [
+            f"{module}.{name}"
+            for module in list(sys.modules)
+            if module.startswith(("onyx.", "ee."))
+            for name, value in vars(sys.modules[module]).items()
+            if isinstance(value, random.Random)
+        ],
+        "held_locks": sum(
+            "unlocked" not in repr(lock)
+            for lock in {
+                id(value): value
+                for owner in gc.get_objects()
+                for value in gc.get_referents(owner)
+                if isinstance(value, lock_types)
+            }.values()
+        ),
     }
 ))
 """
@@ -87,6 +117,34 @@ def _fail_with_code(code: int) -> None:
 
 def _fail() -> None:
     raise ValueError("the connector failed")
+
+
+class _FlushMarker(Transport):
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self._path = path
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        pass
+
+    def flush(self, timeout: float, callback: Any = None) -> None:  # noqa: ARG002
+        Path(self._path).touch()
+
+
+def _fail_with_sentry(path: str) -> None:
+    # Without the default integrations, Sentry registers no exit callback. The same
+    # occurs in a child when the fork server registered it.
+    sentry_sdk.init(
+        dsn="http://key@127.0.0.1:9/1",
+        transport=_FlushMarker(path),
+        default_integrations=False,
+    )
+    raise ValueError("the connector failed")
+
+
+def _multiply(path: str) -> None:
+    ones = np.ones((600, 600))
+    Path(path).write_text(str((ones @ ones)[0, 0]))
 
 
 def _write_pid_and_sleep(path: str) -> None:
@@ -204,7 +262,16 @@ def test_the_docfetching_import_starts_no_thread_and_opens_no_connection() -> No
     report = json.loads(result.stdout.rsplit("REPORT", 1)[1])
     # numpy seeds its global generator on import and not after a fork, so each job
     # would get the same numbers.
-    assert report == {"threads": 1, "sockets": [], "numpy_random": False}
+    # A forked child does not run the exit callbacks, and it shares the state of a
+    # generator with the other children.
+    assert report == {
+        "threads": 1,
+        "sockets": [],
+        "numpy_random": False,
+        "onyx_exit_callbacks": [],
+        "onyx_random_generators": [],
+        "held_locks": 0,
+    }
 
 
 def test_the_fork_server_keeps_no_log_file_open(tmp_path: Path) -> None:
@@ -263,6 +330,21 @@ def test_a_failed_job_keeps_its_exit_code_and_exception() -> None:
     assert job.status == "error"
     assert job.process is not None and job.process.exitcode == 250
     assert "the job failed" in job.exception()
+
+
+def test_a_failed_job_sends_its_last_sentry_events(tmp_path: Path) -> None:
+    job = _run(_fail_with_sentry, str(tmp_path / "flushed"))
+
+    assert job.status == "error"
+    assert (tmp_path / "flushed").exists()
+
+
+def test_a_job_can_use_the_native_threads_of_the_fork_server(tmp_path: Path) -> None:
+    """The import of numpy starts the OpenBLAS threads. A fork does not copy them."""
+    job = _run(_multiply, str(tmp_path / "result"))
+
+    assert job.status == "finished"
+    assert float((tmp_path / "result").read_text()) == 600.0
 
 
 def test_a_canceled_job_stops(tmp_path: Path) -> None:

@@ -24,6 +24,7 @@ from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
 
 import psutil
+import sentry_sdk
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME
@@ -268,6 +269,9 @@ def _initializer(
         stop_relay_writer()
         # Bounded: the child exits after at most this wait, delivered or not.
         stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
+        # A forked child does not run the exit callbacks that an import registered, and
+        # Sentry sends its last events in one.
+        sentry_sdk.flush(timeout=EXIT_FLUSH_SECONDS)
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
         reaped = reap_children_before_exit()
