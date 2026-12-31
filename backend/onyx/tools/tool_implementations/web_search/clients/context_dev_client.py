@@ -48,7 +48,7 @@ class ContextDevSearchClient(WebSearchProvider):
 
     @property
     def supports_site_filter(self) -> bool:
-        return False
+        return True
 
     def _build_request_body(self, query: str) -> dict[str, Any]:
         site_operators = extract_site_operators(query)
@@ -67,6 +67,7 @@ class ContextDevSearchClient(WebSearchProvider):
         return {
             "query": site_operators.query or query,
             "index": index,
+            "limit": min(self._num_results, 100),
         }
 
     @retry_builder(

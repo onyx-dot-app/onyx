@@ -84,6 +84,7 @@ def test_search_maps_context_dev_response(monkeypatch: pytest.MonkeyPatch) -> No
             "includeDomains": ["example.com"],
             "excludeDomains": ["spam.example.com"],
         },
+        "limit": 5,
     }
     assert len(results) == 2
     assert results[0].title == "Result 1"
