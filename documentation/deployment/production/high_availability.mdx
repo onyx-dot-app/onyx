@@ -33,11 +33,15 @@ api:
     minReplicas: 2
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    # API memory stays near its request when idle, so a memory target keeps the HPA at maxReplicas.
-    targetMemoryUtilizationPercentage: null
 ```
 
 When `autoscaling.enabled` is `true`, the chart ignores `replicaCount`.
+
+By default, components scale only on CPU. You can also set `targetMemoryUtilizationPercentage`, but the API server and several workers use most of their memory request when they are idle. A target that is lower than the idle use keeps the component at `maxReplicas`.
+
+<Note>
+  Helm charts 0.18.2 and earlier set a memory target of 80% by default. On those charts, set `targetMemoryUtilizationPercentage: null` for each component that you scale.
+</Note>
 
 ### KEDA
 
@@ -54,9 +58,8 @@ celery_worker_docprocessing:
     enabled: true
     minReplicas: 1
     maxReplicas: 10
-    # Remove the default CPU and memory triggers to scale on queue depth only.
+    # Remove the default CPU trigger to scale on queue depth only.
     targetCPUUtilizationPercentage: null
-    targetMemoryUtilizationPercentage: null
     customTriggers:
       - type: prometheus
         metadata:
