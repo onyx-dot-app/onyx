@@ -15,7 +15,9 @@ from sentry_sdk.integrations.starlette import StarletteIntegration
 from transformers import logging as transformer_logging
 
 from model_server.ca_certs import configure_trusted_ca_bundle
+from model_server.constants import GPUStatus
 from model_server.encoders import router as encoders_router
+from model_server.encoders import start_cpu_text_pool
 from model_server.management_endpoints import router as management_router
 from model_server.utils import (
     get_cgroup_cpu_limit,
@@ -116,6 +118,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         os.environ.get("OMP_NUM_THREADS"),
         cpu_limit,
     )
+    if gpu_type == GPUStatus.NONE:
+        start_cpu_text_pool(num_threads, cpu_limit or os.process_cpu_count() or 1)
 
     yield
 
