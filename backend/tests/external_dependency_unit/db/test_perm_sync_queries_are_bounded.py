@@ -13,7 +13,6 @@ import pytest
 from sqlalchemy import event, func, insert, literal, select, text
 from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.engine import Connection
-from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.connector_credential_pair import clear_perm_sync_pending__no_commit
@@ -124,16 +123,17 @@ def _unbounded_reads(db_session: Session, run: Callable[[], object]) -> list[str
 
     def explain(
         conn: Connection,
-        cursor: Any,  # noqa: ARG001
+        cursor: Any,
         statement: str,
         parameters: Any,
-        context: DefaultExecutionContext,
+        context: Any,  # noqa: ARG001
         executemany: bool,  # noqa: ARG001
     ) -> None:
         # Postgres runs a cursor one batch at a time, so only a node that needs
         # all its input first makes a fetch unbounded. Another statement runs to
         # its end, so the document rows that it reads count.
-        is_cursor = context._is_server_side
+        # Only a server-side cursor has a name in psycopg2.
+        is_cursor = cursor.name is not None
         prefix = (
             "EXPLAIN (FORMAT JSON) DECLARE plan CURSOR FOR"
             if is_cursor
