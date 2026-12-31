@@ -29,6 +29,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     true,
     tuple_,
     update,
@@ -2047,8 +2048,9 @@ def _commit_free_documents_first(
 ) -> Iterator[Collection[str]]:
     """Yields the documents in batches to write, and commits after each: first those
     that no other transaction holds, then each of the others alone. So a transaction
-    never waits for a row while it holds another one, and cannot be part of a
-    deadlock, in whatever order the other writers take the rows. The session must
+    never waits for a row while it holds another one, and does not add a deadlock, in
+    whatever order the other writers take the rows. When two other writers deadlock
+    on a row that it waits for, Postgres can still stop this one. The session must
     hold no locks at the start."""
     free_ids = set(
         db_session.scalars(
@@ -2066,11 +2068,20 @@ def _commit_free_documents_first(
             db_session.commit()
 
 
+# The check of a tenant marks documents, and other documents wait for that check.
+_SYNC_MARK_LOCK_TIMEOUT = "2s"
+
+
 def mark_document_ids_for_sync(
     db_session: Session, document_ids: Collection[str]
 ) -> None:
-    """Marks the documents as modified, so metadata sync rewrites them. Commits."""
+    """Marks the documents as modified, so metadata sync rewrites them. Commits.
+    Raises when another transaction holds a row for too long. The documents before
+    it are marked then, and the caller must try again later."""
     for batch in _commit_free_documents_first(db_session, document_ids):
+        db_session.execute(
+            text(f"SET LOCAL lock_timeout = '{_SYNC_MARK_LOCK_TIMEOUT}'")
+        )
         db_session.execute(
             update(DbDocument)
             .where(DbDocument.id.in_(batch))
@@ -2167,7 +2178,8 @@ def mark_documents_as_synced(
     synced_as_of: Mapping[str, datetime],
     secondary_pending_ids: Collection[str] = (),
 ) -> None:
-    """mark_documents_as_synced__no_commit that cannot deadlock. Commits."""
+    """mark_documents_as_synced__no_commit in transactions of its own that never
+    wait for a row while they hold another one."""
     for batch in _commit_free_documents_first(db_session, synced_as_of):
         mark_documents_as_synced__no_commit(
             db_session,

@@ -107,8 +107,8 @@ def get_taskset_key_of_metadata_sync_task(task_id: str) -> str | None:
 def is_dropped_metadata_sync_task(r: TenantRedisClient, task_id: str) -> bool:
     """Whether the taskset of the task does not hold it any more. The producer adds
     a task before it sends it. So the sync was reset or sent again since, and a newer
-    copy does the work: its documents are still stale, or their set or group is
-    still not synced.
+    copy does the work. If this task started before and was killed, the check already
+    marked its documents (iterate_killed_metadata_sync_tasks).
 
     A dropped task must not run. A worker can hold many of them ahead of their newer
     copies, and those would then look lost too and be reset again."""

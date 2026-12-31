@@ -1,6 +1,7 @@
+import contextlib
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from datetime import datetime, timezone
 from typing import Any, cast
 
@@ -61,7 +62,11 @@ from onyx.document_index.interfaces import (
     SecondaryIndexDocumentMissingError,
 )
 from onyx.redis.redis_document_set import RedisDocumentSet
-from onyx.redis.redis_metadata_sync import metadata_sync_task_running
+from onyx.redis.redis_metadata_sync import (
+    forget_metadata_sync_task,
+    iterate_killed_metadata_sync_tasks,
+    metadata_sync_task_running,
+)
 from onyx.redis.redis_pool import (
     get_redis_client,
     get_redis_replica_client,
@@ -86,6 +91,30 @@ METADATA_SYNC_MAX_FAILURES_IN_ROW = 3
 METADATA_SYNC_MAX_BYTES = 32 * 1024 * 1024
 # Estimated peak for each chunk update or ACL entry of a document.
 _METADATA_ENTRY_BYTES = 600
+
+
+@contextlib.contextmanager
+def _log_error_and_continue(action: str) -> Generator[None, None, None]:
+    """One part of the check must not stop the others. The next check tries it
+    again."""
+    try:
+        yield
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        task_logger.exception(f"check_for_vespa_sync_task could not {action}")
+
+
+def _mark_documents_of_killed_tasks(r: TenantRedisClient) -> None:
+    for task_id, document_ids in iterate_killed_metadata_sync_tasks(r):
+        with _log_error_and_continue(f"mark the documents of task {task_id}"):
+            with get_session_with_current_tenant() as db_session:
+                mark_document_ids_for_sync(db_session, document_ids)
+            forget_metadata_sync_task(r, task_id)
+            task_logger.warning(
+                f"Marked the documents of a killed metadata sync task: "
+                f"task_id={task_id} docs={len(document_ids)}"
+            )
 
 
 # celery auto associates tasks created inside another task,
@@ -122,6 +151,8 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
         return None
 
     try:
+        _mark_documents_of_killed_tasks(r)
+
         # 1/3: KICKOFF
         with get_session_with_current_tenant() as db_session:
             try_generate_stale_document_sync_tasks(
@@ -147,7 +178,10 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
 
         for document_set_id in document_set_ids:
             lock_beat.reacquire()
-            with get_session_with_current_tenant() as db_session:
+            with (
+                _log_error_and_continue(f"sync document set {document_set_id}"),
+                get_session_with_current_tenant() as db_session,
+            ):
                 try_generate_document_set_sync_tasks(
                     self.app, document_set_id, db_session, r, lock_beat, tenant_id
                 )
@@ -175,7 +209,10 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
 
                 for usergroup_id in usergroup_ids:
                     lock_beat.reacquire()
-                    with get_session_with_current_tenant() as db_session:
+                    with (
+                        _log_error_and_continue(f"sync user group {usergroup_id}"),
+                        get_session_with_current_tenant() as db_session,
+                    ):
                         try_generate_user_group_sync_tasks(
                             self.app, usergroup_id, db_session, r, lock_beat, tenant_id
                         )
@@ -630,10 +667,11 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
                 f"Metadata sync task was dropped: docs={len(document_ids)}"
             )
             return True
-        with metadata_sync_task_running(r, task_id):
+        with metadata_sync_task_running(r, task_id, document_ids):
             failed_ids = _sync_documents_metadata(document_ids)
         if failed_ids:
             raise RuntimeError(f"{len(failed_ids)} documents failed to sync")
+        forget_metadata_sync_task(r, task_id)
     except Exception as e:
         task_logger.exception(
             f"Metadata sync exceptioned: failed={len(failed_ids)} "
@@ -644,6 +682,9 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
         try:
             with get_session_with_current_tenant() as db_session:
                 mark_document_ids_for_sync(db_session, failed_ids)
+            forget_metadata_sync_task(
+                get_redis_client(tenant_id=tenant_id), str(task.request.id)
+            )
         except Exception:
             task_logger.exception("Could not mark the documents of a failed sync")
 

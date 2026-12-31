@@ -1,9 +1,11 @@
 import contextlib
+import json
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from uuid import uuid4
 
 from celery import Celery
+from redis.exceptions import RedisError
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
@@ -18,11 +20,17 @@ from onyx.db.document import mark_document_ids_for_sync
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 from onyx.utils.lease_heartbeat import LeaseHeartbeat
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 _RUNNING_TASK_LEASE_S = 60
 _RUNNING_TASK_RENEW_INTERVAL_S = 20
 # A task whose thread hangs then stops to count as running.
 _RUNNING_TASK_MAX_DURATION_S = 2 * 60 * 60
+
+# The tasks that started and did not end yet, killed ones included.
+_STARTED_TASKS_KEY = "metadata_sync_started"
 
 
 def metadata_sync_progress_key(taskset_key: str) -> str:
@@ -34,19 +42,28 @@ def _running_task_key(task_id: str) -> str:
     return f"metadata_sync_running:{task_id}"
 
 
+def _started_task_documents_key(task_id: str) -> str:
+    return f"metadata_sync_started_documents:{task_id}"
+
+
 @contextlib.contextmanager
 def metadata_sync_task_running(
-    redis_client: TenantRedisClient, task_id: str
+    redis_client: TenantRedisClient, task_id: str, document_ids: Sequence[str]
 ) -> Generator[None, None, None]:
     """Shows that the task still works, for as long as the block runs. A batch has
     no upper time limit: it can need one index request for each document, and each
-    one can take up to the client timeout."""
+    one can take up to the client timeout.
+
+    Also records the documents, for iterate_killed_metadata_sync_tasks. The record
+    stays until the caller calls forget_metadata_sync_task."""
 
     def renew() -> bool:
         redis_client.set(_running_task_key(task_id), 1, ex=_RUNNING_TASK_LEASE_S)
         return True
 
     renew()
+    redis_client.set(_started_task_documents_key(task_id), json.dumps(document_ids))
+    redis_client.sadd(_STARTED_TASKS_KEY, task_id)
     with LeaseHeartbeat(
         name=f"metadata sync task {task_id}",
         renew=renew,
@@ -55,6 +72,32 @@ def metadata_sync_task_running(
         max_duration=_RUNNING_TASK_MAX_DURATION_S,
     ):
         yield
+
+
+def forget_metadata_sync_task(redis_client: TenantRedisClient, task_id: str) -> None:
+    """Call when the documents of the task are stamped or marked. An error is only
+    logged: the check then marks the documents one more time."""
+    try:
+        redis_client.srem(_STARTED_TASKS_KEY, task_id)
+        redis_client.delete(_started_task_documents_key(task_id))
+    except RedisError:
+        logger.exception("Could not forget the metadata sync task %s", task_id)
+
+
+def iterate_killed_metadata_sync_tasks(
+    redis_client: TenantRedisClient,
+) -> Iterator[tuple[str, list[str]]]:
+    """The id and the documents of each task that started, did not end and does not
+    show that it runs. Such a task can have written an older state to the index
+    after a newer sync stamped the documents, so they must be marked. The broker
+    does not help here: it sends the task again after hours, and a task that expired
+    by then never runs."""
+    for member in redis_client.smembers(_STARTED_TASKS_KEY):
+        task_id = member.decode()
+        if redis_client.exists(_running_task_key(task_id)):
+            continue
+        documents = redis_client.get(_started_task_documents_key(task_id))
+        yield task_id, json.loads(documents) if documents else []
 
 
 def has_running_metadata_sync_task(

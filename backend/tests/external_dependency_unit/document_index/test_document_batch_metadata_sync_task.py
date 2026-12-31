@@ -17,7 +17,7 @@ import pytest
 from celery.exceptions import Retry
 from celery.result import EagerResult
 from redis.exceptions import LockNotOwnedError
-from sqlalchemy import any_, create_engine, event, func, literal, select, update
+from sqlalchemy import any_, create_engine, event, func, literal, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
@@ -72,6 +72,7 @@ from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
 from onyx.redis import redis_metadata_sync
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_document_set import RedisDocumentSet
+from onyx.redis.redis_metadata_sync import iterate_killed_metadata_sync_tasks
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_usergroup import RedisUserGroup
 from onyx.redis.tenant_redis_client import TenantRedisPipeline
@@ -1044,6 +1045,139 @@ def test_a_task_that_a_reset_dropped_does_nothing(
 
     # A task that no taskset tracks runs.
     assert _run(str(uuid4()), document_ids=doc_ids[2:]) == set(doc_ids[2:])
+
+
+class _Killed(BaseException):
+    """No handler of the task runs, as when its process is killed."""
+
+
+def test_a_killed_sync_that_wrote_last_is_repaired(
+    db_session: Session, doc_ids: list[str]
+) -> None:
+    """The killed sync wrote an older state after a newer sync stamped the
+    document. No taskset or message of it is left. The check marks its documents
+    one time, when the task no longer shows that it runs."""
+    doc_id = doc_ids[0]
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    index = _StubIndex()
+    task_id = str(uuid4())
+    task = MagicMock(max_retries=3)
+    task.request.id, task.request.retries = task_id, 0
+
+    def _change_and_sync_again() -> None:
+        with get_session_with_current_tenant() as session:
+            session.execute(
+                update(DbDocument)
+                .where(DbDocument.id == doc_id)
+                .values(boost=9, last_modified=later_last_modified())
+            )
+            session.commit()
+        sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": [doc_id], "tenant_id": TENANT_ID}
+        )
+
+    def _kill() -> None:
+        raise _Killed
+
+    index.before_write = [_change_and_sync_again, lambda: None]
+    index.after_write = [_kill, lambda: None]
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        with pytest.raises(_Killed):
+            sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
+        assert index.boosts[doc_id] == 5
+        assert not _is_stale(db_session, doc_id)
+
+        # It still shows that it runs.
+        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        assert not _is_stale(db_session, doc_id)
+
+        redis_client.delete(redis_metadata_sync._running_task_key(task_id))
+        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        assert _is_stale(db_session, doc_id)
+
+        assert sync_tasks._sync_documents_metadata([doc_id]) == []
+        assert index.boosts[doc_id] == 9
+        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        assert not _is_stale(db_session, doc_id)
+
+
+@pytest.mark.parametrize("index_works", [True, False])
+def test_a_sync_that_ends_leaves_no_record(
+    doc_ids: list[str], index_works: bool
+) -> None:
+    index = MagicMock()
+    if not index_works:
+        index.update.side_effect = ConnectionError("no index")
+    task_id = str(uuid4())
+    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_ids": doc_ids, "tenant_id": TENANT_ID}, task_id=task_id
+        )
+    assert result.successful() is index_works
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    redis_client.delete(redis_metadata_sync._running_task_key(task_id))
+    assert task_id not in dict(iterate_killed_metadata_sync_tasks(redis_client))
+
+
+def test_a_locked_document_does_not_stop_the_other_syncs(
+    db_session: Session, doc_ids: list[str], document_set: RedisDocumentSet
+) -> None:
+    """The check cannot mark the document of the first set. It still sends the
+    second set, and sends the first one at the next check."""
+    free_id = f"{doc_ids[0]}-free"
+    free_pair = make_cc_pair(db_session)
+    free_set = DocumentSet(name=f"batch-sync-{uuid4().hex[:8]}", is_up_to_date=False)
+    db_session.add_all(
+        [free_set, DbDocument(id=free_id, semantic_id=free_id, chunk_count=1)]
+    )
+    db_session.flush()
+    db_session.add(
+        DocumentSet__ConnectorCredentialPair(
+            document_set_id=free_set.id, connector_credential_pair_id=free_pair.id
+        )
+    )
+    db_session.commit()
+    upsert_document_by_connector_credential_pair(
+        db_session, free_pair.connector_id, free_pair.credential_id, [free_id]
+    )
+    free_redis_set = RedisDocumentSet(TENANT_ID, free_set.id)
+    assert int(document_set._id) < free_set.id
+    check = sync_tasks.check_for_vespa_sync_task
+
+    try:
+        with (
+            patch.object(check.app, "send_task"),
+            patch.object(sync_tasks, "try_generate_stale_document_sync_tasks"),
+            patch.object(document_db, "_SYNC_MARK_LOCK_TIMEOUT", "200ms"),
+        ):
+            with get_session_with_current_tenant() as holder:
+                # A check that waits without a limit then goes on, and fails the test.
+                holder.execute(
+                    text("SET LOCAL idle_in_transaction_session_timeout = '10s'")
+                )
+                _mark_documents(holder, doc_ids[1])
+                check.apply(kwargs={"tenant_id": TENANT_ID})
+                assert free_redis_set.fenced
+                assert not document_set.fenced
+                holder.rollback()
+
+            check.apply(kwargs={"tenant_id": TENANT_ID})
+            assert document_set.fenced
+    finally:
+        free_redis_set.reset()
+        db_session.rollback()
+        db_session.query(SyncRecord).filter(
+            SyncRecord.entity_id == free_set.id,
+            SyncRecord.sync_type == SyncType.DOCUMENT_SET,
+        ).delete(synchronize_session=False)
+        db_session.query(DocumentSet__ConnectorCredentialPair).filter(
+            DocumentSet__ConnectorCredentialPair.document_set_id == free_set.id
+        ).delete(synchronize_session=False)
+        db_session.query(DocumentSet).filter(DocumentSet.id == free_set.id).delete(
+            synchronize_session=False
+        )
+        db_session.commit()
+        cleanup_cc_pair(db_session, free_pair)
 
 
 def test_a_task_that_cannot_show_that_it_runs_is_retried(

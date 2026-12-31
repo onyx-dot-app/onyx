@@ -144,9 +144,15 @@ document whose task failed or was lost.
 drops the fence of a
 sync whose tasks are lost: no progress for 90 seconds, an empty queue
 and no running task.
+A killed task can have written an older state after a newer sync stamped the
+documents. Each task records its documents in Redis until it ends, and the beat
+task marks the documents of a record whose task no longer runs
+(`backend/onyx/redis/redis_metadata_sync.py:iterate_killed_metadata_sync_tasks`).
 A sync transaction never waits for a document row while it holds another one
-(`backend/onyx/db/document.py:_commit_free_documents_first`), so it cannot
-deadlock with a writer that marks many documents in the order of its query plan.
+(`backend/onyx/db/document.py:_commit_free_documents_first`), so it adds
+no deadlock with a writer that marks many documents in the order of its query plan.
+The mark waits at most 2 seconds for a row, and an error of one document set or
+group does not stop the others. The next check tries it again.
 
 **A reindex.**
 
