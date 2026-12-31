@@ -22,6 +22,7 @@ from model_server.utils import (
     get_gpu_type,
     resolve_torch_num_threads,
 )
+from model_server.warm_up import warm_up_query_model
 from onyx import __version__
 from onyx.utils.logger import setup_logger, setup_uvicorn_logger
 from onyx.utils.middleware import (
@@ -115,6 +116,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         torch_default_threads,
         os.environ.get("OMP_NUM_THREADS"),
         cpu_limit,
+    )
+
+    # The indexing server is not on the path of a search.
+    app.state.query_model_warm_up = (
+        None if INDEXING_ONLY else asyncio.create_task(warm_up_query_model())
     )
 
     yield

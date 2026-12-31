@@ -31,6 +31,13 @@ class EmbedResponse(BaseModel):
     embeddings: list[Embedding]
 
 
+class QueryModel(BaseModel):
+    model_name: str
+    max_context_length: int
+
+    model_config = {"protected_namespaces": ()}
+
+
 class RerankRequest(BaseModel):
     query: str
     documents: list[str]

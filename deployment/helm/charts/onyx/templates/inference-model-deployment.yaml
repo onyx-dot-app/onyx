@@ -98,7 +98,8 @@ spec:
         startupProbe:
           {{- toYaml . | nindent 10 }}
         {{- end }}
-        {{- with include "onyx.readinessProbe" (dict "values" .Values.inferenceCapability "handler" (dict "httpGet" (dict "path" "/api/health" "port" "model-server"))) | trim }}
+        {{- /* An older image ignores ?ready and answers 200. */}}
+        {{- with include "onyx.readinessProbe" (dict "values" .Values.inferenceCapability "handler" (dict "httpGet" (dict "path" "/api/health?ready=true" "port" "model-server"))) | trim }}
         {{- . | nindent 8 }}
         {{- end }}
         {{- with .Values.inferenceCapability.livenessProbe }}

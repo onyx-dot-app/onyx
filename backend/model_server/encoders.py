@@ -12,7 +12,12 @@ from model_server.utils import simple_log_function_time
 from onyx.utils.logger import setup_logger
 from shared_configs.embedding_models import get_local_model_spec
 from shared_configs.enums import EmbedTextType
-from shared_configs.model_server_models import Embedding, EmbedRequest, EmbedResponse
+from shared_configs.model_server_models import (
+    Embedding,
+    EmbedRequest,
+    EmbedResponse,
+    QueryModel,
+)
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
@@ -25,6 +30,9 @@ router = APIRouter(prefix="/encoder")
 _GLOBAL_MODELS_DICT: dict[str, "SentenceTransformer"] = {}
 # The longest sequence that each model's RoPE caches are pre-warmed to.
 _ROPE_PREWARMED_TO: dict[str, int] = {}
+
+# The model of the last query that this server embedded. A new server loads it.
+_LAST_QUERY_MODEL: QueryModel | None = None
 
 # One lock per model, so a model loads once even if requests race.
 _MODEL_LOCKS: dict[str, threading.Lock] = {}
@@ -94,7 +102,7 @@ def get_embedding_model(
     pre-warms rotary caches.
 
     Blocking: a first load can download gigabytes. Async code must use
-    `_get_embedding_model_off_loop`.
+    `get_embedding_model_off_loop`.
     """
     max_seq_length = _target_max_seq_length(model_name, max_context_length)
 
@@ -124,7 +132,7 @@ def _forget_model_job(
             del _PENDING_MODEL_JOBS[job_key]
 
 
-async def _get_embedding_model_off_loop(
+async def get_embedding_model_off_loop(
     model_name: str, max_context_length: int
 ) -> "SentenceTransformer":
     """`get_embedding_model` without blocking the event loop."""
@@ -207,7 +215,7 @@ async def embed_text(
 
         prefixed_texts = [f"{prefix}{text}" for text in texts] if prefix else texts
 
-        local_model = await _get_embedding_model_off_loop(
+        local_model = await get_embedding_model_off_loop(
             model_name=model_name, max_context_length=max_context_length
         )
         # Run CPU-bound embedding in a thread pool
@@ -253,9 +261,15 @@ async def route_bi_encoder_embed(
     return await process_embed_request(embed_request, request.app.state.gpu_type)
 
 
+@router.get("/query-model")
+async def route_query_model() -> QueryModel | None:
+    return _LAST_QUERY_MODEL
+
+
 async def process_embed_request(
     embed_request: EmbedRequest, gpu_type: str = "UNKNOWN"
 ) -> EmbedResponse:
+    global _LAST_QUERY_MODEL
     from litellm.exceptions import RateLimitError
 
     # Only local models should use this endpoint - API providers should make direct API calls
@@ -287,6 +301,11 @@ async def process_embed_request(
             prefix=prefix,
             gpu_type=gpu_type,
         )
+        if embed_request.text_type == EmbedTextType.QUERY and embed_request.model_name:
+            _LAST_QUERY_MODEL = QueryModel(
+                model_name=embed_request.model_name,
+                max_context_length=embed_request.max_context_length,
+            )
         return EmbedResponse(embeddings=embeddings)
     except RateLimitError as e:
         raise HTTPException(
