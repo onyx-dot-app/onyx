@@ -112,6 +112,19 @@ def report_rejected_token(
         )
 
 
+def credential_connection_id(tenant_id: str, credential_id: int) -> int | None:
+    with _tenant_session(tenant_id) as db_session:
+        return get_credential_connection_id(db_session, credential_id)
+
+
+def user_connection_id(
+    tenant_id: str, integration_id: int, user_id: UUID
+) -> int | None:
+    with _tenant_session(tenant_id) as db_session:
+        connection = get_connection(db_session, integration_id, user_id)
+        return connection.id if connection is not None else None
+
+
 class IntegrationTokenSource(abc.ABC):
     """Gives a connector the user's access token. Every read refreshes
     through ``ensure_fresh_connection``, under its one lock per connection.

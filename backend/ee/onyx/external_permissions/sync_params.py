@@ -759,6 +759,18 @@ def check_if_valid_sync_source(source_type: DocumentSource) -> bool:
     return source_type in _SOURCE_TO_SYNC_CONFIG
 
 
+def get_censoring_only_sources() -> set[DocumentSource]:
+    """Sources that check access only at query time (no document permission
+    sync). The index opens their perm-synced documents, and the censor decides
+    per user."""
+    return {
+        source
+        for source, sync_config in _SOURCE_TO_SYNC_CONFIG.items()
+        if sync_config.censoring_config is not None
+        and sync_config.doc_sync_config is None
+    }
+
+
 def get_all_censoring_enabled_sources() -> set[DocumentSource]:
     """Returns the set of sources that have censoring enabled."""
     return {

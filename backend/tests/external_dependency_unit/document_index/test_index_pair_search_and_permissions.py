@@ -23,7 +23,7 @@ import pytest
 
 from onyx.access.models import DocumentAccess
 from onyx.access.utils import prefix_user_email
-from onyx.configs.constants import PUBLIC_DOC_PAT
+from onyx.configs.constants import PUBLIC_DOC_PAT, DocumentSource
 from onyx.context.search.models import IndexFilters, InferenceChunk, InferenceSection
 from onyx.db.enums import VectorQuantization
 from onyx.document_index.interfaces import (
@@ -409,7 +409,12 @@ class TestSectionExpansion:
         doc_id: str,
     ) -> None:
         doc_id = f"{doc_id}#{uuid.uuid4().hex[:8]}"
-        _index(pair, _chunks(doc_id, 6))
+        chunks = _chunks(doc_id, 6)
+        # A user file has no pair rows by design, so the personal index
+        # re-check in censor_chunks_for_user keeps it without a pair row.
+        for chunk in chunks:
+            chunk.source_document.source = DocumentSource.USER_FILE
+        _index(pair, chunks)
         _wait_for_chunk_ids(pair, doc_id, _owner_filters(), list(range(6)))
         (center,) = pair.id_based_retrieval(
             chunk_requests=[

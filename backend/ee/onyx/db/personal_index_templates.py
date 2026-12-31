@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from onyx.access.personal_index_gate import mark_personal_index_recheck_needed
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.document import indexed_document_counts_by_cc_pair_id
@@ -216,6 +217,7 @@ def insert_user_pair__no_commit(
 ) -> ConnectorCredentialPair:
     """Adds the user pair and flushes it. The partial unique indexes refuse a
     second live pair for the same user or credential."""
+    mark_personal_index_recheck_needed()
     cc_pair = ConnectorCredentialPair(
         connector_id=connector_id,
         credential_id=credential_id,

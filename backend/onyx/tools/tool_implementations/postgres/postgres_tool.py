@@ -13,7 +13,9 @@ and a statement timeout.
 import base64
 import hashlib
 import json
+import secrets
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
 
@@ -21,7 +23,9 @@ from sqlalchemy.orm import Session
 from typing_extensions import override
 
 from onyx.access.hierarchy_access import get_user_external_group_ids
+from onyx.access.personal_index_gate import personal_index_recheck_needed
 from onyx.agents.tools import ToolInvocation
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -35,6 +39,7 @@ from onyx.db.postgres_tool import (
     count_documents_for_tool,
     count_documents_grouped_for_tool,
     count_hierarchy_nodes_for_tool,
+    query_document_ids_to_recheck_for_tool,
     query_documents_for_tool,
     query_hierarchy_nodes_for_tool,
     tool_transaction,
@@ -74,6 +79,7 @@ from onyx.tools.tool_implementations.postgres.models import (
     PostgresToolTable,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
 
@@ -90,6 +96,13 @@ _CODE_MODE_RESULT = CodeModeResultSpec(
     ),
 )
 
+# The most documents or nodes that a count sends to the personal index
+# re-check.
+_COUNT_RECHECK_LIMIT = POSTGRES_TOOL_MAX_LIMIT
+_CHECKED_NOT_COUNTED_NOTE = (
+    "Documents that need an access check with the source are not counted. "
+    "List the documents to see them."
+)
 _SCOPE_NOTE = "Results are limited to this agent's knowledge and this chat's filters."
 _NO_SOURCES_MESSAGE = (
     "This chat's search filters exclude every source, so no documents or folders match."
@@ -420,6 +433,60 @@ def _encode_cursor(
     return token.rstrip("=")
 
 
+# A cursor names the last row of its page: its title or date and its id.
+# When the re-check dropped that row, the cursor stays on the server and the
+# model gets a random key for it.
+_STORED_CURSOR_PREFIX = "s."
+_STORED_CURSOR_TTL_S = 60 * 60
+
+
+def _stored_cursor_key(key: str) -> str:
+    return f"postgres_tool_cursor:{key}"
+
+
+# The cursors to store, written after the tool's session closes: the Postgres
+# cache backend takes a second pooled connection.
+_cursors_to_store: ContextVar[dict[str, str] | None] = ContextVar(
+    "postgres_tool_cursors_to_store", default=None
+)
+
+
+def _cursor_for_model(token: str, row_shown: bool) -> str:
+    if row_shown:
+        return token
+    to_store = _cursors_to_store.get()
+    if to_store is None:
+        raise RuntimeError("A stored cursor needs _run to write it")
+    key = secrets.token_urlsafe(16)
+    to_store[key] = token
+    return _STORED_CURSOR_PREFIX + key
+
+
+def _store_cursors(to_store: dict[str, str]) -> None:
+    cache = get_cache_backend()
+    for key, token in to_store.items():
+        cache.set(_stored_cursor_key(key), token, ex=_STORED_CURSOR_TTL_S)
+
+
+def _cursor_from_model(token: str) -> str:
+    if not token.startswith(_STORED_CURSOR_PREFIX):
+        return token
+    stored = get_cache_backend().get(
+        _stored_cursor_key(token.removeprefix(_STORED_CURSOR_PREFIX))
+    )
+    if stored is None:
+        raise _reject("This cursor expired. Start again without a cursor.")
+    return stored.decode()
+
+
+def _cursor_row_shown(
+    cursor_document_id: str, shown: list[tuple[Document, DocumentSource]]
+) -> bool:
+    """Whether the document the cursor names is a row the model sees. A
+    content cursor can name a document that was scanned and not listed."""
+    return any(doc.id == cursor_document_id for doc, _ in shown)
+
+
 def _decode_cursor(token: str, query_key: str, order: DocumentOrder) -> DocumentCursor:
     try:
         padded = token + "=" * (-len(token) % 4)
@@ -456,6 +523,25 @@ def _decode_content_cursor(
     return ContentCursor(
         path=path, sort_value=cursor.sort_value, document_id=cursor.document_id
     )
+
+
+def _rechecked_rows(
+    db_session: Session, user: User, rows: list[tuple[Document, DocumentSource]]
+) -> list[tuple[Document, DocumentSource]]:
+    """The personal index re-check (EE): a document whose grant needs a check
+    at the source (the user's user pair, a checked synced grant) is listed
+    only when the source still grants it to the user. The selection runs on
+    the tool's session (its snapshot). The re-check cache and the token
+    reads open their own short sessions, as every other re-check caller."""
+    if not rows:
+        return rows
+    document_ids = [doc.id for doc, _ in rows]
+    kept = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.run",
+        "recheck_document_ids",
+        set(document_ids),
+    )(user, document_ids, None, db_session=db_session)
+    return [(doc, source) for doc, source in rows if doc.id in kept]
 
 
 def _date_or_unknown(value: datetime | None) -> str:
@@ -577,10 +663,18 @@ def _format_document_page(
     next_cursor: str | None,
     order: DocumentOrder,
     partial: bool = False,
+    total_is_lower_bound: bool = False,
 ) -> str:
     """`total` is set on a first page that has more pages after it, when the
     count finished in time. `partial` marks a page cut short by the time
     budget: its cursor only shows that more documents remain to check."""
+    if not lines and next_cursor is not None:
+        # The personal index re-check left out every row of this page.
+        return (
+            "No documents you can open on this page. More documents match. "
+            "To get the next page, call again with the same filters, order_by "
+            f"and cursor set to this next_cursor value.\nnext_cursor: {next_cursor}"
+        )
     if not lines:
         if continued:
             return "No more matching documents."
@@ -603,7 +697,8 @@ def _format_document_page(
             "use count=true for the total):"
         )
     else:
-        header = f"Showing {len(lines)} of {total} matching documents, {label}:"
+        of = f"at least {total}" if total_is_lower_bound else str(total)
+        header = f"Showing {len(lines)} of {of} matching documents, {label}:"
     footer = (
         f"{'More documents may match' if partial else 'More documents match'}. "
         "To get the next page, call again with the same filters, order_by and "
@@ -679,13 +774,20 @@ class PostgresTool(Tool):
         context: ToolContext,
     ) -> ToolResult:
         args = _parse_args(dict(invocation.arguments))
-
+        # Cache reads and writes run outside the tool's session (see
+        # _cursors_to_store).
+        if args.cursor is not None:
+            args = args.model_copy(update={"cursor": _cursor_from_model(args.cursor)})
+        to_store: dict[str, str] = {}
+        reset = _cursors_to_store.set(to_store)
         try:
             with (
                 get_session_with_current_tenant() as db_session,
                 tool_transaction(db_session),
             ):
-                return self._execute(db_session, args, context, invocation.call_index)
+                result = self._execute(db_session, args, context, invocation.call_index)
+            _store_cursors(to_store)
+            return result
         except PostgresToolQueryTimeoutError as e:
             raise ToolCallException(
                 message=f"postgres_query timed out: {e}",
@@ -695,6 +797,8 @@ class PostgresTool(Tool):
                     "filter) or use count=true."
                 ),
             ) from e
+        finally:
+            _cursors_to_store.reset(reset)
 
     def _execute(
         self,
@@ -750,6 +854,8 @@ class PostgresTool(Tool):
             )
         filters: dict[str, Any] = {**table_filters, "scope": self._scope}
         if args.count and args.group_by is not None:
+            # A group count cannot run the personal index re-check per group:
+            # it counts only the documents granted with no check.
             groups = count_documents_grouped_for_tool(
                 db_session,
                 user_email,
@@ -757,23 +863,37 @@ class PostgresTool(Tool):
                 DocumentGroupBy(args.group_by),
                 user_id=self._user.id,
                 prior_emails=self._user.prior_emails,
+                needs_source_check=False,
                 **filters,
             )
-            return ToolResult(content=_format_group_counts(groups, noun, args.group_by))
+            content = _format_group_counts(groups, noun, args.group_by)
+            if personal_index_recheck_needed(db_session):
+                content += "\n" + _CHECKED_NOT_COUNTED_NOTE
+            return ToolResult(content=content)
         if args.count:
-            return ToolResult(
-                content=_format_count(
-                    count_documents_for_tool(
-                        db_session,
-                        user_email,
-                        external_group_ids,
-                        user_id=self._user.id,
-                        prior_emails=self._user.prior_emails,
-                        **filters,
-                    ),
-                    noun,
-                )
+            total, lower_bound = self._add_checked_documents(
+                db_session,
+                external_group_ids,
+                filters,
+                count_documents_for_tool(
+                    db_session,
+                    user_email,
+                    external_group_ids,
+                    user_id=self._user.id,
+                    prior_emails=self._user.prior_emails,
+                    needs_source_check=False,
+                    **filters,
+                ),
             )
+            if lower_bound:
+                return ToolResult(
+                    content=(
+                        f"At least {total} matching {noun}. More than "
+                        f"{_COUNT_RECHECK_LIMIT} {noun} need an access check "
+                        "with the source to count; add filters for an exact count."
+                    )
+                )
+            return ToolResult(content=_format_count(total, noun))
         query_key = _document_query_key(args, self._scope)
         after = (
             _decode_cursor(args.cursor, query_key, args.order_by)
@@ -792,25 +912,36 @@ class PostgresTool(Tool):
             **filters,
         )
         total = None
+        total_is_lower_bound = False
         if after is None and page.next_cursor is not None:
-            total = try_count_documents_for_tool(
+            outright = try_count_documents_for_tool(
                 db_session,
                 user_email,
                 external_group_ids,
                 user_id=self._user.id,
                 prior_emails=self._user.prior_emails,
+                needs_source_check=False,
                 **filters,
             )
+            if outright is not None:
+                total, total_is_lower_bound = self._add_checked_documents(
+                    db_session, external_group_ids, filters, outright
+                )
+        shown = _rechecked_rows(db_session, self._user, page.rows)
         next_cursor = (
-            _encode_cursor(page.next_cursor, query_key)
+            _cursor_for_model(
+                _encode_cursor(page.next_cursor, query_key),
+                _cursor_row_shown(page.next_cursor.document_id, shown),
+            )
             if page.next_cursor is not None
             else None
         )
         return _citable_rows_result(
-            [_document_to_search_doc(doc, source) for doc, source in page.rows],
+            [_document_to_search_doc(doc, source) for doc, source in shown],
             lambda lines: _format_document_page(
                 lines,
                 total=total,
+                total_is_lower_bound=total_is_lower_bound,
                 continued=after is not None,
                 next_cursor=next_cursor,
                 order=args.order_by,
@@ -852,13 +983,21 @@ class PostgresTool(Tool):
                 )
         if args.count:
             count = content_filter.count()
+            note = (
+                "\n" + _CHECKED_NOT_COUNTED_NOTE
+                if content_filter.left_out_checked_documents
+                else ""
+            )
             if count.is_complete:
-                return ToolResult(content=_format_count(count.count, "documents"))
+                return ToolResult(
+                    content=_format_count(count.count, "documents") + note
+                )
             return ToolResult(
                 content=(
                     f"At least {count.count} matching documents. Counting by "
                     f"content stops at {MAX_COUNT} documents or when it takes "
                     "too long; add date, source or folder filters for an exact count."
+                    + note
                 )
             )
         query_key = _document_query_key(args, self._scope)
@@ -868,14 +1007,18 @@ class PostgresTool(Tool):
             else None
         )
         page = content_filter.list_page(args.order_by, after, args.limit)
+        shown = _rechecked_rows(db_session, self._user, page.rows)
         next_cursor = (
-            _encode_cursor(
-                DocumentCursor(
-                    sort_value=page.next_cursor.sort_value,
-                    document_id=page.next_cursor.document_id,
+            _cursor_for_model(
+                _encode_cursor(
+                    DocumentCursor(
+                        sort_value=page.next_cursor.sort_value,
+                        document_id=page.next_cursor.document_id,
+                    ),
+                    query_key,
+                    page.next_cursor.path,
                 ),
-                query_key,
-                page.next_cursor.path,
+                _cursor_row_shown(page.next_cursor.document_id, shown),
             )
             if page.next_cursor is not None
             else None
@@ -906,11 +1049,44 @@ class PostgresTool(Tool):
             )
 
         return _citable_rows_result(
-            [_document_to_search_doc(doc, source) for doc, source in page.rows],
+            [_document_to_search_doc(doc, source) for doc, source in shown],
             _format,
             context,
             call_index,
         )
+
+    def _add_checked_documents(
+        self,
+        db_session: Session,
+        external_group_ids: list[str],
+        filters: dict[str, Any],
+        outright: int,
+    ) -> tuple[int, bool]:
+        """``outright`` counts the documents granted with no personal index
+        re-check. A listing shows a document that needs the check once the
+        source confirms it, so the total adds the same documents and agrees
+        with the listing. Returns the total, and whether more documents than
+        the check limit need the check (the total is then a lower bound)."""
+        if not personal_index_recheck_needed(db_session):
+            return outright, False
+        to_recheck = query_document_ids_to_recheck_for_tool(
+            db_session,
+            self._user.email,
+            external_group_ids,
+            user_id=self._user.id,
+            prior_emails=self._user.prior_emails,
+            limit=_COUNT_RECHECK_LIMIT,
+            **filters,
+        )
+        if not to_recheck:
+            return outright, False
+        checked = to_recheck[:_COUNT_RECHECK_LIMIT]
+        kept = fetch_ee_implementation_or_noop(
+            "onyx.personal_index.recheck.run",
+            "recheck_document_ids",
+            set(checked),
+        )(self._user, checked, None, db_session=db_session)
+        return outright + len(kept), len(to_recheck) > _COUNT_RECHECK_LIMIT
 
     def _execute_hierarchy_node(
         self, db_session: Session, args: PostgresQueryArgs, noun: str

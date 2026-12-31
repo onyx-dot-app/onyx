@@ -39,6 +39,20 @@ def _int_env_or_default(name: str, default: int) -> int:
     return default if value is None else value
 
 
+def _float_env_or_default(name: str, default: float) -> float:
+    """Parse a float env var: ``default`` when unset, or when the value is
+    not a number. A bad value is logged, so it does not stop the import of
+    this module."""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        logger.error("%s=%r is not a number", name, raw)
+        return default
+
+
 def _non_negative_int_env(name: str, default: int) -> int:
     """Parse an int env var, falling back to ``default`` when unset or negative."""
     value = int(os.environ.get(name) or default)
