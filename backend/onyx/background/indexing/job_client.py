@@ -14,11 +14,9 @@ import time
 import traceback
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from multiprocessing.context import (
-    ForkServerContext,
-    ForkServerProcess,
-    SpawnContext,
-)
+from multiprocessing import forkserver, popen_forkserver
+from multiprocessing.connection import Connection
+from multiprocessing.context import ForkServerProcess, SpawnProcess
 from multiprocessing.process import BaseProcess
 from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
@@ -58,6 +56,12 @@ _FORK_SERVER_MODULE = "onyx.background.indexing.fork_server"
 # The first reply comes after the import of the job's module, which can take many
 # seconds in a new container.
 _FORK_SERVER_REPLY_SECONDS = 120.0
+# From the fork to the report that the process is ready.
+_JOB_START_SECONDS = 30.0
+_MAX_FAILED_JOB_STARTS = 3
+_failed_job_starts = 0
+_READY = b"ready"
+_START = b"start"
 _PARENT_CHECK_SECONDS = 1.0
 # From the end of a job to the report of its exit code.
 _EXIT_REPORT_SECONDS = 5.0
@@ -85,6 +89,26 @@ JobStatusType = (
     | Literal["running"]
     | Literal["cancelled"]
 )
+
+
+class _ForkServerPopen(popen_forkserver.Popen):
+    """The fork server sends an exit code one time, and the start of a process polls all
+    others too. Without the lock, two threads read the same code, and the second one
+    stores a wrong code."""
+
+    def __init__(self, process_obj: BaseProcess) -> None:
+        self._poll_lock = threading.Lock()
+        super().__init__(process_obj)
+
+    def poll(self, flag: int = os.WNOHANG) -> int | None:
+        with self._poll_lock:
+            return super().poll(flag)
+
+
+class _ForkedProcess(ForkServerProcess):
+    @staticmethod
+    def _Popen(process_obj: BaseProcess) -> _ForkServerPopen:
+        return _ForkServerPopen(process_obj)
 
 
 def _give_up_fork_server() -> None:
@@ -147,32 +171,36 @@ class _IdleForkServerStopper:
                     ).start()
 
     def _watch(self) -> None:
-        while True:
+        stopped = False
+        while not stopped:
             time.sleep(_FORK_SERVER_IDLE_CHECK_SECONDS)
-            with self._lock:
-                if self._stop_if_idle():
-                    self._watching = False
-                    return
+            stopped = self._stop_if_idle()
 
     def _stop_if_idle(self) -> bool:
         """Whether no fork server is left to watch."""
+        # The search reads each process of the machine. It is slow when other threads
+        # are busy, so a start must not wait for it.
+        last_use = self._last_use
+        server = _find_fork_server()
         try:
-            server = _find_fork_server()
-            if self._starts or (server is not None and server.children()):
+            has_job = server is not None and bool(server.children())
+        except psutil.NoSuchProcess:
+            server, has_job = None, False
+
+        with self._lock:
+            if has_job or self._starts or self._last_use != last_use:
                 self._last_use = time.monotonic()
                 return False
-            if server is None:
-                return True
-            if time.monotonic() - self._last_use < _FORK_SERVER_IDLE_SECONDS:
-                return False
-            server.kill()
-            # Wait, so that the next start sees a dead server and starts a new one.
-            # WNOWAIT leaves the exit status for multiprocessing.
-            os.waitid(os.P_PID, server.pid, os.WEXITED | os.WNOWAIT)
-        except psutil.NoSuchProcess:
+            if server is not None:
+                if time.monotonic() - last_use < _FORK_SERVER_IDLE_SECONDS:
+                    return False
+                server.kill()
+                # Wait, so that the next start sees a dead server and starts a new one.
+                # WNOWAIT leaves the exit status for multiprocessing.
+                os.waitid(os.P_PID, server.pid, os.WEXITED | os.WNOWAIT)
+                logger.info("Stopped the idle fork server.")
+            self._watching = False
             return True
-        logger.info("Stopped the idle fork server.")
-        return True
 
 
 _idle_stopper = _IdleForkServerStopper()
@@ -202,11 +230,22 @@ def _watch_parent(worker: BaseProcess, fork_server_pid: int | None) -> None:
         _exit_if_orphaned(worker, fork_server_pid)
 
 
+def _may_start(start_signal: Connection) -> bool:
+    """Tell the worker that this process is ready, and wait for its permission."""
+    try:
+        start_signal.send_bytes(_READY)
+        return start_signal.recv_bytes() == _START
+    except (OSError, EOFError):
+        logger.error("The worker gave up on this process. It does no work.")
+        return False
+
+
 def _initializer(
     func: Callable,
     queue: mp.Queue,
     args: list | tuple,
     fork_server_pid: int | None,
+    start_signal: Connection | None,
 ) -> Any:
     """Initialize the child process with a fresh SQLAlchemy Engine.
 
@@ -252,6 +291,8 @@ def _initializer(
     start_relay_writer()
 
     try:
+        if start_signal is not None and not _may_start(start_signal):
+            return None
         return func(*args)
     except SimpleJobException as e:
         logger.exception("SimpleJob raised a SimpleJobException")
@@ -284,7 +325,7 @@ def _run_in_process(
     queue: mp.Queue,
     args: list | tuple,
     environ: dict[str, str],
-    method: Literal["forkserver", "spawn"],
+    start_signal: Connection | None,
 ) -> None:
     # A full collection writes to every object that it scans, so it copies the pages
     # that a forked child shares with the fork server.
@@ -296,32 +337,38 @@ def _run_in_process(
     os.environ.update(environ)
 
     fork_server_pid: int | None = None
-    if method == "forkserver":
-        from onyx.background.indexing.fork_server import FORK_SERVER_PID
+    if start_signal is not None:
+        from onyx.background.indexing.fork_server import (
+            FORK_SERVER_PID,
+            new_random_seeds,
+        )
 
         fork_server_pid = FORK_SERVER_PID
-    _initializer(func, queue, args, fork_server_pid)
+        new_random_seeds()
+    _initializer(func, queue, args, fork_server_pid, start_signal)
 
 
 def _start_process(
-    method: Literal["forkserver", "spawn"], func: Callable, args: tuple
+    process_class: type[_ForkedProcess] | type[SpawnProcess],
+    func: Callable,
+    args: tuple,
+    start_signal: Connection | None = None,
 ) -> tuple[BaseProcess, Queue]:
-    # An explicit context, because other code can change the default start method.
-    ctx: ForkServerContext | SpawnContext
-    if method == "forkserver":
-        ctx = mp.get_context("forkserver")
-        ctx.set_forkserver_preload([func.__module__, _FORK_SERVER_MODULE])
-    else:
-        ctx = mp.get_context("spawn")
-    queue = ctx.Queue()
-    process = ctx.Process(
+    # An explicit context, because other code can change the default one.
+    queue = mp.get_context("spawn").Queue()
+    process = process_class(
         target=_run_in_process,
-        args=(func, queue, args, dict(os.environ), method),
+        args=(func, queue, args, dict(os.environ), start_signal),
         daemon=True,
     )
-    if method == "spawn":
-        process.start()
-        return process, queue
+    process.start()
+    return process, queue
+
+
+def _start_with_fork_server(
+    func: Callable, args: tuple, start_signal: Connection
+) -> tuple[BaseProcess, Queue]:
+    forkserver.set_forkserver_preload([func.__module__, _FORK_SERVER_MODULE])
 
     # start() has no timeout. It raises when the fork server dies, and a dead server
     # cannot fork this job later.
@@ -332,10 +379,9 @@ def _start_process(
     deadline.start()
     try:
         with _idle_stopper.job_start():
-            process.start()
+            return _start_process(_ForkedProcess, func, args, start_signal)
     finally:
         deadline.cancel()
-    return process, queue
 
 
 class SimpleJob(BaseModel):
@@ -463,6 +509,38 @@ class SimpleJob(BaseModel):
         )
 
 
+def _start_forked_job(job_id: int, func: Callable, args: tuple) -> SimpleJob | None:
+    """None if the job must start with spawn. The forked process did no work then: it
+    starts its work only after a permission, and it did not get one."""
+    global _failed_job_starts
+    worker_end, job_end = mp.Pipe()
+    with worker_end:
+        with job_end:
+            try:
+                process, queue = _start_with_fork_server(func, args, job_end)
+            except (OSError, EOFError):
+                logger.warning("The fork server did not start a job.", exc_info=True)
+                _give_up_fork_server()
+                return None
+
+        job = SimpleJob(id=job_id, process=process, queue=queue)
+        try:
+            if worker_end.poll(_JOB_START_SECONDS):
+                worker_end.recv_bytes()
+                worker_end.send_bytes(_START)
+                return job
+        except (OSError, EOFError):
+            pass  # The process ended before it was ready.
+
+    logger.warning("A forked process did not start its job: pid=%s", process.pid)
+    process.kill()
+    job.wait(timeout=_EXIT_REPORT_SECONDS)
+    _failed_job_starts += 1
+    if _failed_job_starts >= _MAX_FAILED_JOB_STARTS:
+        _give_up_fork_server()
+    return None
+
+
 class SimpleJobClient:
     """Drop in replacement for `dask.distributed.Client`"""
 
@@ -498,16 +576,10 @@ class SimpleJobClient:
         job_id = self.job_id_counter
         self.job_id_counter += 1
 
-        started: tuple[BaseProcess, Queue] | None = None
-        if _use_fork_server:
-            try:
-                started = _start_process("forkserver", func, args)
-            except (OSError, EOFError):
-                logger.warning("The fork server did not start a job.", exc_info=True)
-                _give_up_fork_server()
-        process, queue = started or _start_process("spawn", func, args)
-
-        job = SimpleJob(id=job_id, process=process, queue=queue)
+        job = _start_forked_job(job_id, func, args) if _use_fork_server else None
+        if job is None:
+            process, queue = _start_process(SpawnProcess, func, args)
+            job = SimpleJob(id=job_id, process=process, queue=queue)
         self.jobs[job_id] = job
 
         return job

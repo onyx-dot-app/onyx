@@ -99,10 +99,12 @@ that must run there goes before the exit.
 On Linux, `SimpleJobClient` forks that process from a fork server, which imports
 the docfetching task module one time for each worker. So no module that this
 import reaches can start a thread or open a connection at import time. An exit
-callback (`atexit`) that this import registers does not run in the process. The process
-ends itself when the worker or the fork server dies. A fork server that does not
+callback (`atexit`) that this import registers does not run in the process. A forked
+process starts its work only when the worker permits it. If it is not ready in 30
+seconds, the worker kills it and spawns the same attempt. The process ends itself when the worker or the fork server dies. A fork server that does not
 reply is killed. An attempt that loses its fork server is `INTERRUPTED`, not failed.
-A worker that lost its fork server one time spawns its processes until it restarts.
+A worker that lost its fork server one time, or had three failed starts, spawns its
+processes until it restarts.
 A fork server with no job for 10 minutes stops, and the next attempt starts a new
 one. macOS uses spawn.
 

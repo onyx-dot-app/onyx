@@ -13,7 +13,10 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from multiprocessing import forkserver
+from multiprocessing.connection import wait
+from multiprocessing.context import ForkServerProcess
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, call
@@ -40,6 +43,9 @@ pytestmark = pytest.mark.skipif(
 _ENV_VAR = "ONYX_TEST_SIMPLE_JOB_CLIENT"
 _WAIT_SECONDS = 60.0
 
+# Some libraries keep a generator like this one.
+_LIBRARY_GENERATOR = random.Random()
+
 _REPORT_LOG_FILES = """
 import importlib, psutil, sys
 for module in sys.argv[1:]:
@@ -50,7 +56,7 @@ for module in sys.argv[1:]:
 
 # Runs in a new interpreter, as the fork server does.
 _IMPORT_AND_REPORT = """
-import atexit, gc, importlib, json, os, random, sys, threading
+import atexit, gc, importlib, json, os, sys, threading
 callbacks = []
 register = atexit.register
 def record(func, *args, **kwargs):
@@ -59,29 +65,20 @@ def record(func, *args, **kwargs):
 atexit.register = record
 before = set(os.listdir("/proc/self/fd"))
 importlib.import_module(sys.argv[1])
-sockets = []
+open_files = []
 for fd in set(os.listdir("/proc/self/fd")) - before:
     try:
         target = os.readlink(f"/proc/self/fd/{fd}")
     except FileNotFoundError:
         continue
-    if target.startswith(("socket:", "anon_inode:")):
-        sockets.append(target)
+    open_files.append(target)
 lock_types = (type(threading.Lock()), type(threading.RLock()))
 print("REPORT" + json.dumps(
     {
         "threads": len(os.listdir("/proc/self/task")),
-        "sockets": sockets,
-        "numpy_random": "numpy.random" in sys.modules,
+        "open_files": open_files,
         "onyx_exit_callbacks": [
             module for module in callbacks if module.startswith(("onyx.", "ee."))
-        ],
-        "onyx_random_generators": [
-            f"{module}.{name}"
-            for module in list(sys.modules)
-            if module.startswith(("onyx.", "ee."))
-            for name, value in vars(sys.modules[module]).items()
-            if isinstance(value, random.Random)
         ],
         "held_locks": sum(
             "unlocked" not in repr(lock)
@@ -105,6 +102,8 @@ def _report_state(path: str) -> None:
                 "env": os.environ.get(_ENV_VAR),
                 "frozen_objects": gc.get_freeze_count(),
                 "random": random.random(),
+                "library": _LIBRARY_GENERATOR.random(),
+                "numpy": float(np.random.rand()),
                 "uuid": str(uuid.uuid4()),
             }
         )
@@ -159,14 +158,20 @@ def _wait_for_file(path: str) -> str:
     return path
 
 
-class _WaitsWhenLoaded:
-    """The child loads its arguments before it calls any Onyx code."""
+class _PausesForkedProcess:
+    """The child loads its arguments before it calls any Onyx code. A spawned child
+    does not pause: its parent is the worker."""
 
     def __init__(self, pids: Path, go: Path) -> None:
-        self._paths = (str(pids), str(go))
+        self._args = (os.getpid(), str(pids), str(go))
 
-    def __reduce__(self) -> tuple[Callable, tuple[str, str]]:
-        return _write_pids_and_wait, self._paths
+    def __reduce__(self) -> tuple[Callable, tuple[int, str, str]]:
+        return _pause_forked_process, self._args
+
+
+def _pause_forked_process(worker_pid: int, pids: str, go: str) -> None:
+    if os.getppid() != worker_pid:
+        _write_pids_and_wait(pids, go)
 
 
 def _write_pids_and_wait(pids: str, go: str) -> str:
@@ -174,8 +179,9 @@ def _write_pids_and_wait(pids: str, go: str) -> str:
     return _wait_for_file(go)
 
 
-def _write_marker(path: str, _go: str) -> None:
-    Path(path).write_text("the job ran")
+def _append_parent(path: str, _pause: None = None) -> None:
+    with open(path, "a") as f:
+        f.write(f"{os.getppid()}\n")
 
 
 def _submit(func: Callable, *args: Any) -> SimpleJob:
@@ -230,9 +236,16 @@ def _stop_fork_server(server_pid: int) -> None:
 
 
 @pytest.fixture(autouse=True)
-def fork_server_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+def fresh_job_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """A test that kills the server makes this process spawn its later jobs."""
+    stopper = _IdleForkServerStopper()
+    monkeypatch.setattr(job_client, "_idle_stopper", stopper)
     monkeypatch.setattr(job_client, "_use_fork_server", True)
+    monkeypatch.setattr(job_client, "_failed_job_starts", 0)
+    yield
+    # Its thread must not act in a later test, which can patch the limits.
+    with stopper._lock:
+        setattr(stopper, "_stop_if_idle", lambda: True)  # noqa: B010
 
 
 def test_the_docfetching_import_starts_no_thread_and_opens_no_connection() -> None:
@@ -252,6 +265,8 @@ def test_the_docfetching_import_starts_no_thread_and_opens_no_connection() -> No
             "SENTRY_DSN": "http://key@127.0.0.1:9/1",
             # OpenBLAS stops its own thread pool before a fork.
             "OPENBLAS_NUM_THREADS": "1",
+            # The fork server closes its log files.
+            "LOG_TO_FILE": "false",
         },
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -262,14 +277,11 @@ def test_the_docfetching_import_starts_no_thread_and_opens_no_connection() -> No
     report = json.loads(result.stdout.rsplit("REPORT", 1)[1])
     # numpy seeds its global generator on import and not after a fork, so each job
     # would get the same numbers.
-    # A forked child does not run the exit callbacks, and it shares the state of a
-    # generator with the other children.
+    # A forked child does not run the exit callbacks.
     assert report == {
         "threads": 1,
-        "sockets": [],
-        "numpy_random": False,
+        "open_files": [],
         "onyx_exit_callbacks": [],
-        "onyx_random_generators": [],
         "held_locks": 0,
     }
 
@@ -320,7 +332,7 @@ def test_jobs_share_one_fork_server_but_not_its_state(
     assert first["parent_pid"] == second["parent_pid"] != os.getpid()
     assert (first["env"], second["env"]) == ("first", "second")
     assert first["frozen_objects"] > 0
-    for source in ("random", "uuid"):
+    for source in ("random", "library", "numpy", "uuid"):
         assert first[source] != second[source], source
 
 
@@ -330,6 +342,27 @@ def test_a_failed_job_keeps_its_exit_code_and_exception() -> None:
     assert job.status == "error"
     assert job.process is not None and job.process.exitcode == 250
     assert "the job failed" in job.exception()
+
+
+def test_two_threads_read_the_same_exit_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The start of a job polls the process of each other job. The fork server sends an
+    exit code one time."""
+    job = _submit(_fail_with_code, 250)
+    process = job.process
+    assert process is not None
+    assert wait([process.sentinel], timeout=_WAIT_SECONDS)
+    read = forkserver.read_signed
+
+    def _slow_read(fd: int) -> int:
+        threading.Event().wait(0.3)
+        return read(fd)
+
+    monkeypatch.setattr(forkserver, "read_signed", _slow_read)
+    with ThreadPoolExecutor() as executor:
+        codes = list(executor.map(lambda _: process.exitcode, range(4)))
+
+    assert codes == [250] * 4
+    assert process.exitcode == 250
 
 
 def test_a_failed_job_sends_its_last_sentry_events(tmp_path: Path) -> None:
@@ -412,19 +445,91 @@ def test_a_job_is_spawned_when_the_fork_server_does_not_answer(
     assert job_client._use_fork_server is False
 
 
-def test_a_job_does_not_run_when_the_fork_server_died_before_it_started(
+def test_a_job_runs_one_time_when_the_fork_server_dies_before_it_starts(
     tmp_path: Path,
 ) -> None:
     marker, go = tmp_path / "marker", tmp_path / "go"
-    job = _submit(_write_marker, str(marker), _WaitsWhenLoaded(tmp_path / "pids", go))
-    pid, server_pid = _read_pids(tmp_path / "pids")
-
-    _kill_fork_server(server_pid)
-    job.wait(timeout=_WAIT_SECONDS)
-    go.touch()
+    with ThreadPoolExecutor() as executor:
+        run = executor.submit(
+            _run,
+            _append_parent,
+            str(marker),
+            _PausesForkedProcess(tmp_path / "pids", go),
+        )
+        pid, server_pid = _read_pids(tmp_path / "pids")
+        _kill_fork_server(server_pid)
+        go.touch()
+        assert run.result(timeout=_WAIT_SECONDS).status == "finished"
 
     _wait_until_dead(pid)
-    assert not marker.exists()
+    assert marker.read_text().split() == [str(os.getpid())]
+
+
+def test_a_job_runs_one_time_with_spawn_when_the_forked_process_hangs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(job_client, "_JOB_START_SECONDS", 0.5)
+    marker = tmp_path / "marker"
+
+    for number in range(1, 5):
+        pids = tmp_path / f"pids{number}"
+        pause = _PausesForkedProcess(pids, tmp_path / "never")
+        assert _run(_append_parent, str(marker), pause).status == "finished"
+        assert marker.read_text().split() == [str(os.getpid())] * number
+        # After three such starts, this worker does not try the fork server again.
+        assert pids.exists() is (number <= 3)
+        assert job_client._use_fork_server is (number < 3)
+        if pids.exists():
+            _wait_until_dead(_read_pids(pids)[0])
+
+
+def test_a_forked_process_that_is_late_does_no_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also if the kill does not reach it."""
+    monkeypatch.setattr(job_client, "_JOB_START_SECONDS", 0.5)
+    monkeypatch.setattr(job_client, "_EXIT_REPORT_SECONDS", 0.5)
+    monkeypatch.setattr(ForkServerProcess, "kill", lambda _: None)
+    marker, go = tmp_path / "marker", tmp_path / "go"
+    pause = _PausesForkedProcess(tmp_path / "pids", go)
+
+    assert _run(_append_parent, str(marker), pause).status == "finished"
+    pid, _ = _read_pids(tmp_path / "pids")
+    assert not job_client._has_ended(pid)
+    go.touch()
+    _wait_until_dead(pid)
+
+    assert marker.read_text().split() == [str(os.getpid())]
+
+
+@pytest.mark.parametrize(
+    ("unsafe_import", "error"),
+    [
+        (
+            "import threading as t; "
+            "t.Thread(target=t.Event().wait, daemon=True).start()",
+            "An import started a thread",
+        ),
+        ("import socket; a, b = socket.socketpair()", "An import left a socket open"),
+    ],
+)
+def test_the_fork_server_does_not_start_after_an_unsafe_import(
+    unsafe_import: str, error: str
+) -> None:
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            f"{unsafe_import}\nimport onyx.background.indexing.fork_server",
+        ],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        stdin=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as process:
+        _, stderr = process.communicate(timeout=_WAIT_SECONDS)
+    assert process.returncode != 0
+    assert error in stderr
 
 
 def test_a_job_is_spawned_when_the_fork_server_hangs(
@@ -516,24 +621,10 @@ def test_a_cancel_returns_when_the_fork_server_hangs(
     _wait_until_dead(server_pid)
 
 
-def _retire(stopper: _IdleForkServerStopper) -> None:
-    """The watcher of a stopper reads the patched limits too. It must not stop the
-    fork server of a later test."""
-    with stopper._lock:
-        setattr(stopper, "_stop_if_idle", lambda: True)  # noqa: B010
-
-
 @pytest.fixture
-def fast_idle_stop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    _retire(job_client._idle_stopper)
-    # The tests after this one get a stopper that works, too.
-    job_client._idle_stopper = _IdleForkServerStopper()
-    fast = _IdleForkServerStopper()
-    monkeypatch.setattr(job_client, "_idle_stopper", fast)
+def fast_idle_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_SECONDS", 0.0)
     monkeypatch.setattr(job_client, "_FORK_SERVER_IDLE_CHECK_SECONDS", 0.02)
-    yield
-    _retire(fast)
 
 
 @pytest.mark.usefixtures("fast_idle_stop")
@@ -585,6 +676,30 @@ def test_the_idle_stop_spares_a_job_that_starts(
     assert stopped == [False]
     state = json.loads((tmp_path / "state").read_text())
     assert state["parent_pid"] != os.getpid(), "The job was spawned"
+
+
+def test_a_start_does_not_wait_for_the_search_of_the_idle_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The search reads each process of the machine, which can take many seconds."""
+    searching, end_search = threading.Event(), threading.Event()
+    stopper = job_client._idle_stopper
+
+    def _slow_search() -> None:
+        searching.set()
+        end_search.wait(_WAIT_SECONDS)
+
+    monkeypatch.setattr(job_client, "_find_fork_server", _slow_search)
+    with ThreadPoolExecutor() as executor:
+        check = executor.submit(stopper._stop_if_idle)
+        assert searching.wait(_WAIT_SECONDS)
+        job = executor.submit(_run, _report_state, str(tmp_path / "state"))
+        try:
+            assert job.result(timeout=_WAIT_SECONDS / 4).status == "finished"
+        finally:
+            end_search.set()
+        # A job started during the search, so its result is out of date.
+        assert check.result(timeout=_WAIT_SECONDS) is False
 
 
 def test_only_a_job_without_an_exception_lost_its_fork_server(tmp_path: Path) -> None:
