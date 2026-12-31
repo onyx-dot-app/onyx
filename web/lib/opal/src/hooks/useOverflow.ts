@@ -3,10 +3,9 @@
 import { useLayoutEffect, useState } from "react";
 
 /**
- * Whether the width of the content is more than the width of the box, when the
- * whole-pixel sizes differ by one. Those sizes round, so a difference of one
- * is a real cut (an ellipsis shows) or only the rounding. The exact widths
- * tell which.
+ * Whether the width of the content is more than the width of the box, by the
+ * exact widths. The whole-pixel sizes round: for a box of 185.5px and a text
+ * of 185.9px they are equal, and an ellipsis shows.
  */
 function cutByLessThanOnePixel(element: HTMLElement): boolean {
   const range = document.createRange();
@@ -32,7 +31,7 @@ export function overflows(element: HTMLElement): boolean {
   const excessWidth = element.scrollWidth - element.clientWidth;
   return (
     excessWidth > 1 ||
-    (excessWidth === 1 && cutByLessThanOnePixel(element)) ||
+    (excessWidth >= 0 && cutByLessThanOnePixel(element)) ||
     element.scrollHeight - element.clientHeight > heightSlack
   );
 }
