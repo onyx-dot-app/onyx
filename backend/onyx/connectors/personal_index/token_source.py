@@ -11,11 +11,12 @@ import abc
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from enum import Enum
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.connectors.exceptions import CredentialExpiredError
+from onyx.connectors.exceptions import CredentialExpiredError, CredentialInvalidError
 from onyx.connectors.personal_index.models import IntegrationAccessToken
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import IntegrationConnectionStatus
@@ -23,6 +24,7 @@ from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_connection import (
     get_connection,
     get_connection_by_id,
+    mark_connection_needs_reconnect__no_commit,
 )
 from onyx.db.models import Credential, IntegrationConnection
 from onyx.db.personal_index_credential import (
@@ -31,7 +33,10 @@ from onyx.db.personal_index_credential import (
     get_credential_integration_id,
 )
 from onyx.integrations.connection_models import read_connection
-from onyx.integrations.connections import ensure_fresh_connection
+from onyx.integrations.connections import (
+    ensure_fresh_connection,
+    refresh_after_rejected_token,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -42,6 +47,69 @@ class TokenRefreshPendingError(CredentialExpiredError):
     """The token expired and its refresh did not complete (a short error at
     the provider, or another caller held the refresh lock). The source did
     not refuse anything, so the user is not asked to reconnect."""
+
+
+class RejectedTokenKind(str, Enum):
+    # The source refused the token (HTTP 401): a refresh can fix it.
+    EXPIRED = "expired"
+    # The token lacks a permission (scope) the source needs: only a new
+    # sign-in fixes it.
+    INVALID = "invalid"
+
+
+def rejected_token_kind(error: BaseException) -> RejectedTokenKind | None:
+    """What a credential error from a source call says about the token.
+    None when it says nothing (the refresh did not complete) or it is not a
+    credential error."""
+    if isinstance(error, TokenRefreshPendingError):
+        return None
+    if isinstance(error, CredentialInvalidError):
+        return RejectedTokenKind.INVALID
+    if isinstance(error, CredentialExpiredError):
+        return RejectedTokenKind.EXPIRED
+    return None
+
+
+_MISSING_PERMISSION_REASON = (
+    "The sign-in does not give a permission that the source needs. Reconnect."
+)
+
+
+def report_rejected_token(
+    tenant_id: str,
+    kind: RejectedTokenKind,
+    *,
+    connection_id: int | None,
+) -> None:
+    """A source refused a token of this connection. A missing permission
+    sets Needs reconnect. A refused token gets one refresh
+    (``refresh_after_rejected_token``), which sets Needs reconnect when the
+    provider refuses the refresh too. Then the member state shows Reconnect
+    and Connect starts a new sign-in. Logs its errors and never raises."""
+    if connection_id is None:
+        return
+    try:
+        with _tenant_session(tenant_id) as db_session:
+            connection = get_connection_by_id(db_session, connection_id)
+            if (
+                connection is None
+                or connection.status is not IntegrationConnectionStatus.CONNECTED
+            ):
+                return
+            if kind is RejectedTokenKind.INVALID:
+                mark_connection_needs_reconnect__no_commit(
+                    db_session, connection, _MISSING_PERMISSION_REASON
+                )
+                db_session.commit()
+                return
+            integration = get_integration_by_id(connection.integration_id, db_session)
+            if integration is not None:
+                refresh_after_rejected_token(connection, integration)
+    except Exception:
+        logger.exception(
+            "Personal index: could not handle a refused token of connection %s",
+            connection_id,
+        )
 
 
 class IntegrationTokenSource(abc.ABC):

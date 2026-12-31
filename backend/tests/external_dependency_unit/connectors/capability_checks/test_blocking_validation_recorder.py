@@ -27,11 +27,14 @@ from onyx.connectors.capability_checks.models import (
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    CredentialExpiredError,
+    CredentialInvalidError,
     UnexpectedValidationError,
 )
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import ConnectorStopSignal
+from onyx.connectors.personal_index.token_source import TokenRefreshPendingError
 from onyx.db.credential_capability import (
     get_capability_report_row,
     upsert_completed_capability_report,
@@ -40,6 +43,7 @@ from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
     CapabilityReportRunStatus,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     IndexingStatus,
 )
@@ -533,3 +537,70 @@ def test_pass_without_a_settings_probe_replaces_an_earlier_failure(
         assert row.report["verdicts"]["indexing"] != "failed"
     finally:
         cleanup_cc_pair(db_session, cc_pair)
+
+
+@pytest.mark.usefixtures("tenant_context")
+@pytest.mark.parametrize(
+    ("role", "error", "expected_status"),
+    [
+        (
+            CCPairRole.STANDARD,
+            CredentialExpiredError("The source refused the token (401)."),
+            ConnectorCredentialPairStatus.PAUSED,
+        ),
+        (
+            CCPairRole.USER,
+            CredentialExpiredError("The source refused the token (401)."),
+            ConnectorCredentialPairStatus.INVALID,
+        ),
+        (
+            CCPairRole.USER,
+            CredentialInvalidError("The token lacks a scope."),
+            ConnectorCredentialPairStatus.INVALID,
+        ),
+        (
+            CCPairRole.USER,
+            TokenRefreshPendingError("The refresh did not complete."),
+            ConnectorCredentialPairStatus.ACTIVE,
+        ),
+        (
+            CCPairRole.USER,
+            RuntimeError("bad config"),
+            ConnectorCredentialPairStatus.PAUSED,
+        ),
+    ],
+)
+def test_a_refused_token_sets_a_personal_index_user_pair_invalid(
+    db_session: Session,
+    docfetching_validation: tuple[IndexAttempt, MagicMock],
+    role: CCPairRole,
+    error: Exception,
+    expected_status: ConnectorCredentialPairStatus,
+) -> None:
+    """A credential error at validation stops a USER pair as INVALID: the
+    member sees Reconnect, and a new sign-in sets it ACTIVE again. A refresh
+    that did not complete leaves it active. Any other pair or error pauses,
+    as before."""
+    attempt, instantiate_mock = docfetching_validation
+    instantiate_mock.return_value.validate_connector_settings.side_effect = error
+    cc_pair = attempt.connector_credential_pair
+    if role == CCPairRole.USER:
+        # ck_cc_pair_role_personal: a user pair is PERSONAL.
+        cc_pair.access_type = AccessType.PERSONAL
+    cc_pair.role = role
+    db_session.commit()
+    assert cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+
+    with pytest.raises(type(error)):
+        run_docfetching._get_connector_runner(
+            db_session=db_session,
+            attempt=attempt,
+            batch_size=16,
+            start_time=datetime.now(timezone.utc),
+            end_time=datetime.now(timezone.utc),
+            include_permissions=False,
+            leave_connector_active=False,
+        )
+
+    db_session.refresh(cc_pair)
+    assert cc_pair.status == expected_status

@@ -3,6 +3,7 @@ documents that the mock connector server keeps for the user's token, and the
 re-check endpoints answer per token. In the indexing suite, because CI starts
 the mock connector server only for it."""
 
+import os
 import uuid
 
 import pytest
@@ -71,6 +72,10 @@ def _pair_document_ids(
         }
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="The personal index routes are Enterprise only (tier gate)",
+)
 def test_user_pairs_index_with_their_own_tokens(
     new_admin_user: DATestUser,
     mock_source: None,  # noqa: ARG001
@@ -134,6 +139,10 @@ def test_recheck_endpoints_answer_per_token(
     assert recheck_calls(admin_user, kind="node") == [["C1", "C2"]]
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="The personal index routes are Enterprise only (tier gate)",
+)
 def test_refused_token_cancels_the_index_attempt(
     new_admin_user: DATestUser,
     mock_source: None,  # noqa: ARG001
