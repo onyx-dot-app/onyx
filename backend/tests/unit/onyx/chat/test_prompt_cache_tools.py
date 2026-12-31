@@ -17,7 +17,7 @@ from onyx.agents.models import AgentState
 from onyx.chat import execution
 from onyx.chat.agent import ChatFeature
 from onyx.chat.files import determine_search_params
-from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.models import MentionedAgentRun, PersonaPromptConfig
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.prompt_utils import callable_tools
 from onyx.configs.chat_configs import SESSION_FILE_LIST_MAX_FILES
@@ -390,6 +390,8 @@ def _root_agent(
     *,
     sandbox: bool = False,
     preferred: ToolPreference | None = None,
+    delegated: AgentDefinition | None = None,
+    mentions: tuple[MentionedAgentRun, ...] = (),
 ) -> ChatFeature:
     """The root agent of a new response, as a chat turn builds it."""
     llm = ScriptedLLM([], max_input_tokens=max_input_tokens)
@@ -409,6 +411,10 @@ def _root_agent(
     setup.messages = setup.chat_files_for_tools = setup.agent_definitions = []
     setup.checkpoint = setup.previous_run_id = setup.user_identity = None
     setup.all_injected_file_metadata = None
+    setup.files_section = None
+    setup.agent_mentions = mentions
+    setup.can_delegate = True
+    setup.delegated_agents = () if delegated is None else (delegated,)
     setup.preferred_tool = preferred
     setup.search_only = False
     setup.reasoning_effort = ReasoningEffort.AUTO
@@ -486,6 +492,27 @@ def test_a_small_model_keeps_the_functions_that_take_no_room() -> None:
         ToolRank.CONNECTOR_SEARCH,
         ToolRank.BROWSER,
     } <= tools
+
+
+def test_a_small_model_reads_no_list_of_agents_that_it_cannot_call() -> None:
+    handbook = AgentDefinition(
+        address=f"{DELEGATED_AGENT_PREFIX}5",
+        name="agent-5",
+        description="Answers questions about the handbook.",
+        prompt="Do the task.",
+    )
+    small, large = (_root_agent(limit, delegated=handbook) for limit in (8192, 200_000))
+    assert large.delegated_agents_reminder is not None
+    assert "spawn_agent" not in _offered(small)
+    assert small.delegated_agents_reminder is None
+
+
+def test_a_small_model_runs_the_agents_that_the_question_names() -> None:
+    run = MentionedAgentRun(persona_id=3, name="Reviewer", task="t", messages=[])
+    named = _root_agent(4096, mentions=(run,))
+    assert named.mention_calls
+    assert {"ask_mentioned_agent", "end_turn"} <= set(_offered(named))
+    assert "ask_mentioned_agent" not in _offered(_root_agent(4096))
 
 
 @pytest.mark.parametrize("max_input_tokens", [32_000, 200_000])

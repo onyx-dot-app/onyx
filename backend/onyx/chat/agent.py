@@ -214,6 +214,9 @@ SMALL_CONTEXT_TOKENS = 64_000
 # when that is less.
 CONVERSATION_ROOM_TOKENS = 4000
 
+# A turn whose question names agents always keeps these.
+MENTION_TOOL_RANKS = frozenset({ToolRank.ASK_MENTIONED_AGENT, ToolRank.END_TURN})
+
 # The tools that Onyx adds whatever tools the agent's author selects, in the
 # order in which a model with a small context goes without them. A restored run
 # is given the first three groups only when it had them, so they come first: a
@@ -268,6 +271,7 @@ EXTRA_TOOL_RANKS: tuple[frozenset[ToolRank], ...] = (
             ToolRank.PUBLISHED_FILES,
         }
     ),
+    MENTION_TOOL_RANKS,
 )
 
 
@@ -368,7 +372,8 @@ class ChatFeature(AgentFeature):
         children are not bounded by it. `chat_session_id`: the chat whose
         files code mode programs show with image(); None for a chat that keeps
         no files. `left_out`: the tools that the agent goes without
-        (`fit_chat_feature`); a tool that the user prefers stays."""
+        (`fit_chat_feature`); a tool that the user prefers stays, and so do
+        the tools for the agents that the question names."""
         self.llm = llm
         self.definition = definition
         if definition is not None:
@@ -381,6 +386,7 @@ class ChatFeature(AgentFeature):
             tool
             for tool in tools
             if tool.rank not in left_out
+            or (mention_calls is not None and tool.rank in MENTION_TOOL_RANKS)
             or (preferred_tool is not None and tool.matches(preferred_tool))
         ]
         if left_out:
@@ -702,6 +708,7 @@ class ChatFeature(AgentFeature):
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
             renders_diagrams=self.renders_diagrams,
+            files_section=self.files_section,
             timezone=self.timezone,
         )
         offers_skills = any(
@@ -722,6 +729,9 @@ class ChatFeature(AgentFeature):
                     if message is not None
                 ),
                 self.agent_instructions or "",
+                self.subagent_type_instructions or "",
+                # It changes only when an agent that Onyx can call does.
+                self.delegated_agents_reminder or "",
                 SKILLS_CATALOG_PROMPT if offers_skills else "",
                 *(
                     tool.model_tool_definition().model_dump_json()
