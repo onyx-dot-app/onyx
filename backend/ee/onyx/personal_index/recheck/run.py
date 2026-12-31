@@ -2,7 +2,9 @@
 
 A chunk whose document's only grant is the user's own user pair is kept only
 when the source confirms, with the user's token, that the user can still read
-the document. The query path only reads: a REVOKED answer hands the document
+the document. So is a chunk whose only grant is a synced grant of a connector
+with a search-time check (SYNC_CHECK), with the user's own connection on the
+connector's integration. The query path only reads: a REVOKED answer hands the document
 to the revoke task (handle_revoked), which writes off the request path. Every
 other outcome leaves the index as it is."""
 
@@ -105,6 +107,9 @@ class _TargetConnector(BaseModel):
     # None when the re-check connector could not be built: its documents are
     # UNKNOWN.
     recheck_connector: PermissionRecheckConnector | None
+    # A SYNC_CHECK target, and the user has no connection on its
+    # integration: its documents drop with a NOT_CONNECTED notice.
+    not_connected: bool = False
 
 
 class SourceAnswer(BaseModel):
@@ -122,7 +127,7 @@ class _Batch(BaseModel):
     checks: list[DocumentAccessCheck]
 
 
-def _token_source(
+def target_token_source(
     target: CheckTarget, user_id: UUID, tenant_id: str
 ) -> IntegrationTokenSource:
     if target.kind == CheckKind.USER_PAIR:
@@ -151,10 +156,17 @@ def _build_target_connectors(
             continue
         notice = NoticeConnector(name=connector.name, source=connector.source)
         recheck_connector: PermissionRecheckConnector | None = None
+        if target.kind == CheckKind.SYNC_CHECK and (
+            get_connection(db_session, target.integration_id, user_id) is None
+        ):
+            built[target] = _TargetConnector(
+                notice=notice, recheck_connector=None, not_connected=True
+            )
+            continue
         if target.kind != CheckKind.HIDDEN:
             try:
                 recheck_connector = build_recheck_connector(
-                    connector, _token_source(target, user_id, tenant_id)
+                    connector, target_token_source(target, user_id, tenant_id)
                 )
             except Exception:
                 logger.exception(
@@ -304,6 +316,9 @@ def _decide(
             or target not in connectors
         ):
             decisions.drop(target, document_ids, reason=None)
+            continue
+        if connectors[target].not_connected:
+            decisions.drop(target, document_ids, RecheckNoticeReason.NOT_CONNECTED)
             continue
         connector = connectors[target].recheck_connector
         if connector is None:
@@ -482,8 +497,10 @@ def recheck_document_ids(
     6. GRANTED: keep, cache. REVOKED (also cached): drop, cache,
        handle_revoked, notice.
        UNKNOWN or past the budget: drop, notice. Credential error: drop every
-       document of the target, CREDENTIAL_ERROR notice. CONTENT_WINDOW
-       targets: no notice (see window_notices).
+       document of the target, CREDENTIAL_ERROR notice. A SYNC_CHECK target
+       whose user has no connection on the integration: drop with no source
+       call, NOT_CONNECTED notice (Connect). CONTENT_WINDOW targets: no
+       notice (see window_notices).
     The anonymous user loses every document that has a target. Appends the
     notices to ``notices`` when it is not None.
 
