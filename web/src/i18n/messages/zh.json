@@ -175,6 +175,9 @@
     "settings": {
       "label": "设置"
     },
+    "sharedPages": {
+      "label": "共享的产物"
+    },
     "signOut": {
       "label": "退出登录"
     }
@@ -971,7 +974,7 @@
             "loading": "正在降级..."
           },
           "deleted": {
-            "text": "**删除：** 用户组、服务账户 API 密钥、令牌速率限制和钩子；"
+            "text": "**删除：** 用户组、产物与用户组的共享、服务账户 API 密钥、令牌速率限制和钩子；"
           },
           "description": "移除您的许可证和所有付费功能。",
           "disabled": {
@@ -1490,6 +1493,9 @@
           "owner": {
             "header": "所有者"
           },
+          "sharedWith": {
+            "header": "共享对象"
+          },
           "published": {
             "header": "上次发布"
           },
@@ -1498,6 +1504,14 @@
           }
         },
         "neverOpened": "从未",
+        "notShared": "未共享",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name} 的共享",
+            "title": "移除访问权限"
+          }
+        },
         "deleteButton": {
           "tooltip": "删除产物",
           "label": "删除 {name}"
@@ -1514,9 +1528,22 @@
           "label": "删除"
         }
       },
+      "removeShareModal": {
+        "title": "移除共享",
+        "description": {
+          "user": "要停止与 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。",
+          "group": "要停止与群组 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。"
+        },
+        "submit": {
+          "label": "移除"
+        }
+      },
       "toasts": {
         "deleted": "已删除 {name}。",
-        "deleteFailed": "无法删除产物。"
+        "deleteFailed": "无法删除产物。",
+        "shareRemoved": "已移除共享。",
+        "shareRemovedDetail": "{name} 不再与 {sharedWith} 共享。",
+        "shareRemoveFailed": "无法移除共享。"
       }
     },
     "connector": {
@@ -14010,14 +14037,98 @@
       "openChatButton": {
         "label": "打开聊天"
       },
+      "shareButton": {
+        "label": "共享",
+        "sharedLabel": "已共享"
+      },
       "updated": {
         "label": "{time}更新"
       },
       "refreshButton": {
         "tooltip": "刷新"
       },
+      "sharedBy": {
+        "label": "由 {owner} 共享 · {role}"
+      },
       "updatedOn": {
         "label": "更新于 {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "查看者"
+        },
+        "commenter": {
+          "label": "评论者"
+        },
+        "editor": {
+          "label": "编辑者"
+        },
+        "owner": {
+          "label": "所有者"
+        }
+      },
+      "shareModal": {
+        "title": "共享 {name}",
+        "loading": "正在加载共享详情...",
+        "loadError": "无法加载产物的共享。",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {添加用户和群组} other {添加用户}}",
+          "loadError": "无法加载可共享的人员。"
+        },
+        "people": {
+          "label": "有权访问的人员"
+        },
+        "ownerRow": {
+          "title": "{email}（您）"
+        },
+        "accessMenu": {
+          "label": "{name} 的访问权限"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "可打开产物并阅读评论"
+          },
+          "commenter": {
+            "description": "还可撰写和解决评论"
+          },
+          "editor": {
+            "description": "还可发布产物的新版本"
+          }
+        },
+        "saveError": "无法更新共享设置。请重试。",
+        "saveFailedFor": "未保存对 {names} 的更改。"
+      },
+      "sharedList": {
+        "title": "共享的产物",
+        "description": "其他用户与您共享的已发布的产物。",
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "role": {
+            "header": "角色"
+          },
+          "updated": {
+            "header": "上次更新"
+          }
+        },
+        "openRow": {
+          "label": "打开 {name}"
+        },
+        "empty": {
+          "title": "还没有共享的产物",
+          "description": "所有者与您共享产物后，产物会显示在这里。"
+        },
+        "off": {
+          "title": "托管页面已关闭",
+          "description": "您的管理员尚未为此工作区开启托管页面。"
+        },
+        "error": {
+          "description": "无法加载共享的产物。"
+        }
       }
     },
     "rightPanel": {
@@ -18157,7 +18268,7 @@
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
       "trigger": "{source, select, MANUAL_RUN_NOW {手动} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} page_not_updated {{hasChat, select, true {失败：运行结束时没有更新产物。打开聊天查看原因。} other {失败：运行结束时没有更新产物。使用运行一次重试。}}} page_gone {已取消：此自动化的产物已不存在。请编辑自动化，选择其他产物或不选产物，然后恢复它。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
       "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成登录。} prior_in_flight {已跳过：上一次运行仍在进行中。要补上这次运行，请在上一次运行结束后使用“运行一次”。} other {已跳过：运行未开始。使用“运行一次”重试。}}",
       "retiredDetail": "此运行早于自动化迁移到聊天，因此无法打开。",
       "errorDetail": "{hasChat, select, true {失败：{detail}。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：{detail}。使用运行一次重试。}}",

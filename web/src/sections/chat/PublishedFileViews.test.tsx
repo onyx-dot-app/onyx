@@ -7,7 +7,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   PublishedFilePreview,
@@ -316,15 +316,12 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
 
 describe("a file that the user can host as a page", () => {
   const STATE = "/api/chat/artifacts/artifact-2/page";
-  let fetchMock: ReturnType<typeof mockFetch>;
 
   async function expectPreviewFrame(hosted: boolean) {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
-    fetchMock = mockFetch({
-      [STATE]: { hosted },
-    });
+    const fetchMock = mockFetch({ [STATE]: { hosted } });
     render(
       <PublishedFilePreview
         file={file("file-2", "report.html", "Q3 report")}

@@ -175,6 +175,9 @@
     "settings": {
       "label": "Einstellungen"
     },
+    "sharedPages": {
+      "label": "Geteilte Artefakte"
+    },
     "signOut": {
       "label": "Abmelden"
     }
@@ -971,7 +974,7 @@
             "loading": "Wird herabgestuft..."
           },
           "deleted": {
-            "text": "**Gelöscht:** Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
+            "text": "**Gelöscht:** Benutzergruppen, Freigaben von Artefakten für Benutzergruppen, API-Schlüssel von Dienstkonten, Token-Ratenlimits und Hooks;"
           },
           "description": "Entfernt Ihre Lizenz und alle kostenpflichtigen Funktionen.",
           "disabled": {
@@ -1490,6 +1493,9 @@
           "owner": {
             "header": "Eigentümer"
           },
+          "sharedWith": {
+            "header": "Geteilt mit"
+          },
           "published": {
             "header": "Zuletzt veröffentlicht"
           },
@@ -1498,6 +1504,14 @@
           }
         },
         "neverOpened": "Nie",
+        "notShared": "Nicht geteilt",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Freigaben von {name}",
+            "title": "Zugriff entfernen"
+          }
+        },
         "deleteButton": {
           "tooltip": "Artefakt löschen",
           "label": "{name} löschen"
@@ -1514,9 +1528,22 @@
           "label": "Löschen"
         }
       },
+      "removeShareModal": {
+        "title": "Freigabe entfernen",
+        "description": {
+          "user": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit <strong>{sharedWith}</strong> teilen? Der Eigentümer kann das Artefakt erneut teilen.",
+          "group": "<strong>{name}</strong> von <strong>{owner}</strong> nicht mehr mit der Gruppe <strong>{sharedWith}</strong> teilen? Der Eigentümer kann das Artefakt erneut teilen."
+        },
+        "submit": {
+          "label": "Entfernen"
+        }
+      },
       "toasts": {
         "deleted": "{name} wurde gelöscht.",
-        "deleteFailed": "Das Artefakt konnte nicht gelöscht werden."
+        "deleteFailed": "Das Artefakt konnte nicht gelöscht werden.",
+        "shareRemoved": "Freigabe entfernt.",
+        "shareRemovedDetail": "{name} wird nicht mehr mit {sharedWith} geteilt.",
+        "shareRemoveFailed": "Die Freigabe konnte nicht entfernt werden."
       }
     },
     "connector": {
@@ -14010,14 +14037,98 @@
       "openChatButton": {
         "label": "Chat öffnen"
       },
+      "shareButton": {
+        "label": "Teilen",
+        "sharedLabel": "Geteilt"
+      },
       "updated": {
         "label": "Aktualisiert {time}"
       },
       "refreshButton": {
         "tooltip": "Aktualisieren"
       },
+      "sharedBy": {
+        "label": "Geteilt von {owner} · {role}"
+      },
       "updatedOn": {
         "label": "Aktualisiert am {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Betrachter"
+        },
+        "commenter": {
+          "label": "Kommentator"
+        },
+        "editor": {
+          "label": "Bearbeiter"
+        },
+        "owner": {
+          "label": "Eigentümer"
+        }
+      },
+      "shareModal": {
+        "title": "{name} teilen",
+        "loading": "Freigabedetails werden geladen...",
+        "loadError": "Die Freigaben des Artefakts konnten nicht geladen werden.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Benutzer und Gruppen hinzufügen} other {Benutzer hinzufügen}}",
+          "loadError": "Die Personen, mit denen Sie teilen können, konnten nicht geladen werden."
+        },
+        "people": {
+          "label": "Personen mit Zugriff"
+        },
+        "ownerRow": {
+          "title": "{email} (Sie)"
+        },
+        "accessMenu": {
+          "label": "Zugriff von {name}"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "Öffnet das Artefakt und liest seine Kommentare"
+          },
+          "commenter": {
+            "description": "Schreibt und erledigt außerdem Kommentare"
+          },
+          "editor": {
+            "description": "Veröffentlicht außerdem neue Versionen des Artefakts"
+          }
+        },
+        "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
+        "saveFailedFor": "Nicht gespeichert für {names}."
+      },
+      "sharedList": {
+        "title": "Geteilte Artefakte",
+        "description": "Veröffentlichte Artefakte, die andere Benutzer mit Ihnen geteilt haben.",
+        "columns": {
+          "page": {
+            "header": "Artefakt"
+          },
+          "owner": {
+            "header": "Eigentümer"
+          },
+          "role": {
+            "header": "Rolle"
+          },
+          "updated": {
+            "header": "Zuletzt geändert"
+          }
+        },
+        "openRow": {
+          "label": "{name} öffnen"
+        },
+        "empty": {
+          "title": "Noch keine geteilten Artefakte",
+          "description": "Ein Artefakt erscheint hier, nachdem sein Eigentümer es mit Ihnen geteilt hat."
+        },
+        "off": {
+          "title": "Gehostete Seiten sind deaktiviert",
+          "description": "Ihr Admin hat gehostete Seiten für diesen Arbeitsbereich nicht aktiviert."
+        },
+        "error": {
+          "description": "Die geteilten Artefakte konnten nicht geladen werden."
+        }
       }
     },
     "rightPanel": {
@@ -18157,7 +18268,7 @@
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manuell} other {Geplant}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} page_not_updated {{hasChat, select, true {Fehlgeschlagen: Die Ausführung endete, ohne das Artefakt zu aktualisieren. Öffnen Sie den Chat, um den Grund zu sehen.} other {Fehlgeschlagen: Die Ausführung endete, ohne das Artefakt zu aktualisieren. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} page_gone {Abgebrochen: Das Artefakt dieser Automatisierung ist nicht mehr vorhanden. Wählen Sie beim Bearbeiten ein anderes oder kein Artefakt und setzen Sie die Automatisierung dann fort.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartete auf die Anmeldung bei einer Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch. Um diese Ausführung nachzuholen, verwenden Sie „Einmal ausführen“, nachdem die vorherige Ausführung beendet ist.} other {Übersprungen: Die Ausführung hat nicht begonnen. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.}}",
       "retiredDetail": "Diese Ausführung stammt aus der Zeit, bevor Automatisierungen in den Chat umgezogen sind, und kann daher nicht geöffnet werden.",
       "errorDetail": "{hasChat, select, true {Fehlgeschlagen: {detail}. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: {detail}. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}",

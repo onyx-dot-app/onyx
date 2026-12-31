@@ -1,52 +1,70 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
+    CompoundSelect,
     Row,
     Select,
     String,
     and_,
+    case,
     cast,
     delete,
     exists,
+    false,
     func,
     or_,
     select,
     update,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import Insert, insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.configs.constants import NotificationType
 from onyx.db.chat import (
     get_chat_artifact_file,
     select_hosted_pages,
 )
+from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hierarchy import escape_like_pattern
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
     HostedPage,
+    HostedPage__User,
+    HostedPage__UserGroup,
     Notification,
+    User,
+    User__UserGroup,
+    UserGroup,
 )
 from onyx.db.notification import (
     create_notification,
     delete_notifications_by_data_value,
 )
+from onyx.db.utils import is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     AdminHostedPage,
+    HostedPageGroupShare,
     HostedPageSearchResult,
+    HostedPageShares,
+    HostedPageUserShare,
+    SharedHostedPage,
 )
 from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFileView,
     artifact_extension,
 )
+from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 # The page route reads a page's HTML into memory and returns it in one JSON body.
 HOSTED_PAGE_MAX_BYTES = 5 * 1024 * 1024
@@ -62,6 +80,9 @@ _WARNING_GRACE = timedelta(days=2)
 _OPEN_RECORD_INTERVAL = timedelta(hours=1)
 # How many versions of a hosted page Onyx keeps, counted from the newest.
 HOSTED_PAGE_KEPT_VERSIONS = 20
+GROUP_SHARES_NEED_ENTERPRISE = (
+    "Sharing an artifact with a group requires the Enterprise plan."
+)
 
 
 def require_hosted_pages() -> None:
@@ -135,6 +156,12 @@ def stop_hosting_chat_artifact__no_commit(
 
 def is_hosted_page(db_session: Session, artifact_id: UUID) -> bool:
     return db_session.get(HostedPage, artifact_id) is not None
+
+
+def page_has_shares(db_session: Session, artifact_id: UUID) -> bool:
+    user_share = exists().where(HostedPage__User.artifact_id == artifact_id)
+    group_share = exists().where(HostedPage__UserGroup.artifact_id == artifact_id)
+    return bool(db_session.scalar(select(user_share | group_share)))
 
 
 def lock_hosted_page__no_commit(db_session: Session, artifact_id: UUID) -> bool:
@@ -375,6 +402,212 @@ def get_old_page_version_files(db_session: Session, limit: int) -> list[str]:
     )
 
 
+def group_shares_apply() -> bool:
+    """Community has no user groups, so a share with one gives no role.
+
+    NOTE: EE version in ee.onyx.db.hosted_page."""
+    return False
+
+
+def _group_shares_apply() -> bool:
+    # A license can go without the downgrade that removes the group shares.
+    return fetch_versioned_implementation("onyx.db.hosted_page", "group_shares_apply")()
+
+
+def _shared_roles(user_id: UUID) -> CompoundSelect:
+    """One row for each share that gives the user a role on a page: the
+    user's own shares, and the shares of the groups that the user is in."""
+    group_shares = (
+        select(HostedPage__UserGroup.artifact_id, HostedPage__UserGroup.role)
+        .join(
+            User__UserGroup,
+            User__UserGroup.user_group_id == HostedPage__UserGroup.user_group_id,
+        )
+        .where(User__UserGroup.user_id == user_id)
+    )
+    if not _group_shares_apply():
+        group_shares = group_shares.where(false())
+    return (
+        select(HostedPage__User.artifact_id, HostedPage__User.role)
+        .where(HostedPage__User.user_id == user_id)
+        .union_all(group_shares)
+    )
+
+
+def get_shared_page_ids(db_session: Session, user_id: UUID) -> list[UUID]:
+    """The hosted pages that a share gives the user a role on now
+    (`_shared_roles`). Empty while hosted pages are off."""
+    if not load_hosted_pages_enabled():
+        return []
+    shared = _shared_roles(user_id).subquery()
+    return list(db_session.scalars(select(shared.c.artifact_id).distinct()))
+
+
+def get_hosted_page_role(
+    db_session: Session, artifact_id: UUID, user: User
+) -> HostedPageRole | None:
+    """OWNER for the page's owner, else the highest role of the user's shares
+    (`_shared_roles`), else None. Also None for a file that is not hosted, for
+    a deleted chat and while hosted pages are off."""
+    return _hosted_page_role(db_session, artifact_id, user.id)
+
+
+def _hosted_page_role(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> HostedPageRole | None:
+    if not load_hosted_pages_enabled():
+        return None
+    owner_id = db_session.scalar(
+        select(ChatArtifact.user_id)
+        .join(HostedPage, HostedPage.artifact_id == ChatArtifact.id)
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
+    )
+    if owner_id is None:
+        return None
+    if owner_id == user_id:
+        return HostedPageRole.OWNER
+    shared = _shared_roles(user_id).subquery()
+    return max(
+        db_session.scalars(
+            select(shared.c.role).where(shared.c.artifact_id == artifact_id)
+        ),
+        default=None,
+    )
+
+
+@contextmanager
+def _missing_row_is_not_found(
+    db_session: Session, missing: str, constraint: str | None = None
+) -> Iterator[None]:
+    """A savepoint for one write. A foreign key violation in it is NOT_FOUND
+    with `missing`, only of `constraint` when one is given. The session
+    stays usable."""
+    try:
+        with db_session.begin_nested():
+            yield
+    except IntegrityError as exc:
+        if is_fk_violation(exc, constraint):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, missing) from exc
+        raise
+
+
+def upsert_page_share__no_commit(
+    db_session: Session, share: Insert, missing: str
+) -> None:
+    """Adds the share row of `share`, or changes the role of the row that is
+    there. NOT_FOUND with `missing` for a row whose page, user or group does
+    not exist."""
+    with _missing_row_is_not_found(db_session, missing):
+        db_session.execute(
+            share.on_conflict_do_update(
+                index_elements=list(share.table.primary_key),
+                set_={"role": share.excluded.role},
+            )
+        )
+
+
+def set_page_user_share__no_commit(
+    db_session: Session, artifact_id: UUID, user_id: UUID, role: HostedPageShareRole
+) -> None:
+    """Shares the hosted page with the user as `role`, or changes the role
+    of the user's share. The caller checks that the user is not the page's
+    owner, who needs no share."""
+    upsert_page_share__no_commit(
+        db_session,
+        insert(HostedPage__User).values(
+            artifact_id=artifact_id, user_id=user_id, role=role
+        ),
+        "The artifact or the user does not exist.",
+    )
+
+
+def set_page_group_share__no_commit(
+    db_session: Session,  # noqa: ARG001
+    artifact_id: UUID,  # noqa: ARG001
+    group_id: int,  # noqa: ARG001
+    role: HostedPageShareRole,  # noqa: ARG001
+    shared_by: User,  # noqa: ARG001
+) -> None:
+    """Community has no user groups, so a page cannot be shared with one.
+
+    NOTE: EE version in ee.onyx.db.hosted_page."""
+    raise OnyxError(OnyxErrorCode.FEATURE_NOT_AVAILABLE, GROUP_SHARES_NEED_ENTERPRISE)
+
+
+def remove_page_user_share__no_commit(
+    db_session: Session, artifact_id: UUID, user_id: UUID
+) -> bool:
+    """Whether the page had a share with the user, which is removed."""
+    removed = db_session.scalar(
+        delete(HostedPage__User)
+        .where(
+            HostedPage__User.artifact_id == artifact_id,
+            HostedPage__User.user_id == user_id,
+        )
+        .returning(HostedPage__User.user_id)
+    )
+    return removed is not None
+
+
+def remove_page_group_share__no_commit(
+    db_session: Session, artifact_id: UUID, group_id: int
+) -> bool:
+    """Whether the page had a share with the group, which is removed."""
+    removed = db_session.scalar(
+        delete(HostedPage__UserGroup)
+        .where(
+            HostedPage__UserGroup.artifact_id == artifact_id,
+            HostedPage__UserGroup.user_group_id == group_id,
+        )
+        .returning(HostedPage__UserGroup.user_group_id)
+    )
+    return removed is not None
+
+
+def get_page_shares(
+    db_session: Session, artifact_ids: Collection[UUID]
+) -> dict[UUID, HostedPageShares]:
+    """The shares of each page of `artifact_ids`: its users by email and its
+    groups by name. It reads no group's members."""
+    shares = {
+        artifact_id: HostedPageShares(users=[], groups=[])
+        for artifact_id in artifact_ids
+    }
+    if not shares:
+        return shares
+    email: KeyedColumnElement[str] = User.__table__.c.email
+    for artifact_id, user_id, user_email, role in db_session.execute(
+        select(
+            HostedPage__User.artifact_id,
+            HostedPage__User.user_id,
+            email,
+            HostedPage__User.role,
+        )
+        .join(User.__table__, User.__table__.c.id == HostedPage__User.user_id)
+        .where(HostedPage__User.artifact_id.in_(list(shares)))
+        .order_by(email)
+    ):
+        shares[artifact_id].users.append(
+            HostedPageUserShare(user_id=user_id, email=user_email, role=role)
+        )
+    for artifact_id, group_id, name, role in db_session.execute(
+        select(
+            HostedPage__UserGroup.artifact_id,
+            HostedPage__UserGroup.user_group_id,
+            UserGroup.name,
+            HostedPage__UserGroup.role,
+        )
+        .join(UserGroup, UserGroup.id == HostedPage__UserGroup.user_group_id)
+        .where(HostedPage__UserGroup.artifact_id.in_(list(shares)))
+        .order_by(UserGroup.name)
+    ):
+        shares[artifact_id].groups.append(
+            HostedPageGroupShare(group_id=group_id, name=name, role=role)
+        )
+    return shares
+
+
 def _listed_rows(
     db_session: Session, pages: Select, offset: int, limit: int
 ) -> tuple[Sequence[Row], int]:
@@ -389,7 +622,46 @@ def _listed_rows(
     return rows, total or 0
 
 
-def _admin_hosted_pages(rows: Sequence[Row]) -> list[AdminHostedPage]:
+def list_pages_shared_with_user(
+    db_session: Session, user_id: UUID, *, offset: int, limit: int
+) -> tuple[list[SharedHostedPage], int]:
+    """The hosted pages of other users that are shared with the user
+    (`select_hosted_pages`, `_shared_roles`), each with the highest role of
+    the user's shares, latest change first, and how many there are."""
+    shared = _shared_roles(user_id).subquery()
+    rank = case({role: role.rank for role in HostedPageRole}, value=shared.c.role)
+    highest = (
+        select(shared.c.artifact_id, func.max(rank).label("rank"))
+        .group_by(shared.c.artifact_id)
+        .subquery()
+    )
+    rows, total = _listed_rows(
+        db_session,
+        select_hosted_pages()
+        .add_columns(highest.c.rank)
+        .join(highest, highest.c.artifact_id == ChatArtifact.id)
+        .where(ChatArtifact.user_id != user_id),
+        offset,
+        limit,
+    )
+    roles = list(HostedPageRole)
+    return [
+        SharedHostedPage(
+            artifact_id=row.id,
+            name=row.name,
+            title=row.title,
+            owner_email=row.email,
+            role=roles[row.rank],
+            updated_at=row.updated_at,
+        )
+        for row in rows
+    ], total
+
+
+def _admin_hosted_pages(
+    db_session: Session, rows: Sequence[Row]
+) -> list[AdminHostedPage]:
+    shares = get_page_shares(db_session, [row.id for row in rows])
     return [
         AdminHostedPage(
             artifact_id=row.id,
@@ -401,6 +673,7 @@ def _admin_hosted_pages(rows: Sequence[Row]) -> list[AdminHostedPage]:
             hosted_at=row.hosted_at,
             last_opened_at=row.last_opened_at,
             published_at=row.published_at,
+            shares=shares[row.id],
         )
         for row in rows
     ]
@@ -409,11 +682,11 @@ def _admin_hosted_pages(rows: Sequence[Row]) -> list[AdminHostedPage]:
 def list_hosted_pages(
     db_session: Session, *, offset: int, limit: int
 ) -> tuple[list[AdminHostedPage], int]:
-    """The hosted pages of every user (`select_hosted_pages`),
-    latest change first, and how many there are. The caller checks
+    """The hosted pages of every user (`select_hosted_pages`) with their
+    shares, latest change first, and how many there are. The caller checks
     that the user is an admin."""
     rows, total = _listed_rows(db_session, select_hosted_pages(), offset, limit)
-    return _admin_hosted_pages(rows), total
+    return _admin_hosted_pages(db_session, rows), total
 
 
 def get_listed_hosted_page(
@@ -424,14 +697,17 @@ def get_listed_hosted_page(
     row = db_session.execute(
         select_hosted_pages().where(ChatArtifact.id == artifact_id)
     ).one_or_none()
-    return None if row is None else _admin_hosted_pages([row])[0]
+    return None if row is None else _admin_hosted_pages(db_session, [row])[0]
 
 
 def _user_can_open(user_id: UUID) -> ColumnElement[bool]:
-    """The user can open the hosted page, for the ChatArtifact row of a
-    statement over hosted pages: the user's own. It does not read the
-    setting."""
-    return ChatArtifact.user_id == user_id
+    """`get_hosted_page_role` gives a role, for the ChatArtifact row of a
+    statement over hosted pages. It does not read the setting."""
+    shared = _shared_roles(user_id).subquery()
+    return or_(
+        ChatArtifact.user_id == user_id,
+        ChatArtifact.id.in_(select(shared.c.artifact_id)),
+    )
 
 
 def select_searched_hosted_pages(user_id: UUID, query: str | None) -> Select:

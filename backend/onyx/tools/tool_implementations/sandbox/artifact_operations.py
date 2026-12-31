@@ -8,7 +8,7 @@ import base64
 import posixpath
 import time
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import Future
 from datetime import datetime
 from functools import partial
@@ -37,6 +37,7 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.hosted_page import get_shared_page_ids
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
@@ -177,18 +178,23 @@ def _copy_directory(session_id: UUID, directory: str) -> str:
 
 
 def _published_file(
-    db_session: Session, user_id: UUID, reference: ArtifactFileReference
+    db_session: Session,
+    user_id: UUID,
+    reference: ArtifactFileReference,
+    shared_page_ids: Collection[UUID] = (),
 ) -> ListedArtifact:
     """The published file version that `reference` names, in a listable
     chat of the user (`get_user_published_file`). A tool error when there
     is none; it names the artifact's newest version when only the version
-    is missing."""
+    is missing. Only a search and a read give `shared_page_ids`, so no
+    change reaches an artifact of another user."""
     file = get_user_published_file(
         db_session,
         user_id,
         file_id=reference.file_id,
         artifact_id=reference.library_file_id,
         version=reference.version_number,
+        shared_page_ids=shared_page_ids,
     )
     if file is not None:
         return file
@@ -196,7 +202,10 @@ def _published_file(
         None
         if reference.version_number is None
         else get_user_published_file(
-            db_session, user_id, artifact_id=reference.library_file_id
+            db_session,
+            user_id,
+            artifact_id=reference.library_file_id,
+            shared_page_ids=shared_page_ids,
         )
     )
     if newest is not None:
@@ -1016,7 +1025,9 @@ def _published_texts(
 ) -> list[tuple[ListedArtifact, ArtifactText]]:
     """Each reference's published file and its text, from the database and
     the file store only; later calls reuse a version's cached text
-    (artifact_text.py). A call reads all of its files or none: a refused
+    (artifact_text.py). A reference can name the newest version of an
+    artifact that is shared with the user now (`get_shared_page_ids`). A
+    call reads all of its files or none: a refused
     reference, a file larger than ARTIFACT_TEXT_MAX_FILE_BYTES or a file
     without text fails the call with every such error. Every lookup comes
     before any text, so no database session waits on an extraction."""
@@ -1024,9 +1035,12 @@ def _published_texts(
     files: list[ListedArtifact] = []
     with artifact_errors(action):
         with get_session_with_current_tenant() as db_session:
+            shared_page_ids = get_shared_page_ids(db_session, user_id)
             for reference in references:
                 try:
-                    files.append(_published_file(db_session, user_id, reference))
+                    files.append(
+                        _published_file(db_session, user_id, reference, shared_page_ids)
+                    )
                 except ToolCallException as error:
                     errors.append(error.llm_facing_message)
     texts: list[tuple[ListedArtifact, ArtifactText]] = []
@@ -1324,8 +1338,11 @@ def search_artifacts(
     cancellation: CancellationSignal,
     arguments: LibrarySearchArguments,
 ) -> LibrarySearchResult:
-    """The user's published files that match the queries, from the database
-    and the search index only; it never starts the VM.
+    """The user's published files that match the queries, and the artifacts
+    that are shared with the user (`get_shared_page_ids`), from the database
+    and the search index only; it never starts the VM. The search index can
+    hold a file that is no longer shared, so the database gives the shares
+    again before the results (`get_user_published_files_by_id`).
 
     The database gives the files in scope (`get_user_artifact_search_candidates`):
     the newest LIBRARY_SEARCH_MAX_CANDIDATES that the scope, chat and
@@ -1370,11 +1387,14 @@ def search_artifacts(
     ]
     with artifact_errors("The search"):
         with get_session_with_current_tenant() as db_session:
+            shared_page_ids = get_shared_page_ids(db_session, user_id)
             artifact_ids: list[UUID] | None = None
             if arguments.scope is not None:
                 artifact_ids = []
                 for reference in arguments.scope.file_refs:
-                    file = _published_file(db_session, user_id, reference)
+                    file = _published_file(
+                        db_session, user_id, reference, shared_page_ids
+                    )
                     if file.version_number != file.latest_version_number:
                         raise tool_error(
                             f"{reference.file_id or reference.library_file_id} is "
@@ -1391,6 +1411,7 @@ def search_artifacts(
                 artifact_ids=artifact_ids,
                 term_sets=term_sets,
                 limit=LIBRARY_SEARCH_MAX_CANDIDATES + 1,
+                shared_page_ids=shared_page_ids,
             )
             if candidates is None:
                 raise tool_error(f"No chat {arguments.chat_id} of yours")
@@ -1462,7 +1483,16 @@ def search_artifacts(
                     [artifact_id for artifact_id, _ in window],
                     chat_session_id=arguments.chat_id,
                     filters=filters,
+                    shared_page_ids=get_shared_page_ids(db_session, user_id),
                 )
+    # The index can still hold the previous version of a file that is not
+    # indexed, and a shared artifact gives only its newest version.
+    stale_shared = {
+        artifact_id
+        for artifact_id, (file, content_indexed) in files.items()
+        if file.shared_by is not None and not content_indexed
+    }
+    name_matched = {artifact_id for artifact_id, matched in candidates if any(matched)}
     hits = [
         LibrarySearchHit(
             file=files[artifact_id][0],
@@ -1471,6 +1501,7 @@ def search_artifacts(
         )
         for artifact_id, score in window
         if artifact_id in files
+        and (artifact_id not in stale_shared or artifact_id in name_matched)
     ]
     if arguments.sort != "relevance":
         sort_key: Callable[[LibrarySearchHit], datetime | str | int] = {
@@ -1484,6 +1515,8 @@ def search_artifacts(
     shown = hits[offset : offset + top_k]
     if arguments.result_format == "snippets":
         for hit in shown:
+            if hit.file.library_file_id in stale_shared:
+                continue
             # A snippet from each query in turn, so that one query cannot
             # take every slot.
             in_turn = chain.from_iterable(

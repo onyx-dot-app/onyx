@@ -164,10 +164,7 @@ export const WidgetCard = memo(function WidgetCard({
       secret,
       live,
       srcDoc: page
-        ? buildPageFrameDocument({
-            ...content,
-            title,
-          })
+        ? buildPageFrameDocument({ ...content, title })
         : buildWidgetDocument({ ...content, live }),
     });
   }, [
@@ -202,12 +199,6 @@ export const WidgetCard = memo(function WidgetCard({
   // cannot arrive before the listener.
   useLayoutEffect(() => {
     if (!frame || !mount) return;
-    // A frame acts only while it has the focus and the user has just acted on
-    // the page: a click or key press in the frame makes the page's user
-    // activation active. Its script can take the focus, but cannot make that.
-    const userActed = () =>
-      document.activeElement === frame &&
-      navigator.userActivation?.isActive === true;
     const onMessage = (event: MessageEvent) => {
       const parsed = parseWidgetMessage(
         event,
@@ -239,7 +230,16 @@ export const WidgetCard = memo(function WidgetCard({
           setRuntimeError(true);
           return;
         case "prompt": {
-          if (!send || !userActed()) return;
+          // A visual sends only while it has the focus and the user has just
+          // acted on the page. Its script can take the focus back, but it
+          // cannot make a user action: a click or key press in the frame is
+          // what makes the page's user activation active.
+          if (
+            !send ||
+            document.activeElement !== frame ||
+            !navigator.userActivation?.isActive
+          )
+            return;
           const now = Date.now();
           if (now - lastPromptAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastPromptAt.current = now;
@@ -255,7 +255,11 @@ export const WidgetCard = memo(function WidgetCard({
         case "link": {
           // A link opens only after the user confirms it here, also in a
           // shared chat; the same user action gate as a message applies.
-          if (!userActed()) return;
+          if (
+            document.activeElement !== frame ||
+            !navigator.userActivation?.isActive
+          )
+            return;
           const now = Date.now();
           if (now - lastLinkAt.current < WIDGET_PROMPT_INTERVAL_MS) return;
           lastLinkAt.current = now;
