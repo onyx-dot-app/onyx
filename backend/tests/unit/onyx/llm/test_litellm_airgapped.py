@@ -24,7 +24,8 @@ def test_an_airgapped_process_does_not_download_the_litellm_model_list(
     airgapped: str, lookups: int
 ) -> None:
     env: dict[str, str] = {
-        **os.environ,
+        # With a proxy, the process looks up the proxy and not GitHub.
+        **{k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")},
         "PYTHONPATH": os.pathsep.join(sys.path),
         "ONYX_AIRGAPPED": airgapped,
     }

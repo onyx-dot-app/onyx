@@ -245,7 +245,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `ONYX_QUERY_HISTORY_TYPE`: Controls query history reports (show user emails, anonymous, no queries)
 
-    `ONYX_AIRGAPPED`: Set to `true` on deployments with no internet access. Onyx then skips the outbound fetches for the recommended-model catalog, the model price table, the LiteLLM model list, and release notes from GitHub.
+    `ONYX_AIRGAPPED`: Set to `true` on deployments with no internet access. Onyx then skips the outbound fetches for the recommended-model catalog, the model price table, the LiteLLM model list, and release notes from GitHub. LiteLLM then uses the list in its package, which can lack newer models. To keep that one download, also set `LITELLM_LOCAL_MODEL_COST_MAP=False`.
 
     `WEBHOOK_PUBLIC_URL`: The public URL where providers reach the webhook server. It defaults to `WEB_DOMAIN`. Set it when the API and web hosts are different, because the Helm webhook ingress is served from the API host. Onyx shows callback URLs built from this value, and you paste them into each provider's console.
 
