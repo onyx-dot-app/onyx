@@ -15,9 +15,10 @@ from onyx.db.models import ChatMessage, LLMProvider, ModelConfiguration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.interfaces import LLM, LLMConfig
-from onyx.llm.models import AssistantMessage, TextContent
+from onyx.llm.models import AssistantMessage, TextContent, ThinkingContent
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
+    generate_chat_session_name,
     get_fallback_chat_session_name,
 )
 
@@ -297,9 +298,32 @@ def test_configured_utility_failure_returns_text_fallback(
     generate.assert_not_called()
 
 
-def test_new_chat_is_named_with_the_turns_model(naming_llm: MagicMock) -> None:
+@pytest.mark.parametrize(
+    "response, expected_name",
+    [
+        (
+            AssistantMessage(content=[TextContent(text="Usage metering")]),
+            "Usage metering",
+        ),
+        (
+            AssistantMessage(content=[TextContent(text='"Usage metering"')]),
+            "Usage metering",
+        ),
+        (AssistantMessage(content=[]), "Explain usage metering"),
+        (AssistantMessage(content=[TextContent(text="   ")]), "Explain usage metering"),
+        (AssistantMessage(content=[TextContent(text='""')]), "Explain usage metering"),
+        (
+            AssistantMessage(content=[ThinkingContent(text="Thinking only")]),
+            "Explain usage metering",
+        ),
+    ],
+)
+def test_new_chat_is_named_with_the_turns_model(
+    naming_llm: MagicMock, response: AssistantMessage, expected_name: str
+) -> None:
     first_question = _chat_message("Explain usage metering", MessageType.USER)
     chat_session = MagicMock(description=None, incognito_record_mode=None)
+    naming_llm.invoke.return_value = response
 
     with (
         patch("onyx.chat.session_naming.get_cache_backend"),
@@ -315,7 +339,7 @@ def test_new_chat_is_named_with_the_turns_model(naming_llm: MagicMock) -> None:
         patch(
             "onyx.chat.session_naming.save_generated_chat_session_name",
             return_value=True,
-        ),
+        ) as save,
         patch("onyx.chat.session_naming.check_token_rate_limits"),
         patch("onyx.chat.session_naming.get_default_utility_llm", return_value=None),
         patch("onyx.chat.session_naming.get_llm_for_persona") as session_llm,
@@ -326,7 +350,7 @@ def test_new_chat_is_named_with_the_turns_model(naming_llm: MagicMock) -> None:
         patch("onyx.chat.session_naming.ensure_trace"),
         patch(
             "onyx.chat.session_naming.generate_chat_session_name",
-            return_value="Usage metering",
+            wraps=generate_chat_session_name,
         ) as generate,
     ):
         name = name_new_chat_session(
@@ -336,7 +360,9 @@ def test_new_chat_is_named_with_the_turns_model(naming_llm: MagicMock) -> None:
             additional_headers=None,
         )
 
-    assert name == "Usage metering"
+    assert name == expected_name
+    assert save.call_args.kwargs["name"] == expected_name
+    naming_llm.invoke.assert_called_once()
     assert generate.call_args.kwargs["llm"] is naming_llm
     session_llm.assert_not_called()
 
