@@ -39,7 +39,11 @@ from onyx.chat.chat_processing_checker import (
     ChatTurnAdmission,
 )
 from onyx.chat.connections import ChatConnections
-from onyx.chat.delegation import DelegateBuilder, delegated_child_setup
+from onyx.chat.delegation import (
+    DelegateBuilder,
+    delegate_slot_wait_check,
+    delegated_child_setup,
+)
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -1707,6 +1711,7 @@ def _delegate_builder(
             load_settings().auto_detect_search_filters is not False,
             sandbox_turn=sandbox_turn,
             delegated=True,
+            wait_check=delegate_slot_wait_check(),
         )
         if on_tools is not None:
             on_tools(address, tools)

@@ -1,6 +1,7 @@
 """A chat turn holds one DB connection while it opens a second, in its
-preparation, when it builds its tools and when it calls another agent. A burst of turns must wait there, or
-the turns take the whole pool and block each other until the pool timeout."""
+preparation, when it builds its tools and when it calls another agent. A burst
+of turns must wait there, or the turns take the whole pool and block each other
+until the pool timeout."""
 
 import threading
 import time
@@ -23,6 +24,7 @@ from onyx.chat.chat_processing_checker import (
     PREPARATION_LEASE_SECONDS,
     ChatTurnAdmission,
 )
+from onyx.chat.run_store import RETRYABLE_START_ERRORS
 from onyx.db.engine import session_slots, shard_registry, sql_engine
 from onyx.db.engine.session_slots import SessionSlots, get_session_slots
 from onyx.db.engine.shard_registry import ShardRegistry, ShardSpec
@@ -279,6 +281,50 @@ def test_stop_ends_a_turn_that_waits_to_build_its_tools(
         signal.cancel("user")
         assert ended.wait(1)
     opens.assert_not_called()
+
+
+def test_stop_ends_the_wait_of_a_run_that_calls_an_agent(
+    engines: dict[str, Engine],
+) -> None:
+    signal = CancellationSignal()
+    opens = MagicMock()
+    ended = threading.Event()
+
+    def run() -> None:
+        with (
+            _as_tenant("a"),
+            cancellation_scope(signal),
+            pytest.raises(AgentCancelled),
+        ):
+            _call_agent(opens)
+        ended.set()
+
+    with (
+        _hold_every_slot(engines["a"]),
+        # The limit of the control thread does not end the wait of a run.
+        patch.object(delegation, "_CONTROL_THREAD_SLOT_WAIT_S", 0),
+    ):
+        threading.Thread(target=run, daemon=True).start()
+        assert not ended.wait(0.6)
+        signal.cancel("user")
+        assert ended.wait(2)
+    opens.assert_not_called()
+
+
+def test_the_control_thread_stops_its_wait_and_tries_again_later(
+    engines: dict[str, Engine], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(delegation, "_CONTROL_THREAD_SLOT_WAIT_S", 0.3)
+    opens = MagicMock()
+    free = _free_slots(engines["a"])
+    with (
+        _hold_every_slot(engines["a"]),
+        _as_tenant("a"),
+        pytest.raises(RETRYABLE_START_ERRORS),
+    ):
+        _call_agent(opens)
+    opens.assert_not_called()
+    assert _free_slots(engines["a"]) == free
 
 
 def test_a_stop_that_comes_with_the_slot_opens_no_session(
