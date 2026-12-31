@@ -222,6 +222,22 @@ document in the batch and marks them modified, so the metadata sync corrects
 the index. The per-document `document_by_cc_pair_cleanup_task` only drains
 messages queued before an upgrade.
 
+**Personal index revocation.** A retrieval re-check that gets REVOKED calls
+`ee/onyx/personal_index/revocation.py:handle_revoked`. It adds the documents to
+the user's exclusion set (a `CacheBackend` expiring set, 10 minutes, 1,000 IDs),
+sets a pending key per (pair, document) with SET NX, and sends one
+`personal_index_revoke_documents_task` per user pair to the `connector_deletion`
+queue. The task checks again with the source and calls
+`cleanup_documents_for_cc_pair` (the cleanup task's body) only on a second
+REVOKED. GRANTED, UNKNOWN and credential errors keep the rows. Then it removes
+the pair's claims on folders with no document left, and the pending keys. A
+document that the pair no longer holds keeps its exclusion entry and cached
+REVOKED answer for a full TTL, because its chunks can name the user until the
+index update is visible. A document that the pair still holds loses both. The
+source calls of one task stop after `_SOURCE_CHECK_BUDGET_S`; the ids not
+checked count as UNKNOWN. `personal_index_revoke_nodes_task` does the same for
+hierarchy nodes.
+
 **User exports.** Query-history and manual usage exports claim their pending task row with a
 conditional update. The hourly cleanup fails pending rows after one hour plus
 five minutes, and started rows after `JOB_TIMEOUT` plus five minutes. It keeps

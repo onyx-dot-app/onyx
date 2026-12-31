@@ -375,6 +375,9 @@ class PermissionRecheckConnector(IntegrationTokenConnector):
     # The eligibility flag: True only when every reader sees the same content
     # for a document, so two users can share one indexed copy.
     same_content_for_every_reader: ClassVar[bool] = False
+    # Largest batch the framework sends in one call. The framework splits
+    # larger sets.
+    recheck_batch_size: ClassVar[int] = 100
 
     def set_personal_index_role(self, role: CCPairRole) -> None:  # noqa: ARG002
         """``instantiate_connector`` calls this for a USER or CONTENT pair of
