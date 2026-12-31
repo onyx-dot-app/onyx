@@ -4,6 +4,7 @@
  */
 
 import type {
+  ChatSkillOption,
   GitHubSkillNotImported,
   SkillBundleFile,
   SkillDeniedReview,
@@ -129,26 +130,9 @@ export type CustomSkill = Skill & {
   source: "custom";
 };
 
-/** A skill that chat agents get: a custom skill at the version the user runs, or a built-in. */
-export interface ChatSkill {
-  /** The display name: `plugin:skill`, `onyx:pptx`, a bare standalone name,
-   * or one of these with a source prefix when two sources share a name. */
-  name: string;
-  /** The source's display name. Set only when the name starts with a source
-   * prefix. */
-  source: string | null;
-  description: string;
-  /** `metadata.short-description` in the SKILL.md frontmatter. */
-  short_description: string | null;
-  version_id: string;
-  /** The skill's folder in its plugin or built-in bundle. With `plugin_id`,
-   * it identifies a plugin's skill whatever its display name. */
-  path: string;
-  /** Set for a built-in, which needs the turn's sandbox tools. */
-  built_in_skill_id: string | null;
-  /** The plugin of a custom skill. Null for a built-in. */
-  plugin_id: string | null;
-}
+/** A skill that chat agents get: a custom skill at the version the user
+ * runs, or a built-in (`GET /api/plugins/chat-skills`). */
+export type ChatSkill = ChatSkillOption;
 
 export interface SkillsList {
   builtins: Skill[];

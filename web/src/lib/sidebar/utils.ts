@@ -41,7 +41,7 @@ export const showErrorNotification = (message: string) => {
   toast.error(message);
 };
 
-function escapeRegex(str: string): string {
+export function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

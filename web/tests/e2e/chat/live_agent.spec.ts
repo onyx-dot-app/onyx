@@ -1,4 +1,5 @@
 import { chatWithSavedAgent } from "@tests/e2e/utils/agentUtils";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { test } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import {
@@ -44,10 +45,10 @@ test.describe("Live Agent Tests", () => {
     await page
       .locator('textarea[name="description"]')
       .fill("Test Assistant Description");
-    await page.locator('textarea[name="instructions"]').click();
-    await page
-      .locator('textarea[name="instructions"]')
-      .fill("Test Assistant Instructions");
+    await new AgentEditorPage(page).instructionsInput.click();
+    await new AgentEditorPage(page).instructionsInput.fill(
+      "Test Assistant Instructions"
+    );
     await page.getByRole("button", { name: "Create" }).click();
     await chatWithSavedAgent(page);
 

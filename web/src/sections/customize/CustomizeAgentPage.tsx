@@ -291,7 +291,7 @@ function AgentPanel({
         "instructions",
         tabCopy("instructions"),
         <InstructionsView agent={agent} />,
-        <InstructionsFields />
+        <InstructionsFields shared={agent.sharing_status !== "PRIVATE"} />
       ),
       editable(
         "knowledge",

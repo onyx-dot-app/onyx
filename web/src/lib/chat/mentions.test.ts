@@ -6,6 +6,7 @@ import {
   mentionAgents,
   placeMentions,
   requestMentions,
+  textMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
 import type { MinimalAgent } from "@/lib/agents/types";
@@ -403,5 +404,67 @@ describe("mentionAgents", () => {
         addedOrOwn: () => false,
       })
     ).toHaveLength(all.length);
+  });
+});
+
+describe("textMentions", () => {
+  const entries: PickerSections = {
+    skills: ["code", "code-review", "pptx"].map((name) => ({
+      kind: "skill",
+      name,
+      path: "",
+      description: "",
+    })),
+    integrations: [
+      {
+        kind: "integration",
+        integration: makeMemberIntegration({ id: 7, name: "Google Drive" }),
+      },
+    ],
+  };
+
+  it("finds each `/name` of an entry that is a whole word", () => {
+    expect(
+      textMentions("Run /code-review, then (/pptx) on /Google Drive.", entries)
+    ).toEqual([
+      at("code-review", 4),
+      at("pptx", 24),
+      {
+        type: "integration",
+        integration_id: 7,
+        name: "Google Drive",
+        index: 34,
+      },
+    ]);
+  });
+
+  it("reads a name that a skill and an integration share as the skill", () => {
+    const shared: PickerSections = {
+      ...entries,
+      integrations: [
+        {
+          kind: "integration",
+          integration: makeMemberIntegration({ id: 8, name: "pptx" }),
+        },
+      ],
+    };
+    expect(textMentions("/pptx and /pptx", shared)).toEqual([
+      at("pptx", 0),
+      at("pptx", 10),
+    ]);
+  });
+
+  it.each([
+    ["/pptx를 사용", 0],
+    ["使用/pptx。", 2],
+    ["（/pptx）", 1],
+  ])("reads a name that touches text with no spaces: %s", (text, index) => {
+    expect(textMentions(text, entries)).toEqual([at("pptx", index)]);
+  });
+
+  it("leaves a path, an unknown name and a longer word as text", () => {
+    expect(
+      textMentions("See a/code, /codes, /unknown and /pptx2.", entries)
+    ).toEqual([]);
   });
 });

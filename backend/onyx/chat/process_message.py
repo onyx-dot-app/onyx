@@ -1098,6 +1098,7 @@ def prepare_chat_turn(
                         persona.id,
                         [picked],
                         db_session,
+                        chat_session_id=chat_session.id,
                     ),
                     user.id,
                     db_session,

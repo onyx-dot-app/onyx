@@ -71,7 +71,12 @@ from onyx.agents.models import (
     RunStatus,
 )
 from onyx.auth.constants import OAUTH_PROVIDER_MAX_HOST_LENGTH
-from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
+from onyx.chat.mention_models import (
+    Mention,
+    PickedSkillMessage,
+    PromptMention,
+    RecordedMention,
+)
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
@@ -9957,6 +9962,13 @@ class ScheduledTask(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    # What the owner picked with `/` in the prompt. Each run sends them with
+    # the prompt, as a chat message does.
+    mentions: Mapped[list[PromptMention]] = mapped_column(
+        PydanticListType(PromptMention),
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
 
     # RFC 5545 recurrence: a DTSTART line with a local time in `timezone`
     # and no TZID, then one or more RRULE lines that form one set.

@@ -13,9 +13,11 @@ from onyx.chat.mention_models import (
     AcceptedPicks,
     AgentMention,
     RecordedAgentMention,
+    RecordedIntegrationMention,
     SkillMention,
 )
 from onyx.configs.constants import ANONYMOUS_USER_UUID
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import Base, Skill, User
 from onyx.db.skill import list_chat_skills
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -205,17 +207,25 @@ def test_a_question_with_a_dropped_pick_is_refused(
 def test_a_question_with_another_dropped_pick_is_refused(
     db_session: Session, load_settings: Mock
 ) -> None:
-    # An agent with the skill's name is not the skill.
-    agent = RecordedAgentMention(persona_id=7, name="review")
+    """An accepted agent or integration of the same name does not stand in for it."""
+    accepted = AcceptedPicks(
+        mentions=[
+            RecordedAgentMention(persona_id=7, name="review"),
+            RecordedIntegrationMention(
+                integration_id=7,
+                name="review",
+                kind=IntegrationKind.MCP,
+            ),
+        ]
+    )
     with pytest.raises(OnyxError) as raised:
-        require_skill_picks(
-            [SkillMention(name="review")],
-            AcceptedPicks(mentions=[agent]),
-            db_session,
-        )
+        require_skill_picks([SkillMention(name="review")], accepted, db_session)
 
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    assert raised.value.detail == (
+        "The skill /review is not available to you. Remove it, or ask an admin "
+        "for access."
+    )
     load_settings.assert_not_called()
     assert not picks_deep_research(
         [AgentMention(persona_id=7, name=DEEP_RESEARCH_SKILL_NAME)]

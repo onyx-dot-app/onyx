@@ -30,7 +30,7 @@ aliases of them) and a user id, which can be a value or a column, so one query
 can compute access for many users or many plugins.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import datetime
 from enum import IntEnum
 from uuid import UUID
@@ -40,6 +40,7 @@ from sqlalchemy import (
     ColumnElement,
     and_,
     case,
+    exists,
     func,
     literal,
     or_,
@@ -311,6 +312,44 @@ def plugin_required_for_anyone(
         company_installation_policy(plugin, marketplace) == required,
         member_required.exists(),
     )
+
+
+def skills_on_for_everyone(
+    plugin_ids: Collection[UUID], db_session: Session
+) -> set[tuple[UUID, str]]:
+    """The skills, as (plugin id, folder path), that every user of the
+    organization has at first: the plugin is published to the organization,
+    Required or Installed by default, with no group setting that lowers it,
+    and both versions that users run (``_version_for``) hold the skill."""
+    lowered = exists().where(
+        Plugin__UserGroup.plugin_id == Plugin.id,
+        Plugin__UserGroup.installation_policy.in_(
+            [PluginInstallationPolicy.AVAILABLE, PluginInstallationPolicy.NOT_AVAILABLE]
+        ),
+    )
+    runs = func.coalesce(Plugin.published_version_id, Plugin.current_version_id)
+    in_current = aliased(PluginSkill)
+    rows = db_session.execute(
+        select(Plugin.id, PluginSkill.path)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .join(PluginSkill, PluginSkill.plugin_version_id == runs)
+        .join(
+            in_current,
+            and_(
+                in_current.plugin_version_id == Plugin.current_version_id,
+                in_current.path == PluginSkill.path,
+            ),
+        )
+        .where(
+            Plugin.id.in_(plugin_ids),
+            seen_by_organization(Marketplace),
+            company_installation_policy(Plugin, Marketplace).in_(
+                [PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT]
+            ),
+            ~lowered,
+        )
+    )
+    return {(plugin_id, path) for plugin_id, path in rows}
 
 
 def plugin_ids_in_managed_scope(

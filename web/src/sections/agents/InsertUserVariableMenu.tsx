@@ -25,11 +25,10 @@ export default function InsertUserVariableMenu({
 
   function insertToken(key: string) {
     const token = userPlaceholderToken(key);
-    const textarea = document.getElementById(
-      fieldName
-    ) as HTMLTextAreaElement | null;
+    const textarea = document.getElementById(fieldName);
 
-    if (textarea) {
+    // A prompt field is not a textarea; the token goes after its text.
+    if (textarea instanceof HTMLTextAreaElement) {
       const start = textarea.selectionStart ?? textarea.value.length;
       const end = textarea.selectionEnd ?? textarea.value.length;
       const next =
