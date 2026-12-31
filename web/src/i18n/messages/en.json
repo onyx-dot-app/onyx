@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "LLM activity of each user. Select a user for a breakdown by model and feature.",
+        "description": "LLM activity that users start. Examples include chat messages and agent runs.",
         "empty": {
           "description": "No usage recorded for this period."
         },

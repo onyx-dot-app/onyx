@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Atividade de LLM de cada usuário. Selecione um usuário para ver o detalhamento por modelo e recurso.",
+        "description": "Atividade de LLM iniciada pelos usuários. Alguns exemplos são mensagens de chat e execuções de agentes.",
         "empty": {
           "description": "Nenhum uso registrado neste período."
         },

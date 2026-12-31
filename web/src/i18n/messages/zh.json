@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "每位用户的 LLM 活动。选择一位用户可查看按模型和功能划分的明细。",
+        "description": "由用户发起的 LLM 活动。例如聊天消息和智能体运行。",
         "empty": {
           "description": "此期间没有用量记录。"
         },

@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Activité LLM de chaque utilisateur. Sélectionnez un utilisateur pour voir le détail par modèle et par fonctionnalité.",
+        "description": "Activité LLM lancée par les utilisateurs. Cela inclut les messages de chat et les exécutions d’agents.",
         "empty": {
           "description": "Aucune utilisation enregistrée pour cette période."
         },

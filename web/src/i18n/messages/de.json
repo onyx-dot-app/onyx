@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "LLM-Aktivität jedes Benutzers. Wählen Sie einen Benutzer aus, um eine Aufschlüsselung nach Modell und Funktion zu sehen.",
+        "description": "LLM-Aktivität, die Benutzer auslösen. Beispiele sind Chatnachrichten und Agentenläufe.",
         "empty": {
           "description": "Für diesen Zeitraum wurde keine Nutzung erfasst."
         },
