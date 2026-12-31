@@ -64,7 +64,7 @@ export function reduceOnInput(
     // character survives (so deleting back into the token doesn't reopen it);
     // fully reset once it is gone, letting a fresh trigger re-arm later.
     const index = state.triggerIndex;
-    if (index === null || text?.before[index] !== trigger) {
+    if (index === null || !text?.before.startsWith(trigger, index)) {
       return INITIAL_PICKER_SESSION;
     }
     return hidden(state);

@@ -1306,7 +1306,8 @@
             "citationNote": "検索ツールを使用する場合にのみ含まれます。",
             "currentDatetime": "`{token}` - 人が読める形式の現在の日付と曜日です。",
             "intro": "プロンプトでは次のプレースホルダーを使用できます：",
-            "reminderTag": "`{token}` - ユーザーメッセージ内のシステムリマインダーを解釈する方法の指示です。"
+            "reminderTag": "`{token}` - ユーザーメッセージ内のシステムリマインダーを解釈する方法の指示です。",
+            "diagramGuidance": "`{token}` - Web アプリが Mermaid のコードブロックを図として表示すること。Slack などのアプリでは空です。"
           },
           "restoreTooltip": "既定値に戻す",
           "saveButton": {
@@ -11142,11 +11143,6 @@
         "overridesLeftOut": "下書きの一部のツール引数の上書きが無効だったため、それらを除いてエージェントを作成しました。設定タブで再度設定してください:",
         "retryShare": "もう一度共有"
       }
-    },
-    "userVariables": {
-      "insert": {
-        "tooltip": "ユーザー変数を挿入"
-      }
     }
   },
   "auth": {
@@ -12038,6 +12034,9 @@
         },
         "agentsGroup": {
           "label": "エージェント"
+        },
+        "placeholdersGroup": {
+          "label": "プレースホルダー"
         }
       },
       "microphoneButton": {
@@ -12089,6 +12088,11 @@
         },
         "taskBox": {
           "ariaLabel": "タスク: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "現在、これに値はありません。Onyx は空のままにします。",
+          "guidanceTooltip": "Onyx はここに独自のガイダンスを入れます。",
+          "unknownTooltip": "無効なプレースホルダーです。テキストのまま残ります。"
         }
       },
       "queuedMessageBar": {
@@ -12144,6 +12148,12 @@
             "description": "承認が必要なアクションはすべてあなたが承認します。"
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "今日の日付と曜日",
+        "reminderTag": "システムリマインダーの読み方",
+        "diagramGuidance": "Web アプリが Mermaid 図を表示すること",
+        "withValue": "{description}：{value}"
       }
     },
     "messages": {

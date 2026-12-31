@@ -110,6 +110,12 @@ class AuthConfigResponse(BaseModel):
     default_language: SupportedLanguage | None = None
 
 
+class UserPlaceholderValues(BaseModel):
+    # Each `{{user.<key>}}` value in the caller's chats now, by key. A key
+    # with no value is left out.
+    values: dict[str, str]
+
+
 class UserSpecificAssistantPreference(BaseModel):
     # The built-in tools and the integrations that the user turned off for
     # the agent. None on a write keeps the saved list.

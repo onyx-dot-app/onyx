@@ -1306,7 +1306,8 @@
             "citationNote": "Only included when search tools are used.",
             "currentDatetime": "`{token}` - Current date and day of the week in a human-readable format.",
             "intro": "You can use the following placeholders in your prompt:",
-            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages."
+            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages.",
+            "diagramGuidance": "`{token}` - That the web app shows Mermaid code blocks as diagrams. Empty in Slack and other apps."
           },
           "restoreTooltip": "Restore default",
           "saveButton": {
@@ -11142,11 +11143,6 @@
         "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
         "retryShare": "Share again"
       }
-    },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insert user variable"
-      }
     }
   },
   "auth": {
@@ -12038,6 +12034,9 @@
         },
         "agentsGroup": {
           "label": "Agents"
+        },
+        "placeholdersGroup": {
+          "label": "Placeholders"
         }
       },
       "microphoneButton": {
@@ -12089,6 +12088,11 @@
         },
         "taskBox": {
           "ariaLabel": "Task: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "You have no value for this now. Onyx leaves it empty.",
+          "guidanceTooltip": "Onyx puts its own guidance here.",
+          "unknownTooltip": "Invalid placeholder. It stays as text."
         }
       },
       "queuedMessageBar": {
@@ -12144,6 +12148,12 @@
             "description": "You approve each action that asks."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Today's date and weekday",
+        "reminderTag": "How to read system reminders",
+        "diagramGuidance": "That the web app shows Mermaid diagrams",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {

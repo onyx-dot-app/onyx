@@ -1306,7 +1306,8 @@
             "citationNote": "Nur enthalten, wenn Suchtools verwendet werden.",
             "currentDatetime": "`{token}` - Aktuelles Datum und Wochentag in einem lesbaren Format.",
             "intro": "Sie können die folgenden Platzhalter in Ihrem Prompt verwenden:",
-            "reminderTag": "`{token}` - Anweisungen zur Auslegung von System-Erinnerungen in Benutzernachrichten."
+            "reminderTag": "`{token}` - Anweisungen zur Auslegung von System-Erinnerungen in Benutzernachrichten.",
+            "diagramGuidance": "`{token}` - Dass die Web-App Mermaid-Codeblöcke als Diagramme anzeigt. Leer in Slack und anderen Apps."
           },
           "restoreTooltip": "Standard wiederherstellen",
           "saveButton": {
@@ -11142,11 +11143,6 @@
         "overridesLeftOut": "Einige Tool-Argument-Überschreibungen des Entwurfs waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest:",
         "retryShare": "Erneut teilen"
       }
-    },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Benutzervariable einfügen"
-      }
     }
   },
   "auth": {
@@ -12038,6 +12034,9 @@
         },
         "agentsGroup": {
           "label": "Agenten"
+        },
+        "placeholdersGroup": {
+          "label": "Platzhalter"
         }
       },
       "microphoneButton": {
@@ -12089,6 +12088,11 @@
         },
         "taskBox": {
           "ariaLabel": "Aufgabe: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Sie haben dafür jetzt keinen Wert. Onyx lässt es leer.",
+          "guidanceTooltip": "Onyx fügt hier eigene Anweisungen ein.",
+          "unknownTooltip": "Ungültiger Platzhalter. Er bleibt als Text stehen."
         }
       },
       "queuedMessageBar": {
@@ -12144,6 +12148,12 @@
             "description": "Sie genehmigen jede Aktion, die nachfragt."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Heutiges Datum und Wochentag",
+        "reminderTag": "Wie Systemerinnerungen zu lesen sind",
+        "diagramGuidance": "Dass die Web-App Mermaid-Diagramme anzeigt",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {

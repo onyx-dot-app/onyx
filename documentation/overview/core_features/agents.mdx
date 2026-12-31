@@ -74,7 +74,9 @@ The page has a tab for each part of the Agent: **Overview**, **Instructions**, *
     Click the gear in the header. Every tab of the page becomes editable. Change the tabs in the next steps in any order.
   </Step>
   <Step title="Write the instructions">
-    On the **Instructions** tab, in **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time. Add optional **Reminders**, and turn on **Overwrite System Prompt** only if you must.
+    On the **Instructions** tab, in **Instructions**, write plain-language rules for how the Agent should answer. To adapt answers to each user, name the user's details in plain words, such as "answer HR questions for the user's country". Add optional **Reminders**, and turn on **Overwrite System Prompt** only if you must.
+
+    An Agent with **Overwrite System Prompt** on does not get the user's details. Type `{{` to pick a placeholder instead, such as `{{user.department}}`, which Onyx fills from each user's profile. A placeholder that Onyx does not know stays as text.
   </Step>
   <Step title="Add conversation starters">
     On the **Overview** tab, add optional **Conversation Starters**, so users see example prompts when they open the Agent.

@@ -49,6 +49,7 @@ export default function AddInstructionModal() {
               <Modal.Body>
                 <PromptInputField
                   name="instructions"
+                  placeholders="agent"
                   placeholder={t(
                     "addInstruction.instructionsField.placeholder"
                   )}

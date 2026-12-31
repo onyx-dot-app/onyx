@@ -29,13 +29,28 @@ export interface PickerAgent {
   agent: MinimalAgent;
 }
 
-export type PickerEntry = PickerSkill | PickerIntegration | PickerAgent;
+/** A `{{name}}` placeholder that the prompt fills in. */
+export interface PickerPlaceholder {
+  kind: "placeholder";
+  /** The text a pick inserts, such as `{{user.name}}`. */
+  token: string;
+  /** With what it becomes in the caller's chat now, when known. */
+  description: string;
+}
+
+export type PickerEntry =
+  | PickerSkill
+  | PickerIntegration
+  | PickerAgent
+  | PickerPlaceholder;
 
 export interface PickerSections {
   skills: PickerSkill[];
   integrations: PickerIntegration[];
   /** Only the `@` menu offers agents. */
   agents?: PickerAgent[];
+  /** Only the `{{` menu has these. */
+  placeholders?: PickerPlaceholder[];
 }
 
 export interface PickerTrigger {
@@ -82,15 +97,18 @@ export function pickerEntryKey(entry: PickerEntry): string {
       return `integration:${entry.integration.id}`;
     case "agent":
       return `agent:${entry.agent.id}`;
+    case "placeholder":
+      return `placeholder:${entry.token}`;
   }
 }
 
-// Skills, integrations, then agents; must match the popover's visual render
+// Skills, integrations, agents, then placeholders; must match the popover's visual render
 // order so keyboard nav indices line up.
 export function flattenSections(sections: PickerSections): PickerEntry[] {
   return [
     ...sections.skills,
     ...sections.integrations,
     ...(sections.agents ?? []),
+    ...(sections.placeholders ?? []),
   ];
 }

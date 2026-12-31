@@ -514,7 +514,9 @@
   (`lib/chat/hooks.ts:useMentionMenu`) serves the chat input, `BaseInputBar`
   (no menu) and the form field `web/src/sections/input/PromptInput.tsx` (Formik:
   `web/src/sections/input/PromptInputField.tsx`). The field's menu offers the integrations whose ids
-  the form passes. Do not put the field in an `InputVertical` with
+  the form passes. A field that fills in placeholders also has a `{{` menu
+  (`lib/chat/hooks.ts:usePlaceholderMenu`), in its own `EntryPickerPopover`;
+  [[chat-frontend]] owns it. Do not put the field in an `InputVertical` with
   `withLabel={true}`: the implicit label sends a click in the text to the
   first button of the row. The automation prompt saves its picks
   (`scheduled_task.mentions`), and each run sends them as the message's
@@ -795,7 +797,8 @@ id; an integration's `/name` is its display name and can hold spaces. The `/` me
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
 connected integrations (`useAgentChatIntegrations`), each matched when its
 name, read from the start of any word, starts with the query (case and
-repeated spaces ignored). A click on a row of the input bar's Integrations menu
+repeated spaces ignored). Only the `{{` menu fills
+`PickerSections.placeholders`. A click on a row of the input bar's Integrations menu
 (`lib/integrations/hooks.tsx:useChatIntegrationsView`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
