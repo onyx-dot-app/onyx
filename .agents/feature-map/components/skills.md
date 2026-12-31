@@ -384,9 +384,10 @@
   marketplace list).
   In flight, the button keeps the label and look of the action that was
   clicked (an optimistic toggle or the refresh after Connect does not flip it), shows its loader and
-  ignores clicks, with no disabled state. Then the "…" `overflow` menu, only when it has
-  items. Labeled buttons never have an icon; only the gear, the trash and
-  the "…" do, and the slot types take no icon. An empty slot takes no space.
+  ignores clicks, with no disabled state. Then Try in chat when it is a
+  button (below), then the "…" `overflow` menu, only when it has items. The
+  labeled `secondary` button can take an icon (`secondary.icon`); the other labeled buttons have none, and the gear, the trash
+  and the "…" are icon buttons. An empty slot takes no space.
   A lasting block (Required, Always on)
   has no primary action: the `badge` sits beside the title (`SettingsLayouts.Header`
   `badge`). Disable only turns a skill or plugin off
@@ -397,7 +398,9 @@
   `tryInChat` places itself: a labeled button when it is the header's only
   button, else the last item of "…" (the skill page and a plugin's skill
   page, once on; `lib/chat/mentions.ts:skillChatHref` with the `/` menu's
-  name). Rows never have Try in chat.
+  name). With `shown`, it is the header's one filled button, right after
+  the primary action and before "…", and that toggle is a plain secondary
+  (the agent page's Chat, with its own `label`). Rows never have Try in chat.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.

@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "Usuarios únicos totales"
-      },
-      "unknownError": {
-        "message": "Ocurrió un error desconocido"
       }
     },
     "agents": {
@@ -10809,7 +10806,7 @@
         "message": "No se pudo actualizar el anclaje. Inténtalo de nuevo."
       },
       "share": {
-        "tooltip": "Compartir el agente"
+        "tooltip": "Compartir"
       },
       "unpin": {
         "tooltip": "Quitar de la barra lateral"
@@ -11154,6 +11151,7 @@
         "toasts": {
           "accessRemoved": "Acceso quitado.",
           "ownershipTransferred": "Propiedad transferida.",
+          "policyNotSaved": "Se actualizó el uso compartido, pero no se guardó la disponibilidad: {error}",
           "sharingUpdated": "Uso compartido actualizado."
         },
         "transfer": {
@@ -11172,6 +11170,13 @@
         },
         "organizationAccess": {
           "title": "Todos en la organización"
+        },
+        "policy": {
+          "title": "Disponibilidad",
+          "description": "Elige cómo reciben los miembros este agente.",
+          "groupSection": "Disponibilidad para {name}",
+          "sameAsEveryone": "Igual que para todos",
+          "groupSummary": "Disponibilidad: {setting}"
         }
       },
       "viewer": {
@@ -11217,6 +11222,10 @@
         },
         "public": {
           "label": "Disponible para tu organización"
+        },
+        "links": {
+          "chat": "Chat",
+          "copyAgentId": "Copiar ID del agente"
         }
       }
     },
@@ -11254,8 +11263,43 @@
       }
     },
     "page": {
+      "loadFailed": "No se pudo cargar este agente.",
+      "files": "{count, plural, one {# archivo subido} other {# archivos subidos}}",
+      "unusable": {
+        "label": "No disponible para ti",
+        "value": "{names}. Un chat con este agente funciona sin ellas."
+      },
+      "agentId": "ID del agente",
+      "avatar": {
+        "change": "Cambiar avatar",
+        "saveFailed": "No se pudo guardar el avatar. Inténtalo de nuevo."
+      },
+      "tabs": {
+        "activity": "Actividad",
+        "overview": "Resumen",
+        "instructions": "Instrucciones",
+        "knowledge": "Conocimiento",
+        "knowledgeCount": "Conocimiento · {count}",
+        "tools": "Herramientas",
+        "toolsCount": "Herramientas · {count}",
+        "settings": "Configuración"
+      },
       "edit": {
+        "save": "Guardar",
+        "saved": "Agente guardado.",
+        "failed": "No se pudo guardar el agente: {detail}",
+        "uploading": "Espere a que terminen de subirse los archivos.",
+        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados.",
+        "unsaved": "Cambios sin guardar",
+        "invalid": "Corrija los campos marcados y luego guarde.",
         "cancel": "Cancelar"
+      },
+      "on": "Activado",
+      "knowledge": {
+        "documentSets": "Conjuntos de documentos",
+        "sources": "Carpetas y espacios",
+        "documents": "Documentos",
+        "files": "Archivos"
       },
       "settings": {
         "labels": "Etiquetas",
@@ -11265,6 +11309,7 @@
         "modelLoadFailed": "El modelo no se cargó",
         "globalDefaultModel": "Predeterminado global ({model})"
       },
+      "nothingSet": "No hay nada configurado en esta pestaña.",
       "create": {
         "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",
         "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas del borrador no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración:",
@@ -18238,14 +18283,14 @@
       "description": "Descripción",
       "noDescription": "Sin descripción.",
       "notFound": "No disponible",
-      "notFoundMessage": "{kind, select, skill {Esta habilidad no está disponible} plugin {Este plugin no está disponible} integration {Esta integración no está disponible} other {Este elemento no está disponible}} para ti, o se eliminó.",
+      "notFoundMessage": "{kind, select, skill {Esta habilidad no está disponible} plugin {Este plugin no está disponible} integration {Esta integración no está disponible} agent {Este agente no está disponible} other {Este elemento no está disponible}} para ti, o se eliminó.",
       "source": {
         "label": "Origen",
         "status": "Estado"
       },
       "header": {
-        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} other {elemento}}",
-        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} other {elemento}}",
+        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} agent {agente} other {elemento}}",
+        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} agent {agente} other {elemento}}",
         "manageInAdmin": "Gestionar en Administración",
         "tryInChat": "Probar en el chat",
         "moreActions": "Más acciones"
@@ -18382,7 +18427,7 @@
           "managePlugin": "Gestionar plugin",
           "viewPlugin": "Ver plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} other {Tu organización requiere esta integración.}}"
+        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} agent {Tu organización exige este agente.} other {Tu organización requiere esta integración.}}"
       }
     },
     "adminSource": {

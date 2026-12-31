@@ -166,6 +166,18 @@ export class ChatPage {
     );
   }
 
+  /** The rendered avatar image of agent `agentId`. */
+  agentAvatarImage(agentId: number): Locator {
+    return this.page
+      .locator(`img[src^="/api/persona/${agentId}/avatar"]`)
+      .first();
+  }
+
+  /** The frame around agent `agentId`'s avatar image, for a screenshot. */
+  agentAvatarFrame(agentId: number): Locator {
+    return this.agentAvatarImage(agentId).locator("..");
+  }
+
   /** The first step card of the latest reply is the element that
    * `markFirstRunStep` marked: the reply did not mount it again. */
   async expectFirstRunStepKept(): Promise<void> {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useSkillVersions } from "@/lib/plugins/hooks";
 import useSWR, { useSWRConfig } from "swr";
+import { SvgShare } from "@opal/icons";
 import { Button, MessageCard } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
@@ -301,7 +302,9 @@ export default function CustomizeSkillPage({
           content: (
             <DetailOverview
               description={{ text: skill.description }}
-              facts={[...audience.facts(skill)]}
+              facts={[
+                ...audience.facts(skill, { ownerInHeader: meta !== undefined }),
+              ]}
             />
           ),
         },
@@ -470,6 +473,7 @@ export default function CustomizeSkillPage({
           secondary: actions?.share
             ? {
                 label: t("share"),
+                icon: SvgShare,
                 onClick: () => setSharing("share"),
               }
             : undefined,

@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "独立用户总数"
-      },
-      "unknownError": {
-        "message": "发生未知错误"
       }
     },
     "agents": {
@@ -10809,7 +10806,7 @@
         "message": "无法更新固定状态，请重试。"
       },
       "share": {
-        "tooltip": "分享智能体"
+        "tooltip": "分享"
       },
       "unpin": {
         "tooltip": "从侧边栏取消固定"
@@ -11154,6 +11151,7 @@
         "toasts": {
           "accessRemoved": "已移除访问权限。",
           "ownershipTransferred": "所有权已转移。",
+          "policyNotSaved": "共享已更新，但可用性未保存：{error}",
           "sharingUpdated": "分享设置已更新。"
         },
         "transfer": {
@@ -11172,6 +11170,13 @@
         },
         "organizationAccess": {
           "title": "组织中的所有人"
+        },
+        "policy": {
+          "title": "可用性",
+          "description": "选择成员获取此智能体的方式。",
+          "groupSection": "{name} 的可用性",
+          "sameAsEveryone": "与所有人相同",
+          "groupSummary": "可用性：{setting}"
         }
       },
       "viewer": {
@@ -11217,6 +11222,10 @@
         },
         "public": {
           "label": "对您的组织可用"
+        },
+        "links": {
+          "chat": "聊天",
+          "copyAgentId": "复制智能体 ID"
         }
       }
     },
@@ -11254,8 +11263,43 @@
       }
     },
     "page": {
+      "loadFailed": "无法加载此智能体。",
+      "files": "{count, plural, other {# 个已上传文件}}",
+      "unusable": {
+        "label": "你无法使用",
+        "value": "{names}。与此智能体的对话将在没有它们的情况下运行。"
+      },
+      "agentId": "智能体 ID",
+      "avatar": {
+        "change": "更改头像",
+        "saveFailed": "无法保存头像。请重试。"
+      },
+      "tabs": {
+        "activity": "活动",
+        "overview": "概览",
+        "instructions": "指令",
+        "knowledge": "知识",
+        "knowledgeCount": "知识 · {count}",
+        "tools": "工具",
+        "toolsCount": "工具 · {count}",
+        "settings": "设置"
+      },
       "edit": {
+        "save": "保存",
+        "saved": "已保存智能体。",
+        "failed": "无法保存智能体：{detail}",
+        "uploading": "请等待文件上传完成。",
+        "reloadFailed": "页面未重新加载。请重新加载页面以查看已保存的更改。",
+        "unsaved": "未保存的更改",
+        "invalid": "请修正标记的字段，然后保存。",
         "cancel": "取消"
+      },
+      "on": "开启",
+      "knowledge": {
+        "documentSets": "文档集",
+        "sources": "文件夹和空间",
+        "documents": "文档",
+        "files": "文件"
       },
       "settings": {
         "labels": "标签",
@@ -11265,6 +11309,7 @@
         "modelLoadFailed": "模型未能加载",
         "globalDefaultModel": "全局默认 ({model})"
       },
+      "nothingSet": "此标签页中没有任何设置。",
       "create": {
         "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。",
         "overridesLeftOut": "草稿中的部分工具参数覆盖无效，因此创建的代理不包含这些覆盖。请在“设置”标签页中重新设置：",
@@ -18238,14 +18283,14 @@
       "description": "描述",
       "noDescription": "没有描述。",
       "notFound": "不可用",
-      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} other {项目}}对你不可用，或已被移除。",
+      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} agent {智能体} other {项目}}对你不可用，或已被移除。",
       "source": {
         "label": "来源",
         "status": "状态"
       },
       "header": {
-        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
-        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} agent {智能体} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} agent {智能体} other {项目}}",
         "manageInAdmin": "在管理后台中管理",
         "tryInChat": "在聊天中试用",
         "moreActions": "更多操作"
@@ -18382,7 +18427,7 @@
           "managePlugin": "管理插件",
           "viewPlugin": "查看插件"
         },
-        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} other {你的组织要求使用此集成。}}"
+        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} agent {你的组织要求使用此智能体。} other {你的组织要求使用此集成。}}"
       }
     },
     "adminSource": {

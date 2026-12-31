@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "合計ユニークユーザー数"
-      },
-      "unknownError": {
-        "message": "不明なエラーが発生しました"
       }
     },
     "agents": {
@@ -10809,7 +10806,7 @@
         "message": "ピン留めを更新できませんでした。もう一度お試しください。"
       },
       "share": {
-        "tooltip": "エージェントを共有"
+        "tooltip": "共有"
       },
       "unpin": {
         "tooltip": "サイドバーのピン留めを解除"
@@ -11154,6 +11151,7 @@
         "toasts": {
           "accessRemoved": "アクセス権を削除しました。",
           "ownershipTransferred": "オーナー権限を譲渡しました。",
+          "policyNotSaved": "共有を更新しましたが、利用可否は保存されませんでした: {error}",
           "sharingUpdated": "共有設定を更新しました。"
         },
         "transfer": {
@@ -11172,6 +11170,13 @@
         },
         "organizationAccess": {
           "title": "組織の全員"
+        },
+        "policy": {
+          "title": "利用可否",
+          "description": "メンバーがこのエージェントを利用する方法を選択します。",
+          "groupSection": "{name} の利用可否",
+          "sameAsEveryone": "全員と同じ",
+          "groupSummary": "利用可否: {setting}"
         }
       },
       "viewer": {
@@ -11217,6 +11222,10 @@
         },
         "public": {
           "label": "組織で利用可能"
+        },
+        "links": {
+          "chat": "チャット",
+          "copyAgentId": "エージェント ID をコピー"
         }
       }
     },
@@ -11254,8 +11263,43 @@
       }
     },
     "page": {
+      "loadFailed": "このエージェントを読み込めませんでした。",
+      "files": "{count, plural, other {アップロードしたファイル # 件}}",
+      "unusable": {
+        "label": "利用できません",
+        "value": "{names}。このエージェントとのチャットはこれらなしで動作します。"
+      },
+      "agentId": "エージェント ID",
+      "avatar": {
+        "change": "アバターを変更",
+        "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
+      },
+      "tabs": {
+        "activity": "アクティビティ",
+        "overview": "概要",
+        "instructions": "指示",
+        "knowledge": "ナレッジ",
+        "knowledgeCount": "ナレッジ · {count}",
+        "tools": "ツール",
+        "toolsCount": "ツール · {count}",
+        "settings": "設定"
+      },
       "edit": {
+        "save": "保存",
+        "saved": "エージェントを保存しました。",
+        "failed": "エージェントを保存できませんでした: {detail}",
+        "uploading": "ファイルのアップロードが終わるまでお待ちください。",
+        "reloadFailed": "ページが再読み込みされませんでした。保存した変更を表示するには、ページを再読み込みしてください。",
+        "unsaved": "未保存の変更",
+        "invalid": "マークされたフィールドを修正してから保存してください。",
         "cancel": "キャンセル"
+      },
+      "on": "オン",
+      "knowledge": {
+        "documentSets": "ドキュメントセット",
+        "sources": "フォルダーとスペース",
+        "documents": "ドキュメント",
+        "files": "ファイル"
       },
       "settings": {
         "labels": "ラベル",
@@ -11265,6 +11309,7 @@
         "modelLoadFailed": "モデルを読み込めませんでした",
         "globalDefaultModel": "グローバルデフォルト ({model})"
       },
+      "nothingSet": "このタブには設定がありません。",
       "create": {
         "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。",
         "overridesLeftOut": "下書きの一部のツール引数の上書きが無効だったため、それらを除いてエージェントを作成しました。設定タブで再度設定してください:",
@@ -18238,14 +18283,14 @@
       "description": "説明",
       "noDescription": "説明はありません。",
       "notFound": "利用できません",
-      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} other {項目}}は利用できないか、削除されました。",
+      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} agent {エージェント} other {項目}}は利用できないか、削除されました。",
       "source": {
         "label": "提供元",
         "status": "状態"
       },
       "header": {
-        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} other {項目}}を編集",
-        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} other {項目}}を削除",
+        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} agent {エージェント} other {項目}}を編集",
+        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} agent {エージェント} other {項目}}を削除",
         "manageInAdmin": "管理画面で管理",
         "tryInChat": "チャットで試す",
         "moreActions": "その他の操作"
@@ -18382,7 +18427,7 @@
           "managePlugin": "プラグインを管理",
           "viewPlugin": "プラグインを表示"
         },
-        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} other {この連携は組織で必須です。}}"
+        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} agent {このエージェントは組織で必須に設定されています。} other {この連携は組織で必須です。}}"
       }
     },
     "adminSource": {
