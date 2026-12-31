@@ -21,6 +21,8 @@ interface UsageTableProps {
   rows: UsageTableRow[] | undefined;
   nameHeader: string;
   icon: (row: UsageTableRow) => IconFunctionComponent;
+  /** The icon is an avatar, drawn larger. */
+  avatar?: boolean;
   onRowClick?: (row: UsageTableRow) => void;
   getRowLabel?: (row: UsageTableRow) => string;
 }
@@ -30,6 +32,7 @@ export default function UsageTable({
   rows,
   nameHeader,
   icon,
+  avatar,
   onRowClick,
   getRowLabel,
 }: UsageTableProps) {
@@ -62,7 +65,7 @@ export default function UsageTable({
       ),
     });
     return [
-      { kind: "qualifier", content: "icon", icon },
+      { kind: "qualifier", content: "icon", icon, avatar },
       {
         kind: "data",
         field: "name",
@@ -111,7 +114,7 @@ export default function UsageTable({
         false
       ),
     ];
-  }, [t, locale, nameHeader, icon, clickable]);
+  }, [t, locale, nameHeader, icon, avatar, clickable]);
 
   if (!rows) return <BlockLoader />;
 

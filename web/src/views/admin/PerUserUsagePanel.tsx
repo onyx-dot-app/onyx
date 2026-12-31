@@ -4,14 +4,15 @@ import React, { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCreateModal } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { SvgUser } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { type UsageExportRecord, useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
+import UserAvatar from "@/refresh-components/avatars/UserAvatar";
 import UsageStats from "@/sections/usage/UsageStats";
-import UsageTable from "@/sections/usage/UsageTable";
+import UsageTable, { type UsageTableRow } from "@/sections/usage/UsageTable";
 import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
 
 function formatDate(value: string, locale: string): string {
@@ -37,6 +38,11 @@ function topKeyBySpend(
     }
   }
   return top;
+}
+
+// Declared here so the table's columns stay the same between renders.
+function userAvatar(row: UsageTableRow): IconFunctionComponent {
+  return (props) => <UserAvatar name={null} email={row.id} size={props.size} />;
 }
 
 interface PerUserUsagePanelProps {
@@ -170,7 +176,8 @@ export default function PerUserUsagePanel({
           <UsageTable
             rows={rows}
             nameHeader={tUsage("spendByUser.columns.user.header")}
-            icon={() => SvgUser}
+            avatar
+            icon={userAvatar}
             onRowClick={(row) => {
               setSelectedEmail(row.id);
               detailModal.toggle(true);
