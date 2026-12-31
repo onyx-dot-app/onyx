@@ -186,8 +186,8 @@ the comment routes) read the role on each call ([[#page-reader-check]]). The own
 shares under `/chat/pages/{artifact_id}/shares`: `GET`
 (`list_hosted_page_shares`) lists the users by email and the groups by name,
 never a group's members, and `PUT` and `DELETE` on `.../users/{user_id}` and
-`.../groups/{group_id}` set and remove one share. There, a user that the page
-is shared with gets `INSUFFICIENT_PERMISSIONS`. The Enterprise function
+`.../groups/{group_id}` set and remove one share. There, any other reader of
+the page gets `INSUFFICIENT_PERMISSIONS`. The Enterprise function
 `backend/ee/onyx/db/hosted_page.py:set_page_group_share__no_commit` writes a
 group share. It refuses below the Enterprise tier and for a default group.
 It also refuses a group that the group picker
@@ -302,8 +302,8 @@ run a page, in the page's own view and in a chat's file tab
 `server/query_and_chat/chat_backend.py:record_hosted_page_open`), and the
 server records it at most once an hour
 (`backend/onyx/db/hosted_page.py:record_page_open__no_commit`). A read of the page is not
-an open. An open by a user that the page is shared with counts as one, and
-the warning goes to the owner only. The task
+an open. An open by a user that the page is shared with counts as one, an
+admin read counts as none, and the warning goes to the owner only. The task
 `background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
 starts a warning week for each page that nobody opened for the retention
 period less a week, and notifies the page's owner
@@ -698,7 +698,8 @@ menu. Delete asks first because it removes the shares and deletes the comments. 
 page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a change in the dialog reads the page again. Any other reader gets the owner's
-email and their own role in the second row and no link to the chat, whatever `chat_id` the server
+email and their own role in the second row, or "Owned by" with the owner's email and "Admin view" in an
+admin read (`admin_read`), and no link to the chat, whatever `chat_id` the server
 sends, because a share of a page is no share of its chat. The bar and the
 menu name no publisher: the owner's version history names the publisher of
 each version. An `EDITOR` gets Edit in a new chat in the menu: a link to a new chat whose
