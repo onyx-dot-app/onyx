@@ -63,6 +63,8 @@ from onyx.integrations.directory import directory_entries
 from onyx.integrations.keep_alive import (
     _ATTEMPT_KEY_PREFIX,
     MAX_RENEWAL_THREADS,
+    _stopping,
+    finish_renewals,
     renew_idle_in_background,
     renewal_work,
 )
@@ -821,6 +823,38 @@ def test_idle_sign_ins_of_a_server_that_does_not_answer_take_few_threads(
     renew_idle_in_background(connections[MAX_RENEWAL_THREADS:])
     assert renewal_work.wait_idle(timeout=30)
     assert len(token_endpoint.requests) == count
+
+
+def test_a_stop_of_the_server_saves_the_renewal_that_runs_and_starts_no_other(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    connections = []
+    for _ in range(2):
+        _, connection_id = _oauth_openapi(db_session, integration_ids, user)
+        connection = get_connection_by_id(db_session, connection_id)
+        assert connection is not None
+        connections.append(connection)
+    token_endpoint.release = threading.Event()
+    renew_idle_in_background(connections)
+    assert token_endpoint.entered.wait(timeout=30)
+
+    stop = threading.Thread(target=finish_renewals)
+    stop.start()
+    while not _stopping.is_set():
+        stop.join(timeout=0.01)
+    token_endpoint.release.set()
+    stop.join(timeout=30)
+
+    assert not stop.is_alive()
+    assert len(token_endpoint.requests) == 1
+    db_session.expire_all()
+    assert [read_connection_secret(c).refresh_token for c in connections] == [
+        "new-refresh",
+        "refresh",
+    ]
 
 
 def test_a_revoked_sign_in_fails_its_call_and_then_gives_no_tool(

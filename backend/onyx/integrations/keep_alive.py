@@ -31,6 +31,7 @@ MAX_RENEWAL_THREADS = 4
 _SHUTDOWN_WAIT_S = 35.0
 _free_threads = threading.BoundedSemaphore(MAX_RENEWAL_THREADS)
 renewal_work = WorkTracker()
+_stopping = threading.Event()
 
 
 def is_idle(connection: IntegrationConnection) -> bool:
@@ -64,7 +65,7 @@ def renew_idle_in_background(connections: Collection[IntegrationConnection]) -> 
 def _renew_idle(idle: Collection[tuple[int, int]]) -> None:
     try:
         for connection_id, integration_id in idle:
-            if not threading.main_thread().is_alive():
+            if _stopping.is_set() or not threading.main_thread().is_alive():
                 return
             if get_cache_backend().set_if_absent(
                 f"{_ATTEMPT_KEY_PREFIX}{connection_id}", 1, ex=_ATTEMPT_INTERVAL_S
@@ -88,9 +89,13 @@ def _renew(connection_id: int, integration_id: int) -> None:
 
 
 def finish_renewals() -> None:
-    """Wait for the renewals before the API server stops: the service can have
+    """Wait for the renewal of each thread before the API server stops: the service can have
     ended the old refresh token. uvicorn ends the process with a signal, so the
     exit does not wait for the threads. The exit of a worker does: they are not
     daemons."""
-    if not renewal_work.wait_idle(_SHUTDOWN_WAIT_S):
-        logger.warning("Sign-in renewals did not end before the shutdown")
+    _stopping.set()
+    try:
+        if not renewal_work.wait_idle(_SHUTDOWN_WAIT_S):
+            logger.warning("Sign-in renewals did not end before the shutdown")
+    finally:
+        _stopping.clear()
