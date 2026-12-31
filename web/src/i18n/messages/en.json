@@ -13092,6 +13092,12 @@
             "named": {
               "status": "{phase, select, running {Publishing **{name}**...} failed {Could not publish **{name}**} other {Published **{name}**}}"
             },
+            "page": {
+              "status": "Published version {version} of **{name}**",
+              "openButton": {
+                "label": "Open artifact"
+              }
+            },
             "failed": {
               "status": "Could not publish files"
             }
@@ -14097,6 +14103,12 @@
         },
         "saveError": "Could not update the sharing. Try again.",
         "saveFailedFor": "Not saved for {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "tooMany": "This artifact asked for its data too many times at once.",
+          "unavailable": "The data is not available now."
+        }
       },
       "sharedList": {
         "title": "Shared Artifacts",
@@ -18367,6 +18379,7 @@
           "description": "Each run publishes a new version of this artifact. A run succeeds only when it updates the artifact.",
           "placeholder": "Choose an artifact",
           "none": "None",
+          "sharedBy": "Shared by {owner}",
           "empty": "You have no published artifacts yet. Build an artifact in a chat and publish it, then choose it here.",
           "gone": "This artifact is gone. Choose another artifact or None, then save.",
           "loadFailed": "Could not load your published artifacts.",

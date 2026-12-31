@@ -1399,6 +1399,7 @@ def save_chat_artifact(
     expected_version: int | None = None,
     version_reason: str | None = None,
     rename: bool = False,
+    check: Callable[[Session], None] | None = None,
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     artifact `target`: the root chat's artifact at a path, or an existing
@@ -1406,7 +1407,9 @@ def save_chat_artifact(
     With `expected_version`, the save raises ArtifactVersionConflict, and
     keeps nothing, unless that is the artifact's newest available version
     (`_newest_available_version`) when the save holds the artifact's row
-    lock; the new version is still the highest number plus one.
+    lock; the new version is still the highest number plus one. `check` runs
+    in the transaction that holds that lock, and the save keeps nothing when
+    it raises.
     An artifact that is gone, or whose chat is deleted, raises
     ArtifactNotFound. KeptTitle.NEWEST takes the title of that newest
     available version. `thumbnail` is a JPEG of the file's first page, and
@@ -1521,6 +1524,9 @@ def save_chat_artifact(
             ).one_or_none()
             if locked is None:
                 raise ArtifactNotFound(target.artifact_id)
+        # Before the version check, whose error names the newest version.
+        if check is not None:
+            check(db_session)
         newest = _newest_available_version()
         current = db_session.scalar(
             select(newest.c.version)
@@ -1616,7 +1622,7 @@ def save_chat_artifact(
 
 
 def append_copied_artifact_version(
-    source: ListedArtifact | PublishedFileView,
+    source: ListedArtifact,
     *,
     artifact_id: UUID,
     name: str,

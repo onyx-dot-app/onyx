@@ -26,6 +26,7 @@ import type {
   MemoryToolNoAccess,
   OpenUrlStart,
   OpenUrlUrls,
+  PublishedPageVersion,
   PythonToolDelta,
   PythonToolStart,
   ReasoningDelta,
@@ -538,8 +539,11 @@ export interface PublishedFile {
 
 export interface PublishFilesEnd extends BaseObj {
   type: "publish_files_end";
-  // In the order of the start's files. Empty when the call failed
+  // In the order of the start's files. Empty when the call failed, and for
+  // an editor's publish of another user's page
   files: PublishedFile[];
+  // The page's new version, for a publish of a hosted page
+  page?: PublishedPageVersion | null;
   error: string | null;
 }
 

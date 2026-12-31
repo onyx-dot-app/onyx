@@ -1182,8 +1182,10 @@ class ChatTurnSetup(BaseModel):
     browser_target: BrowserTarget | None = None
     browser_switch: bool = False
     # The turn has the sandbox tools and hosted pages were on when it began,
-    # so its agent can host a page that it built. Never in the chat of an
-    # automation run with a page.
+    # so its agent can host a page that it built and publish a version of a
+    # page that the user can edit. Never in the chat of an automation run
+    # with a page. With either one, the agent can read and write a page's
+    # saved data.
     host_page: bool = False
     # In place of `host_page` in the chat of an automation run with a page:
     # its agent can publish a version of that page.

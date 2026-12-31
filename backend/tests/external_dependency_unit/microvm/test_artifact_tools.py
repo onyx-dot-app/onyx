@@ -158,6 +158,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
     VmChatFile,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    ReadPageDataTool,
+    WritePageDataTool,
+)
 from onyx.tools.tool_implementations.sandbox.page_tools import (
     HostPageTool,
     PublishPageTool,
@@ -1590,7 +1594,7 @@ def test_a_chat_gets_the_page_tools_only_while_hosted_pages_are_on(
         monkeypatch=monkeypatch,
     ).send(llm)
     offered = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
-    page_tools = {HostPageTool.NAME}
+    page_tools = {HostPageTool.NAME, ReadPageDataTool.NAME, WritePageDataTool.NAME}
     assert offered & page_tools == (page_tools if hosted_pages else set())
 
 
@@ -1645,10 +1649,12 @@ def test_the_run_of_an_automation_with_a_page_publishes_the_pages_next_version(
         db_session.commit()
         return chat, run
 
+    data_tools = {ReadPageDataTool.NAME, WritePageDataTool.NAME}
+
     def offered(llm: ChatLLM) -> set[str]:
         """Which of the page tools the turn's model got."""
         names = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
-        return names & {PublishPageTool.NAME, HostPageTool.NAME}
+        return names & ({PublishPageTool.NAME, HostPageTool.NAME} | data_tools)
 
     chat, run = run_chat(page_id)
     sandbox.write_file(chat.ref(db_session), "report.html", b"<h1>v2</h1>")
@@ -1664,7 +1670,7 @@ def test_the_run_of_an_automation_with_a_page_publishes_the_pages_next_version(
     )
     parts = chat.send(llm)
 
-    assert offered(llm) == {PublishPageTool.NAME}
+    assert offered(llm) == {PublishPageTool.NAME} | data_tools
     start, end, section_end = _publish_packets(parts)
     assert start == packets.PublishFilesStart(
         files=[PublishFileArgument(path="report.html")]
@@ -1694,7 +1700,7 @@ def test_the_run_of_an_automation_with_a_page_publishes_the_pages_next_version(
     ):
         llm = ChatLLM([Delta(content="Done.")])
         other_chat.send(llm)
-        assert offered(llm) == {HostPageTool.NAME}
+        assert offered(llm) == {HostPageTool.NAME} | data_tools
 
 
 # Both tool families, the library tools and the artifact tool of Claude

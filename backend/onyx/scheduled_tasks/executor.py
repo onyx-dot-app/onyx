@@ -22,6 +22,7 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
+from onyx.db.hosted_page import user_id_can_edit_hosted_page
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
@@ -48,6 +49,8 @@ from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
 logger = setup_logger()
+
+PAGE_NOT_EDITABLE_DETAIL = "The automation's owner cannot edit its artifact now."
 
 
 def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> None:
@@ -132,6 +135,23 @@ def _start_run(
             db_session, task.user_id, task.page_id
         ):
             pause_for_gone_page__no_commit(db_session, task)
+            db_session.commit()
+            return None
+        # A page that is not gone can still be closed to its editor for a
+        # time (the tier of a group share). The run fails, and the task stays.
+        if task.page_id is not None and not user_id_can_edit_hosted_page(
+            db_session, task.page_id, task.user_id
+        ):
+            mark_run_status(
+                db_session=db_session,
+                run_id=run_id,
+                status=ScheduledTaskRunStatus.FAILED,
+                error_class=ScheduledTaskErrorClass.PAGE_NOT_UPDATED,
+                error_detail=PAGE_NOT_EDITABLE_DETAIL,
+            )
+            notify_run_owner__no_commit(
+                db_session, run, NotificationType.SCHEDULED_TASK_FAILED
+            )
             db_session.commit()
             return None
         user = task.user

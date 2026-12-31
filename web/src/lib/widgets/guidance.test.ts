@@ -189,13 +189,36 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
   );
   expect(members.size).toBeGreaterThan(3);
-  expect([...named].sort()).toEqual([...members].sort());
+  // The artifact skill names the saved data, which only a page has.
+  expect([...named, "data"].sort()).toEqual([...members].sort());
   for (const global of ["sendPrompt", "openLink"]) {
     expect(guidanceText()).toContain(`${global}(`);
     expect(WIDGET_BRIDGE_SCRIPT).toContain(
       `Object.defineProperty(window, "${global}"`
     );
   }
+});
+
+test("the artifact skill names exactly the functions of a page's onyx.data", () => {
+  const declaration = WIDGET_BRIDGE_SCRIPT.slice(
+    WIDGET_BRIDGE_SCRIPT.indexOf("var pageData = Object.freeze({")
+  );
+  const members = Array.from(
+    declaration
+      .slice(0, declaration.indexOf("\n  });"))
+      .matchAll(/^ {4}([a-z]+): function/gm),
+    ([, name]) => name!
+  );
+  const named = new Set(
+    Array.from(
+      readFileSync(HOSTED_PAGE_SKILL, "utf8").matchAll(
+        /\bonyx\.data\.([a-zA-Z]+)/g
+      ),
+      ([, name]) => name!
+    )
+  );
+  expect(members.length).toBeGreaterThan(3);
+  expect([...named].sort()).toEqual([...members].sort());
 });
 
 test("the artifact skill or the guidance names each class of the page look, and the skill's checker knows it", () => {

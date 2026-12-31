@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
 from onyx.auth.api_key import get_api_key_from_request
+from onyx.auth.constants import NO_STORE_HEADERS
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import (
     has_explicit_permission,
@@ -206,6 +207,14 @@ from onyx.db.hosted_page import (
     search_hosted_pages,
     set_page_user_share__no_commit,
     stop_hosting_chat_artifact__no_commit,
+    user_can_edit_hosted_page,
+)
+from onyx.db.hosted_page_data import (
+    HOSTED_PAGE_DATA_VALUE_MAX_BYTES,
+    delete_page_data__no_commit,
+    get_page_data_entries,
+    get_page_data_value,
+    write_page_data__no_commit,
 )
 from onyx.db.incognito import (
     is_incognito_teardown_target,
@@ -301,6 +310,9 @@ from onyx.server.query_and_chat.models import (
     ChatSubagentHistory,
     CurrentStreamInfo,
     EditableHostedPage,
+    HostedPageDataEntry,
+    HostedPageDataValue,
+    HostedPageDataWrite,
     HostedPageForReader,
     HostedPageSearchResponse,
     HostedPageShareRequest,
@@ -344,7 +356,7 @@ from onyx.server.usage_limits import (
     is_usage_limits_enabled,
     record_usage,
 )
-from onyx.server.utils import get_json_line
+from onyx.server.utils import bounded_body_route, get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
@@ -1599,7 +1611,8 @@ def list_editable_hosted_pages(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PaginatedReturn[EditableHostedPage]:
-    """The hosted pages that the user can edit, latest change first: the pages
+    """The hosted pages that the user can edit, their own and those that
+    another user shares with them as editor, latest change first: the pages
     that an automation of the user can refresh."""
     require_hosted_pages()
     pages, total = list_pages_editable_by_user(
@@ -1848,8 +1861,8 @@ def get_hosted_page(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> HostedPageView:
     """The newest version of a hosted page, for its owner and for a user
-    that it is shared with. No cache keeps it, so a page that stops being hosted
-    or shared stops being served."""
+    that it is shared with. No cache keeps it, so a page that stops being
+    hosted or shared stops being served."""
     # A short session: the file read holds no database connection.
     with get_session_with_current_tenant() as db_session:
         page = _page_for_reader(artifact_id, user, db_session)
@@ -1883,6 +1896,99 @@ def get_hosted_page(
         role=page.role,
         has_shares=has_shares,
     )
+
+
+# The body of a saved data write: the value's JSON and the revision beside it.
+_PAGE_DATA_WRITE_MAX_BYTES = HOSTED_PAGE_DATA_VALUE_MAX_BYTES + 1024
+
+
+def _page_for_writer(artifact_id: UUID, user: User, db_session: Session) -> None:
+    """As `_page_for_reader`, and INSUFFICIENT_PERMISSIONS for a user who can
+    open the page through a share but cannot edit it."""
+    _page_for_reader(artifact_id, user, db_session)
+    if not user_can_edit_hosted_page(db_session, artifact_id, user):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You can open this artifact, but you cannot change its saved data.",
+        )
+
+
+@router.get("/pages/{artifact_id}/data")
+def list_hosted_page_data(
+    artifact_id: UUID,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[HostedPageDataEntry]:
+    """Every saved value of the hosted page by name, with its revision and
+    size. It leaves out the values, which together can pass what one
+    response holds."""
+    _page_for_reader(artifact_id, user, db_session)
+    response.headers.update(NO_STORE_HEADERS)
+    return get_page_data_entries(db_session, artifact_id)
+
+
+@router.get("/pages/{artifact_id}/data/{name}")
+def get_hosted_page_data(
+    artifact_id: UUID,
+    name: str,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageDataValue | None:
+    """A saved value of the hosted page. It returns null when the page has
+    no value of this name."""
+    _page_for_reader(artifact_id, user, db_session)
+    response.headers.update(NO_STORE_HEADERS)
+    return get_page_data_value(db_session, artifact_id, name)
+
+
+def write_hosted_page_data(
+    artifact_id: UUID,
+    name: str,
+    write: HostedPageDataWrite,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> HostedPageDataEntry:
+    """Saves a value of the hosted page and returns its new revision. The
+    write names the revision that its writer read, null for a new name:
+    CONFLICT when the value has another one now."""
+    _page_for_writer(artifact_id, user, db_session)
+    entry = write_page_data__no_commit(
+        db_session,
+        artifact_id,
+        name,
+        write.value,
+        revision=write.revision,
+        user_id=user.id,
+    )
+    db_session.commit()
+    return entry
+
+
+# The route class refuses a larger body before FastAPI reads and parses it.
+router.add_api_route(
+    "/pages/{artifact_id}/data/{name}",
+    write_hosted_page_data,
+    methods=["PUT"],
+    route_class_override=bounded_body_route(_PAGE_DATA_WRITE_MAX_BYTES),
+)
+
+
+@router.delete("/pages/{artifact_id}/data/{name}")
+def delete_hosted_page_data(
+    artifact_id: UUID,
+    name: str,
+    revision: int = Query(),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Deletes a saved value of the hosted page. `revision` is the revision
+    that the caller read: CONFLICT when the value has another one now. A
+    name with no value stays so."""
+    _page_for_writer(artifact_id, user, db_session)
+    delete_page_data__no_commit(db_session, artifact_id, name, revision=revision)
+    db_session.commit()
 
 
 def _readable_chat_file_record(

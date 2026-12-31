@@ -33,6 +33,12 @@ import {
   widgetThemeVariables,
   type WidgetThemeMode,
 } from "@onyx-ai/shared/widgets";
+import {
+  PAGE_DATA_NO_USER_ACTION,
+  refusePageData,
+  type PageAnswer,
+  type PageDataHandler,
+} from "@/lib/hostedPages/data";
 import { parseWidgetMessage } from "@/lib/widgets/messages";
 import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
@@ -44,6 +50,8 @@ const MOUNT_MARGIN = "800px 0px";
 export const WIDGET_READY_TIMEOUT_MS = 5000;
 /** A visual whose bridge has not said `alive` for this long is gone. */
 export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
+/** The most requests of one page to the Onyx page that wait for their turn. */
+export const PAGE_DATA_MAX_QUEUED = 100;
 
 /**
  * Sends a visual's message as the user's next message; resolves to false
@@ -54,6 +62,13 @@ export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
 export const WidgetSendContext = createContext<
   ((text: string) => Promise<boolean>) | null
 >(null);
+
+/**
+ * Answers the saved data requests of the hosted page in a `WidgetCard`. The
+ * page's view provides it. Without it, a
+ * page's requests get no answer. A visual has no saved data.
+ */
+export const PageDataContext = createContext<PageDataHandler | null>(null);
 
 interface WidgetCardProps {
   /** The visual's snake_case ID, or a hosted page's name. */
@@ -87,9 +102,11 @@ export const WidgetCard = memo(function WidgetCard({
   page = false,
 }: WidgetCardProps) {
   const t = useTranslations("chat.messages.widget");
+  const tData = useTranslations("chat.hostedPage.dataRequest.error");
   const mode: WidgetThemeMode =
     useTheme().resolvedTheme === "dark" ? "dark" : "light";
   const send = useContext(WidgetSendContext);
+  const pageData = useContext(PageDataContext);
   const observeNearViewport = useOptionalScrollContainer()?.observeNearViewport;
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [near, setNear] = useState(state === "streaming" || page);
@@ -116,6 +133,14 @@ export const WidgetCard = memo(function WidgetCard({
   const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
   const lastLinkAt = useRef(-Infinity);
+  // A page's requests for its saved data run
+  // one at a time, in the order it made them, so the page cannot load the
+  // server more than its answers allow.
+  const dataQueue = useRef(Promise.resolve());
+  const dataQueued = useRef(0);
+  // Ends with the mounted frame. A new document counts its ids from 1 again,
+  // so an answer goes only to the document that asked.
+  const frameGone = useRef<AbortSignal | null>(null);
   // What the live document last got, and whether that was the final code.
   const rendered = useRef<{ markup: string; final: boolean } | null>(null);
 
@@ -164,7 +189,10 @@ export const WidgetCard = memo(function WidgetCard({
       secret,
       live,
       srcDoc: page
-        ? buildPageFrameDocument({ ...content, title })
+        ? buildPageFrameDocument({
+            ...content,
+            title,
+          })
         : buildWidgetDocument({ ...content, live }),
     });
   }, [
@@ -194,6 +222,13 @@ export const WidgetCard = memo(function WidgetCard({
     }, WIDGET_READY_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [mount, ready, lost, retried]);
+
+  useLayoutEffect(() => {
+    if (!frame || !mount) return;
+    const gone = new AbortController();
+    frameGone.current = gone.signal;
+    return () => gone.abort();
+  }, [frame, mount]);
 
   // Listens from the commit that mounts the frame, so its first messages
   // cannot arrive before the listener.
@@ -260,11 +295,53 @@ export const WidgetCard = memo(function WidgetCard({
           setLink(message.url);
           return;
         }
+        case "listData":
+        case "getData":
+        case "setData":
+        case "deleteData": {
+          const gone = frameGone.current;
+          if (!page || !pageData || !gone) return;
+          // The page's frame is the one frame of its wrapper, which passes
+          // no message down.
+          const answer = (outcome: PageAnswer) => {
+            if (gone.aborted) return;
+            frame.contentWindow?.[0]?.postMessage(
+              { type: "data", id: message.id, ...outcome },
+              "*"
+            );
+          };
+          // A write takes the user action gate of a message. The frame's
+          // bridge allows one write for each action, which only it can count.
+          if (
+            (message.type === "setData" || message.type === "deleteData") &&
+            !userActed()
+          ) {
+            answer(refusePageData("no_user_action", PAGE_DATA_NO_USER_ACTION));
+            return;
+          }
+          if (dataQueued.current >= PAGE_DATA_MAX_QUEUED) {
+            answer(refusePageData("too_many", tData("tooMany")));
+            return;
+          }
+          dataQueued.current += 1;
+          const run = async () => {
+            try {
+              if (!gone.aborted) answer(await pageData(message, gone));
+            } catch {
+              answer(refusePageData("unavailable", tData("unavailable")));
+            } finally {
+              dataQueued.current -= 1;
+            }
+          };
+          // A request runs also after one that threw.
+          dataQueue.current = dataQueue.current.then(run, run);
+          return;
+        }
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [frame, mount, send, page]);
+  }, [frame, mount, send, page, pageData, tData]);
 
   // A hidden tab slows the frame's timers, so only a visible tab counts
   // the silence, from when it shows again.

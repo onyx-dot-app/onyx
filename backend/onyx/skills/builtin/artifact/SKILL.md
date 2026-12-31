@@ -1,6 +1,6 @@
 ---
 name: artifact
-description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
+description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
 ---
 
 # Published artifacts
@@ -14,12 +14,12 @@ A published artifact runs in the same sandboxed frame as a `show_widget` visual,
 ## Steps
 
 1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
-2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a published artifact cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step.
+2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a published artifact cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data).
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
 5. **Publish the file**, with a `title` in sentence case, such as "Pipeline review". The title is the page's name in Onyx.
 6. **Publish the artifact**, for the first version only: publish the published file as an artifact, with the `library_file_id` from the publish result. That returns the artifact's link.
-7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and a tool does not save entries. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
+7. **Tell the user**, in two or three sentences: what the artifact shows, that it runs in the file's tab of this chat and at its link, which you give, and the limits that matter for this page: a data page is a snapshot that you can refresh on request, made-up values are illustrative, and whether the page saves what people enter. Do not paste the page's code into the reply. When you could not publish the artifact, say in place of the link that the user selects **Open as published artifact** on the file.
 
 To change an artifact, edit the same file and publish the same path again. That adds a version, which you do not publish as an artifact again, and the user's link shows it after a reload. A new file name makes a new artifact with a new link, so keep the name.
 
@@ -29,12 +29,14 @@ When the request leaves out something that the page must show, such as a currenc
 
 An automation can name one published artifact, and each of its runs refreshes that artifact with nobody watching. The run's first message names the artifact and its library file. Such a run starts in a new chat, so the artifact's file is not in the working directory.
 
-1. Copy the newest version of the artifact's library file into the working directory.
+When the page shows its data from its [saved data](#saved-data), get the new data, read the value, and write the new data with the revision that the read gave. That is the whole refresh: publish no version. Else publish a new version:
+
+1. Copy the newest version of the artifact into the working directory, with the operation that copies a published artifact. The copy is at `pages/<page id>/<file name>`.
 2. Get the new data, then change the data block and the date in the header line. Keep the layout and the file name.
 3. Run the checker, as in step 4 above.
 4. Publish the file as the artifact's new version, with the operation that publishes the automation's artifact. Give it the version that you copied as the expected current version.
 
-Do not publish the file as a new file: the automation's artifact stays as it was. Such a run cannot publish a file as a new artifact. It cannot add a version to another published artifact. The run is a success only when it publishes a new version of its artifact. When you cannot get the new data, publish nothing and say why.
+Do not publish the file as a new file: the automation's artifact stays as it was. Such a run cannot publish a file as a new artifact. It cannot add a version to another published artifact, or read or write the saved data of another one. The run is a success only when it writes its artifact's saved data or publishes a new version of its artifact. When you cannot get the new data, write and publish nothing and say why.
 
 ## A page is not a visual
 
@@ -50,7 +52,7 @@ Do not publish the file as a new file: the automation's artifact stays as it was
 | Streaming | Draws in as you write it | Loads complete, so a script may fill in values and build table rows, in place of the guide's rule that every row and value is in the markup. Labels, headings and controls stay in the markup. A script changes a label's text only when a control changes what its value means |
 | `sendPrompt` | Sends a message to the chat | Does nothing. A page cannot talk to the chat. Leave out every `sendPrompt` call and "ask the chat" button that the guide's examples show, and the message length rules |
 | Theme switch | Updates in place | The page loads again in the new theme, so it needs no `onyx.onThemeChange` |
-| Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages) |
+| Data | Shown once, in the answer | A snapshot that people open later. See [Data that ages](#data-that-ages). A page can also keep [saved data](#saved-data), which a visual cannot |
 
 Everything else is the same: the guide's helper classes, the theme variables, the Tabler icons, `onyx.applyChartTheme(Chart)`, the chart and table switch that a card with a chart gets, the number formats and the accessibility rules.
 
@@ -60,17 +62,104 @@ The frame blocks these. The checker finds the ones it can see in the text.
 
 - **No network.** `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` fail. Put the data in the file, as JSON in a `<script type="application/json">` element.
 - **No external files.** Stylesheets, fonts, images and scripts from other addresses do not load, and an `<iframe>` cannot load an address. Use the Onyx classes in place of Tailwind or Bootstrap, the Tabler icons in place of other icon sets, and inline SVG or `data:` URLs for images. Onyx serves three libraries for a page: `/widget-libs/chart.js`, `/widget-libs/chartjs-adapter-date-fns.js` and `/widget-libs/d3.js`. Load them with the exact tags that the guide gives.
-- **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. A page that takes typed entries, such as amounts or names, says so near the fields: "Your entries are not saved." A filter or a slider needs no such line.
+- **No browser storage.** `localStorage`, `sessionStorage`, `indexedDB` and cookies throw an error, and the page has no address of its own, so `location.hash` and `history` do not keep state either. State in script variables starts over on a reload and on a theme switch. To keep something, use the page's [saved data](#saved-data). A page that takes typed entries, such as amounts or names, and does not save them says so near the fields: "Your entries are not saved." A filter or a slider needs no such line.
 - **No dialogs, navigation or forms.** `alert`, `confirm` and `prompt` show nothing, and `window.open` opens nothing. A page that navigates (`location.href = …`, `location.reload()`) stops, and the user must reload it. A form does not submit, and its `submit` event never fires. Show messages in the page, and run each action from a click handler on a `<button type="button">`, as the guide says.
 - **Links ask first.** A link to a web address opens after the user confirms it.
 - **One file.** No second page, no imports.
+
+## Saved data
+
+A published artifact has its own store of named JSON values in Onyx. Everyone who opens the artifact reads the same values, and a new version of the page keeps them. Use it for what changes after you publish: entries that people make in the page, such as tasks, votes or notes, and data that you refresh without a new version.
+
+The page's script uses `onyx.data`. Each call returns a promise.
+
+| Call | Resolves to |
+|---|---|
+| `onyx.data.get(name)` | `{ value, revision, updatedAt }`, or `null` for a name that has no value |
+| `onyx.data.set(name, value, revision)` | `{ revision, updatedAt }` of the value as saved |
+| `onyx.data.delete(name, revision)` | `null`, when the value is gone |
+| `onyx.data.list()` | `[{ name, revision, size, updatedAt }]`, every name without its value |
+
+- **A write names a revision.** Each saved value has a `revision`. `set` and `delete` take the revision that the page read, and `set` takes `null` for a name that has no value. When someone changed the value after the page read it, Onyx refuses the write: the promise rejects with an error whose `code` is `conflict` and whose `current` is the value as it is now, or `null` when the name has none. Make the person's change again on `current.value`, and write with `current.revision`. Never write over a value that the page did not read.
+- **One write for each click or key press.** `set` and `delete` work only within five seconds after the person clicks or presses a key in the page, and each such action allows one write. After a `conflict`, the same action allows one more write: write again at once. Any other write rejects with `no_user_action`: one when the page loads, a second one for the same action, or one that comes later. So write in the action's handler, and keep what one action changes in one value. The handler can read the value first and then write it, but it cannot wait for the person or for a timer. A drag that lasts longer than five seconds cannot save when it ends, so move things with buttons. A read needs no action.
+- **Not everyone can write.** Only a person who can edit the page writes. For anyone else, a write rejects with `read_only`: the page still shows the data, and says that this person cannot change it.
+- **Names and sizes.** A name has 1 to 128 characters: letters, digits and `. _ : -` after a first letter or digit. A value is any JSON, with at most 5 MiB and 64 levels of lists and objects. A page has at most 1000 names and 100 MiB of saved data. Use a few names, such as `tasks` and `settings`, and not one name for each row.
+- **Errors.** A call rejects with an `Error` that has a `code` and a `message`. The codes are `conflict`, `no_user_action`, `read_only`, `too_large`, `invalid`, `too_many` and `unavailable`. `too_many` means that more than 100 calls of the page wait for an answer. Show a failure in the page, near what the person did.
+- **Loading.** The first read takes a moment. Show the page's layout with a loading line until it ends, and an empty state when the name has no value.
+- **Fresh data.** The page has what it read. To show what another person, or you in the chat, saved after that, read again when the person acts, or on a timer of 30 seconds or more.
+- **Order.** Onyx runs a page's requests one at a time, in the order that the page makes them.
+
+This list saves each new task, and makes the change again when someone else saved first:
+
+```html
+<section class="card">
+  <h3>Tasks</h3>
+  <ul id="tasks"></ul>
+  <div class="label" id="tasks-status" role="status">Loading the tasks.</div>
+  <label for="task-text">New task</label>
+  <input id="task-text">
+  <button type="button" class="primary" id="task-add">Add</button>
+</section>
+<script>
+  const taskList = document.getElementById("tasks");
+  const taskStatus = document.getElementById("tasks-status");
+  const taskText = document.getElementById("task-text");
+  let tasks = null;
+
+  function showTasks(entry) {
+    tasks = entry;
+    const texts = entry ? entry.value : [];
+    taskList.replaceChildren(
+      ...texts.map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      })
+    );
+    taskStatus.textContent = texts.length ? "" : "No tasks yet.";
+  }
+
+  async function saveTasks(change) {
+    for (;;) {
+      const next = change(tasks ? tasks.value : []);
+      try {
+        const saved = await onyx.data.set("tasks", next, tasks ? tasks.revision : null);
+        showTasks({ value: next, revision: saved.revision });
+        return;
+      } catch (error) {
+        if (error.code !== "conflict") {
+          taskStatus.textContent =
+            error.code === "read_only"
+              ? "You can read this list, but you cannot change it."
+              : "The task was not saved. Try again.";
+          return;
+        }
+        showTasks(error.current);
+      }
+    }
+  }
+
+  document.getElementById("task-add").addEventListener("click", () => {
+    const text = taskText.value.trim();
+    if (!text) return;
+    taskText.value = "";
+    saveTasks((list) => [...list, text]);
+  });
+
+  onyx.data.get("tasks").then(showTasks, () => {
+    taskStatus.textContent = "The tasks did not load. Reload the page.";
+  });
+</script>
+```
+
+You can read and write an artifact's saved data from the chat too, with the artifact's `library_file_id`: read a value, or list the names, and write a value. Do that to put the first data into a new artifact, and to refresh data on request or in a scheduled task. Your write follows the same revision rule, so read the value before you write it. It needs no click. One write from you carries at most 256 KiB, so save larger data under several names.
 
 ## Data that ages
 
 - The header line gives the date of the data: "Open deals as of Nov 28, 2026". Keep that date in the data block, as the template does. Made-up data gets a date too.
 - Compute ages and "days open" from that date, and not from `new Date()`. The counts stay as they were on that date, so the ages must too.
 - When the values are estimates or made up, the header line says so: "Illustrative values".
-- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the artifact does the same on a schedule.
+- A page does not refresh by itself. To refresh it, the user asks you, and you publish a new version of the same file. An automation that names the artifact does the same on a schedule. For data that you refresh often, keep the data and its date in the page's saved data: the page reads them when it opens, and you write new values with no new version.
 
 ## Page layout
 
@@ -126,9 +215,10 @@ The frame blocks these. The checker finds the ones it can see in the text.
 ## Checklist before you publish
 
 1. The checker prints no errors, and no warning that you can fix.
-2. All data is in the file. Every number on the page is rounded, and its unit is stated.
+2. All data is in the file or in the page's saved data. Every number on the page is rounded, and its unit is stated.
 3. Every color is a theme variable, a tone class or `light-dark()`.
 4. Every number, chart and table changes with every filter, or its label says which scope it keeps.
 5. The header says what the page shows and, for data, its date.
-6. A page that takes entries says that they are not saved.
-7. The file name is the same as the earlier version's, when this is a change to a page.
+6. A page that takes entries saves them in its saved data, or says that they are not saved.
+7. Each write of saved data runs in a click or key handler, within five seconds of the press, names the revision that the page read, and makes the change again after a `conflict`.
+8. The file name is the same as the earlier version's, when this is a change to a page.

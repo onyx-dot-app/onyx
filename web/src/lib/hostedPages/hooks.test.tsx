@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useSWRConfig } from "swr";
 import {
   useIsHostedPage,
+  usePageData,
   useRecordHostedPageOpen,
   useRefreshHostedPages,
   useSetChatArtifactHosted,
@@ -149,5 +150,12 @@ describe("useSetChatArtifactHosted", () => {
     });
     expect(result.current.config.cache.get(sharesKey)?.data).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usePageData", () => {
+  test("answers nothing without a page", () => {
+    const { result } = renderHook(() => usePageData(null));
+    expect(result.current).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     field_validator,
     model_validator,
 )
@@ -789,6 +790,9 @@ class EditableHostedPage(BaseModel):
     artifact_id: UUID
     name: str
     title: str | None
+    owner_email: str
+    # OWNER for the user's own page, else EDITOR.
+    role: HostedPageRole
 
 
 class AdminHostedPage(BaseModel):
@@ -823,6 +827,34 @@ class HostedPageSearchResponse(BaseModel):
 
     pages: list[HostedPageSearchResult]
     has_more: bool
+
+
+class HostedPageDataEntry(BaseModel):
+    """A named value of a hosted page's saved data, without the value
+    (GET /chat/pages/{artifact_id}/data)."""
+
+    name: str
+    # A write names the revision that its writer read.
+    revision: int
+    # The bytes of the value's JSON text.
+    size: int
+    updated_at: datetime
+
+
+class HostedPageDataValue(HostedPageDataEntry):
+    """A named value of a hosted page's saved data
+    (GET /chat/pages/{artifact_id}/data/{name})."""
+
+    value: JsonValue
+
+
+class HostedPageDataWrite(BaseModel):
+    """A write of a named value
+    (PUT /chat/pages/{artifact_id}/data/{name})."""
+
+    value: JsonValue
+    # The revision that the writer read. None: the name had no value.
+    revision: int | None
 
 
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).

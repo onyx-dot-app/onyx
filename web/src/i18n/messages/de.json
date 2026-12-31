@@ -13092,6 +13092,12 @@
             "named": {
               "status": "{phase, select, running {**{name}** wird veröffentlicht...} failed {**{name}** konnte nicht veröffentlicht werden} other {**{name}** veröffentlicht}}"
             },
+            "page": {
+              "status": "Version {version} von **{name}** veröffentlicht",
+              "openButton": {
+                "label": "Artefakt öffnen"
+              }
+            },
             "failed": {
               "status": "Dateien konnten nicht veröffentlicht werden"
             }
@@ -14097,6 +14103,12 @@
         },
         "saveError": "Die Freigabe konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
         "saveFailedFor": "Nicht gespeichert für {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "tooMany": "Dieses Artefakt hat seine Daten zu oft gleichzeitig angefordert.",
+          "unavailable": "Die Daten sind derzeit nicht verfügbar."
+        }
       },
       "sharedList": {
         "title": "Geteilte Artefakte",
@@ -18366,6 +18378,7 @@
           "description": "Jede Ausführung veröffentlicht eine neue Version dieses Artefakts. Eine Ausführung ist nur erfolgreich, wenn sie das Artefakt aktualisiert.",
           "placeholder": "Artefakt auswählen",
           "none": "Keines",
+          "sharedBy": "Geteilt von {owner}",
           "empty": "Sie haben noch keine veröffentlichten Artefakte. Erstellen Sie ein Artefakt in einem Chat, veröffentlichen Sie es und wählen Sie es dann hier aus.",
           "gone": "Dieses Artefakt ist nicht mehr vorhanden. Wählen Sie ein anderes Artefakt oder Keines und speichern Sie dann.",
           "loadFailed": "Ihre veröffentlichten Artefakte konnten nicht geladen werden.",

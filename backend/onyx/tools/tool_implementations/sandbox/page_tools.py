@@ -14,30 +14,37 @@ from onyx.db.scheduled_task import (
     record_page_publish__no_commit,
 )
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.models import PAGE_HOST_ACTION
 from onyx.llm.models import ToolResult
 from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
     CodeModeExposure,
     CustomToolCallSummary,
+    ToolApprovalScope,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.sandbox.artifact_operations import (
+    PagePublish,
+    copy_page,
     publish_page,
 )
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
 from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactPublished,
     ArtifactVersionConflict,
-    PublishedFile,
     PublishedFiles,
+    PublishedPageVersion,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     FILE_CHANGES_SEQUENCE,
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 NO_PAGE_ERROR = "This run has no artifact to refresh; nothing was published"
 PAGE_CHANGED_ERROR = (
@@ -48,8 +55,11 @@ PAGE_CHANGED_ERROR = (
 PAGES_NAMESPACE = "pages"
 # One line for the group of the page tools: code mode shows the first one's.
 PAGES_NAMESPACE_DESCRIPTION = (
-    "Publish a published HTML file as an artifact that runs in Onyx."
+    "Publish a published HTML file as an artifact that runs in Onyx, publish "
+    "versions of the published artifacts that the user can edit, and read and "
+    "write an artifact's saved data."
 )
+PAGE_HOST_APPROVAL = ToolApprovalScope(builtin_action=PAGE_HOST_ACTION)
 
 
 def _page_url(page_id: UUID) -> str:
@@ -88,6 +98,7 @@ class HostPageTool(SandboxTool):
     arguments = HostPageArguments
     display_name = "Publish artifact"
     RUNS_AGAIN = True
+    approval: ToolApprovalScope | None = PAGE_HOST_APPROVAL
 
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_namespace = PAGES_NAMESPACE
@@ -198,12 +209,12 @@ class PublishPageTool(SandboxTool):
         if not page.task_names_it:
             raise tool_error(PAGE_CHANGED_ERROR)
         published = _publish_version(self, invocation, page.page_id, arguments)
-        if published.version is None:
+        if published.file.version is None:
             raise RuntimeError("Bug: a published page version has no number")
         # The shared save commits the version, so the record cannot join it.
         with get_session_with_current_tenant() as db_session:
             record_page_publish__no_commit(
-                db_session, chat_session_id, page.page_id, published.version
+                db_session, chat_session_id, page.page_id, published.file.version
             )
             db_session.commit()
         return _publish_result(published)
@@ -214,7 +225,7 @@ def _publish_version(
     invocation: ToolInvocation,
     page_id: UUID,
     arguments: PublishPageArguments,
-) -> PublishedFile:
+) -> PagePublish:
     """Publishes the file as the page's next version."""
     try:
         published = publish_page(
@@ -232,27 +243,97 @@ def _publish_version(
             "you named; nothing changed. Copy the newest version, put your "
             "change in it and publish again with its version_number"
         ) from error
+    version = published.file.version
+    if version is None:
+        raise RuntimeError("Bug: a published page version has no number")
     return published
 
 
 def _publish_result(
-    published: PublishedFile,
+    published: PagePublish,
 ) -> ToolResult:
-    """Every page publish ends the publish card."""
-    return ToolResult(
-        content=ArtifactPublished.of([published]).model_dump_json(),
-        details=PublishedFiles(files=[published]),
+    """Every page publish ends the publish card. The owner's chat gets the
+    file too. An editor's chat gets the page's link and no file: the file
+    would name the owner's chat and stay readable after the share ends."""
+    file = published.file
+    if file.artifact_id is None or file.version is None:
+        raise RuntimeError("Bug: a published page version has no page or number")
+    page = PublishedPageVersion(
+        page_id=file.artifact_id,
+        name=file.name,
+        title=file.title,
+        version_number=file.version,
+        url=_page_url(file.artifact_id),
     )
+    shown = ArtifactPublished.of([file]) if published.by_owner else page
+    content = shown.model_dump_json()
+    return ToolResult(
+        content=content,
+        details=PublishedFiles(files=[file] if published.by_owner else [], page=page),
+    )
+
+
+class CopyPageArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    page_id: UUID = Field(
+        description="The published artifact's id: the last part of its link."
+    )
+
+
+class CopyPageTool(SandboxTool):
+    """Copies the newest version of a hosted page that the turn's user can
+    edit into the VM (artifact_operations.copy_page), to change it and
+    publish it."""
+
+    rank = ToolRank.PUBLISHED_FILES
+    NAME = "copy_page"
+    DESCRIPTION = (
+        "Copies the newest version of a published artifact into the VM, to change "
+        "it and publish it as the artifact's new version. It works for an artifact "
+        "that the user can edit: their own artifact, or an artifact that another user "
+        "shares with them as editor.\n\n"
+        "Usage:\n"
+        "- `page_id` is the last part of the artifact's link.\n"
+        "- It returns the copy's path, `pages/<page_id>/<the artifact's file "
+        "name>` in the working directory, and the artifact's version_number. "
+        "Edit the copy in place, and name that number as the expected "
+        "current version when you publish.\n"
+        "- A second copy of the same artifact replaces the first, with the "
+        "changes that you made in it.\n"
+    )
+    arguments = CopyPageArguments
+    display_name = "Copy artifact"
+    sequence_group = FILE_CHANGES_SEQUENCE
+    RUNS_AGAIN = True
+
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = PAGES_NAMESPACE
+    code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
+    code_mode_function = "copy"
+
+    @property
+    def execution_mode(self) -> ToolExecutionMode:
+        return ToolExecutionMode.SEQUENTIAL
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        arguments = parse_tool_arguments(CopyPageArguments, invocation.arguments)
+        if not load_hosted_pages_enabled():
+            raise tool_error("Published artifacts are turned off.")
+        return ToolResult(
+            content=copy_page(self._turn, arguments.page_id).model_dump_json()
+        )
 
 
 def build_page_tools(
     turn: SandboxTurn, *, host: bool, publish: bool
 ) -> list[SandboxTool]:
     """The page tools of a turn, which gets `host` or `publish` at most.
-    `host`: host a page of the chat.
-    `publish`, in a run with a page: publish to that page only."""
+    `host`: host a page of the chat. `publish`, in a run with a page: publish
+    to that page only."""
     offered = (
         (HostPageTool, host),
         (PublishPageTool, publish),
+        (CopyPageTool, publish),
     )
     return [tool(turn) for tool, wanted in offered if wanted]

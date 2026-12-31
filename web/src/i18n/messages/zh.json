@@ -13092,6 +13092,12 @@
             "named": {
               "status": "{phase, select, running {正在发布 **{name}**...} failed {无法发布 **{name}**} other {已发布 **{name}**}}"
             },
+            "page": {
+              "status": "已发布 **{name}** 的版本 {version}",
+              "openButton": {
+                "label": "打开产物"
+              }
+            },
             "failed": {
               "status": "无法发布文件"
             }
@@ -14097,6 +14103,12 @@
         },
         "saveError": "无法更新共享设置。请重试。",
         "saveFailedFor": "未保存对 {names} 的更改。"
+      },
+      "dataRequest": {
+        "error": {
+          "tooMany": "此产物同时请求数据的次数过多。",
+          "unavailable": "数据目前不可用。"
+        }
       },
       "sharedList": {
         "title": "共享的产物",
@@ -18366,6 +18378,7 @@
           "description": "每次运行都会发布此产物的新版本。只有更新了产物，运行才算成功。",
           "placeholder": "选择产物",
           "none": "无",
+          "sharedBy": "由 {owner} 共享",
           "empty": "你还没有已发布的产物。请先在聊天中创建产物并发布，然后在这里选择。",
           "gone": "此产物已不存在。请选择其他产物或“无”，然后保存。",
           "loadFailed": "无法加载你的已发布的产物。",

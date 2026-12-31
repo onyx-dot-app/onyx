@@ -75,7 +75,8 @@ export function fetchHostedPagesAsAdmin(): Promise<AdminHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.adminHostedPages);
 }
 
-/** Every hosted page that the user can edit. */
+/** Every hosted page that the user can edit: their own, and the pages that
+ * other users share with them as editor. */
 export function fetchEditableHostedPages(): Promise<EditableHostedPage[]> {
   return fetchEveryHostedPage(SWR_KEYS.editableHostedPages);
 }
