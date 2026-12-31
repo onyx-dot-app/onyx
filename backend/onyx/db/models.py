@@ -1808,6 +1808,12 @@ class Document(Base):
             doc_updated_at.desc().nulls_last(),
             id.desc(),
         ),
+        # Group sync finds the documents of a group whose public access changed.
+        Index(
+            "ix_document_external_user_group_ids",
+            "external_user_group_ids",
+            postgresql_using="gin",
+        ),
     )
 
 

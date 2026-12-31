@@ -111,14 +111,15 @@ def _mark_group_documents_for_sync__no_commit(
     """Marks the cc-pair's indexed documents that grant access to these groups
     as modified. A group's public flag is part of each document's index access,
     and a document permission sync sees no change when only the group changed."""
-    if not external_group_ids:
-        return
-    mark_documents_for_sync__no_commit(
-        db_session,
-        select_indexed_cc_pair_document_ids([cc_pair_id]).where(
-            Document.external_user_group_ids.overlap(list(external_group_ids))
-        ),
-    )
+    # One group per lookup: for many groups the planner expects many matches, and
+    # then reads every document instead of ix_document_external_user_group_ids.
+    for external_group_id in external_group_ids:
+        mark_documents_for_sync__no_commit(
+            db_session,
+            select_indexed_cc_pair_document_ids([cc_pair_id]).where(
+                Document.external_user_group_ids.overlap([external_group_id])
+            ),
+        )
 
 
 def upsert_external_groups(
