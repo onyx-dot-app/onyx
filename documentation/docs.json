@@ -27,6 +27,7 @@
               "overview/core_features/agents",
               "overview/core_features/projects",
               "overview/core_features/code_and_files",
+              "overview/core_features/artifacts",
               "overview/core_features/automations"
             ]
           },
@@ -358,6 +359,7 @@
                 ]
               },
               "admins/managing_features/chat",
+              "admins/managing_features/artifacts",
               "admins/agents/overview",
               {
                 "group": "Integrations and Plugins",

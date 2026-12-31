@@ -175,6 +175,9 @@
     "settings": {
       "label": "Configuración"
     },
+    "sharedPages": {
+      "label": "Artefactos compartidos"
+    },
     "signOut": {
       "label": "Cerrar sesión"
     }
@@ -785,32 +788,13 @@
         },
         "title": "Valoraciones"
       },
-      "page": {
-        "description": "Descubre cómo usa {appName} tu espacio de trabajo en consultas, valoraciones y agentes."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Elige el final del periodo"
-          },
-          "pickStart": {
-            "label": "Elige el inicio del periodo"
-          }
-        },
-        "description": "Exporta el uso por usuario como un ZIP de archivos CSV. Los informes se generan en segundo plano y quedan disponibles aquí.",
         "empty": {
           "description": "Todavía no hay informes. Elige un periodo y genera el primero."
         },
         "generateButton": {
           "label": "Generar informe",
-          "pendingLabel": "Generando…"
-        },
-        "listError": {
-          "title": "No se pudieron cargar los informes de uso."
-        },
-        "pendingRow": {
-          "slowDescription": "Sigue en curso. Puedes salir de esta página; el informe aparecerá aquí.",
-          "title": "Preparando el informe…"
+          "pendingTooltip": "Se está generando un informe. Espera a que esté listo."
         },
         "period": {
           "allTime": {
@@ -840,17 +824,47 @@
           },
           "systemRequestor": {
             "label": "sistema"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Eliminar informe",
+            "ariaLabel": "Eliminar el informe de {label}"
+          },
+          "arrivedStatus": "Su informe está listo."
         },
-        "title": "Informes de uso",
         "toasts": {
-          "ready": "Informe de uso listo.",
           "startFailed": "No se pudo iniciar la generación del informe: {message}",
-          "unknownError": "error desconocido"
+          "unknownError": "error desconocido",
+          "renameFailed": "No se pudo cambiar el nombre del informe.",
+          "deleteFailed": "No se pudo eliminar el informe.",
+          "cancelFailed": "No se pudo cancelar el informe."
         },
         "failedRow": {
           "title": "No se pudo generar el informe",
           "description": "Solicitado el {time}. Genere un nuevo informe para volver a intentarlo."
+        },
+        "search": {
+          "item": "informes"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Eliminar informe",
+            "description": "Se eliminarán {name} y su archivo ZIP. No se puede deshacer.",
+            "submit": "Eliminar",
+            "submitting": "Eliminando…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Elige el final del periodo"
+          },
+          "pickStart": {
+            "label": "Elige el inicio del periodo"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancelar la generación del informe"
+          }
         }
       },
       "slackChannelChart": {
@@ -960,7 +974,7 @@
             "loading": "Cambiando de versión..."
           },
           "deleted": {
-            "text": "**Eliminado:** Grupos de usuarios, claves de API de cuentas de servicio, límites de tasa de tokens y hooks;"
+            "text": "**Eliminado:** Grupos de usuarios, usos compartidos de artefactos con grupos de usuarios, claves de API de cuentas de servicio, límites de tasa de tokens y hooks;"
           },
           "description": "Elimina tu licencia y todas las funciones de pago.",
           "disabled": {
@@ -1438,9 +1452,125 @@
         "title": "Memoria",
         "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
       },
+      "hostedPages": {
+        "title": "Artefactos",
+        "description": "Permite que los usuarios publiquen un archivo HTML de un chat como un artefacto con su propio enlace. Un artefacto ejecuta sus scripts. Solo pueden abrirlo su propietario y las personas con las que este lo comparte.",
+        "retention": {
+          "title": "Conservar los artefactos sin uso durante",
+          "description": "Onyx elimina un artefacto publicado, con su archivo, cuando nadie lo abre durante este tiempo. El propietario recibe una notificación una semana antes.",
+          "days": "{days, plural, one {# día} other {# días}}"
+        },
+        "dataRequests": {
+          "title": "Solicitudes de datos",
+          "description": "Permite que un artefacto publicado lea datos mediante las integraciones de su propietario, para todos los que pueden abrir el artefacto. Mientras está desactivado, los artefactos y sus datos guardados siguen funcionando, y no se ejecuta ninguna solicitud de datos."
+        },
+        "manage": {
+          "title": "Todos los artefactos",
+          "description": "Vea todos los artefactos publicados del espacio de trabajo y con quién se comparten. Quite un uso compartido o elimine un artefacto."
+        }
+      },
       "memoryDreamingModel": {
         "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
+      }
+    },
+    "hostedPages": {
+      "page": {
+        "description": "Todos los artefactos publicados del espacio de trabajo. Un administrador no puede abrir el artefacto de otro usuario.",
+        "error": {
+          "description": "No se pudieron cargar los artefactos."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Buscar artefactos o propietarios..."
+        },
+        "empty": {
+          "description": "Todavía no hay artefactos. Un artefacto aparece aquí cuando un usuario publica un archivo HTML de un chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Artefacto"
+          },
+          "owner": {
+            "header": "Propietario"
+          },
+          "sharedWith": {
+            "header": "Compartido con"
+          },
+          "reads": {
+            "header": "Lee"
+          },
+          "published": {
+            "header": "Última publicación"
+          },
+          "lastOpened": {
+            "header": "Última apertura"
+          }
+        },
+        "neverOpened": "Nunca",
+        "notShared": "No compartido",
+        "readsNothing": "Nada",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Usos compartidos de {name}",
+            "title": "Quitar acceso"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "Traspasar artefacto",
+          "label": "Traspasar {name}"
+        },
+        "deleteButton": {
+          "tooltip": "Eliminar artefacto",
+          "label": "Eliminar {name}"
+        },
+        "noMatch": {
+          "title": "No se encontraron artefactos",
+          "description": "Ningún artefacto ni propietario coincide con su búsqueda."
+        }
+      },
+      "deleteModal": {
+        "title": "Eliminar artefacto",
+        "description": "¿Eliminar <strong>{name}</strong> de <strong>{owner}</strong>? Se elimina el archivo con todas sus versiones, y el propietario no puede restaurarlo.",
+        "submit": {
+          "label": "Eliminar"
+        }
+      },
+      "handOverModal": {
+        "title": "Traspasar artefacto",
+        "description": "Traspasa <strong>{name}</strong> de <strong>{owner}</strong> a un nuevo propietario. El propietario actual pierde el artefacto. El artefacto pasa al nuevo propietario con su enlace, sus versiones, sus usos compartidos y sus datos guardados. Sus solicitudes de datos se desactivan hasta que el nuevo propietario las active. Las automatizaciones del propietario actual para este artefacto se pausan.",
+        "newOwner": {
+          "label": "Nuevo propietario",
+          "placeholder": "Selecciona un usuario",
+          "currentOwner": "Propietario actual",
+          "loadError": "No se pudieron cargar los usuarios."
+        },
+        "submit": {
+          "label": "Traspasar"
+        }
+      },
+      "removeShareModal": {
+        "title": "Quitar uso compartido",
+        "description": {
+          "user": "¿Dejar de compartir <strong>{name}</strong> de <strong>{owner}</strong> con <strong>{sharedWith}</strong>? El propietario puede volver a compartir el artefacto.",
+          "group": "¿Dejar de compartir <strong>{name}</strong> de <strong>{owner}</strong> con el grupo <strong>{sharedWith}</strong>? El propietario puede volver a compartir el artefacto."
+        },
+        "submit": {
+          "label": "Quitar"
+        }
+      },
+      "toasts": {
+        "deleted": "Se eliminó {name}.",
+        "deleteFailed": "No se pudo eliminar el artefacto.",
+        "shareRemoved": "Uso compartido quitado.",
+        "shareRemovedDetail": "{name} ya no se comparte con {sharedWith}.",
+        "shareRemoveFailed": "No se pudo quitar el uso compartido.",
+        "handedOver": "{name} se traspasó a {owner}.",
+        "handOverFailed": "No se pudo traspasar el artefacto."
       }
     },
     "connector": {
@@ -8798,7 +8928,7 @@
         }
       },
       "page": {
-        "description": "Supervisa el gasto del espacio de trabajo y revisa el uso por usuario."
+        "description": "Supervisa el gasto, la actividad y los informes de uso del espacio de trabajo."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8973,17 @@
       "playgroundNote": {
         "title": "Onyx paga los modelos del playground",
         "description": "El gasto muestra lo que costaría el uso de su equipo con estos modelos. En su propio Onyx fija presupuestos por persona y grupo."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Uso"
+        },
+        "analytics": {
+          "title": "Analíticas"
+        },
+        "reports": {
+          "title": "Informes"
+        }
       }
     },
     "users": {
@@ -12432,7 +12573,8 @@
           "stopped": "Detenido",
           "failed": "No se pudo dibujar este visual",
           "unavailable": "No se pudo mostrar este visual",
-          "runtimeError": "Este visual tiene un error"
+          "runtimeError": "Este visual tiene un error",
+          "pageRuntimeError": "Este artefacto tiene un error"
         },
         "sendFailed": "No se pudo enviar el mensaje del visual",
         "retry": "Reintentar",
@@ -12440,6 +12582,13 @@
           "title": "¿Abrir este enlace?",
           "open": "Abrir enlace",
           "cancel": "Cancelar"
+        },
+        "pageStopped": {
+          "title": "Este artefacto dejó de funcionar",
+          "description": "Recarga el artefacto para abrirlo de nuevo."
+        },
+        "pageReloadButton": {
+          "label": "Recargar artefacto"
         }
       },
       "messageSwitcher": {
@@ -12970,9 +13119,18 @@
             "named": {
               "status": "{phase, select, running {Publicando **{name}**...} failed {No se pudo publicar **{name}**} other {**{name}** publicado}}"
             },
+            "page": {
+              "status": "Se publicó la versión {version} de **{name}**",
+              "openButton": {
+                "label": "Abrir artefacto"
+              }
+            },
             "failed": {
               "status": "No se pudieron publicar los archivos"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Publicando el artefacto...} failed {No se pudo publicar el artefacto} other {**{name}** publicado como artefacto}}"
           },
           "browser": {
             "open": {
@@ -13879,6 +14037,307 @@
       "unavailable": {
         "title": "Este archivo no está disponible",
         "description": "Se eliminó o no tienes acceso a él."
+      }
+    },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Abrir como artefacto publicado",
+        "error": "No se pudo abrir el artefacto. Inténtalo de nuevo."
+      },
+      "stopButton": {
+        "label": "Eliminar",
+        "error": "No se pudo eliminar el artefacto. Inténtalo de nuevo."
+      },
+      "stopModal": {
+        "title": "Eliminar artefacto",
+        "description": "El enlace del artefacto deja de funcionar para todos, sus usos compartidos, comentarios, datos guardados y fijaciones se eliminan, y su archivo permanece en tu chat."
+      },
+      "unavailable": {
+        "title": "Este artefacto no está disponible",
+        "description": "No está publicado o no tienes acceso a él."
+      },
+      "homeButton": {
+        "tooltip": "Inicio"
+      },
+      "optionsMenu": {
+        "label": "Opciones del artefacto"
+      },
+      "copyLinkItem": {
+        "title": "Copiar enlace",
+        "copied": "Enlace copiado",
+        "error": "No se pudo copiar el enlace."
+      },
+      "pinItem": {
+        "title": "Fijar",
+        "error": "No se pudo fijar"
+      },
+      "unpinItem": {
+        "title": "Quitar fijación",
+        "error": "No se pudo quitar la fijación"
+      },
+      "versionHistory": {
+        "title": "Historial de versiones",
+        "loading": "Cargando versiones...",
+        "loadError": "No se pudo cargar la versión.",
+        "version": "Versión {number}",
+        "current": "Actual",
+        "restoreButton": {
+          "label": "Restaurar",
+          "error": "No se pudo restaurar"
+        },
+        "backButton": {
+          "label": "Volver a la actual"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "No se pudo duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalles"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalles",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Guardar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "No se pudieron guardar los detalles"
+      },
+      "exportItem": {
+        "title": "Exportar"
+      },
+      "openChatButton": {
+        "label": "Abrir chat"
+      },
+      "editButton": {
+        "label": "Editar en un chat nuevo",
+        "prompt": "Edita el artefacto publicado con el ID {id}. Copia el artefacto y luego haz este cambio: "
+      },
+      "shareButton": {
+        "label": "Compartir",
+        "sharedLabel": "Compartido"
+      },
+      "updated": {
+        "label": "Actualizado {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Actualizar"
+      },
+      "sharedBy": {
+        "label": "Compartido por {owner} · {role}"
+      },
+      "updatedOn": {
+        "label": "Actualizado el {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Lector"
+        },
+        "commenter": {
+          "label": "Comentarista"
+        },
+        "editor": {
+          "label": "Editor"
+        },
+        "owner": {
+          "label": "Propietario"
+        }
+      },
+      "shareModal": {
+        "title": "Compartir {name}",
+        "loading": "Cargando los detalles de uso compartido...",
+        "loadError": "No se pudieron cargar los usos compartidos del artefacto.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Añade usuarios y grupos} other {Añade usuarios}}",
+          "loadError": "No se pudieron cargar las personas con las que compartir."
+        },
+        "people": {
+          "label": "Personas con acceso"
+        },
+        "ownerRow": {
+          "title": "{email} (tú)"
+        },
+        "accessMenu": {
+          "label": "Acceso de {name}"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "Abre el artefacto y lee sus comentarios"
+          },
+          "commenter": {
+            "description": "También escribe y resuelve comentarios"
+          },
+          "editor": {
+            "description": "También publica versiones nuevas del artefacto"
+          }
+        },
+        "saveError": "No se pudo actualizar el uso compartido. Inténtalo de nuevo.",
+        "saveFailedFor": "No se guardó para {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Este artefacto no tiene ninguna solicitud de datos con ese nombre.",
+          "invalid": "Este artefacto pidió una solicitud de datos con un nombre que no es válido.",
+          "staleVersion": "Este artefacto tiene una versión más reciente. Recárgalo para obtener sus datos.",
+          "failed": "Los datos no se cargaron. Inténtalo de nuevo en un minuto.",
+          "tooLarge": "Los datos son demasiado grandes para que un artefacto los cargue.",
+          "busy": "Los datos aún se están cargando. Inténtalo de nuevo en un momento.",
+          "tooMany": "Este artefacto pidió sus datos demasiadas veces a la vez.",
+          "unavailable": "Los datos no están disponibles ahora.",
+          "stopped": {
+            "other": "Estos datos están detenidos. El propietario del artefacto puede publicar de nuevo las solicitudes de datos.",
+            "ownerInactive": "Estos datos están detenidos porque el propietario del artefacto no es un usuario activo.",
+            "actionUnavailable": "Estos datos están detenidos porque su acción ya no está disponible.",
+            "notARead": "Estos datos están detenidos porque su acción ya no es una acción de lectura.",
+            "noAccess": "Estos datos están detenidos porque el propietario del artefacto ya no tiene acceso a la aplicación.",
+            "policy": "Estos datos están detenidos porque una regla ahora bloquea su acción o exige aprobación para ella.",
+            "notConnected": "Estos datos están detenidos porque el propietario del artefacto debe iniciar sesión de nuevo en la aplicación.",
+            "definitionChanged": "Estos datos están detenidos porque su acción cambió. El propietario del artefacto debe publicar de nuevo las solicitudes de datos.",
+            "connectionChanged": "Estos datos están detenidos porque cambió la conexión del propietario del artefacto con la aplicación. El propietario del artefacto debe publicar de nuevo las solicitudes de datos.",
+            "turnedOff": "Estos datos están detenidos porque un administrador desactivó las solicitudes de datos de los artefactos publicados.",
+            "ownerChanged": "Estos datos están detenidos porque el artefacto tiene un nuevo propietario. El nuevo propietario debe revisar las solicitudes de datos y activarlas."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publicar solicitudes de datos",
+        "title": "{requester} quiere publicar solicitudes de datos para {page}",
+        "description": "Cada solicitud lee datos con el inicio de sesión del propietario del artefacto, para todos los que pueden abrir el artefacto.",
+        "removeAll": "El artefacto no tendrá solicitudes de datos.",
+        "approve": {
+          "button": "Publicar",
+          "ariaLabel": "Publicar estas solicitudes de datos"
+        },
+        "list": {
+          "label": "Solicitudes de datos"
+        }
+      },
+      "ownerNotice": {
+        "title": "Las solicitudes de datos están desactivadas",
+        "description": "Sus solicitudes de datos solo leen datos con tu inicio de sesión después de que las actives.",
+        "reviewButton": {
+          "label": "Revisar"
+        }
+      },
+      "reviewModal": {
+        "title": "Revisar solicitudes de datos",
+        "description": "Después de activarlas, cada solicitud lee datos con tu inicio de sesión, para todos los que pueden abrir el artefacto.",
+        "loading": "Cargando la revisión...",
+        "loadError": "No se pudo cargar la revisión.",
+        "shares": {
+          "label": "Compartida con",
+          "none": "Este artefacto no está compartido con nadie."
+        },
+        "requests": {
+          "label": "Solicitudes de datos"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "turnOnButton": {
+          "label": "Activar solicitudes de datos"
+        },
+        "turnedOn": "Las solicitudes de datos están activadas.",
+        "turnOnError": "No se pudieron activar las solicitudes de datos. Inténtalo de nuevo.",
+        "notTurnedOn": {
+          "title": "Las solicitudes de datos siguen desactivadas",
+          "description": "Una solicitud no puede ejecutarse ahora con tu inicio de sesión. La lista indica el motivo."
+        }
+      },
+      "comments": {
+        "title": "Comentarios",
+        "heading": "Comentarios ({count})",
+        "closeButton": {
+          "label": "Cerrar comentarios"
+        },
+        "loadError": "No se pudieron cargar los comentarios.",
+        "retryButton": {
+          "label": "Reintentar"
+        },
+        "empty": {
+          "writerTitle": "Aún no hay comentarios. Añade el primero.",
+          "viewerTitle": "Aún no hay comentarios."
+        },
+        "deletedAuthor": {
+          "label": "Usuario eliminado"
+        },
+        "resolved": {
+          "label": "Resuelto",
+          "byTooltip": "Resuelto por {email}"
+        },
+        "showMoreButton": {
+          "label": "Mostrar más"
+        },
+        "showLessButton": {
+          "label": "Mostrar menos"
+        },
+        "resolveButton": {
+          "label": "Resolver"
+        },
+        "reopenButton": {
+          "label": "Reabrir"
+        },
+        "deleteButton": {
+          "label": "Eliminar"
+        },
+        "deleteModal": {
+          "title": "Eliminar comentario",
+          "description": "El comentario se elimina para todos los que pueden abrir el artefacto."
+        },
+        "input": {
+          "label": "Comentario nuevo",
+          "placeholder": "Añade un comentario"
+        },
+        "addButton": {
+          "label": "Comentar"
+        },
+        "addError": "No se pudo añadir el comentario. Inténtalo de nuevo.",
+        "changeError": "No se pudo cambiar el comentario. Inténtalo de nuevo.",
+        "deleteError": "No se pudo eliminar el comentario. Inténtalo de nuevo.",
+        "showResolvedButton": {
+          "label": "Mostrar resueltos ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Ocultar resueltos"
+        }
+      },
+      "sharedList": {
+        "title": "Artefactos compartidos",
+        "description": "Artefactos publicados que otros usuarios compartieron contigo.",
+        "columns": {
+          "page": {
+            "header": "Artefacto"
+          },
+          "owner": {
+            "header": "Propietario"
+          },
+          "role": {
+            "header": "Rol"
+          },
+          "updated": {
+            "header": "Última actualización"
+          }
+        },
+        "openRow": {
+          "label": "Abrir {name}"
+        },
+        "empty": {
+          "title": "Todavía no hay artefactos compartidos",
+          "description": "Un artefacto aparece aquí cuando su propietario lo comparte contigo."
+        },
+        "off": {
+          "title": "Los artefactos publicados están desactivados",
+          "description": "Tu administrador ha desactivado los artefactos publicados en este espacio de trabajo."
+        },
+        "error": {
+          "description": "No se pudieron cargar los artefactos compartidos."
+        }
       }
     },
     "rightPanel": {
@@ -14847,6 +15306,11 @@
       "slogan": "Plataforma de IA de código abierto"
     },
     "states": {
+      "loadFailed": {
+        "description": "Actualiza la página para volver a intentarlo.",
+        "itemTitle": "No se pudo cargar: {item}",
+        "title": "No se pudo cargar esta lista"
+      },
       "noItems": {
         "itemTitle": "No hay {item}",
         "title": "No hay elementos"
@@ -16233,9 +16697,6 @@
         "agents": {
           "label": "Agentes"
         },
-        "analytics": {
-          "label": "Analíticas"
-        },
         "appearanceAndTheming": {
           "label": "Apariencia y tema"
         },
@@ -16294,7 +16755,7 @@
           "label": "Mejorar el plan"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Uso y analíticas"
         },
         "users": {
           "label": "Usuarios"
@@ -16325,6 +16786,9 @@
         },
         "aiProviders": {
           "label": "Proveedores de IA"
+        },
+        "artifacts": {
+          "label": "Artefactos"
         }
       },
       "sections": {
@@ -16338,13 +16802,16 @@
           "label": "Permisos"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Supervisión"
         },
         "agentsAndPlugins": {
           "label": "Agentes y complementos"
         },
         "channels": {
           "label": "Canales"
+        },
+        "appsAndArtifacts": {
+          "label": "Aplicaciones y artefactos"
         }
       }
     },
@@ -16407,6 +16874,9 @@
       },
       "shared": {
         "title": "Compartidos"
+      },
+      "pinned": {
+        "title": "Fijados"
       }
     },
     "chatButton": {
@@ -16440,6 +16910,12 @@
       },
       "options": {
         "label": "Opciones del chat"
+      },
+      "pin": {
+        "label": "Fijar"
+      },
+      "pinError": {
+        "message": "No se pudo fijar"
       },
       "projectSearchInput": {
         "placeholder": "Buscar proyectos"
@@ -16476,11 +16952,20 @@
       "share": {
         "label": "Compartir"
       },
+      "unpin": {
+        "label": "Quitar fijación"
+      },
+      "unpinError": {
+        "message": "No se pudo quitar la fijación"
+      },
       "updatedNow": {
         "label": "ahora"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "Artefactos"
+      },
       "footer": {
         "openAction": {
           "label": "Abrir"
@@ -16507,6 +16992,9 @@
       },
       "newSession": {
         "label": "Nueva sesión"
+      },
+      "recentArtifactsFilter": {
+        "label": "Artefactos recientes"
       },
       "recentFilter": {
         "label": "Reciente"
@@ -17931,7 +18419,8 @@
       "builtinDescription": "Skills y plugins que Onyx proporciona."
     },
     "builtinNames": {
-      "pptx": "Presentaciones"
+      "pptx": "Presentaciones",
+      "hostedPage": "Artefactos publicados"
     }
   },
   "scheduledTasks": {
@@ -17941,7 +18430,10 @@
     "runStoppedEarlyTooltip": "La ejecución usó todos sus pasos antes de terminar. Abre el chat para ver el resultado y continuar.",
     "runDropped": "Descartada",
     "runDroppedTooltip": "Un problema del worker detuvo esta ejecución. Una ejecución descartada no cuenta como un fallo de la automatización.",
+    "runPageUpdated": "Artefacto actualizado",
     "taskStatus": "{status, select, ACTIVE {Activa} COMPLETED {Completada} other {En pausa}}",
+    "taskPageGone": "En pausa: el artefacto ya no existe",
+    "taskPageGoneTooltip": "Esta automatización no puede ejecutarse mientras falte su artefacto. Edítala para elegir otro artefacto o ninguno y luego reanúdala.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
       "everyHours": "{count, plural, one {Cada hora} other {Cada # horas}}",
@@ -18003,7 +18495,7 @@
       "markAllViewed": "Marcar todo como visto",
       "markAllViewedFailed": "No se pudieron marcar las ejecuciones como vistas. Inténtalo de nuevo.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Programada}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó mientras esperaba aprobación.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas. Para omitir la aprobación, configura la acción como Permitir en Ajustes de aprobación. Si Permitir no está disponible, responde la próxima aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación. Revisa los ajustes de aprobación y vuelve a ejecutar la automatización.} agent_exception {{hasChat, select, true {Error: la ejecución encontró un error. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: la ejecución encontró un error. Usa Ejecutar una vez para intentarlo de nuevo.}}} stuck {Descartada: un problema del worker detuvo esta ejecución. Usa «Ejecutar una vez» para intentarlo de nuevo.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de tiempo de un turno de chat. Divide el prompt en automatizaciones más pequeñas.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear. Pide acceso al chat a un administrador y luego reanuda la automatización si está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso. Usa Ejecutar una vez cuando se restablezca el límite.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible. Más tarde, usa Ejecutar una vez para intentarlo de nuevo.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó. Corrige la integración en Personalizar y luego reanuda la automatización.} needs_integration {{hasChat, select, true {Error: una integración requiere iniciar sesión. Abre el chat para conectarla.} other {Error: una integración requiere iniciar sesión. Conéctala en Personalizar y luego usa Ejecutar una vez.}}} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} other {{hasChat, select, true {La ejecución no terminó. Abre el chat para ver qué pasó.} other {La ejecución no terminó. Usa Ejecutar una vez para intentarlo de nuevo.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó mientras esperaba aprobación.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas. Para omitir la aprobación, configura la acción como Permitir en Ajustes de aprobación. Si Permitir no está disponible, responde la próxima aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación. Revisa los ajustes de aprobación y vuelve a ejecutar la automatización.} agent_exception {{hasChat, select, true {Error: la ejecución encontró un error. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: la ejecución encontró un error. Usa Ejecutar una vez para intentarlo de nuevo.}}} stuck {Descartada: un problema del worker detuvo esta ejecución. Usa «Ejecutar una vez» para intentarlo de nuevo.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de tiempo de un turno de chat. Divide el prompt en automatizaciones más pequeñas.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear. Pide acceso al chat a un administrador y luego reanuda la automatización si está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso. Usa Ejecutar una vez cuando se restablezca el límite.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible. Más tarde, usa Ejecutar una vez para intentarlo de nuevo.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó. Corrige la integración en Personalizar y luego reanuda la automatización.} needs_integration {{hasChat, select, true {Error: una integración requiere iniciar sesión. Abre el chat para conectarla.} other {Error: una integración requiere iniciar sesión. Conéctala en Personalizar y luego usa Ejecutar una vez.}}} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} page_not_updated {{hasChat, select, true {Fallida: la ejecución terminó sin actualizar el artefacto. Abre el chat para ver por qué.} other {Fallida: la ejecución terminó sin actualizar el artefacto. Usa Ejecutar una vez para intentarlo de nuevo.}}} page_gone {Cancelada: el artefacto de esta automatización ya no existe. Edita la automatización para elegir otro artefacto o ninguno y luego reanúdala.} other {{hasChat, select, true {La ejecución no terminó. Abre el chat para ver qué pasó.} other {La ejecución no terminó. Usa Ejecutar una vez para intentarlo de nuevo.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior esperaba el inicio de sesión de una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso. Para recuperar esta ejecución, usa «Ejecutar una vez» cuando termine la ejecución anterior.} other {Omitida: la ejecución no empezó. Usa «Ejecutar una vez» para intentarlo de nuevo.}}",
       "retiredDetail": "Esta ejecución es de antes de que las automatizaciones pasaran al chat, así que no se puede abrir.",
       "errorDetail": "{hasChat, select, true {Error: {detail}. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: {detail}. Usa Ejecutar una vez para intentarlo de nuevo.}}",
@@ -18043,7 +18535,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Sin programar",
         "lastRun": "Última ejecución",
-        "never": "Nunca"
+        "never": "Nunca",
+        "page": "Artefacto",
+        "pageGone": "Ya no está disponible"
       },
       "menu": "Más acciones",
       "notFound": "Esta automatización se eliminó o pertenece a otro usuario."
@@ -18090,6 +18584,17 @@
           "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
           "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artefacto",
+          "description": "Cada ejecución publica una nueva versión de este artefacto. Una ejecución solo se completa si actualiza el artefacto.",
+          "placeholder": "Elige un artefacto",
+          "none": "Ninguno",
+          "sharedBy": "Compartido por {owner}",
+          "empty": "Aún no tienes artefactos publicados. Crea un artefacto en un chat, publícalo y luego elígelo aquí.",
+          "gone": "Este artefacto ya no existe. Elige otro artefacto o Ninguno y luego guarda.",
+          "loadFailed": "No se pudieron cargar tus artefactos publicados.",
+          "off": "Los artefactos publicados están desactivados, así que las ejecuciones no pueden actualizar este artefacto."
         }
       },
       "detailsTitle": "Detalles"

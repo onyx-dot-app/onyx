@@ -6,10 +6,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.personal_index.models import RecheckAnswers
 from onyx.context.search.models import (
     ChunkSearchRequest,
     InferenceChunk,
     PersonaSearchInfo,
+    RecheckNotice,
     SearchDoc,
     UserAccessFilters,
 )
@@ -130,6 +132,8 @@ def use_mock_search_pipeline(
         prefetched_federated_retrieval_infos: (  # noqa: ARG001
             list[FederatedRetrievalInfo] | None
         ) = None,
+        recheck_notices: list[RecheckNotice] | None = None,  # noqa: ARG001
+        recheck_answers: RecheckAnswers | None = None,  # noqa: ARG001
     ) -> list[InferenceChunk]:
         return controller.get_search_results(chunk_search_request.query)
 

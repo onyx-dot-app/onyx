@@ -39,6 +39,7 @@ import {
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
+  belongsToChat,
   filesSharingALabel,
   newestVersion,
   publishedFileLabel,
@@ -61,6 +62,7 @@ import {
 import { retainedFileViewers } from "@/lib/outputPanel/tabs";
 import { documentFileId } from "@/lib/search/utils";
 import { getFileIcon } from "@/lib/utils";
+import { canBeHostedPage } from "@/lib/hostedPages/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { PreviewActionsSlotContext } from "@/sections/file-preview/FloatingFooter";
@@ -78,6 +80,7 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
+import { OpenAsPageButton } from "@/sections/hosted-pages/OpenAsPageButton";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
 import {
   PublishedFilePreview,
@@ -117,6 +120,9 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A new approval or question of the chat closes a panel that covers it
   closesForNewRequests?: boolean;
+  // The chat is the user's own: an HTML file of the chat opens as a page,
+  // and its newest version runs in its tab once hosted
+  canHostPages?: boolean;
 }
 
 /**
@@ -148,6 +154,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnPending = false,
   lastUserNodeId = null,
   closesForNewRequests = false,
+  canHostPages = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
   // The file and document tabs, in strip order: each tab's strip item and the
@@ -188,6 +195,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         preview: Pick<PublishedFile, "file_id" | "name" | "title">;
         file?: PublishedFile;
         pinned: boolean;
+        // Also true for a pinned tab while its version is the newest
+        showsNewest: boolean;
       }[] => {
         if (typeof tab === "string") return [];
         const id = contentTabId(tab);
@@ -204,12 +213,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 title: null,
               },
               pinned: false,
+              showsNewest: false,
             },
           ];
         }
         const fileTab = fileTabs.get(id);
         if (!fileTab) return [];
         const { file, newest, pinned } = fileTab;
+        const showsNewest = newest.file_id === file.file_id;
         const name = sharingALabel.has(file.file_id)
           ? publishedFilePath(file)
           : publishedFileLabel(file);
@@ -225,7 +236,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               id,
               icon: getFileIcon(file.name),
               movable: true,
-              ...(newest.file_id === file.file_id
+              ...(showsNewest
                 ? { label: name }
                 : {
                     label: t.markup("fileTab.olderVersion", {
@@ -243,12 +254,23 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             preview: file,
             file,
             pinned,
+            showsNewest,
           },
         ];
       }
     );
   }, [state.tabs, files, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
+  // The artifact that `file` can be a hosted page of. Only a file of this
+  // chat counts: a link or a reply card can open a file of another chat
+  // here, also another user's, which the user cannot host.
+  const hostableArtifactId = (file: PublishedFile | undefined) =>
+    canHostPages &&
+    file?.artifact_id &&
+    belongsToChat(file, sessionId) &&
+    canBeHostedPage(file.name)
+      ? file.artifact_id
+      : null;
 
   const showFilesList = useCallback(
     () => dispatch({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
@@ -339,6 +361,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         : RIGHT_PANEL_FILES_TAB;
   const shownContent = contentById.get(shown);
   const shownFile = shownContent?.file;
+  const shownPageArtifactId = hostableArtifactId(shownFile);
   const shownPinned = shownContent?.pinned ?? false;
   const shownPreviewId = shownContent?.preview.file_id;
   // The strip follows the panel's tab order. The open browser shows a tab
@@ -735,6 +758,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         }
                   }
                 >
+                  {shownPageArtifactId && (
+                    <OpenAsPageButton artifactId={shownPageArtifactId} />
+                  )}
                   {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
@@ -800,7 +826,15 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         <PreviewActionsSlotContext.Provider
                           value={visible ? actionsSlot : null}
                         >
-                          <PublishedFilePreview file={tab.preview} />
+                          <PublishedFilePreview
+                            file={tab.preview}
+                            pageArtifactId={
+                              tab.showsNewest
+                                ? hostableArtifactId(tab.file)
+                                : null
+                            }
+                            pageVersion={tab.file?.version ?? null}
+                          />
                         </PreviewActionsSlotContext.Provider>
                       ),
                     };
@@ -935,6 +969,9 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
       closesForNewRequests
+      canHostPages={
+        (settings.hosted_pages_enabled ?? false) && !incognitoEnabled
+      }
     />
   );
 }

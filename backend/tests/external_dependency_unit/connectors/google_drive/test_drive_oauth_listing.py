@@ -34,14 +34,14 @@ from tests.external_dependency_unit.connectors.google_drive.test_checkpointed_sl
     list_with_resume,
 )
 from tests.external_dependency_unit.connectors.google_drive.test_drive_entry_points import (
-    _index_inline,
     _perm_sync_with_stops,
     _slim_ids,
+    index_inline,
 )
 
 _EMAIL = "user1@onyx-mock.test"
 _MAX_CALLS = 1000
-_OAUTH_CORPUS: dict[str, Any] = {
+OAUTH_CORPUS: dict[str, Any] = {
     "num_users": 4,
     "num_groups": 1,
     "num_shared_drives": 4,
@@ -67,7 +67,7 @@ _OAUTH_CORPUS: dict[str, Any] = {
 def mock_drive_url() -> Iterator[str]:
     """Replaces the shared fixture of conftest with an OAuth corpus."""
     process, url = start_mock_server(
-        {"corpus": _OAUTH_CORPUS, "latency": {"enabled": False}}
+        {"corpus": OAUTH_CORPUS, "latency": {"enabled": False}}
     )
     try:
         yield url
@@ -237,7 +237,7 @@ def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
         "include_shared_drives": True,
     }
 
-    inline = _index_inline(_oauth_connector(mock_drive, **settings))
+    inline = index_inline(_oauth_connector(mock_drive, **settings))
     stubs = list_with_resume(_oauth_connector(mock_drive, **settings))
     pruning = _slim_ids(
         _oauth_connector(mock_drive, **settings).retrieve_all_slim_docs()

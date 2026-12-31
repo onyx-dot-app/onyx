@@ -146,6 +146,10 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
     build_browser_tools,
 )
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    build_page_data_tools,
+)
+from onyx.tools.tool_implementations.sandbox.page_tools import build_page_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     LoadSkillTool,
@@ -1401,14 +1405,23 @@ def construct_chat_tools(
                 sandbox_tools.append(
                     BrowserSwitchTool(setup.chat_session_id, browser.target)
                 )
+        page_tools: list[Tool] = []
+        if turn is not None:
+            page_tools += build_page_tools(
+                turn, host=setup.host_page, publish=setup.publish_page
+            )
+            page_tools += build_page_data_tools(
+                turn, host=setup.host_page, publish=setup.publish_page
+            )
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
-            for tool in sandbox_tools:
+            for tool in [*sandbox_tools, *page_tools]:
                 tool.approval = None
         tools += sandbox_tools
         if run_has_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
+        tools += page_tools
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
             attach(tools)

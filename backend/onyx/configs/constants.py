@@ -60,6 +60,7 @@ NO_AUTH_PLACEHOLDER_USER_EMAIL = "no-auth-placeholder@onyx.app"
 ANONYMOUS_USER_UUID = "00000000-0000-0000-0000-000000000002"
 ANONYMOUS_USER_EMAIL = "anonymous@onyx.app"
 
+
 # For chunking/processing chunks
 RETURN_SEPARATOR = "\n\r\n"
 SECTION_SEPARATOR = "\n\n"
@@ -292,6 +293,10 @@ CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 # Generous: a big prune can queue thousands of cleanup tasks on a busy fleet.
 CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60  # 6 hours (in seconds)
 
+# Scheduled prune interval of personal index user pairs when the template sets
+# none. The prune is their safety net, not the happy path (that is the re-check).
+PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S = 30 * 24 * 60 * 60  # 30 days
+
 # The cleanup checks send a task for every stale row on each run and do not
 # track what is queued. A worker drops a copy older than the check interval
 # when it takes it: the next run has sent the row again.
@@ -426,6 +431,12 @@ class NotificationType(str, Enum):
     SKILL_REVIEW_DENIED = "skill_review_denied"
     # An ALERT_ONLY spending limit was reached, for admins and group managers.
     SPENDING_LIMIT_ALERT = "spending_limit_alert"
+    # A hosted page that nobody opens will be deleted in a week, for its owner.
+    HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
+    # An admin handed a hosted page to the user, who owns it now.
+    HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over"
+    # An editor published other data requests for a hosted page, for its owner.
+    HOSTED_PAGE_REQUESTS_CHANGED = "hosted_page_requests_changed"
 
 
 class BlobType(str, Enum):
@@ -948,6 +959,10 @@ class OnyxCeleryTask:
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
 
+    # Personal index: a re-check found REVOKED; check again, then clean up
+    PERSONAL_INDEX_REVOKE_DOCUMENTS = "personal_index_revoke_documents"
+    PERSONAL_INDEX_REVOKE_NODES = "personal_index_revoke_nodes"
+
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"
     RUN_DRAFT_CAPABILITY_CHECKS = "run_draft_capability_checks"
@@ -957,6 +972,9 @@ class OnyxCeleryTask:
     # Draft credentials of connector forms that were never submitted
     CLEANUP_STALE_DRAFT_CREDENTIALS = "cleanup_stale_draft_credentials"
     CLEANUP_OLD_CAPABILITY_CHECK_RUNS = "cleanup_old_capability_check_runs"
+
+    # Hosted pages that no person opened for the retention period
+    CHECK_FOR_UNUSED_HOSTED_PAGES = "check_for_unused_hosted_pages"
 
     # Files uploaded for a connector edit that no applied plan claimed
     CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP = "check_for_staged_connector_file_cleanup"

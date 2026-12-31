@@ -3,6 +3,7 @@ browser tools' arguments (browser_tools.py), and
 the chat file copies (file_copies.py). The saved-details unions import it,
 so it imports only models and constants."""
 
+import posixpath
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -41,6 +42,7 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.features.sandbox.models import (
     SESSION_WORKSPACE_ROOT,
     ExecCompletionName,
+    session_workspace,
 )
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
@@ -286,6 +288,12 @@ class PublishedFile(BaseModel):
     thumbnail_file_id: str | None = None
 
 
+def published_path(chat_session_id: UUID, path: str) -> str:
+    """The path that a publish in the chat saves for the file at `path`,
+    which is relative to the chat's working directory or absolute."""
+    return posixpath.normpath(posixpath.join(session_workspace(chat_session_id), path))
+
+
 def published_display_path(path: str) -> str:
     """The path to show of a published file at `path`: relative to the
     working directory of the chat that published it, or the whole path
@@ -308,11 +316,38 @@ class PublishedFileView(PublishedFile):
         return published_display_path(self.path)
 
 
+class PublishedPageVersion(BaseModel):
+    """The version that a publish to a hosted page made, for the model and
+    the publish card. It names no file and no chat: an editor gets neither."""
+
+    page_id: UUID
+    name: str
+    title: str | None
+    version_number: int
+    url: str
+
+
 class PublishedFiles(BaseModel):
     """Saved details of a call that published files: the publish card."""
 
     type: Literal["published_files"] = "published_files"
+    # Empty for a page that another user owns: the publisher's chat keeps no
+    # file of it, which would name the owner's chat and outlast the share.
     files: list[PublishedFile]
+    # Set by a publish to a hosted page.
+    page: PublishedPageVersion | None = None
+
+
+class CopiedPage(BaseModel):
+    """What a copy of a hosted page into the VM returns to the model."""
+
+    page_id: UUID
+    name: str
+    title: str | None
+    # The version to name as the expected current version of a publish.
+    version_number: int
+    # Relative to the working directory.
+    path: str
 
 
 ARTIFACTS_LIST_MAX_LIMIT = 50
@@ -390,6 +425,11 @@ _ARTIFACT_URL_PATH = re.compile(
 
 def artifact_url(artifact_id: UUID, version: int) -> str:
     return f"{WEB_DOMAIN.rstrip('/')}/app/artifacts/{artifact_id}/v{version}"
+
+
+def shared_artifact_url(artifact_id: UUID) -> str:
+    """Where a user opens an artifact that another user shared with them."""
+    return f"{WEB_DOMAIN.rstrip('/')}/artifacts/{artifact_id}"
 
 
 def parse_artifact_url(url: str) -> tuple[UUID, int | None]:
@@ -535,9 +575,13 @@ ArtifactTarget = ArtifactAtPath | ArtifactById
 
 class KeptTitle(Enum):
     """The title of a new version that keeps the artifact's: its newest
-    available version's when the save holds the artifact's row lock."""
+    available version's when the save holds the artifact's row lock.
+    OF_HOSTED_PAGE keeps it only for a hosted page, whose owner names it in
+    the page's menu. Another artifact gets no title, so it shows its file
+    name."""
 
     NEWEST = "newest"
+    OF_HOSTED_PAGE = "of_hosted_page"
 
 
 class ArtifactVersionConflict(Exception):
@@ -603,10 +647,14 @@ class ListedArtifact(BaseModel):
     # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
-    chat_id: UUID
+    # None for a shared artifact: its chat is its owner's.
+    chat_id: UUID | None
     chat_title: str | None
     path: str
     url: str
+    # The owner's email, only for an artifact that another user shared with
+    # this user: the library tools only search and read its newest version.
+    shared_by: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:

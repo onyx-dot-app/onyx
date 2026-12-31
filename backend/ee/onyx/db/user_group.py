@@ -25,6 +25,7 @@ from ee.onyx.server.user_group.models import (
 )
 from onyx.auth.permissions import (
     NON_TOGGLEABLE_PERMISSIONS,
+    RESOURCE_GRANTING_PERMISSIONS,
     get_effective_permissions,
     has_global_permission,
     has_permission,
@@ -387,6 +388,16 @@ def fetch_user_groups_for_user(
     if eager_load_for_snapshot:
         stmt = _add_user_group_snapshot_eager_loads(stmt)
     return db_session.scalars(stmt).unique().all()
+
+
+def picks_from_every_user_group(user: User) -> bool:
+    """Whether the group picker gives the user every group: an admin, and an
+    organization-wide skill or action manager, who sets the access of any
+    group. Any other user picks from the groups that they are in."""
+    return Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
+        has_global_permission(user, permission)
+        for permission in RESOURCE_GRANTING_PERMISSIONS
+    )
 
 
 def construct_document_id_select_by_usergroup(

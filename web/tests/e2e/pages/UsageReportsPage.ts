@@ -4,7 +4,7 @@ export class UsageReportsPage {
   constructor(readonly page: Page) {}
 
   async goto(): Promise<void> {
-    await this.page.goto("/admin/performance/analytics");
+    await this.page.goto("/admin/usage-and-analytics?tab=reports");
   }
 
   async reload(): Promise<void> {
@@ -16,7 +16,7 @@ export class UsageReportsPage {
     await this.page.locator("a[href='/admin/agents']").first().click();
     await this.page.waitForURL("**/admin/agents");
     await expect(
-      this.page.getByRole("button", { name: "Generate report", exact: true })
+      this.page.getByRole("button", { name: "Generate Report", exact: true })
     ).toBeHidden();
     // The URL and the frame follow the click at once. The page that was left
     // is gone only when the new page shows its content.
@@ -34,20 +34,20 @@ export class UsageReportsPage {
   async expectGenerating(): Promise<void> {
     await this.expectPendingRow();
     await expect(
-      this.page.getByRole("button", { name: "Generating…" })
+      this.page.getByRole("button", { name: "Generate Report", exact: true })
     ).toBeDisabled();
   }
 
   async generateReport(): Promise<void> {
     await this.page
-      .getByRole("button", { name: "Generate report", exact: true })
+      .getByRole("button", { name: "Generate Report", exact: true })
       .click();
     await this.page.getByRole("menuitem", { name: "All time" }).click();
   }
 
   async expectCanGenerate(): Promise<void> {
     await expect(
-      this.page.getByRole("button", { name: "Generate report", exact: true })
+      this.page.getByRole("button", { name: "Generate Report", exact: true })
     ).toBeEnabled();
   }
 
@@ -56,7 +56,7 @@ export class UsageReportsPage {
       this.page.getByText("Report generation failed", { exact: true })
     ).toBeVisible();
     await expect(
-      this.page.getByRole("button", { name: "Generate report", exact: true })
+      this.page.getByRole("button", { name: "Generate Report", exact: true })
     ).toBeEnabled();
   }
 

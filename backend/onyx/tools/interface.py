@@ -426,10 +426,11 @@ class Tool(abc.ABC):
         """What the approval card of a call of this gated tool shows, or None
         when the call needs no approval. `arguments` are the ones the call
         runs with, and `run_id` and `call_id` are the `ToolInvocation.run_id`
-        and `ToolInvocation.call_id` that it runs with. Called before the call runs, with no database session open,
-        so it must not raise: arguments that it cannot read return None, and
-        the call reports its own error. The default shows the call's
-        arguments."""
+        and `ToolInvocation.call_id` that it runs with. Called before the call runs, with no database session open:
+        a tool that reads for its card opens a short session of its own. It
+        must not raise: arguments that it cannot read and a read that fails
+        return None, and the call reports its own error. The default shows
+        the call's arguments."""
         return ToolApprovalDetails(display_name=self.display_name)
 
     @final

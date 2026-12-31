@@ -95,6 +95,13 @@ from onyx.tools.tool_implementations.sandbox.spill import RESULT_MAX_CHARS
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
 
+@pytest.fixture(autouse=True)
+def _no_shared_artifacts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        artifact_operations, "get_shared_page_ids", lambda *_args: list[UUID]()
+    )
+
+
 def _mock_turn(family: ToolFamily) -> MagicMock:
     """A sandbox turn of the family's shell shape, without chat files."""
     turn = MagicMock(spec=SandboxTurn)

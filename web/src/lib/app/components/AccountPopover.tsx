@@ -29,6 +29,7 @@ import {
   SvgBell,
   SvgChevronLeft,
   SvgExternalLink,
+  SvgFiles,
   SvgHelpCircle,
   SvgInfo,
   SvgLogOut,
@@ -40,6 +41,7 @@ import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
 import { useRailLink, useSidebarWindow } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
+import { SHARED_PAGES_PATH } from "@/lib/hostedPages/svc";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
 import { useNotificationSummary } from "@/hooks/useNotifications";
 import { SidebarLoader } from "@opal/loaders";
@@ -159,6 +161,18 @@ function useSettingsItems({
             />
           ),
         },
+        // The pages need a sign-in, so only a signed-in user has any.
+        ...(settings.hosted_pages_enabled && user && !isAnonymousUser
+          ? [
+              {
+                kind: "action" as const,
+                id: "shared-pages",
+                icon: SvgFiles,
+                title: t("sharedPages.label"),
+                href: SHARED_PAGES_PATH,
+              },
+            ]
+          : []),
         {
           kind: "action",
           id: "help-faq",

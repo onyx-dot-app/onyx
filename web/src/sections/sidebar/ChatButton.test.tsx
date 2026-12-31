@@ -11,10 +11,13 @@ import { useUnseenRuns } from "@/lib/chat/runStatus";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { ChatDragProvider } from "@/lib/sidebar/chatDrag";
+import { toast } from "@opal/layouts";
 
 const mockRename = jest.fn();
 const mockRefresh = jest.fn();
 const mockFetchProjects = jest.fn();
+const mockSetPinned = jest.fn();
+let mockPinnedChatSessions: ChatSession[] = [];
 
 jest.mock("@/app/app/services/lib", () => ({
   deleteChatSession: jest.fn(),
@@ -31,6 +34,8 @@ jest.mock("@/hooks/useChatSessions", () => ({
   default: () => ({
     refreshChatSessions: mockRefresh,
     removeSession: jest.fn(),
+    pinnedChatSessions: mockPinnedChatSessions,
+    setChatSessionPinned: mockSetPinned,
   }),
 }));
 
@@ -94,6 +99,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRename.mockResolvedValue({ ok: true });
   mockRefresh.mockResolvedValue(undefined);
+  mockSetPinned.mockResolvedValue(undefined);
+  mockPinnedChatSessions = [];
   useUnseenRuns.getState().clearAll();
 });
 
@@ -118,6 +125,43 @@ test("right-click opens the row menu", async () => {
   expect(
     screen.getByRole("menuitem", { name: "Regenerate Title" })
   ).toBeInTheDocument();
+});
+
+test("Pin is the first item of the menu and pins the chat", async () => {
+  openContextMenu();
+  const pin = await screen.findByRole("menuitem", { name: "Pin" });
+  expect(screen.getAllByRole("menuitem")[0]).toBe(pin);
+  expect(screen.queryByRole("menuitem", { name: "Unpin" })).toBeNull();
+
+  fireEvent.click(pin);
+  await waitFor(() =>
+    expect(mockSetPinned).toHaveBeenCalledWith(chatSession, true)
+  );
+});
+
+test("a pinned chat has Unpin first, which removes the pin", async () => {
+  mockPinnedChatSessions = [chatSession];
+  openContextMenu();
+  const unpin = await screen.findByRole("menuitem", { name: "Unpin" });
+  expect(screen.getAllByRole("menuitem")[0]).toBe(unpin);
+  expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+
+  fireEvent.click(unpin);
+  await waitFor(() =>
+    expect(mockSetPinned).toHaveBeenCalledWith(chatSession, false)
+  );
+});
+
+test("a pin that the server refuses tells the user", async () => {
+  const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+  const toastError = jest.spyOn(toast, "error");
+  mockSetPinned.mockRejectedValue(new Error("refused"));
+  openContextMenu();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not pin"));
+  expect(logged).toHaveBeenCalled();
+  logged.mockRestore();
+  toastError.mockRestore();
 });
 
 test("Mark as Unread marks the session, then reads Mark as Read", async () => {

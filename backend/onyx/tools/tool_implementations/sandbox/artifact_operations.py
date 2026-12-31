@@ -8,7 +8,7 @@ import base64
 import posixpath
 import time
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from concurrent.futures import Future
 from datetime import datetime
 from functools import partial
@@ -29,6 +29,7 @@ from onyx.db.chat import (
     append_copied_artifact_version,
     delete_chat_artifact,
     delete_unpublished_chat_artifacts,
+    get_chat_artifact_file,
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
@@ -37,10 +38,21 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.hosted_page import (
+    HOSTED_PAGE_MAX_BYTES,
+    check_page_size,
+    get_shared_page_ids,
+    is_hosted_page,
+    user_id_can_edit_hosted_page,
+)
+from onyx.db.models import ChatSession
+from onyx.db.scheduled_task import get_page_of_run_chat
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
+from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ArtifactText
 from onyx.file_store.utils import (
     chat_output_file_type,
@@ -104,6 +116,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactsFound,
     ArtifactsRead,
     ArtifactVersionConflict,
+    CopiedPage,
     DeleteOperation,
     FoundText,
     KeptTitle,
@@ -129,6 +142,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     MaterializedItems,
     PublishedFile,
     PublishedFiles,
+    PublishedFileView,
     PublishFileArgument,
     ReadItem,
     ReadText,
@@ -138,6 +152,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     artifact_extension,
     artifact_url,
     parse_file_reference,
+    published_path,
     shown_artifact,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -177,18 +192,23 @@ def _copy_directory(session_id: UUID, directory: str) -> str:
 
 
 def _published_file(
-    db_session: Session, user_id: UUID, reference: ArtifactFileReference
+    db_session: Session,
+    user_id: UUID,
+    reference: ArtifactFileReference,
+    shared_page_ids: Collection[UUID] = (),
 ) -> ListedArtifact:
     """The published file version that `reference` names, in a listable
     chat of the user (`get_user_published_file`). A tool error when there
     is none; it names the artifact's newest version when only the version
-    is missing."""
+    is missing. Only a search and a read give `shared_page_ids`, so no
+    change reaches an artifact of another user."""
     file = get_user_published_file(
         db_session,
         user_id,
         file_id=reference.file_id,
         artifact_id=reference.library_file_id,
         version=reference.version_number,
+        shared_page_ids=shared_page_ids,
     )
     if file is not None:
         return file
@@ -196,7 +216,10 @@ def _published_file(
         None
         if reference.version_number is None
         else get_user_published_file(
-            db_session, user_id, artifact_id=reference.library_file_id
+            db_session,
+            user_id,
+            artifact_id=reference.library_file_id,
+            shared_page_ids=shared_page_ids,
         )
     )
     if newest is not None:
@@ -261,21 +284,32 @@ def _checked_name(new_name: str, current: str) -> str:
     return new_name
 
 
+class _VersionOf(NamedTuple):
+    """An artifact that a publish adds a version to. Its name stays."""
+
+    artifact_id: UUID
+    file_name: str
+
+
 def publish(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
     files: Sequence[PublishFileArgument],
     *,
-    artifact: ListedArtifact | None = None,
+    artifact: _VersionOf | None = None,
     expected_version: int | None = None,
     version_reason: str | None = None,
+    max_bytes: int | None = None,
+    check: Callable[[Session], None] | None = None,
 ) -> list[PublishedFile]:
-    """Copy files from the VM to the file store, each as the next version of
-    an artifact (`db/chat.py:save_chat_artifact`): the root chat's artifact
-    at the file's path, or `artifact`, whose name stays, and whose newest
-    version's title stays unless the file gives one, with the
-    `expected_version` check. Everyone who can read the artifact's chat can
-    download them (`access/access.py:user_can_access_chat_file`). The
+    """Copy files from the VM to the file store, each of at most `max_bytes`
+    (PUBLISH_FILES_MAX_BYTES when None),
+    as the next version of an artifact (`db/chat.py:save_chat_artifact`): the
+    root chat's artifact at the file's path, or `artifact`, whose name stays,
+    and whose newest version's title stays unless the file gives one, with
+    the `expected_version` check and the save's `check`. Everyone who can
+    read the artifact's chat can download them
+    (`access/access.py:user_can_access_chat_file`). The
     response's save attaches them to its message
     (`db/chat_response.py:save_chat_turn`), and a hard chat delete of the
     artifact's chat deletes them, saved or not
@@ -298,21 +332,27 @@ def publish(
             for requested in files:
                 cancellation.check()
                 data = sandbox.read_file(
-                    ref, requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
+                    ref,
+                    requested.path,
+                    max_bytes=PUBLISH_FILES_MAX_BYTES
+                    if max_bytes is None
+                    else max_bytes,
                 )
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
-                path = posixpath.normpath(
-                    posixpath.join(session_workspace(ref.session_id), requested.path)
-                )
+                path = published_path(ref.session_id, requested.path)
                 name = (
                     posixpath.basename(path) if artifact is None else artifact.file_name
                 )
-                title = (
-                    KeptTitle.NEWEST
-                    if artifact is not None and requested.title is None
-                    else _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
+                title: str | None | KeptTitle = _short_text(
+                    requested.title, PUBLISH_FILES_MAX_TITLE_CHARS
                 )
+                if requested.title is None:
+                    title = (
+                        KeptTitle.OF_HOSTED_PAGE
+                        if artifact is None
+                        else KeptTitle.NEWEST
+                    )
                 rendered: RenderedPreview | None = None
                 if (
                     posixpath.splitext(path)[1].lower() in RENDER_PREVIEW_SUFFIXES
@@ -343,11 +383,13 @@ def publish(
                         else BytesIO(rendered.pdf),
                         target=ArtifactAtPath(chat_session_id=ref.session_id, path=path)
                         if artifact is None
-                        else ArtifactById(artifact_id=artifact.library_file_id),
+                        else ArtifactById(artifact_id=artifact.artifact_id),
                         expected_version=expected_version,
                         version_reason=_short_text(
                             version_reason, VERSION_REASON_MAX_CHARS
                         ),
+                        published_by=turn.user_id,
+                        check=check,
                     )
                 )
             cancellation.check()
@@ -378,11 +420,15 @@ def check_same_type(artifact: ListedArtifact, file: str) -> None:
     (`artifact_extension`), in any case: a new version keeps the name, and
     so the type. `file` is normalized as publish does, so a trailing slash
     or dot names the same file."""
+    _check_same_type(artifact.file_name, file)
+
+
+def _check_same_type(artifact_name: str, file: str) -> None:
     name = posixpath.basename(posixpath.normpath(file))
-    if artifact_extension(name) != artifact_extension(artifact.file_name):
+    if artifact_extension(name) != artifact_extension(artifact_name):
         raise tool_error(
             f"{name} is not a file of the type of "
-            f"{artifact.file_name}; a new version keeps the file's name and "
+            f"{artifact_name}; a new version keeps the file's name and "
             "type, so publish it as a new file instead"
         )
 
@@ -410,11 +456,112 @@ def replace_file(
         turn,
         cancellation,
         [PublishFileArgument(path=arguments.file, title=arguments.title)],
-        artifact=artifact,
+        artifact=_VersionOf(artifact.library_file_id, artifact.file_name),
         expected_version=arguments.expected_current_version,
         version_reason=arguments.version_reason,
     )
     return published
+
+
+PAGE_GONE_ERROR = (
+    "The artifact is gone, or you can no longer edit it; nothing was published"
+)
+
+
+def _editable_page(
+    db_session: Session, user_id: UUID, page_id: UUID, refusal: str
+) -> tuple[ChatSession, PublishedFileView]:
+    """The chat and the newest version of a hosted page that the user can
+    edit (`db/hosted_page.py:user_can_edit_hosted_page`), also in another
+    user's chat. Else a tool error with `refusal`, as for no such page."""
+    found = get_chat_artifact_file(db_session, page_id, None)
+    if found is None or not user_id_can_edit_hosted_page(db_session, page_id, user_id):
+        raise tool_error(refusal)
+    return found
+
+
+# Where a copy of a hosted page goes in the working directory: a folder for
+# each page, so two pages with one file name do not meet.
+PAGE_COPIES_DIR = "pages"
+
+
+class PagePublish(NamedTuple):
+    file: PublishedFile
+    # False: the page is in another user's chat. The publisher's chat then
+    # keeps no file of it, which would show that chat and outlast the share.
+    by_owner: bool
+
+
+def publish_page(
+    turn: SandboxTurn,
+    cancellation: CancellationSignal,
+    page_id: UUID,
+    *,
+    file: str,
+    title: str | None,
+    expected_version: int,
+    version_reason: str | None,
+) -> PagePublish:
+    """Publish a file from the VM as the next version of the hosted page
+    `page_id`, for its owner or an editor (`_editable_page`). The save checks
+    the user again, so a share that ended meanwhile publishes nothing."""
+    with artifact_errors("The publish"):
+        with get_session_with_current_tenant() as db_session:
+            chat, newest = _editable_page(
+                db_session, turn.user_id, page_id, PAGE_GONE_ERROR
+            )
+        _check_same_type(newest.name, file)
+
+    def still_editable(db_session: Session) -> None:
+        if not user_id_can_edit_hosted_page(db_session, page_id, turn.user_id):
+            raise tool_error(PAGE_GONE_ERROR)
+
+    [published] = publish(
+        turn,
+        cancellation,
+        [PublishFileArgument(path=file, title=title)],
+        artifact=_VersionOf(page_id, newest.name),
+        expected_version=expected_version,
+        version_reason=version_reason,
+        max_bytes=HOSTED_PAGE_MAX_BYTES,
+        check=still_editable,
+    )
+    return PagePublish(file=published, by_owner=chat.user_id == turn.user_id)
+
+
+def copy_page(turn: SandboxTurn, page_id: UUID) -> CopiedPage:
+    """Copy the newest version of a hosted page that the turn's user can
+    edit (`_editable_page`) to PAGE_COPIES_DIR/<page id>/<the page's file
+    name> in the VM, in place of an earlier copy of that page."""
+    with artifact_errors("The copy"):
+        with get_session_with_current_tenant() as db_session:
+            _, file = _editable_page(
+                db_session,
+                turn.user_id,
+                page_id,
+                f"No published artifact {page_id} that you can edit; nothing was copied",
+            )
+        if file.version is None:
+            raise RuntimeError("Bug: a hosted page has no version number")
+        try:
+            check_page_size(file)
+        except OnyxError as error:
+            raise tool_error(error.detail) from error
+        data = get_default_file_store().read_file(file.file_id, mode="b").read()
+        path = posixpath.join(
+            PAGE_COPIES_DIR, str(page_id), safe_file_name((file.name, "page.html"))
+        )
+        ref = turn.start_call()
+        turn.sandbox.write_file(
+            ref, posixpath.join(session_workspace(ref.session_id), path), data
+        )
+    return CopiedPage(
+        page_id=page_id,
+        name=file.name,
+        title=file.title,
+        version_number=file.version,
+        path=path,
+    )
 
 
 _SEARCH_CURSOR = TypeAdapter(LibrarySearchCursor)
@@ -931,6 +1078,7 @@ def manage(
                                     else KeptTitle.NEWEST,
                                     expected_version=operation.expected_current_version,
                                     version_reason=version_reason,
+                                    published_by=user_id,
                                 )
                             ]
                         ).files
@@ -1018,7 +1166,9 @@ def _published_texts(
 ) -> list[tuple[ListedArtifact, ArtifactText]]:
     """Each reference's published file and its text, from the database and
     the file store only; later calls reuse a version's cached text
-    (artifact_text.py). A call reads all of its files or none: a refused
+    (artifact_text.py). A reference can name the newest version of an
+    artifact that is shared with the user now (`get_shared_page_ids`). A
+    call reads all of its files or none: a refused
     reference, a file larger than ARTIFACT_TEXT_MAX_FILE_BYTES or a file
     without text fails the call with every such error. Every lookup comes
     before any text, so no database session waits on an extraction."""
@@ -1026,9 +1176,12 @@ def _published_texts(
     files: list[ListedArtifact] = []
     with artifact_errors(action):
         with get_session_with_current_tenant() as db_session:
+            shared_page_ids = get_shared_page_ids(db_session, user_id)
             for reference in references:
                 try:
-                    files.append(_published_file(db_session, user_id, reference))
+                    files.append(
+                        _published_file(db_session, user_id, reference, shared_page_ids)
+                    )
                 except ToolCallException as error:
                     errors.append(error.llm_facing_message)
     texts: list[tuple[ListedArtifact, ArtifactText]] = []
@@ -1326,8 +1479,11 @@ def search_artifacts(
     cancellation: CancellationSignal,
     arguments: LibrarySearchArguments,
 ) -> LibrarySearchResult:
-    """The user's published files that match the queries, from the database
-    and the search index only; it never starts the VM.
+    """The user's published files that match the queries, and the artifacts
+    that are shared with the user (`get_shared_page_ids`), from the database
+    and the search index only; it never starts the VM. The search index can
+    hold a file that is no longer shared, so the database gives the shares
+    again before the results (`get_user_published_files_by_id`).
 
     The database gives the files in scope (`get_user_artifact_search_candidates`):
     the newest LIBRARY_SEARCH_MAX_CANDIDATES that the scope, chat and
@@ -1372,11 +1528,14 @@ def search_artifacts(
     ]
     with artifact_errors("The search"):
         with get_session_with_current_tenant() as db_session:
+            shared_page_ids = get_shared_page_ids(db_session, user_id)
             artifact_ids: list[UUID] | None = None
             if arguments.scope is not None:
                 artifact_ids = []
                 for reference in arguments.scope.file_refs:
-                    file = _published_file(db_session, user_id, reference)
+                    file = _published_file(
+                        db_session, user_id, reference, shared_page_ids
+                    )
                     if file.version_number != file.latest_version_number:
                         raise tool_error(
                             f"{reference.file_id or reference.library_file_id} is "
@@ -1393,6 +1552,7 @@ def search_artifacts(
                 artifact_ids=artifact_ids,
                 term_sets=term_sets,
                 limit=LIBRARY_SEARCH_MAX_CANDIDATES + 1,
+                shared_page_ids=shared_page_ids,
             )
             if candidates is None:
                 raise tool_error(f"No chat {arguments.chat_id} of yours")
@@ -1464,7 +1624,16 @@ def search_artifacts(
                     [artifact_id for artifact_id, _ in window],
                     chat_session_id=arguments.chat_id,
                     filters=filters,
+                    shared_page_ids=get_shared_page_ids(db_session, user_id),
                 )
+    # The index can still hold the previous version of a file that is not
+    # indexed, and a shared artifact gives only its newest version.
+    stale_shared = {
+        artifact_id
+        for artifact_id, (file, content_indexed) in files.items()
+        if file.shared_by is not None and not content_indexed
+    }
+    name_matched = {artifact_id for artifact_id, matched in candidates if any(matched)}
     hits = [
         LibrarySearchHit(
             file=files[artifact_id][0],
@@ -1473,6 +1642,7 @@ def search_artifacts(
         )
         for artifact_id, score in window
         if artifact_id in files
+        and (artifact_id not in stale_shared or artifact_id in name_matched)
     ]
     if arguments.sort != "relevance":
         sort_key: Callable[[LibrarySearchHit], datetime | str | int] = {
@@ -1486,6 +1656,8 @@ def search_artifacts(
     shown = hits[offset : offset + top_k]
     if arguments.result_format == "snippets":
         for hit in shown:
+            if hit.file.library_file_id in stale_shared:
+                continue
             # A snippet from each query in turn, so that one query cannot
             # take every slot.
             in_turn = chain.from_iterable(
@@ -1525,6 +1697,38 @@ def search_artifacts(
     )
 
 
+PAGE_RUN_ERROR = (
+    "A run of an automation that refreshes an artifact adds a version to a "
+    "published artifact only with the operation that publishes the "
+    "automation's own artifact; nothing changed"
+)
+
+
+def _refuse_page_version_in_page_run(
+    chat_session_id: UUID, request: LibraryRequest
+) -> None:
+    """A tool error for a request that adds a version to a hosted page from
+    the chat of a run with a page (`db/scheduled_task.py:get_page_of_run_chat`).
+    Such a run publishes only to its own page (`publish_page`), so that
+    nobody's prompt or data can make it change another page while nobody
+    watches."""
+    if isinstance(request, LibraryReplaceLibraryFileArguments):
+        artifact_ids = [request.library_file_id]
+    elif isinstance(request, ManageLibraryArguments):
+        artifact_ids = [
+            operation.library_file_id
+            for operation in request.operations
+            if isinstance(operation, RestoreVersionOperation | UpdateOperation)
+        ]
+    else:
+        return
+    with get_session_with_current_tenant() as db_session:
+        if get_page_of_run_chat(db_session, chat_session_id) is None:
+            return
+        if any(is_hosted_page(db_session, artifact_id) for artifact_id in artifact_ids):
+            raise tool_error(PAGE_RUN_ERROR)
+
+
 def run_operation(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -1537,6 +1741,7 @@ def run_operation(
     publish or a replace shows the publish card (PublishedFiles).
     `conflict_message` words a new version's version conflict for the calling
     tool."""
+    _refuse_page_version_in_page_run(turn.chat_session_id, request)
     if isinstance(request, LibraryCreateLibraryFileArguments):
         published = publish(
             turn,

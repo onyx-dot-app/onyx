@@ -81,7 +81,10 @@
   user approves. With `library_read` and `library_find` it reads numbered
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
-  content, name and title, with snippets. In code mode all of these are the
+  content, name and title, with snippets. The search, the read and the find
+  also reach the newest version of an artifact that another user shared with
+  the user, and no other operation does
+  ([[hosted-pages#shared-page-search-and-read-only]]). In code mode all of these are the
   deferred group `library`. Claude models get the same operations as one
   `artifact` tool instead (actions publish, list, read, rename, restore and
   delete; list with a query searches; read shows text, finds text with
@@ -469,6 +472,37 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").
+  HostPageTool                          the host_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.host; in a turn that began with
+                                        published artifacts on): hosts an HTML file that the turn's
+                                        chat published as a page, with the owner, HTML and
+                                        size checks of the user's own action
+                                        ([[hosted-pages]]). With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ("Page data requests" there). It does not start the
+                                        VM. A run that began with a page
+                                        (scheduled_task_run.page_id) does not get it.
+  PublishPageVersionTool                the publish_page_version tool (page_tools.py; code
+                                        mode DEFERRED as pages.publish_version; in a turn
+                                        that has host_page): publishes a file of the VM as
+                                        the next version of a page that the user can edit,
+                                        their own or one shared with them as EDITOR. With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ([[hosted-pages]]).
+  CopyPageTool                          the copy_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.copy; in a turn that has
+                                        host_page, and in a page run beside
+                                        publish_page): writes the newest version of a page
+                                        that the user can edit to pages/<page id>/<file
+                                        name> in the working directory.
+  PublishPageTool                       the publish_page tool (page_tools.py; code mode
+                                        DEFERRED in the pages namespace; only in a run that
+                                        began with a page, kept on the run at its start, with
+                                        published artifacts on): publishes a file of the VM as the
+                                        next version of that page
+                                        ([[craft-scheduled-tasks]]).
   ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the
                                         browser is not a command: the browser_* tools call
                                         the VM's browser service, see browser_tools.py; each

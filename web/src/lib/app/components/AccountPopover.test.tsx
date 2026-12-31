@@ -1,5 +1,5 @@
 // The chip shows a skeleton while unresolved and "Anonymous" only when resolved signed-out.
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import AccountPopover from "@/lib/app/components/AccountPopover";
 import { useUser } from "@/providers/UserProvider";
 import { User } from "@/lib/types";
@@ -27,8 +27,12 @@ jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,
   default: () => ({ isMobile: false }),
 }));
+let mockHostedPages: boolean | undefined;
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ vectorDbEnabled: false }),
+  useSettings: () => ({
+    vectorDbEnabled: false,
+    hosted_pages_enabled: mockHostedPages,
+  }),
 }));
 jest.mock("@/hooks/useNotifications", () => ({
   useNotificationSummary: () => ({ undismissedCount: 0, refresh: jest.fn() }),
@@ -78,4 +82,69 @@ it("shows the user's name once resolved", () => {
   );
   render(<AccountPopover />);
   expect(screen.getByText("John")).toBeInTheDocument();
+});
+
+describe("the Shared Pages row", () => {
+  const JOHN = {
+    id: "u1",
+    email: "john@example.com",
+    personalization: { name: "John" },
+  } as unknown as User;
+
+  beforeEach(() => {
+    mockHostedPages = undefined;
+    // Opening the menu loads the data of the settings pages ahead.
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response("[]"));
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  async function openMenu(chip = "John") {
+    render(<AccountPopover />);
+    await setupUser().click(screen.getByText(chip));
+    // A row that every user has.
+    await screen.findByRole("menuitem", { name: "Help & FAQ" });
+  }
+
+  it("links to the pages shared with the user while hosted pages are on", async () => {
+    mockHostedPages = true;
+    setUser(JOHN, "resolved");
+    await openMenu();
+
+    expect(
+      screen.getByRole("menuitem", { name: "Shared Artifacts" })
+    ).toHaveAttribute("href", "/artifacts");
+  });
+
+  it("is not there while hosted pages are off", async () => {
+    mockHostedPages = false;
+    setUser(JOHN, "resolved");
+    await openMenu();
+
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
+  });
+
+  it("is not there for an anonymous user, who has no shares", async () => {
+    mockHostedPages = true;
+    setUser({ ...JOHN, is_anonymous_user: true } as User, "resolved");
+    await openMenu();
+
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
+  });
+
+  it("is not there with no user", async () => {
+    mockHostedPages = true;
+    setUser(null, "resolved");
+    await openMenu("Anonymous");
+
+    expect(
+      screen.queryByRole("menuitem", { name: "Shared Artifacts" })
+    ).toBeNull();
+  });
 });

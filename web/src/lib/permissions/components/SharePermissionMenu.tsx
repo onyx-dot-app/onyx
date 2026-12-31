@@ -33,6 +33,8 @@ export interface SharePermissionMenuProps<T extends string> {
   disabled?: boolean;
   /** A fixed width for the open list. Left out, it follows the trigger. */
   menuWidth?: DropdownWidth;
+  /** The trigger edge that the open list lines up with. */
+  menuAlign?: "start" | "end";
   /** The status row's qualifier already shows the scope icon — the mock's
       scope pill is text + chevron only */
   showTriggerIcon?: boolean;
@@ -68,6 +70,7 @@ export default function SharePermissionMenu<T extends string>({
   removeLabel,
   disabled = false,
   menuWidth,
+  menuAlign,
   showTriggerIcon = true,
   ariaLabel,
   layout = "inline",
@@ -87,7 +90,9 @@ export default function SharePermissionMenu<T extends string>({
 
   const triggerIcon = showTriggerIcon ? selectedOption?.icon : undefined;
 
-  if (disabled || (!onChange && !onRemove && !section)) {
+  const readOnly = !onChange && !onRemove && !section;
+  // An inline trigger that is off for a moment stays mounted, so it keeps focus.
+  if (readOnly || (disabled && layout === "row")) {
     if (layout === "row") {
       return (
         <RowAction aria-label={ariaLabel} icon={triggerIcon}>
@@ -160,7 +165,7 @@ export default function SharePermissionMenu<T extends string>({
   ];
 
   return (
-    <Dropdown width={menuWidth}>
+    <Dropdown width={menuWidth} align={menuAlign} disabled={disabled}>
       <Dropdown.Trigger asChild>
         {layout === "row" ? (
           <RowAction chevron aria-label={ariaLabel} icon={triggerIcon}>
@@ -170,6 +175,7 @@ export default function SharePermissionMenu<T extends string>({
           <SelectButton
             chevron
             aria-label={ariaLabel}
+            disabled={disabled}
             icon={triggerIcon}
             labelColor="text-04"
             labelFont="main-ui-action"

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum as PyEnum
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 
 class AccountType(str, PyEnum):
@@ -385,6 +385,26 @@ class AccessType(str, PyEnum):
         return [cls.PRIVATE, cls.SYNC_RESTRICTED]
 
 
+class PairingMode(str, PyEnum):
+    """How many cc-pairs a connector has (personal index)."""
+
+    # One pair per connector. Every connector before the personal index.
+    SINGLE = "SINGLE"
+    # A template: one user pair for each connected user.
+    PER_USER = "PER_USER"
+
+
+class CCPairRole(str, PyEnum):
+    """What a cc-pair is to its connector (personal index)."""
+
+    # Every pair before the personal index.
+    STANDARD = "STANDARD"
+    # The pair of one connected user on a template.
+    USER = "USER"
+    # The pair of a template that holds the admin credential. It grants no one.
+    CONTENT = "CONTENT"
+
+
 class EmbeddingPrecision(str, PyEnum):
     """Unused. Kept only because old Alembic migrations import it."""
 
@@ -424,6 +444,38 @@ class ChatArtifactIndexStatus(str, PyEnum):
     INDEXED = "INDEXED"
     FAILED = "FAILED"
     REMOVED = "REMOVED"
+
+
+class HostedPageRole(str, PyEnum):
+    """What a user may do with a hosted page, lowest first. A share holds
+    VIEWER, COMMENTER or EDITOR, and the page's owner is OWNER. The
+    comparisons follow this order, so `max` gives the highest role."""
+
+    VIEWER = "VIEWER"
+    COMMENTER = "COMMENTER"
+    EDITOR = "EDITOR"
+    OWNER = "OWNER"
+
+    @property
+    def rank(self) -> int:
+        return list(HostedPageRole).index(self)
+
+    def __lt__(self, other: str) -> bool:
+        return self.rank < HostedPageRole(other).rank
+
+    def __le__(self, other: str) -> bool:
+        return self.rank <= HostedPageRole(other).rank
+
+    def __gt__(self, other: str) -> bool:
+        return self.rank > HostedPageRole(other).rank
+
+    def __ge__(self, other: str) -> bool:
+        return self.rank >= HostedPageRole(other).rank
+
+
+HostedPageShareRole = Literal[
+    HostedPageRole.VIEWER, HostedPageRole.COMMENTER, HostedPageRole.EDITOR
+]
 
 
 class ThemePreference(str, PyEnum):
@@ -653,12 +705,20 @@ class ScheduledTaskErrorClass(str, PyEnum):
     USER_CANCELLED = "user_cancelled"
     # A SUCCEEDED run whose agent used all its steps before it finished.
     STEP_LIMIT = "step_limit"
+    # The response of a run with a page ended, and the run had not published
+    # a version of that page.
+    PAGE_NOT_UPDATED = "page_not_updated"
+    # The task's page is gone. The run did not start, and an active task is
+    # paused.
+    PAGE_GONE = "page_gone"
 
 
 class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    # Hosted pages are off, so a task that names a page starts no run.
+    HOSTED_PAGES_OFF = "hosted_pages_off"
     # Older rows only: a fire skipped while a run waited for an integration.
     NEEDS_SIGN_IN = "needs_sign_in"
 

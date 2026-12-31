@@ -220,6 +220,18 @@ beat_task_templates: list[dict] = [
         },
     },
     {
+        # Paused tenants are skipped (skip_gated defaults True): their users
+        # cannot open a page to keep it.
+        "name": "check-for-unused-hosted-pages",
+        "task": OnyxCeleryTask.CHECK_FOR_UNUSED_HOSTED_PAGES,
+        "schedule": timedelta(hours=1),
+        "options": {
+            "queue": OnyxCeleryQueues.PRIMARY,
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+        },
+    },
+    {
         "name": "check-for-stale-capability-runs",
         "task": OnyxCeleryTask.CHECK_FOR_STALE_CAPABILITY_RUNS,
         "schedule": timedelta(minutes=10),

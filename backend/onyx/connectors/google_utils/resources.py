@@ -1,8 +1,10 @@
 from enum import Enum
 from typing import Literal, overload
 
+import httplib2
 from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
+from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import Resource, build
 
 from onyx.utils.logger import setup_logger
@@ -93,7 +95,9 @@ def get_google_service(
 
 
 def build_google_service(
-    service: GoogleService, creds: ServiceAccountCredentials | OAuthCredentials
+    service: GoogleService,
+    creds: ServiceAccountCredentials | OAuthCredentials,
+    timeout_seconds: float | None = None,
 ) -> (
     GoogleDriveService
     | GoogleDocsService
@@ -101,9 +105,18 @@ def build_google_service(
     | GmailService
     | GroupsSettingsService
 ):
-    """A client that uses `creds` as given: impersonate before calling this."""
+    """A client that uses `creds` as given: impersonate before calling this.
+    With `timeout_seconds`, each socket operation of the client (and of its
+    batch requests) waits at most that long."""
     service_name, service_version = service.value
-    resource: Resource = build(service_name, service_version, credentials=creds)
+    if timeout_seconds is None:
+        resource: Resource = build(service_name, service_version, credentials=creds)
+    else:
+        resource = build(
+            service_name,
+            service_version,
+            http=AuthorizedHttp(creds, http=httplib2.Http(timeout=timeout_seconds)),
+        )
     return resource  # ty: ignore[invalid-return-type]
 
 

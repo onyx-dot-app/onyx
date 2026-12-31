@@ -120,6 +120,10 @@ from onyx.tools.tool_implementations.sandbox.models import (
     SandboxExecResult,
     SpilledOutput,
 )
+from onyx.tools.tool_implementations.sandbox.page_tools import (
+    PublishPageTool,
+    PublishPageVersionTool,
+)
 from onyx.tools.tool_implementations.sandbox.patch import (
     HUNK_HEADER_MARKERS,
     display_patch,
@@ -215,6 +219,8 @@ OWN_END_PACKETS: dict[str, OwnEndPacket] = {
 _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
+    PublishPageTool.NAME: ("file", None),
+    PublishPageVersionTool.NAME: ("file", None),
     ArtifactTool.NAME: ARTIFACT_PUBLISH_PATHS,
 }
 # The shortest time between two reports of a call's streamed arguments.
@@ -1125,6 +1131,7 @@ class ToolRenderer:
                 sources=details.sources,
                 time_filter_start=details.time_filter_start,
                 time_filter_end=details.time_filter_end,
+                recheck_notices=details.recheck_notices,
             )
         )
         if new_docs:
@@ -1372,7 +1379,8 @@ class ToolRenderer:
                 files=[
                     PublishedFileView.model_validate(file.model_dump())
                     for file in details.files
-                ]
+                ],
+                page=details.page,
             )
         else:
             self._last_details = details

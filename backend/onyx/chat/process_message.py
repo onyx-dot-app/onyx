@@ -164,6 +164,10 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
 from onyx.prompts.prompt_utils import substitute_user_placeholders
+from onyx.prompts.sandbox_tools import (
+    FILES_NEED_ADMIN_SECTION,
+    FILES_NEED_REGULAR_CHAT_SECTION,
+)
 from onyx.server.query_and_chat.models import (
     OTHER_SURFACE_ORIGINS,
     MessageOrigin,
@@ -189,6 +193,7 @@ from onyx.server.query_and_chat.token_limit import (
 )
 from onyx.server.settings.store import (
     load_browser_enabled,
+    load_hosted_pages_enabled,
     load_memory_enabled,
 )
 from onyx.server.usage_limits import (
@@ -779,6 +784,12 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else sandbox_tools_available()
             )
+            if sandbox_tools:
+                files_section = None
+            elif not owned_turn and sandbox_tools_available():
+                files_section = FILES_NEED_REGULAR_CHAT_SECTION
+            else:
+                files_section = FILES_NEED_ADMIN_SECTION
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
             # to its window. Elsewhere the chat's "Your Chrome" switch
@@ -787,10 +798,11 @@ def prepare_chat_turn(
             # owner's default browser. Chrome needs no sandbox, and extension
             # surfaces never get the sandbox's browser. Nobody watches an
             # automation run, so it never gets the owner's Chrome.
-            scheduled_run_chat = (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
+            scheduled_run = get_run_of_chat_session(
+                db_session, chat_session.id, user.id
             )
+            scheduled_run_chat = scheduled_run is not None
+            page_run = scheduled_run is not None and scheduled_run.page_id is not None
             tenant_id = get_current_tenant_id()
             chrome_ok = (
                 owned_turn
@@ -1307,6 +1319,7 @@ def prepare_chat_turn(
                 token_counter=token_counter,
                 tool_family=tool_family,
                 sandbox_tools=sandbox_tools,
+                files_section=files_section,
                 browser_target=browser_target,
                 files=new_msg_req.file_descriptors,
                 user_memory_context=memory
@@ -1525,6 +1538,7 @@ def prepare_chat_turn(
             )
         ]
         is_multi = bool(llm_overrides)
+        hosted_pages = sandbox_tools and load_hosted_pages_enabled()
         return ChatTurnSetup(
             new_msg_req=new_msg_req,
             chat_session_id=chat_session_id,
@@ -1535,8 +1549,11 @@ def prepare_chat_turn(
             base_system_prompt=base_system_prompt,
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
+            files_section=files_section,
             browser_target=browser_target,
             browser_switch=browser_switch,
+            host_page=hosted_pages and not page_run,
+            publish_page=hosted_pages and page_run,
             chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,

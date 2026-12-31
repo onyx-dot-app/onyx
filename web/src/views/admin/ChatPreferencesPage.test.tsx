@@ -142,6 +142,8 @@ describe("ChatPreferencesPage", () => {
     expect(screen.queryByText("Reasoning Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Temperature Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Fast Model")).not.toBeInTheDocument();
+    // The settings for artifacts have a page of their own.
+    expect(screen.queryByRole("switch", { name: /^Artifacts / })).toBeNull();
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(SWR_KEYS.defaultAssistantConfig)
     );

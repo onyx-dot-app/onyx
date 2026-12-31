@@ -4,10 +4,13 @@ import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeeds } from "@/lib/dev/hooks";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
+import { LinkButton } from "@opal/components";
 import { SvgCopy, SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import { richNodes } from "@opal/utils";
 import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { hostedPagePath } from "@/lib/hostedPages/svc";
 import {
   TASK_REFRESH_INTERVAL_MS,
   useScheduledTaskFormat,
@@ -21,6 +24,7 @@ import {
   type ScheduledTaskPageTab,
 } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import { isPausedForGonePage } from "@/lib/scheduledTasks/utils";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
@@ -69,6 +73,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
     navigation.go(SCHEDULED_TASKS_PATH, { replace: true })
   );
   const schedule = task ? timeFormat.schedule(task) : undefined;
+  const pageGone = !!task && isPausedForGonePage(task);
 
   const tabs: DetailTab<ScheduledTaskPageTab>[] | null = task
     ? [
@@ -86,10 +91,23 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
               facts={[
                 { label: t("overview.schedule"), value: schedule ?? "" },
                 { label: t("overview.timeZone"), value: task.timezone },
+                !!task.page && {
+                  label: t("overview.page"),
+                  value: task.page.name
+                    ? richNodes(
+                        <LinkButton
+                          href={hostedPagePath(task.page.artifact_id)}
+                          target="_blank"
+                        >
+                          {task.page.name}
+                        </LinkButton>
+                      )
+                    : t("overview.pageGone"),
+                },
                 {
                   label: t("overview.nextRun"),
                   value:
-                    task.next_run_at && task.status === "ACTIVE"
+                    task.next_run_at && task.status === "ACTIVE" && !pageGone
                       ? t("overview.nextRunTime", {
                           time: timeFormat.absolute(
                             task.next_run_at,
@@ -122,12 +140,18 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
       trail={[tasksCrumb]}
       title={task?.name ?? t("title")}
       badge={
-        task && task.status !== "ACTIVE"
+        pageGone
           ? {
-              title: tStatus("taskStatus", { status: task.status }),
-              color: task.status === "COMPLETED" ? "success" : "default",
+              title: tStatus("taskPageGone"),
+              color: "warning",
+              tooltip: tStatus("taskPageGoneTooltip"),
             }
-          : undefined
+          : task && task.status !== "ACTIVE"
+            ? {
+                title: tStatus("taskStatus", { status: task.status }),
+                color: task.status === "COMPLETED" ? "success" : "default",
+              }
+            : undefined
       }
       description={schedule}
       loading={demo ? workspaceLoading : isLoading}
@@ -177,6 +201,9 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                         task.status === "ACTIVE" ? "pause" : "resume"
                       ),
                       disabled: actions.busy || !actions.canToggle,
+                      tooltip: actions.canToggle
+                        ? undefined
+                        : actions.pageGoneTooltip,
                       onSelect: actions.toggleStatus,
                     },
                   ]),

@@ -186,7 +186,6 @@ class ZoomRateLimiter:
     def _wait(
         self,
         description: str,
-        tier: ZoomRateLimitTier,
         kind: _RetryKind,
         sleeps_so_far: dict[_RetryKind, int],
         response: requests.Response | None,
@@ -198,10 +197,9 @@ class ZoomRateLimiter:
 
         sleep_seconds = _retry_sleep_seconds(response, sleeps_so_far[kind])
         logger.notice(
-            "Zoom %s for %s (%s tier). Waiting %.1fs before retrying.",
+            "Zoom %s for %s. Waiting %.1fs before retrying.",
             reason,
             description,
-            tier.value,
             sleep_seconds,
         )
         time.sleep(sleep_seconds)
@@ -214,17 +212,30 @@ class ZoomRateLimiter:
         tier: ZoomRateLimitTier,
         send: Callable[[], requests.Response],
     ) -> requests.Response:
+        return self._send_with_retries(
+            f"{description} ({tier.value} tier)", lambda: self._pacers[tier](send)
+        )
+
+    def call_unpaced(
+        self, description: str, send: Callable[[], requests.Response]
+    ) -> requests.Response:
+        """For a request to a host that is not Zoom's API, such as the storage
+        host of a transcript: the same retries, but no slot of the budget."""
+        return self._send_with_retries(description, send)
+
+    def _send_with_retries(
+        self, description: str, send: Callable[[], requests.Response]
+    ) -> requests.Response:
         # Counted per kind of answer, so a run of server errors does not spend
         # the patience a later 429 deserves, and the other way round.
         sleeps_so_far = dict.fromkeys(_RetryKind, 0)
 
         while True:
             try:
-                response = self._pacers[tier](send)
+                response = send()
             except _NO_ANSWER_ERRORS as e:
                 if not self._wait(
                     description,
-                    tier,
                     _RetryKind.NO_ANSWER,
                     sleeps_so_far,
                     None,
@@ -238,7 +249,6 @@ class ZoomRateLimiter:
                 break
             if not self._wait(
                 description,
-                tier,
                 kind,
                 sleeps_so_far,
                 response,

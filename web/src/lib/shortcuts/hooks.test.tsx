@@ -16,7 +16,7 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 jest.mock("@/hooks/useChatSessions", () => ({
   __esModule: true,
-  default: () => ({ chatSessions: [] }),
+  default: () => ({ recentChatSessions: [] }),
 }));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({

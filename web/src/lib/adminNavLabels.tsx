@@ -4,6 +4,8 @@ import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { ADMIN_ROUTES, type AdminRouteEntry } from "@/lib/admin-routes";
 import { useSettings } from "@/lib/settings/hooks";
+import { USAGE_TABS, parseUsageTab } from "@/lib/usage/tabs";
+import { useSearchParams } from "@opal/navigation";
 import { SvgPlus, SvgRefreshCw, SvgUserPlus } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import {
@@ -28,6 +30,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       agents: t("adminNav.items.agents.label"),
       integrations: t("adminNav.items.integrations.label"),
       plugins: t("adminNav.items.plugins.label"),
+      artifacts: t("adminNav.items.artifacts.label"),
       indexingStatus: t("adminNav.items.indexingStatus.label"),
       connectors: t("adminNav.items.connectors.label"),
       documentSets: t("adminNav.items.documentSets.label"),
@@ -45,7 +48,6 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       ssoProviders: t("adminNav.items.ssoProviders.label"),
       usage: t("adminNav.items.usage.label"),
       spendingLimits: t("adminNav.items.spendingLimits.label"),
-      analytics: t("adminNav.items.analytics.label"),
       queryHistory: t("adminNav.items.queryHistory.label"),
       tracing: t("adminNav.items.tracing.label"),
       exportLogs: t("adminNav.items.exportLogs.label"),
@@ -115,6 +117,10 @@ export interface AdminRouteFrame {
    * this plural noun ("providers").
    */
   searchItem?: string;
+  /** The header has the date range picker at its end, small and with the default range. */
+  dateRange?: boolean;
+  /** The contained tabs under the title, with the one that the URL selects. */
+  tabs?: { value: string; items: { value: string; label: string }[] };
 }
 
 export function useAdminRouteFrame(): (
@@ -123,6 +129,7 @@ export function useAdminRouteFrame(): (
   const t = useTranslations("admin");
   const tCustomize = useTranslations("customize");
   const { appName } = useSettings();
+  const tab = useSearchParams().get("tab");
   return useCallback(
     (route: AdminRouteEntry): AdminRouteFrame => {
       switch (route.path) {
@@ -147,6 +154,11 @@ export function useAdminRouteFrame(): (
         case ADMIN_ROUTES.CHAT_PREFERENCES.path:
           return {
             description: t("chatPreferences.header.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.ARTIFACTS.path:
+          return {
+            description: t("hostedPages.page.description"),
             divider: true,
           };
         case ADMIN_ROUTES.LLM_GATEWAY.path:
@@ -240,6 +252,19 @@ export function useAdminRouteFrame(): (
             divider: true,
             width: "sm",
           };
+        case ADMIN_ROUTES.USAGE.path:
+          return {
+            description: t("usage.page.description"),
+            divider: false,
+            dateRange: true,
+            tabs: {
+              value: parseUsageTab(tab),
+              items: USAGE_TABS.map((value) => ({
+                value,
+                label: t(`usage.tabs.${value}.title`),
+              })),
+            },
+          };
         case ADMIN_ROUTES.TRACING.path:
           return { description: t("tracing.page.description"), divider: true };
         case ADMIN_ROUTES.SERVICE_STATUS.path:
@@ -258,6 +283,6 @@ export function useAdminRouteFrame(): (
           return { divider: true };
       }
     },
-    [t, tCustomize, appName]
+    [t, tCustomize, appName, tab]
   );
 }

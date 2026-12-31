@@ -13,7 +13,12 @@ import { SearchToolPacket } from "@/app/app/services/streamingModels";
 function filterPacket(obj: Partial<SearchToolFilterDelta>): SearchToolPacket {
   return {
     placement: { turn_index: 0 },
-    obj: { type: "search_tool_filter_delta", sources: [], ...obj },
+    obj: {
+      type: "search_tool_filter_delta",
+      sources: [],
+      recheck_notices: [],
+      ...obj,
+    },
   };
 }
 

@@ -88,6 +88,7 @@ from onyx.db.connector_alerts import (
     notify_admins_of_connector_alert,
 )
 from onyx.db.connector_credential_pair import (
+    advance_cc_pair_status__no_commit,
     fetch_indexable_standard_connector_credential_pair_ids,
     get_cc_pairs_in_repeated_error_state,
     get_connector_credential_pair_from_id,
@@ -127,7 +128,6 @@ from onyx.db.index_attempt import (
     mark_attempt_failed,
     mark_attempt_partially_succeeded,
     mark_attempt_succeeded,
-    resolve_index_attempt_entity_errors__no_commit,
     resolve_index_attempt_errors_for_documents,
 )
 from onyx.db.index_attempt_metrics import (
@@ -542,7 +542,12 @@ def monitor_indexing_attempt_progress(
         cc_pair.status == ConnectorCredentialPairStatus.SCHEDULED
         and not attempt.is_backfill
     ):
-        cc_pair.status = ConnectorCredentialPairStatus.INITIAL_INDEXING
+        advance_cc_pair_status__no_commit(
+            db_session,
+            cc_pair.id,
+            from_statuses=[ConnectorCredentialPairStatus.SCHEDULED],
+            to_status=ConnectorCredentialPairStatus.INITIAL_INDEXING,
+        )
         db_session.commit()
 
     coordination_status = IndexingCoordination.get_coordination_status(
@@ -739,14 +744,17 @@ def check_indexing_completion(
 
         if attempt.status.is_successful() and not attempt.is_backfill:
             cc_pair.last_successful_index_time = attempt.time_updated
-            if cc_pair.status in [
-                ConnectorCredentialPairStatus.SCHEDULED,
-                ConnectorCredentialPairStatus.INITIAL_INDEXING,
-            ]:
-                # User file connectors must be paused on success
-                # NOTE: _run_indexing doesn't update connectors if the index attempt is the future embedding model
-                cc_pair.status = ConnectorCredentialPairStatus.ACTIVE
-                db_session.commit()
+            # An admin can pause the pair once the attempt shows as finished.
+            advance_cc_pair_status__no_commit(
+                db_session,
+                cc_pair.id,
+                from_statuses=[
+                    ConnectorCredentialPairStatus.SCHEDULED,
+                    ConnectorCredentialPairStatus.INITIAL_INDEXING,
+                ],
+                to_status=ConnectorCredentialPairStatus.ACTIVE,
+            )
+            db_session.commit()
 
             mt_cloud_telemetry(
                 tenant_id=tenant_id,
@@ -806,17 +814,6 @@ def check_indexing_completion(
                     cc_pair.id,
                     index_attempt_id,
                 )
-
-            if attempt.status == IndexingStatus.SUCCESS:
-                logger.info(
-                    "Resolving indexing entity errors for attempt %s", index_attempt_id
-                )
-                resolve_index_attempt_entity_errors__no_commit(
-                    db_session=db_session,
-                    cc_pair_id=attempt.connector_credential_pair_id,
-                    resolved_by_index_attempt_id=index_attempt_id,
-                )
-                db_session.commit()
 
     try:
         logger.info("Cleaning up storage after indexing completion: %s", storage)

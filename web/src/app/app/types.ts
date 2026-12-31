@@ -121,6 +121,8 @@ export interface ChatSession {
   current_alternate_model: string;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
+  /** When the user pinned the chat to the sidebar. Absent from an older API. */
+  pinned_at?: string | null;
 }
 
 export interface Message {

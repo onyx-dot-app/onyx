@@ -8,6 +8,7 @@ import { escapeMarkdown, markdown } from "@opal/utils";
 import { IllustrationContent, PageCenter } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import SvgEmpty from "@opal/illustrations/empty";
+import SvgDisconnected from "@opal/illustrations/disconnected";
 import type { UseSearchableGridReturn } from "@opal/hooks";
 
 // Stands in for the subject while the translated sentence is built, so a
@@ -123,6 +124,35 @@ export function NoItems({
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
+export interface LoadFailedProps {
+  /** What did not load, as the page names it: "reports", "users". */
+  item?: string | RichStr;
+  /**
+   * Centers the state in the page. Pass `false` when it sits under other
+   * content. @default true
+   */
+  fillPage?: boolean;
+}
+
+/** A list that the page could not get from the server. */
+export function LoadFailed({ item, fillPage = true }: LoadFailedProps) {
+  const t = useTranslations("common.states.loadFailed");
+  const content = (
+    <IllustrationContent
+      illustration={SvgDisconnected}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={t("description")}
+    />
+  );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
+}
+
 export interface GridSearchInputProps {
   /** From `useSearchableGrid`, which owns the keyboard behavior. */
   search: UseSearchableGridReturn;
@@ -136,6 +166,8 @@ export interface GridSearchInputProps {
   item?: string | RichStr;
   /** The field's accessible name. @default the placeholder */
   label?: string;
+  /** `"internal"` for a field inside a card, beside the card's action. */
+  variant?: "internal";
 }
 
 /**
@@ -180,6 +212,7 @@ export function GridSearchInput({
   onChange,
   item,
   label,
+  variant,
 }: GridSearchInputProps) {
   const { inputRef, onSearchKeyDown } = search;
   const placeholder = useGridSearchPlaceholder(item);
@@ -187,6 +220,7 @@ export function GridSearchInput({
     <InputTypeIn
       ref={inputRef}
       icon="search"
+      variant={variant}
       clearButton
       placeholder={placeholder}
       aria-label={label}

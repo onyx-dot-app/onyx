@@ -748,18 +748,25 @@ def reload_oauth_account(
 
 
 def fetch_user_by_id(
-    db_session: Session, user_id: UUID, for_update: bool = False
+    db_session: Session,
+    user_id: UUID,
+    for_update: bool = False,
+    key_share: bool = False,
 ) -> User | None:
     """``for_update`` adds ``SELECT ... FOR UPDATE``, serializing concurrent
     transactions that use the user row as a reservation boundary (e.g. Craft
-    sandbox/session reservation). Hold only for a short transaction."""
+    sandbox/session reservation). Hold only for a short transaction.
+    ``key_share`` weakens it to ``FOR NO KEY UPDATE``, which lets others insert
+    rows that reference the user."""
     query = db_session.query(User).filter(
         User.id == user_id  # ty: ignore[invalid-argument-type]
     )
     if for_update:
         # oauth_accounts is lazy="joined"; Postgres forbids FOR UPDATE on the
         # nullable side of an outer join, so defer it when locking.
-        query = query.options(lazyload(User.oauth_accounts)).with_for_update()
+        query = query.options(lazyload(User.oauth_accounts)).with_for_update(
+            key_share=key_share
+        )
     return query.first()
 
 
@@ -1092,6 +1099,26 @@ def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
     delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
 
 
+def lock_user_row(
+    db_session: Session, user_id: UUID, *, share: bool = False
+) -> bool | None:
+    """Row-locks the user (FOR UPDATE, or FOR SHARE with ``share``) and
+    returns its current ``is_active``; None when the row is gone. The lock
+    holds until the caller commits or rolls back.
+
+    Lock order of the personal index deprovisioning: this row, then the
+    user's integration connection rows, then templates and pairs. A
+    deactivation takes it FOR UPDATE; a connect or a sign-in that stores a
+    token takes it FOR SHARE and refuses an inactive user."""
+    # A User load joins its OAuth accounts, which FOR UPDATE refuses, so the
+    # lock reads one column.
+    return db_session.scalars(
+        select(User.is_active)  # ty: ignore[no-matching-overload]
+        .where(User.id == user_id)
+        .with_for_update(read=share)
+    ).one_or_none()
+
+
 def delete_user_from_db__no_commit(
     user_to_delete: User,
     db_session: Session,
@@ -1180,6 +1207,12 @@ def delete_user_from_db__no_commit(
         DocumentSet.user_id == user_to_delete.id
     ).update({DocumentSet.user_id: None})
     release_personas_owned_by_user__no_commit(db_session, user_to_delete.id)
+    # The user's personal index pairs go too, as on a deactivation. Their
+    # credentials stay (the ORM sets credential.user_id to NULL) until the
+    # deletion task deletes each pair with its credential.
+    fetch_ee_implementation_or_noop(
+        "onyx.personal_index.connect", "on_user_deactivating__no_commit"
+    )(db_session=db_session, user_id=user_to_delete.id)
     # The task delete cascades, but these records have no foreign key.
     db_session.execute(
         delete(ScheduledTask__RemovedIntegration).where(
