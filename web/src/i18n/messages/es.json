@@ -6888,10 +6888,6 @@
           "category": {
             "header": "Categoría"
           }
-        },
-        "empty": {
-          "description": "El uso aparece aquí después de que {appName} ejecuta tareas del LLM en segundo plano.",
-          "title": "Sin información de uso del sistema"
         }
       }
     },
@@ -6932,10 +6928,6 @@
       },
       "users": {
         "description": "Actividad del LLM que inician los usuarios. Algunos ejemplos son los mensajes de chat y las ejecuciones de agentes.",
-        "empty": {
-          "description": "El uso aparece aquí después de que los usuarios envían mensajes de chat o ejecutan agentes.",
-          "title": "Sin información de uso de usuarios"
-        },
         "title": "Usuarios"
       }
     },

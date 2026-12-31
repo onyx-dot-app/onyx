@@ -2,13 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  InputTypeIn,
-  MessageCard,
-  Table,
-  Text,
-  type TableColumn,
-} from "@opal/components";
+import { InputTypeIn, Table, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { BlockLoader } from "@opal/loaders";
 import type { IconFunctionComponent } from "@opal/types";
@@ -30,30 +24,22 @@ interface UsageTableSearch {
   noResults: string;
 }
 
-interface UsageTableEmpty {
-  title: string;
-  description: string;
-}
-
 interface UsageTableProps {
   /** Undefined while the usage loads. */
   rows: UsageTableRow[] | undefined;
   nameHeader: string;
   icon: (row: UsageTableRow) => IconFunctionComponent;
-  /** Shown in place of the table when the period has no usage. */
-  empty: UsageTableEmpty;
   /** A search of the names, for a list that can be long. */
   search?: UsageTableSearch;
   onRowClick?: (row: UsageTableRow) => void;
   getRowLabel?: (row: UsageTableRow) => string;
 }
 
-/** The spend table of a section of the Usage tab: one row per user or per category. */
+/** The spend table of a section of the Usage tab: one row per user or per category. It renders nothing when the period has no usage. */
 export default function UsageTable({
   rows,
   nameHeader,
   icon,
-  empty,
   search,
   onRowClick,
   getRowLabel,
@@ -148,15 +134,8 @@ export default function UsageTable({
 
   if (!rows) return <BlockLoader />;
 
-  if (rows.length === 0) {
-    return (
-      <MessageCard
-        variant="info"
-        title={empty.title}
-        description={empty.description}
-      />
-    );
-  }
+  // A period with no usage shows the figures above and no table.
+  if (rows.length === 0) return null;
 
   return (
     <Section alignItems="stretch" gap={2} height="fit">

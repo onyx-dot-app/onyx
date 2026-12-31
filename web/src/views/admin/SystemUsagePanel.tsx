@@ -257,10 +257,6 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
           rows={tableRows}
           nameHeader={t("table.columns.category.header")}
           icon={(row) => categoryIcon(row.id)}
-          empty={{
-            title: t("table.empty.title"),
-            description: t("table.empty.description", { appName }),
-          }}
         />
       </Section>
     </Section>

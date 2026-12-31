@@ -6888,10 +6888,6 @@
           "category": {
             "header": "Kategorie"
           }
-        },
-        "empty": {
-          "description": "Die Nutzung erscheint hier, nachdem {appName} LLM-Aufgaben im Hintergrund ausführt.",
-          "title": "Keine Informationen zur Systemnutzung"
         }
       }
     },
@@ -6932,10 +6928,6 @@
       },
       "users": {
         "description": "LLM-Aktivität, die Benutzer auslösen. Beispiele sind Chatnachrichten und Agentenläufe.",
-        "empty": {
-          "description": "Die Nutzung erscheint hier, nachdem Benutzer Chatnachrichten senden oder Agenten ausführen.",
-          "title": "Keine Informationen zur Benutzernutzung"
-        },
         "title": "Benutzer"
       }
     },

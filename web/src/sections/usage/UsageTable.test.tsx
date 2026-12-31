@@ -18,7 +18,6 @@ test("opens a row from the keyboard", () => {
       rows={[row]}
       nameHeader="User"
       icon={() => SvgUser}
-      empty={{ title: "No usage", description: "Usage shows here" }}
       onRowClick={onRowClick}
       getRowLabel={(item) => `View usage details for ${item.id}`}
     />
@@ -38,16 +37,11 @@ test("opens a row from the keyboard", () => {
   expect(onRowClick).toHaveBeenCalledWith(row);
 });
 
-test("shows a card in place of the table when the period has no usage", () => {
-  render(
-    <UsageTable
-      rows={[]}
-      nameHeader="User"
-      icon={() => SvgUser}
-      empty={{ title: "No usage", description: "Usage shows here" }}
-    />
+test("renders nothing when the period has no usage", () => {
+  const { container } = render(
+    <UsageTable rows={[]} nameHeader="User" icon={() => SvgUser} />
   );
 
-  expect(screen.getByText("No usage")).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(container).toBeEmptyDOMElement();
 });

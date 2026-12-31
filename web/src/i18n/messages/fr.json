@@ -6888,10 +6888,6 @@
           "category": {
             "header": "Catégorie"
           }
-        },
-        "empty": {
-          "description": "L’utilisation apparaît ici une fois que {appName} exécute des tâches LLM en arrière-plan.",
-          "title": "Aucune information d’utilisation système"
         }
       }
     },
@@ -6932,10 +6928,6 @@
       },
       "users": {
         "description": "Activité LLM lancée par les utilisateurs. Cela inclut les messages de chat et les exécutions d’agents.",
-        "empty": {
-          "description": "L’utilisation apparaît ici une fois que les utilisateurs envoient des messages de chat ou exécutent des agents.",
-          "title": "Aucune information d’utilisation des utilisateurs"
-        },
         "title": "Utilisateurs"
       }
     },

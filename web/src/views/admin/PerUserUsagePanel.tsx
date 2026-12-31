@@ -171,10 +171,6 @@ export default function PerUserUsagePanel({
             rows={rows}
             nameHeader={tUsage("spendByUser.columns.user.header")}
             icon={() => SvgUser}
-            empty={{
-              title: t("users.empty.title"),
-              description: t("users.empty.description"),
-            }}
             search={{
               placeholder: tUsage("spendByUser.search.placeholder"),
               ariaLabel: tUsage("spendByUser.search.ariaLabel"),
