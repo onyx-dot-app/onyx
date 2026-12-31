@@ -213,8 +213,8 @@
   `empty` when it does but the caller has no value now
   (`PlaceholderState`); its `{{` and `}}` also get `edge`. `PromptInput` takes the check by scope
   from `lib/agents/promptPlaceholders.ts` (agent and project instructions:
-  user and system placeholders; admin system prompt: system only). On hover
-  it marks the whole token (`data-placeholder-hover`) and sets a tooltip
+  user and system placeholders; admin system prompt: system only). On hover,
+  or while the caret is in a token, it marks the whole token (`data-placeholder-hover`) and sets a tooltip
   with its value for the caller now (`GET /api/user/placeholder-values`,
   `previewPlaceholder`). Typing `{{` opens the placeholder menu
   (`lib/chat/hooks.ts:usePlaceholderMenu`, a second `useEntryPicker` whose
