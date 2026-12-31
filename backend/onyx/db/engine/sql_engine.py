@@ -441,6 +441,26 @@ def get_session_with_current_tenant() -> Generator[Session, None, None]:
 
 
 @contextmanager
+def get_session_outside_full_pool() -> Generator[Session, None, None]:
+    """A session of the current tenant for a short write that must not wait
+    for a connection. When the pool has no idle connection, it opens one of
+    its own, outside the pool, and closes it at the end."""
+    tenant_id = require_tenant_schema(get_optional_tenant_id())
+    engine = get_engine_for_tenant(tenant_id)
+    if not isinstance(engine.pool, pool.QueuePool) or engine.pool.checkedin() > 0:
+        with _session_on_schema(engine, tenant_id) as session:
+            yield session
+        return
+    # The same connection settings, IAM included, and a pool of its own.
+    own_engine = Engine(engine.pool.recreate(), engine.dialect, engine.url)
+    try:
+        with _session_on_schema(own_engine, tenant_id) as session:
+            yield session
+    finally:
+        own_engine.dispose()
+
+
+@contextmanager
 def get_session_with_current_tenant_if_none(
     session: Session | None,
 ) -> Generator[Session, None, None]:
