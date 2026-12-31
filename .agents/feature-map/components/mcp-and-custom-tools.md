@@ -428,7 +428,8 @@ or API app). Queries are in `db/integration_connection.py`.
   token (`db/engine/sql_engine.py:prepare_unpooled_session`). It tries again for
   about 10 s when the database takes no connection. Before the save, the grant
   goes into the cache (`integrations/unsaved_grant.py`), encrypted with a key from
-  the old refresh token. When no try saves it, or the process ends, the next
+  the old access token and the old refresh token, so it opens only while the row
+  has both. When no try saves it, or the process ends, the next
   renewal saves it from there and does not ask the service. The lease of the lock must
   be longer than the token request and these tries. A chat call
   (`resolve_fresh_call_credentials`) also holds none of its own. The other

@@ -701,30 +701,39 @@ def _lock_if_unchanged(
     return None
 
 
+def _load_for_refresh(
+    connection_id: int, *, rejected: bool
+) -> tuple[IntegrationConnection, ConnectionRecord] | None:
+    """The row, when it needs a refresh now."""
+    with get_session_with_current_tenant() as db_session:
+        connection = get_connection_by_id(db_session, connection_id)
+        if connection is None:
+            return None
+        record = read_connection(connection)
+    if _needs_refresh(record, datetime.now(timezone.utc)) or (
+        rejected and record.status is IntegrationConnectionStatus.CONNECTED
+    ):
+        return connection, record
+    return None
+
+
 def _refresh_under_lock(
     connection_id: int, integration: Integration, *, rejected: bool = False
 ) -> None:
     """Works in sessions of its own, so the session of the caller stays
     unchanged. ``rejected``: a source refused the token, so refresh a
     connected row also before its expiry."""
-    while True:
+    loaded = _load_for_refresh(connection_id, rejected=rejected)
+    # An earlier renewal got this grant, and could not save it.
+    unsaved = loaded and read_unsaved_grant(connection_id, loaded[1].secret)
+    if loaded and unsaved:
         with get_session_with_current_tenant() as db_session:
-            connection = get_connection_by_id(db_session, connection_id)
-            if connection is None:
-                return
-            record = read_connection(connection)
-            if not _needs_refresh(record, datetime.now(timezone.utc)) and not (
-                rejected and record.status is IntegrationConnectionStatus.CONNECTED
-            ):
-                return
-            # An earlier renewal got this grant, and could not save it.
-            unsaved = read_unsaved_grant(connection_id, record.secret.refresh_token)
-            if unsaved is None:
-                break
-            _save_grant(connection_id, record, unsaved, db_session)
+            _save_grant(connection_id, loaded[1], unsaved, db_session)
         # The row has another token now. It can have expired in the meantime.
         rejected = False
-    _refresh_connection(connection, record, integration, rejected=rejected)
+        loaded = _load_for_refresh(connection_id, rejected=rejected)
+    if loaded:
+        _refresh_connection(*loaded, integration, rejected=rejected)
 
 
 def _needs_reconnect_if_unchanged(
@@ -781,7 +790,7 @@ def _refresh_connection(
     # The service can have ended the old refresh token, so only this process has
     # one that works. When no try saves it, or the process ends, the next renewal
     # finds the grant in the cache.
-    keep_unsaved_grant(connection.id, secret.refresh_token, renewed)
+    keep_unsaved_grant(connection.id, secret, renewed)
     # The save does not wait for the pool. The pool is the last try, for a
     # database that takes no new connection.
     tries = [(wait_s, open_save_session) for wait_s in _SAVE_WAITS_S]
@@ -826,7 +835,7 @@ def _save_grant(
         granted_scopes=record.granted_scopes,
     )
     db_session.commit()
-    keep_unsaved_grant(connection_id, secret.refresh_token, None)
+    keep_unsaved_grant(connection_id, secret, None)
     logger.info(
         "integration_connection.refresh.succeeded connection_id=%s", connection_id
     )

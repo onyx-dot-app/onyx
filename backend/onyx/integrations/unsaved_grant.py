@@ -2,9 +2,11 @@
 have ended the old refresh token. The next renewal saves a grant that it finds
 there, and does not ask the service.
 
-The key of the encryption comes from the old refresh token. So the cache holds no
-readable token, also on a deployment with no encryption key, and a grant opens
-only while the row still has the token that it replaces: not after a reconnect.
+The name of the entry and the key of its encryption come from the old access token
+and the old refresh token. So the cache holds no readable token, also on a
+deployment with no encryption key, and a grant opens only while the row still has
+both tokens that it replaces: not after its save, and not after a reconnect that
+gives the same refresh token.
 With ``CACHE_BACKEND=postgres`` the cache is the database that did not take the
 save, so nothing waits there."""
 
@@ -34,9 +36,10 @@ class UnsavedGrant(BaseModel):
     expires_at: datetime | None
 
 
-def _entry(connection_id: int, old_refresh_token: str) -> tuple[str, Fernet]:
+def _entry(connection_id: int, old: ConnectionSecret) -> tuple[str, Fernet]:
+    tokens = f"{old.access_token}:{old.refresh_token}"
     name, key = (
-        hashlib.sha256(f"{use}:{connection_id}:{old_refresh_token}".encode()).digest()
+        hashlib.sha256(f"{use}:{connection_id}:{tokens}".encode()).digest()
         for use in ("name", "key")
     )
     cipher = Fernet(base64.urlsafe_b64encode(key))
@@ -44,13 +47,13 @@ def _entry(connection_id: int, old_refresh_token: str) -> tuple[str, Fernet]:
 
 
 def keep_unsaved_grant(
-    connection_id: int, old_refresh_token: str | None, grant: UnsavedGrant | None
+    connection_id: int, old: ConnectionSecret, grant: UnsavedGrant | None
 ) -> None:
     """None removes the entry. Never raises: without the cache, only the save can
     keep the grant."""
-    if not old_refresh_token or CACHE_BACKEND == CacheBackendType.POSTGRES:
+    if not old.refresh_token or CACHE_BACKEND == CacheBackendType.POSTGRES:
         return
-    name, cipher = _entry(connection_id, old_refresh_token)
+    name, cipher = _entry(connection_id, old)
     try:
         cache = get_cache_backend(operation_timeout_s=_CACHE_TIMEOUT_S)
         if grant is None:
@@ -63,11 +66,11 @@ def keep_unsaved_grant(
 
 
 def read_unsaved_grant(
-    connection_id: int, old_refresh_token: str | None
+    connection_id: int, old: ConnectionSecret
 ) -> UnsavedGrant | None:
-    if not old_refresh_token or CACHE_BACKEND == CacheBackendType.POSTGRES:
+    if not old.refresh_token or CACHE_BACKEND == CacheBackendType.POSTGRES:
         return None
-    name, cipher = _entry(connection_id, old_refresh_token)
+    name, cipher = _entry(connection_id, old)
     sealed = get_cache_backend(operation_timeout_s=_CACHE_TIMEOUT_S).get(name)
     if sealed is None:
         return None
