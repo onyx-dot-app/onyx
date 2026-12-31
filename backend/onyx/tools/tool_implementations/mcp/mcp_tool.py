@@ -39,6 +39,7 @@ from onyx.integrations.models import (
     CallCredentials,
     McpToolFileFields,
 )
+from onyx.integrations.policy import AgentOfResponse
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolCall, ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
@@ -457,6 +458,12 @@ class MCPTool(Tool):
         ):
             return ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
         if self._acting_user_id is not None and self._chat_session_id is not None:
+            # Only a run with a store takes a form answer, and its ID is its
+            # saved response's, which names the agent that made the call.
+            # Any other run ID names no agent, so the action is Blocked.
+            run_id = invocation.run_id
+            if run_id is None or not run_id.isdecimal():
+                return disabled_result(self._display_name)
             with get_session_with_current_tenant() as db_session:
                 blocked = action_now_blocked(
                     db_session,
@@ -466,6 +473,7 @@ class MCPTool(Tool):
                     ),
                     user_id=self._acting_user_id,
                     chat_session_id=self._chat_session_id,
+                    agent=AgentOfResponse(int(run_id)),
                 )
             if blocked:
                 return disabled_result(self._display_name)

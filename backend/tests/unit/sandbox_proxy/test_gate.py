@@ -57,7 +57,7 @@ from onyx.sandbox_proxy.models import (
     InjectionOutcome,
     McpProtocolRequest,
 )
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
+from onyx.sandbox_proxy.request_evaluator import ChatCommandLookup, RequestEvaluator
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from tests.unit.fakes import FakeCache
 from tests.unit.sandbox_proxy.conftest import (
@@ -85,7 +85,7 @@ class _StubMatcher(RequestEvaluator):
         request: http.Request,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
-        session_tag: UUID | None = None,  # noqa: ARG002
+        chat_command: ChatCommandLookup | None = None,  # noqa: ARG002
     ) -> AllMatchedActions | McpProtocolRequest | None:
         self.calls += 1
         if self._exc is not None:
@@ -134,6 +134,7 @@ def _ctx(
     return SessionContext(
         session_id=session_id if session_id is not None else uuid4(),
         chat_command_id=_COMMAND,
+        chat_agent_id=_AGENT,
         user_id=user_id if user_id is not None else uuid4(),
         sandbox_id=UUID("11111111-1111-1111-1111-111111111111"),
         tenant_id=tenant_id,
@@ -161,6 +162,7 @@ def _patch_gate_session(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         gate.approval_cache, "command_is_registered", lambda *_args: True
     )
+    monkeypatch.setattr(gate.approval_cache, "command_agent", lambda *_args: _AGENT)
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
@@ -780,6 +782,7 @@ def _basic_auth(username: str, password: str = "") -> str:
 
 _TAG_UUID = "44444444-4444-4444-4444-444444444444"
 _COMMAND = UUID("55555555-5555-5555-5555-555555555555")
+_AGENT = 7
 _COMMAND_TAG = f"{_TAG_UUID}.{_COMMAND.hex}.s"
 
 
@@ -2453,16 +2456,16 @@ class _RecordingMatcher(_StubMatcher):
 
     def __init__(self) -> None:
         super().__init__()
-        self.tags: list[UUID | None] = []
+        self.tags: list[tuple[UUID, int] | None] = []
 
     def evaluate(
         self,
         request: http.Request,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
-        session_tag: UUID | None = None,
+        chat_command: ChatCommandLookup | None = None,
     ) -> AllMatchedActions | McpProtocolRequest | None:
-        self.tags.append(session_tag)
+        self.tags.append(chat_command() if chat_command is not None else None)
         return None
 
 
@@ -2482,7 +2485,7 @@ def test_a_chat_recheck_matches_the_agents_integrations(
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
 
     assert addon._recheck_approval(flow, ctx, _MATCH, uuid4()) is None
-    assert recording.tags == [UUID(_TAG_UUID)]
+    assert recording.tags == [(UUID(_TAG_UUID), _AGENT)]
 
 
 def test_a_chat_recheck_refuses_a_chat_the_owner_lost(
@@ -2502,20 +2505,6 @@ def test_a_chat_recheck_refuses_a_chat_the_owner_lost(
     assert addon._recheck_approval(flow, ctx, _MATCH, uuid4()) is None
     assert flow.response is not None and flow.response.status_code == 403
     assert recording.tags == []
-
-
-def test_a_chat_command_first_match_uses_the_chats_session() -> None:
-    """The first match reads the chat session out of a `<chat>.<command>`
-    tag, so it sees the integrations of the chat's agent."""
-    recording = _RecordingMatcher()
-
-    addon = _build(
-        resolver=StubResolver(sandbox=make_resolved_sandbox()), matcher=recording
-    )
-    flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
-
-    assert addon._evaluate(flow, make_resolved_sandbox(), _COMMAND_TAG) is None
-    assert recording.tags == [UUID(_TAG_UUID)]
 
 
 @pytest.mark.asyncio

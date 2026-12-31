@@ -14,7 +14,7 @@ from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
 from onyx.sandbox_proxy.errors import SandboxProxyError
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
+from onyx.sandbox_proxy.request_evaluator import ChatCommandLookup, RequestEvaluator
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from onyx.sandbox_proxy.sandbox_identity.signed import (
     SESSION_HINT_HEADER,
@@ -60,7 +60,7 @@ class _NoMatch(RequestEvaluator):
         request: Any,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
-        session_tag: UUID | None = None,  # noqa: ARG002
+        chat_command: ChatCommandLookup | None = None,  # noqa: ARG002
     ) -> None:
         return None
 

@@ -285,8 +285,13 @@ class SandboxTool(Tool):
     # changes nothing.
     RUNS_AGAIN = False
 
-    def __init__(self, turn: SandboxTurn) -> None:
+    def __init__(self, turn: SandboxTurn, agent_id: int | None = None) -> None:
+        """`agent_id` is the agent that calls the tool: the egress proxy
+        applies its app policies to the commands that it starts. Agents that
+        share the turn each get their own tools. None: a tool of no agent,
+        whose commands get no app access."""
         self._turn = turn
+        self._agent_id = agent_id
         self.interrupted_result = (
             None
             if self.RUNS_AGAIN
@@ -385,6 +390,7 @@ class ExecCommandTool(SandboxTool):
                 workdir=request.workdir,
                 yield_time_ms=request.yield_time_ms,
                 hold=hold,
+                agent_id=self._agent_id,
             ),
         )
 
@@ -420,6 +426,7 @@ class WriteStdinTool(SandboxTool):
                 request.chars,
                 yield_time_ms=request.yield_time_ms,
                 hold=hold,
+                agent_id=self._agent_id,
             ),
         )
 

@@ -8,7 +8,7 @@ the signals here are best-effort over `CacheBackend`. Two lists:
 * `approval:wake:{approval_id}` — api-server RPUSHes when a decision is
   recorded; the parked proxy BLPOPs to wake before the wait timeout.
 
-A command that a chat runs in its VM also uses five more keys. These keys live only in the cache, with no row: a
+A command that a chat runs in its VM also uses six more keys. These keys live only in the cache, with no row: a
 command grant must end with its command, and the ended mark that ends it is
 cache-only too. A lost grant only asks the user again.
 
@@ -25,6 +25,11 @@ cache-only too. A lost grant only asks the user again.
 * `approval:command:{command_id}:secret` — the chat and secret that the API
   server gave the command. The proxy takes a tag only with them, so a process
   cannot claim another chat. Kept for the command deadline, not dropped at the end.
+* `approval:command:{command_id}:agent` — the agent whose call started the
+  command. The proxy applies that agent's policies to the command's app
+  requests, and refuses them when the key is missing. A separate key, so a
+  proxy that does not know it still reads the secret key. Same lifetime as
+  the secret key.
 * `approval:command:{command_id}:ended` — set by `drop_command_grants` before
   it drops the grants. A grant saved after the drop sees it and removes
   itself, so a late save cannot restore a grant of an ended command. A grant
@@ -150,14 +155,33 @@ def _command_secret_key(command_id: UUID) -> str:
     return f"approval:command:{command_id}:secret"
 
 
+def _command_agent_key(command_id: UUID) -> str:
+    return f"approval:command:{command_id}:agent"
+
+
 def register_command(
-    command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
+    command_id: UUID,
+    chat_session_id: UUID,
+    secret: str,
+    agent_id: int | None,
+    cache: CacheBackend,
 ) -> None:
+    """`agent_id` None: a command of no agent, whose app requests the proxy
+    refuses."""
+    if agent_id is not None:
+        cache.set(_command_agent_key(command_id), str(agent_id), ex=COMMAND_GRANT_TTL_S)
     cache.set(
         _command_secret_key(command_id),
         f"{chat_session_id}:{secret}",
         ex=COMMAND_GRANT_TTL_S,
     )
+
+
+def command_agent(command_id: UUID, cache: CacheBackend) -> int | None:
+    """The agent that started the command, or None when the command has no
+    agent key."""
+    value = cache.get(_command_agent_key(command_id))
+    return None if value is None else int(value)
 
 
 def command_is_registered(

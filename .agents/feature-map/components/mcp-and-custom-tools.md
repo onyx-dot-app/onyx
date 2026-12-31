@@ -1328,7 +1328,22 @@ the command approval re-check
 `integrations/policy.py:current_chat_action_policies` and `recheck_approval`
 (Blocked, or an action that asks or is Auto now but did not ask before;
 the chat's current approval mode decides Auto),
-with no chat grant. It reads the agent links that construction reads
+with no chat grant. For a tool approval, the agent is the one that wrote the
+waiting response (`db/chat.py:get_responding_agent_id` with its
+`response_id`; a subagent's conversation has the agent of its root
+response). That
+agent's integrations alone apply: no merge with the other agents that Onyx
+called in the chat. Each caller names the agent
+(`integrations/policy.py:CallAgent`): the agent of a saved response, or a
+known agent, such as the run's agent in a run with no store
+(`StorelessAutoApprovals`). A response that the user does not have names no
+agent, and each action is Blocked. The command re-check uses the agent that
+started the command (`approval_cache.command_agent`). A command with no
+agent key is Blocked. A failed first read of the key, before the decision
+is saved (`server/query_and_chat/command_approvals.py:CommandAgentUnreadable`),
+returns a retryable `SERVICE_UNAVAILABLE` and saves nothing. A failed read in
+the grant scan, after the decision is saved, keeps that decision and leaves
+the requests that the grant covers waiting. It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.

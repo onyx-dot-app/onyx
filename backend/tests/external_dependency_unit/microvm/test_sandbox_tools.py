@@ -162,6 +162,7 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
+    ExecSessionOtherAgentError,
 )
 from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
@@ -1247,6 +1248,33 @@ def test_a_numeric_session_id_keeps_the_exec_card(chat: SandboxChat) -> None:
     assert packets.WriteStdinStart(session_id="nope", chars="") in _sandbox_packets(
         chat.send(llm, code_mode=True)
     )
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_an_agent_cannot_write_to_a_command_of_another_agent(
+    monkeypatch: pytest.MonkeyPatch, make_tools: MakeTools
+) -> None:
+    """A chat agent and its subagent share one sandbox turn; each has its own
+    tools, and the model hears in one line why a write is refused."""
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
+    tools = make_tools()
+    started, _ = _run(
+        ExecCommandTool(tools.turn, 1), {"cmd": "cat", "yield_time_ms": 250}
+    )
+    running = started.details
+    assert isinstance(running, SandboxExecResult)
+    session = running.session_id
+    assert session is not None
+
+    refused, _ = _run(
+        WriteStdinTool(tools.turn, 2), {"session_id": session, "chars": "hi"}
+    )
+    assert refused.is_error
+    assert refused.content == str(ExecSessionOtherAgentError(session))
+    echoed, _ = _run(
+        WriteStdinTool(tools.turn, 1), {"session_id": session, "chars": "hi"}
+    )
+    assert echoed.content.endswith("Output:\nhi")
 
 
 @pytest.mark.usefixtures("sandbox", "node")

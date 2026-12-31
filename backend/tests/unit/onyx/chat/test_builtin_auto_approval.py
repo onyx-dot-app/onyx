@@ -8,6 +8,7 @@ import pytest
 from onyx.chat import tool_approvals
 from onyx.chat.tool_approvals import StorelessAutoApprovals, current_auto_policy
 from onyx.integrations.models import EffectivePolicy
+from onyx.integrations.policy import KnownAgent
 from onyx.llm.models import ToolCall, ToolResult
 from onyx.tools.models import (
     ChatApprovalMode,
@@ -54,6 +55,7 @@ def test_a_built_in_action_follows_the_chats_mode(
             scope=_SITE,
             user_id=uuid4(),
             chat_session_id=uuid4(),
+            agent=KnownAgent(0),
             tool_options=turn,
         )
         is policy
@@ -85,6 +87,7 @@ def test_a_hooks_ask_is_never_auto_approved(monkeypatch: pytest.MonkeyPatch) -> 
         tenant_id="public",
         user_id=uuid4(),
         chat_session_id=uuid4(),
+        agent_id=0,
         auto_approval_llm=MagicMock(),
         tool_options=ToolOptions(approval_mode=ChatApprovalMode.AUTO),
     )
