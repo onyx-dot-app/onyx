@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "Ouvrir le chat"
       },
+      "editButton": {
+        "label": "Modifier dans un nouveau chat",
+        "prompt": "Modifiez l'artefact publié dont l'ID est {id}. Copiez l'artefact, puis apportez cette modification : "
+      },
       "shareButton": {
         "label": "Partager",
         "sharedLabel": "Partagé"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "Les requêtes de données sont toujours désactivées",
           "description": "Une requête ne peut pas s'exécuter avec votre connexion pour le moment. La liste en indique la raison."
+        }
+      },
+      "comments": {
+        "title": "Commentaires",
+        "heading": "Commentaires ({count})",
+        "closeButton": {
+          "label": "Fermer les commentaires"
+        },
+        "loadError": "Impossible de charger les commentaires.",
+        "retryButton": {
+          "label": "Réessayer"
+        },
+        "empty": {
+          "writerTitle": "Aucun commentaire pour l'instant. Ajoutez le premier.",
+          "viewerTitle": "Aucun commentaire pour l'instant."
+        },
+        "deletedAuthor": {
+          "label": "Utilisateur supprimé"
+        },
+        "resolved": {
+          "label": "Résolu",
+          "byTooltip": "Résolu par {email}"
+        },
+        "showMoreButton": {
+          "label": "Afficher plus"
+        },
+        "showLessButton": {
+          "label": "Afficher moins"
+        },
+        "resolveButton": {
+          "label": "Résoudre"
+        },
+        "reopenButton": {
+          "label": "Rouvrir"
+        },
+        "deleteButton": {
+          "label": "Supprimer"
+        },
+        "deleteModal": {
+          "title": "Supprimer le commentaire",
+          "description": "Le commentaire est supprimé pour toutes les personnes qui peuvent ouvrir l'artefact."
+        },
+        "input": {
+          "label": "Nouveau commentaire",
+          "placeholder": "Ajouter un commentaire"
+        },
+        "addButton": {
+          "label": "Commenter"
+        },
+        "addError": "Impossible d'ajouter le commentaire. Réessayez.",
+        "changeError": "Impossible de modifier le commentaire. Réessayez.",
+        "deleteError": "Impossible de supprimer le commentaire. Réessayez.",
+        "showResolvedButton": {
+          "label": "Afficher les résolus ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Masquer les résolus"
         }
       },
       "sharedList": {

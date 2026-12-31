@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "Open chat"
       },
+      "editButton": {
+        "label": "Edit in a new chat",
+        "prompt": "Edit the published artifact with the ID {id}. Copy the artifact, then make this change: "
+      },
       "shareButton": {
         "label": "Share",
         "sharedLabel": "Shared"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "Data requests are still off",
           "description": "A request cannot run on your login now. The list says why."
+        }
+      },
+      "comments": {
+        "title": "Comments",
+        "heading": "Comments ({count})",
+        "closeButton": {
+          "label": "Close comments"
+        },
+        "loadError": "Could not load the comments.",
+        "retryButton": {
+          "label": "Try again"
+        },
+        "empty": {
+          "writerTitle": "No comments yet. Add the first one.",
+          "viewerTitle": "No comments yet."
+        },
+        "deletedAuthor": {
+          "label": "Deleted user"
+        },
+        "resolved": {
+          "label": "Resolved",
+          "byTooltip": "Resolved by {email}"
+        },
+        "showMoreButton": {
+          "label": "Show more"
+        },
+        "showLessButton": {
+          "label": "Show less"
+        },
+        "resolveButton": {
+          "label": "Resolve"
+        },
+        "reopenButton": {
+          "label": "Reopen"
+        },
+        "deleteButton": {
+          "label": "Delete"
+        },
+        "deleteModal": {
+          "title": "Delete Comment",
+          "description": "The comment is deleted for everyone who can open the artifact."
+        },
+        "input": {
+          "label": "New comment",
+          "placeholder": "Add a comment"
+        },
+        "addButton": {
+          "label": "Comment"
+        },
+        "addError": "Could not add the comment. Try again.",
+        "changeError": "Could not change the comment. Try again.",
+        "deleteError": "Could not delete the comment. Try again.",
+        "showResolvedButton": {
+          "label": "Show resolved ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Hide resolved"
         }
       },
       "sharedList": {

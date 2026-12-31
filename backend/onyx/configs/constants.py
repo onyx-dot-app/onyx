@@ -435,6 +435,8 @@ class NotificationType(str, Enum):
     HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
     # An admin handed a hosted page to the user, who owns it now.
     HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over"
+    # An editor published other data requests for a hosted page, for its owner.
+    HOSTED_PAGE_REQUESTS_CHANGED = "hosted_page_requests_changed"
 
 
 class BlobType(str, Enum):

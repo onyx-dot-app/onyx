@@ -38,6 +38,19 @@ When the page shows its data from its [saved data](#saved-data), get the new dat
 
 Do not publish the file as a new file: the automation's artifact stays as it was. Such a run cannot publish a file as a new artifact. It cannot add a version to another published artifact, or read or write the saved data of another one. No run of an automation can change an artifact's data requests: a new version keeps the list that the artifact has, and only the user changes the list, in a chat that is not a run's. The run is a success only when it writes its artifact's saved data or publishes a new version of its artifact. When you cannot get the new data, write and publish nothing and say why.
 
+## An artifact of another user
+
+A user who is an editor of another user's artifact can ask you to change it. The artifact's file is not among the user's own files, so the operations on those files do not reach it.
+
+1. Copy the artifact into the working directory, with the operation that copies a published artifact. Give it the artifact's id, which is the last part of the artifact's link. The copy has the artifact's own file name, in a folder for that artifact: `pages/<page id>/<file name>`. Two artifacts with one file name get two folders.
+2. Make the change in that copy, in place. Keep the layout and the file name. Do not copy the artifact again before you publish: a second copy of the same artifact replaces the first, with your change.
+3. Run the checker, as in step 4 above.
+4. Publish the file with the operation that publishes a version of a published artifact. Give it the artifact's id and the version that you copied as the expected current version.
+
+To change the artifact's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. The requests run on the login of the artifact's owner at once, also when the user is an editor, and Onyx tells the owner of the change.
+
+Everyone who opens the artifact sees the new version at once. Do not publish the file as a new file and do not publish it as an artifact: that makes a new artifact of the user's own, and the shared artifact stays as it was.
+
 ## A page is not a visual
 
 | | Visual (`show_widget`) | Published artifact |

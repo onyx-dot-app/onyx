@@ -125,6 +125,15 @@ export const SWR_KEYS = {
     `/api/chat/pages/${encodeURIComponent(artifactId)}/requests`,
   sharedHostedPages: (pageNum: number, pageSize: number) =>
     `/api/chat/shared-pages?page_num=${pageNum}&page_size=${pageSize}`,
+  hostedPageComments: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/comments`,
+  hostedPageCommentsPage: (
+    artifactId: string,
+    pageNum: number,
+    pageSize: number,
+    includeResolved: boolean
+  ) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/comments?page_num=${pageNum}&page_size=${pageSize}${includeResolved ? "&include_resolved=true" : ""}`,
   adminHostedPages: "/api/chat/admin/pages",
   hostedPageSearch: "/api/chat/page-search",
   editableHostedPages: "/api/chat/pages",

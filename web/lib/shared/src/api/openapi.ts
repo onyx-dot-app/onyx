@@ -754,6 +754,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages/{artifact_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Hosted Page Comments
+         * @description The open comments on a hosted page, newest first, for every user who
+         *     can open the page, and the resolved ones too with `include_resolved`. A
+         *     read of them is no open of the page.
+         */
+        get: operations["list_hosted_page_comments"];
+        put?: never;
+        /**
+         * Add Hosted Page Comment
+         * @description Adds the user's comment to a hosted page, as a commenter, an editor or
+         *     the owner of the page.
+         */
+        post: operations["add_hosted_page_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/comments/{comment_id}/resolved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Resolve Hosted Page Comment
+         * @description A second call changes nothing: the comment keeps who resolved it first
+         *     and when.
+         */
+        put: operations["resolve_hosted_page_comment"];
+        post?: never;
+        /**
+         * Reopen Hosted Page Comment
+         * @description A second call changes nothing.
+         */
+        delete: operations["reopen_hosted_page_comment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/pages/{artifact_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Hosted Page Comment
+         * @description Deletes a comment on a hosted page, for its author and for the owner
+         *     of the page. INSUFFICIENT_PERMISSIONS for any other user who can open the
+         *     page.
+         */
+        delete: operations["delete_hosted_page_comment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/pages/{artifact_id}/open": {
         parameters: {
             query?: never;
@@ -806,8 +880,8 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of a hosted page, for its owner and for a user that
-         *     it is shared with. No cache keeps it, so a page that stops being hosted
+         * @description The newest version of a hosted page, for its owner and for a user
+         *     that it is shared with. No cache keeps it, so a page that stops being hosted
          *     or shared stops being served.
          */
         get: operations["get_hosted_page"];
@@ -19440,6 +19514,55 @@ export interface components {
          */
         HookValidateStatus: "passed" | "auth_failed" | "timeout" | "cannot_connect";
         /**
+         * HostedPageCommentList
+         * @description One page of the comments on a hosted page
+         *     (GET /chat/pages/{artifact_id}/comments).
+         */
+        HostedPageCommentList: {
+            /** Items */
+            items: components["schemas"]["HostedPageCommentView"][];
+            /** Total Items */
+            total_items: number;
+            /** Resolved Items */
+            resolved_items: number;
+        };
+        /**
+         * HostedPageCommentRequest
+         * @description The text of a new comment on a hosted page
+         *     (POST /chat/pages/{artifact_id}/comments).
+         */
+        HostedPageCommentRequest: {
+            /** Content */
+            content: string;
+        };
+        /**
+         * HostedPageCommentView
+         * @description A comment on a hosted page, for a user who can open the page
+         *     (GET /chat/pages/{artifact_id}/comments).
+         */
+        HostedPageCommentView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Author Email */
+            author_email: string | null;
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Resolved By Email */
+            resolved_by_email: string | null;
+            /** Can Delete */
+            can_delete: boolean;
+        };
+        /**
          * HostedPageDataEntry
          * @description A named value of a hosted page's saved data, without the value
          *     (GET /chat/pages/{artifact_id}/data).
@@ -19610,6 +19733,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Published By Email */
+            published_by_email: string | null;
             /** Html */
             html: string;
             /** Owner Email */
@@ -22354,7 +22479,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over" | "hosted_page_requests_changed";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -31006,6 +31131,9 @@ export type HookResponse = components['schemas']['HookResponse'];
 export type HookUpdateRequest = components['schemas']['HookUpdateRequest'];
 export type HookValidateResponse = components['schemas']['HookValidateResponse'];
 export type HookValidateStatus = components['schemas']['HookValidateStatus'];
+export type HostedPageCommentList = components['schemas']['HostedPageCommentList'];
+export type HostedPageCommentRequest = components['schemas']['HostedPageCommentRequest'];
+export type HostedPageCommentView = components['schemas']['HostedPageCommentView'];
 export type HostedPageDataEntry = components['schemas']['HostedPageDataEntry'];
 export type HostedPageDataValue = components['schemas']['HostedPageDataValue'];
 export type HostedPageDataWrite = components['schemas']['HostedPageDataWrite'];
@@ -33027,6 +33155,172 @@ export interface operations {
             path: {
                 artifact_id: string;
                 group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_hosted_page_comments: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+                include_resolved?: boolean;
+            };
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageCommentList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_hosted_page_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostedPageCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostedPageCommentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_hosted_page_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_hosted_page_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_hosted_page_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifact_id: string;
+                comment_id: string;
             };
             cookie?: never;
         };

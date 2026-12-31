@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "Abrir chat"
       },
+      "editButton": {
+        "label": "Editar em um novo chat",
+        "prompt": "Edite o artefato publicado com o ID {id}. Copie o artefato e depois faça esta alteração: "
+      },
       "shareButton": {
         "label": "Compartilhar",
         "sharedLabel": "Compartilhado"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "As solicitações de dados continuam desativadas",
           "description": "Uma solicitação não pode ser executada com o seu login agora. A lista informa o motivo."
+        }
+      },
+      "comments": {
+        "title": "Comentários",
+        "heading": "Comentários ({count})",
+        "closeButton": {
+          "label": "Fechar comentários"
+        },
+        "loadError": "Não foi possível carregar os comentários.",
+        "retryButton": {
+          "label": "Tentar novamente"
+        },
+        "empty": {
+          "writerTitle": "Ainda não há comentários. Adicione o primeiro.",
+          "viewerTitle": "Ainda não há comentários."
+        },
+        "deletedAuthor": {
+          "label": "Usuário excluído"
+        },
+        "resolved": {
+          "label": "Resolvido",
+          "byTooltip": "Resolvido por {email}"
+        },
+        "showMoreButton": {
+          "label": "Mostrar mais"
+        },
+        "showLessButton": {
+          "label": "Mostrar menos"
+        },
+        "resolveButton": {
+          "label": "Resolver"
+        },
+        "reopenButton": {
+          "label": "Reabrir"
+        },
+        "deleteButton": {
+          "label": "Excluir"
+        },
+        "deleteModal": {
+          "title": "Excluir comentário",
+          "description": "O comentário é excluído para todos que podem abrir o artefato."
+        },
+        "input": {
+          "label": "Novo comentário",
+          "placeholder": "Adicione um comentário"
+        },
+        "addButton": {
+          "label": "Comentar"
+        },
+        "addError": "Não foi possível adicionar o comentário. Tente novamente.",
+        "changeError": "Não foi possível alterar o comentário. Tente novamente.",
+        "deleteError": "Não foi possível excluir o comentário. Tente novamente.",
+        "showResolvedButton": {
+          "label": "Mostrar resolvidos ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Ocultar resolvidos"
         }
       },
       "sharedList": {

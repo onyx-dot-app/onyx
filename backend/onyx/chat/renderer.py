@@ -122,6 +122,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 )
 from onyx.tools.tool_implementations.sandbox.page_tools import (
     PublishPageTool,
+    PublishPageVersionTool,
 )
 from onyx.tools.tool_implementations.sandbox.patch import (
     HUNK_HEADER_MARKERS,
@@ -219,6 +220,7 @@ _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
     PublishPageTool.NAME: ("file", None),
+    PublishPageVersionTool.NAME: ("file", None),
     ArtifactTool.NAME: ARTIFACT_PUBLISH_PATHS,
 }
 # The shortest time between two reports of a call's streamed arguments.

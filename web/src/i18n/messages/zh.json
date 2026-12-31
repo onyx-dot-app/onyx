@@ -14070,6 +14070,10 @@
       "openChatButton": {
         "label": "打开聊天"
       },
+      "editButton": {
+        "label": "在新聊天中编辑",
+        "prompt": "编辑 ID 为 {id} 的已发布产物。先复制产物，然后进行以下更改："
+      },
       "shareButton": {
         "label": "共享",
         "sharedLabel": "已共享"
@@ -14199,6 +14203,63 @@
         "notTurnedOn": {
           "title": "数据请求仍处于关闭状态",
           "description": "有请求目前无法使用您的登录运行。列表中说明了原因。"
+        }
+      },
+      "comments": {
+        "title": "评论",
+        "heading": "评论 ({count})",
+        "closeButton": {
+          "label": "关闭评论"
+        },
+        "loadError": "无法加载评论。",
+        "retryButton": {
+          "label": "重试"
+        },
+        "empty": {
+          "writerTitle": "还没有评论。添加第一条评论。",
+          "viewerTitle": "还没有评论。"
+        },
+        "deletedAuthor": {
+          "label": "已删除的用户"
+        },
+        "resolved": {
+          "label": "已解决",
+          "byTooltip": "由 {email} 解决"
+        },
+        "showMoreButton": {
+          "label": "显示更多"
+        },
+        "showLessButton": {
+          "label": "收起"
+        },
+        "resolveButton": {
+          "label": "解决"
+        },
+        "reopenButton": {
+          "label": "重新打开"
+        },
+        "deleteButton": {
+          "label": "删除"
+        },
+        "deleteModal": {
+          "title": "删除评论",
+          "description": "该评论将对所有可以打开此产物的人删除。"
+        },
+        "input": {
+          "label": "新评论",
+          "placeholder": "添加评论"
+        },
+        "addButton": {
+          "label": "发表评论"
+        },
+        "addError": "无法添加评论。请重试。",
+        "changeError": "无法更改评论。请重试。",
+        "deleteError": "无法删除评论。请重试。",
+        "showResolvedButton": {
+          "label": "显示已解决 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "隐藏已解决"
         }
       },
       "sharedList": {

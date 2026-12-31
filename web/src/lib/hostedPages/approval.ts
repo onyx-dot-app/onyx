@@ -1,7 +1,13 @@
-import { HOST_PAGE_TOOL_NAME } from "@/lib/hostedPages/stream";
+import {
+  HOST_PAGE_TOOL_NAME,
+  PUBLISH_PAGE_VERSION_TOOL_NAME,
+} from "@/lib/hostedPages/stream";
 
 // The tools whose call can publish a page's data requests.
-const PAGE_REQUEST_TOOL_NAMES: readonly string[] = [HOST_PAGE_TOOL_NAME];
+const PAGE_REQUEST_TOOL_NAMES: readonly string[] = [
+  HOST_PAGE_TOOL_NAME,
+  PUBLISH_PAGE_VERSION_TOOL_NAME,
+];
 
 /** One data request of the list, as the server resolved it. */
 export interface PageRequestApprovalItem {

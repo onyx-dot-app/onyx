@@ -18,6 +18,7 @@ export enum NotificationType {
   SPENDING_LIMIT_ALERT = "spending_limit_alert",
   HOSTED_PAGE_EXPIRING = "hosted_page_expiring",
   HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over",
+  HOSTED_PAGE_REQUESTS_CHANGED = "hosted_page_requests_changed",
 
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",
