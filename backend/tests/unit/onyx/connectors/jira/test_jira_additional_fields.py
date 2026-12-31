@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from onyx.connectors.jira.connector import process_jira_issue
+from onyx.connectors.jira.connector import JiraConnector, process_jira_issue
 from onyx.connectors.jira.utils import issue_field_text
 
 
@@ -17,6 +17,10 @@ from onyx.connectors.jira.utils import issue_field_text
         ({"value": "High"}, "High"),
         ({"name": "In Progress"}, "In Progress"),
         ({"displayName": "Jane Doe"}, "Jane Doe"),
+        (
+            {"value": "Hardware", "child": {"value": "Laptop"}},
+            "Hardware, Laptop",
+        ),
         ([{"value": "alpha"}, {"value": "beta"}], "alpha, beta"),
         (["one", "two"], "one, two"),
         ({"unexpected": "shape"}, ""),
@@ -62,6 +66,23 @@ def test_additional_fields_appended_to_indexed_text(
     assert "Root cause lives here" in text
     assert "alpha, beta" in text
     assert "Comment: A comment" in text
+
+
+def test_additional_fields_accept_comma_separated_keys() -> None:
+    connector = JiraConnector(
+        jira_base_url="https://jira.example.com",
+        additional_fields_to_index=[
+            "customfield_10001, customfield_10002",
+            " customfield_10003 ",
+            "",
+        ],
+    )
+
+    assert connector.additional_fields_to_index == (
+        "customfield_10001",
+        "customfield_10002",
+        "customfield_10003",
+    )
 
 
 def test_issue_without_description_still_indexes(
