@@ -32,14 +32,14 @@ PgBouncer transaction pooling can run each one on another server connection.
 They need no lock_timeout: their SHARE UPDATE EXCLUSIVE lock blocks no reads or
 writes, also while it waits.
 
-chat_feedback, document_retrieval_feedback and memory_line_source grow only when
-a user rates an answer or a chat saves a memory, so they normally stay small.
+document_retrieval_feedback and memory_line_source grow only when a user rates a
+search result or a chat saves a memory, so they normally stay small.
 
 An interrupted concurrent build leaves an INVALID index. A retry drops it and
 builds it again.
 
 Revision ID: b7e41c90d2fa
-Revises: b7d1e4a92c36
+Revises: a3c9e17f5b42
 Create Date: 2026-12-25 09:00:00.000000
 
 """
@@ -53,7 +53,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "b7e41c90d2fa"
-down_revision = "b7d1e4a92c36"
+down_revision = "a3c9e17f5b42"
 branch_labels = None
 depends_on = None
 
@@ -67,7 +67,6 @@ _INDEXES = (
     ("tool_call", "parent_tool_call_id", True),
     ("chat_message__search_doc", "search_doc_id", False),
     ("tool_call__search_doc", "search_doc_id", False),
-    ("chat_feedback", "chat_message_id", False),
     ("document_retrieval_feedback", "chat_message_id", False),
     ("memory_line_source", "chat_session_id", False),
 )
@@ -99,7 +98,7 @@ def _build_plain(
         return
     if state is False:
         op.drop_index(name, table)
-    op.create_index(  # migration-design: allow blocking-index - table under 128 MB (chat_message: about 100k rows); written by chat turns, chat deletes, answer feedback and memory saves
+    op.create_index(  # migration-design: allow blocking-index - table under 128 MB (chat_message: about 100k rows); written by chat turns, chat deletes, search result feedback and memory saves
         name,
         table,
         [column],
