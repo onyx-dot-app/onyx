@@ -55,3 +55,8 @@ def test_unknown_model_fallback() -> None:
     assert result.raw_name == "some-unknown-model-xyz"
     assert result.display_name == "Some Unknown Model Xyz"
     assert result.vendor is None
+
+
+def test_ollama_enriched_name_still_wins() -> None:
+    result = parse_litellm_model_name("ollama/gpt-oss:120b-cloud")
+    assert result.display_name == "GPT Open-Source 120B"
