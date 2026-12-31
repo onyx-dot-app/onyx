@@ -6845,14 +6845,6 @@
           "label": "미귀속"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "모든 모델"
-        },
-        "allProviders": {
-          "label": "모든 제공업체"
-        }
-      },
       "panel": {
         "description": "시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
         "title": "시스템 사용량"
@@ -6910,7 +6902,7 @@
           }
         },
         "empty": {
-          "description": "현재 필터와 일치하는 시스템 사용량이 없습니다."
+          "description": "이 기간에는 시스템 사용량이 없습니다."
         }
       }
     },

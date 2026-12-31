@@ -6845,14 +6845,6 @@
           "label": "Nicht zugeordnet"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Alle Modelle"
-        },
-        "allProviders": {
-          "label": "Alle Anbieter"
-        }
-      },
       "panel": {
         "description": "Systemnutzung ist LLM-Aktivität, die {appName} im Hintergrund statt für einen bestimmten Benutzer ausführt. Beispiele sind Bildzusammenfassungen und kontextbezogene RAG-Verarbeitung.",
         "title": "Systemnutzung"
@@ -6910,7 +6902,7 @@
           }
         },
         "empty": {
-          "description": "Keine Systemnutzung entspricht den aktuellen Filtern."
+          "description": "Keine Systemnutzung in diesem Zeitraum."
         }
       }
     },

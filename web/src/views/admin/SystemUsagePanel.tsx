@@ -1,12 +1,11 @@
 "use client";
 
 import type { UsageExportTotals } from "@onyx-ai/shared/api";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   type DateRange,
-  InputSingleComboBox,
   Table,
   Text,
   type TableColumn,
@@ -24,7 +23,6 @@ import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
 import UsageStats from "@/sections/usage/UsageStats";
 
-const ALL_FILTER = "__all__";
 const UNATTRIBUTED_CATEGORY = "unattributed";
 const OTHER_CATEGORY = "other";
 const IMAGE_SUMMARIZATION_FLOW = "image_summarization";
@@ -67,16 +65,8 @@ function categoryLabel(category: string, t: SystemUsageTranslate): string {
   }
 }
 
-function filterCategory(
-  category: SystemUsageCategory,
-  model: string,
-  provider: string
-): SystemUsageRow | null {
-  const records = category.records.filter(
-    (record) =>
-      (model === ALL_FILTER || record.model === model) &&
-      (provider === ALL_FILTER || record.provider === provider)
-  );
+function categoryRow(category: SystemUsageCategory): SystemUsageRow | null {
+  const { records } = category;
   if (records.length === 0) return null;
 
   const totals = records.reduce(
@@ -193,53 +183,21 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   const locale = useLocale();
   const { appName } = useSettings();
   const { usage, isLoading, error } = useSystemUsage(timeRange);
-  const [model, setModel] = useState(ALL_FILTER);
-  const [provider, setProvider] = useState(ALL_FILTER);
   const columns = useMemo(() => buildColumns(t), [t]);
   const records = useMemo(
     () => usage?.categories.flatMap((category) => category.records) ?? [],
     [usage]
   );
-  const models = useMemo(
-    () => Array.from(new Set(records.map((record) => record.model))).sort(),
-    [records]
-  );
-  const providers = useMemo(
-    () =>
-      Array.from(
-        new Set(records.map((record) => record.provider).filter(Boolean))
-      ).sort(),
-    [records]
-  );
-  useEffect(() => {
-    if (usage && model !== ALL_FILTER && !models.includes(model)) {
-      setModel(ALL_FILTER);
-    }
-  }, [usage, model, models]);
-  useEffect(() => {
-    if (usage && provider !== ALL_FILTER && !providers.includes(provider)) {
-      setProvider(ALL_FILTER);
-    }
-  }, [usage, provider, providers]);
   const rows = useMemo(
     () =>
       (usage?.categories ?? []).flatMap((category) => {
-        const row = filterCategory(category, model, provider);
+        const row = categoryRow(category);
         return row ? [row] : [];
       }),
-    [usage, model, provider]
+    [usage]
   );
-  const shownRecords = useMemo(
-    () =>
-      records.filter(
-        (record) =>
-          (model === ALL_FILTER || record.model === model) &&
-          (provider === ALL_FILTER || record.provider === provider)
-      ),
-    [records, model, provider]
-  );
-  const topModel = topSpend(shownRecords, (record) => record.model);
-  const busiestDay = topSpend(shownRecords, (record) => record.day);
+  const topModel = topSpend(records, (record) => record.model);
+  const busiestDay = topSpend(records, (record) => record.day);
   // A category is not always one flow, so its spend comes from the rows.
   const topCategory = rows.reduce<TopSpend | null>(
     (top, row) =>
@@ -331,55 +289,10 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
           ]}
         />
 
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          wrap
-          gap={2}
-          height="fit"
-        >
-          {models.length > 0 && (
-            <Section width={12} height="fit">
-              <InputSingleComboBox
-                readingAid
-                value={model}
-                onValueChange={setModel}
-                placeholder={t("filters.allModels.label")}
-                options={[
-                  { value: ALL_FILTER, title: t("filters.allModels.label") },
-                  ...models.map((option) => ({
-                    value: option,
-                    title: option,
-                  })),
-                ]}
-              />
-            </Section>
-          )}
-          {providers.length > 0 && (
-            <Section width={12} height="fit">
-              <InputSingleComboBox
-                readingAid
-                value={provider}
-                onValueChange={setProvider}
-                placeholder={t("filters.allProviders.label")}
-                options={[
-                  { value: ALL_FILTER, title: t("filters.allProviders.label") },
-                  ...providers.map((option) => ({
-                    value: option,
-                    title: option,
-                  })),
-                ]}
-              />
-            </Section>
-          )}
-        </Section>
-
         {!usage ? (
           <PageLoader />
         ) : (
           <Table
-            key={`${model}-${provider}`}
             items={rows}
             columns={columns}
             getRowId={(row) => row.category}

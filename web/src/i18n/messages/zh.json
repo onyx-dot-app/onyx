@@ -6845,14 +6845,6 @@
           "label": "未归属"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "所有模型"
-        },
-        "allProviders": {
-          "label": "所有提供商"
-        }
-      },
       "panel": {
         "description": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
         "title": "系统用量"
@@ -6910,7 +6902,7 @@
           }
         },
         "empty": {
-          "description": "没有符合当前筛选条件的系统用量。"
+          "description": "此期间没有系统用量。"
         }
       }
     },

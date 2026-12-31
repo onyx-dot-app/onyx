@@ -6845,14 +6845,6 @@
           "label": "Sin atribuir"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Todos los modelos"
-        },
-        "allProviders": {
-          "label": "Todos los proveedores"
-        }
-      },
       "panel": {
         "description": "El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
         "title": "Uso del sistema"
@@ -6910,7 +6902,7 @@
           }
         },
         "empty": {
-          "description": "Ningún uso del sistema coincide con los filtros actuales."
+          "description": "No hay uso del sistema en este periodo."
         }
       }
     },
