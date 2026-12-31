@@ -61,7 +61,14 @@ import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
-import { useActiveAgent } from "@/lib/agents/hooks";
+import {
+  stopAgentChip,
+  useActiveAgent,
+  useAgentChip,
+  useAgentLinkNotice,
+  useNewChatChipLifetime,
+  useSessionAgent,
+} from "@/lib/agents/hooks";
 import useChatSessionController from "@/hooks/useChatSessionController";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { agentStillLoading, isAssistant } from "@/lib/agents/utils";
@@ -237,6 +244,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const { user: resolvedUser } = useCurrentUser();
 
   const activeAgent = useActiveAgent();
+  const sessionAgent = useSessionAgent();
   // On the Playground, every chat open asks for the person's suggested
   // questions, whatever the agent, so the server records the visit. Only the
   // default agent shows them.
@@ -275,6 +283,23 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   } = useIncognito();
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
+
+  const {
+    submit: submitQuery,
+    state,
+    setAppMode,
+    reset: resetQuery,
+  } = useQueryController();
+
+  const isNewSession = appPosition.isNewSession();
+
+  const isSearch =
+    state.phase === "searching" || state.phase === "search-results";
+  // Search mode before a search runs too, on a new session only (an agent
+  // page always chats), as AppInputBar decides it.
+  const isSearchMode =
+    isSearch ||
+    (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   const mode = chatMode(
     currentChatSessionId,
@@ -375,6 +400,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // the URL's chat one effect late, so that frame counts as loading too.
   const isFetchingChatMessages = useIsFetchingChatMessages();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
+  const chip = useAgentChip();
+  useNewChatChipLifetime(chip.key);
+  useAgentLinkNotice(chip);
   const showFirstOpenLoader =
     messageHistory.length === 0 &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);
@@ -523,6 +551,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     }
   }, [multiModel.selectedModels]);
 
+  const defaultAppMode =
+    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
+    "chat";
+
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
       llmManager,
@@ -668,26 +700,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       finishOnboarding,
     ]
   );
-  const {
-    submit: submitQuery,
-    state,
-    setAppMode,
-    reset: resetQuery,
-  } = useQueryController();
-
-  const defaultAppMode =
-    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
-    "chat";
-
-  const isNewSession = appPosition.isNewSession();
-
-  const isSearch =
-    state.phase === "searching" || state.phase === "search-results";
-  // Search mode before a search runs too, on a new session only (an agent
-  // page always chats), as AppInputBar decides it.
-  const isSearchMode =
-    isSearch ||
-    (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // What a link puts in a new chat's composer: a message (`?user-prompt=`,
   // or `?prompt-handoff=` from session storage),
@@ -964,7 +976,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   const example = mode === "example";
   const transcriptProps = {
-    activeAgent: activeAgent!,
+    activeAgent: sessionAgent ?? activeAgent!,
     llmManager,
     setPresentingDocument: presentInPanel,
     onSubmit,
@@ -1226,6 +1238,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     <WelcomeMessage
                       agent={activeAgent}
                       isDefaultAgent={isPlainChat}
+                      onStop={
+                        chip.agent ? () => stopAgentChip(chip.key) : undefined
+                      }
                     />
                   </Fade>
                 }

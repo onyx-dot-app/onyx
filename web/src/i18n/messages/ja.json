@@ -10810,9 +10810,6 @@
       },
       "unpin": {
         "tooltip": "サイドバーのピン留めを解除"
-      },
-      "viewStats": {
-        "tooltip": "エージェントの統計を表示"
       }
     },
     "editor": {
@@ -11180,13 +11177,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "アクションなし"
-          },
-          "title": "アクションとツール",
-          "noAccess": "この統合は使用できません。このエージェントとのチャットは統合なしで動作します。"
-        },
         "conversationStarters": {
           "title": "会話のきっかけ"
         },
@@ -11194,34 +11184,12 @@
           "description": "このモデルが、{appName} のチャットでデフォルトとして使用されます。",
           "title": "デフォルトモデル"
         },
-        "featured": {
-          "label": "おすすめ"
-        },
-        "instructions": {
-          "title": "指示"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "ナレッジなし"
-          },
-          "title": "ナレッジ"
-        },
         "knowledgeCutoff": {
           "description": "この日付より前に最終更新されたドキュメントは無視されます。",
           "title": "ナレッジのカットオフ日"
         },
-        "moreInfo": {
-          "title": "詳細情報"
-        },
         "overwritePrompts": {
-          "description": "有用な指示（例：「Markdown の表を使用できます」）を含む基本システムプロンプトを削除します。応答の品質に影響する場合があります。",
-          "title": "システムプロンプトを上書き"
-        },
-        "promptReminders": {
-          "title": "プロンプトリマインダー"
-        },
-        "public": {
-          "label": "組織で利用可能"
+          "description": "有用な指示（例：「Markdown の表を使用できます」）を含む基本システムプロンプトを削除します。応答の品質に影響する場合があります。"
         },
         "links": {
           "chat": "チャット",
@@ -11230,36 +11198,8 @@
       }
     },
     "navigation": {
-      "empty": {
-        "description": "作成したエージェントと共有されたエージェントがここに表示されます。",
-        "filteredDescription": "選択したフィルターに一致するエージェントはありません。",
-        "item": "エージェント"
-      },
-      "header": {
-        "title": "エージェント"
-      },
       "newAgent": {
-        "label": "新規",
-        "noPermission": {
-          "tooltip": "エージェントを作成する権限がありません。アクセスをリクエストするには管理者に連絡してください。"
-        }
-      },
-      "page": {
-        "ariaLabel": "エージェントページ"
-      },
-      "sections": {
-        "featured": {
-          "title": "おすすめ"
-        },
-        "mine": {
-          "title": "自分が作成"
-        },
-        "others": {
-          "title": "他のユーザーが作成"
-        }
-      },
-      "search": {
-        "placeholder": "エージェントを検索"
+        "label": "追加"
       }
     },
     "page": {
@@ -11320,17 +11260,6 @@
       "insert": {
         "tooltip": "ユーザー変数を挿入"
       }
-    },
-    "row": {
-      "source": {
-        "mine": "作成者: 自分",
-        "owner": "作成者: {email}",
-        "group": "作成者: {group}",
-        "onyx": "作成者: Onyx"
-      },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} のその他の操作",
-      "viewDetails": "詳細を表示"
     }
   },
   "auth": {
@@ -12029,6 +11958,11 @@
             "message": "リンクをコピーできませんでした。"
           }
         }
+      },
+      "agentMenu": {
+        "label": "エージェント",
+        "newChat": "{agent} と新しいチャット",
+        "stop": "{agent} の使用を停止"
       }
     },
     "banners": {
@@ -16843,9 +16777,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "エージェント"
-      },
       "chat": {
         "label": "チャット"
       },
@@ -16857,15 +16788,6 @@
       "adminPanel": {
         "label": "管理パネル"
       },
-      "agents": {
-        "title": "エージェント",
-        "empty": {
-          "text": "ピン留めされたエージェントはありません"
-        }
-      },
-      "exploreAgents": {
-        "label": "エージェントを探す"
-      },
       "moveChatError": {
         "message": "チャットを移動できませんでした。もう一度お試しください。"
       },
@@ -16875,6 +16797,9 @@
       },
       "newSession": {
         "label": "新しいセッション"
+      },
+      "pinnedAgents": {
+        "title": "ピン留めしたエージェント"
       },
       "projects": {
         "title": "プロジェクト"
@@ -18384,7 +18309,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {自分のスキル} integrations {自分の連携} other {自分のプラグイン}}",
+          "yours": "{tab, select, skills {自分のスキル} integrations {自分の連携} agents {自分のエージェント} other {自分のプラグイン}}",
           "organization": "組織から",
           "marketplaces": "自分のマーケットプレイスから",
           "onyx": "Onyx から"

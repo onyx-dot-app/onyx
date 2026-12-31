@@ -142,6 +142,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: "/app/agents",
+        destination: "/app/customize/agents",
+        permanent: false,
+      },
+      {
         source: "/app/agents/create",
         destination: "/app/customize/agents/new",
         permanent: false,

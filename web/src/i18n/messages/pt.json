@@ -10810,9 +10810,6 @@
       },
       "unpin": {
         "tooltip": "Desafixar da barra lateral"
-      },
-      "viewStats": {
-        "tooltip": "Ver estatísticas do agente"
       }
     },
     "editor": {
@@ -11180,13 +11177,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "Nenhuma ação"
-          },
-          "title": "Ações e ferramentas",
-          "noAccess": "Você não pode usar esta integração. Um chat com este agente funciona sem ela."
-        },
         "conversationStarters": {
           "title": "Iniciadores de conversa"
         },
@@ -11194,34 +11184,12 @@
           "description": "Este modelo será usado pelo {appName} por padrão nos seus chats.",
           "title": "Modelo padrão"
         },
-        "featured": {
-          "label": "Destaque"
-        },
-        "instructions": {
-          "title": "Instruções"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "Nenhum conhecimento"
-          },
-          "title": "Conhecimento"
-        },
         "knowledgeCutoff": {
           "description": "Documentos com data da última atualização anterior a esta serão ignorados.",
           "title": "Data de corte do conhecimento"
         },
-        "moreInfo": {
-          "title": "Mais informações"
-        },
         "overwritePrompts": {
-          "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas.",
-          "title": "Substituir os prompts de sistema"
-        },
-        "promptReminders": {
-          "title": "Lembretes de prompt"
-        },
-        "public": {
-          "label": "Disponível para a sua organização"
+          "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas."
         },
         "links": {
           "chat": "Chat",
@@ -11230,36 +11198,8 @@
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Os agentes que você cria e os compartilhados com você aparecem aqui.",
-        "filteredDescription": "Nenhum agente corresponde aos filtros selecionados.",
-        "item": "agentes"
-      },
-      "header": {
-        "title": "Agentes"
-      },
       "newAgent": {
-        "label": "Novo",
-        "noPermission": {
-          "tooltip": "Você não tem permissão para criar agentes. Entre em contato com seu administrador para solicitar acesso."
-        }
-      },
-      "page": {
-        "ariaLabel": "Página de agentes"
-      },
-      "sections": {
-        "featured": {
-          "title": "Destaques"
-        },
-        "mine": {
-          "title": "Criados por você"
-        },
-        "others": {
-          "title": "Criados por outros"
-        }
-      },
-      "search": {
-        "placeholder": "Pesquisar agentes"
+        "label": "Adicionar"
       }
     },
     "page": {
@@ -11320,17 +11260,6 @@
       "insert": {
         "tooltip": "Inserir variável de usuário"
       }
-    },
-    "row": {
-      "source": {
-        "mine": "por você",
-        "owner": "por {email}",
-        "group": "por {group}",
-        "onyx": "pela Onyx"
-      },
-      "subtitle": "{source} · {description}",
-      "menu": "Mais opções para {name}",
-      "viewDetails": "Ver detalhes"
     }
   },
   "auth": {
@@ -12029,6 +11958,11 @@
             "message": "Não foi possível copiar o link."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agente",
+        "newChat": "Novo chat com {agent}",
+        "stop": "Parar de usar {agent}"
       }
     },
     "banners": {
@@ -16843,9 +16777,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agentes"
-      },
       "chat": {
         "label": "Conversas"
       },
@@ -16857,15 +16788,6 @@
       "adminPanel": {
         "label": "Painel de administração"
       },
-      "agents": {
-        "title": "Agentes",
-        "empty": {
-          "text": "Nenhum agente fixado"
-        }
-      },
-      "exploreAgents": {
-        "label": "Explorar agentes"
-      },
       "moveChatError": {
         "message": "Falha ao mover o chat. Tente novamente."
       },
@@ -16875,6 +16797,9 @@
       },
       "newSession": {
         "label": "Nova sessão"
+      },
+      "pinnedAgents": {
+        "title": "Agentes fixados"
       },
       "projects": {
         "title": "Projetos"
@@ -18384,7 +18309,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} other {Seus plugins}}",
+          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} agents {Seus agentes} other {Seus plugins}}",
           "organization": "Da sua organização",
           "marketplaces": "Dos seus marketplaces",
           "onyx": "Do Onyx"

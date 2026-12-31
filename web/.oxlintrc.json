@@ -511,8 +511,6 @@
         "src/ee/views/admin/HooksPage/index.tsx",
         "src/layouts/chromes/AdminChrome.tsx",
         "src/layouts/chromes/AppChrome.tsx",
-        "src/lib/agents/components/AgentButton.tsx",
-        "src/lib/agents/components/AgentViewerModal.tsx",
         "src/lib/agents/components/MoveCustomAgentChatModal.tsx",
         "src/lib/app/components/Logo.tsx",
         "src/lib/auth/components.tsx",
@@ -675,7 +673,6 @@
         "tests/e2e/global-setup.ts",
         "tests/e2e/mcp/McpOAuthFlow.ts",
         "tests/e2e/utils/agentUtils.ts",
-        "tests/e2e/utils/dragUtils.ts",
         "tests/e2e/utils/mcpServer.ts",
         "tests/e2e/utils/mockLlm.ts",
         "tests/e2e/utils/visualRegression.ts"

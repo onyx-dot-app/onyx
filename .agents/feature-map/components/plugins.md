@@ -284,9 +284,12 @@ Group or user restriction needs EE.
   If sign-in fails or is cancelled, the tools stay off.
 - **A member** opens Customize from the rail. It links directly to Skills
   (`/app/customize/skills`) or returns to the last page in Customize.
-  `/app/customize` still redirects to Skills. `/app/plugins`, `/app/plugins/[id]`
+  `/app/customize` redirects to Agents. `/app/plugins`, `/app/plugins/[id]`
   and `/craft/v1/plugins` keep their query on redirect in `web/next.config.js`.
-  Each tab (Skills, Integrations and Plugins) has a loading boundary so Next can
+  Customize has one catalog tab for each
+  `web/src/lib/customize/paths.ts:CUSTOMIZE_TABS` entry, and only Agents for
+  an anonymous user (`web/src/lib/customize/hooks.ts:useAgentsOnlyCustomize`)
+  ([[agents-personas]]). Each tab has a loading boundary so Next can
   prefetch the layout that renders the list and its loader.
   The sidebar is navigation only: one link per tab
   (`sections/customize/CustomizeSidebarContent.tsx`). After Skills or Plugins loads, the sidebar
@@ -303,8 +306,9 @@ Group or user restriction needs EE.
   (from the page's `marketplaces` prop, the company's first), each with Show all to that
   marketplace's own page (`&marketplace=<id>`); an unknown id shows a
   not-found page. One pure function,
-  `lib/customize/placement.ts:placeItem`, places a skill, plugin or
-  integration from the API's fields (section, active, source, states, the one
+  `lib/customize/placement.ts:placeItem`, places a skill, plugin,
+  integration or agent ([[agents-personas#install-setting-not-access]]) from the
+  API's fields (section, active, source, states, the one
   action and whether the user can disable it), and the catalog writes each
   row line under the heading the row shows under
   (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
@@ -379,7 +383,7 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizePanel.tsx:CreatePageChrome`). The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
-  as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
+  as a subpage: `web/src/app/app/customize/(personal)/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
   `CustomizeDetailLayout` draws in `CustomizePanel` under the trail Plugins
@@ -474,7 +478,7 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:pluginHref`, `pluginsHref`, `marketplacesHref`). A plugin holds custom skills only; there is no
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
-  `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
+  `app/app/customize/(personal)/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns in three sections
   (`sections/customize/CustomizeList.tsx:CustomizeCatalog`), each placed by
   `lib/customize/placement.ts:placeItem`. Your integrations holds what works
@@ -871,7 +875,8 @@ every action. The tab has no Save button and no unsaved changes. An MCP server w
 actions yet shows "Connect your account to see its actions." with Connect my
 account (`lib/integrations/hooks.tsx:useMyAccountConnection`; the page header's primary toggle reads its `account`). The admin page header has the trash, Test connection and that toggle, with no gear, and Needs setup as the badge beside the title.
 
-**Member flow.** `web/src/sections/customize/` (the three tabs, in the
+**Member flow.** `web/src/sections/customize/` (the Skills, Integrations
+and Plugins tabs, beside Agents, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
 read only member endpoints: the user's skills
 (`GET /plugins`, as the Skills page) and `GET /integrations`.

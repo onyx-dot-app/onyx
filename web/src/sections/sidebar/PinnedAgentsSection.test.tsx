@@ -1,0 +1,163 @@
+import { KeyboardSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
+import { SidebarStateProvider, toast } from "@opal/layouts";
+import type { MinimalAgent } from "@/lib/agents/types";
+import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
+import { makeAgent } from "@tests/setup/agentTestUtils";
+
+const agent = (id: number, name: string) => makeAgent({ id, name });
+const [assistant, first, second] = [
+  agent(0, "Assistant"),
+  agent(11, "First"),
+  agent(12, "Second"),
+];
+
+let mockPinned: MinimalAgent[] = [];
+let mockHighlighted: number | null = null;
+const mockUpdatePins = jest.fn();
+const mockTogglePin = jest.fn();
+const mockLinkClick = jest.fn();
+
+jest.mock("@opal/layouts", () => ({
+  ...jest.requireActual("@opal/layouts"),
+  toast: { error: jest.fn() },
+}));
+
+jest.mock("@/lib/agents/hooks", () => ({
+  resetNewChatChip: jest.fn(),
+  useSidebarHighlight: () => ({
+    pinnedAgentId: mockHighlighted,
+    newSession: mockHighlighted === null,
+  }),
+  usePinnedAgents: () => ({
+    pinnedAgents: mockPinned,
+    updatePinnedAgents: mockUpdatePins,
+    togglePinnedAgent: mockTogglePin,
+    canWritePins: true,
+    isLoading: false,
+  }),
+}));
+
+jest.mock("@/lib/navigation/hooks", () => ({
+  useAppPosition: () => ({
+    isAgent: () => false,
+    isNewSession: () => true,
+    isChat: () => false,
+    isSharedChat: () => false,
+    linkToAgent: (id: number) => ({
+      href: `/app?agentId=${id}`,
+      onClick: mockLinkClick,
+    }),
+  }),
+}));
+
+function rowNames(pinned: MinimalAgent[], highlighted: number | null = null) {
+  mockPinned = pinned;
+  mockHighlighted = highlighted;
+  render(
+    <SidebarStateProvider>
+      <PinnedAgentsSection sensors={[]} />
+    </SidebarStateProvider>
+  );
+  return screen
+    .queryAllByTestId("PinnedAgentRow")
+    .map((row) => row.textContent);
+}
+
+test.each([
+  ["hides the Assistant", [assistant, first, second], ["First", "Second"]],
+  // The chat's title names an agent in use that is not pinned.
+  ["shows only pins, in their order", [second, first], ["Second", "First"]],
+  ["shows nothing with no pins", [], []],
+])("%s", (_, pinned, names) => {
+  expect(rowNames(pinned)).toEqual(
+    names.map((name) => expect.stringContaining(name))
+  );
+  expect(screen.queryByTestId("AppSidebar/pinned-agents") !== null).toBe(
+    names.length > 0
+  );
+});
+
+function KeyboardSection() {
+  const sensors = useSensors(
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+  return <PinnedAgentsSection sensors={sensors} />;
+}
+
+test("a drag does not block a later keyboard click on a row", () => {
+  mockPinned = [first, second];
+  render(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  const [row] = screen.getAllByTestId("PinnedAgentRow");
+  if (!row) throw new Error("No row.");
+  row.focus();
+  fireEvent.keyDown(row, { code: "Space" });
+  fireEvent.keyDown(row, { code: "Space" });
+  fireEvent.click(screen.getByRole("link", { name: /First/ }), { detail: 0 });
+  expect(mockLinkClick).toHaveBeenCalledTimes(1);
+});
+
+test.each(["Enter", "Space"])(
+  "%s on a row's link or unpin button reaches it and starts no drag",
+  (code) => {
+    mockPinned = [first, second];
+    render(
+      <SidebarStateProvider>
+        <KeyboardSection />
+      </SidebarStateProvider>
+    );
+    const [row] = screen.getAllByTestId("PinnedAgentRow");
+    if (!row) throw new Error("No row.");
+    const key = code === "Space" ? " " : code;
+    for (const control of [
+      within(row).getByRole("link", { name: /First/ }),
+      within(row).getByRole("button"),
+    ]) {
+      act(() => control.focus());
+      // fireEvent returns false when a handler prevented the default action.
+      expect(fireEvent.keyDown(control, { code, key })).toBe(true);
+      expect(row.getAttribute("aria-pressed")).not.toBe("true");
+    }
+  }
+);
+
+test("Space on the row itself starts a keyboard reorder", () => {
+  mockPinned = [first, second];
+  render(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  const [row] = screen.getAllByTestId("PinnedAgentRow");
+  if (!row) throw new Error("No row.");
+  act(() => row.focus());
+  expect(fireEvent.keyDown(row, { code: "Space", key: " " })).toBe(false);
+  fireEvent.keyDown(row, { code: "Escape", key: "Escape" });
+});
+
+test("a failed unpin shows an error", async () => {
+  mockTogglePin.mockRejectedValueOnce(new Error("PATCH failed"));
+  rowNames([first, second]);
+  const [unpin] = screen
+    .getAllByRole("button")
+    .filter((element) => element.tagName === "BUTTON");
+  if (!unpin) throw new Error("No unpin button.");
+  fireEvent.click(unpin);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+  expect(mockTogglePin).toHaveBeenCalledWith(first, false);
+});

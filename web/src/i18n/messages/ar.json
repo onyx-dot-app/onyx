@@ -10810,9 +10810,6 @@
       },
       "unpin": {
         "tooltip": "إلغاء التثبيت من الشريط الجانبي"
-      },
-      "viewStats": {
-        "tooltip": "عرض إحصاءات الوكيل"
       }
     },
     "editor": {
@@ -11180,13 +11177,6 @@
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "لا توجد إجراءات"
-          },
-          "title": "الإجراءات والأدوات",
-          "noAccess": "لا يمكنك استخدام هذا التكامل. تعمل المحادثة مع هذا الوكيل بدونه."
-        },
         "conversationStarters": {
           "title": "بادئات المحادثة"
         },
@@ -11194,34 +11184,12 @@
           "description": "سيستخدم {appName} هذا النموذج افتراضيًا في محادثاتك.",
           "title": "النموذج الافتراضي"
         },
-        "featured": {
-          "label": "مميز"
-        },
-        "instructions": {
-          "title": "التعليمات"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "لا توجد معرفة"
-          },
-          "title": "المعرفة"
-        },
         "knowledgeCutoff": {
           "description": "سيتم تجاهل المستندات التي يسبق تاريخ آخر تحديث لها هذا التاريخ.",
           "title": "تاريخ حد المعرفة"
         },
-        "moreInfo": {
-          "title": "مزيد من المعلومات"
-        },
         "overwritePrompts": {
-          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات.",
-          "title": "استبدال مطالبات النظام"
-        },
-        "promptReminders": {
-          "title": "تذكيرات المطالبة"
-        },
-        "public": {
-          "label": "متاح لمؤسستك"
+          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات."
         },
         "links": {
           "chat": "محادثة",
@@ -11230,36 +11198,8 @@
       }
     },
     "navigation": {
-      "empty": {
-        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك.",
-        "filteredDescription": "لا يوجد وكلاء يطابقون عوامل التصفية المحددة.",
-        "item": "وكلاء"
-      },
-      "header": {
-        "title": "الوكلاء"
-      },
       "newAgent": {
-        "label": "جديد",
-        "noPermission": {
-          "tooltip": "ليست لديك صلاحية إنشاء الوكلاء. تواصل مع المسؤول لطلب الوصول."
-        }
-      },
-      "page": {
-        "ariaLabel": "صفحة الوكلاء"
-      },
-      "sections": {
-        "featured": {
-          "title": "مميزة"
-        },
-        "mine": {
-          "title": "أنشأتها أنت"
-        },
-        "others": {
-          "title": "أنشأها آخرون"
-        }
-      },
-      "search": {
-        "placeholder": "البحث عن الوكلاء"
+        "label": "إضافة"
       }
     },
     "page": {
@@ -11320,17 +11260,6 @@
       "insert": {
         "tooltip": "إدراج متغير مستخدم"
       }
-    },
-    "row": {
-      "source": {
-        "mine": "بواسطتك",
-        "owner": "بواسطة {email}",
-        "group": "بواسطة {group}",
-        "onyx": "بواسطة Onyx"
-      },
-      "subtitle": "{source} · {description}",
-      "menu": "المزيد لـ {name}",
-      "viewDetails": "عرض التفاصيل"
     }
   },
   "auth": {
@@ -12029,6 +11958,11 @@
             "message": "تعذّر نسخ الرابط."
           }
         }
+      },
+      "agentMenu": {
+        "label": "الوكيل",
+        "newChat": "محادثة جديدة مع {agent}",
+        "stop": "إيقاف استخدام {agent}"
       }
     },
     "banners": {
@@ -16843,9 +16777,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "الوكلاء"
-      },
       "chat": {
         "label": "المحادثات"
       },
@@ -16857,15 +16788,6 @@
       "adminPanel": {
         "label": "لوحة الإدارة"
       },
-      "agents": {
-        "title": "الوكلاء",
-        "empty": {
-          "text": "لا يوجد وكلاء مثبّتون"
-        }
-      },
-      "exploreAgents": {
-        "label": "استكشاف الوكلاء"
-      },
       "moveChatError": {
         "message": "فشل نقل المحادثة. يرجى المحاولة مرة أخرى."
       },
@@ -16875,6 +16797,9 @@
       },
       "newSession": {
         "label": "جلسة جديدة"
+      },
+      "pinnedAgents": {
+        "title": "الوكلاء المثبتون"
       },
       "projects": {
         "title": "المشاريع"
@@ -18384,7 +18309,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} other {إضافاتك}}",
+          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} agents {وكلاؤك} other {إضافاتك}}",
           "organization": "من مؤسستك",
           "marketplaces": "من متاجرك",
           "onyx": "من Onyx"

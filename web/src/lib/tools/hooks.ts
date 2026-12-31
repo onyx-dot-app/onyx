@@ -52,7 +52,7 @@ import {
  * ```
  */
 export function useAvailableTools() {
-  const { data, isLoading, error, mutate } = useSWR<ToolSnapshot[]>(
+  const { data, isLoading, error, mutate } = useSWR<ToolSnapshot[], Error>(
     SWR_KEYS.tools,
     errorHandlingFetcher,
     {
@@ -797,8 +797,11 @@ export function useToolConfiguration(
     const chatSessionId = appPosition.chat();
     if (chatSessionId !== null) return chatKey(chatSessionId);
 
+    // A bookmark names the first agent; the choices follow the chip after.
     const agentId = appPosition.agent();
-    if (agentId !== null) return `${STORAGE_PREFIX}:new:${agentId}`;
+    if (agentId !== null) {
+      return `${STORAGE_PREFIX}:new:${activeAgent?.id ?? agentId}`;
+    }
 
     if (activeAgent === undefined) return null;
     const projectId = appPosition.project();
@@ -810,21 +813,21 @@ export function useToolConfiguration(
   const { user } = useUser();
   const signedIn = user !== null && !user.is_anonymous_user;
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
-  const chatSessionId =
+  const existingChatId =
     newChatWithAgentId === undefined ? appPosition.chat() : null;
   // The server's copy of an existing chat's options, undefined until its
   // details load, and the user's edits that the server has not confirmed.
   // The store holds both for every composer, so a remount or a chat switch
   // never loses a choice whose save is still running.
   const savedOptions = useChatSessionStore((state) =>
-    chatSessionId === null
+    existingChatId === null
       ? undefined
-      : state.sessions.get(chatSessionId)?.toolOptions
+      : state.sessions.get(existingChatId)?.toolOptions
   );
   const optionsEdits = useChatSessionStore((state) =>
-    chatSessionId === null
+    existingChatId === null
       ? undefined
-      : state.sessions.get(chatSessionId)?.toolOptionsEdits
+      : state.sessions.get(existingChatId)?.toolOptionsEdits
   );
   const agentTools = activeAgent?.tools;
   // Every integration of the agent, null until it loads. Saved options name
@@ -885,18 +888,21 @@ export function useToolConfiguration(
 
   useEffect(() => {
     if (
-      key === null ||
-      chatSessionId === null ||
+      existingChatId === null ||
       activeAgent === undefined ||
       integrationIds === null
     ) {
       return;
     }
-    const handedOff = handedOffConfigurations.get(key);
+    const ownKey = chatKey(existingChatId);
+    const handedOff = handedOffConfigurations.get(ownKey);
+    // Tool choices name the chat agent's tools, so they wait for it.
     if (handedOff === undefined) return;
-    handedOffConfigurations.delete(key);
-    useChatSessionStore.getState().updateSessionData(chatSessionId, {
+    handedOffConfigurations.delete(ownKey);
+    const store = useChatSessionStore.getState();
+    store.updateSessionData(existingChatId, {
       toolOptionsEdits: {
+        ...store.sessions.get(existingChatId)?.toolOptionsEdits,
         ...toolFields(handedOff, activeAgent, integrationIds),
         ...filterFields(handedOff.filters),
         ...(handedOff.approvalMode !== "default" && {
@@ -904,7 +910,7 @@ export function useToolConfiguration(
         }),
       },
     });
-  }, [key, chatSessionId, activeAgent, integrationIds]);
+  }, [existingChatId, activeAgent, integrationIds]);
 
   const chatOptions = useMemo(
     () => effectiveOptions(savedOptions, optionsEdits),
@@ -955,14 +961,14 @@ export function useToolConfiguration(
       change: (current: ChatConfiguration) => Partial<ChatToolOptions> | null
     ) => {
       if (
-        chatSessionId === null ||
+        existingChatId === null ||
         activeAgent === undefined ||
         integrationIds === null
       ) {
         return;
       }
       const store = useChatSessionStore.getState();
-      const session = store.sessions.get(chatSessionId);
+      const session = store.sessions.get(existingChatId);
       const options = effectiveOptions(
         session?.toolOptions,
         session?.toolOptionsEdits
@@ -970,11 +976,11 @@ export function useToolConfiguration(
       if (options === undefined) return;
       const fields = change(configurationFrom(options, activeAgent.tools));
       if (fields === null) return;
-      store.updateSessionData(chatSessionId, {
+      store.updateSessionData(existingChatId, {
         toolOptionsEdits: { ...session?.toolOptionsEdits, ...fields },
       });
     },
-    [chatSessionId, activeAgent, integrationIds]
+    [existingChatId, activeAgent, integrationIds]
   );
 
   const setToolState = useCallback(
@@ -1039,12 +1045,26 @@ export function useToolConfiguration(
   const setApprovalMode = useCallback(
     (approvalMode: ChatApprovalMode) => {
       if (key === null) return;
-      if (isChatKey(key)) {
-        editChat((current) =>
-          current.approvalMode === approvalMode
-            ? null
-            : { approval_mode: approvalMode }
+      if (existingChatId !== null) {
+        // Until the chat's details load the edit is dropped, as in editChat.
+        const store = useChatSessionStore.getState();
+        const session = store.sessions.get(existingChatId);
+        const options = effectiveOptions(
+          session?.toolOptions,
+          session?.toolOptionsEdits
         );
+        if (
+          options === undefined ||
+          (options.approval_mode ?? "default") === approvalMode
+        ) {
+          return;
+        }
+        store.updateSessionData(existingChatId, {
+          toolOptionsEdits: {
+            ...session?.toolOptionsEdits,
+            approval_mode: approvalMode,
+          },
+        });
         return;
       }
       writeNewChatApprovalMode(storageUserId, approvalMode);
@@ -1055,14 +1075,15 @@ export function useToolConfiguration(
         return { key, configuration: { ...current, approvalMode } };
       });
     },
-    [key, editChat, storageUserId]
+    [key, existingChatId, storageUserId]
   );
 
   // Lands before the position that follows reaches this hook, so the key
   // change picks the configuration up.
   const handOffTo = useCallback(
-    (newChatSessionId: string) =>
-      handedOffConfigurations.set(chatKey(newChatSessionId), configuration),
+    (newChatSessionId: string) => {
+      handedOffConfigurations.set(chatKey(newChatSessionId), configuration);
+    },
     [configuration]
   );
 
@@ -1143,13 +1164,13 @@ export function useToolConfiguration(
   // Edits in an existing chat are saved on the server at once, which decides
   // whether the chat keeps them. Only a signed-in user saves.
   useEffect(() => {
-    if (chatSessionId === null || !signedIn || optionsEdits === undefined) {
+    if (existingChatId === null || !signedIn || optionsEdits === undefined) {
       return;
     }
-    void saveToolOptionsEdits(chatSessionId, () =>
+    void saveToolOptionsEdits(existingChatId, () =>
       toast.error(t("toolsPopover.selectionSaveFailed"))
     );
-  }, [chatSessionId, signedIn, optionsEdits, t]);
+  }, [existingChatId, signedIn, optionsEdits, t]);
 
   return handle;
 }

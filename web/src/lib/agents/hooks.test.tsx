@@ -3,10 +3,15 @@ import { SeedContext } from "@/lib/dev/hooks";
 import { toast } from "@opal/layouts";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import {
+  stopAgentChip,
   useActiveAgent,
+  useAgentChip,
   useAgentFileIds,
+  useAgentLinkNotice,
   useAgents,
+  useNewChatChipLifetime,
   usePinnedAgents,
+  useSessionAgent,
 } from "@/lib/agents/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
 import type { ProjectFile } from "@/lib/projects/types";
@@ -376,13 +381,18 @@ afterEach(() => {
   mockStates = [];
   mockStatesLoading = false;
   mockIncognito = false;
+  act(() => stopAgentChip(null));
 });
 jest.mock("@/hooks/useChatSessions", () => () => ({
   currentChatSession: null,
 }));
 
-it("resolves a preview URL only in the app chat", () => {
+it.each([
+  ["a preview URL", String(examples[1]!.id), examples[1]],
+  ["an agent's URL, so the extension keeps its agent", "2", agents[1]],
+])("resolves %s only in the app chat", (_, param, chosen) => {
   signedIn("resolved", []);
+  mockAgentParam = param;
   const { result, rerender } = renderHook(() => useActiveAgent(), {
     wrapper: ({ children }) => (
       <SeedContext.Provider value={{ agents: examples }}>
@@ -390,12 +400,11 @@ it("resolves a preview URL only in the app chat", () => {
       </SeedContext.Provider>
     ),
   });
-  expect(result.current).toBe(examples[1]);
+  expect(result.current).toBe(chosen);
   mockAgentPath = "/nrf";
   rerender();
   expect(result.current).toBe(agents[0]);
 });
-
 describe("useAgentFileIds", () => {
   const files = [new File(["text"], "notes.txt")];
 
@@ -456,4 +465,144 @@ describe("useAgentFileIds", () => {
 
     expect(formIds()).toEqual(["saved"]);
   });
+});
+
+it("hides a bookmarked agent while incognito, and brings it back after", () => {
+  signedIn("resolved", []);
+  mockAgentPath = "/app";
+  const { result, rerender } = renderHook(() => useActiveAgent(), {
+    wrapper: ({ children }) => (
+      <SeedContext.Provider value={{ agents: examples }}>
+        {children}
+      </SeedContext.Provider>
+    ),
+  });
+  expect(result.current).toBe(examples[1]);
+  mockIncognito = true;
+  rerender();
+  expect(result.current).toBe(agents[0]);
+  mockIncognito = false;
+  rerender();
+  expect(result.current).toBe(examples[1]);
+});
+
+it("hiding a kept new chat page drops the stop of its agent", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = String(a!.id);
+  const { result, rerender } = renderHook(() => {
+    const chip = useAgentChip();
+    useNewChatChipLifetime(chip.key);
+    return { key: chip.key, current: useActiveAgent() };
+  });
+  act(() => stopAgentChip(result.current.key));
+  expect(result.current.current).toBe(session);
+
+  // Another page shows; the new chat page stays mounted, hidden.
+  mockPageShown = false;
+  rerender();
+  mockPageShown = true;
+  rerender();
+  expect(result.current.current).toBe(a);
+});
+
+it("New Session on the same URL drops the stop of a new chat's agent", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = String(a!.id);
+  const { result } = renderHook(() => {
+    const chip = useAgentChip();
+    useNewChatChipLifetime(chip.key);
+    return {
+      key: chip.key,
+      current: useActiveAgent(),
+      position: useAppPosition(),
+    };
+  });
+  act(() => stopAgentChip(result.current.key));
+  expect(result.current.current).toBe(session);
+
+  act(() => result.current.position.openNewSession());
+  expect(result.current.current).toBe(a);
+});
+
+it("with no pins, starts a new chat with an agent that is on for the user", () => {
+  signedIn("resolved", []);
+  mockStates = [
+    {
+      persona_id: 2,
+      installation_policy: "AVAILABLE",
+      active: false,
+      can_toggle: true,
+    },
+    {
+      persona_id: 3,
+      installation_policy: "REQUIRED",
+      active: true,
+      can_toggle: false,
+    },
+  ];
+  const { result } = renderHook(() => useSessionAgent());
+  expect(result.current).toBe(agents[2]);
+});
+
+it("marks a link to an agent that the user cannot read, until the user stops it", () => {
+  signedIn("resolved", []);
+  const [session, a] = agents;
+  mockAgentParam = "99";
+  const { result, rerender } = renderHook(() => ({
+    chip: useAgentChip(),
+    current: useActiveAgent(),
+  }));
+  expect(result.current.chip.unavailable).toBe(true);
+  expect(result.current.current).toBe(session);
+
+  act(() => stopAgentChip(result.current.chip.key));
+  expect(result.current.chip.unavailable).toBe(false);
+  act(() => stopAgentChip(null));
+
+  mockAgentParam = String(a!.id);
+  rerender();
+  expect(result.current.chip.unavailable).toBe(false);
+});
+
+it("a link to an unreadable agent says so once, in the agent page's words", () => {
+  const error = jest.spyOn(toast, "error").mockReturnValue("toast-id");
+  try {
+    const { rerender } = renderHook(
+      (chip: { key: string | null; unavailable: boolean }) =>
+        useAgentLinkNotice(chip),
+      { initialProps: { key: "new:99", unavailable: false } }
+    );
+    expect(error).not.toHaveBeenCalled();
+
+    rerender({ key: "new:99", unavailable: true });
+    rerender({ key: "new:99", unavailable: true });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      "This agent is not available to you, or it was removed."
+    );
+  } finally {
+    error.mockRestore();
+  }
+});
+
+it("with no pins, waits for the agent states before choosing", () => {
+  signedIn("resolved", []);
+  mockStatesLoading = true;
+  const { result } = renderHook(() => useSessionAgent());
+  expect(result.current).toBeUndefined();
+});
+
+it("offers no chip in an existing chat, so the chat's own agent answers", () => {
+  signedIn("resolved", []);
+  const [session] = agents;
+  mockChatParam = "chat-1";
+  const { result } = renderHook(() => ({
+    chip: useAgentChip(),
+    current: useActiveAgent(),
+  }));
+  expect(result.current.chip.key).toBeNull();
+  expect(result.current.chip.agent).toBeUndefined();
+  expect(result.current.current).toBe(session);
 });

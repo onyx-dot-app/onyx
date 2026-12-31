@@ -25,12 +25,13 @@ import {
 // Mutable so a test can move the composer between chats; the hook re-keys
 // from what useAppPosition reports on each render.
 let mockChatId: string | null = "abc";
+let mockAgentPage: number | null = null;
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
     chat: () => mockChatId,
-    agent: () => null,
+    agent: () => mockAgentPage,
     project: () => null,
   }),
 }));
@@ -67,6 +68,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   mockChatId = "abc";
+  mockAgentPage = null;
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
   mockIntegrationIds = [];
@@ -305,6 +307,19 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
   });
 });
 
+test("a bookmark's tool choices stay with its agent when the chip changes", () => {
+  mockChatId = null;
+  mockAgentPage = AGENT.id;
+  mockActiveAgent = AGENT;
+  const { result, rerender } = renderHook(() => useToolConfiguration());
+  act(() => result.current.setToolState(2, () => "disabled"));
+  expect(result.current.disabledToolIds).toEqual([2]);
+
+  mockActiveAgent = { ...AGENT, id: 8 };
+  rerender();
+  expect(result.current.disabledToolIds).toEqual([]);
+});
+
 describe("useToolConfiguration: an existing chat", () => {
   test("reads its selection from the chat's details, not from storage", () => {
     sessionStorage.setItem(
@@ -540,7 +555,7 @@ describe("toggleSourceSelection: edit-boundary normalization", () => {
   });
 });
 
-test("a send's chosen tools carry over to the chat it creates and are saved there", async () => {
+test("a send's chosen tools and mode carry over to the chat it creates and are saved there", async () => {
   openSavedChats({});
   mockChatId = null;
   const fetchSpy = echoSaves();
@@ -550,11 +565,20 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
   act(() => {
     result.current.setToolState(1, () => "preferred");
     result.current.setToolState(2, () => "disabled");
+    result.current.setApprovalMode("auto");
   });
   act(() => result.current.handOffTo("created"));
+  // The send publishes the new chat after the handoff, as useChatController
+  // does, which replaces the store's entry for it.
+  act(() =>
+    useChatSessionStore
+      .getState()
+      .createSession("created", { incognito: false, isLoaded: true })
+  );
   mockChatId = "created";
   rerender();
   expect(result.current.ready).toBe(true);
+  expect(result.current.approvalMode).toBe("auto");
   expect(result.current.preferredToolId).toBe(1);
   expect(result.current.disabledToolIds).toEqual([2]);
   await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
@@ -564,6 +588,7 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
     allowed: [{ type: "capability", tool_id: 1 }],
     preferred: { type: "capability", tool_id: 1 },
     internal_search_filters: NO_FILTERS,
+    approval_mode: "auto",
   });
   await waitFor(() =>
     expect(
@@ -989,6 +1014,92 @@ test("an incognito chat sends its selection and keeps it when the server stores 
   unmount();
   const reopened = renderHook(() => useToolConfiguration());
   expect(reopened.result.current.disabledToolIds).toEqual([2]);
+});
+
+describe("useToolConfiguration: the approval mode is the chat's", () => {
+  // The agent that resolves for the chat after its options load.
+  const OWN_AGENT: MinimalAgent = { ...AGENT, id: 0 };
+  const savedWith = (
+    approval_mode: ChatToolOptions["approval_mode"]
+  ): ChatToolOptions => ({
+    allowed: null,
+    preferred: null,
+    internal_search_filters: NO_FILTERS,
+    approval_mode,
+  });
+
+  test.each([
+    ["auto", "default"],
+    ["default", "auto"],
+  ] as const)(
+    "a change from %s to %s saves only the mode to the chat",
+    async (from, to) => {
+      openSavedChats({ abc: savedWith(from) });
+      const fetchSpy = echoSaves();
+      const { result, unmount } = renderHook(() => useToolConfiguration());
+      expect(result.current.approvalMode).toBe(from);
+
+      act(() => result.current.setApprovalMode(to));
+      expect(result.current.approvalMode).toBe(to);
+      await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
+      const [url, init] = patchesOf(fetchSpy)[0]!;
+      expect(url).toBe("/api/chat/chat-session/abc/tool-options");
+      expect(JSON.parse(String(init.body))).toEqual({ approval_mode: to });
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+        ).toBeUndefined()
+      );
+      unmount();
+
+      // A reload reads the saved options, also after the agent resolves.
+      openSavedChats({ abc: savedWith(to) });
+      const reloaded = renderHook(() => useToolConfiguration());
+      expect(reloaded.result.current.approvalMode).toBe(to);
+      mockActiveAgent = OWN_AGENT;
+      reloaded.rerender();
+      expect(reloaded.result.current.approvalMode).toBe(to);
+    }
+  );
+
+  test("an incognito chat keeps the mode for its turns when the server stores none", async () => {
+    openSavedChats({ abc: null }, true);
+    const fetchSpy = echoSaves(() => null);
+    const { result } = renderHook(() => useToolConfiguration());
+    act(() => result.current.setApprovalMode("auto"));
+    await waitFor(() => expect(patchesOf(fetchSpy)).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
+    expect(result.current.approvalMode).toBe("auto");
+  });
+
+  test("a chat that a send created takes sends at once, and after its agent changes", async () => {
+    openSavedChats({});
+    mockChatId = null;
+    const { result, rerender } = renderHook(() => useToolConfiguration());
+    act(() => result.current.handOffTo("created"));
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .createSession("created", { incognito: false, isLoaded: true })
+    );
+    mockChatId = "created";
+    rerender();
+    expect(result.current.optionsLoaded).toBe(true);
+
+    mockActiveAgent = OWN_AGENT;
+    rerender();
+    expect(result.current.optionsLoaded).toBe(true);
+    expect(result.current.disabledToolIds).toEqual([]);
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("created")?.toolOptionsEdits
+      ).toBeUndefined()
+    );
+  });
 });
 
 describe("useToolConfiguration: integrations of the agent", () => {

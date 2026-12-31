@@ -1768,11 +1768,9 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Automations and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
-Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
-its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+Chat (`/app`, `/nrf`, and an agent's bookmark `/app?agentId=…`), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`: Agents, Skills, Integrations and Plugins), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
 The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
@@ -1802,6 +1800,28 @@ successful `lib/users/svc.ts:logout` forgets every place. The macOS app's inject
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
+The Chat sidebar starts with Pinned Agents
+(`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins only
+(never the Assistant, id 0). An agent in use that is not pinned has no row;
+the chat's title or the greeting names it. A row links to `/app?agentId=…`
+and starts its new chat again; it does not pin. Only
+Pin pins, and each row has an unpin control. One sidebar row is highlighted
+(`useSidebarHighlight` in `lib/agents/hooks.ts`): in a new chat, from New
+Session or an agent's link, the agent's row when it is pinned, else New
+Session; in a shared chat, its row in Shared; in a chat, the chat's row, in
+Pinned or in Recents. Dragging reorders
+the pins through `usePinnedAgents().updatePinnedAgents` in its own
+`DndContext`, and a refused write shows a toast. The sidebar's sensors drag
+by pointer and by keyboard
+(`web/src/sections/sidebar/AppSidebar.tsx:AppSidebar`). The whole row is the
+drag activator, not a handle, so Enter or Space on its link or unpin button
+acts on that element and starts no drag; a pointer drop swallows the one
+click that lands on the link, and a keyboard click (`detail` 0) passes. The
+unpin control and the writes stay off until the pins sync
+(`usePinnedAgents().canWritePins`), since an earlier write sends a partial
+list and drops pins; one queue orders the writes of every caller. With no
+pins the section is hidden.
+
 **Pinned chats.** A chat row's menu (`sections/sidebar/ChatButton.tsx`) has
 Pin or Unpin, also for a chat of a project.
 `hooks/useChatSessions.ts` reads `pinned_sessions` from the first page of the
@@ -1814,7 +1834,7 @@ and renders nothing with no pin. A pinned chat of a project stays in its
 project too. A reader of `chatSessions` for Recents shows a pinned chat
 twice.
 
-Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
+Each section (pinned agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
 `usePinnedAgents` stays loading until the user's pins are in its list. The
 header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
@@ -2051,6 +2071,14 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
 
+16. `agent-chip-is-composer-state` **The new chat's explicitly chosen agent
+    is composer state (`web/src/lib/agents/hooks.ts:useAgentChip`).** The
+    server keeps no current agent. Only a new chat page has a chip, set by an
+    explicit choice; it ends when its page closes or the user
+    selects New Session (`useNewChatChipLifetime`), so each visit to
+    `/app?agentId=N` starts with N and plain `/app` starts with Onyx. A new
+    chat is created with the chosen agent.
+
 ---
 
 ## Decisions
@@ -2100,7 +2128,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - [[chat-persistence]]: session reads, replay packets, branch and pick
   endpoints, feedback, sharing and incognito teardown.
 - [[citations]]: marker resolution inside the answer.
-- [[agents-personas]]: the active agent from `agentId`.
+- [[agents-personas]]: the session agent and the chip's agent.
 - [[projects]]: `ProjectsProvider` and project context.
 - [[llm-providers]]: `useLlmManager` and model capabilities.
 - [[file-store-and-user-files]]: `beginUpload` and attached files.
