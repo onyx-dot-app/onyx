@@ -538,7 +538,7 @@ export interface PublishedFile {
 
 export interface PublishFilesEnd extends BaseObj {
   type: "publish_files_end";
-  // In the order of the start's files; empty when the call failed
+  // In the order of the start's files. Empty when the call failed
   files: PublishedFile[];
   error: string | null;
 }

@@ -20,6 +20,7 @@ import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
+import TaskPagePicker from "@/sections/scheduledTasks/TaskPagePicker";
 import {
   minimumIntervalArgs,
   scheduleError,
@@ -91,6 +92,8 @@ interface RedirectDraft {
   mode: EditorMode;
   payload: EditorPayload;
   integrations: RestoredIntegrations;
+  /** Absent in a draft that an earlier version kept. */
+  pageId?: string | null;
 }
 
 interface TaskDraft {
@@ -100,6 +103,8 @@ interface TaskDraft {
   payload: EditorPayload;
   /** The integrations of the task that the draft copies. */
   integrations?: TaskIntegrationLink[];
+  /** The page of the task that the draft copies, when it is still there. */
+  pageId?: string;
   /** The catalog integration that a suggestion uses. */
   integration?: TemplateIntegration;
 }
@@ -183,6 +188,7 @@ export default function ScheduledTaskEditor({
       mode: schedule.mode,
       payload: schedule.payload,
       integrations: source.integrations,
+      pageId: source.page?.available ? source.page.artifact_id : undefined,
     };
   } else if (!sourceId && isScheduledTaskTemplateId(templateId)) {
     draft = {
@@ -245,7 +251,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
   const tBuild = useTranslations("scheduledTasks.buildWithChat");
-  const { appName } = useSettings();
+  const { appName, hosted_pages_enabled: hostedPages } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
   const startRun = useStartScheduledRun();
@@ -315,8 +321,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
+  const [basePageId] = useState(
+    () => task?.page?.artifact_id ?? draft?.pageId ?? null
+  );
   const [name, setName] = useState(restored?.name ?? baseName);
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  const [pageId, setPageId] = useState(
+    restored?.pageId === undefined ? basePageId : restored.pageId
+  );
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
@@ -387,6 +399,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    pageId !== basePageId ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);
@@ -412,9 +425,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // the sign-in does not leave the page, so no edit is lost.
   // The sign-in starts before the page leaves, so the draft takes the form
   // as it is then, not as it was at the click.
-  const form = useRef({ name, prompt, mode, payload, integrations });
+  const form = useRef({ name, prompt, mode, payload, integrations, pageId });
   useEffect(() => {
-    form.current = { name, prompt, mode, payload, integrations };
+    form.current = { name, prompt, mode, payload, integrations, pageId };
   });
   // A slow sign-in start can end after a save or after the form closed;
   // then the sign-in must not leave the page.
@@ -469,13 +482,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
     };
     try {
       const saved = task
-        ? await updateScheduledTask(
-            task.id,
-            scheduleChanged ? { ...fields, ...schedule } : fields
-          )
+        ? await updateScheduledTask(task.id, {
+            ...fields,
+            ...(scheduleChanged && schedule),
+            // A save sends the page only when the user changed it, so a
+            // page that is gone stays until the user takes it off.
+            ...(pageId !== basePageId && { page_id: pageId }),
+          })
         : await createScheduledTask({
             ...fields,
             ...schedule,
+            // A new task has no page field while hosted pages are off, so
+            // it names no page then.
+            ...(pageId !== null && hostedPages && { page_id: pageId }),
             run_immediately: runNow,
           });
       await Promise.all([
@@ -703,6 +722,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
             )}
           </InputVertical>
         </DetailSection>
+        <TaskPagePicker
+          value={pageId}
+          onChange={(next) => {
+            setSaveError(null);
+            setPageId(next);
+          }}
+          saved={task?.page ?? null}
+        />
         <TaskActionPolicies
           taskId={task?.id ?? null}
           value={integrations}

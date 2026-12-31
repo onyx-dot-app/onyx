@@ -532,6 +532,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Editable Hosted Pages
+         * @description The hosted pages that the user can edit, latest change first: the pages
+         *     that an automation of the user can refresh.
+         */
+        get: operations["list_editable_hosted_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/admin/pages": {
         parameters: {
             query?: never;
@@ -762,8 +783,8 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of a hosted page, for its owner and for a user that
-         *     it is shared with. No cache keeps it, so a page that stops being hosted
+         * @description The newest version of a hosted page, for its owner and for a user
+         *     that it is shared with. No cache keeps it, so a page that stops being hosted
          *     or shared stops being served.
          */
         get: operations["get_hosted_page"];
@@ -1553,7 +1574,8 @@ export interface paths {
         /**
          * Run Now
          * @description Fire a one-off ``manual_run_now`` execution. Allowed on PAUSED tasks.
-         *     A 409 while a run is QUEUED or RUNNING.
+         *     A 409 while a run is QUEUED or RUNNING. For a task that names a page, a
+         *     400 when the page is gone and a 403 while hosted pages are off.
          */
         post: operations["run_now"];
         delete?: never;
@@ -18094,6 +18116,21 @@ export interface components {
          */
         EditStepReason: "identity_changed" | "behavior_changed" | "scope_widened" | "scope_narrowed" | "items_added_or_changed" | "items_removed" | "opaque_scope_choice" | "indexing_start_earlier" | "indexing_start_later" | "credential_full_path" | "access_changed" | "permissions_fetched_during_indexing" | "attempt_running" | "scoped_backfill_superseded" | "admin_added";
         /**
+         * EditableHostedPage
+         * @description A hosted page that the user can edit (GET /chat/pages).
+         */
+        EditableHostedPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
          * EditorState
          * @description The editor mode and payload of a stored rule.
          */
@@ -22624,6 +22661,13 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PaginatedReturn[EditableHostedPage] */
+        PaginatedReturn_EditableHostedPage_: {
+            /** Items */
+            items: components["schemas"]["EditableHostedPage"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[FullUserSnapshot] */
         PaginatedReturn_FullUserSnapshot_: {
             /** Items */
@@ -24283,6 +24327,8 @@ export interface components {
             revision: number;
             /** Viewed Revision */
             viewed_revision: number | null;
+            /** Published Page Version */
+            published_page_version?: number | null;
         };
         /** RunningTask */
         RunningTask: {
@@ -24700,6 +24746,8 @@ export interface components {
             run_immediately: boolean;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Page Id */
+            page_id?: string | null;
         };
         /**
          * ScheduledTaskDetail
@@ -24727,6 +24775,7 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            page?: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -24772,6 +24821,7 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            page?: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -24795,7 +24845,8 @@ export interface components {
          * @description Request body for ``PATCH /scheduled-tasks/{id}``.
          *
          *     All fields are optional; ``editor_mode`` and ``editor_payload`` must be
-         *     supplied together (enforced below).
+         *     supplied together (enforced below). ``page_id`` changes the page only
+         *     when the body has the field: an id names the page, and null removes it.
          */
         ScheduledTaskPatch: {
             /** Name */
@@ -24812,6 +24863,8 @@ export interface components {
             status?: ("ACTIVE" | "PAUSED") | null;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Page Id */
+            page_id?: string | null;
         };
         /**
          * ScheduledTaskRunStatus
@@ -27327,6 +27380,21 @@ export interface components {
             action_settings: components["schemas"]["ActionSettings"] | null;
             /** Runnable */
             runnable: boolean;
+        };
+        /**
+         * TaskPage
+         * @description The hosted page that a task refreshes.
+         */
+        TaskPage: {
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string | null;
+            /** Available */
+            available: boolean;
         };
         /**
          * TaskStatus
@@ -30006,6 +30074,8 @@ export interface components {
             /** Next Run At */
             next_run_at: string | null;
             last_run: components["schemas"]["RunSummary"] | null;
+            /** @default null */
+            page: components["schemas"]["TaskPage"] | null;
             /**
              * Created At
              * Format: date-time
@@ -30528,6 +30598,7 @@ export type EditPlan = components['schemas']['EditPlan'];
 export type EditStep = components['schemas']['EditStep'];
 export type EditStepKind = components['schemas']['EditStepKind'];
 export type EditStepReason = components['schemas']['EditStepReason'];
+export type EditableHostedPage = components['schemas']['EditableHostedPage'];
 export type EditorState = components['schemas']['EditorState'];
 export type EffectivePolicy = components['schemas']['EffectivePolicy'];
 export type EffectiveSpendingLimit = components['schemas']['EffectiveSpendingLimit'];
@@ -30848,6 +30919,7 @@ export type PacketException = components['schemas']['PacketException'];
 export type PaginatedNotifications = components['schemas']['PaginatedNotifications'];
 export type PaginatedReturnAdminHostedPage = components['schemas']['PaginatedReturn_AdminHostedPage_'];
 export type PaginatedReturnChatSessionMinimal = components['schemas']['PaginatedReturn_ChatSessionMinimal_'];
+export type PaginatedReturnEditableHostedPage = components['schemas']['PaginatedReturn_EditableHostedPage_'];
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
@@ -31161,6 +31233,7 @@ export type TaskActionView = components['schemas']['TaskActionView'];
 export type TaskIntegrationProblem = components['schemas']['TaskIntegrationProblem'];
 export type TaskIntegrationProblemKind = components['schemas']['TaskIntegrationProblemKind'];
 export type TaskIntegrationView = components['schemas']['TaskIntegrationView'];
+export type TaskPage = components['schemas']['TaskPage'];
 export type TaskStatus = components['schemas']['TaskStatus'];
 export type TemperatureDefaultRequest = components['schemas']['TemperatureDefaultRequest'];
 export type TemplateChild = components['schemas']['TemplateChild'];
@@ -32240,6 +32313,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_editable_hosted_pages: {
+        parameters: {
+            query?: {
+                page_num?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_EditableHostedPage_"];
                 };
             };
             /** @description Validation Error */

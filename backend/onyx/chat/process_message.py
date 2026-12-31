@@ -798,10 +798,11 @@ def prepare_chat_turn(
             # owner's default browser. Chrome needs no sandbox, and extension
             # surfaces never get the sandbox's browser. Nobody watches an
             # automation run, so it never gets the owner's Chrome.
-            scheduled_run_chat = (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
+            scheduled_run = get_run_of_chat_session(
+                db_session, chat_session.id, user.id
             )
+            scheduled_run_chat = scheduled_run is not None
+            page_run = scheduled_run is not None and scheduled_run.page_id is not None
             tenant_id = get_current_tenant_id()
             chrome_ok = (
                 owned_turn
@@ -1551,7 +1552,8 @@ def prepare_chat_turn(
             files_section=files_section,
             browser_target=browser_target,
             browser_switch=browser_switch,
-            host_page=hosted_pages,
+            host_page=hosted_pages and not page_run,
+            publish_page=hosted_pages and page_run,
             chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,

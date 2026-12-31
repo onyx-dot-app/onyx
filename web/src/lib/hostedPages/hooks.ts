@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
 import type {
+  EditableHostedPage,
   HostedPageRole,
   HostedPageSearchResponse,
   HostedPageSearchResult,
@@ -11,6 +12,7 @@ import type {
 import { useDebouncedValue } from "@opal/hooks";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import {
+  fetchEditableHostedPages,
   recordHostedPageOpen,
   setChatArtifactHosted,
 } from "@/lib/hostedPages/svc";
@@ -47,6 +49,15 @@ export function useIsHostedPage(artifactId: string | null): boolean | null {
     return false;
   if (data) return data.hosted;
   return error ? false : null;
+}
+
+/** The hosted pages that the user can edit, latest change first. No request
+ * while `enabled` is false: the server refuses it while hosted pages are off. */
+export function useEditableHostedPages(enabled: boolean) {
+  return useSWR<EditableHostedPage[], Error>(
+    enabled ? SWR_KEYS.editableHostedPages : null,
+    fetchEditableHostedPages
+  );
 }
 
 /** Reports one open of the hosted page `artifactId` when the page starts to

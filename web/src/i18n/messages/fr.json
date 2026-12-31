@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "L’exécution a utilisé toutes ses étapes avant de terminer. Ouvrez le chat pour voir le résultat et continuer.",
     "runDropped": "Abandonnée",
     "runDroppedTooltip": "Un problème de worker a arrêté cette exécution. Une exécution abandonnée ne compte pas comme un échec de l’automatisation.",
+    "runPageUpdated": "Artefact mis à jour",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
+    "taskPageGone": "En pause : artefact introuvable",
+    "taskPageGoneTooltip": "Cette automatisation ne peut pas s’exécuter tant que son artefact est absent. Modifiez-la pour choisir un autre artefact ou aucun, puis reprenez-la.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
       "everyHours": "{count, plural, one {Toutes les heures} other {Toutes les # heures}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Non planifiée",
         "lastRun": "Dernière exécution",
-        "never": "Jamais"
+        "never": "Jamais",
+        "page": "Artefact",
+        "pageGone": "N’est plus disponible"
       },
       "menu": "Plus d’actions",
       "notFound": "Cette automatisation a été supprimée ou appartient à un autre utilisateur."
@@ -18355,6 +18360,16 @@
           "readOnly": "L'éditeur ne peut pas afficher cette planification. L'enregistrement la conserve.",
           "completed": "Cette automatisation est terminée. Sa planification ne prévoit plus d'exécution.",
           "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
+        },
+        "page": {
+          "label": "Artefact",
+          "description": "Chaque exécution publie une nouvelle version de cet artefact. Une exécution réussit uniquement si elle met l’artefact à jour.",
+          "placeholder": "Choisissez un artefact",
+          "none": "Aucun",
+          "empty": "Vous n’avez pas encore d’artefact publié. Créez un artefact dans un chat et publiez-le, puis choisissez-le ici.",
+          "gone": "Cet artefact n’existe plus. Choisissez un autre artefact ou Aucun, puis enregistrez.",
+          "loadFailed": "Impossible de charger vos artefacts publiés.",
+          "off": "Les artefacts publiés sont désactivés, les exécutions ne peuvent donc pas mettre cet artefact à jour."
         }
       },
       "detailsTitle": "Détails"

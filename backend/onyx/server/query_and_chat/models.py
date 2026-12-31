@@ -3,7 +3,13 @@ from enum import Enum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.browser_extension.models import (
@@ -775,6 +781,14 @@ class SharedHostedPage(BaseModel):
     role: HostedPageRole
     # The latest publish or rename of the file.
     updated_at: datetime
+
+
+class EditableHostedPage(BaseModel):
+    """A hosted page that the user can edit (GET /chat/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
 
 
 class AdminHostedPage(BaseModel):

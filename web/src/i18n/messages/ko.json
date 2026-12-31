@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "실행이 끝나기 전에 모든 단계를 사용했습니다. 채팅을 열어 결과를 확인하고 계속하세요.",
     "runDropped": "누락됨",
     "runDroppedTooltip": "워커 문제로 이 실행이 중지되었습니다. 누락된 실행은 자동화 실패로 계산되지 않습니다.",
+    "runPageUpdated": "아티팩트 업데이트됨",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
+    "taskPageGone": "일시 중지됨: 아티팩트 없음",
+    "taskPageGoneTooltip": "아티팩트가 없는 동안에는 이 자동화를 실행할 수 없습니다. 편집에서 다른 아티팩트를 선택하거나 아티팩트 없음으로 바꾼 다음 재개하세요.",
     "schedule": {
       "everyMinutes": "{count, plural, other {#분마다}}",
       "everyHours": "{count, plural, other {#시간마다}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "예약되지 않음",
         "lastRun": "마지막 실행",
-        "never": "없음"
+        "never": "없음",
+        "page": "아티팩트",
+        "pageGone": "더 이상 사용할 수 없음"
       },
       "menu": "추가 작업",
       "notFound": "이 자동화는 삭제되었거나 다른 사용자의 자동화입니다."
@@ -18355,6 +18360,16 @@
           "readOnly": "편집기에서 이 일정을 표시할 수 없습니다. 저장해도 일정은 유지됩니다.",
           "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
+        },
+        "page": {
+          "label": "아티팩트",
+          "description": "각 실행은 이 아티팩트의 새 버전을 게시합니다. 아티팩트를 업데이트한 실행만 성공으로 처리됩니다.",
+          "placeholder": "아티팩트 선택",
+          "none": "없음",
+          "empty": "아직 게시된 아티팩트가 없습니다. 채팅에서 아티팩트를 만들고 게시한 다음 여기에서 선택하세요.",
+          "gone": "이 아티팩트는 없어졌습니다. 다른 아티팩트나 없음을 선택한 다음 저장하세요.",
+          "loadFailed": "게시된 아티팩트를 불러오지 못했습니다.",
+          "off": "게시된 아티팩트가 꺼져 있어 실행이 이 아티팩트를 업데이트할 수 없습니다."
         }
       },
       "detailsTitle": "세부 정보"

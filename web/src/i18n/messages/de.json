@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war. Öffnen Sie den Chat, um das Ergebnis zu sehen und fortzufahren.",
     "runDropped": "Verworfen",
     "runDroppedTooltip": "Ein Worker-Problem hat diese Ausführung gestoppt. Eine verworfene Ausführung zählt nicht als Fehler der Automatisierung.",
+    "runPageUpdated": "Artefakt aktualisiert",
     "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
+    "taskPageGone": "Pausiert: Artefakt fehlt",
+    "taskPageGoneTooltip": "Diese Automatisierung kann nicht laufen, solange ihr Artefakt fehlt. Wählen Sie beim Bearbeiten ein anderes oder kein Artefakt und setzen Sie die Automatisierung dann fort.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
       "everyHours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Nicht geplant",
         "lastRun": "Letzte Ausführung",
-        "never": "Nie"
+        "never": "Nie",
+        "page": "Artefakt",
+        "pageGone": "Nicht mehr verfügbar"
       },
       "menu": "Weitere Aktionen",
       "notFound": "Diese Automatisierung wurde gelöscht oder gehört einem anderen Benutzer."
@@ -18355,6 +18360,16 @@
           "readOnly": "Der Editor kann diesen Zeitplan nicht anzeigen. Beim Speichern bleibt er erhalten.",
           "completed": "Diese Automatisierung ist abgeschlossen. Ihr Zeitplan hat keine weiteren Ausführungen.",
           "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artefakt",
+          "description": "Jede Ausführung veröffentlicht eine neue Version dieses Artefakts. Eine Ausführung ist nur erfolgreich, wenn sie das Artefakt aktualisiert.",
+          "placeholder": "Artefakt auswählen",
+          "none": "Keines",
+          "empty": "Sie haben noch keine veröffentlichten Artefakte. Erstellen Sie ein Artefakt in einem Chat, veröffentlichen Sie es und wählen Sie es dann hier aus.",
+          "gone": "Dieses Artefakt ist nicht mehr vorhanden. Wählen Sie ein anderes Artefakt oder Keines und speichern Sie dann.",
+          "loadFailed": "Ihre veröffentlichten Artefakte konnten nicht geladen werden.",
+          "off": "Veröffentlichte Artefakte sind deaktiviert, daher können Ausführungen dieses Artefakt nicht aktualisieren."
         }
       },
       "detailsTitle": "Details"

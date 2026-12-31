@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -31,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
@@ -44,9 +45,14 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
+from onyx.db.hosted_page import (
+    get_automation_page_names,
+    select_pages_kept_by_automations,
+)
 from onyx.db.integration_policy import list_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
+    ChatArtifact,
     ChatMessage,
     ChatSession,
     QuestionRequest,
@@ -60,6 +66,7 @@ from onyx.db.notification import (
     create_notification,
     dismiss_notifications_by_data_value,
 )
+from onyx.db.utils import UNSET, UnsetType, is_set
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import signed_in
@@ -70,6 +77,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.server.metrics.scheduled_task_metrics import record_run_end_after_commit
+from onyx.server.settings.store import load_hosted_pages_enabled
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.utils.logger import setup_logger
@@ -92,12 +100,14 @@ def create_scheduled_task(
     editor_mode: EditorMode,
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     integrations: list[IntegrationLinkConfiguration] | None = None,
+    page_id: UUID | None = None,
     now: datetime | None = None,
 ) -> ScheduledTask:
     """Insert a new ``ScheduledTask``.
 
     Computes the initial ``next_run_at`` if ``status`` is ACTIVE; PAUSED
-    tasks store NULL.
+    tasks store NULL. The caller checks that the owner can edit the page
+    ``page_id``.
 
     Raises:
         OnyxError(INVALID_INPUT): the rule is not valid or has no future
@@ -121,6 +131,7 @@ def create_scheduled_task(
         editor_mode=editor_mode,
         status=status,
         next_run_at=next_run_at if status == ScheduledTaskStatus.ACTIVE else None,
+        page_id=page_id,
     )
     db_session.add(task)
     db_session.flush()
@@ -191,11 +202,14 @@ def update_scheduled_task(
     editor_mode: EditorMode | None = None,
     status: ScheduledTaskStatus | None = None,
     integrations: list[IntegrationLinkConfiguration] | None = None,
+    page_id: UUID | None | UnsetType = UNSET,
     now: datetime | None = None,
 ) -> ScheduledTask:
     """Apply a partial update to a task that the caller read for its owner
     and locked (``get_scheduled_task(lock=True)``). New integrations are
-    checked against the access of the task's owner.
+    checked against the access of the task's owner. ``page_id`` sets the page
+    that the task refreshes, and None removes it; the caller checks that the
+    owner can edit the page.
 
     A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
     task whose rule has no more fires becomes COMPLETED. A COMPLETED task
@@ -232,6 +246,8 @@ def update_scheduled_task(
         task.timezone = new_timezone
     if status is not None:
         task.status = status
+    if is_set(page_id):
+        task.page_id = page_id
 
     now = now or datetime.now(tz=UTC)
     if schedule_changed:
@@ -344,6 +360,79 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
     return result.rowcount > 0
 
 
+PAGE_GONE_DETAIL = "The automation's artifact is gone"
+
+
+def page_is_gone(db_session: Session, user_id: UUID, page_id: UUID) -> bool:
+    """Whether the page that a task of the user names is gone
+    (`select_pages_kept_by_automations`), so the task does not run. It does
+    not read the setting: no page is gone while hosted pages are off."""
+    return page_id not in get_automation_page_names(db_session, user_id, [page_id])
+
+
+def _task_page_is_gone() -> ColumnElement[bool]:
+    """`page_is_gone` for the task rows of a statement."""
+    return and_(
+        ScheduledTask.page_id.is_not(None),
+        ~select_pages_kept_by_automations(ScheduledTask.user_id)
+        .where(ChatArtifact.id == ScheduledTask.page_id)
+        .exists(),
+    )
+
+
+def pause_for_gone_page__no_commit(db_session: Session, task: ScheduledTask) -> None:
+    """Pause a task whose page is gone, cancel its runs that wait in the
+    queue and tell its owner. The caller holds the task row. A task that is
+    not active keeps its status and gets no notification."""
+    cancel_queued_runs__no_commit(
+        db_session,
+        task.id,
+        PAGE_GONE_DETAIL,
+        error_class=ScheduledTaskErrorClass.PAGE_GONE,
+    )
+    if task.status != ScheduledTaskStatus.ACTIVE:
+        return
+    task.status = ScheduledTaskStatus.PAUSED
+    task.next_run_at = None
+    db_session.flush()
+    _notify_task_owner__no_commit(
+        db_session,
+        task,
+        NotificationType.SCHEDULED_TASK_PAUSED,
+        f'Automation "{task.name}" is paused: its artifact is gone or you can no '
+        "longer edit it",
+        {
+            "task_id": str(task.id),
+            "page_id": str(task.page_id),
+            "link": f"/app/automations/{task.id}",
+        },
+    )
+
+
+def pause_tasks_whose_page_is_gone__no_commit(db_session: Session) -> list[UUID]:
+    """Pause each active task whose page is gone, whatever removed the page
+    (`pause_for_gone_page__no_commit`), and return the paused tasks. One
+    statement finds and locks them, so a change of a task's page comes first
+    or waits, and a call that finds none costs that one statement. A task
+    that another transaction holds waits for the next call. While hosted
+    pages are off it pauses nothing: no page opens then, so none is gone."""
+    tasks = db_session.scalars(
+        select(ScheduledTask)
+        .where(
+            ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+            ScheduledTask.deleted.is_(False),
+            _task_page_is_gone(),
+        )
+        .with_for_update(of=ScheduledTask, key_share=True, skip_locked=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    if not tasks or not load_hosted_pages_enabled():
+        return []
+    for task in tasks:
+        pause_for_gone_page__no_commit(db_session, task)
+    return [task.id for task in tasks]
+
+
 def lock_task_of_run(db_session: Session, run_id: UUID) -> ScheduledTask:
     """Lock and read the task of a run. A pause, a delete and a fire lock
     the task first too, so they see each other's changes.
@@ -367,6 +456,7 @@ def cancel_queued_runs__no_commit(
     error_detail: str,
     *,
     trigger_source: ScheduledTaskTriggerSource | None = None,
+    error_class: ScheduledTaskErrorClass = ScheduledTaskErrorClass.USER_CANCELLED,
 ) -> list[ScheduledTaskRun]:
     """Cancel the QUEUED runs of a task (only those of ``trigger_source``
     when it is given). The executor then does not start them. The caller
@@ -382,7 +472,7 @@ def cancel_queued_runs__no_commit(
             db_session=db_session,
             run_id=run_id,
             status=ScheduledTaskRunStatus.CANCELLED,
-            error_class=ScheduledTaskErrorClass.USER_CANCELLED,
+            error_class=error_class,
             error_detail=error_detail,
         )
         for run_id in db_session.scalars(stmt.with_for_update()).all()
@@ -1050,10 +1140,43 @@ def record_removed_task_integration__no_commit(
             )
 
 
+def _notify_task_owner__no_commit(
+    db_session: Session,
+    task: ScheduledTask,
+    notif_type: NotificationType,
+    title: str,
+    additional_data: dict[str, str | None],
+    *,
+    run_id: UUID | None = None,
+) -> None:
+    """Best effort: a notification error must not undo the status change."""
+    try:
+        with db_session.begin_nested():
+            notification = create_notification(
+                user_id=task.user_id,
+                notif_type=notif_type,
+                db_session=db_session,
+                title=title,
+                additional_data=additional_data,
+                autocommit=False,
+            )
+            # The owner dismissed the notification of an earlier time, such
+            # as an earlier approval wait of the same run; show it again.
+            if notification.dismissed:
+                notification.dismissed = False
+                notification.last_shown = func.now()
+    except Exception:
+        logger.exception(
+            "Failed to create scheduled-task notification (task=%s run=%s)",
+            task.id,
+            run_id,
+        )
+
+
 def notify_run_owner__no_commit(
     db_session: Session, run: ScheduledTaskRun, notif_type: NotificationType
 ) -> None:
-    """Best effort: a notification error must not undo the status change."""
+    """Tell the owner about a run (`_notify_task_owner__no_commit`)."""
     task = run.task
     title = f'Automation "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
@@ -1062,39 +1185,26 @@ def notify_run_owner__no_commit(
             f"is paused: its last {FAILED_RUNS_BEFORE_PAUSE} runs failed"
         ),
     }.get(notif_type, "needs approval")
-    try:
-        with db_session.begin_nested():
-            notification = create_notification(
-                user_id=task.user_id,
-                notif_type=notif_type,
-                db_session=db_session,
-                title=title,
-                additional_data={
-                    "task_id": str(task.id),
-                    "run_id": str(run.id),
-                    "chat_session_id": (
-                        str(run.chat_session_id) if run.chat_session_id else None
-                    ),
-                    # A run that failed before its chat opens its task.
-                    "link": (
-                        f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
-                        if run.chat_session_id
-                        else f"/app/automations/{task.id}"
-                    ),
-                },
-                autocommit=False,
-            )
-            # The notification of an earlier approval wait of the same run
-            # was dismissed when that wait ended; show it again.
-            if notification.dismissed:
-                notification.dismissed = False
-                notification.last_shown = func.now()
-    except Exception:
-        logger.exception(
-            "Failed to create scheduled-task notification (task=%s run=%s)",
-            task.id,
-            run.id,
-        )
+    _notify_task_owner__no_commit(
+        db_session,
+        task,
+        notif_type,
+        title,
+        {
+            "task_id": str(task.id),
+            "run_id": str(run.id),
+            "chat_session_id": (
+                str(run.chat_session_id) if run.chat_session_id else None
+            ),
+            # A run that failed before its chat opens its task.
+            "link": (
+                f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
+                if run.chat_session_id
+                else f"/app/automations/{task.id}"
+            ),
+        },
+        run_id=run.id,
+    )
 
 
 # The model provider errors that pass: a rate limit or an outage (HTTP 503).
@@ -1158,6 +1268,7 @@ def sync_chat_run__no_commit(
         else _RUN_STATUS_BY_RESPONSE_STATUS[response.response_status]
     )
     needed: list[ConnectTarget] = []
+    page_not_updated = False
     if status == ScheduledTaskRunStatus.SUCCEEDED and (
         needed := [
             target
@@ -1165,6 +1276,14 @@ def sync_chat_run__no_commit(
             if not signed_in(target.integration_id, run.task.user, db_session)
         ]
     ):
+        status = ScheduledTaskRunStatus.FAILED
+    elif (
+        status == ScheduledTaskRunStatus.SUCCEEDED
+        and run.page_id is not None
+        and run.published_page_version is None
+    ):
+        # A run with a page succeeds only when it updated the page.
+        page_not_updated = True
         status = ScheduledTaskRunStatus.FAILED
     elif (
         status == ScheduledTaskRunStatus.AWAITING_APPROVAL
@@ -1193,6 +1312,8 @@ def sync_chat_run__no_commit(
             if needed
             else ScheduledTaskErrorClass.TIMEOUT
             if timed_out
+            else ScheduledTaskErrorClass.PAGE_NOT_UPDATED
+            if page_not_updated
             else ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE
             if status == ScheduledTaskRunStatus.FAILED and provider_unavailable(failure)
             else ScheduledTaskErrorClass.AGENT_EXCEPTION
@@ -1316,6 +1437,52 @@ def resume_needs_integration_run__no_commit(
         db_session,
     )
     db_session.flush()
+
+
+class RunPage(NamedTuple):
+    """The page that the run of a chat refreshes."""
+
+    page_id: UUID
+    # False: the task names another page now, or none. The run then
+    # publishes nothing: its owner took this page out of the automation.
+    task_names_it: bool
+
+
+def get_page_of_run_chat(db_session: Session, chat_session_id: UUID) -> RunPage | None:
+    """The page that the run of the chat `chat_session_id` refreshes: the
+    page that its task named when the run started. None for a run without a
+    page and for a chat that is not a run's."""
+    row = db_session.execute(
+        select(ScheduledTaskRun.page_id, ScheduledTask.page_id)
+        .join(ScheduledTask, ScheduledTask.id == ScheduledTaskRun.task_id)
+        .where(
+            ScheduledTaskRun.chat_session_id == chat_session_id,
+            ScheduledTaskRun.page_id.is_not(None),
+        )
+    ).first()
+    if row is None:
+        return None
+    run_page_id, task_page_id = row.tuple()
+    if run_page_id is None:
+        return None
+    return RunPage(page_id=run_page_id, task_names_it=run_page_id == task_page_id)
+
+
+def record_page_publish__no_commit(
+    db_session: Session, chat_session_id: UUID, page_id: UUID, version: int
+) -> None:
+    """Record that the run of the chat `chat_session_id` published `version`
+    of its page `page_id`, which makes the run a success when its response
+    ends. It changes nothing for a run of another page and for a run that ended."""
+    db_session.execute(
+        update(ScheduledTaskRun)
+        .where(
+            ScheduledTaskRun.chat_session_id == chat_session_id,
+            ScheduledTaskRun.page_id == page_id,
+            ScheduledTaskRun.status.in_(_CHAT_IN_FLIGHT),
+        )
+        .values(published_page_version=version)
+    )
 
 
 def get_run_of_chat_session(

@@ -26,6 +26,7 @@ it("renders the workspace automation schedule without recalculating it in the br
     integrations: [],
     unviewed_run_count: 0,
     last_run: null,
+    page: null,
     history: [],
   };
   const state: WorkspaceSeedState = {

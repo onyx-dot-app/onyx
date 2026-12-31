@@ -114,6 +114,8 @@ class ScheduledTaskCreate(_Forbid):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # The hosted page that the task refreshes.
+    page_id: UUID | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -122,7 +124,8 @@ class ScheduledTaskPatch(_Forbid):
     """Request body for ``PATCH /scheduled-tasks/{id}``.
 
     All fields are optional; ``editor_mode`` and ``editor_payload`` must be
-    supplied together (enforced below).
+    supplied together (enforced below). ``page_id`` changes the page only
+    when the body has the field: an id names the page, and null removes it.
     """
 
     name: TaskName | None = None
@@ -132,6 +135,7 @@ class ScheduledTaskPatch(_Forbid):
     timezone: TimezoneName | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    page_id: UUID | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -294,6 +298,7 @@ def create_task(
             status=request.status,
             run_immediately=request.run_immediately,
             integrations=request.integrations,
+            page_id=request.page_id,
         ),
     )
 
@@ -317,23 +322,19 @@ def patch_task(
 ) -> ScheduledTaskDetail:
     """Apply a partial update. An editor payload compiles to a rule in the
     request's time zone, else in the task's (operations.update_task)."""
-    return operations.update_task(
-        db_session,
-        user,
-        task_id,
-        TaskUpdate(
-            name=request.name,
-            prompt=request.prompt,
-            schedule=None
-            if request.editor_mode is None or request.editor_payload is None
-            else EditorSchedule(
-                mode=request.editor_mode, payload=request.editor_payload
-            ),
-            timezone=request.timezone,
-            status=request.status,
-            integrations=request.integrations,
-        ),
+    update = TaskUpdate(
+        name=request.name,
+        prompt=request.prompt,
+        schedule=None
+        if request.editor_mode is None or request.editor_payload is None
+        else EditorSchedule(mode=request.editor_mode, payload=request.editor_payload),
+        timezone=request.timezone,
+        status=request.status,
+        integrations=request.integrations,
     )
+    if "page_id" in request.model_fields_set:
+        update.page_id = request.page_id
+    return operations.update_task(db_session, user, task_id, update)
 
 
 @router.delete("/{task_id}/removed-integrations/{removed_id}")
@@ -366,7 +367,8 @@ def run_now(
     db_session: Session = Depends(get_session),
 ) -> RunNowResponse:
     """Fire a one-off ``manual_run_now`` execution. Allowed on PAUSED tasks.
-    A 409 while a run is QUEUED or RUNNING."""
+    A 409 while a run is QUEUED or RUNNING. For a task that names a page, a
+    400 when the page is gone and a 403 while hosted pages are off."""
     return operations.run_task_now(db_session, user, task_id)
 
 

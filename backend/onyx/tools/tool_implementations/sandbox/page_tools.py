@@ -2,12 +2,16 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from onyx.agents.tools import ToolInvocation
+from onyx.agents.tools import ToolExecutionMode, ToolInvocation
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.hosted_page import (
     HOSTED_PAGE_MAX_BYTES,
     host_own_chat_artifact__no_commit,
+)
+from onyx.db.scheduled_task import (
+    get_page_of_run_chat,
+    record_page_publish__no_commit,
 )
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
@@ -19,11 +23,27 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox.artifact_operations import (
+    publish_page,
+)
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
+from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactPublished,
+    ArtifactVersionConflict,
+    PublishedFile,
+    PublishedFiles,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    FILE_CHANGES_SEQUENCE,
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+
+NO_PAGE_ERROR = "This run has no artifact to refresh; nothing was published"
+PAGE_CHANGED_ERROR = (
+    "The automation refreshes another artifact now, or none; nothing was "
+    "published. Its next run refreshes the artifact that it names then"
+)
 
 PAGES_NAMESPACE = "pages"
 # One line for the group of the page tools: code mode shows the first one's.
@@ -106,7 +126,133 @@ class HostPageTool(SandboxTool):
         )
 
 
-def build_page_tools(turn: SandboxTurn, *, host: bool) -> list[SandboxTool]:
-    """The page tools of a turn. `host`: host a page of the chat."""
-    offered = ((HostPageTool, host),)
+class PublishPageArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: str = Field(
+        description="The artifact's new content: an HTML file in the VM, relative "
+        "to the working directory or absolute."
+    )
+    expected_current_version: int = Field(
+        description="The version_number of the artifact that you built this file "
+        "from. The publish fails when the artifact has a newer one."
+    )
+    title: str | None = Field(
+        default=None,
+        description="A short title for the new version. Defaults to the "
+        "current version's title.",
+    )
+    version_reason: str | None = Field(
+        default=None,
+        description="A short note on why this version exists, for the version history.",
+    )
+
+
+class PublishPageTool(SandboxTool):
+    """Publishes a version of the page that the automation named when the run
+    started. It takes no page, so a run cannot publish to another one, and it
+    names the version it was built from. A lost call is not run again."""
+
+    rank = ToolRank.PUBLISHED_FILES
+    NAME = "publish_page"
+    DESCRIPTION = (
+        "Publishes a file from the VM as the new version of the published artifact "
+        "that this automation refreshes. The artifact keeps its link, its name "
+        "and its earlier versions, and everyone who opens it sees the new "
+        "version.\n\n"
+        "Usage:\n"
+        "- It takes no artifact: a run publishes only to its automation's artifact, "
+        "and it cannot publish a file as a new artifact.\n"
+        "- `file` is the whole page, an HTML file of at most "
+        f"{HOSTED_PAGE_MAX_BYTES >> 20} MiB. Start from the artifact's newest "
+        "version, and check the file as the artifact skill says.\n"
+        "- Pass the version_number that you built the file from as "
+        "`expected_current_version`. If the artifact has a newer version, the "
+        "call fails and changes nothing: copy the newest version, put your "
+        "change in it, and publish again.\n"
+        "- `title` defaults to the current version's title. `version_reason` "
+        "is a short note on why the version exists.\n"
+    )
+    arguments = PublishPageArguments
+    display_name = "Update artifact"
+    sequence_group = FILE_CHANGES_SEQUENCE
+
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = PAGES_NAMESPACE
+    code_mode_namespace_description = PAGES_NAMESPACE_DESCRIPTION
+    code_mode_function = "publish"
+
+    @property
+    def execution_mode(self) -> ToolExecutionMode:
+        return ToolExecutionMode.SEQUENTIAL
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        arguments = parse_tool_arguments(PublishPageArguments, invocation.arguments)
+        if not load_hosted_pages_enabled():
+            raise tool_error("Published artifacts are turned off.")
+        chat_session_id = self._turn.chat_session_id
+        with get_session_with_current_tenant() as db_session:
+            page = get_page_of_run_chat(db_session, chat_session_id)
+        if page is None:
+            raise tool_error(NO_PAGE_ERROR)
+        if not page.task_names_it:
+            raise tool_error(PAGE_CHANGED_ERROR)
+        published = _publish_version(self, invocation, page.page_id, arguments)
+        if published.version is None:
+            raise RuntimeError("Bug: a published page version has no number")
+        # The shared save commits the version, so the record cannot join it.
+        with get_session_with_current_tenant() as db_session:
+            record_page_publish__no_commit(
+                db_session, chat_session_id, page.page_id, published.version
+            )
+            db_session.commit()
+        return _publish_result(published)
+
+
+def _publish_version(
+    tool: SandboxTool,
+    invocation: ToolInvocation,
+    page_id: UUID,
+    arguments: PublishPageArguments,
+) -> PublishedFile:
+    """Publishes the file as the page's next version."""
+    try:
+        published = publish_page(
+            tool.turn,
+            invocation.cancellation,
+            page_id,
+            file=arguments.file,
+            title=arguments.title,
+            expected_version=arguments.expected_current_version,
+            version_reason=arguments.version_reason,
+        )
+    except ArtifactVersionConflict as error:
+        raise tool_error(
+            f"The artifact is at version {error.current_version}, not the one "
+            "you named; nothing changed. Copy the newest version, put your "
+            "change in it and publish again with its version_number"
+        ) from error
+    return published
+
+
+def _publish_result(
+    published: PublishedFile,
+) -> ToolResult:
+    """Every page publish ends the publish card."""
+    return ToolResult(
+        content=ArtifactPublished.of([published]).model_dump_json(),
+        details=PublishedFiles(files=[published]),
+    )
+
+
+def build_page_tools(
+    turn: SandboxTurn, *, host: bool, publish: bool
+) -> list[SandboxTool]:
+    """The page tools of a turn, which gets `host` or `publish` at most.
+    `host`: host a page of the chat.
+    `publish`, in a run with a page: publish to that page only."""
+    offered = (
+        (HostPageTool, host),
+        (PublishPageTool, publish),
+    )
     return [tool(turn) for tool, wanted in offered if wanted]

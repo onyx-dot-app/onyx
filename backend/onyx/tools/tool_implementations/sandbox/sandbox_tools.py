@@ -499,12 +499,15 @@ def _write_file(
     )
 
 
+# File changes of one step read and write the same files, so all file tools
+# take turns, and so does each tool that publishes a file.
+FILE_CHANGES_SEQUENCE = "sandbox_file_changes"
+
+
 class _FileTool(SandboxTool):
     """What the file tools share: the order of calls."""
 
-    # File changes of one step read and write the same files, so all file
-    # tools take turns.
-    sequence_group = "sandbox_file_changes"
+    sequence_group = FILE_CHANGES_SEQUENCE
 
     @property
     def execution_mode(self) -> ToolExecutionMode:

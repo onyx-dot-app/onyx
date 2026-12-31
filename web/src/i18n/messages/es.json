@@ -18206,7 +18206,10 @@
     "runStoppedEarlyTooltip": "La ejecución usó todos sus pasos antes de terminar. Abre el chat para ver el resultado y continuar.",
     "runDropped": "Descartada",
     "runDroppedTooltip": "Un problema del worker detuvo esta ejecución. Una ejecución descartada no cuenta como un fallo de la automatización.",
+    "runPageUpdated": "Artefacto actualizado",
     "taskStatus": "{status, select, ACTIVE {Activa} COMPLETED {Completada} other {En pausa}}",
+    "taskPageGone": "En pausa: el artefacto ya no existe",
+    "taskPageGoneTooltip": "Esta automatización no puede ejecutarse mientras falte su artefacto. Edítala para elegir otro artefacto o ninguno y luego reanúdala.",
     "schedule": {
       "everyMinutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
       "everyHours": "{count, plural, one {Cada hora} other {Cada # horas}}",
@@ -18308,7 +18311,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Sin programar",
         "lastRun": "Última ejecución",
-        "never": "Nunca"
+        "never": "Nunca",
+        "page": "Artefacto",
+        "pageGone": "Ya no está disponible"
       },
       "menu": "Más acciones",
       "notFound": "Esta automatización se eliminó o pertenece a otro usuario."
@@ -18355,6 +18360,16 @@
           "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
           "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artefacto",
+          "description": "Cada ejecución publica una nueva versión de este artefacto. Una ejecución solo se completa si actualiza el artefacto.",
+          "placeholder": "Elige un artefacto",
+          "none": "Ninguno",
+          "empty": "Aún no tienes artefactos publicados. Crea un artefacto en un chat, publícalo y luego elígelo aquí.",
+          "gone": "Este artefacto ya no existe. Elige otro artefacto o Ninguno y luego guarda.",
+          "loadFailed": "No se pudieron cargar tus artefactos publicados.",
+          "off": "Los artefactos publicados están desactivados, así que las ejecuciones no pueden actualizar este artefacto."
         }
       },
       "detailsTitle": "Detalles"
