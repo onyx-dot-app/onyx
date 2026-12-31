@@ -22,7 +22,10 @@ from typing import Any
 from sqlalchemy.orm import Session
 from typing_extensions import override
 
-from onyx.access.hierarchy_access import get_user_external_group_ids
+from onyx.access.hierarchy_access import (
+    get_user_external_group_ids,
+    recheck_hierarchy_nodes_for_user,
+)
 from onyx.access.personal_index_gate import personal_index_recheck_needed
 from onyx.agents.tools import ToolInvocation
 from onyx.cache.factory import get_cache_backend
@@ -42,6 +45,7 @@ from onyx.db.postgres_tool import (
     query_document_ids_to_recheck_for_tool,
     query_documents_for_tool,
     query_hierarchy_nodes_for_tool,
+    query_hierarchy_nodes_to_recheck_for_tool,
     tool_transaction,
     try_count_documents_for_tool,
 )
@@ -56,6 +60,7 @@ from onyx.document_index.factory import get_default_document_index
 from onyx.llm.cancellation import check_cancelled
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.tool_prompts import POSTGRES_QUERY_DESCRIPTION
+from onyx.server.features.hierarchy.constants import HIERARCHY_NODE_SEARCH_READ_AHEAD
 from onyx.tools.constants import POSTGRES_TOOL_NAME
 from onyx.tools.interface import CITATIONS_PER_TOOL_CALL, Tool
 from onyx.tools.models import (
@@ -1095,26 +1100,52 @@ class PostgresTool(Tool):
         external_group_ids = get_user_external_group_ids(db_session, self._user)
         filters: dict[str, Any] = {**_table_filters(args), "scope": self._scope}
         if args.count:
-            return _format_count(
-                count_hierarchy_nodes_for_tool(
-                    db_session,
-                    user_email,
-                    external_group_ids,
-                    user_id=self._user.id,
-                    **filters,
-                ),
-                noun,
+            total = count_hierarchy_nodes_for_tool(
+                db_session,
+                user_email,
+                external_group_ids,
+                user_id=self._user.id,
+                **filters,
             )
+            if not personal_index_recheck_needed(db_session):
+                return _format_count(total, noun)
+            # The listing shows a node that needs the re-check once the
+            # source confirms it. The count adds the same nodes, so that it
+            # agrees with the listing.
+            to_recheck = query_hierarchy_nodes_to_recheck_for_tool(
+                db_session,
+                user_email,
+                external_group_ids,
+                user_id=self._user.id,
+                limit=_COUNT_RECHECK_LIMIT,
+                **filters,
+            )
+            confirmed, _notices = recheck_hierarchy_nodes_for_user(
+                db_session, self._user, to_recheck[:_COUNT_RECHECK_LIMIT]
+            )
+            total += len(confirmed)
+            if len(to_recheck) > _COUNT_RECHECK_LIMIT:
+                return (
+                    f"At least {total} matching {noun}. More than "
+                    f"{_COUNT_RECHECK_LIMIT} {noun} need an access check "
+                    "with the source to count; add filters for an exact count."
+                )
+            return _format_count(total, noun)
+        limit = min(args.limit, POSTGRES_TOOL_MAX_LIMIT)
         nodes = query_hierarchy_nodes_for_tool(
             db_session,
             user_email,
             external_group_ids,
             user_id=self._user.id,
-            limit=args.limit,
+            limit=limit,
+            # The re-check can hide nodes: read ahead so that hidden ones do
+            # not use up the rows.
+            read_ahead=HIERARCHY_NODE_SEARCH_READ_AHEAD,
             **filters,
         )
+        nodes, _notices = recheck_hierarchy_nodes_for_user(
+            db_session, self._user, nodes
+        )
         return _format_rows(
-            [_format_hierarchy_node_row(n) for n in nodes],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
+            [_format_hierarchy_node_row(n) for n in nodes[:limit]], noun, limit
         )

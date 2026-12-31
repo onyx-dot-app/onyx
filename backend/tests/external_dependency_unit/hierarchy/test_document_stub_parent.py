@@ -91,6 +91,7 @@ def test_document_parent_gets_a_stub_that_the_parent_fills(
             connector_id=pair.connector_id,
             credential_id=pair.credential_id,
             new_parent_backfill=None,
+            claim_only=False,
         )
         source_node = ensure_source_node_exists(db_session, _SOURCE)
         known = get_hierarchy_node_by_raw_id(db_session, known_id, _SOURCE)
@@ -130,6 +131,7 @@ def test_document_parent_gets_a_stub_that_the_parent_fills(
             connector_id=pair.connector_id,
             credential_id=pair.credential_id,
             new_parent_backfill=None,
+            claim_only=False,
         )
         db_session.expire_all()
         filled = get_hierarchy_node_by_raw_id(db_session, missing_id, _SOURCE)
@@ -193,6 +195,7 @@ def test_a_successful_attempt_moves_what_is_under_an_unfilled_stub_to_the_root(
             connector_id=pair.connector_id,
             credential_id=pair.credential_id,
             new_parent_backfill=None,
+            claim_only=False,
         )
         under_never, under_filled = doc_ids
         db_session.execute(
@@ -330,6 +333,7 @@ def test_cleanup_keeps_the_children_of_a_stub_filled_after_the_selection(
                         connector_id=pair.connector_id,
                         credential_id=pair.credential_id,
                         new_parent_backfill=None,
+                        claim_only=False,
                     )
             yield batch
 

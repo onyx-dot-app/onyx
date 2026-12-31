@@ -51,7 +51,7 @@ from onyx.db.document import (
     without_connector_owned_files,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, HookPoint
+from onyx.db.enums import AccessType, CCPairRole, HookPoint
 from onyx.db.hierarchy import link_hierarchy_nodes_to_documents
 from onyx.db.index_attempt_metrics import (
     IndexAttemptStage,
@@ -253,6 +253,7 @@ def _upsert_documents_in_db(
         db_session,
         document_metadata_list,
         source=documents[0].source if documents else None,
+        keep_existing_parent=cc_pair is not None and cc_pair.role == CCPairRole.USER,
     )
 
     upsert_document_tags_batch(
