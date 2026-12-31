@@ -504,24 +504,31 @@ def test_a_nested_lock_reuses_the_locks_its_context_holds(
     assert cache.get(outer_key) is None
 
 
-def test_the_check_of_a_context_covers_its_nested_locks(
+@pytest.mark.parametrize("asks", ["outer", "nested"])
+def test_the_check_of_a_context_covers_all_its_locks(
     tenant_context: None,  # noqa: ARG001
+    asks: str,
 ) -> None:
-    """The document index checks with no lock object at hand."""
+    """The document index checks with no lock object at hand. A nested writer reuses the
+    lock of the outer one, so it must see that this one is gone."""
     outer, inner = f"outer-{uuid4().hex}", f"inner-{uuid4().hex}"
     tenant_id = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
     check = document_write_lock.confirm_document_write_locks
     check()
     with document_write_lock.document_write_lock(
-        tenant_id, [outer], check_before_writes=True
+        tenant_id, [outer], check_before_writes=asks == "outer"
     ):
-        # Also when the nested writer does not ask for the check itself.
-        with document_write_lock.document_write_lock(tenant_id, [outer, inner]):
+        with document_write_lock.document_write_lock(
+            tenant_id, [outer, inner], check_before_writes=asks == "nested"
+        ):
             check()
             get_cache_backend().delete(f"document_index_write_lock:{outer}")
             with pytest.raises(CacheLockLostError):
                 check()
-        with pytest.raises(CacheLockLostError):
+        if asks == "outer":
+            with pytest.raises(CacheLockLostError):
+                check()
+        else:
             check()
     check()
 

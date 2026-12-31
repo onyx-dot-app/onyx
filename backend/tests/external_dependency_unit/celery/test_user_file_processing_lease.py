@@ -35,6 +35,7 @@ from onyx.document_index.opensearch.client import wait_for_opensearch_with_timeo
 from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchDocumentIndex,
 )
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -374,6 +375,42 @@ def test_a_worker_that_wakes_between_two_groups_writes_no_more(
     chunks = _chunks(index, file_id)
     assert user_file.chunk_count == len(chunks) > 2 * _CHUNKS_PER_REQUEST
     assert {projects for _, projects in chunks.values()} == {tuple(project_ids)}
+
+
+def test_a_project_sync_that_lost_its_lock_supplies_no_chunks(
+    db_session: Session,  # noqa: ARG001
+    index: OpenSearchDocumentIndex,
+    user_file: UserFile,
+) -> None:
+    """The sync indexes a file that the secondary index lacks. The writer in it reuses
+    the lock of the sync, and must see that it is gone."""
+    file_id = user_file.id
+    load = user_file_tasks._load_user_file_documents
+
+    def load_while_the_lock_ends(*args: Any) -> tuple[list[Document], list[str]]:
+        get_cache_backend(tenant_id=_TENANT).delete(
+            f"document_index_write_lock:{file_id}"
+        )
+        return load(*args)
+
+    client = index._client
+    with (
+        patch.object(
+            user_file_tasks, "_load_user_file_documents", load_while_the_lock_ends
+        ),
+        patch.object(
+            user_file_tasks, "active_secondary_port_target", get_current_search_settings
+        ),
+        patch.object(client, "delete_by_query") as delete,
+        patch.object(client, "bulk_index_documents") as write,
+        document_write_lock(_TENANT, [str(file_id)]),
+    ):
+        supplied = user_file_tasks._supply_user_file_to_secondary(str(file_id), _TENANT)
+
+    # The reconcile flag stays, so a later sync supplies the file.
+    assert not supplied
+    delete.assert_not_called()
+    write.assert_not_called()
 
 
 def test_a_worker_without_an_index_leaves_the_file_of_a_later_pickup(

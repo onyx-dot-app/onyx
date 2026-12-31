@@ -25,18 +25,22 @@ _WRITE_LOCK_POLL_S = 0.2
 _held_locks: contextvars.ContextVar[frozenset[tuple[str, str]]] = (
     contextvars.ContextVar("document_write_locks_held", default=frozenset())
 )
+# Confirms every lock that the context holds.
 _confirm_held: contextvars.ContextVar[Callable[[], None] | None] = (
     contextvars.ContextVar("document_write_locks_confirm", default=None)
+)
+_check_before_writes: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "document_write_locks_check_before_writes", default=False
 )
 
 
 def confirm_document_write_locks() -> None:
-    """Raise CacheLockLostError when a write lock of this context is gone. Only for a
-    lock that was taken with `check_before_writes`; else it does nothing. The document
-    index calls it before it deletes or overwrites chunks: a worker that was frozen
-    would replace those of the writer that took over."""
+    """Raise CacheLockLostError when a write lock of this context is gone. Does nothing
+    unless a writer asked for it with `check_before_writes`. The document index calls
+    it before it deletes or overwrites chunks: a worker that was frozen would replace
+    those of the writer that took over."""
     confirm = _confirm_held.get()
-    if confirm is not None:
+    if _check_before_writes.get() and confirm is not None:
         confirm()
 
 
@@ -64,8 +68,8 @@ def document_write_lock(
     holder can run a writer that takes the same documents' locks.
 
     With `check_before_writes` the document index also checks the locks before each
-    group of chunks (`confirm_document_write_locks`). It costs one renewal for each
-    document and group.
+    group of chunks (`confirm_document_write_locks`), also those that this call reuses
+    from its context. It costs one renewal for each document and group.
     """
     cache = get_cache_backend(tenant_id=tenant_id)
     token = uuid4().hex.encode()
@@ -118,7 +122,9 @@ def document_write_lock(
             confirm_held()
         except CACHE_TRANSIENT_ERRORS:
             # No answer is not a lost lock. The commit still needs one. Until then
-            # the time since the last renewal tells whether the lease can be over.
+            # the time since the last renewal tells whether the lease can be over. A
+            # cache that lost its keys and then does not answer can still let one
+            # write through.
             if one_lost.is_set() or heartbeat.is_lost():
                 raise CacheLockLostError("A document write lock expired") from None
 
@@ -142,12 +148,14 @@ def document_write_lock(
             context_token = _held_locks.set(
                 held_by_context | {(tenant_id, key) for key in held}
             )
-            confirm_token = _confirm_held.set(
-                confirm_before_write if check_before_writes else confirm_outer
+            confirm_token = _confirm_held.set(confirm_before_write)
+            check_token = _check_before_writes.set(
+                check_before_writes or _check_before_writes.get()
             )
             try:
                 yield confirm_held
             finally:
+                _check_before_writes.reset(check_token)
                 _confirm_held.reset(confirm_token)
                 _held_locks.reset(context_token)
     finally:
