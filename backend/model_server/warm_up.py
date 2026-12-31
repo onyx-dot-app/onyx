@@ -11,7 +11,7 @@ import importlib
 
 import requests
 
-from model_server.encoders import get_embedding_model_off_loop
+from model_server.encoders import get_embedding_model_off_loop, remember_query_model
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
 from shared_configs.model_server_models import QueryModel
@@ -53,6 +53,8 @@ async def warm_up_query_model() -> None:
             await get_embedding_model_off_loop(
                 query_model.model_name, query_model.max_context_length
             )
+            # The next new server can ask this one before its first query.
+            remember_query_model(query_model)
     except Exception as e:
         logger.warning(
             "Could not load the query model at startup. The first search loads it: %r",

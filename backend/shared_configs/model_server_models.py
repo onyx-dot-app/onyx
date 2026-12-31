@@ -34,6 +34,8 @@ class EmbedResponse(BaseModel):
 class QueryModel(BaseModel):
     model_name: str
     max_context_length: int
+    # Unix time. It stays the same when a server learns the model from another.
+    last_query_at: float
 
     model_config = {"protected_namespaces": ()}
 

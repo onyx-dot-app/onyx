@@ -82,7 +82,7 @@ For each of these components:
 - `readinessProbe: null` removes the probe.
 - A full probe spec replaces the default.
 
-In a rolling update, a new inference model server loads the self-hosted embedding model that the running one uses for searches. `GET /api/health?ready=true` returns `503` until the load ends, for at most two minutes. Use this path if you set your own readiness probe, and `GET /api/health` for a liveness probe.
+From chart 0.18.3, in a rolling update, a new inference model server loads the self-hosted embedding model that the running one uses for searches. `GET /api/health?ready=true` returns `503` until the load ends, for at most two minutes. The first upgrade to this chart does not wait, because the older server cannot name its model. Use this path if you set your own readiness probe, and `GET /api/health` for a liveness probe.
 
 Celery workers keep their probes in `celery_shared`.
 

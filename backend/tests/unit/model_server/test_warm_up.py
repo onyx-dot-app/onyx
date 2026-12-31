@@ -1,4 +1,5 @@
 import asyncio
+import time
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,7 +15,11 @@ from model_server.warm_up import warm_up_query_model
 from shared_configs.enums import EmbedTextType
 from shared_configs.model_server_models import EmbedRequest, QueryModel
 
-_QUERY_MODEL = QueryModel(model_name="custom/embedding-model", max_context_length=512)
+_QUERY_MODEL = QueryModel(
+    model_name="custom/embedding-model",
+    max_context_length=512,
+    last_query_at=time.time(),
+)
 _LOAD_MODEL = "model_server.warm_up.get_embedding_model_off_loop"
 
 
@@ -118,7 +123,43 @@ async def test_reports_the_model_of_the_last_query() -> None:
     await _embed("new/model", EmbedTextType.QUERY)
     await _embed("future/model", EmbedTextType.PASSAGE)
 
-    assert client.get("/encoder/query-model").json() == {
-        "model_name": "new/model",
-        "max_context_length": 512,
-    }
+    assert client.get("/encoder/query-model").json()["model_name"] == "new/model"
+
+
+async def _warm_up_from(answer: object) -> object:
+    """Start a new server that asks one with this answer. Returns its own answer."""
+    with (
+        patch.object(encoders, "_LAST_QUERY_MODEL", None),
+        patch.object(warm_up.requests, "get", _peer(answer)),
+        patch(_LOAD_MODEL, AsyncMock()),
+    ):
+        await warm_up_query_model()
+        return _client(None).get("/encoder/query-model").json()
+
+
+@pytest.mark.asyncio
+async def test_a_warm_server_without_a_query_names_the_model() -> None:
+    a = _QUERY_MODEL.model_dump()
+    b = await _warm_up_from(a)
+    c = await _warm_up_from(b)
+    assert a == b == c
+
+
+@pytest.mark.asyncio
+async def test_a_model_without_queries_is_forgotten() -> None:
+    old = _QUERY_MODEL.model_copy(update={"last_query_at": time.time() - 8 * 86400})
+    assert await _warm_up_from(old.model_dump()) is None
+
+
+@pytest.mark.asyncio
+async def test_a_query_during_the_load_wins() -> None:
+    async def load(*_: object) -> None:
+        await _embed("new/model", EmbedTextType.QUERY)
+
+    with (
+        patch.object(warm_up.requests, "get", _peer(_QUERY_MODEL.model_dump())),
+        patch(_LOAD_MODEL, load),
+    ):
+        await warm_up_query_model()
+    answer = _client(None).get("/encoder/query-model").json()
+    assert answer["model_name"] == "new/model"

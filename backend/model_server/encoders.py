@@ -31,8 +31,12 @@ _GLOBAL_MODELS_DICT: dict[str, "SentenceTransformer"] = {}
 # The longest sequence that each model's RoPE caches are pre-warmed to.
 _ROPE_PREWARMED_TO: dict[str, int] = {}
 
-# The model of the last query that this server embedded. A new server loads it.
+# The model of the last query, here or on the server that this one learned it
+# from. A new server loads it.
 _LAST_QUERY_MODEL: QueryModel | None = None
+# After a change to a cloud embedding provider, no query replaces the model. The
+# limit stops each new server from loading it for ever.
+_QUERY_MODEL_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
 # One lock per model, so a model loads once even if requests race.
 _MODEL_LOCKS: dict[str, threading.Lock] = {}
@@ -261,15 +265,28 @@ async def route_bi_encoder_embed(
     return await process_embed_request(embed_request, request.app.state.gpu_type)
 
 
+def remember_query_model(query_model: QueryModel) -> None:
+    global _LAST_QUERY_MODEL
+    if (
+        _LAST_QUERY_MODEL is None
+        or query_model.last_query_at >= _LAST_QUERY_MODEL.last_query_at
+    ):
+        _LAST_QUERY_MODEL = query_model
+
+
 @router.get("/query-model")
 async def route_query_model() -> QueryModel | None:
+    if (
+        _LAST_QUERY_MODEL is None
+        or time.time() - _LAST_QUERY_MODEL.last_query_at > _QUERY_MODEL_MAX_AGE_SECONDS
+    ):
+        return None
     return _LAST_QUERY_MODEL
 
 
 async def process_embed_request(
     embed_request: EmbedRequest, gpu_type: str = "UNKNOWN"
 ) -> EmbedResponse:
-    global _LAST_QUERY_MODEL
     from litellm.exceptions import RateLimitError
 
     # Only local models should use this endpoint - API providers should make direct API calls
@@ -302,9 +319,12 @@ async def process_embed_request(
             gpu_type=gpu_type,
         )
         if embed_request.text_type == EmbedTextType.QUERY and embed_request.model_name:
-            _LAST_QUERY_MODEL = QueryModel(
-                model_name=embed_request.model_name,
-                max_context_length=embed_request.max_context_length,
+            remember_query_model(
+                QueryModel(
+                    model_name=embed_request.model_name,
+                    max_context_length=embed_request.max_context_length,
+                    last_query_at=time.time(),
+                )
             )
         return EmbedResponse(embeddings=embeddings)
     except RateLimitError as e:
