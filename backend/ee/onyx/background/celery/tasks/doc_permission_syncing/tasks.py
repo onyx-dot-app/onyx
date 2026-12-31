@@ -1,5 +1,6 @@
 import time
 import traceback
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import NamedTuple, cast
@@ -20,6 +21,7 @@ from ee.onyx.background.celery.tasks.doc_permission_syncing.checkpointer import 
     FileStoreDocSyncCheckpointer,
 )
 from ee.onyx.db.connector_credential_pair import (
+    PermSyncPendingPair,
     clear_perm_sync_pending__no_commit,
     get_all_auto_sync_cc_pairs,
     get_perm_sync_pending_cc_pair_sources,
@@ -340,7 +342,9 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
             )
 
         lock_beat.reacquire()
-        clear_caught_up_perm_sync_pending_marks(tenant_id)
+        clear_caught_up_perm_sync_pending_marks(
+            tenant_id, keep_lock=lock_beat.reacquire
+        )
         task_logger.info(f"check_for_doc_permissions_sync finished: tenant={tenant_id}")
     except SoftTimeLimitExceeded:
         task_logger.info(
@@ -361,7 +365,9 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
     return True
 
 
-def clear_caught_up_perm_sync_pending_marks(tenant_id: str) -> None:
+def clear_caught_up_perm_sync_pending_marks(
+    tenant_id: str, keep_lock: Callable[[], object] | None = None
+) -> None:
     """Clears the mark of each pair awaiting its first permission sync whose
     permissions are now in the document index. Group ACL entries are only as
     current as the group memberships, so a source with group sync also waits
@@ -372,22 +378,26 @@ def clear_caught_up_perm_sync_pending_marks(tenant_id: str) -> None:
             return
         # Keeps this beat running for the tenant until the marks clear.
         maybe_mark_tenant_active(tenant_id, caller="doc_permission_sync")
+        pending_pairs: list[PermSyncPendingPair] = []
         for cc_pair_id, source in pending_cc_pair_sources.items():
             sync_config = get_source_perm_sync_config(source)
-            if clear_perm_sync_pending__no_commit(
-                db_session,
-                cc_pair_id,
-                needs_doc_sync=(
-                    sync_config is not None and sync_config.doc_sync_config is not None
-                ),
-                needs_group_sync=(
-                    sync_config is not None
-                    and sync_config.group_sync_config is not None
-                ),
-            ):
-                task_logger.info(
-                    f"Cleared perm sync pending mark: cc_pair={cc_pair_id}"
+            pending_pairs.append(
+                PermSyncPendingPair(
+                    cc_pair_id=cc_pair_id,
+                    needs_doc_sync=(
+                        sync_config is not None
+                        and sync_config.doc_sync_config is not None
+                    ),
+                    needs_group_sync=(
+                        sync_config is not None
+                        and sync_config.group_sync_config is not None
+                    ),
                 )
+            )
+        for cc_pair_id in clear_perm_sync_pending__no_commit(
+            db_session, pending_pairs, on_page=keep_lock
+        ):
+            task_logger.info(f"Cleared perm sync pending mark: cc_pair={cc_pair_id}")
         db_session.commit()
 
 
