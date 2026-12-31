@@ -240,7 +240,13 @@ def should_index(
         return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
 
     if connector.refresh_freq is None:
-        return False
+        # Only a worker that was stopped (a deploy) leaves INTERRUPTED. The next run
+        # resumes at its checkpoint. A full re-index stays ended, as its next run
+        # would read only the changes and hide what it did not reach.
+        return (
+            last_index_attempt.status == IndexingStatus.INTERRUPTED
+            and not last_index_attempt.from_beginning
+        )
 
     # if in the "initial" phase, we should always try and kick-off indexing
     # as soon as possible if there is no ongoing attempt. In other words,

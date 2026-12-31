@@ -614,6 +614,7 @@ def mark_attempt_interrupted(
             select(IndexAttempt)
             .where(IndexAttempt.id == index_attempt_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one()
 
         # Re-check under the lock: another writer (e.g. the subprocess finishing
@@ -624,7 +625,12 @@ def mark_attempt_interrupted(
 
         if not attempt.time_started:
             attempt.time_started = datetime.now(timezone.utc)
-        attempt.status = IndexingStatus.INTERRUPTED
+        # A run that a person cancelled must not resume.
+        attempt.status = (
+            IndexingStatus.CANCELED
+            if attempt.cancellation_requested
+            else IndexingStatus.INTERRUPTED
+        )
         attempt.time_finished = datetime.now(timezone.utc)
         attempt.error_msg = reason
         attempt.celery_task_id = None
