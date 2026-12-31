@@ -159,8 +159,8 @@ the message reads the panel's hosted state again
 (`web/src/lib/hostedPages/hooks.ts:useRefreshHostedPages`).
 `GET /chat/pages/{artifact_id}`
 (`get_hosted_page`) gives the newest version's HTML, the owner's email and
-the reader's role to the owner and to a user that the page is shared with,
-with `Cache-Control: private, no-store`, and checks the size again. Only the
+the reader's role to the owner, to a user that the page is shared with and to
+a full admin, with `Cache-Control: private, no-store`, and checks the size again. Only the
 owner gets the chat's id, because the id alone opens a chat that is shared by
 link.
 `GET /chat/artifacts/{artifact_id}/page`
@@ -384,8 +384,8 @@ and `GET`, `PUT` and `DELETE /chat/pages/{artifact_id}/data/{name}` read,
 write and delete one value (`server/query_and_chat/chat_backend.py:list_hosted_page_data`,
 `get_hosted_page_data`, `write_hosted_page_data`, `delete_hosted_page_data`).
 Each route resolves the page through one helper. The reads use
-`_page_for_reader`, the share check of every reader route, so the owner and
-a user with a share read, and a user with no role gets `NOT_FOUND`. The
+`_page_for_reader`, the share check of every reader route, so the owner, a
+user with a share and a full admin read, and any other user gets `NOT_FOUND`. The
 changes use `_page_for_writer`, which adds
 `backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: a user who can open a page
 but not edit it gets `INSUFFICIENT_PERMISSIONS` from a change. A write names the revision that its writer read, null for a
@@ -625,9 +625,9 @@ A page runs a request with
 `POST /chat/pages/{artifact_id}/requests/{name}/run`
 (`server/query_and_chat/chat_backend.py:run_hosted_page_request`) and the
 version that it shows. The route resolves the page for the caller once with
-`_page_for_reader`, as the other routes of a reader do: the owner and every
-user that the page is shared with run its requests, and a user with no role
-gets the 404 of no page. `integrations/page_requests.py:run_page_request`
+`_page_for_reader`, as the other routes of a reader do: the owner, every
+user that the page is shared with and a full admin run its requests, and any
+other user gets the 404 of no page. `integrations/page_requests.py:run_page_request`
 takes the caller: the rule, the approval, the credentials and the call are
 that user's. Only a request of the newest version runs. The rule and the
 approval check run before
