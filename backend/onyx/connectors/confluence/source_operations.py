@@ -51,6 +51,7 @@ from onyx.connectors.confluence.utils import (
     confluence_refresh_tokens,
     get_start_param_from_url,
     is_dropped_connection,
+    is_read_timeout,
     update_param_in_path,
 )
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import scoped_url
@@ -894,8 +895,9 @@ class _OnyxConfluence:
         Go through `limit` items, starting at `initial_start` one by one (e.g. using
         `limit=1` for each call).
 
-        If Confluence answers with an error for an item, we skip it and try the next
-        one. A rate limit, a timeout or a lost connection raises.
+        If Confluence answers with an error for an item, or does not answer in time,
+        we skip it and try the next one. A rate limit, a lost connection, or a read
+        timeout of every item raises.
 
         Returns the expected next url_suffix. Returns None if it thinks we've hit the end.
 
@@ -906,6 +908,8 @@ class _OnyxConfluence:
             raise RuntimeError("This method is not implemented for Confluence Cloud.")
 
         found_empty_page = False
+        got_answer = False
+        read_timeout: Exception | None = None
         temp_url_suffix = url_suffix
 
         for ind in range(limit):
@@ -916,6 +920,7 @@ class _OnyxConfluence:
                 temp_url_suffix = update_param_in_path(temp_url_suffix, "limit", "1")
                 logger.info("Making recovery confluence call to %s", temp_url_suffix)
                 raw_response = self.get(path=temp_url_suffix, advanced_mode=True)
+                got_answer = True
                 raw_response.raise_for_status()
 
                 latest_results = raw_response.json().get("results", [])
@@ -929,19 +934,20 @@ class _OnyxConfluence:
                     )
                     found_empty_page = True
                     break
-            except (
-                SSRFException,
-                TimeoutError,
-                requests.Timeout,
-                requests.ConnectionError,
-                requests.exceptions.ChunkedEncodingError,
-            ):
-                # No answer says nothing about this item. A skip makes the
-                # listing short, and a prune deletes what a listing lacks.
+            except (SSRFException, TimeoutError):
                 raise
             except Exception as e:
-                # Nor does a rate limit.
-                if (
+                if is_read_timeout(e):
+                    read_timeout = e
+                # These say nothing about this item. A skip makes the listing
+                # short, and a prune deletes what a listing lacks.
+                elif isinstance(
+                    e,
+                    (
+                        requests.ConnectionError,
+                        requests.exceptions.ChunkedEncodingError,
+                    ),
+                ) or (
                     isinstance(e, HTTPError)
                     and e.response is not None
                     and e.response.status_code == _RATE_LIMITED_STATUS
@@ -951,6 +957,10 @@ class _OnyxConfluence:
                     "Error in confluence call to %s. Continuing.",
                     temp_url_suffix,
                 )
+
+        if read_timeout is not None and not got_answer:
+            # The server is slow, not one item.
+            raise read_timeout
 
         if found_empty_page:
             return None
