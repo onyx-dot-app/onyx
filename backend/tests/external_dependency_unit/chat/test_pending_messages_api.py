@@ -17,6 +17,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import (
+    AgentMessageRequest,
+    ExecutionStatus,
     InputMessageMetadata,
     InputSource,
     MessageDelivery,
@@ -26,12 +28,13 @@ from onyx.agents.models import (
     agent_result_message_id,
 )
 from onyx.cache.factory import get_cache_backend
-from onyx.chat import execution
+from onyx.chat import execution, process_message
 from onyx.chat.agent_stream import _pointer_key
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.models import (
     AgentStreamPointer,
+    ChatBranch,
     CreateChatSessionID,
     PendingChatMessage,
     ResponseOwner,
@@ -52,7 +55,9 @@ from onyx.db.api_key import ApiKeyChatScope
 from onyx.db.chat import delete_chat_session, reserve_chat_response_ids
 from onyx.db.chat_inputs import (
     MAX_PENDING_MESSAGE_BYTES,
+    START_FAILED_MESSAGE,
     consume_inputs__no_commit,
+    enqueue_message,
     list_human_messages,
     pause_chat_queue__no_commit,
     read_chat_inbox,
@@ -63,7 +68,14 @@ from onyx.db.chat_inputs import (
 from onyx.db.chat_response import read_response_record
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HookPoint, IncognitoRecordMode
-from onyx.db.models import ChatInput, ChatMessage, ChatSession, ToolCall, User
+from onyx.db.models import (
+    ChatInput,
+    ChatMessage,
+    ChatResponseItem,
+    ChatSession,
+    ToolCall,
+    User,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
 from onyx.hooks.executor import HookSkipped
@@ -100,6 +112,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import CapabilityEntry, ToolOptions
 from onyx.tools.tool_implementations.code_mode.store import ProgramStore
+from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.threadpool_concurrency import start_thread_future
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -3169,3 +3182,154 @@ def test_stop_subagents_with_an_agent_id_stops_only_that_agent(
     assert {run.path for run in runs} == {"/root/alpha", "/root/beta"}
     assert all(run.status == RunStatus.CANCELLED for run in runs)
     assert all(run.stopped_by_user for run in runs)
+
+
+def test_idle_child_work_whose_host_cannot_start_fails_in_the_chat(
+    client: TestClient,
+    response: ChatMessage,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two finished children have queued messages; the chat's own agent hosts
+    them. When the host cannot start, all of that work fails: no child of the
+    chat can hand its result back without it. The chat's agent answers the
+    failed results, and the user's next message runs."""
+    chat_id = response.chat_session_id
+    path = f"/chat/chat-session/{chat_id}/pending-messages"
+    response.response_status = RunStatus.COMPLETE
+    children = []
+    for name in ("first", "second"):
+        child = ChatSession(
+            id=uuid4(),
+            user_id=owner.id,
+            persona_id=DEFAULT_PERSONA_ID,
+            spawned_by_message_id=response.id,
+            agent_name=name,
+            restoration_config=ChatConfiguration(kind="chat"),
+        )
+        db_session.add(child)
+        db_session.flush()
+        db_session.add(
+            ChatMessage(
+                chat_session_id=child.id,
+                message="",
+                token_count=0,
+                message_type=MessageType.ASSISTANT,
+                response_status=RunStatus.COMPLETE,
+            )
+        )
+        children.append(child.id)
+    # The root's call of send_message that queued the messages.
+    send = ModelToolCall(id="send", name="send_message", arguments={})
+    db_session.add(
+        ChatResponseItem(
+            id=f"{response.id}:0",
+            chat_message_id=response.id,
+            step_index=0,
+            message=AssistantMessage(id=f"{response.id}:0", content=[send]),
+            inputs=[],
+            generation_status=ExecutionStatus.COMPLETE,
+        )
+    )
+    db_session.add(
+        ToolCall(
+            chat_session_id=chat_id,
+            parent_chat_message_id=response.id,
+            turn_number=0,
+            tool_call_id=send.id,
+            tool_call_arguments={},
+            tool_call_tokens=0,
+        )
+    )
+    db_session.flush()
+    branch = ChatBranch(chat_session_id=chat_id, message_ids=[response.id])
+    for child_id in children:
+        enqueue_message(
+            db_session,
+            branch,
+            AgentMessageRequest(
+                agent_id=str(child_id),
+                parent_id=str(chat_id),
+                message=UserMessage(content="Go on"),
+                delivery=MessageDelivery.QUEUE,
+                max_steps=3,
+                parent_run_id=str(response.id),
+                parent_message_id=f"{response.id}:0",
+                parent_tool_call_id="send",
+            ),
+            response.id,
+        )
+    db_session.commit()
+    model = QueueTestLLM(
+        lambda request, _signal: AssistantMessage(
+            content=[
+                TextContent(
+                    text="Next answer"
+                    if "Next turn" in [message.text for message in request.messages]
+                    else "The agents failed."
+                )
+            ]
+        )
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
+    )
+    prepare = process_message.prepare_chat_turn
+    hosts: list[bool] = []
+
+    def host_cannot_start(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("agent_host"):
+            hosts.append(True)
+            raise RuntimeError("The model is down")
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(process_message, "prepare_chat_turn", host_cannot_start)
+
+    dispatch_pending_chat_messages(chat_id, owner.id)
+    assert chat_turn_work.wait_idle(timeout=30)
+    # The status read of the open chat wakes the chat's agent for the results.
+    tasks = BackgroundTasks()
+    chat_backend.get_chat_session_processing_status(chat_id, tasks, _NO_HEADERS, owner)
+    asyncio.run(tasks())
+    assert chat_turn_work.wait_idle(timeout=30)
+
+    assert hosts == [True]
+    db_session.expire_all()
+    for child_id in children:
+        failed = db_session.scalars(
+            select(ChatMessage)
+            .where(
+                ChatMessage.chat_session_id == child_id,
+                ChatMessage.message_type == MessageType.ASSISTANT,
+            )
+            .order_by(ChatMessage.id.desc())
+        ).first()
+        assert failed is not None and failed.response_status == RunStatus.ERROR
+        assert failed.response_failure is not None
+        assert failed.response_failure.message == START_FAILED_MESSAGE
+    results = db_session.scalar(
+        select(ChatMessage).where(
+            ChatMessage.parent_message_id == response.id,
+            ChatMessage.message_type == MessageType.AGENT_RESULTS,
+        )
+    )
+    assert results is not None
+    shown = db_session.scalar(
+        select(ChatMessage).where(ChatMessage.parent_message_id == results.id)
+    )
+    assert shown is not None and shown.message == "The agents failed."
+
+    sent = client.post(path, json={"message": "Next turn", "delivery": "send"})
+    assert sent.status_code == 200, sent.text
+    assert chat_turn_work.wait_idle(timeout=30)
+    db_session.expire_all()
+    question = db_session.scalar(
+        select(ChatMessage).where(ChatMessage.parent_message_id == shown.id)
+    )
+    assert question is not None and question.message == "Next turn"
+    answer = db_session.scalar(
+        select(ChatMessage).where(ChatMessage.parent_message_id == question.id)
+    )
+    assert answer is not None and answer.response_status == RunStatus.COMPLETE
+    assert answer.message == "Next answer"

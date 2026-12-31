@@ -28,8 +28,7 @@ def test_unified_assistant(
         "search, web browsing, and image generation"
         in unified_assistant.description.lower()
     )
-    assert unified_assistant.is_featured is True
-    assert unified_assistant.is_listed is True
+    assert unified_assistant.installation_policy == "DEFAULT"
 
     tools = unified_assistant.tools
     tool_names = [tool.name for tool in tools]

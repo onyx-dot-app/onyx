@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 from onyx.configs.constants import DocumentSource, FederatedConnectorSource
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.server.features.document_set.models import DocumentSetSummary
 from onyx.server.features.persona.models import MinimalPersonaSnapshot
 
@@ -38,9 +39,8 @@ def _make_persona(**overrides: object) -> MagicMock:
     p.uploaded_image_id = None
     p.icon_name = None
     p.is_public = True
-    p.is_listed = True
     p.display_priority = None
-    p.is_featured = False
+    p.installation_policy = PluginInstallationPolicy.AVAILABLE
     p.builtin_persona = False
     p.labels = []
     p.user = None

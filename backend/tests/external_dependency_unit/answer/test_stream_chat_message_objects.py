@@ -42,7 +42,6 @@ def test_stream_chat_message_objects_without_web_search(
         db_session=db_session,
         tool_ids=[],  # Explicitly no tools
         document_set_ids=None,
-        is_listed=True,
         default_model_configuration_id=None,
     )
 

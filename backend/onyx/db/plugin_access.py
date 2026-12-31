@@ -57,6 +57,7 @@ from onyx.db.enums import (
     MarketplaceKind,
     Permission,
     PermissionAuthority,
+    PersonaSharePermission,
     PluginInstallationPolicy,
     PluginReviewStatus,
     SkillSharePermission,
@@ -64,6 +65,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     Integration__UserGroup,
     Marketplace,
+    Persona__UserGroup,
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
@@ -480,17 +482,22 @@ class UserPluginState(BaseModel):
 
 
 def group_rows_of_users(
-    group_row: type[Plugin__UserGroup] | type[Integration__UserGroup],
+    group_row: type[Plugin__UserGroup]
+    | type[Integration__UserGroup]
+    | type[Persona__UserGroup],
     resource_id: InstrumentedAttribute[UUID] | InstrumentedAttribute[int],
     filtered_users: Select[tuple[UUID]],
     *,
-    permission: InstrumentedAttribute[SkillSharePermission | None] | None = None,
+    permission: InstrumentedAttribute[SkillSharePermission | None]
+    | InstrumentedAttribute[PersonaSharePermission]
+    | None = None,
+    shared_at: InstrumentedAttribute[datetime] | None = None,
 ) -> Subquery:
-    """The group rows of a plugin or an integration, for each user and each
+    """The group rows of a plugin, an integration or an agent, for each user and each
     resource (``resource_id``) that a group of the user has a row for: the
     most open setting of the non-default groups that give their own, and,
-    with the ``permission`` column of a plugin's rows, whether a row shares
-    it.
+    with the ``permission`` column of a plugin's or an agent's rows, whether a
+    row shares it; with ``shared_at``, the newest of those times.
 
     The rows are aggregated once for the filtered users and joined to each
     pair by hash, so a call for many users stays under ``jit_above_cost`` on
@@ -510,7 +517,11 @@ def group_rows_of_users(
             resource_id.label("resource_id"),
             func.max(group_policy_rank).label("max_rank"),
             func.count(group_policy_rank).label("setting_groups"),
-            func.max(group_row.created_at).label("shared_at"),
+            *(
+                [func.max(shared_at).label("shared_at")]
+                if shared_at is not None
+                else []
+            ),
             *(
                 [func.bool_or(permission.is_not(None)).label("shared")]
                 if permission is not None
@@ -600,6 +611,7 @@ def _user_plugin_pairs(
         Plugin__UserGroup.plugin_id,
         filtered_users,
         permission=Plugin__UserGroup.permission,
+        shared_at=Plugin__UserGroup.created_at,
     )
     user_groups = non_default_group_counts(filtered_users)
     setting_rank = setting_rank_for_user(rank_of(company), group_rows, user_groups)

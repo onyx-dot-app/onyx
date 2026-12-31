@@ -1228,8 +1228,7 @@ class User__PinnedPersona(Base):
     """An agent a user has pinned to their sidebar, and where it sits.
 
     `display_order` carries the ordering that a JSONB array used to carry by
-    position. It is only meaningful within one user, and it is dense: every
-    write path replaces the user's whole set and numbers it 0..n-1.
+    position. It is only meaningful within one user and can have gaps.
     """
 
     __tablename__ = "user__pinned_persona"
@@ -5507,10 +5506,23 @@ class Persona(Base):
     # Treated specially (cannot be user edited etc.)
     builtin_persona: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    # Featured personas are highlighted in the UI
-    is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
-    # controls whether the persona is listed in user-facing agent lists
-    is_listed: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The organization setting of a public agent. A private agent reaches
+    # only its owners and shares, whatever this holds.
+    installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
+        Enum(PluginInstallationPolicy, native_enum=False),
+        nullable=False,
+        default=PluginInstallationPolicy.AVAILABLE,
+        server_default=PluginInstallationPolicy.AVAILABLE.value,
+    )
+
+    @property
+    def is_featured(self) -> bool:
+        """Deprecated: the old featured flag, as the migration maps it."""
+        return self.installation_policy in (
+            PluginInstallationPolicy.DEFAULT,
+            PluginInstallationPolicy.REQUIRED,
+        )
+
     # controls the ordering of personas in the UI
     # higher priority personas are displayed first, ties are resolved by the ID,
     # where lower value IDs (e.g. created earlier) are displayed first
@@ -5528,6 +5540,10 @@ class Persona(Base):
         String(length=PROMPT_LENGTH), nullable=True
     )
     datetime_aware: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Onyx can call the agent as a subagent.
+    allow_delegation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     uploaded_image_id: Mapped[str | None] = mapped_column(String, nullable=True)
     icon_name: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -7895,8 +7911,36 @@ class Persona__UserGroup(Base):
         default=PersonaSharePermission.VIEWER,
         server_default=PersonaSharePermission.VIEWER.value,
     )
+    # NULL: the group gets the agent's organization setting.
+    installation_policy: Mapped[PluginInstallationPolicy | None] = mapped_column(
+        Enum(PluginInstallationPolicy, native_enum=False),
+        nullable=True,
+    )
 
     user_group: Mapped["UserGroup"] = relationship("UserGroup")
+
+
+class UserPersonaPreference(Base):
+    """A user's choice to add (enabled) or disable an agent, as
+    ``UserPluginPreference`` holds it for a plugin."""
+
+    __tablename__ = "user_persona_preference"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    persona_id: Mapped[int] = mapped_column(
+        ForeignKey("persona.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    # Last time the user added the agent. NULL for migrated pins.
+    enabled_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (Index("ix_user_persona_preference_persona_id", "persona_id"),)
 
 
 class LLMProvider__Persona(Base):

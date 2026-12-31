@@ -23,6 +23,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
+    PluginInstallationPolicy,
     UserFileStatus,
 )
 from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
@@ -54,6 +55,9 @@ from onyx.db.models import (
 )
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
+from onyx.db.persona_access import (
+    write_persona_preferences__no_commit,
+)
 from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
@@ -127,12 +131,9 @@ def _add_user_filters(
         )
     )
 
-    # Anonymous users only see public, listed Personas
+    # Anonymous users only see public Personas
     if user.is_anonymous:
-        where_clause = (Persona.is_public == True) & (  # noqa: E712
-            Persona.is_listed == True  # noqa: E712
-        )
-        return stmt.where(where_clause)
+        return stmt.where(Persona.is_public == True)  # noqa: E712
 
     user_group_ids = select(User__UG.user_group_id).where(User__UG.user_id == user.id)
 
@@ -165,18 +166,9 @@ def _add_user_filters(
             managed_subq=scoped_group_ids_subquery(user),
         )
     else:
-        listed = Persona.is_listed == True  # noqa: E712
-
-        # Group share membership — only listed agents
-        where_clause = (User__UserGroup.user_id == user.id) & listed
-
-        # Public agents — must be listed
-        where_clause |= (Persona.is_public == True) & listed  # noqa: E712
-
-        # Directly shared — only listed agents
-        where_clause |= (Persona__User.user_id == user.id) & listed
-
-        # Owners always see their own agents (regardless of is_listed)
+        where_clause = User__UserGroup.user_id == user.id
+        where_clause |= Persona.is_public == True  # noqa: E712
+        where_clause |= Persona__User.user_id == user.id
         where_clause |= owner_clause
 
     return stmt.where(where_clause)
@@ -374,6 +366,17 @@ def _assert_persona_update_within_managed_scope(
     user: User,
     db_session: Session,
 ) -> None:
+    _assert_persona_edit_within_managed_scope(
+        persona_id, request.groups, user, db_session
+    )
+
+
+def _assert_persona_edit_within_managed_scope(
+    persona_id: int | None,
+    requested_groups: list[int] | None,
+    user: User,
+    db_session: Session,
+) -> None:
     """GATE 2 for a scoped group manager on the create/update path. Global holders and
     non-managers are untouched. A SCOPED manager may only act on a currently-private agent
     whose groups — current and requested — are ones they manage. Groups and privacy are
@@ -401,7 +404,7 @@ def _assert_persona_update_within_managed_scope(
         current_group_ids = [group.id for group in persona.groups]
         current_is_public = persona.is_public
     requested_group_ids = (
-        list(request.groups) if request.groups is not None else current_group_ids
+        list(requested_groups) if requested_groups is not None else current_group_ids
     )
     # Personal (no-group) agent: not a group-scoped resource, so nothing to authorize.
     if not current_group_ids and not requested_group_ids:
@@ -624,13 +627,6 @@ def create_update_persona(
             else None
         )
 
-        # Featured persona validation
-        if create_persona_request.is_featured:
-            if not has_global_permission(user, Permission.MANAGE_AGENTS):
-                raise ValueError(
-                    "Only users with agent management permissions can make a featured persona"
-                )
-
         # Convert incoming string UUIDs to UUID objects for DB operations
         converted_user_file_ids = None
         if create_persona_request.user_file_ids is not None:
@@ -641,6 +637,16 @@ def create_update_persona(
             except Exception:
                 raise ValueError("Invalid user_file_ids; must be UUID strings")
 
+        # On a create, null means none: a create can reuse a deleted agent of
+        # the same name, which must not keep that agent's prompts or tools.
+        creating = persona_id is None
+        system_prompt = create_persona_request.system_prompt
+        task_prompt = create_persona_request.task_prompt
+        tool_ids = create_persona_request.tool_ids
+        if creating:
+            system_prompt = system_prompt or ""
+            task_prompt = task_prompt or ""
+            tool_ids = tool_ids or []
         persona = upsert_persona(
             persona_id=persona_id,
             user=user,
@@ -648,22 +654,22 @@ def create_update_persona(
             description=create_persona_request.description,
             name=create_persona_request.name,
             document_set_ids=create_persona_request.document_set_ids,
-            tool_ids=create_persona_request.tool_ids,
+            tool_ids=tool_ids,
             integration_links=create_persona_request.integrations,
             is_public=create_persona_request.is_public,
             default_model_configuration_id=create_persona_request.default_model_configuration_id,
             starter_messages=create_persona_request.starter_messages,
-            system_prompt=create_persona_request.system_prompt,
-            task_prompt=create_persona_request.task_prompt,
+            system_prompt=system_prompt,
+            task_prompt=task_prompt,
             datetime_aware=create_persona_request.datetime_aware,
             replace_base_system_prompt=create_persona_request.replace_base_system_prompt,
+            allow_delegation=create_persona_request.allow_delegation,
             uploaded_image_id=create_persona_request.uploaded_image_id,
             icon_name=create_persona_request.icon_name,
             display_priority=create_persona_request.display_priority,
             remove_image=create_persona_request.remove_image,
             search_start_date=create_persona_request.search_start_date,
             label_ids=create_persona_request.label_ids,
-            is_featured=create_persona_request.is_featured,
             user_file_ids=converted_user_file_ids,
             commit=False,
             hierarchy_node_ids=create_persona_request.hierarchy_node_ids,
@@ -683,6 +689,11 @@ def create_update_persona(
             group_ids=create_persona_request.groups,
             original_is_public=original_is_public,
         )
+        # A new agent is on for its creator.
+        if persona_id is None:
+            write_persona_preferences__no_commit(
+                user.id, [persona.id], True, db_session
+            )
         db_session.commit()
 
     except ValueError as e:
@@ -708,6 +719,20 @@ def create_update_persona(
     snapshot = FullPersonaSnapshot.from_model(persona)
     snapshot.integrations = list_persona_integration_snapshots(persona.id, db_session)
     return snapshot
+
+
+def lock_persona_for_share__no_commit(persona_id: int, db_session: Session) -> None:
+    """Lock the agent row before a caller reads its shares to merge them, so a
+    concurrent share cannot land between the read and the write. Loaded share
+    rows are dropped, so the next read sees the state after the lock."""
+    persona = db_session.execute(
+        select(Persona)
+        .where(Persona.id == persona_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if persona is not None:
+        db_session.expire(persona, ["user_shares", "group_shares"])
 
 
 def update_persona_shared(
@@ -1514,6 +1539,17 @@ def _mark_files_need_persona_sync(
     )
 
 
+def lock_persona_for_save__no_commit(persona_id: int, db_session: Session) -> None:
+    """Serializes the saves of one agent until the transaction ends, also its
+    persona__integration rows. Read the stored values after this, so a save
+    does not put back values that another save changed."""
+    db_session.execute(
+        select(Persona.id)
+        .where(Persona.id == persona_id)
+        .with_for_update(key_share=True)
+    )
+
+
 def upsert_persona(
     user: User | None,
     name: str,
@@ -1534,16 +1570,16 @@ def upsert_persona(
     uploaded_image_id: str | None = None,
     icon_name: str | None = None,
     display_priority: int | None = None,
-    is_listed: bool | None = None,
     remove_image: bool | None = None,
     search_start_date: datetime | None = None,
     builtin_persona: bool = False,
-    is_featured: bool | None = None,
+    installation_policy: PluginInstallationPolicy | None = None,
     label_ids: list[int] | None = None,
     user_file_ids: list[UUID] | None = None,
     hierarchy_node_ids: list[int] | None = None,
     document_ids: list[str] | None = None,
     replace_base_system_prompt: bool = False,
+    allow_delegation: bool | None = None,
 ) -> Persona:
     """
     NOTE: This operation cannot update persona configuration options that
@@ -1585,12 +1621,7 @@ def upsert_persona(
     if existing_persona is not None and (
         integration_links is not None or tool_ids is not None
     ):
-        # Serializes the writes of persona__integration rows of one agent.
-        db_session.execute(
-            select(Persona.id)
-            .where(Persona.id == existing_persona.id)
-            .with_for_update(key_share=True)
-        )
+        lock_persona_for_save__no_commit(existing_persona.id, db_session)
 
     # Built-in tools stay on persona__tool. An old custom or MCP tool id adds
     # its integration; old rows of those tools stay as they are.
@@ -1720,8 +1751,13 @@ def upsert_persona(
         if not attached_documents and document_ids:
             raise ValueError("documents not found or not accessible")
 
-    # ensure all specified tools are valid
-    if tools:
+    # A tool must be available when a save adds it. A tool that the agent
+    # already has stays, also one that became unavailable since.
+    stored_tool_ids = (
+        {tool.id for tool in existing_persona.tools} if existing_persona else set()
+    )
+    added_tools = [tool for tool in tools or [] if tool.id not in stored_tool_ids]
+    if added_tools:
         if user_files is not None:
             files_after_save: Sequence[UserFile] = user_files
         elif existing_persona is not None:
@@ -1729,7 +1765,7 @@ def upsert_persona(
             files_after_save = existing_persona.user_files
         else:
             files_after_save = ()
-        validate_persona_tools(tools, db_session, files_after_save)
+        validate_persona_tools(added_tools, db_session, files_after_save)
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.
@@ -1747,7 +1783,7 @@ def upsert_persona(
         existing_persona.deleted = False  # Un-delete if previously deleted
         # Publishing (org-wide public) is owner-or-admin — matches the share route and the
         # publish projection. An editor-shared user may edit content but not flip an agent
-        # they don't own to public; the change is silently dropped, like is_listed/is_featured.
+        # they don't own to public; the change is silently dropped.
         if is_public is not None and (
             user is None or can_delete_persona(user, existing_persona, db_session)
         ):
@@ -1759,16 +1795,14 @@ def upsert_persona(
         if label_ids is not None:
             existing_persona.labels.clear()
             existing_persona.labels = labels or []
-        # Featured/listed changes are curator/admin-only (ENG-4179): shared
-        # editors saving the form must never flip them, so non-privileged
-        # updates silently preserve the stored values.
+        # Policy changes are curator/admin-only (ENG-4179): shared editors
+        # saving the form must never flip it, so non-privileged updates
+        # silently preserve the stored value.
         user_can_set_admin_flags = user is None or has_global_permission(
             user, Permission.MANAGE_AGENTS
         )
-        if is_listed is not None and user_can_set_admin_flags:
-            existing_persona.is_listed = is_listed
-        if is_featured is not None and user_can_set_admin_flags:
-            existing_persona.is_featured = is_featured
+        if installation_policy is not None and user_can_set_admin_flags:
+            existing_persona.installation_policy = installation_policy
         # Update embedded prompt fields if provided
         if system_prompt is not None:
             existing_persona.system_prompt = system_prompt
@@ -1777,6 +1811,8 @@ def upsert_persona(
         if datetime_aware is not None:
             existing_persona.datetime_aware = datetime_aware
         existing_persona.replace_base_system_prompt = replace_base_system_prompt
+        if allow_delegation is not None or recycling_deleted:
+            existing_persona.allow_delegation = bool(allow_delegation)
 
         # Do not delete any associations manually added unless
         # a new updated list is provided
@@ -1825,6 +1861,7 @@ def upsert_persona(
             task_prompt=task_prompt or "",
             datetime_aware=(datetime_aware if datetime_aware is not None else True),
             replace_base_system_prompt=replace_base_system_prompt,
+            allow_delegation=bool(allow_delegation),
             document_sets=document_sets or [],
             default_model_configuration_id=default_model_configuration_id,
             starter_messages=starter_messages,
@@ -1832,9 +1869,10 @@ def upsert_persona(
             uploaded_image_id=uploaded_image_id,
             icon_name=icon_name,
             display_priority=display_priority,
-            is_listed=(is_listed if is_listed is not None else True),
             search_start_date=search_start_date,
-            is_featured=(is_featured if is_featured is not None else False),
+            installation_policy=(
+                installation_policy or PluginInstallationPolicy.AVAILABLE
+            ),
             user_files=user_files or [],
             labels=labels or [],
             hierarchy_nodes=hierarchy_nodes or [],
@@ -1844,6 +1882,12 @@ def upsert_persona(
         if user_files:
             _mark_files_need_persona_sync(db_session, [uf.id for uf in user_files])
         persona = new_persona
+    if persona.allow_delegation and not persona.description.strip():
+        if allow_delegation:
+            raise ValueError("An agent that Onyx can call needs a description.")
+        # A client that does not send the setting, such as Terraform, cleared
+        # the description: Onyx can no longer call the agent.
+        persona.allow_delegation = False
     # flush the session so that the persona has an ID
     db_session.flush()
     if integration_links is not None or tool_ids is not None:
@@ -1929,34 +1973,6 @@ def _write_persona_integrations(
         if len(locked) != len(added):
             raise ValueError(no_access)
     write_persona_integration_links__no_commit(persona_id, links, db_session)
-
-
-def update_persona_featured(
-    persona_id: int,
-    is_featured: bool,
-    db_session: Session,
-    user: User,
-) -> None:
-    persona = fetch_persona_by_id_for_user(
-        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
-    )
-
-    persona.is_featured = is_featured
-    db_session.commit()
-
-
-def update_persona_visibility(
-    persona_id: int,
-    is_listed: bool,
-    db_session: Session,
-    user: User,
-) -> None:
-    persona = fetch_persona_by_id_for_user(
-        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
-    )
-
-    persona.is_listed = is_listed
-    db_session.commit()
 
 
 _INDEXING_USER_FILE_STATUSES = frozenset(
@@ -2232,6 +2248,10 @@ def update_default_assistant_configuration(
 
     db_session.commit()
     return persona
+
+
+def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
+    return db_session.get_one(Persona, persona_id)
 
 
 def user_can_access_persona(
