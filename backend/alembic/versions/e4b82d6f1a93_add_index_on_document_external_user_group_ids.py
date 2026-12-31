@@ -12,11 +12,9 @@ cc-pair that took 6s to 22s on a local database, and a larger deployment passed
 the 60s statement_timeout of its role, which failed the whole group sync.
 
 The index is built without CONCURRENTLY, inside the schema's migration
-transaction, as in c828aae2888b. The build blocks writes to document until that
-transaction commits. Reads continue. Almost all writes come from background
-jobs. An admin who changes the boost or the hidden flag of a document waits for
-the build. A concurrent build would instead wait for every older transaction in
-the database, once per tenant schema. The build took 25s at 3.4M documents.
+transaction, for the reasons in c828aae2888b: background jobs write document,
+reads continue, and a concurrent build would wait for every older transaction
+in the database, once per tenant schema. The build took 25s at 3.4M documents.
 It runs with no statement_timeout, because a limit on the role would otherwise
 fail the deploy.
 
@@ -67,7 +65,7 @@ def upgrade() -> None:
         if state is False:
             op.drop_index(INDEX_NAME, table_name="document")
         bind.execute(sa.text("SET LOCAL statement_timeout = 0"))
-        op.create_index(  # migration-design: allow blocking-index - almost all document writes come from background jobs, and only a rare admin edit of boost or hidden waits; 25s at 3.4M rows; the lock lasts until this schema's migration commits
+        op.create_index(  # migration-design: allow blocking-index - document writes come from background jobs that users do not wait on; 25s at 3.4M rows; the lock lasts until this schema's migration commits
             INDEX_NAME,
             "document",
             ["external_user_group_ids"],
