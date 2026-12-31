@@ -117,11 +117,13 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
 
             @contextlib.contextmanager
             def open_transaction() -> Generator[Session, None, None]:
+                last_error: OperationalError | None = None
                 for i in range(_NUM_LOCK_ATTEMPTS):
                     with get_session_with_current_tenant() as db_session:
                         try:
                             _acquire_user_file_locks(db_session, user_file_ids)
                         except OperationalError as e:
+                            last_error = e
                             logger.warning(
                                 "Failed to acquire locks for user files on attempt %s, retrying. Error: %s",
                                 i,
@@ -136,7 +138,7 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
 
                 raise RuntimeError(
                     f"Failed to acquire locks after {_NUM_LOCK_ATTEMPTS} attempts for user files: {user_file_ids}"
-                )
+                ) from last_error
 
             yield open_transaction
 

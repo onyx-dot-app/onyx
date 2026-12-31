@@ -329,6 +329,9 @@ class LocalFileConnector(LoadConnector, SlimConnector):
         # Not an __init__ parameter, so it stays out of the connector config.
         # The user file loader sets it to False to keep spreadsheet content.
         self.skip_spreadsheet_content: bool = SKIP_SPREADSHEET_CONTENT
+        # Not an __init__ parameter either. The user file loader sets it to True:
+        # a file that cannot be read raises, and does not look empty.
+        self.fail_on_error = False
         self.batch_size = batch_size
         self.pdf_pass: str | None = None
         self._zip_metadata_file_id = zip_metadata_file_id
@@ -357,7 +360,7 @@ class LocalFileConnector(LoadConnector, SlimConnector):
                     file_id,
                     zip_metadata,
                     metadata_uploaded_at=metadata_uploaded_at,
-                    fail_on_error=False,
+                    fail_on_error=self.fail_on_error,
                 )
             )
 

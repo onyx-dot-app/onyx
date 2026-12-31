@@ -508,16 +508,17 @@ def consume_user_file_processing_attempt(
     return counted.processing_attempts
 
 
-def mark_user_file_failed(
-    db_session: Session, user_file_id: UUID, pickup: int | None
-) -> None:
-    """Mark the file FAILED, unless it is being deleted or a pickup after
-    `pickup` (its `processing_attempts`) started. The later pickup then decides.
+def end_user_file_pickup(
+    db_session: Session, user_file_id: UUID, pickup: int | None, status: UserFileStatus
+) -> bool:
+    """Set the status after a pickup, unless the file is being deleted or a pickup
+    after `pickup` (its `processing_attempts`) started. The later pickup then
+    decides. Returns whether the status was set.
 
     `pickup` is None when the error came before the count. The next pickup takes the
     file then, and another worker can have it already. Only a file that the caller
-    claimed as INDEXING is marked, because no pickup finds it again."""
-    db_session.execute(
+    claimed as INDEXING gets the status, because no pickup finds it again."""
+    ended = db_session.scalar(
         update(UserFile)
         .where(
             UserFile.id == user_file_id,
@@ -528,9 +529,11 @@ def mark_user_file_failed(
                 else UserFile.processing_attempts == pickup
             ),
         )
-        .values(status=UserFileStatus.FAILED)
+        .values(status=status)
+        .returning(UserFile.id)
     )
     db_session.commit()
+    return ended is not None
 
 
 def get_user_file_processing_info(

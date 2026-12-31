@@ -12,9 +12,16 @@ from onyx.background.celery.celery_redis import (
     celery_get_broker_client,
     celery_get_queue_length,
 )
+from onyx.background.celery.tasks.user_file_processing.transient_errors import (
+    is_transient_error,
+)
 from onyx.background.task_utils import send_user_file_delete_task
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
+from onyx.cache.interface import (
+    CACHE_TRANSIENT_ERRORS,
+    CacheLockAcquisitionError,
+    CacheLockLostError,
+)
 from onyx.cache.lease import cache_lease
 from onyx.chat.incognito import (
     sweep_incognito_generated_files,
@@ -29,6 +36,7 @@ from onyx.configs.constants import (
     CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES,
     USER_FILE_DELETE_MAX_QUEUE_DEPTH,
+    USER_FILE_PROCESSING_MAX_ATTEMPTS,
     USER_FILE_PROCESSING_MAX_QUEUE_DEPTH,
     USER_FILE_PROJECT_SYNC_MAX_QUEUE_DEPTH,
     DocumentSource,
@@ -54,12 +62,12 @@ from onyx.db.user_file import (
     add_user_file__no_commit,
     consume_user_file_processing_attempt,
     delete_user_file__no_commit,
+    end_user_file_pickup,
     fetch_user_file_ids_by_status,
     fetch_user_file_ids_needing_sync,
     fetch_user_files_with_access_relationships,
     get_user_file_by_pk,
     lock_user_file_statuses,
-    mark_user_file_failed,
     mark_user_file_needs_project_sync,
     mark_user_file_reconcile_pending,
 )
@@ -100,6 +108,11 @@ from onyx.utils.variable_functionality import global_version
 _USER_FILE_WRITE_LOCK_WAIT_S = 30
 
 
+# Waits after the first and the second pickup that failed with an error that can
+# pass. The pickups then cover an outage of about 6 minutes.
+_RETRY_DELAYS_S = (60, 5 * 60)
+
+
 def _as_uuid(value: str | UUID) -> UUID:
     """Return a UUID, accepting either a UUID or a string-like value."""
     return value if isinstance(value, UUID) else UUID(str(value))
@@ -118,6 +131,13 @@ def _user_file_queued_key(user_file_id: str | UUID) -> str:
     in flight.
     """
     return f"{OnyxRedisLocks.USER_FILE_QUEUED_PREFIX}:{user_file_id}"
+
+
+def _user_file_retry_wait_key(user_file_id: str | UUID) -> str:
+    """Key that exists while a file waits after a pickup that failed for a moment.
+    Each pickup obeys it, also one whose task was queued before the failure. It
+    expires, and a lost key only ends the wait early."""
+    return f"{OnyxRedisLocks.USER_FILE_RETRY_WAIT_PREFIX}:{user_file_id}"
 
 
 def user_file_project_sync_lock_key(user_file_id: str | UUID) -> str:
@@ -363,6 +383,7 @@ def _load_user_file_documents(
     connector.load_credentials({})
     # User files keep their spreadsheet content regardless of the setting.
     connector.skip_spreadsheet_content = False
+    connector.fail_on_error = True
 
     # User files aren't attempt-scoped, so the docfetching staging reapers don't cover them.
     staging_callback, staged_csv_ids = build_tracking_raw_file_callback(
@@ -462,10 +483,14 @@ def _process_user_file_with_indexing(
         or index_pipeline_result.total_docs != len(documents)
         or index_pipeline_result.total_chunks == 0
     ):
-        for failure in index_pipeline_result.failures:
-            if isinstance(failure.exception, CacheLockLostError):
-                raise failure.exception
-        raise RuntimeError(f"Indexing pipeline failed for user file {user_file_id}")
+        cause = next(
+            (f.exception for f in index_pipeline_result.failures if f.exception), None
+        )
+        if isinstance(cause, CacheLockLostError):
+            raise cause
+        raise RuntimeError(
+            f"Indexing pipeline failed for user file {user_file_id}"
+        ) from cause
 
     request_refresh_for_new_documents(tenant_id)
     _dual_write_new_file_to_secondary(user_file_id, documents, tenant_id)
@@ -634,22 +659,67 @@ def process_user_file_impl(
     """
     task_logger.info(f"process_user_file_impl - Starting id={user_file_id}")
     if not redis_locking:
-        _process_user_file(user_file_id, tenant_id)
+        _process_user_file(user_file_id, tenant_id, can_retry=False)
         return
 
     get_redis_client(tenant_id=tenant_id).delete(_user_file_queued_key(user_file_id))
-    with cache_lease(
-        get_cache_backend(tenant_id=tenant_id), _user_file_lock_key(user_file_id)
-    ) as held:
+    cache = get_cache_backend(tenant_id=tenant_id)
+    with cache_lease(cache, _user_file_lock_key(user_file_id)) as held:
         if not held:
             task_logger.info(
                 f"process_user_file_impl - Lock held, skipping user_file_id={user_file_id}"
             )
             return
-        _process_user_file(user_file_id, tenant_id)
+        # Under the lease, so the failure of the pickup before this one is known.
+        if cache.exists(_user_file_retry_wait_key(user_file_id)):
+            task_logger.info(
+                f"process_user_file_impl - Waiting for a retry, skipping user_file_id={user_file_id}"
+            )
+            return
+        _process_user_file(user_file_id, tenant_id, can_retry=True)
 
 
-def _process_user_file(user_file_id: str, tenant_id: str) -> None:
+def _end_failed_pickup(
+    user_file_id: str,
+    tenant_id: str,
+    pickup: int | None,
+    error: Exception,
+    *,
+    can_retry: bool,
+) -> None:
+    """Leave the file to a later pickup when the error can pass and a pickup is
+    left. Else mark it FAILED. `pickup` is None when the pickup is not counted yet."""
+    retry = (
+        can_retry
+        and pickup is not None
+        and pickup < USER_FILE_PROCESSING_MAX_ATTEMPTS
+        and is_transient_error(error)
+    )
+    with get_session_with_current_tenant() as db_session:
+        ended = end_user_file_pickup(
+            db_session,
+            _as_uuid(user_file_id),
+            pickup,
+            UserFileStatus.PROCESSING if retry else UserFileStatus.FAILED,
+        )
+    if not ended or not retry or pickup is None:
+        return
+    delay = _RETRY_DELAYS_S[min(pickup, len(_RETRY_DELAYS_S)) - 1]
+    task_logger.warning(
+        f"process_user_file_impl - Retry in {delay}s after pickup {pickup} id={user_file_id}"
+    )
+    try:
+        get_cache_backend(tenant_id=tenant_id).set(
+            _user_file_retry_wait_key(user_file_id), 1, ex=delay
+        )
+    except CACHE_TRANSIENT_ERRORS:
+        # The beat needs Redis too, so it sends the file when Redis is back.
+        task_logger.warning(
+            f"process_user_file_impl - Could not delay the retry id={user_file_id}"
+        )
+
+
+def _process_user_file(user_file_id: str, tenant_id: str, *, can_retry: bool) -> None:
     start = time.monotonic()
     documents: list[Document] = []
     pickup: int | None = None
@@ -729,8 +799,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
             task_logger.exception(
                 f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"
             )
-            with get_session_with_current_tenant() as db_session:
-                mark_user_file_failed(db_session, _as_uuid(user_file_id), pickup)
+            _end_failed_pickup(user_file_id, tenant_id, pickup, e, can_retry=can_retry)
             return
 
         elapsed = time.monotonic() - start
@@ -738,9 +807,7 @@ def _process_user_file(user_file_id: str, tenant_id: str) -> None:
             f"process_user_file_impl - Finished id={user_file_id} docs={len(documents)} elapsed={elapsed:.2f}s"
         )
     except Exception as e:
-        with get_session_with_current_tenant() as db_session:
-            mark_user_file_failed(db_session, _as_uuid(user_file_id), pickup)
-
+        _end_failed_pickup(user_file_id, tenant_id, pickup, e, can_retry=can_retry)
         task_logger.exception(
             f"process_user_file_impl - Error processing file id={user_file_id} - {e.__class__.__name__}"
         )
