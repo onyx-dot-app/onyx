@@ -108,6 +108,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
 
     - **`stop`**: Signals the end of the entire stream. There is no end packet for the answer itself
     - **`section_end`**: Marks the completion of one block (reasoning, a tool call, the answer, etc.)
+    - **`quiet_end`**: The Agent added nothing after the answers of the Agents that the message named, and its own steps only read. A client can hide those steps. You can ignore this packet
     - **`chat_heartbeat`**: Keepalive during silent stretches. It carries no state
     - **`error`**: Reports a failure. The stream ends after it
   </Accordion>

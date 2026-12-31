@@ -122,6 +122,8 @@ def search_memory(
 class _PastChatTool(Tool):
     """What the tools over the user's earlier chats share."""
 
+    read_only = True
+
     id = None
     rank = ToolRank.MEMORY
     code_mode_exposure = CodeModeExposure.DEFERRED

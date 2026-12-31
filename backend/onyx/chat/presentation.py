@@ -48,11 +48,11 @@ from onyx.chat.models import (
     recorded_mentions,
 )
 from onyx.chat.renderer import (
-    HIDDEN_TOOLS,
     MessageRenderer,
     ResponseLayout,
     ToolRenderer,
     approval_outcome,
+    is_hidden_call,
     question_resolved,
     tool_renderer,
 )
@@ -83,6 +83,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionRequest,
     UserMessagePacket,
 )
+from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME
 from onyx.tools.models import (
     CONNECTION_OFFER_RESPONSE_TYPE,
     CustomToolCallSummary,
@@ -97,6 +98,9 @@ from onyx.tools.tool_implementations.connectors.models import ConnectionOffer
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.question.models import ElicitationPrompt
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    scripted_mention_agent_id,
+)
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_START_TOOL_NAMES,
 )
@@ -267,6 +271,7 @@ def message_presentation(metadata: BaseModel | None) -> MessageRendering:
         presentation.document_ids = [doc.document_id for doc in metadata.documents]
         presentation.pre_answer_seconds = metadata.elapsed_seconds
         presentation.context = metadata.context
+        presentation.ends_quietly = metadata.ends_quietly
     elif isinstance(metadata, ResearchMessageMetadata):
         presentation.pre_answer_seconds = metadata.elapsed_seconds
         presentation.is_clarification = metadata.phase == ResearchPhase.CLARIFICATION
@@ -458,8 +463,12 @@ class ResponsePresenter:
         emitter: Emitter,
         *,
         tool_ids: Mapping[str, int | None] | None = None,
+        mention_names: Mapping[int, str] | None = None,
     ) -> None:
+        """`mention_names`: the names of the agents that the turn's question
+        names with `@`, by agent ID, for their approval and question cards."""
         self.tool_ids = tool_ids or {}
+        self.mention_names = mention_names or {}
         self.emitter = emitter
         self.layout = ResponseLayout()
         self.renderers: dict[str, MessageRenderer] = {}
@@ -526,7 +535,7 @@ class ResponsePresenter:
             calls = [
                 call
                 for call in event.message.tool_calls
-                if call.name not in HIDDEN_TOOLS
+                if not is_hidden_call(call.name, call.id)
             ]
             for call in calls:
                 tool_placement = renderer.tool_placement(call.id)
@@ -543,7 +552,7 @@ class ResponsePresenter:
         elif isinstance(
             event, (InputRequiredEvent, InputEndedEvent, ToolResultAmendedEvent)
         ):
-            if event.tool_call.name in HIDDEN_TOOLS:
+            if is_hidden_call(event.tool_call.name, event.tool_call.id):
                 return
             key = (event.run_id, event.message_id, event.tool_call.id)
             tool = self.tools.get(key)
@@ -578,8 +587,36 @@ class ResponsePresenter:
                         obj=overall_stop(event.outcome, event.failure),
                     )
                 )
+        output = self._named_agents_requests(output, parent)
         for packet in output:
             self.emitter.emit(packet)
+
+    def _named_agents_requests(
+        self, output: list[Packet], parent: ToolRenderer | None
+    ) -> list[Packet]:
+        """A named agent's requests show on its call under its name, as a
+        background agent's do."""
+        if parent is None:
+            return output
+        agent_id = scripted_mention_agent_id(
+            parent.call.name, parent.call.id, parent.call.arguments
+        )
+        name = self.mention_names.get(agent_id) if agent_id is not None else None
+        return [_asked_by(packet, name) for packet in output] if name else output
+
+
+def _asked_by(packet: Packet, agent_name: str) -> Packet:
+    """`packet` with `agent_name` on an approval request or a question that
+    names no agent."""
+    obj = packet.obj
+    if (
+        isinstance(obj, (ToolApprovalRequest, ToolQuestionRequest))
+        and not obj.agent_name
+    ):
+        return packet.model_copy(
+            update={"obj": obj.model_copy(update={"agent_name": agent_name})}
+        )
+    return packet
 
 
 def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
@@ -711,7 +748,11 @@ def replay_response(
             run_documents[response.run_id] = documents_so_far
         renderer = MessageRenderer(setting, documents_so_far, layout, parent)
         packets.extend(renderer.complete(message))
-        calls = [call for call in message.tool_calls if call.name not in HIDDEN_TOOLS]
+        calls = [
+            call
+            for call in message.tool_calls
+            if not is_hidden_call(call.name, call.id)
+        ]
         if not calls:
             continue
         for call in calls:
@@ -852,20 +893,28 @@ def replay_response(
                 ):
                     continue
                 renderer_of_call.has_child_output = True
-                packets.extend(
-                    replay_response(
-                        child,
-                        records,
-                        settings,
-                        documents,
-                        layout,
-                        tool_placement,
-                        approvals=approvals,
-                        questions=questions,
-                        open_calls=open_calls,
-                        run_documents=run_documents,
-                    )
+                child_packets = replay_response(
+                    child,
+                    records,
+                    settings,
+                    documents,
+                    layout,
+                    tool_placement,
+                    approvals=approvals,
+                    questions=questions,
+                    open_calls=open_calls,
+                    run_documents=run_documents,
                 )
+                # A named agent's requests show under its name, as live.
+                if (
+                    call.name == ASK_MENTIONED_AGENT_TOOL_NAME
+                    and child.agent_description
+                ):
+                    child_packets = [
+                        _asked_by(packet, child.agent_description)
+                        for packet in child_packets
+                    ]
+                packets.extend(child_packets)
             if open_calls is not None:
                 open_calls[(response.run_id, message_id, call.id)] = renderer_of_call
             if not waits:

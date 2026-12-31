@@ -403,6 +403,7 @@ class _PluginOfferTool(ConnectorTool):
 
 
 class SearchPluginsTool(ConnectorTool):
+    read_only = True
     rank = ToolRank.CONNECTOR_SEARCH
     name = SEARCH_PLUGINS_TOOL_NAME
     display_name = "Search plugins"
@@ -499,6 +500,7 @@ def _registry_result(
 
 
 class SearchMcpRegistryTool(ConnectorTool):
+    read_only = True
     rank = ToolRank.CONNECTOR_SEARCH
     name = SEARCH_MCP_REGISTRY_TOOL_NAME
     display_name = "Search connectors"

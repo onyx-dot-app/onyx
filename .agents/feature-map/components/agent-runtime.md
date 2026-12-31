@@ -30,7 +30,8 @@ document does not repeat it.
 - **Foreground children.** A tool can start a child through
   `ToolInvocation.agents.spawn_agent`, return a `ChildRunWait` and set
   `result_from_children` instead of blocking. The parent run then suspends
-  until the child ends. No product tool does this ([[#wire-module]]).
+  until the child ends. `AskMentionedAgentTool` does this for each agent that
+  a question names with `@` ([[#wire-module]]).
 - **Independent children.** Chat agents and their children expose controls from
   `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls. Children survive
   the root response. A subagent must incorporate the results of children it spawns before
@@ -141,7 +142,8 @@ prompt holds and the compaction prompt text.
 
 ```
 Agent (history, checkpoint, tools, feature, on_drained)
-  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step,
+  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step /
+       accepts_empty_answer,
        before_tool_call / prepare_tool_result / after_tool_call /
        on_finish / on_suspend hooks; capture_state)
   start() -> Run (one request, step budget, own cancellation signal,
@@ -253,7 +255,10 @@ Agent (history, checkpoint, tools, feature, on_drained)
 | `AgentFeature` | `ChatFeature`. It builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds it for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. A checkpoint whose feature state is not `ChatFeatureState`, such as a parked run of the retired deep research agents, raises `CheckpointVersionError`. The resume then saves the response as failed with `RESUME_UPDATED_MESSAGE` (`chat/run_store.py:resume_failure`). |
 | `AgentTool` | `tools/interface.py:Tool.bind`. |
 
-**Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
+**Live paths.** One product tool returns `ChildRunWait`: the root's
+`ask_mentioned_agent` (`tools/tool_implementations/subagents/mention_tools.py`)
+waits on a foreground child per agent that the question names
+([[core-chat-loop#mentioned-agents]]).
 Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates each call that a run tool's
 `AgentTool.approval_tool` names (read per call, so a code mode function that
@@ -448,8 +453,8 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   latency, peak memory, garbage collection time and what stays alive.
 - `new-feature` **Build a new feature on the runtime.** Start from
   [[#run-by-hand]], then settle these:
-  - For a foreground child inside chat, no product feature is an example. The
-    package README shows the tool.
+  - For a foreground child inside chat, `AskMentionedAgentTool`
+    (`tools/tool_implementations/subagents/mention_tools.py`) is the example.
     Return `ChildRunWait` and set `result_from_children`. The chat adapters then
     save and own the child for one run. Incognito chats have no children. To
     rerun it, add a `restoration_config` and a branch in

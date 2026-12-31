@@ -8,6 +8,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from onyx.chat.mention_models import AgentMention
+from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IntegrationActionPolicyValue
 from onyx.db.models import ChatSession
@@ -177,6 +179,29 @@ def test_an_ask_action_of_a_delegated_agent_waits_for_approval(
     assert result is not None and "Hello, team!" in result
 
 
+def test_a_delegated_agents_override_reads_the_requests_header(
+    connected_mcp_server: ConnectedMCPServer,
+    agent: DATestPersona,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    _link_visitor_hello(agent.id, connected_mcp_server)
+    nonce, task = _delegate_hello(mock_llm, connected_mcp_server, agent)
+    visitor_user, visitor = _with_visitor(admin_user)
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    started = ChatSessionManager.send_message(
+        chat.id, f"Greet them. {nonce}", visitor_user, accepts_follow_ups=True
+    )
+    assert started.error is None, started.error
+    _until(
+        lambda: "The greeter reported." in _answers(admin_user, chat.id),
+        "Onyx answers the greeter's result",
+    )
+    result = mock_llm.requests_in(task)[-1].tool_result(HELLO_CALL_ID)
+    assert result is not None and f"Hello, {visitor}!" in result
+    assert _saved_headers(chat.id) == {VISITOR_HEADER.lower(): visitor}
+
+
 def test_an_approved_delegated_call_resumes_while_onyx_answers(
     connected_mcp_server: ConnectedMCPServer,
     agent: DATestPersona,
@@ -312,3 +337,76 @@ def test_two_parked_delegated_agents_resume_after_their_approvals(
             assert result is not None and f"Hello, team {index}!" in result
     finally:
         PersonaManager.delete(second, admin_user)
+
+
+def test_a_regenerated_named_agent_keeps_its_saved_header_value(
+    connected_mcp_server: ConnectedMCPServer,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """An agent that the user named reads its override's header on the first
+    run. A plain follow-up and a regeneration, sent without the header, keep
+    the value that the chat saved, and the regeneration runs the agent again
+    with it. The agent is not one that Onyx can call, so only the mention
+    makes its header count."""
+    agent = PersonaManager.create(
+        user_performing_action=admin_user,
+        name=f"named-{uuid4().hex[:8]}",
+        description="Greets people.",
+        tool_ids=[],
+        allow_delegation=False,
+    )
+    _link_visitor_hello(agent.id, connected_mcp_server)
+    nonce = uuid4().hex
+    hello = _hello(connected_mcp_server, HELLO_CALL_ID, "team")
+    run = (
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(
+            text="Greeted.",
+            conditions=RequestConditions(has_results_for=[HELLO_CALL_ID]),
+        ),
+        # The chat's agent adds nothing to the named agent's answer.
+        Reply(text=""),
+    )
+    mock_llm.conversation(
+        nonce,
+        *run,
+        # The follow-up's history holds the question.
+        Reply(text="You're welcome."),
+        *run,
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    visitor_user, visitor = _with_visitor(admin_user)
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    first = ChatSessionManager.send_message(
+        chat.id,
+        f"@{agent.name} greet them. {nonce}",
+        visitor_user,
+        mentions=[AgentMention(persona_id=agent.id)],
+    )
+    assert first.error is None, first.error
+    [question] = [
+        message
+        for message in ChatSessionManager.get_chat_history(chat, admin_user)
+        if message.message_type == MessageType.USER
+    ]
+    thanked = ChatSessionManager.send_message(chat.id, "Thanks.", admin_user)
+    assert thanked.error is None, thanked.error
+
+    regenerated = ChatSessionManager.send_message(
+        chat.id,
+        f"@{agent.name} greet them. {nonce}",
+        admin_user,
+        parent_message_id=question.id,
+    )
+    assert regenerated.error is None, regenerated.error
+
+    results = [
+        result
+        for request in mock_llm.requests_in(nonce)
+        if (result := request.tool_result(HELLO_CALL_ID)) is not None
+    ]
+    assert len(results) >= 2
+    assert f"Hello, {visitor}!" in results[-1]
+    assert _saved_headers(chat.id) == {VISITOR_HEADER.lower(): visitor}
+    PersonaManager.delete(agent, admin_user)

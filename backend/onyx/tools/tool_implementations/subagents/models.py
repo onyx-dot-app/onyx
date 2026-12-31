@@ -56,3 +56,14 @@ class WaitAgentArguments(BaseModel):
     @classmethod
     def _empty_means_all(cls, targets: list[str] | None) -> list[str] | None:
         return targets or None
+
+
+class MentionAnswerDetails(BaseModel):
+    """A named agent's answer: the result holds only its text, and the
+    root's model reads these with it (`mention_results_as_input`)."""
+
+    type: Literal["mention_answer"] = "mention_answer"
+    # The agent's name as its creator wrote it; a prompt caps it.
+    agent_name: str
+    # The apps whose connect cards the agent opened and waits for.
+    connect_apps: list[str] = Field(default_factory=list)

@@ -1,7 +1,7 @@
 """Context pressure preserves the task, tool effects, and recorded history."""
 
 import threading
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -23,6 +23,7 @@ from onyx.agents.compaction import (
     count_tokens,
     history_boundaries,
     message_tokens,
+    messages_after_compaction,
     request_tokens,
     working_messages,
 )
@@ -43,6 +44,7 @@ from onyx.agents.models import (
 )
 from onyx.agents.runtime import (
     Agent,
+    AgentFeature,
     Run,
     RunFailed,
     _compact_context,
@@ -62,6 +64,7 @@ from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     CheckpointBinding,
+    PromptMetadata,
     mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
@@ -1786,6 +1789,39 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
     ]
 
 
+def _agent_answer(index: int) -> list[Message]:
+    """A question and another agent's answer, with the label that names it."""
+    return [
+        UserMessage(id=f"question-{index}", content=f"Question {index}"),
+        UserMessage(
+            id=f"label-{index}",
+            content="<agent>\nBudget Helper\n</agent>",
+            metadata=PromptMetadata(is_input_context=True, labels_next=True),
+        ),
+        AssistantMessage(
+            id=f"answer-{index}", content=[TextContent(text=f"Answer {index}")]
+        ),
+    ]
+
+
+def test_a_long_history_of_agent_answers_keeps_a_boundary_per_turn() -> None:
+    history: list[Message] = [
+        message for index in range(40) for message in _agent_answer(index)
+    ]
+
+    boundaries = history_boundaries(history, input_start=0)
+
+    # After each answer, never between a question, its label and its answer.
+    assert boundaries == [3 * (index + 1) for index in range(40)]
+    compacted = messages_after_compaction(history, boundaries[-2], summary="Earlier")
+    # The kept answer keeps its label.
+    assert [message.id for message in compacted[-3:]] == [
+        "question-39",
+        "label-39",
+        "answer-39",
+    ]
+
+
 def test_truncation_validates_boundaries_once_across_candidates() -> None:
     history: list[Message] = [
         SystemMessage(id="system", content="Keep the system instructions."),
@@ -2177,3 +2213,57 @@ def test_context_budget_of_a_model_with_a_price_tier(
         int(LIMIT * 0.85),
         recent,
     )
+
+
+class _ScriptedFirstStep(AgentFeature):
+    """A first step that the application writes: one call of `echo`."""
+
+    def bind(self) -> RunHooks:
+        return RunHooks(prepare_step=self._prepare)
+
+    def restore_state(self, state: Mapping[str, JsonValue]) -> None:  # noqa: ARG002
+        return None
+
+    def _prepare(self, step: StepInput) -> PreparedStep:
+        if step.step.index > 0:
+            return PreparedStep()
+        return PreparedStep(
+            scripted_tool_calls=[
+                ToolCall(id="scripted-0", name="echo", arguments={"value": "hi"})
+            ]
+        )
+
+
+def test_a_scripted_first_step_drops_a_checkpoint_from_another_branch() -> None:
+    """A scripted step does not compact, so it checks the checkpoint as
+    compaction does; a cutoff that the history lacks is dropped, not an
+    error before the scripted calls run."""
+    agent = Agent(
+        FakeModelClient(
+            lambda _request, _signal: AssistantMessage(
+                content=[TextContent(text="Done.")]
+            )
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(
+            messages=[UserMessage(content="Current branch")],
+            checkpoint=CompactionCheckpoint(
+                summary="Other branch", covered_through_message_id="other-branch"
+            ),
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="echo", description="Echo.", parameters={}
+                ),
+                execute=lambda _: ToolResult(content="hi"),
+            )
+        ],
+        feature=_ScriptedFirstStep(),
+    )
+    run = agent.start(max_steps=2)
+    run.result()
+    assert run.wait_for_idle(2)
+    snapshot = run.snapshot()
+    assert snapshot.status is RunStatus.COMPLETE
+    assert snapshot.checkpoint is None

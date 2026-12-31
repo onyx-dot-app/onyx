@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Collection
 from datetime import datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -42,12 +43,13 @@ from onyx.chat.models import (
     read_message_rendering,
 )
 from onyx.chat.response import restore_response_sources
-from onyx.configs.constants import MessageType
+from onyx.configs.constants import MessageType, QAFeedbackType
 from onyx.context.search.models import SavedSearchDoc
 from onyx.db.chat import (
     MAX_AGENT_HISTORY_RUNS,
     agent_path_from_ancestors,
     checkpoint_from_summary,
+    feedback_type,
     find_summary_for_ancestry,
     root_response_id,
     session_ancestors,
@@ -61,6 +63,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatMessage,
     ChatMessage__SearchDoc,
+    ChatMessageFeedback,
     ChatResponseItem,
     ChatSession,
     ToolCall,
@@ -70,6 +73,7 @@ from onyx.db.models import (
 )
 from onyx.llm.models import Message, UserMessage
 from onyx.skills.naming import (
+    MENTIONED_AGENT_PREFIX,
     called_persona_id,
 )
 
@@ -645,6 +649,101 @@ def agent_run_summaries(
     }
 
 
+def latest_feedback_by_response(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[int, QAFeedbackType]:
+    """The user's latest vote on each response; a response with no vote is
+    missing."""
+    if not response_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessageFeedback.chat_message_id, ChatMessageFeedback.is_positive)
+        .where(ChatMessageFeedback.chat_message_id.in_(response_ids))
+        .order_by(ChatMessageFeedback.id)
+    ).all()
+    votes: dict[int, QAFeedbackType] = {}
+    for response_id, is_positive in rows:
+        if response_id is None:
+            continue
+        if is_positive is None:
+            votes.pop(response_id, None)
+        else:
+            votes[response_id] = feedback_type(is_positive)
+    return votes
+
+
+def first_response_ids(
+    db_session: Session, session_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """The first response of each session that has one."""
+    if not session_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessage.chat_session_id, func.min(ChatMessage.id))
+        .where(
+            ChatMessage.chat_session_id.in_(session_ids),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .group_by(ChatMessage.chat_session_id)
+    ).all()
+    return {row[0]: row[1] for row in rows}
+
+
+class NamedAgentText(NamedTuple):
+    """What an agent that a root response named wrote, and how its latest
+    run ended."""
+
+    texts: list[str]
+    status: RunStatus | None
+    failure: RunFailure | None
+
+
+def named_agent_texts(
+    db_session: Session, response_id: int
+) -> dict[int, NamedAgentText]:
+    """The non-blank texts of the saved steps of the answer of each agent that
+    a root response named with `@` (the first response of its `mention:` child
+    chat), by agent, in order, with how that response ended. A stopped step
+    keeps the text that the agent wrote."""
+    first = aliased(ChatMessage)
+    first_response = (
+        select(func.min(first.id))
+        .where(
+            first.chat_session_id == ChatSession.id,
+            first.message_type == MessageType.ASSISTANT,
+        )
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    rows = db_session.execute(
+        select(
+            ChatSession.persona_id,
+            ChatMessage.response_status,
+            ChatMessage.response_failure,
+            ChatResponseItem.message,
+        )
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .join(ChatResponseItem, ChatResponseItem.chat_message_id == ChatMessage.id)
+        .where(
+            ChatSession.spawned_by_message_id == response_id,
+            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+            # The response of the call that named the agent, which a
+            # resumption continues; a later message to the agent is another.
+            ChatMessage.id == first_response,
+        )
+        .order_by(ChatResponseItem.step_index)
+    ).all()
+    agents: dict[int, NamedAgentText] = {}
+    for persona_id, status, failure, message in rows:
+        if persona_id is None:
+            continue
+        agent = agents.setdefault(persona_id, NamedAgentText([], None, None))
+        if text := message.text.strip():
+            agent.texts.append(text)
+        agents[persona_id] = agent._replace(status=status, failure=failure)
+    return agents
+
+
 def delegated_owners(
     db_session: Session, agent_ids: Collection[UUID]
 ) -> dict[UUID, str]:
@@ -822,3 +921,20 @@ def lookup_session_agent(
             latest.response_status if latest else None,
             latest.response_failure if latest else None,
         )
+
+
+def spawning_question(
+    db_session: Session, child_session_id: UUID
+) -> tuple[UUID, int] | None:
+    """The root chat and the question whose response started the child
+    session, or None when it is gone or is the chat's first message."""
+    child = db_session.get(ChatSession, child_session_id)
+    spawner = (
+        db_session.get(ChatMessage, child.spawned_by_message_id)
+        if child is not None and child.spawned_by_message_id is not None
+        else None
+    )
+    question = spawner.parent_message if spawner is not None else None
+    if question is None or question.parent_message_id is None:
+        return None
+    return question.chat_session_id, question.id

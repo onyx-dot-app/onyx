@@ -69,6 +69,7 @@ from onyx.chat.delegation import (
     DelegatedAgentUnavailableError,
     check_delegated_access,
 )
+from onyx.chat.mention_history import with_mention_thread
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
     AutoApprovalCall,
@@ -722,18 +723,26 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # Restoration must use the conversation's tenant, not the worker's context.
         return self._with_tenant(
             lambda: restore_subagent(
-                load_agent_history(self._input_branch, saved.id), saved.depth
+                with_mention_thread(
+                    load_agent_history(self._input_branch, saved.id),
+                    in_sandbox=self._sandbox_tools,
+                ),
+                saved.depth,
             )
         )
 
     def _child_context(self, agent_id: str, response_id: int) -> AgentState:
-        """A child run's history: the saved runs of its agent before this one.
+        """A child run's history: the saved runs of its agent before this one,
+        after the thread that a child named with `@` saw.
 
         A child's checkpoint binds to it, so any pod rebuilds the same history.
         """
         history = self._with_tenant(
-            lambda: load_agent_history(
-                self._input_branch, agent_id, before_response_id=response_id
+            lambda: with_mention_thread(
+                load_agent_history(
+                    self._input_branch, agent_id, before_response_id=response_id
+                ),
+                in_sandbox=self._sandbox_tools,
             )
         )
         return AgentState(messages=history.messages, checkpoint=history.checkpoint)

@@ -13817,7 +13817,7 @@ export interface components {
             /** Content */
             content: string;
             /** Mentions */
-            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * AccessType
@@ -14154,6 +14154,24 @@ export interface components {
             users_can_save_always_allow: boolean;
             /** Actions */
             actions: components["schemas"]["IntegrationActionView"][];
+        };
+        /**
+         * AgentMention
+         * @description An agent that the user named with `@`: it runs as
+         *     a subagent for the message, and the chat's agent stays the one that
+         *     answers. Extra fields are ignored, so a resend can pass back a recorded
+         *     mention.
+         */
+        AgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name?: string | null;
         };
         /** AgentPreferenceRequest */
         AgentPreferenceRequest: {
@@ -16106,7 +16124,7 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileDescriptor"][];
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
             /** Error */
             error?: string | null;
             error_info?: components["schemas"]["StreamingError"] | null;
@@ -16517,6 +16535,14 @@ export interface components {
             persona_id?: number | null;
             /** Agent Name */
             agent_name?: string | null;
+            /**
+             * Named By User
+             * @default false
+             */
+            named_by_user: boolean;
+            /** Answer Run Id */
+            answer_run_id?: number | null;
+            current_feedback?: components["schemas"]["QAFeedbackType"] | null;
         };
         /**
          * ChatSubagentHistory
@@ -23386,7 +23412,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["QuietEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -23634,7 +23660,7 @@ export interface components {
             deep_research: boolean;
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
-            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -23659,7 +23685,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /**
          * PendingCheck
@@ -24853,6 +24879,14 @@ export interface components {
             answered_question_request_ids: string[];
             continuation?: components["schemas"]["CurrentStreamInfo"] | null;
         };
+        /** QuietEnd */
+        QuietEnd: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "quiet_end";
+        };
         /** RawSearchRequest */
         RawSearchRequest: {
             /** Query */
@@ -24966,6 +25000,18 @@ export interface components {
          * @enum {string}
          */
         ReconciliationOption: "prune" | "full_reindex" | "both" | "nothing";
+        /** RecordedAgentMention */
+        RecordedAgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name: string;
+        };
         /**
          * RecordedIntegrationMention
          * @description An integration the user picked for a message, with its name and kind
@@ -26648,9 +26694,9 @@ export interface components {
             file_descriptors: components["schemas"]["FileDescriptor"][];
             /**
              * Mentions
-             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything.
+             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names an agent that answers this message as a subagent, also in a new chat's first message; the chat's agent stays the one that answers the chat, and adds only what the agents' answers leave out.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
             /**
              * Deep Research
              * @default false
@@ -29849,7 +29895,7 @@ export interface components {
             /** Message */
             message: string;
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * UserOAuthStatus
@@ -31247,6 +31293,7 @@ export type AgentBulkSharing = components['schemas']['AgentBulkSharing'];
 export type AgentGroupSetting = components['schemas']['AgentGroupSetting'];
 export type AgentInstallationPolicyRequest = components['schemas']['AgentInstallationPolicyRequest'];
 export type AgentIntegrationOption = components['schemas']['AgentIntegrationOption'];
+export type AgentMention = components['schemas']['AgentMention'];
 export type AgentPreferenceRequest = components['schemas']['AgentPreferenceRequest'];
 export type AgentResponseDelta = components['schemas']['AgentResponseDelta'];
 export type AgentResponseStart = components['schemas']['AgentResponseStart'];
@@ -32003,6 +32050,7 @@ export type QueryAnalyticsResponse = components['schemas']['QueryAnalyticsRespon
 export type QueryHistoryExport = components['schemas']['QueryHistoryExport'];
 export type QueryHistoryType = components['schemas']['QueryHistoryType'];
 export type QuestionAnswersResponse = components['schemas']['QuestionAnswersResponse'];
+export type QuietEnd = components['schemas']['QuietEnd'];
 export type RawSearchRequest = components['schemas']['RawSearchRequest'];
 export type ReasoningDelta = components['schemas']['ReasoningDelta'];
 export type ReasoningDone = components['schemas']['ReasoningDone'];
@@ -32013,6 +32061,7 @@ export type RecheckNotice = components['schemas']['RecheckNotice'];
 export type RecheckNoticeReason = components['schemas']['RecheckNoticeReason'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
+export type RecordedAgentMention = components['schemas']['RecordedAgentMention'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];
 export type RecordedSkillMention = components['schemas']['RecordedSkillMention'];
 export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload'];

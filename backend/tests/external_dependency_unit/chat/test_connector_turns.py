@@ -21,6 +21,7 @@ from onyx.agents.models import ExecutionStatus, InputSource, RunStatus
 from onyx.chat import execution
 from onyx.chat.connections import CardAgent, ChatConnections
 from onyx.chat.execution import chat_turn_work
+from onyx.chat.mention_models import AgentMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
@@ -1376,3 +1377,148 @@ def test_connect_on_a_called_agents_card_lets_onyx_call_the_agent_again(
     agent.deleted = True
     db_session.commit()
     assert listed() == ["Show the orders.", f"Show the orders. {second}"]
+
+
+@pytest.mark.parametrize(
+    ("shared", "code_mode"), [(False, False), (True, False), (False, True)]
+)
+def test_connect_on_a_named_agents_card_lets_onyx_continue_its_chat(
+    db_session: Session,
+    chat: tuple[User, ChatSession],
+    orders: Integration,
+    make_test_user: MakeTestUser,
+    shared: bool,
+    code_mode: bool,
+) -> None:
+    """The user names an agent with `@` whose links give Orders; Onyx cannot
+    call it (`allow_delegation` off). The agent asks to connect Orders and
+    ends. After Connect, the chat's next turn starts by itself, and Onyx
+    continues the same agent's chat with send_message. An agent that another
+    user made and shares works the same way."""
+    user, session = chat
+    owner = make_test_user("agent_owner") if shared else user
+    marker, second = f"agent-{uuid4().hex}", f"second-{uuid4().hex}"
+    agent = _sales_agent(
+        db_session, owner, orders, marker, allow_delegation=False, is_public=shared
+    )
+    # The chat's agent can use Orders too once it is connected, as most
+    # apps are.
+    give_access(db_session, [orders], turned_on_for=[user.id])
+    db_session.commit()
+    paths: list[str] = []
+    root_prompts: list[str] = []
+    root_results: list[str] = []
+
+    def reply(prompt: list[Any]) -> Delta:
+        text = str(prompt)
+        if marker in text:
+            if second in text:
+                return Delta(content="Here are the orders.")
+            if "'offer'" in text:
+                return Delta(content="Connect Orders first.")
+            # In code mode the agent offers the app from a program.
+            return (
+                code_step(
+                    CLAUDE_CODE_MODE,
+                    "offer",
+                    f"await tools.SuggestConnectors(uuids=['integration:{orders.id}'])\n",
+                )
+                if code_mode
+                else _suggest(orders)
+            )
+        if "send_message with target" in text:
+            if "'send-1'" in text:
+                return Delta(content="Asked again.")
+            path = text.split("send_message with target ", 1)[1].split(" ", 1)[0]
+            paths.append(path)
+            return tool_step(
+                "send_message",
+                "send-1",
+                # The Claude family's argument is `to`.
+                {"to" if code_mode else "target": path, "message": f"Go on. {second}"},
+            )
+        # The root tries to offer the same app itself; the agent's card
+        # holds it.
+        if "'root-offer'" in text:
+            root_results.append(text)
+            return Delta(content="Waiting.")
+        root_prompts.append(text)
+        return (
+            code_step(
+                CLAUDE_CODE_MODE,
+                "root-offer",
+                f"await tools.SuggestConnectors(uuids=['integration:{orders.id}'])\n",
+            )
+            if code_mode
+            else tool_step(
+                "suggest_plugins",
+                "root-offer",
+                {"intent": "required", "plugin_ids": [f"integration:{orders.id}"]},
+            )
+        )
+
+    llm = ChatLLM(
+        [reply] * 12, family=ToolFamily.CLAUDE if code_mode else ToolFamily.OPENAI
+    )
+    with _one_model(llm):
+        send(
+            session.id,
+            user,
+            llm,
+            f"@{agent.name} show my orders",
+            code_mode=code_mode,
+            accepts_follow_ups=True,
+            mentions=[AgentMention(persona_id=agent.id)],
+        )
+        assert chat_turn_work.wait_idle(timeout=60)
+        # The root reads that the agent waits for the card, and its own
+        # offer of the app opens no card: the agent's card is the only one.
+        assert "asked the user to connect" in root_prompts[0]
+        assert "already asked the user to connect" in root_results[0]
+        offer = _offer(db_session, session)
+        target = ConnectTarget.model_validate(offer.questions[0]["connect"])
+        assert target.agent_id == agent.id
+        before = len(llm.requests)
+
+        add_connection(
+            db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+        )
+        db_session.commit()
+        # Connect is accepted for the named agent, also with delegation off.
+        _answer(db_session, user, offer, CONNECTED_LABEL)
+        assert chat_turn_work.wait_idle(timeout=60)
+
+        # Onyx can use Orders too, and still reads the named agent's notice,
+        # with the agent's own path; the same agent went on and answered.
+        notice_requests = [
+            request
+            for request in llm.requests[before:]
+            if "send_message with target" in str(request["prompt"])
+            and marker not in str(request["prompt"])
+        ]
+        assert notice_requests
+        assert "listOrders" in str(notice_requests[0].get("tools"))
+        assert paths and paths[0].startswith(f"/root/agent-{agent.id}-")
+        assert any(
+            marker in str(request["prompt"]) and second in str(request["prompt"])
+            for request in llm.requests[before:]
+        )
+        with get_session_with_current_tenant() as fresh:
+            [child] = fresh.scalars(
+                select(ChatSession).where(
+                    ChatSession.agent_type == f"mention:{agent.id}",
+                    ChatSession.spawned_by_message_id.in_(
+                        select(ChatMessage.id).where(
+                            ChatMessage.chat_session_id == session.id
+                        )
+                    ),
+                )
+            ).all()
+            answers = fresh.scalars(
+                select(ChatMessage.message).where(
+                    ChatMessage.chat_session_id == child.id,
+                    ChatMessage.message_type == MessageType.ASSISTANT,
+                )
+            ).all()
+        # One chat of the agent holds both answers.
+        assert "Here are the orders." in answers

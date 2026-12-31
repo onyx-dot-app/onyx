@@ -767,10 +767,17 @@ Onyx called, the chat's agent hears "<App> is connected. The agent <Agent>
 asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it calls
 that agent again, also when it can use the app itself. A card of no other
 agent gives the plain notice, and so does an agent's card in the cases
-below. The chat's agent opens no card of its
-own for an app that another agent's open card asks for, while the user can
-use that agent and its links still load the app
-(`tools/tool_implementations/connectors/connector_tools.py:_asked_by_other_agents`).
+below. For an
+agent that the user named with `@` in the chat, also one with
+`allow_delegation` off, the notice gives the path of the agent's own chat
+(`CONNECTED_FOR_NAMED_AGENT_NOTICE`, `db/chat_connections.py:card_agent_path`),
+and tells the chat's agent to call `send_message` to it now and not to use
+the app for that task itself; Connect on such a card is accepted for the
+same agents (`chat/connections.py:card_agent`). The chat's agent opens no
+card of its own for an app that another agent's open card asks for, while
+the user can use that agent and its links still load the app
+(`tools/tool_implementations/connectors/connector_tools.py:_asked_by_other_agents`), and a named agent's result
+says that it waits for its card (`MENTION_CONNECT_PENDING_NOTE`).
 An agent's card decides the notice only while `ChatConnections.called_agents`
 names that agent. Once the user cannot use the agent, or the agent's links no
 longer load the integration, the answer gives the plain notice, if the chat's
@@ -1355,7 +1362,9 @@ the chat's current approval mode decides Auto),
 with no chat grant. For a tool approval, the agent is the one that wrote the
 waiting response (`db/chat.py:get_responding_agent_id` with its
 `response_id`; a subagent's conversation has the agent of its root
-response, or the agent that Onyx called). That
+response, or the agent that Onyx called or that the user named), so the
+approval of an agent that the user named with `@` checks that agent
+([[core-chat-loop#mentioned-agents]]). That
 agent's integrations alone apply: no merge with the other agents that Onyx
 called in the chat. Each caller names the agent
 (`integrations/policy.py:CallAgent`): the agent of a saved response, or a

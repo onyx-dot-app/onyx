@@ -416,6 +416,7 @@ def _report_opened(
 
 
 class OpenURLTool(Tool):
+    read_only = True
     rank = ToolRank.OPEN_URL
     merge_list_argument = "urls"
     merge_list_limit = MAX_URLS_PER_CALL

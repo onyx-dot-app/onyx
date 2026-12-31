@@ -724,7 +724,14 @@ Community downgrade clears it ([[billing]]).
     known, and the record lists the calls that the saved observations hold.
 17. `answer-agent` **An answer's agent is its chat session's agent**
     (`ChatSession.persona_id`), which `ChatMessageDetail` fills in with the
-    agent's name and avatar.
+    agent's name and avatar. A
+    question that names agents with `@` keeps a `RecordedAgentMention` for
+    each; their answers are saved in subagent chats (`mention:<id>`) and in
+    the root answer's text under their names. The chat keeps the
+    argument headers of these agents too (Argument headers in
+    [[mcp-and-custom-tools]]). A named agent's child adds that agent's files
+    to its own file list, not to the chat's files
+    (`backend/onyx/chat/delegation.py:delegated_child_setup`).
 
 ---
 

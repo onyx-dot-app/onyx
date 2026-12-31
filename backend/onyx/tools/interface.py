@@ -316,6 +316,11 @@ class Tool(abc.ABC):
     # True for tools that only the root agent of a chat gets; subagents drop
     # them (chat/agent.py:ChatFeature).
     root_agent_only: ClassVar[bool] = False
+    # True for a tool whose calls only read: they change nothing for the user
+    # or in a service. An integration action takes its read-only hint
+    # (integrations/chat_tools.py). The chat hides a turn's steps that only
+    # read when they end with no answer (chat/renderer.py).
+    read_only: bool = False
 
     def credentials_changed(self) -> None:
         """The user signed in to this tool's integration again while the run

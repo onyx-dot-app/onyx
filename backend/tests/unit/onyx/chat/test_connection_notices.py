@@ -39,6 +39,7 @@ from onyx.llm.model_response import (
 from onyx.llm.models import ToolCall, ToolResult, UserMessage
 from onyx.prompts.connector_tools import (
     CONNECTED_FOR_AGENT_NOTICE,
+    CONNECTED_FOR_NAMED_AGENT_NOTICE,
 )
 from onyx.skills.models import AgentDefinition
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
@@ -394,6 +395,28 @@ def test_a_called_agent_that_the_chat_cannot_call_again_gives_no_notice() -> Non
     connections = _Connections([])
     connections.answers.append(CALLED)
     assert _step(_feature([EchoTool()], connections)) == []
+
+
+@pytest.mark.parametrize("path", [None, "/root/agent-3-9"])
+def test_an_agents_card_gives_its_notice_also_for_an_app_that_the_chats_agent_loads(
+    path: str | None,
+) -> None:
+    """The card decides the notice: the task is the agent's, so the chat's
+    agent hears to have the agent go on, once, also when it can use the app
+    itself (most apps)."""
+    connections = _Connections([_acme()])
+    connections.answers.append(CALLED)
+    connections.agents[CALLED.request_id] = CardAgent(name="Support", path=path)
+    feature = _feature([EchoTool()], connections)
+
+    expected = (
+        CONNECTED_FOR_NAMED_AGENT_NOTICE.format(
+            name=CALLED.name, agent="Support", path=path
+        )
+        if path
+        else CALLED_NOTICE
+    )
+    assert [message.text for message in _step(feature)] == [expected]
 
 
 def test_a_card_of_no_other_agent_gives_one_plain_notice() -> None:

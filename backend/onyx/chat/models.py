@@ -35,6 +35,7 @@ from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
+    RecordedAgentMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -247,6 +248,8 @@ def mention_messages(
         raise ValueError("Each picked skill needs its saved skill message")
     messages: list[UserMessage] = []
     for mention in mentions:
+        if isinstance(mention, RecordedAgentMention):
+            continue
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
             continue
@@ -454,6 +457,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # ChatMessageMetadata.ends_quietly.
+    ends_quietly: bool = False
     # The step's chat context change (ChatMessageMetadata.context).
     context: Annotated[ContextChange | None, OMITTED_WHEN_NONE] = None
 
@@ -817,6 +822,10 @@ class ChatMessageMetadata(BaseModel):
     # this message differs from the step before (chat/context_snapshot.py);
     # None when it does not.
     context: ContextChange | None = None
+    # After the answers of the agents that the question named, the root's
+    # steps so far only read and none failed: a message that ends the turn
+    # with no answer shows nothing (`QuietEnd`).
+    ends_quietly: bool = False
 
 
 class ReceivedAgentInputs(BaseModel):
@@ -1169,6 +1178,23 @@ class ReservedChatResponse(BaseModel):
     display_name: str
 
 
+class MentionedAgentRun(BaseModel):
+    """An agent that the turn's question names with `@`: the root's first
+    step starts it as a foreground subagent (`mention:<id>`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: int
+    name: str
+    # The child's first message: the question, or a fixed task when the
+    # question names agents and says nothing else.
+    task: str
+    # The conversation before the question, with labels for this agent: an
+    # answer that another agent wrote has that agent's name before it.
+    # Then the question's attachments.
+    messages: list[Message]
+
+
 class ChatTurnSetup(BaseModel):
     """Request values and service references shared by model executions."""
 
@@ -1272,6 +1298,12 @@ class ChatTurnSetup(BaseModel):
     # without `delegated_agents`. The spawn tool keeps its typed schema for
     # such a chat, so the schema does not change when an agent is added.
     can_delegate: bool = False
+    # The agents that the question names, in order; empty for a turn that
+    # continues a response.
+    agent_mentions: tuple[MentionedAgentRun, ...] = ()
+    # The question is only the agents' `@` names, with no file: their answers
+    # end the turn, and the root takes no step of its own.
+    mentions_only: bool = False
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

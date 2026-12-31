@@ -1074,6 +1074,8 @@ def get_chat_message(
     chat_message_id: int,
     user_id: UUID | None,
     db_session: Session,
+    *,
+    mention_answers: bool = False,
 ) -> ChatMessage:
     """A message of a chat of the user. With `mention_answers`, also the
     answer of an agent that the user named with `@`, which the chat shows as
@@ -1083,7 +1085,12 @@ def get_chat_message(
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
             ChatMessage.id == chat_message_id,
-            ChatSession.spawned_by_message_id.is_(None),
+            or_(
+                ChatSession.spawned_by_message_id.is_(None),
+                ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX)
+                if mention_answers
+                else false(),
+            ),
             visible_chat_messages_filter(),
         )
     )

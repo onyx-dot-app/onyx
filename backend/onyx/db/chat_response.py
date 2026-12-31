@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import (
     Integer,
+    case,
     column,
     delete,
     exists,
@@ -87,6 +88,7 @@ from onyx.db.models import (
     ChatSession,
     Integration,
     IntegrationAction,
+    Persona,
     QuestionRequest,
     StoredToolResult,
     ToolCall,
@@ -107,7 +109,7 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
     tool_output_chat_file_type,
 )
-from onyx.skills.naming import called_persona_id
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX, called_persona_id
 from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
@@ -1693,10 +1695,19 @@ def load_chat_approvals(
             started.c.response_id,
             started.c.root_id,
             started.c.anchor_call_id,
-            ChatSession.agent_name,
+            # An agent that the user named shows under its name, not its
+            # chat's internal name.
+            case(
+                (
+                    ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+                    Persona.name,
+                ),
+                else_=ChatSession.agent_name,
+            ),
         )
         .join(ChatMessage, ChatMessage.id == started.c.response_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .outerjoin(Persona, Persona.id == ChatSession.persona_id)
     ).all()
     run_ids = {*response_ids, *(run.response_id for run in started_runs)}
     question_rows = (

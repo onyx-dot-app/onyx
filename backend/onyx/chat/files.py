@@ -297,6 +297,11 @@ def resolve_context_user_files(
     return ContextUserFiles(project=project, agent=agent)
 
 
+def chat_upload_path(file_id: str, name: str | None) -> str:
+    """A chat upload's path in the chat's sandbox."""
+    return f"{CHAT_FILES_DIR}/{chat_file_name(file_id, name)}"
+
+
 def place_chat_files(
     uploads: Sequence[UserFile],
     context_files: ContextUserFiles,
@@ -319,7 +324,11 @@ def place_chat_files(
     ):
         for user_file in user_files:
             file_id = user_file.file_id
-            path = f"{directory}/{chat_file_name(file_id, user_file.name)}"
+            path = (
+                chat_upload_path(file_id, user_file.name)
+                if directory == CHAT_FILES_DIR
+                else f"{directory}/{chat_file_name(file_id, user_file.name)}"
+            )
             vm_chat_files.append(VmChatFile(file_id=file_id, path=path))
             if directory == CHAT_FILES_DIR:
                 upload_paths[file_id] = path

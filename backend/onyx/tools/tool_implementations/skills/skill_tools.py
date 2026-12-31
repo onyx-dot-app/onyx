@@ -100,6 +100,7 @@ SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.val
 
 
 class _SkillTool(Tool):
+    read_only = True
     id = None
     code_mode_exposure = CodeModeExposure.IMMEDIATE
     code_mode_result = CodeModeResultSpec(

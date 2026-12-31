@@ -348,6 +348,7 @@ def _trim_sections_by_tokens(
 
 
 class SearchTool(Tool):
+    read_only = True
     rank = ToolRank.INTERNAL_SEARCH
     merge_list_argument = "queries"
     merge_list_limit = MAX_QUERIES_PER_CALL
