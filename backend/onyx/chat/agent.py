@@ -83,6 +83,7 @@ from onyx.prompts.chat_prompts import (
     ROOT_AGENT_INSTRUCTIONS,
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
+    SUBAGENT_TYPE_INSTRUCTIONS,
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
@@ -289,8 +290,13 @@ class ChatFeature(AgentFeature):
         # The fixed system block for the agent's role: a subagent, or a root
         # that can start agents.
         self.agent_instructions: str | None = None
+        # A typed subagent's own prompt, after the custom instructions.
+        self.subagent_type_instructions: str | None = None
         if definition is not None:
-            self.agent_instructions = f"{SUBAGENT_ROLE}\n\n{definition.prompt}"
+            self.agent_instructions = SUBAGENT_ROLE
+            self.subagent_type_instructions = SUBAGENT_TYPE_INSTRUCTIONS.format(
+                name=definition.name, prompt=definition.prompt
+            )
         elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
         elif create_subagent is not None:
@@ -299,8 +305,8 @@ class ChatFeature(AgentFeature):
             )
         self.custom_agent_prompt = custom_agent_prompt
         self.session_files_prompt = session_files_prompt
-        # A user message, like the custom prompt before it: some chat
-        # templates refuse a system message after a user message.
+        # A user message: it is data, and it follows the shared instructions
+        # so that a new file leaves their cache prefix intact.
         self.session_files_message = (
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
@@ -1011,6 +1017,7 @@ class ChatFeature(AgentFeature):
                 prepare_prompt,
                 search_passage_cache=self.search_passage_cache,
                 agent_instructions=self.agent_instructions,
+                subagent_type_instructions=self.subagent_type_instructions,
                 system_prompt=prompt.system_prompt,
                 user_info_prompt=prompt.user_info_prompt,
                 context=context,
