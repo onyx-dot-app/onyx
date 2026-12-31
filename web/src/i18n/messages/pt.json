@@ -1460,6 +1460,10 @@
           "description": "O Onyx exclui um artefato publicado, com o arquivo, quando ninguém o abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
           "days": "{days, plural, one {# dia} other {# dias}}"
         },
+        "dataRequests": {
+          "title": "Solicitações de dados",
+          "description": "Permite que um artefato publicado leia dados pelas integrações do proprietário, para todos que podem abrir o artefato. Enquanto estiver desativado, os artefatos e seus dados salvos continuam funcionando, e nenhuma solicitação de dados é executada."
+        },
         "manage": {
           "title": "Todos os artefatos",
           "description": "Veja todos os artefatos publicados do espaço de trabalho e com quem são compartilhados. Remova um compartilhamento ou exclua um artefato."
@@ -1496,6 +1500,9 @@
           "sharedWith": {
             "header": "Compartilhado com"
           },
+          "reads": {
+            "header": "Lê"
+          },
           "published": {
             "header": "Última publicação"
           },
@@ -1505,12 +1512,17 @@
         },
         "neverOpened": "Nunca",
         "notShared": "Não compartilhado",
+        "readsNothing": "Nada",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Compartilhamentos de {name}",
             "title": "Remover acesso"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Transferir artefato",
+          "label": "Transferir {name}"
         },
         "deleteButton": {
           "tooltip": "Excluir artefato",
@@ -1528,6 +1540,19 @@
           "label": "Excluir"
         }
       },
+      "handOverModal": {
+        "title": "Transferir artefato",
+        "description": "Transfira <strong>{name}</strong> de <strong>{owner}</strong> para um novo proprietário. O proprietário atual perde o artefato. O artefato passa para o novo proprietário com o link, as versões, os compartilhamentos e os dados salvos. As solicitações de dados ficam desativadas até que o novo proprietário as ative. As automações do proprietário atual para este artefato são pausadas.",
+        "newOwner": {
+          "label": "Novo proprietário",
+          "placeholder": "Selecione um usuário",
+          "currentOwner": "Proprietário atual",
+          "loadError": "Não foi possível carregar os usuários."
+        },
+        "submit": {
+          "label": "Transferir"
+        }
+      },
       "removeShareModal": {
         "title": "Remover compartilhamento",
         "description": {
@@ -1543,7 +1568,9 @@
         "deleteFailed": "Não foi possível excluir o artefato.",
         "shareRemoved": "Compartilhamento removido.",
         "shareRemovedDetail": "{name} não é mais compartilhado com {sharedWith}.",
-        "shareRemoveFailed": "Não foi possível remover o compartilhamento."
+        "shareRemoveFailed": "Não foi possível remover o compartilhamento.",
+        "handedOver": "{name} foi transferido para {owner}.",
+        "handOverFailed": "Não foi possível transferir o artefato."
       }
     },
     "connector": {
@@ -14106,8 +14133,72 @@
       },
       "dataRequest": {
         "error": {
+          "unknownRequest": "Este artefato não tem nenhuma solicitação de dados com esse nome.",
+          "invalid": "Este artefato pediu uma solicitação de dados com um nome que não é válido.",
+          "staleVersion": "Este artefato tem uma versão mais recente. Recarregue-o para obter os dados.",
+          "failed": "Os dados não foram carregados. Tente novamente em um minuto.",
+          "tooLarge": "Os dados são grandes demais para um artefato carregar.",
+          "busy": "Os dados ainda estão sendo carregados. Tente novamente em instantes.",
           "tooMany": "Este artefato pediu os dados vezes demais ao mesmo tempo.",
-          "unavailable": "Os dados não estão disponíveis agora."
+          "unavailable": "Os dados não estão disponíveis agora.",
+          "stopped": {
+            "other": "Estes dados estão interrompidos. O proprietário do artefato pode publicar as solicitações de dados novamente.",
+            "ownerInactive": "Estes dados estão interrompidos porque o proprietário do artefato não é um usuário ativo.",
+            "actionUnavailable": "Estes dados estão interrompidos porque a ação deles não está mais disponível.",
+            "notARead": "Estes dados estão interrompidos porque a ação deles não é mais uma ação de leitura.",
+            "noAccess": "Estes dados estão interrompidos porque o proprietário do artefato não tem mais acesso ao aplicativo.",
+            "policy": "Estes dados estão interrompidos porque uma regra agora bloqueia a ação deles ou exige aprovação para ela.",
+            "notConnected": "Estes dados estão interrompidos porque o proprietário do artefato precisa fazer login no aplicativo novamente.",
+            "definitionChanged": "Estes dados estão interrompidos porque a ação deles mudou. O proprietário do artefato precisa publicar as solicitações de dados novamente.",
+            "connectionChanged": "Estes dados estão interrompidos porque a conexão do proprietário do artefato com o aplicativo mudou. O proprietário do artefato precisa publicar as solicitações de dados novamente.",
+            "turnedOff": "Estes dados estão interrompidos porque um administrador desativou as solicitações de dados dos artefatos publicados.",
+            "ownerChanged": "Estes dados estão interrompidos porque o artefato tem um novo proprietário. O novo proprietário precisa revisar as solicitações de dados e ativá-las."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publicar solicitações de dados",
+        "title": "{requester} quer publicar solicitações de dados para {page}",
+        "description": "Cada solicitação lê dados com o login do proprietário do artefato, para todos que podem abrir o artefato.",
+        "removeAll": "O artefato não terá solicitações de dados.",
+        "approve": {
+          "button": "Publicar",
+          "ariaLabel": "Publicar estas solicitações de dados"
+        },
+        "list": {
+          "label": "Solicitações de dados"
+        }
+      },
+      "ownerNotice": {
+        "title": "As solicitações de dados estão desativadas",
+        "description": "As solicitações de dados só leem dados com o seu login depois que você as ativar.",
+        "reviewButton": {
+          "label": "Revisar"
+        }
+      },
+      "reviewModal": {
+        "title": "Revisar solicitações de dados",
+        "description": "Depois de ativadas, cada solicitação lê dados com o seu login, para todos que podem abrir o artefato.",
+        "loading": "Carregando a revisão...",
+        "loadError": "Não foi possível carregar a revisão.",
+        "shares": {
+          "label": "Compartilhada com",
+          "none": "Este artefato não está compartilhado com ninguém."
+        },
+        "requests": {
+          "label": "Solicitações de dados"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "turnOnButton": {
+          "label": "Ativar solicitações de dados"
+        },
+        "turnedOn": "As solicitações de dados estão ativadas.",
+        "turnOnError": "Não foi possível ativar as solicitações de dados. Tente novamente.",
+        "notTurnedOn": {
+          "title": "As solicitações de dados continuam desativadas",
+          "description": "Uma solicitação não pode ser executada com o seu login agora. A lista informa o motivo."
         }
       },
       "sharedList": {

@@ -1,5 +1,10 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import { useSWRConfig } from "swr";
+import messages from "@/i18n/messages/en.json";
+import {
+  PAGE_REQUEST_STOP_CAUSES,
+  type PageRequestOutcome,
+} from "@/lib/hostedPages/requests";
 import {
   useIsHostedPage,
   usePageData,
@@ -154,8 +159,92 @@ describe("useSetChatArtifactHosted", () => {
 });
 
 describe("usePageData", () => {
+  const CALL = { type: "runRequest", id: 1, name: "open_issues" } as const;
+  const copy = messages.chat.hostedPage.dataRequest.error;
+  const open = new AbortController().signal;
+
+  afterEach(() => jest.restoreAllMocks());
+
+  async function refusal(reason?: string, cause?: string) {
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(
+        json(
+          { error_code: "CONFLICT", detail: "Server text", reason, cause },
+          409
+        )
+      );
+    const { result } = renderHook(() => usePageData(ARTIFACT_ID, 2));
+    const outcome = (await result.current!(CALL, open)) as PageRequestOutcome;
+    jest.restoreAllMocks();
+    if (outcome.ok) throw new Error("The call was not refused");
+    return outcome.error.message;
+  }
+
   test("answers nothing without a page", () => {
-    const { result } = renderHook(() => usePageData(null));
+    const { result } = renderHook(() => usePageData(null, 2));
     expect(result.current).toBeNull();
+  });
+
+  test("runs a data request for the version that the frame shows", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json({ name: "open_issues", version: 2, result: 1, fetched_at: "now" })
+    );
+    const { result } = renderHook(() => usePageData(ARTIFACT_ID, 2));
+    await expect(result.current!(CALL, open)).resolves.toEqual({
+      ok: true,
+      result: { result: 1, fetchedAt: "now" },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}/requests/open_issues/run`,
+      expect.objectContaining({ body: JSON.stringify({ version: 2 }) })
+    );
+  });
+
+  test("many calls of an old version ask for one reload of the page", async () => {
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () =>
+        json({ error_code: "CONFLICT", reason: "stale_version" }, 409)
+      );
+    const onStale = jest.fn();
+    const { result } = renderHook(() => usePageData(ARTIFACT_ID, 2, onStale));
+    for (let call = 0; call < 3; call++)
+      await expect(result.current!(CALL, open)).resolves.toMatchObject({
+        error: { code: "stale_version" },
+      });
+    expect(onStale).toHaveBeenCalledTimes(1);
+  });
+
+  test("each failure of a data request has its own text, and never the server's", async () => {
+    const texts = [
+      await refusal("unknown_request"),
+      await refusal("failed"),
+      await refusal("too_large"),
+      await refusal("stale_version"),
+      await refusal(),
+      await refusal("stopped"),
+    ];
+    expect(texts).toEqual([
+      copy.unknownRequest,
+      copy.failed,
+      copy.tooLarge,
+      copy.staleVersion,
+      copy.unavailable,
+      copy.stopped.other,
+    ]);
+    for (const cause of PAGE_REQUEST_STOP_CAUSES)
+      texts.push(await refusal("stopped", cause));
+    expect(new Set(texts).size).toBe(6 + PAGE_REQUEST_STOP_CAUSES.length);
+    expect(texts.slice(6).sort()).toEqual(
+      Object.entries(copy.stopped)
+        .filter(([key]) => key !== "other")
+        .map(([, text]) => text)
+        .sort()
+    );
   });
 });

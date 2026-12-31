@@ -60,6 +60,7 @@ const DASHBOARD: AdminHostedPage = {
   hosted_at: "2026-12-01T10:00:00Z",
   last_opened_at: null,
   published_at: "2026-12-20T10:00:00Z",
+  integrations: ["GitHub", "Linear"],
   shares: { users: [], groups: [] },
 };
 const NOTES: AdminHostedPage = {
@@ -72,6 +73,7 @@ const NOTES: AdminHostedPage = {
   hosted_at: "2026-12-10T10:00:00Z",
   last_opened_at: "2026-12-27T10:00:00Z",
   published_at: "2026-12-10T10:00:00Z",
+  integrations: [],
   shares: { users: [], groups: [] },
 };
 
@@ -148,9 +150,12 @@ describe("HostedPagesPage", () => {
     afterEach(() => {
       delete settings.hosted_pages_enabled;
       delete settings.hosted_page_retention_days;
+      delete settings.hosted_page_data_requests_enabled;
     });
 
     const enabled = () => screen.getByRole("switch", { name: /^Artifacts / });
+    const dataRequests = () =>
+      screen.queryByRole("switch", { name: /^Data Requests / });
     const period = () =>
       screen.queryByRole("combobox", { name: "Keep Unused Artifacts For" });
     const saveOf = (updates: Partial<AppSettings>) => ({
@@ -165,6 +170,7 @@ describe("HostedPagesPage", () => {
 
       expect(enabled()).not.toBeChecked();
       expect(period()).toBeNull();
+      expect(dataRequests()).toBeNull();
       // An admin can still delete an artifact.
       expect(
         await screen.findByRole("button", { name: "Delete Sales dashboard" })
@@ -208,6 +214,29 @@ describe("HostedPagesPage", () => {
       await waitFor(() =>
         expect(error).toHaveBeenCalledWith("Failed to update settings")
       );
+    });
+
+    test("Data Requests is on until an admin turns it off", async () => {
+      settings.hosted_pages_enabled = true;
+      const user = setupUser();
+      render(<HostedPagesPage />);
+
+      expect(dataRequests()).toBeChecked();
+      await user.click(dataRequests()!);
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          SETTINGS,
+          saveOf({ hosted_page_data_requests_enabled: false })
+        )
+      );
+    });
+
+    test("shows Data Requests off when the setting is off", async () => {
+      settings.hosted_pages_enabled = true;
+      settings.hosted_page_data_requests_enabled = false;
+      render(<HostedPagesPage />);
+      expect(dataRequests()).not.toBeChecked();
+      await screen.findByText("Sales dashboard");
     });
 
     test("shows the period while artifacts are on", async () => {
@@ -365,6 +394,128 @@ describe("HostedPagesPage", () => {
       expect(error).toHaveBeenCalledWith("Artifact not found")
     );
     expect(await screen.findByText(/^No artifacts yet/)).toBeVisible();
+  });
+
+  test("shows the integrations that each page reads and its last publish", async () => {
+    fetchMock.mockResolvedValueOnce(list([DASHBOARD, NOTES]));
+    render(<HostedPagesPage />);
+
+    const dashboard = await rowOf("Sales dashboard");
+    expect(dashboard.getByText("GitHub and Linear")).toBeVisible();
+    expect((await rowOf("notes.html")).getByText("Nothing")).toBeVisible();
+    for (const header of ["Reads", "Last Published"])
+      expect(screen.getByRole("columnheader", { name: header })).toBeVisible();
+  });
+
+  const USERS = "/api/users?include_api_keys=false";
+  const PEOPLE = [
+    { id: "ana-id", email: "ana@example.com" },
+    { id: "ben-id", email: "ben@example.com" },
+  ];
+
+  /** Opens the hand-over dialog of the dashboard and picks its new owner. */
+  async function pickNewOwner(user: ReturnType<typeof setupUser>) {
+    fetchMock.mockResolvedValueOnce(list([DASHBOARD]));
+    // GET /api/users
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(PEOPLE)));
+    render(<HostedPagesPage />);
+    await user.click(
+      await screen.findByRole("button", { name: "Hand over Sales dashboard" })
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(USERS));
+    await user.click(dialog.getByRole("combobox", { name: "New Owner" }));
+    return dialog;
+  }
+
+  test("a hand-over says what it does and waits for a new owner", async () => {
+    const user = setupUser();
+    const dialog = await pickNewOwner(user);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Hand Sales dashboard of ana@example.com to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause."
+    );
+    expect(dialog.getByRole("button", { name: "Hand Over" })).toBeDisabled();
+    // The owner is no choice.
+    const owner = await screen.findByRole("option", {
+      name: /ana@example\.com/,
+    });
+    expect(owner).toHaveAttribute("aria-disabled", "true");
+    expect(owner).toHaveTextContent("Current owner");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("hands a page to the user that the admin picks", async () => {
+    const success = jest.spyOn(toast, "success");
+    const user = setupUser();
+    const dialog = await pickNewOwner(user);
+    await user.click(
+      await screen.findByRole("option", { name: /ben@example\.com/ })
+    );
+
+    // PUT /api/chat/admin/pages/{id}/owner
+    fetchMock.mockResolvedValueOnce(new Response("null"));
+    fetchMock.mockResolvedValueOnce(
+      list([{ ...DASHBOARD, owner_email: "ben@example.com" }])
+    );
+    await user.click(dialog.getByRole("button", { name: "Hand Over" }));
+
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "Handed Sales dashboard to ben@example.com."
+      )
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${LIST}/${DASHBOARD.artifact_id}/owner`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: "ben-id" }),
+      }
+    );
+    expect(
+      (await rowOf("Sales dashboard")).getByText("ben@example.com")
+    ).toBeVisible();
+  });
+
+  test("typed text that is no pick hands nothing over", async () => {
+    const user = setupUser();
+    const dialog = await pickNewOwner(user);
+    await user.click(
+      await screen.findByRole("option", { name: /ben@example\.com/ })
+    );
+    expect(dialog.getByRole("button", { name: "Hand Over" })).toBeEnabled();
+    await user.type(dialog.getByRole("combobox", { name: "New Owner" }), "x");
+    expect(dialog.getByRole("button", { name: "Hand Over" })).toBeDisabled();
+  });
+
+  test("a hand-over that the server refuses says why and reads the list again", async () => {
+    const error = jest.spyOn(toast, "error");
+    const user = setupUser();
+    const dialog = await pickNewOwner(user);
+    await user.click(
+      await screen.findByRole("option", { name: /ben@example\.com/ })
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: "Only an active user who can use Onyx can own an artifact.",
+        }),
+        { status: 400 }
+      )
+    );
+    fetchMock.mockResolvedValueOnce(list([DASHBOARD]));
+    await user.click(dialog.getByRole("button", { name: "Hand Over" }));
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        "Only an active user who can use Onyx can own an artifact."
+      )
+    );
+    expect(
+      (await rowOf("Sales dashboard")).getByText("ana@example.com")
+    ).toBeVisible();
   });
 
   test("says so when no page is hosted", async () => {

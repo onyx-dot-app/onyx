@@ -4,7 +4,7 @@ from io import BytesIO
 from typing import IO, Literal, NoReturn, Tuple, overload
 from uuid import UUID, uuid4
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 from sqlalchemy import (
     Integer,
     Row,
@@ -77,6 +77,7 @@ from onyx.db.enums import (
     UserFileStatus,
     record_mode_persists_content,
 )
+from onyx.db.hosted_page_request import copy_page_requests__no_commit
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -138,6 +139,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     artifact_type,
     artifact_url,
     published_display_path,
+    published_path,
     shared_artifact_url,
     shown_artifact,
 )
@@ -1566,6 +1568,13 @@ def save_chat_artifact(
             )
             .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
         ).one()
+        if current is not None:
+            copy_page_requests__no_commit(
+                db_session,
+                locked.id,
+                from_version=current,
+                to_version=version.version,
+            )
         saved.append(
             (
                 locked.id,
@@ -1622,7 +1631,7 @@ def save_chat_artifact(
 
 
 def append_copied_artifact_version(
-    source: ListedArtifact,
+    source: ListedArtifact | PublishedFileView,
     *,
     artifact_id: UUID,
     name: str,
@@ -1769,6 +1778,88 @@ def delete_chat_artifact(
         db_session.execute(delete(ChatArtifact).where(ChatArtifact.id == artifact_id))
         db_session.commit()
     return len(versions)
+
+
+class ChatArtifactFileMessages(BaseModel):
+    """The files and thumbnails of every version of an artifact, and the chat
+    messages whose file list has one of them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_ids: frozenset[str]
+    message_ids: frozenset[int]
+
+
+def find_chat_artifact_file_messages(
+    db_session: Session,
+    artifact_id: UUID,
+    *,
+    found: ChatArtifactFileMessages | None = None,
+) -> ChatArtifactFileMessages:
+    """Reads the artifact's files and the messages of any chat that list one.
+    `chat_message.files` has no index, so one statement scans the table for
+    all files. With `found`, an earlier answer, it scans only for new files."""
+    file_ids = frozenset(
+        file_id
+        for row in db_session.execute(
+            select(
+                ChatArtifactVersion.file_id, ChatArtifactVersion.thumbnail_file_id
+            ).where(ChatArtifactVersion.artifact_id == artifact_id)
+        )
+        for file_id in row
+        if file_id is not None
+    )
+    message_ids = frozenset() if found is None else found.message_ids
+    new_file_ids = file_ids if found is None else file_ids - found.file_ids
+    if new_file_ids:
+        message_ids |= frozenset(
+            db_session.scalars(
+                select(ChatMessage.id).where(
+                    or_(
+                        *(
+                            ChatMessage.files.op("@>")([{"id": file_id}])
+                            for file_id in sorted(new_file_ids)
+                        )
+                    )
+                )
+            )
+        )
+    return ChatArtifactFileMessages(file_ids=file_ids, message_ids=message_ids)
+
+
+def move_chat_artifact__no_commit(
+    db_session: Session,
+    artifact_id: UUID,
+    chat_session_id: UUID,
+    user_id: UUID,
+    *,
+    found: ChatArtifactFileMessages,
+) -> None:
+    """Gives the artifact, with every version, to the chat and its user, at
+    the same place in that chat's working directory. No chat message keeps
+    one of its files in its file list. The caller reads
+    `found` first, then holds the artifact's row lock. It renews the index."""
+    found = find_chat_artifact_file_messages(db_session, artifact_id, found=found)
+    for message in db_session.scalars(
+        select(ChatMessage).where(ChatMessage.id.in_(found.message_ids))
+    ):
+        message.files = [
+            file for file in message.files or [] if file["id"] not in found.file_ids
+        ]
+    path = db_session.scalars(
+        select(ChatArtifact.path).where(ChatArtifact.id == artifact_id)
+    ).one()
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == artifact_id)
+        .values(
+            chat_session_id=chat_session_id,
+            user_id=user_id,
+            # A publish finds an artifact by its chat and path.
+            path=published_path(chat_session_id, published_display_path(path)),
+            **_INDEX_PENDING,
+        )
+    )
 
 
 def save_chat_file_preview(pdf: IO[bytes], file_name: str) -> str:

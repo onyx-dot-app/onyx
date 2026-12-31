@@ -1460,6 +1460,10 @@
           "description": "Onyx supprime un artefact publié, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
           "days": "{days, plural, one {# jour} other {# jours}}"
         },
+        "dataRequests": {
+          "title": "Requêtes de données",
+          "description": "Autorisez un artefact publié à lire des données via les intégrations de son propriétaire, pour toutes les personnes qui peuvent ouvrir l'artefact. Tant que ce réglage est désactivé, les artefacts et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
+        },
         "manage": {
           "title": "Tous les artefacts",
           "description": "Consultez tous les artefacts publiés de l'espace de travail et leurs partages. Retirez un partage ou supprimez un artefact."
@@ -1496,6 +1500,9 @@
           "sharedWith": {
             "header": "Partagé avec"
           },
+          "reads": {
+            "header": "Lit"
+          },
           "published": {
             "header": "Dernière publication"
           },
@@ -1505,12 +1512,17 @@
         },
         "neverOpened": "Jamais",
         "notShared": "Non partagé",
+        "readsNothing": "Rien",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Partages de {name}",
             "title": "Retirer l'accès"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Transférer l'artefact",
+          "label": "Transférer {name}"
         },
         "deleteButton": {
           "tooltip": "Supprimer l'artefact",
@@ -1528,6 +1540,19 @@
           "label": "Supprimer"
         }
       },
+      "handOverModal": {
+        "title": "Transférer l'artefact",
+        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd l'artefact. L'artefact passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Ses requêtes de données sont désactivées jusqu'à ce que le nouveau propriétaire les active. Les automatisations du propriétaire actuel pour cet artefact sont mises en pause.",
+        "newOwner": {
+          "label": "Nouveau propriétaire",
+          "placeholder": "Sélectionnez un utilisateur",
+          "currentOwner": "Propriétaire actuel",
+          "loadError": "Impossible de charger les utilisateurs."
+        },
+        "submit": {
+          "label": "Transférer"
+        }
+      },
       "removeShareModal": {
         "title": "Retirer le partage",
         "description": {
@@ -1543,7 +1568,9 @@
         "deleteFailed": "Impossible de supprimer l'artefact.",
         "shareRemoved": "Partage retiré.",
         "shareRemovedDetail": "{name} n'est plus partagé avec {sharedWith}.",
-        "shareRemoveFailed": "Impossible de retirer le partage."
+        "shareRemoveFailed": "Impossible de retirer le partage.",
+        "handedOver": "{name} a été transféré à {owner}.",
+        "handOverFailed": "Impossible de transférer l'artefact."
       }
     },
     "connector": {
@@ -14106,8 +14133,72 @@
       },
       "dataRequest": {
         "error": {
+          "unknownRequest": "Cet artefact n'a aucune requête de données portant ce nom.",
+          "invalid": "Cet artefact a demandé une requête de données dont le nom n'est pas valide.",
+          "staleVersion": "Cet artefact a une version plus récente. Rechargez-le pour obtenir ses données.",
+          "failed": "Les données n'ont pas été chargées. Réessayez dans une minute.",
+          "tooLarge": "Les données sont trop volumineuses pour être chargées par un artefact.",
+          "busy": "Les données sont encore en cours de chargement. Réessayez dans un instant.",
           "tooMany": "Cet artefact a demandé ses données trop de fois en même temps.",
-          "unavailable": "Les données ne sont pas disponibles pour le moment."
+          "unavailable": "Les données ne sont pas disponibles pour le moment.",
+          "stopped": {
+            "other": "Ces données sont arrêtées. Le propriétaire de l'artefact peut publier à nouveau les requêtes de données.",
+            "ownerInactive": "Ces données sont arrêtées, car le propriétaire de l'artefact n'est pas un utilisateur actif.",
+            "actionUnavailable": "Ces données sont arrêtées, car leur action n'est plus disponible.",
+            "notARead": "Ces données sont arrêtées, car leur action n'est plus une action de lecture.",
+            "noAccess": "Ces données sont arrêtées, car le propriétaire de l'artefact n'a plus accès à l'application.",
+            "policy": "Ces données sont arrêtées, car une règle bloque désormais leur action ou exige une approbation pour celle-ci.",
+            "notConnected": "Ces données sont arrêtées, car le propriétaire de l'artefact doit se reconnecter à l'application.",
+            "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
+            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de l'artefact à l'application a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
+            "turnedOff": "Ces données sont arrêtées, car un administrateur a désactivé les requêtes de données des artefacts publiés.",
+            "ownerChanged": "Ces données sont arrêtées, car l'artefact a un nouveau propriétaire. Le nouveau propriétaire doit examiner les requêtes de données et les activer."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publier des requêtes de données",
+        "title": "{requester} veut publier des requêtes de données pour {page}",
+        "description": "Chaque requête lit des données avec la connexion du propriétaire de l'artefact, pour toutes les personnes qui peuvent ouvrir l'artefact.",
+        "removeAll": "L'artefact n'aura aucune requête de données.",
+        "approve": {
+          "button": "Publier",
+          "ariaLabel": "Publier ces requêtes de données"
+        },
+        "list": {
+          "label": "Requêtes de données"
+        }
+      },
+      "ownerNotice": {
+        "title": "Les requêtes de données sont désactivées",
+        "description": "Ses requêtes de données ne lisent des données avec votre connexion qu'après que vous les avez activées.",
+        "reviewButton": {
+          "label": "Vérifier"
+        }
+      },
+      "reviewModal": {
+        "title": "Vérifier les requêtes de données",
+        "description": "Une fois activées, chaque requête lit des données avec votre connexion, pour toutes les personnes qui peuvent ouvrir l'artefact.",
+        "loading": "Chargement de la vérification...",
+        "loadError": "Impossible de charger la vérification.",
+        "shares": {
+          "label": "Partagée avec",
+          "none": "Cet artefact n'est partagé avec personne."
+        },
+        "requests": {
+          "label": "Requêtes de données"
+        },
+        "cancelButton": {
+          "label": "Annuler"
+        },
+        "turnOnButton": {
+          "label": "Activer les requêtes de données"
+        },
+        "turnedOn": "Les requêtes de données sont activées.",
+        "turnOnError": "Impossible d'activer les requêtes de données. Réessayez.",
+        "notTurnedOn": {
+          "title": "Les requêtes de données sont toujours désactivées",
+          "description": "Une requête ne peut pas s'exécuter avec votre connexion pour le moment. La liste en indique la raison."
         }
       },
       "sharedList": {

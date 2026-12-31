@@ -1460,6 +1460,10 @@
           "description": "如果在这段时间内无人打开已发布的产物，Onyx 会删除该产物及其文件。所有者会提前一周收到通知。",
           "days": "{days, plural, other {# 天}}"
         },
+        "dataRequests": {
+          "title": "数据请求",
+          "description": "允许已发布的产物通过其所有者的集成读取数据，供所有可以打开该产物的人使用。关闭期间，产物及其保存的数据仍可使用，但不会运行任何数据请求。"
+        },
         "manage": {
           "title": "所有产物",
           "description": "查看工作区中的所有已发布的产物及其共享对象。可移除共享或删除产物。"
@@ -1496,6 +1500,9 @@
           "sharedWith": {
             "header": "共享对象"
           },
+          "reads": {
+            "header": "读取"
+          },
           "published": {
             "header": "上次发布"
           },
@@ -1505,12 +1512,17 @@
         },
         "neverOpened": "从未",
         "notShared": "未共享",
+        "readsNothing": "无",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "{name} 的共享",
             "title": "移除访问权限"
           }
+        },
+        "handOverButton": {
+          "tooltip": "移交产物",
+          "label": "移交 {name}"
         },
         "deleteButton": {
           "tooltip": "删除产物",
@@ -1528,6 +1540,19 @@
           "label": "删除"
         }
       },
+      "handOverModal": {
+        "title": "移交产物",
+        "description": "将 <strong>{owner}</strong> 的 <strong>{name}</strong> 移交给新的所有者。当前所有者将失去此产物。产物会连同其链接、版本、共享和保存的数据一起转给新所有者。在新所有者开启之前，其数据请求将关闭。当前所有者为此产物设置的自动化将暂停。",
+        "newOwner": {
+          "label": "新所有者",
+          "placeholder": "选择用户",
+          "currentOwner": "当前所有者",
+          "loadError": "无法加载用户。"
+        },
+        "submit": {
+          "label": "移交"
+        }
+      },
       "removeShareModal": {
         "title": "移除共享",
         "description": {
@@ -1543,7 +1568,9 @@
         "deleteFailed": "无法删除产物。",
         "shareRemoved": "已移除共享。",
         "shareRemovedDetail": "{name} 不再与 {sharedWith} 共享。",
-        "shareRemoveFailed": "无法移除共享。"
+        "shareRemoveFailed": "无法移除共享。",
+        "handedOver": "已将 {name} 移交给 {owner}。",
+        "handOverFailed": "无法移交产物。"
       }
     },
     "connector": {
@@ -14106,8 +14133,72 @@
       },
       "dataRequest": {
         "error": {
+          "unknownRequest": "此产物没有该名称的数据请求。",
+          "invalid": "此产物请求了名称无效的数据请求。",
+          "staleVersion": "此产物有更新的版本。重新加载以获取其数据。",
+          "failed": "数据未能加载。请在一分钟后重试。",
+          "tooLarge": "数据过大，产物无法加载。",
+          "busy": "数据仍在加载。请稍后重试。",
           "tooMany": "此产物同时请求数据的次数过多。",
-          "unavailable": "数据目前不可用。"
+          "unavailable": "数据目前不可用。",
+          "stopped": {
+            "other": "此数据已停止。产物所有者可以重新发布数据请求。",
+            "ownerInactive": "此数据已停止，因为产物所有者不是活跃用户。",
+            "actionUnavailable": "此数据已停止，因为其操作已不可用。",
+            "notARead": "此数据已停止，因为其操作不再是读取操作。",
+            "noAccess": "此数据已停止，因为产物所有者不再有权访问该应用。",
+            "policy": "此数据已停止，因为现在有规则阻止其操作或要求批准。",
+            "notConnected": "此数据已停止，因为产物所有者必须重新登录该应用。",
+            "definitionChanged": "此数据已停止，因为其操作已更改。产物所有者必须重新发布数据请求。",
+            "connectionChanged": "此数据已停止，因为产物所有者与该应用的连接已更改。产物所有者必须重新发布数据请求。",
+            "turnedOff": "此数据已停止，因为管理员关闭了已发布的产物的数据请求。",
+            "ownerChanged": "此数据已停止，因为产物有了新的所有者。新所有者必须查看并开启数据请求。"
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "发布数据请求",
+        "title": "{requester} 想要为 {page} 发布数据请求",
+        "description": "每个请求都使用产物所有者的登录读取数据，供所有可以打开该产物的人使用。",
+        "removeAll": "该产物将没有数据请求。",
+        "approve": {
+          "button": "发布",
+          "ariaLabel": "发布这些数据请求"
+        },
+        "list": {
+          "label": "数据请求"
+        }
+      },
+      "ownerNotice": {
+        "title": "数据请求已关闭",
+        "description": "只有在您开启之后，其数据请求才会使用您的登录读取数据。",
+        "reviewButton": {
+          "label": "审核"
+        }
+      },
+      "reviewModal": {
+        "title": "审核数据请求",
+        "description": "开启后，每个请求都会使用您的登录读取数据，供所有可以打开该产物的人使用。",
+        "loading": "正在加载审核内容...",
+        "loadError": "无法加载审核内容。",
+        "shares": {
+          "label": "共享对象",
+          "none": "此产物未与任何人共享。"
+        },
+        "requests": {
+          "label": "数据请求"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "turnOnButton": {
+          "label": "开启数据请求"
+        },
+        "turnedOn": "数据请求已开启。",
+        "turnOnError": "无法开启数据请求。请重试。",
+        "notTurnedOn": {
+          "title": "数据请求仍处于关闭状态",
+          "description": "有请求目前无法使用您的登录运行。列表中说明了原因。"
         }
       },
       "sharedList": {

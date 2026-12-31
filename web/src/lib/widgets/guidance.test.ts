@@ -189,8 +189,10 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
   );
   expect(members.size).toBeGreaterThan(3);
-  // The artifact skill names the saved data, which only a page has.
-  expect([...named, "data"].sort()).toEqual([...members].sort());
+  // The artifact skill names the saved data and the data requests, which
+  // only a page has.
+  expect([...named, "data", "request"].sort()).toEqual([...members].sort());
+  expect(readFileSync(HOSTED_PAGE_SKILL, "utf8")).toContain("onyx.request(");
   for (const global of ["sendPrompt", "openLink"]) {
     expect(guidanceText()).toContain(`${global}(`);
     expect(WIDGET_BRIDGE_SCRIPT).toContain(

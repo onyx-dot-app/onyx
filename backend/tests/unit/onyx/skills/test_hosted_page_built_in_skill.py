@@ -12,6 +12,12 @@ from onyx.db.hosted_page_data import (
     HOSTED_PAGE_DATA_NAME_RULE,
     HOSTED_PAGE_DATA_VALUE_MAX_BYTES,
 )
+from onyx.integrations.models import INTEGRATION_ENTRY_ID_PREFIX
+from onyx.integrations.page_requests import (
+    PAGE_REQUEST_ARGUMENTS_MAX_BYTES,
+    PAGE_REQUESTS_MAX,
+    PageRequestSpec,
+)
 from onyx.skills.built_in import BUILT_IN_SKILLS, HOSTED_PAGE_SKILL_ID
 from onyx.tools.tool_implementations.code_mode.stubs import MAX_TOOL_ARGUMENT_BYTES
 from onyx.tools.tool_implementations.widgets.models import WIDGET_MODULES
@@ -56,6 +62,14 @@ def test_the_saved_data_limits_in_the_skill_are_the_stores() -> None:
     assert (
         f"One write from you carries at most {MAX_TOOL_ARGUMENT_BYTES >> 10} KiB"
     ) in _SKILL_MD
+
+
+def test_the_data_request_rules_in_the_skill_are_the_tools() -> None:
+    assert f"at most {PAGE_REQUESTS_MAX} data requests" in _SKILL_MD
+    assert f"at most {PAGE_REQUEST_ARGUMENTS_MAX_BYTES >> 10} KB" in _SKILL_MD
+    assert f"`{INTEGRATION_ENTRY_ID_PREFIX}<number>`" in _SKILL_MD
+    for argument in ("data_requests", *PageRequestSpec.model_fields):
+        assert f"`{argument}`" in _SKILL_MD, argument
 
 
 def test_the_guide_modules_in_the_skill_exist() -> None:

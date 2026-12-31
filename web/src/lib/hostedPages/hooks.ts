@@ -8,10 +8,15 @@ import type {
   HostedPageSearchResponse,
   HostedPageSearchResult,
   HostedPageState,
+  PageRequestStopCause,
 } from "@onyx-ai/shared/api";
 import { useDebouncedValue } from "@opal/hooks";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
+import {
+  answerPageRequest,
+  type PageRequestCode,
+} from "@/lib/hostedPages/requests";
 import {
   fetchEditableHostedPages,
   recordHostedPageOpen,
@@ -69,13 +74,70 @@ export function useRecordHostedPageOpen(artifactId: string | null): void {
   }, [artifactId]);
 }
 
+const REQUEST_ERROR_KEYS = {
+  unknown_request: "error.unknownRequest",
+  stale_version: "error.staleVersion",
+  stopped: "error.stopped.other",
+  failed: "error.failed",
+  too_large: "error.tooLarge",
+  busy: "error.busy",
+  unavailable: "error.unavailable",
+} as const satisfies Record<PageRequestCode, string>;
+
+const REQUEST_STOP_KEYS = {
+  owner_inactive: "error.stopped.ownerInactive",
+  action_unavailable: "error.stopped.actionUnavailable",
+  not_a_read: "error.stopped.notARead",
+  no_access: "error.stopped.noAccess",
+  policy: "error.stopped.policy",
+  not_connected: "error.stopped.notConnected",
+  definition_changed: "error.stopped.definitionChanged",
+  connection_changed: "error.stopped.connectionChanged",
+  turned_off: "error.stopped.turnedOff",
+  owner_changed: "error.stopped.ownerChanged",
+} as const satisfies Record<PageRequestStopCause, string>;
+
+/** Says why a data request of a hosted page is stopped, for a person. */
+export function usePageRequestStopText(): (
+  cause: PageRequestStopCause
+) => string {
+  const t = useTranslations("chat.hostedPage.dataRequest");
+  return (cause) => t(REQUEST_STOP_KEYS[cause]);
+}
+
 /** Answers the hosted page `artifactId`, for a `PageDataContext` around its
- * frame: its saved data. Null answers none. */
-export function usePageData(artifactId: string | null): PageDataHandler | null {
+ * frame: its saved data, and the data requests of `version`, which the frame
+ * shows. `onStale` runs when the server has a newer one. Null answers none. */
+export function usePageData(
+  artifactId: string | null,
+  version: number | null = null,
+  onStale?: () => void
+): PageDataHandler | null {
+  const t = useTranslations("chat.hostedPage.dataRequest");
   return useMemo(() => {
     if (artifactId === null) return null;
-    return (request) => answerPageData(artifactId, request);
-  }, [artifactId]);
+    // Each queued call of an old version reports it. One reload is enough.
+    let reloads = false;
+    const target = {
+      artifactId,
+      version,
+      onStale: () => {
+        if (reloads) return;
+        reloads = true;
+        onStale?.();
+      },
+      describe: (code: PageRequestCode, cause?: PageRequestStopCause) =>
+        t(
+          cause === undefined
+            ? REQUEST_ERROR_KEYS[code]
+            : REQUEST_STOP_KEYS[cause]
+        ),
+    };
+    return (request, frameGone) =>
+      request.type === "runRequest"
+        ? answerPageRequest(target, request, frameGone)
+        : answerPageData(artifactId, request);
+  }, [artifactId, version, onStale, t]);
 }
 
 /** Reads the hosted state of each artifact in `artifactIds` again, when a

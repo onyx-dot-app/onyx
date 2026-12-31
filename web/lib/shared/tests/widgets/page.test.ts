@@ -105,6 +105,7 @@ describe("a page's messages", () => {
       { type: "getData", id: 2, name: "tasks" },
       { type: "setData", id: 3, name: "tasks", json: "[]", revision: null },
       { type: "deleteData", id: 4, name: "tasks", revision: 1 },
+      { type: "runRequest", id: 5, name: "open_issues" },
     ])
       expect(fromFrame(request)).toEqual(request);
   });

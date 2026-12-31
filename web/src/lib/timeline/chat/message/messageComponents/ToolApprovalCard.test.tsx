@@ -964,3 +964,149 @@ describe("A scheduled task's creation request", () => {
     );
   });
 });
+
+describe("A publish of a hosted page's data requests", () => {
+  const pageCopy = messages.chat.hostedPage.requestsApproval;
+  const approval = {
+    kind: "hosted_page_requests",
+    page: "Sales dashboard",
+    requests: [
+      {
+        name: "open_issues",
+        app: "GitHub",
+        action: "List issues",
+        arguments: { repo: "onyx", state: "open" },
+        integration_id: 7,
+        action_id: 31,
+      },
+      {
+        name: "team",
+        app: "Linear",
+        action: "List members",
+        arguments: {},
+        integration_id: 8,
+        action_id: 40,
+      },
+    ],
+    artifact_id: "5b1d2c3e-0000-4000-8000-000000000000",
+    version: 3,
+  };
+
+  function renderPublish(
+    args: Record<string, unknown> = approval,
+    toolName = "host_page"
+  ) {
+    return render(
+      <ToolApprovalCard
+        request={{
+          ...request,
+          tool_name: toolName,
+          display_name: "Publish data requests",
+          arguments: args,
+          can_approve_for_chat: false,
+        }}
+      />
+    );
+  }
+
+  it("names the page and lists each request with its app, action and arguments", () => {
+    renderPublish();
+
+    expect(announcement()).toHaveTextContent(
+      "Approval requested: Publish data requests"
+    );
+    expect(
+      screen.getByText(
+        "Onyx wants to publish data requests for Sales dashboard"
+      )
+    ).toBeVisible();
+    expect(screen.getByText(pageCopy.description)).toBeVisible();
+    const items = within(
+      screen.getByRole("list", { name: "Data requests" })
+    ).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText("open_issues")).toBeVisible();
+    expect(within(items[0]!).getByText("List issues in GitHub")).toBeVisible();
+    expect(within(items[0]!).getByText("repo")).toBeVisible();
+    expect(within(items[0]!).getByText("onyx")).toBeVisible();
+    expect(within(items[0]!).getByText("open")).toBeVisible();
+    expect(within(items[1]!).getByText("List members in Linear")).toBeVisible();
+    // The ids are the server's own: the card shows names.
+    expect(screen.queryByText("integration_id")).toBeNull();
+    expect(screen.queryByText(approval.artifact_id)).toBeNull();
+  });
+
+  it("shows an argument that is null, which each run sends", () => {
+    renderPublish({
+      ...approval,
+      requests: [{ ...approval.requests[0], arguments: { assignee: null } }],
+    });
+
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByText("assignee")).toBeVisible();
+    expect(within(item).getByText("null")).toBeVisible();
+  });
+
+  it("offers to publish or to reject, and no approval for the rest of the chat", async () => {
+    const fetchMock = respond(200, decided("APPROVED"));
+    renderPublish();
+
+    for (const scope of [copy.approveChat, copy.approveSession])
+      expect(
+        screen.queryByRole("button", { name: scope.tooltip })
+      ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: copy.reject.ariaLabel })
+    ).toBeEnabled();
+    await setupUser().click(
+      screen.getByRole("button", { name: "Publish these data requests" })
+    );
+    await waitFor(() => expectLocalStatus("approved"));
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual(
+      expect.objectContaining({ decision: "approve_once" })
+    );
+  });
+
+  it("says that an empty list removes the page's data requests", () => {
+    renderPublish({ ...approval, requests: [] });
+
+    expect(screen.getByText(pageCopy.removeAll)).toBeVisible();
+    expect(screen.queryByText(pageCopy.description)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Data requests" })).toBeNull();
+  });
+
+  it("shows the page's name and the requests' names without bidi controls", () => {
+    renderPublish({
+      ...approval,
+      page: "Sales\u202e dashboard",
+      requests: [{ ...approval.requests[0], action: "List\u202e issues" }],
+    });
+
+    expect(
+      screen.getByText(
+        "Onyx wants to publish data requests for Sales dashboard"
+      )
+    ).toBeVisible();
+    expect(screen.getByText("List issues in GitHub")).toBeVisible();
+  });
+
+  it.each([
+    ["another tool's request of that kind", approval, "mcp__pages__host_page"],
+    [
+      "a list with a request that has no app",
+      { ...approval, requests: [{ name: "open_issues", arguments: {} }] },
+      "host_page",
+    ],
+    ["no list", { kind: "hosted_page_requests", page: "Sales" }, "host_page"],
+  ])("shows %s as a plain request", (_case, args, toolName) => {
+    renderPublish(args, toolName);
+
+    expect(
+      screen.getByText("Onyx wants to run Publish data requests")
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Publish these data requests" })
+    ).toBeNull();
+    expect(screen.getByText("kind")).toBeVisible();
+  });
+});

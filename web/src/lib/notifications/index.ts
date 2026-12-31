@@ -33,6 +33,7 @@ export function getNotificationIcon(
     case NotificationType.CONNECTOR_INVALID:
     case NotificationType.SCHEDULED_TASK_PRE_APPROVED_ACTION:
     case NotificationType.SKILL_REVIEW_DENIED:
+    case NotificationType.HOSTED_PAGE_HANDED_OVER:
       return SvgAlertCircle;
 
     case NotificationType.TRIAL_ENDS_TWO_DAYS:

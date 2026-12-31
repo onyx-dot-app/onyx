@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@tests/setup/test-utils";
-import type { HostedPageView } from "@onyx-ai/shared/api";
+import type { HostedPageView, PageRequestsReview } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { Navigation } from "@opal/navigation";
 import { copyText } from "@opal/utils";
@@ -29,6 +29,7 @@ const PAGE: HostedPageView = {
   owner_email: "ana@example.com",
   role: "OWNER",
   has_shares: false,
+  requests_wait_for_owner: false,
 };
 const UNAVAILABLE = "This artifact is not available";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
@@ -138,9 +139,6 @@ describe("HostedPage", () => {
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
-    expect(
-      screen.queryByRole("menuitem", { name: "Version history" })
-    ).toBeNull();
   });
 
   /** The page's frame, the answers that it got, and a way for it to ask. */
@@ -199,36 +197,273 @@ describe("HostedPage", () => {
     );
   });
 
-  test("an open page learns of a new role on focus and keeps its frame", async () => {
-    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
-    await renderPage(json(shared), 0);
-    expect(bar().getByText(/Viewer/)).toBeVisible();
-    const frame = document.querySelector("iframe");
-    fetchMock.mockImplementation(async () =>
-      json({ ...shared, role: "COMMENTER" })
+  const RUN = `/api/chat/pages/${ARTIFACT_ID}/requests/open_issues/run`;
+  const RUN_BODY = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ version: 3 }),
+    // The run ends with the frame.
+    signal: expect.objectContaining({ aborted: false }),
+  };
+
+  test("runs the page's data request for the version that its frame shows", async () => {
+    await renderPage(json(PAGE));
+    const { answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json({
+        name: "open_issues",
+        version: 3,
+        result: [{ title: "Fix it" }],
+        fetched_at: "2026-12-29T18:00:00Z",
+      })
     );
-    act(() => {
-      window.dispatchEvent(new Event("focus"));
-    });
-    expect(await bar().findByText(/Commenter/)).toBeVisible();
-    expect(bar().queryByText(/Viewer/)).toBeNull();
-    expect(document.querySelector("iframe")).toBe(frame);
-    // The page stayed open: no second open is recorded.
-    expect(
-      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/open"))
-    ).toHaveLength(1);
+    await ask({ type: "runRequest", id: 1, name: "open_issues" });
+    expect(fetchMock).toHaveBeenLastCalledWith(RUN, RUN_BODY);
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 1,
+        ok: true,
+        result: {
+          result: [{ title: "Fix it" }],
+          fetchedAt: "2026-12-29T18:00:00Z",
+        },
+      },
+      "*"
+    );
   });
 
-  test("a share that ended closes the open page on focus", async () => {
-    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }), 0);
-    fetchMock.mockImplementation(async () =>
-      json({ detail: "Artifact not found" }, 404)
+  test("a stopped data request tells the page why, in words for the person", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          error_code: "CONFLICT",
+          detail: "This data request is stopped. Server text.",
+          reason: "stopped",
+          cause: "connection_changed",
+        },
+        409
+      )
     );
-    act(() => {
-      window.dispatchEvent(new Event("focus"));
+    await ask({ type: "runRequest", id: 2, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 2,
+        ok: false,
+        error: {
+          code: "stopped",
+          cause: "connection_changed",
+          message:
+            "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
+        },
+      },
+      "*"
+    );
+    // The page stays as it is.
+    expect(document.querySelector("iframe")).toBe(frame);
+  });
+
+  test("a data request of an older version loads the page's newest version", async () => {
+    await renderPage(json(PAGE));
+    const { frame, answered, ask } = pageFrame();
+    // POST /api/chat/pages/{id}/requests/{name}/run
+    fetchMock.mockResolvedValueOnce(
+      json({ error_code: "CONFLICT", reason: "stale_version" }, 409)
+    );
+    // GET /api/chat/pages/{id}
+    fetchMock.mockResolvedValueOnce(
+      json({ ...PAGE, version: 4, html: "<!DOCTYPE html><h1>Newer</h1>" })
+    );
+    await ask({ type: "runRequest", id: 3, name: "open_issues" });
+    expect(answered).toHaveBeenCalledWith(
+      {
+        type: "data",
+        id: 3,
+        ok: false,
+        error: {
+          code: "stale_version",
+          message:
+            "This artifact has a newer version. Reload it to get its data.",
+        },
+      },
+      "*"
+    );
+    // A new frame with the new code: the old one keeps what it started with.
+    await waitFor(() =>
+      expect(document.querySelector("iframe")).not.toBe(frame)
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}`
+    );
+    expect(document.querySelector("iframe")!.getAttribute("srcdoc")).toContain(
+      "Newer"
+    );
+  });
+
+  const REQUESTS = `/api/chat/pages/${ARTIFACT_ID}/requests`;
+  const HANDED_OVER: HostedPageView = {
+    ...PAGE,
+    requests_wait_for_owner: true,
+  };
+  const REVIEW: PageRequestsReview = {
+    version: 3,
+    waits_for_owner: true,
+    shares: {
+      users: [{ user_id: "ben-id", email: "ben@example.com", role: "VIEWER" }],
+      groups: [{ group_id: 7, name: "Sales", role: "EDITOR" }],
+    },
+    requests: [
+      {
+        name: "open_issues",
+        app: "GitHub",
+        action: "List issues",
+        arguments: { repo: "onyx" },
+        cause: "owner_changed",
+      },
+    ],
+  };
+
+  /** Opens the review of a page that was handed to its owner. */
+  async function openReview(review: PageRequestsReview = REVIEW) {
+    await renderPage(json(HANDED_OVER));
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(review));
+    await setupUser().click(screen.getByRole("button", { name: "Review" }));
+    return within(await screen.findByRole("dialog"));
+  }
+
+  test("an owner whose login the data requests do not run on yet is told so, outside the frame", async () => {
+    await renderPage(json(HANDED_OVER));
+    const notice = screen
+      .getByText("Data requests are off")
+      .closest<HTMLElement>('[role="status"]')!;
+    expect(notice).toHaveTextContent(
+      "Its data requests read data on your login only after you turn them on."
+    );
+    expect(notice.closest("iframe")).toBeNull();
+    // Nothing reads the review before the owner asks for it.
+    expect(fetchMock).not.toHaveBeenCalledWith(REQUESTS);
+  });
+
+  test("a page with nothing to turn on shows no notice", async () => {
+    await renderPage(json(PAGE));
+    expect(screen.queryByText("Data requests are off")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+  });
+
+  test("the review shows who the page is shared with, their roles, and what it reads", async () => {
+    const dialog = await openReview();
+    expect(fetchMock).toHaveBeenLastCalledWith(REQUESTS);
+    const ben = within(
+      (await dialog.findByText("ben@example.com")).closest("tr")!
+    );
+    expect(ben.getByText("Viewer")).toBeVisible();
+    const sales = within(dialog.getByText("Sales").closest("tr")!);
+    expect(sales.getByText("Editor")).toBeVisible();
+    const [request] = within(
+      dialog.getByRole("list", { name: "Data Requests" })
+    ).getAllByRole("listitem");
+    expect(within(request!).getByText("open_issues")).toBeVisible();
+    expect(within(request!).getByText("List issues in GitHub")).toBeVisible();
+    expect(within(request!).getByText("onyx")).toBeVisible();
+    // The owner's own approval is what the dialog asks for.
+    expect(dialog.queryByText(/has a new owner/)).toBeNull();
+  });
+
+  test("Turn On Data Requests turns them on and loads the page again", async () => {
+    const dialog = await openReview();
+    const frame = document.querySelector("iframe");
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(
+      json({
+        ...REVIEW,
+        waits_for_owner: false,
+        requests: [{ ...REVIEW.requests[0]!, cause: null }],
+      })
+    );
+    // GET /api/chat/pages/{id}
+    fetchMock.mockResolvedValueOnce(json(PAGE));
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText("Data requests are off")).toBeNull()
+    );
+    // The version that the owner reviewed.
+    expect(fetchMock).toHaveBeenCalledWith(`${REQUESTS}/turn-on`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 3 }),
     });
-    expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
-    expect(document.querySelector("iframe")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The same version in a new frame, which reads its data again.
+    const again = document.querySelector("iframe")!;
+    expect(again).not.toBe(frame);
+    expect(again.getAttribute("srcdoc")).toContain("Sales");
+  });
+
+  test("a turn-on of a list that has a newer version shows that version's review", async () => {
+    const dialog = await openReview();
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(
+      json(
+        {
+          error_code: "CONFLICT",
+          detail:
+            "The page has a newer version. Review its data requests again.",
+        },
+        409
+      )
+    );
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(
+      json({
+        ...REVIEW,
+        version: 4,
+        requests: [{ ...REVIEW.requests[0]!, name: "closed_issues" }],
+      })
+    );
+    await setupUser().click(
+      await dialog.findByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    expect(await dialog.findByText("closed_issues")).toBeVisible();
+    expect(dialog.queryByText("open_issues")).toBeNull();
+    expect(screen.getByText("Data requests are off")).toBeVisible();
+  });
+
+  test("a request that cannot run on the owner's login keeps the data off and says why", async () => {
+    const blocked: PageRequestsReview = {
+      ...REVIEW,
+      requests: [{ ...REVIEW.requests[0]!, cause: "no_access" }],
+    };
+    const dialog = await openReview(blocked);
+    expect(
+      await dialog.findByText(
+        "This data is stopped because the artifact's owner no longer has access to the app."
+      )
+    ).toBeVisible();
+    // POST /api/chat/pages/{id}/requests/turn-on
+    fetchMock.mockResolvedValueOnce(json(blocked));
+    await setupUser().click(
+      dialog.getByRole("button", { name: "Turn On Data Requests" })
+    );
+
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Data requests are still off"
+    );
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getByText("Data requests are off")).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `/api/chat/pages/${ARTIFACT_ID}`,
+      expect.anything()
+    );
   });
 
   test("a page that is not hosted, or of another user, is not available", async () => {
@@ -413,5 +648,37 @@ describe("HostedPage", () => {
     ).toBeEnabled();
     // The same HTML keeps the frame that runs.
     expect(document.querySelectorAll("iframe")).toHaveLength(1);
+  });
+
+  test("an open page learns of a new role on focus and keeps its frame", async () => {
+    const shared: HostedPageView = { ...PAGE, chat_id: null, role: "VIEWER" };
+    await renderPage(json(shared), 0);
+    expect(bar().getByText(/Viewer/)).toBeVisible();
+    const frame = document.querySelector("iframe");
+    fetchMock.mockImplementation(async () =>
+      json({ ...shared, role: "COMMENTER" })
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await bar().findByText(/Commenter/)).toBeVisible();
+    expect(bar().queryByText(/Viewer/)).toBeNull();
+    expect(document.querySelector("iframe")).toBe(frame);
+    // The page stayed open: no second open is recorded.
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/open"))
+    ).toHaveLength(1);
+  });
+
+  test("a share that ended closes the open page on focus", async () => {
+    await renderPage(json({ ...PAGE, chat_id: null, role: "VIEWER" }), 0);
+    fetchMock.mockImplementation(async () =>
+      json({ detail: "Artifact not found" }, 404)
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByText(UNAVAILABLE)).toBeVisible();
+    expect(document.querySelector("iframe")).toBeNull();
   });
 });

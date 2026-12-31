@@ -472,6 +472,15 @@ def result_view(
     )
 
 
+def own_output(payload: dict[str, JsonValue]) -> JsonValue:
+    """The tool's own output in a payload of `result_view`: its structured
+    content, else its text. The extra text and the media notes are left
+    out."""
+    if "structured_content" in payload:
+        return payload["structured_content"]
+    return payload.get("tool_result")
+
+
 def program_call_result(
     result: MCPCallResult,
     block_file_ids: Mapping[int, str],

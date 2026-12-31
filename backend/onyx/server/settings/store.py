@@ -176,6 +176,19 @@ def load_hosted_pages_enabled() -> bool:
         return False
 
 
+def load_page_data_requests_enabled() -> bool:
+    """The `hosted_page_data_requests_enabled` setting. False when the
+    settings cannot be read, so a read error never runs a data request that
+    an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).hosted_page_data_requests_enabled
+    except Exception:
+        logger.exception(
+            "Could not load the page data requests setting. Data requests are off."
+        )
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""

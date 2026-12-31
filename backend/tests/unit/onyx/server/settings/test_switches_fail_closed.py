@@ -11,11 +11,13 @@ from onyx.server.settings.models import Settings
 from onyx.server.settings.store import (
     load_browser_enabled,
     load_memory_enabled,
+    load_page_data_requests_enabled,
 )
 
 SWITCHES: list[tuple[str, Callable[[], bool]]] = [
     ("browser_enabled", load_browser_enabled),
     ("memory_enabled", load_memory_enabled),
+    ("hosted_page_data_requests_enabled", load_page_data_requests_enabled),
 ]
 
 

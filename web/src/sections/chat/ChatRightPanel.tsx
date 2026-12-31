@@ -833,6 +833,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                                 ? hostableArtifactId(tab.file)
                                 : null
                             }
+                            pageVersion={tab.file?.version ?? null}
                           />
                         </PreviewActionsSlotContext.Provider>
                       ),

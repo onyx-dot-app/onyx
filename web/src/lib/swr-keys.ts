@@ -121,6 +121,8 @@ export const SWR_KEYS = {
     `/api/chat/artifacts/${encodeURIComponent(artifactId)}/page`,
   hostedPageShares: (artifactId: string) =>
     `/api/chat/pages/${encodeURIComponent(artifactId)}/shares`,
+  hostedPageRequests: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/requests`,
   sharedHostedPages: (pageNum: number, pageSize: number) =>
     `/api/chat/shared-pages?page_num=${pageNum}&page_size=${pageSize}`,
   adminHostedPages: "/api/chat/admin/pages",

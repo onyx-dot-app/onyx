@@ -1460,6 +1460,10 @@
           "description": "Onyx deletes a published artifact, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
           "days": "{days, plural, one {# day} other {# days}}"
         },
+        "dataRequests": {
+          "title": "Data Requests",
+          "description": "Let a published artifact read data through its owner's integrations, for everyone who can open the artifact. While this is off, artifacts and their saved data still work, and no data request runs."
+        },
         "manage": {
           "title": "All Artifacts",
           "description": "See every published artifact in the workspace and who it is shared with. Remove a share or delete an artifact."
@@ -1496,6 +1500,9 @@
           "sharedWith": {
             "header": "Shared With"
           },
+          "reads": {
+            "header": "Reads"
+          },
           "published": {
             "header": "Last Published"
           },
@@ -1505,12 +1512,17 @@
         },
         "neverOpened": "Never",
         "notShared": "Not shared",
+        "readsNothing": "Nothing",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "Shares of {name}",
             "title": "Remove access"
           }
+        },
+        "handOverButton": {
+          "tooltip": "Hand over artifact",
+          "label": "Hand over {name}"
         },
         "deleteButton": {
           "tooltip": "Delete artifact",
@@ -1528,6 +1540,19 @@
           "label": "Delete"
         }
       },
+      "handOverModal": {
+        "title": "Hand Over Artifact",
+        "description": "Hand <strong>{name}</strong> of <strong>{owner}</strong> to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause.",
+        "newOwner": {
+          "label": "New Owner",
+          "placeholder": "Select a user",
+          "currentOwner": "Current owner",
+          "loadError": "Could not load the users."
+        },
+        "submit": {
+          "label": "Hand Over"
+        }
+      },
       "removeShareModal": {
         "title": "Remove Share",
         "description": {
@@ -1543,7 +1568,9 @@
         "deleteFailed": "Could not delete the artifact.",
         "shareRemoved": "Share removed.",
         "shareRemovedDetail": "{name} is no longer shared with {sharedWith}.",
-        "shareRemoveFailed": "Could not remove the share."
+        "shareRemoveFailed": "Could not remove the share.",
+        "handedOver": "Handed {name} to {owner}.",
+        "handOverFailed": "Could not hand over the artifact."
       }
     },
     "connector": {
@@ -14106,8 +14133,72 @@
       },
       "dataRequest": {
         "error": {
+          "unknownRequest": "This artifact has no data request with that name.",
+          "invalid": "This artifact asked for a data request with a name that is not valid.",
+          "staleVersion": "This artifact has a newer version. Reload it to get its data.",
+          "failed": "The data did not load. Try again in a minute.",
+          "tooLarge": "The data is too large for an artifact to load.",
+          "busy": "The data is still loading. Try again in a moment.",
           "tooMany": "This artifact asked for its data too many times at once.",
-          "unavailable": "The data is not available now."
+          "unavailable": "The data is not available now.",
+          "stopped": {
+            "other": "This data is stopped. The artifact's owner can publish the data requests again.",
+            "ownerInactive": "This data is stopped because the artifact's owner is not an active user.",
+            "actionUnavailable": "This data is stopped because its action is no longer available.",
+            "notARead": "This data is stopped because its action is no longer a read action.",
+            "noAccess": "This data is stopped because the artifact's owner no longer has access to the app.",
+            "policy": "This data is stopped because a rule now blocks its action or requires approval for it.",
+            "notConnected": "This data is stopped because the artifact's owner must sign in to the app again.",
+            "definitionChanged": "This data is stopped because its action changed. The artifact's owner must publish the data requests again.",
+            "connectionChanged": "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
+            "turnedOff": "This data is stopped because an admin turned off data requests for published artifacts.",
+            "ownerChanged": "This data is stopped because the artifact has a new owner. The new owner must review the data requests and turn them on."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publish data requests",
+        "title": "{requester} wants to publish data requests for {page}",
+        "description": "Each request reads data on the login of the artifact's owner, for everyone who can open the artifact.",
+        "removeAll": "The artifact will have no data requests.",
+        "approve": {
+          "button": "Publish",
+          "ariaLabel": "Publish these data requests"
+        },
+        "list": {
+          "label": "Data requests"
+        }
+      },
+      "ownerNotice": {
+        "title": "Data requests are off",
+        "description": "Its data requests read data on your login only after you turn them on.",
+        "reviewButton": {
+          "label": "Review"
+        }
+      },
+      "reviewModal": {
+        "title": "Review Data Requests",
+        "description": "After you turn these on, each request reads data on your login for everyone who can open the artifact.",
+        "loading": "Loading the review...",
+        "loadError": "Could not load the review.",
+        "shares": {
+          "label": "Shared With",
+          "none": "This artifact is not shared with anyone."
+        },
+        "requests": {
+          "label": "Data Requests"
+        },
+        "cancelButton": {
+          "label": "Cancel"
+        },
+        "turnOnButton": {
+          "label": "Turn On Data Requests"
+        },
+        "turnedOn": "Data requests are on.",
+        "turnOnError": "Could not turn on the data requests. Try again.",
+        "notTurnedOn": {
+          "title": "Data requests are still off",
+          "description": "A request cannot run on your login now. The list says why."
         }
       },
       "sharedList": {
