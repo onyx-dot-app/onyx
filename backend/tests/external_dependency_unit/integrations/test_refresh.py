@@ -536,10 +536,12 @@ def test_a_call_holds_no_database_connection_during_the_token_request(
     assert in_use_during_request == [in_use]
 
 
+@pytest.mark.parametrize("lost_connections", [0, 1])
 def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
     db_session: Session,
     make_test_user: MakeTestUser,
     token_endpoint: FakeTokenEndpoint,
+    lost_connections: int,
 ) -> None:
     """The service ended the old refresh token with its answer, so the save
     must not wait for a connection of the pool, or fail for it."""
@@ -548,17 +550,19 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
     connection = add_connection(
         db_session, integration, user.id, _stale_secret(), expires_at=expired()
     )
+    db_session.commit()
     taken: list[Connection] = []
+    in_use_at_save: list[int] = []
 
     def send(request: httpx.Request, *, mcp: bool) -> httpx.Response:
         while _pool().checkedin():
             taken.append(SqlEngine.get_engine().connect())
         return token_endpoint.send(request, mcp=mcp)
 
-    in_use_at_save: list[int] = []
-
     def save(*args: Any, **kwargs: Any) -> None:
         in_use_at_save.append(_pool().checkedout())
+        if len(in_use_at_save) <= lost_connections:
+            raise OperationalError("save", {}, Exception("connection lost"))
         update_connection_secret__no_commit(*args, **kwargs)
 
     try:
@@ -569,39 +573,32 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
                 save,
             ),
         ):
-            db_session.commit()
             renew_connection(connection.id, user.id, integration)
-            # The save took no connection of the pool.
-            assert in_use_at_save == [len(taken)]
+        # No save took a connection of the pool.
+        assert in_use_at_save == [len(taken)] * (lost_connections + 1)
     finally:
         for held in taken:
             held.close()
 
     db_session.refresh(connection)
     assert read_connection_secret(connection).refresh_token == "new-refresh"
+    assert len(token_endpoint.requests) == 1
 
 
-def test_a_new_refresh_token_is_saved_after_a_lost_database_connection(
+def test_a_new_refresh_token_is_saved_when_the_database_takes_no_new_connection(
     db_session: Session,
     make_test_user: MakeTestUser,
     token_endpoint: FakeTokenEndpoint,
 ) -> None:
     integration = _manual_integration(db_session)
-    user = make_test_user("save_after_a_lost_connection")
+    user = make_test_user("save_with_no_new_connection")
     connection = add_connection(
         db_session, integration, user.id, _stale_secret(), expires_at=expired()
     )
-    saves = 0
-
-    def save(session: Session, *args: Any, **kwargs: Any) -> None:
-        nonlocal saves
-        saves += 1
-        if saves == 1:
-            raise OperationalError("save", {}, Exception("connection lost"))
-        update_connection_secret__no_commit(session, *args, **kwargs)
 
     with patch(
-        "onyx.integrations.connections.update_connection_secret__no_commit", save
+        "onyx.integrations.connections.get_unpooled_session_with_current_tenant",
+        side_effect=OperationalError("connect", {}, Exception("too many clients")),
     ):
         fresh = ensure_fresh_connection(connection, integration, db_session)
 

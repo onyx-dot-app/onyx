@@ -8,7 +8,6 @@ import httpx
 import httpx2
 from pydantic import JsonValue, ValidationError
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_refresher import (
@@ -23,8 +22,8 @@ from onyx.auth.oauth_token_manager import (
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import (
-    get_session_outside_full_pool,
     get_session_with_current_tenant,
+    get_unpooled_session_with_current_tenant,
 )
 from onyx.db.enums import (
     ApiAppType,
@@ -751,19 +750,24 @@ def _refresh_connection(
         return
 
     expires_at = expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc))
-    try:
-        with get_session_outside_full_pool() as db_session:
-            _save_refreshed_grant(connection.id, record, grant, expires_at, db_session)
-    except (DatabaseTimeoutError, OperationalError):
-        # The service can have ended the old refresh token, so only this
-        # process has a token that works.
-        logger.warning(
-            "integration_connection.refresh.save_retry connection_id=%s",
-            connection.id,
-            exc_info=True,
-        )
-        with get_session_with_current_tenant() as db_session:
-            _save_refreshed_grant(connection.id, record, grant, expires_at, db_session)
+    # The service can have ended the old refresh token, so only this process has
+    # one that works. The save does not wait for the pool. The pool is the last
+    # try, for a database that takes no new connection.
+    for _ in range(2):
+        try:
+            with get_unpooled_session_with_current_tenant() as db_session:
+                _save_refreshed_grant(
+                    connection.id, record, grant, expires_at, db_session
+                )
+            return
+        except OperationalError:
+            logger.warning(
+                "integration_connection.refresh.save_retry connection_id=%s",
+                connection.id,
+                exc_info=True,
+            )
+    with get_session_with_current_tenant() as db_session:
+        _save_refreshed_grant(connection.id, record, grant, expires_at, db_session)
 
 
 def _save_refreshed_grant(
