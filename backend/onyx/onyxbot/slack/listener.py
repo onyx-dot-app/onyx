@@ -1263,6 +1263,7 @@ def process_message(
     )
 
     if failed:
+        client.forget_event(req.payload.get("event_id"))
         if feedback_reminder_id:
             remove_scheduled_feedback_reminder(
                 client=client.web_client,
@@ -1487,6 +1488,11 @@ def create_process_slack_event() -> Callable[
         # it will assume the Bot is DEAD!!! :(
         acknowledge_message(req, client)
 
+        event_id: str | None = req.payload.get("event_id")
+        if event_id and not client.start_event(event_id):
+            logger.info("Ignoring another delivery of Slack event %s", event_id)
+            return
+
         if _check_tenant_gated(client, req):
             return
 
@@ -1511,6 +1517,7 @@ def create_process_slack_event() -> Callable[
                 return process_message(req, client)
         except Exception:
             logger.exception("Failed to process slack event")
+            client.forget_event(event_id)
 
     return process_slack_event
 
