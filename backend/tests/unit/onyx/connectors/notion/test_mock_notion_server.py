@@ -362,6 +362,22 @@ def test_oauth_sign_in_refresh_and_new_sign_in(client: TestClient) -> None:
     assert client.get(f"/v1/pages/{_ROOT}", headers=_auth(new_token)).status_code == 200
 
 
+def test_new_sign_in_heals_a_revoked_connection(client: TestClient) -> None:
+    first = _sign_in(client, "alice", [_ROOT])
+    client.post(f"/_mock/tokens/{first['access_token']}/revoke")
+    assert (
+        client.get("/v1/users/me", headers=_auth(first["access_token"])).status_code
+        == 401
+    )
+
+    second = _sign_in(client, "alice", [_ROOT])
+
+    assert second["bot_id"] == first["bot_id"]
+    token = second["access_token"]
+    assert client.get("/v1/users/me", headers=_auth(token)).status_code == 200
+    assert client.get(f"/v1/pages/{_ROOT}", headers=_auth(token)).status_code == 200
+
+
 def test_oauth_body_format_and_client_checks(client: TestClient) -> None:
     client.post("/_mock/settings", json={"token_body_formats": ["json"]})
     refused = client.post(

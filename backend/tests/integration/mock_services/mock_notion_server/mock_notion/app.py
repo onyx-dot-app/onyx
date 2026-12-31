@@ -456,6 +456,8 @@ async def oauth_token(request: Request) -> Response:
                 if pid in existing.shared
             }
             existing.shared = {pid: kept.get(pid, time.time()) for pid in page_ids}
+            # A new sign-in grants access again after a revoke.
+            existing.revoked = False
             ws.rotate(existing, revoke_old_access=True)
             return JSONResponse(_token_answer(existing))
         conn = ws.create_connection("public", member_id, page_ids, force=True)
