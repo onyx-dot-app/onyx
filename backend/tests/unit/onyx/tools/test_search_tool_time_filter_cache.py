@@ -18,7 +18,7 @@ from onyx.tools.tool_implementations.search.search_tool import (
 @pytest.mark.parametrize("restricted", [True, False])
 def test_time_filter_is_reused_after_completed_search(restricted: bool) -> None:
     tool = SearchTool.__new__(SearchTool)
-    tool.llm = MagicMock()
+    tool._llm = MagicMock()
     tool.auto_detect_filters = True
     context = SearchContext(scope_decision_settled=True)
     decided = (
@@ -75,7 +75,7 @@ def test_time_filter_is_reused_after_completed_search(restricted: bool) -> None:
 
 def test_time_filter_skipped_when_auto_detect_disabled() -> None:
     tool = SearchTool.__new__(SearchTool)
-    tool.llm = MagicMock()
+    tool._llm = MagicMock()
     tool.auto_detect_filters = False
     with patch(
         "onyx.tools.tool_implementations.search.search_tool.decide_time_filter"
