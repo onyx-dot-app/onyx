@@ -242,10 +242,12 @@ def should_index(
     if connector.refresh_freq is None:
         # Only a worker that was stopped (a deploy) leaves INTERRUPTED. The next run
         # resumes at its checkpoint. A full re-index stays ended, as its next run
-        # would read only the changes and hide what it did not reach.
+        # would read only the changes and hide what it did not reach. A worker of an
+        # older release also leaves INTERRUPTED on a run that a person cancelled.
         return (
             last_index_attempt.status == IndexingStatus.INTERRUPTED
             and not last_index_attempt.from_beginning
+            and not last_index_attempt.cancellation_requested
         )
 
     # if in the "initial" phase, we should always try and kick-off indexing

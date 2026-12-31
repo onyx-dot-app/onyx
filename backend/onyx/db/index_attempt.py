@@ -608,7 +608,8 @@ def mark_attempt_interrupted(
 ) -> None:
     """Terminal-but-resumable: worker stopped mid-run by infrastructure, not by an
     error. Distinct from FAILED (so it doesn't trip the repeated-error auto-pause)
-    and from CANCELED (so the UI doesn't imply a user did it)."""
+    and from CANCELED (so the UI doesn't imply a user did it). A run that a person had
+    asked to cancel becomes CANCELED instead."""
     try:
         attempt = db_session.execute(
             select(IndexAttempt)

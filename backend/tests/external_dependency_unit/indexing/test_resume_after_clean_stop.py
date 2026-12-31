@@ -70,7 +70,9 @@ def _is_due(db_session: Session, pair: ConnectorCredentialPair) -> bool:
 
 
 def test_a_stopped_run_starts_again_at_its_checkpoint(
-    db_session: Session, pair: ConnectorCredentialPair
+    db_session: Session,
+    pair: ConnectorCredentialPair,
+    initialize_file_store: None,  # noqa: ARG001
 ) -> None:
     attempt = _add_run(db_session, pair)
     save_checkpoint(
@@ -124,6 +126,16 @@ def test_a_cancel_wins_over_the_stop(
 
     db_session.refresh(attempt)
     assert attempt.status == IndexingStatus.CANCELED
+    assert not _is_due(db_session, pair)
+
+
+def test_a_cancelled_run_that_an_older_worker_stopped_stays_ended(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """A worker of the release before did not look at the cancel."""
+    attempt = _add_run(db_session, pair, IndexingStatus.INTERRUPTED)
+    attempt.cancellation_requested = True
+    db_session.commit()
     assert not _is_due(db_session, pair)
 
 
