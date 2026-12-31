@@ -8,8 +8,14 @@ that user's approval.
 Its foreign keys wait for open transactions that wrote hosted_page and user,
 so the table is created with a bounded lock wait.
 
+The upgrade also clears the owner of each stored data request. A pod of the
+release before runs a request on the login of that owner, and runs none without
+an owner, so no request runs on an owner's login while a deploy rolls out.
+Downgrade does not restore the owners: the owner of a page turns its requests
+on again.
+
 Revision ID: db6106743108
-Revises: c4e1f7a2b9d3
+Revises: c4e8a1f2d9b3
 Create Date: 2026-12-31 10:30:00.000000
 
 """
@@ -22,9 +28,11 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "db6106743108"
-down_revision = "c4e1f7a2b9d3"
+down_revision = "c4e8a1f2d9b3"
 branch_labels = None
 depends_on = None
+
+_REQUEST_OWNER = sa.table("hosted_page_request", sa.column("owner_id"))
 
 
 def _create_approval_table() -> None:
@@ -58,6 +66,7 @@ def upgrade() -> None:
         _create_approval_table,
         "Creating hosted_page_request_approval",
     )
+    op.execute(_REQUEST_OWNER.update().values(owner_id=None))
 
 
 def downgrade() -> None:
