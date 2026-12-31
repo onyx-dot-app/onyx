@@ -52,6 +52,16 @@ _STAT_ARG_END = 46
 # An exit status has 8 bits. os._exit() raises on a larger number, but sys.exit() does not.
 _EXIT_STATUS_MASK = 0xFF
 
+# Longer than the slowest start that we measured (46 s, with a DNS server that does not
+# answer). An import that hangs must not keep all programs from their start.
+_PRELOAD_LIMIT_SECONDS = 180.0
+
+# supervisord is as large as a worker, so when memory runs out the kernel could stop it,
+# and all programs with it. Each program gets this much more than supervisord, in 1/1000
+# of the memory limit, so the kernel stops a program first.
+_PROGRAM_OOM_SCORE_ADDITION = 100
+_MAX_OOM_SCORE_ADJ = 1000
+
 _random_generators: list[random.Random] = []
 
 
@@ -65,11 +75,36 @@ def _open_files() -> set[str]:
     return files
 
 
+def _start_plain_supervisord(env: dict[str, str]) -> NoReturn:
+    os.execve(  # noqa: S606
+        sys.executable,
+        [sys.executable, "-m", "supervisor.supervisord", *sys.argv[1:]],
+        env,
+    )
+
+
+def _give_up_preload(env: dict[str, str]) -> None:
+    logger.error(
+        "The preload did not end after %s s. Each program loads its own modules.",
+        _PRELOAD_LIMIT_SECONDS,
+    )
+    _start_plain_supervisord(env)
+
+
 def preload(modules: tuple[str, ...]) -> None:
     """Raises if a fork of this process is not safe after the imports."""
     files_before = _open_files()
-    for module in modules:
-        importlib.import_module(module)
+    # exec works from a thread too, also while the main thread waits in a system call.
+    limit = threading.Timer(
+        _PRELOAD_LIMIT_SECONDS, _give_up_preload, args=(dict(os.environ),)
+    )
+    limit.start()
+    try:
+        for module in modules:
+            importlib.import_module(module)
+    finally:
+        limit.cancel()
+        limit.join()
     close_log_files()
 
     if threading.active_count() > 1:
@@ -109,6 +144,16 @@ def _set_process_title(argv: list[str]) -> None:
         ctypes.memmove(arg_start, title.ljust(size, b"\0"), size)
     with open("/proc/self/comm", "w") as comm:
         comm.write(argv[0])
+
+
+def _let_kernel_stop_program_first() -> None:
+    try:
+        with open("/proc/self/oom_score_adj", "r+") as f:
+            score = int(f.read()) + _PROGRAM_OOM_SCORE_ADDITION
+            f.seek(0)
+            f.write(str(min(score, _MAX_OOM_SCORE_ADJ)))
+    except OSError:
+        logger.warning("Could not set oom_score_adj.", exc_info=True)
 
 
 def _reset_process_state(argv: list[str], program_argv: list[str]) -> None:
@@ -187,17 +232,29 @@ class PreloadedServerOptions(ServerOptions):
 
     def execve(self, filename: str, argv: list[str], env: dict[str, str]) -> None:
         """supervisord calls this in the forked child, as the last step of a start."""
+        _let_kernel_stop_program_first()
         supervisor_env = {
             name: value
             for name, value in env.items()
             if name.startswith(_SUPERVISOR_ENV_PREFIX)
         }
         program_argv = _program_arguments(filename, argv)
-        # The preloaded modules read their settings from the environment at import.
-        if program_argv is not None and env == self.env_before_preload | supervisor_env:
-            os.environ.clear()
-            os.environ.update(self.env_after_preload | supervisor_env)
-            _run_program(argv, program_argv)
+        if program_argv is not None:
+            # The preloaded modules read their settings from the environment at import.
+            expected_env = self.env_before_preload | supervisor_env
+            if env == expected_env:
+                os.environ.clear()
+                os.environ.update(self.env_after_preload | supervisor_env)
+                _run_program(argv, program_argv)
+            logger.warning(
+                "This program does not share memory with the others, because "
+                "supervisord.conf changes these variables for it: %s",
+                sorted(
+                    name
+                    for name in env.keys() | expected_env.keys()
+                    if env.get(name) != expected_env.get(name)
+                ),
+            )
         super().execve(filename, argv, env)
 
 
@@ -212,11 +269,7 @@ def main(modules: tuple[str, ...] = PRELOADED_MODULES) -> None:
         preload(modules)
     except (Exception, SystemExit):
         logger.exception("Could not preload. Each program loads its own modules.")
-        os.execve(  # noqa: S606
-            sys.executable,
-            [sys.executable, "-m", "supervisor.supervisord", *sys.argv[1:]],
-            env_before,
-        )
+        _start_plain_supervisord(env_before)
     print(
         f"supervisord_preload: {len(sys.modules)} modules in "
         f"{time.monotonic() - start:.1f} s",

@@ -35,7 +35,7 @@ PRELOAD = "from onyx.background.supervisord_preload import main; main({modules!r
 MARKER_MODULE = "colorsys"
 
 PROBE = """
-import json, os, signal, sys, time
+import gc, json, os, signal, sys, time
 import __main__
 fds = {}
 for fd in os.listdir("/proc/self/fd"):
@@ -48,6 +48,8 @@ os.umask(umask)
 report = {
     "forked": "colorsys" in sys.modules,
     "pid": os.getpid(),
+    "frozen_objects": gc.get_freeze_count(),
+    "oom_score_adj": int(open("/proc/self/oom_score_adj").read()),
     "same": {
         "argv": sys.argv,
         "orig_argv": sys.orig_argv[1:],
@@ -232,6 +234,8 @@ def test_a_program_sees_what_a_new_interpreter_sees(
         expected, actual = plain.report(name), forked.report(name)
         assert not expected["forked"]
         assert actual["forked"]
+        # A collection copies the shared memory of each object that is not frozen.
+        assert actual["frozen_objects"] > 0
         # The two supervisors differ only in their directory.
         expected_same = json.loads(
             json.dumps(expected["same"]).replace(
@@ -272,6 +276,20 @@ def test_programs_draw_different_random_numbers(
 
     assert len(draws[0]) == len(draws[1]) == 3
     assert not set(draws[0]) & set(draws[1])
+
+
+def test_the_kernel_stops_each_program_before_supervisord(
+    start: Callable[..., Supervisor],
+) -> None:
+    supervisor = start(
+        _preload(), _probe("forked") + _probe("new", 'environment=LOG_LEVEL="debug"')
+    )
+    forked, new = supervisor.report("forked.json"), supervisor.report("new.json")
+    path = Path(f"/proc/{supervisor.process.pid}/oom_score_adj")
+
+    assert forked["forked"] and not new["forked"]
+    assert forked["oom_score_adj"] == new["oom_score_adj"]
+    assert forked["oom_score_adj"] > int(path.read_text())
 
 
 def test_exit_statuses_do_not_change(
@@ -406,6 +424,7 @@ def test_a_program_with_its_own_settings_is_a_new_interpreter(
     assert shared["same"]["env"]["FROM_IMPORT"] == "1"
     assert not other["forked"]
     assert other["same"]["env"]["LOG_LEVEL"] == "debug"
+    assert "['LOG_LEVEL']" in (supervisor.directory / "other.log").read_text()
     assert "FROM_IMPORT" not in other["same"]["env"]
     assert not equal["forked"]
     assert equal["same"]["env"]["FROM_IMPORT"] == "1"
@@ -436,6 +455,22 @@ def test_an_unsafe_preload_starts_the_plain_supervisord(
     assert not report["forked"]
     assert "X" not in report["same"]["env"]
     assert "Could not preload" in supervisor.output()
+
+
+def test_an_import_that_hangs_starts_the_plain_supervisord(
+    start: Callable[..., Supervisor], tmp_path: Path
+) -> None:
+    # select() waits in a system call, so no signal handler or exception can end it.
+    (tmp_path / "hangs.py").write_text("import select\nselect.select([], [], [])\n")
+    code = (
+        f"import sys; sys.path.append({str(tmp_path)!r}); "
+        "import onyx.background.supervisord_preload as p; "
+        "p._PRELOAD_LIMIT_SECONDS = 1.0; p.main(('hangs',))"
+    )
+    supervisor = start(code, _probe("probe"))
+
+    assert not supervisor.report("probe.json")["forked"]
+    assert "The preload did not end" in supervisor.output()
 
 
 # OpenBLAS stops its own threads before a fork. Without them, the count shows the native
@@ -478,7 +513,7 @@ print(json.dumps({
     ),
     "task_registrations": sorted(
         f.__module__ for f in celery._state._on_app_finalizers
-        if not f.__module__.startswith("celery.")
+        if f.__module__ != "celery.app.builtins"
     ),
     "signal_receivers": sorted(
         name for name in celery.signals.__all__

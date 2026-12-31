@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -46,13 +49,38 @@ def test_frozen_objects_are_collected_again_each_interval() -> None:
     assert calls == [*_FULL, "collect", *_FULL]
 
 
-def test_objects_shared_with_other_programs_stay_frozen(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(tasks, "_SHARES_FROZEN_OBJECTS", True)
-    calls: list[str] = []
-    _collect(100.0, calls)
-    _collect(100.0 + FULL_GC_INTERVAL_SECONDS, calls)
+_COLLECT_AFTER_FREEZE = """
+import gc, sys, weakref
 
-    # An unfreeze and a collection copy every shared page into this worker.
-    assert calls == ["collect", "collect"]
+class Node:
+    pass
+
+node = Node()
+node.itself = node
+alive = weakref.ref(node)
+if sys.argv[1] == "before_import":
+    gc.freeze()
+from onyx.background.celery.tasks.docprocessing.tasks import _collect_batch_garbage
+gc.freeze()
+del node
+_collect_batch_garbage()
+print("RESULT", alive() is not None)
+"""
+
+
+@pytest.mark.parametrize(
+    ("freeze", "stays_frozen"), [("before_import", True), ("after_import", False)]
+)
+def test_only_objects_frozen_before_the_worker_started_stay_frozen(
+    freeze: str, stays_frozen: bool
+) -> None:
+    """supervisord_preload freezes the objects that all programs share. A collection
+    that reaches them copies their memory into this worker."""
+    result = subprocess.run(
+        [sys.executable, "-c", _COLLECT_AFTER_FREEZE, freeze],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert f"RESULT {stays_frozen}" in result.stdout, result.stderr
