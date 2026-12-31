@@ -1,4 +1,6 @@
+import asyncio
 import re
+import time
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -125,10 +127,15 @@ logger = setup_logger()
 
 # Refresh this long before expiry so no request leaves with an expired token.
 REFRESH_SKEW = timedelta(seconds=120)
-# The lock must outlast one token POST plus a few writes.
 _TOKEN_REQUEST_TIMEOUT_S = 30.0
+# The waits before each try to save a new token. A database at its connection
+# limit can take a connection again some seconds later.
+_SAVE_WAITS_S = (0.0, 1.0, 3.0, 6.0)
 _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
-_REFRESH_LOCK_LEASE_S = 60.0
+# The lease must outlast the token request, the waits of the save, and its last
+# try, which can wait 30 s for the pool. Else a second process sends the refresh
+# token that the service already ended.
+_REFRESH_LOCK_LEASE_S = _TOKEN_REQUEST_TIMEOUT_S + sum(_SAVE_WAITS_S) + 50.0
 _LOGIN_REFRESH_WINDOW_S = 300
 
 # "{{" and "}}" are literal braces; "{name}" is a placeholder.
@@ -756,7 +763,8 @@ def _refresh_connection(
     # The service can have ended the old refresh token, so only this process has
     # one that works. The save does not wait for the pool. The pool is the last
     # try, for a database that takes no new connection.
-    for _ in range(2):
+    for wait_s in _SAVE_WAITS_S:
+        time.sleep(wait_s)
         try:
             with open_save_session() as db_session:
                 _save_refreshed_grant(
@@ -843,7 +851,9 @@ def _send_token_request(
     ``MAX_TOKEN_RESPONSE_BYTES`` of the answer: a member can set the token
     URL. An MCP token endpoint goes through the client of the MCP SDK, so a
     refresh trusts the same certificates and follows the same redirects as
-    the sign-in. Another token endpoint must be https and gets no redirects."""
+    the sign-in. Another token endpoint must be https and gets no redirects.
+    ``TimeoutError`` when the whole request takes too long: the limits of the
+    client are for each read, so a slow answer could go on for days."""
     if not mcp:
         validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
     sent = (
@@ -868,7 +878,10 @@ def _send_token_request(
     )
 
     async def _send() -> httpx2.Response:
-        async with ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded:
+        async with (
+            asyncio.timeout(_TOKEN_REQUEST_TIMEOUT_S),
+            ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded,
+        ):
             response = await bounded.send(sent)
             await response.aread()
             return response
@@ -893,6 +906,8 @@ def _grant_from_token_response(
 ) -> RefreshedGrant:
     try:
         response = _send_token_request(request, mcp=mcp)
+    except TimeoutError as error:
+        raise _RefreshTemporaryError("token request took too long") from error
     except (httpx.HTTPError, httpx2.HTTPError, OnyxError, ValueError) as error:
         raise _RefreshTemporaryError(f"token request failed: {error}") from error
 

@@ -6,7 +6,7 @@ import base64
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from logging import Logger, LoggerAdapter
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,7 +24,11 @@ from onyx.auth import oauth_refresher
 from onyx.auth.oauth_refresher import onyx_login_refresh_lock_name
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.shard_routing import ShardLookupError
-from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    SqlEngine,
+    get_session_with_current_tenant,
+    prepare_unpooled_session,
+)
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
@@ -580,6 +584,7 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
                 "onyx.integrations.connections.update_connection_secret__no_commit",
                 save,
             ),
+            patch("onyx.integrations.connections.time"),
         ):
             renew_connection(connection.id, user.id, integration)
         # No save took a connection of the pool.
@@ -594,28 +599,44 @@ def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
     assert len(token_endpoint.requests) == 1
 
 
+@pytest.mark.parametrize("refused", [3, 100], ids=["for_some_seconds", "longer"])
 def test_a_new_refresh_token_is_saved_when_the_database_takes_no_new_connection(
     db_session: Session,
     make_test_user: MakeTestUser,
     token_endpoint: FakeTokenEndpoint,
+    refused: int,
 ) -> None:
+    """The database is at its connection limit when the answer arrives. The
+    save waits between its tries, and only the last one uses the pool."""
     integration = _manual_integration(db_session)
     user = make_test_user("save_with_no_new_connection")
     connection = add_connection(
         db_session, integration, user.id, _stale_secret(), expires_at=expired()
     )
+    tries = 0
 
-    with patch(
-        "onyx.integrations.connections.prepare_unpooled_session",
-        return_value=MagicMock(
-            side_effect=OperationalError("connect", {}, Exception("too many clients"))
+    def open_session() -> AbstractContextManager[Session]:
+        nonlocal tries
+        tries += 1
+        if tries <= refused:
+            raise OperationalError("connect", {}, Exception("too many clients"))
+        return prepare_unpooled_session()()
+
+    with (
+        patch(
+            "onyx.integrations.connections.prepare_unpooled_session",
+            return_value=open_session,
         ),
+        patch("onyx.integrations.connections.time") as clock,
     ):
         fresh = ensure_fresh_connection(connection, integration, db_session)
 
     assert fresh is not None
     assert read_connection_secret(fresh).refresh_token == "new-refresh"
     assert len(token_endpoint.requests) == 1
+    waits = [call.args[0] for call in clock.sleep.call_args_list]
+    assert waits == [0.0, 1.0, 3.0, 6.0]
+    assert tries == len(waits)
 
 
 def test_a_call_whose_access_ends_during_the_token_request_does_not_resolve(

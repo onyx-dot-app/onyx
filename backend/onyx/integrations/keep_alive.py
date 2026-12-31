@@ -27,8 +27,9 @@ _ATTEMPT_KEY_PREFIX = "integration_keep_alive:"
 # A sign-in server that does not answer keeps at most this many threads of the
 # process. A turn that finds no free one leaves the renewal to a later turn.
 MAX_RENEWAL_THREADS = 4
-# One token request ends within this time.
-_SHUTDOWN_WAIT_S = 35.0
+# One token request (30 s) and the tries to save its answer (10 s) end within
+# this time.
+_SHUTDOWN_WAIT_S = 45.0
 _free_threads = threading.BoundedSemaphore(MAX_RENEWAL_THREADS)
 renewal_work = WorkTracker()
 _stopping = threading.Event()

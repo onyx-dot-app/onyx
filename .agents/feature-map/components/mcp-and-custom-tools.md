@@ -420,10 +420,13 @@ or API app). Queries are in `db/integration_connection.py`.
   including `invalid_client`, keep the token. The refresh works in sessions
   that it opens and then re-reads the row of the caller, so it never commits or
   rolls back the session of the caller. The `onyx_login` refresh does the same.
-  A refresh (`renew_connection`) holds no session during the token request, and
+  A refresh (`renew_connection`) holds no session during the token request
+  (with `CACHE_BACKEND=postgres` the lock still holds one connection), and
   saves only when the row still has the tokens that it sent. The save must not
   fail for a full pool, because the service can have ended the old refresh
-  token (`db/engine/sql_engine.py:prepare_unpooled_session`). A chat call
+  token (`db/engine/sql_engine.py:prepare_unpooled_session`). It tries again for
+  about 10 s when the database takes no connection. The lease of the lock must
+  be longer than the token request and these tries. A chat call
   (`resolve_fresh_call_credentials`) also holds none of its own. The other
   callers, the `onyx_login` refresh and the first `client_credentials` token
   still hold a session during the request.
