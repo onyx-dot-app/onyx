@@ -1,0 +1,177 @@
+---
+title: "Artifacts"
+description: "Control published artifacts for your workspace, and see, hand over, and delete the artifacts of your users"
+icon: "globe"
+---
+
+A published artifact is an HTML artifact from a chat that runs with its scripts at a link of its own. Its owner shares it with users and user groups. For what users do with an artifact, see [Artifacts](/overview/core_features/artifacts).
+
+As an admin, you set three options for the workspace. You also see every published artifact, and you can remove a share, delete an artifact, or hand an artifact to a new owner.
+
+## Settings
+
+Open **Admin Panel → Artifacts** (`/admin/artifacts`), in the **Apps and Artifacts** section of the sidebar. The settings are at the top of the page.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/hosted_pages/hosted_pages_card.webp"
+  alt="The settings on the Artifacts page of the Admin Panel with Artifacts and Data Requests on"
+/>
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Artifacts** | On | Lets users publish an HTML file from a chat as an artifact, open artifacts, and share them. |
+| **Keep Unused Artifacts For** | 90 days | Sets how long Onyx keeps an artifact that nobody opens. Select 30, 60, 90, 180, or 365 days. The setting shows while **Artifacts** is on. |
+| **Data Requests** | On | Lets a published artifact read data through its owner's integrations, for everyone who can open the artifact. The setting shows while **Artifacts** is on. |
+
+**Artifacts** and **Data Requests** are on by default, also on a deployment that you upgrade from a release without published artifacts. To keep published artifacts off for your workspace, turn **Artifacts** off. A setting that you turn off stays off.
+
+### What Artifacts allows
+
+With **Artifacts** on:
+
+- Only the owner of the file can publish it, share the artifact, and delete it. The owner and the users and user groups that the owner shares the artifact with can open it. The artifact needs a sign-in to Onyx.
+- Each person who can open an artifact sees all the data on the artifact, because the artifact gets its data on the owner's login. This includes data from a source that the person cannot read in Onyx. See [Share an artifact](/overview/core_features/artifacts#share-an-artifact).
+- An editor publishes versions of the artifact, which go live at once, with no review by the owner.
+- The artifact runs in a sandboxed frame. It cannot read the user's Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
+- In the owner's chat, Onyx publishes an artifact that it builds with the **Published artifacts** [Skill](/admins/managing_features/skills), and it can publish another HTML file of that chat when the user asks. Any other HTML artifact stays a static preview until its owner publishes it.
+- A user can select an artifact that they can edit in an [automation](/overview/core_features/automations#refresh-an-artifact): their own artifact, or an artifact that another user shared with them as an editor. Each run of the automation then publishes a new version of the artifact or changes the artifact's saved data. The automation pauses when the user can no longer edit the artifact.
+
+For the size of an artifact, its saved data, its versions, and its comments, see [Versions, limits, and retention](/overview/core_features/artifacts#versions-limits-and-retention).
+
+### Turn Artifacts off
+
+<Warning>
+  With **Artifacts** off, no published artifact opens for any user. Onyx keeps the artifacts, and they open again when you turn the setting on.
+</Warning>
+
+With **Artifacts** off:
+
+- Users cannot publish files as artifacts or share artifacts, and users cannot select an artifact in an automation.
+- A run of an automation cannot update an artifact.
+- Onyx keeps each artifact's saved data, and nothing reads or changes it.
+- Onyx keeps the shares of each artifact, and you can still remove one.
+- Onyx deletes no artifact and no version. Onyx withdraws the notifications about artifacts that it was about to delete. After you turn the setting on, an owner gets a new notification a week before Onyx deletes an artifact.
+- You can still see the list of artifacts, remove a share, delete an artifact, and hand an artifact over.
+
+### Turn Data Requests off
+
+An artifact can have [data requests](/overview/core_features/artifacts#load-live-data-with-data-requests): read actions of the owner's integrations with fixed inputs, which run on the owner's login for everyone who can open the artifact. The owner approves each list of requests on a card in the chat.
+
+With **Data Requests** off:
+
+- No artifact gets a new list of data requests.
+- No data request runs, also one whose result Onyx kept. Each artifact shows a message in place of that data.
+- Artifacts and their saved data work as before.
+- The requests run again when you turn the setting on.
+
+Data requests also follow these rules:
+
+- A request runs only while the integration marks its action as a read action and no rule of an admin or of the owner blocks the action or requires approval for it. No new control is needed for integrations: the rules that decide who can use an integration decide who can build an artifact on it.
+- The data requests of an artifact run only on the login of the artifact's owner. An editor of the artifact can change them, and the owner gets a notification.
+- An automation cannot change the data requests of an artifact. A new version that a run publishes keeps the list that the artifact has.
+- When the owner of an artifact is deactivated, the artifact still opens for the people that it is shared with, and its data requests stop. They run again when the owner is active again.
+
+## See every artifact
+
+Open **Admin Panel → Artifacts**. The list is under **All Artifacts**, below the settings. The list also shows while **Artifacts** is off.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/hosted_pages/hosted_pages_list.webp"
+  alt="The All Artifacts list on the Artifacts page of the Admin Panel with the owner, shares, and integrations of each artifact"
+/>
+
+The list shows these columns for each artifact:
+
+| Column | What it shows |
+| --- | --- |
+| **Artifact** | The name of the artifact. |
+| **Owner** | The user who owns the artifact. |
+| **Shared With** | The users and user groups that the artifact is shared with. The list shows a group by its name and does not show its members. |
+| **Reads** | The integrations that the artifact's data requests read. |
+| **Last Published** | The time of the newest version of the artifact. |
+| **Last Opened** | When a person last opened the artifact. |
+
+Use the search field to find an artifact by its name or its owner. You cannot open an artifact of another user, unless the owner shares it with you.
+
+## Remove a share
+
+To remove a share of an artifact of any user, select the tag in the **Shared With** column of its row, select the user or group, and confirm. The artifact then does not open for that user or group. The owner can share the artifact again.
+
+## Delete an artifact
+
+To delete an artifact of any user, select **Delete artifact** in its row and confirm.
+
+<Warning>
+  A delete removes the file with every version, the artifact's saved data, and its comments. The owner cannot restore the artifact.
+</Warning>
+
+## Hand an artifact to a new owner
+
+Hand an artifact over when its owner changes teams or leaves, or when the owner's integration sign-in no longer works. The new owner then owns the artifact: the new owner shares it, changes it, and deletes it.
+
+<Steps>
+  <Step title="Open the list of artifacts">
+    Open **Admin Panel → Artifacts** and find the artifact under **All Artifacts**.
+  </Step>
+  <Step title="Select the new owner">
+    Select **Hand over artifact** in the row of the artifact, then select a user under **New Owner**. The user must be active.
+  </Step>
+  <Step title="Confirm">
+    Read what the dialog says, then select **Hand Over**.
+  </Step>
+</Steps>
+
+A hand-over works as follows:
+
+- The artifact keeps its link, its versions, its shares, and its saved data. If the artifact was shared with the new owner, Onyx removes that share.
+- The artifact's file moves to a new chat of the new owner, which has the name of the artifact and no messages. The new owner does not get the chat of the old owner. The old owner cannot open the artifact or its file, also not from the old chat.
+- The new owner gets a notification with the link of the artifact.
+- The artifact's data requests turn off. An artifact that reads data shows a message in place of that data until the new owner turns the requests on. This is also so when you hand an artifact back to an earlier owner.
+- The automations of the old owner that refresh the artifact pause. The new owner sets the refresh up again.
+- You can also hand an artifact over while **Artifacts** is off.
+
+The new owner turns the data requests on in the artifact:
+
+<Steps>
+  <Step title="Open the artifact">
+    The new owner opens the artifact. Above the artifact, Onyx shows **Data requests are off**.
+  </Step>
+  <Step title="Review the artifact">
+    The new owner selects **Review**. The dialog shows the users and user groups that the artifact is shared with, each with a role, and each data request with its app, its action, and its inputs.
+  </Step>
+  <Step title="Turn the requests on">
+    The new owner selects **Turn On Data Requests**. The requests then run on the new owner's login, for everyone who can open the artifact.
+  </Step>
+</Steps>
+
+Onyx turns the requests on only if every request can run on the new owner's login: the new owner has the app turned on and is signed in to it, and no rule blocks the action or requires approval for it. If a request cannot run, the dialog says why, and the data stays off.
+
+## Retention of unused artifacts
+
+Onyx deletes an artifact, with its file, every version, its saved data, and its comments, when nobody has opened it for the period in **Keep Unused Artifacts For**.
+
+- An open by the owner or by a person that the artifact is shared with keeps the artifact. A refresh by an automation is not an open of the artifact.
+- The owner gets a notification a week before, and opening the artifact keeps it.
+- A shorter period deletes no artifact without that week.
+- Onyx also keeps only the newest 20 versions of an artifact and deletes the older ones.
+
+## Audit events
+
+On Enterprise plans, Onyx writes an [audit event](/admins/auditing/audit_logs) for each of these admin actions:
+
+| Action | Audit event |
+| --- | --- |
+| Remove a share of an artifact of a user | `hosted_page.share_remove` |
+| Delete an artifact of a user | `hosted_page.delete` |
+| Hand an artifact of a user to another user | `hosted_page.hand_over` |
+
+## Editions and deployments
+
+| Deployment | What is different |
+| --- | --- |
+| Community Edition | An owner shares an artifact with users only. Shares with user groups need an Enterprise plan. Onyx writes no audit events. |
+| A move from Enterprise to Community Edition | Onyx removes every share of an artifact with a user group. The shares with users stay, and no artifact becomes public. See [Downgrade to Community Edition](/admins/billing/manage#downgrade-to-community-edition). |
+| Onyx Lite | Published artifacts open. The API server deletes unused artifacts and old versions each hour. Onyx Lite runs no automations. |
+| A deployment without chat sandboxes | Onyx cannot build or change an artifact in a chat. An artifact that exists still opens. |

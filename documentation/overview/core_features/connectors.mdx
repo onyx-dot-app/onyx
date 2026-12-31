@@ -1,0 +1,43 @@
+---
+title: "Connectors"
+description: "Index knowledge from your team's applications into Onyx"
+icon: "plug"
+---
+
+import ConnectorGrid from "/snippets/connector-grid.mdx";
+
+## What are Connectors?
+
+Connectors sync documents from your team's applications into Onyx so answers stay grounded in your organization's knowledge.
+
+Connectors:
+
+- Keep indexed documents in Onyx synchronized with the source application.
+- Import metadata, such as authors, owners, and update times, to improve search relevance.
+- Sync document permissions from supported sources so users find only documents they can access. Permission sync requires the Enterprise plan or Onyx Cloud.
+
+Admins add and configure connectors in **Admin Panel → Connectors** and monitor sync progress in **Admin Panel → Indexing Status**. Use Document Sets to group documents from one or more connectors for [Agents](/overview/core_features/agents) and search filters.
+
+<Note>
+  Connectors index documents for fast, read-only knowledge search. To let agents query external APIs live or take actions in external tools, use [Integrations](/overview/core_features/integrations).
+</Note>
+
+## Supported Connectors
+
+<ConnectorGrid />
+
+You can also push documents into Onyx using the [Ingestion API](/developers/guides/index_files_ingestion_api), or upload files directly in a chat or [Project](/overview/core_features/projects).
+
+## Common questions about Connectors
+
+<Card title="How do I ensure my data is secure?" icon="lock" href="/admins/connectors/overview#document-access-controls">
+  Onyx processes and stores indexed documents and metadata inside your deployment.
+
+  By default, Onyx embeds documents with a local model. Admins can configure an external embedding provider or an LLM during indexing instead.
+</Card>
+
+<Card title="Why are connectors and indexing important?" icon="circle-nodes" href="/overview/core_features/internal_search">
+  Onyx builds a searchable index of the documents, concepts, and people in your organization.
+
+  Searching a unified index produces more accurate answers about internal knowledge than querying each application's search API at chat time.
+</Card>
