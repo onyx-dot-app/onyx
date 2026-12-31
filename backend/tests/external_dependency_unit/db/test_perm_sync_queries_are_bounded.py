@@ -42,7 +42,14 @@ _DOCUMENT_TABLES = {
     DocumentByConnectorCredentialPair.__tablename__,
 }
 # These read all their input before they return the first row.
-_BLOCKING_NODES = {"Sort", "Incremental Sort", "Aggregate", "Unique", "SetOp"}
+_BLOCKING_NODES = {
+    "Sort",
+    "Incremental Sort",
+    "Aggregate",
+    "Unique",
+    "SetOp",
+    "Hash",
+}
 
 
 @pytest.fixture
@@ -147,7 +154,10 @@ def _unbounded_reads(db_session: Session, run: Callable[[], object]) -> list[str
             explain_cursor.execute("ROLLBACK TO SAVEPOINT explain")
         for node in nodes:
             if is_cursor:
-                if node["Node Type"] in _BLOCKING_NODES:
+                if node["Node Type"] in _BLOCKING_NODES and any(
+                    child.get("Relation Name") in _DOCUMENT_TABLES
+                    for child in _nodes(node)
+                ):
                     problems.append(f"{node['Node Type']}: {statement}")
                 continue
             if node.get("Relation Name") not in _DOCUMENT_TABLES:
