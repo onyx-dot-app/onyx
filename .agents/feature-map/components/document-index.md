@@ -132,7 +132,7 @@ beat: check_for_vespa_sync_task                 tasks/vespa/tasks.py
 document_index_metadata_sync_task               vespa_metadata_sync queue (light worker)
   read the documents and build_metadata_update_requests
   OpenSearchIndexPair.update (primary and secondary) for each document, no re-embed
-  mark_documents_as_synced__no_commit(each document's last_modified from step 1)
+  mark_documents_as_synced(each document's last_modified from step 1)
   retry only the documents that failed
 ```
 
@@ -144,9 +144,9 @@ document whose task failed or was lost.
 drops the fence of a
 sync whose tasks are lost: no progress for 90 seconds, an empty queue
 and no running task.
-A transaction that writes more than one document row calls
-`backend/onyx/db/document.py:lock_documents__no_commit` first, so it cannot
-deadlock with a batch.
+A sync transaction never waits for a document row while it holds another one
+(`backend/onyx/db/document.py:_commit_free_documents_first`), so it cannot
+deadlock with a writer that marks many documents in the order of its query plan.
 
 **A reindex.**
 

@@ -14,7 +14,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.document import mark_document_ids_for_sync__no_commit
+from onyx.db.document import mark_document_ids_for_sync
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 from onyx.utils.lease_heartbeat import LeaseHeartbeat
@@ -100,7 +100,7 @@ def send_metadata_sync_tasks(
 
     for batch in batch_generator(document_ids, DOCUMENT_METADATA_SYNC_BATCH_SIZE):
         if mark_modified:
-            mark_document_ids_for_sync__no_commit(db_session, batch)
+            mark_document_ids_for_sync(db_session, batch)
         db_session.commit()
 
         # After the mark, which can wait for row locks. The first batch always

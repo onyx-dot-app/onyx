@@ -34,8 +34,8 @@ from onyx.db.document import (
     filter_document_ids_with_indexable_cc_pair,
     get_documents_by_ids,
     get_metadata_entry_counts,
-    mark_document_ids_for_sync__no_commit,
-    mark_documents_as_synced__no_commit,
+    mark_document_ids_for_sync,
+    mark_documents_as_synced,
 )
 from onyx.db.document_set import (
     delete_document_set,
@@ -600,7 +600,7 @@ def _sync_part(document_ids: list[str]) -> list[str]:
     for document_id in failed_ids:
         synced_as_of.pop(document_id)
     with get_session_with_current_tenant() as db_session:
-        mark_documents_as_synced__no_commit(
+        mark_documents_as_synced(
             db_session,
             synced_as_of,
             # Defer only if the doc can still be ported; an INVALID/DELETING-only
@@ -609,7 +609,6 @@ def _sync_part(document_ids: list[str]) -> list[str]:
                 db_session, port_missing_ids
             ),
         )
-        db_session.commit()
 
     return failed_ids
 
@@ -644,8 +643,7 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
         # wrote and stamped the document.
         try:
             with get_session_with_current_tenant() as db_session:
-                mark_document_ids_for_sync__no_commit(db_session, failed_ids)
-                db_session.commit()
+                mark_document_ids_for_sync(db_session, failed_ids)
         except Exception:
             task_logger.exception("Could not mark the documents of a failed sync")
 

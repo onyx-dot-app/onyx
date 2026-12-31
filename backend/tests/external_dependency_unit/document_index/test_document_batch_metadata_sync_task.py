@@ -17,7 +17,7 @@ import pytest
 from celery.exceptions import Retry
 from celery.result import EagerResult
 from redis.exceptions import LockNotOwnedError
-from sqlalchemy import create_engine, event, func, insert, select, text, update
+from sqlalchemy import any_, create_engine, event, func, literal, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
@@ -36,14 +36,15 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisConstants,
 )
+from onyx.db import document as document_db
 from onyx.db.document import (
-    _update_documents__no_commit,
     get_metadata_entry_counts,
     later_last_modified,
-    mark_document_ids_for_sync__no_commit,
+    mark_cc_pair_documents_for_sync__no_commit,
+    mark_document_ids_for_sync,
+    mark_documents_as_synced,
     mark_documents_for_sync__no_commit,
     upsert_document_by_connector_credential_pair,
-    upsert_documents,
 )
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import ConnectorManageRole, SyncType
@@ -57,7 +58,6 @@ from onyx.db.models import (
     UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.models import Document as DbDocument
-from onyx.document_index.document_metadata import DocumentMetadata
 from onyx.document_index.interfaces import (
     MetadataUpdateRequest,
     TenantState,
@@ -83,6 +83,7 @@ from tests.external_dependency_unit.document_index.conftest import (
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+    mark_document_synced,
 )
 
 TENANT_ID = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -423,11 +424,19 @@ def test_overlapping_syncs_end_with_the_database_state(
     def _change_and_sync(writer: int) -> None:
         for change in range(8):
             with get_session_with_current_tenant() as session:
-                mark_document_ids_for_sync__no_commit(session, doc_ids)
+                session.execute(
+                    select(DbDocument.id)
+                    .where(DbDocument.id.in_(doc_ids))
+                    .order_by(DbDocument.id)
+                    .with_for_update()
+                )
                 session.execute(
                     update(DbDocument)
                     .where(DbDocument.id.in_(doc_ids))
-                    .values(boost=10 * change + writer + 1)
+                    .values(
+                        boost=10 * change + writer + 1,
+                        last_modified=later_last_modified(),
+                    )
                 )
                 session.commit()
             sync_tasks._sync_documents_metadata(doc_ids)
@@ -519,7 +528,7 @@ def test_a_mark_that_fails_does_not_stop_the_retry(doc_ids: list[str]) -> None:
         patch.object(sync_tasks, "get_default_document_index", return_value=failing),
         patch.object(
             sync_tasks,
-            "mark_document_ids_for_sync__no_commit",
+            "mark_document_ids_for_sync",
             side_effect=ConnectionError("no database"),
         ),
         pytest.raises(Retry),
@@ -733,8 +742,7 @@ def test_a_batch_does_not_deadlock_with_links_in_another_order(
 
     def _mark_batch() -> None:
         with get_session_with_current_tenant() as batch_session:
-            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
-            batch_session.commit()
+            mark_document_ids_for_sync(batch_session, [first_id, last_id])
 
     def _link(session: Session, doc_id: str) -> None:
         session.add(
@@ -763,112 +771,96 @@ def test_a_batch_does_not_deadlock_with_links_in_another_order(
         cleanup_cc_pair(db_session, other_pair)
 
 
-def _upsert_rows(
-    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
-) -> None:
-    upsert_documents(
-        session,
-        [
-            DocumentMetadata(
-                connector_id=_pair.connector_id,
-                credential_id=_pair.credential_id,
-                document_id=doc_id,
-                semantic_identifier=doc_id,
-                first_link="link",
+def _blocks_another_session(pid: int) -> bool:
+    waiting = func.pg_stat_get_activity(None).table_valued("pid")
+    with get_session_with_current_tenant() as session:
+        return bool(
+            session.scalar(
+                select(func.count()).where(
+                    literal(pid) == any_(func.pg_blocking_pids(waiting.c.pid))
+                )
             )
-            for doc_id in ids
-        ],
-        keep_existing_parent=False,
-    )
+        )
 
 
-def _link_rows(session: Session, pair: ConnectorCredentialPair, ids: list[str]) -> None:
-    upsert_document_by_connector_credential_pair(
-        session, pair.connector_id, pair.credential_id, ids
-    )
+def _run_until_it_waits(
+    executor: ThreadPoolExecutor, holder: Session, write: Callable[[Session], None]
+) -> Future[None]:
+    """Starts `write` in its own session, and returns when it waits for a row that
+    `holder` locked."""
+    holder_pid = holder.scalar(select(func.pg_backend_pid())) or 0
+
+    def _write() -> None:
+        with get_session_with_current_tenant() as session:
+            write(session)
+            session.commit()
+
+    context = copy_context()
+    run = executor.submit(lambda: context.run(_write))
+    deadline = time.monotonic() + 30
+    while not _blocks_another_session(holder_pid):
+        assert not run.done() and time.monotonic() < deadline
+        wait([run], timeout=0.05)
+    return run
 
 
-def _mark_rows(
-    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
-) -> None:
+def _mark_documents(session: Session, *ids: str) -> None:
     mark_documents_for_sync__no_commit(
         session, select(DbDocument.id).where(DbDocument.id.in_(ids))
     )
 
 
-def _clear_rows(
-    session: Session, _pair: ConnectorCredentialPair, ids: list[str]
-) -> None:
-    _update_documents__no_commit(
-        session,
-        select(DbDocument.id).where(DbDocument.id.in_(ids)),
-        {"content_hash": None},
-        skip_locked=False,
-    )
+def _stamp_as_synced(session: Session, ids: list[str]) -> None:
+    mark_documents_as_synced(session, dict.fromkeys(ids, MODIFIED_AT))
 
 
-@pytest.mark.parametrize("write", [_upsert_rows, _link_rows, _mark_rows, _clear_rows])
-def test_a_batch_does_not_deadlock_with_other_writers_of_its_rows(
+@pytest.mark.parametrize("sync_write", [mark_document_ids_for_sync, _stamp_as_synced])
+def test_a_sync_does_not_deadlock_with_a_mark_of_many_batches(
     db_session: Session,
-    pair: ConnectorCredentialPair,
-    write: Callable[[Session, ConnectorCredentialPair, list[str]], None],
+    doc_ids: list[str],
+    sync_write: Callable[[Session, list[str]], None],
 ) -> None:
-    """The batch holds the first row and still needs the last one. A writer that
-    takes the rows in table order would hold the last one and wait for the first."""
-    prefix = f"lock-order-{uuid4().hex[:8]}"
-    first_id, last_id = f"{prefix}-a", f"{prefix}-z"
-    # The table holds the last id first.
-    db_session.execute(
-        insert(DbDocument),
-        [
-            {"id": doc_id, "semantic_id": doc_id, "chunk_count": 1}
-            for doc_id in (last_id, first_id)
-        ],
-    )
-    db_session.commit()
-    writer_pid: Future[int] = Future()
+    """A mark takes its batches in the order of the query plan, and holds each until
+    it commits. Here it holds the last document when the sync starts, and then takes
+    the first. A sync that held the first while it waits would be a deadlock."""
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        get_session_with_current_tenant() as mark_session,
+    ):
+        _mark_documents(mark_session, doc_ids[-1])
+        sync = _run_until_it_waits(
+            executor, mark_session, lambda session: sync_write(session, doc_ids)
+        )
+        _mark_documents(mark_session, *doc_ids[:-1])
+        mark_session.commit()
+        sync.result(timeout=30)
 
-    def _write() -> None:
-        with get_session_with_current_tenant() as session:
-            writer_pid.set_result(session.scalar(select(func.pg_backend_pid())) or 0)
-            # The plan of a long id list, for two ids.
-            session.execute(text("SET LOCAL enable_indexscan = off"))
-            session.execute(text("SET LOCAL enable_indexonlyscan = off"))
-            write(session, pair, [last_id, first_id])
-            session.commit()
+    assert all(_is_stale(db_session, doc_id) for doc_id in doc_ids)
 
-    def _writer_waits() -> bool:
-        with get_session_with_current_tenant() as session:
-            return bool(
-                session.scalar(
-                    select(
-                        func.cardinality(func.pg_blocking_pids(writer_pid.result(30)))
-                    )
-                )
-            )
 
-    try:
-        with (
-            ThreadPoolExecutor(max_workers=1) as executor,
-            get_session_with_current_tenant() as batch_session,
-        ):
-            mark_document_ids_for_sync__no_commit(batch_session, [first_id])
-            writer = executor.submit(copy_context().run, _write)
-            deadline = time.monotonic() + 30
-            while not _writer_waits() and time.monotonic() < deadline:
-                wait([writer], timeout=0.05)
-            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
-            batch_session.commit()
-            writer.result(timeout=30)
-    finally:
-        db_session.rollback()
-        db_session.query(DocumentByConnectorCredentialPair).filter(
-            DocumentByConnectorCredentialPair.id.in_([first_id, last_id])
-        ).delete(synchronize_session=False)
-        db_session.query(DbDocument).filter(
-            DbDocument.id.in_([first_id, last_id])
-        ).delete(synchronize_session=False)
-        db_session.commit()
+def test_two_marks_of_shared_documents_both_end(
+    db_session: Session, pair: ConnectorCredentialPair, doc_ids: list[str]
+) -> None:
+    for doc_id in doc_ids:
+        mark_document_synced(db_session, doc_id)
+
+    with (
+        patch.object(document_db, "_SYNC_MARK_BATCH_SIZE", 2),
+        ThreadPoolExecutor(max_workers=1) as executor,
+        get_session_with_current_tenant() as first_session,
+    ):
+        mark_cc_pair_documents_for_sync__no_commit(first_session, [pair.id])
+        second = _run_until_it_waits(
+            executor,
+            first_session,
+            lambda session: mark_cc_pair_documents_for_sync__no_commit(
+                session, [pair.id]
+            ),
+        )
+        first_session.commit()
+        second.result(timeout=30)
+
+    assert all(_is_stale(db_session, doc_id) for doc_id in doc_ids)
 
 
 @pytest.mark.parametrize("waiting_tasks", [0, 1])
@@ -1047,7 +1039,7 @@ def test_a_task_that_a_reset_dropped_does_nothing(
         finally:
             redis_client.srem(taskset_key, newer_id)
         with get_session_with_current_tenant() as session:
-            mark_document_ids_for_sync__no_commit(session, doc_ids[:2])
+            mark_document_ids_for_sync(session, doc_ids[:2])
             session.commit()
 
     # A task that no taskset tracks runs.

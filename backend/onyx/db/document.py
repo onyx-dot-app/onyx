@@ -1332,19 +1332,6 @@ def get_onedrive_permission_owned_doc_ids(
     return set(db_session.scalars(stmt))
 
 
-def lock_documents__no_commit(db_session: Session, document_ids: Iterable[str]) -> None:
-    """Locks the rows until the transaction ends. A transaction that writes more
-    than one document row calls this first: the id order of the database keeps two
-    writers of the same rows from a deadlock. FOR NO KEY UPDATE does not block the
-    foreign key check of a new link to a document."""
-    db_session.execute(
-        select(DbDocument.id)
-        .where(DbDocument.id.in_(document_ids))
-        .order_by(DbDocument.id)
-        .with_for_update(key_share=True)
-    )
-
-
 def upsert_documents(
     db_session: Session,
     document_metadata_batch: list[DocumentMetadata],
@@ -1378,7 +1365,6 @@ def upsert_documents(
             build_ext_group_names_for_storage(access.external_user_group_ids, source)
         )
 
-    lock_documents__no_commit(db_session, seen_documents)
     insert_stmt = insert(DbDocument).values(
         [
             model_to_dict(
@@ -1524,7 +1510,6 @@ def upsert_document_by_connector_credential_pair(
     )
     inserted_document_ids = list(db_session.scalars(on_conflict_stmt))
     if inserted_document_ids:
-        lock_documents__no_commit(db_session, inserted_document_ids)
         db_session.execute(
             update(DbDocument)
             .where(
@@ -1788,12 +1773,9 @@ def mark_documents_for_sync__no_commit(
     All batches stay in the caller's transaction, so the marks still commit
     together with the change that needs them."""
     streamed_ids = db_session.scalars(
-        document_ids.order_by(*document_ids.selected_columns).execution_options(
-            yield_per=_SYNC_MARK_BATCH_SIZE
-        )
+        document_ids.execution_options(yield_per=_SYNC_MARK_BATCH_SIZE)
     )
     for batch in streamed_ids.partitions():
-        lock_documents__no_commit(db_session, batch)
         db_session.execute(
             update(DbDocument)
             .where(DbDocument.id.in_(batch))
@@ -1939,9 +1921,6 @@ def _update_documents__no_commit(
     commit clears that row. Returns the row count."""
     if skip_locked:
         targets = targets.with_for_update(skip_locked=True)
-    else:
-        # The same order as lock_documents__no_commit.
-        targets = targets.order_by(DbDocument.id).with_for_update(key_share=True)
     result = db_session.execute(
         update(DbDocument)
         .where(DbDocument.id.in_(targets))
@@ -2063,17 +2042,41 @@ def mark_document_as_modified(
     db_session.commit()
 
 
-def mark_document_ids_for_sync__no_commit(
+def _commit_free_documents_first(
+    db_session: Session, document_ids: Collection[str]
+) -> Iterator[Collection[str]]:
+    """Yields the documents in batches to write, and commits after each: first those
+    that no other transaction holds, then each of the others alone. So a transaction
+    never waits for a row while it holds another one, and cannot be part of a
+    deadlock, in whatever order the other writers take the rows. The session must
+    hold no locks at the start."""
+    free_ids = set(
+        db_session.scalars(
+            select(DbDocument.id)
+            .where(DbDocument.id.in_(document_ids))
+            .with_for_update(key_share=True, skip_locked=True)
+        )
+    )
+    if free_ids:
+        yield free_ids
+    db_session.commit()
+    for document_id in document_ids:
+        if document_id not in free_ids:
+            yield [document_id]
+            db_session.commit()
+
+
+def mark_document_ids_for_sync(
     db_session: Session, document_ids: Collection[str]
 ) -> None:
-    """mark_documents_for_sync__no_commit for one batch of ids."""
-    lock_documents__no_commit(db_session, document_ids)
-    db_session.execute(
-        update(DbDocument)
-        .where(DbDocument.id.in_(document_ids))
-        .values(last_modified=later_last_modified())
-        .execution_options(synchronize_session=False)
-    )
+    """Marks the documents as modified, so metadata sync rewrites them. Commits."""
+    for batch in _commit_free_documents_first(db_session, document_ids):
+        db_session.execute(
+            update(DbDocument)
+            .where(DbDocument.id.in_(batch))
+            .values(last_modified=later_last_modified())
+            .execution_options(synchronize_session=False)
+        )
 
 
 def get_metadata_entry_counts(
@@ -2128,7 +2131,6 @@ def mark_documents_as_synced__no_commit(
     FUTURE write until a sync reaches FUTURE."""
     if not synced_as_of:
         return
-    lock_documents__no_commit(db_session, synced_as_of)
     synced = values(
         column("id", String),
         column("synced_as_of", DateTime(timezone=True)),
@@ -2140,27 +2142,38 @@ def mark_documents_as_synced__no_commit(
             for document_id, watermark in synced_as_of.items()
         ]
     )
+    is_unchanged = DbDocument.last_modified == synced.c.synced_as_of
     db_session.execute(
         update(DbDocument)
-        .where(
-            DbDocument.id == synced.c.id,
-            DbDocument.last_modified == synced.c.synced_as_of,
-        )
+        .where(DbDocument.id == synced.c.id)
         .values(
-            last_synced=synced.c.synced_as_of,
-            secondary_only_sync_pending=synced.c.secondary_pending,
+            last_synced=case(
+                (is_unchanged, synced.c.synced_as_of), else_=DbDocument.last_synced
+            ),
+            secondary_only_sync_pending=case(
+                (is_unchanged, synced.c.secondary_pending),
+                else_=DbDocument.secondary_only_sync_pending,
+            ),
+            last_modified=case(
+                (is_unchanged, DbDocument.last_modified), else_=later_last_modified()
+            ),
         )
         .execution_options(synchronize_session=False)
     )
-    db_session.execute(
-        update(DbDocument)
-        .where(
-            DbDocument.id == synced.c.id,
-            DbDocument.last_modified.is_distinct_from(synced.c.synced_as_of),
+
+
+def mark_documents_as_synced(
+    db_session: Session,
+    synced_as_of: Mapping[str, datetime],
+    secondary_pending_ids: Collection[str] = (),
+) -> None:
+    """mark_documents_as_synced__no_commit that cannot deadlock. Commits."""
+    for batch in _commit_free_documents_first(db_session, synced_as_of):
+        mark_documents_as_synced__no_commit(
+            db_session,
+            {document_id: synced_as_of[document_id] for document_id in batch},
+            secondary_pending_ids,
         )
-        .values(last_modified=later_last_modified())
-        .execution_options(synchronize_session=False)
-    )
 
 
 def delete_documents_by_connector_credential_pair__no_commit(
