@@ -73,6 +73,7 @@ from onyx.llm.models import (
     TextContent,
     UserMessage,
 )
+from onyx.prompts.chat_prompts import CUSTOM_INSTRUCTIONS
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.settings.models import Settings
 from onyx.skills.models import ChatSkill
@@ -2049,11 +2050,13 @@ def test_project_instructions_supplement_agent_prompt(
     if replace_base:
         assert isinstance(history[0], SystemMessage)
         assert history[0].text == "Answer tersely."
-        assert isinstance(history[1], UserMessage)
-        assert history[1].text == "Use the project glossary."
+        assert isinstance(history[1], SystemMessage)
+        assert history[1].text == CUSTOM_INSTRUCTIONS.format(
+            text="Use the project glossary."
+        )
         assert "Base prompt" not in text
     elif base_prompt:
-        assert isinstance(history[1], UserMessage)
+        assert isinstance(history[1], SystemMessage)
     else:
         assert isinstance(history[0], SystemMessage)
 
