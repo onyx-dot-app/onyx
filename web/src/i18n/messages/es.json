@@ -6891,7 +6891,7 @@
         },
         "empty": {
           "description": "El uso aparece aquí después de que {appName} ejecuta tareas del LLM en segundo plano.",
-          "title": "No hay uso del sistema en este período"
+          "title": "Sin información de uso del sistema"
         }
       }
     },
@@ -6934,7 +6934,7 @@
         "description": "Actividad del LLM que inician los usuarios. Algunos ejemplos son los mensajes de chat y las ejecuciones de agentes.",
         "empty": {
           "description": "El uso aparece aquí después de que los usuarios envían mensajes de chat o ejecutan agentes.",
-          "title": "No hay uso de usuarios en este período"
+          "title": "Sin información de uso de usuarios"
         },
         "title": "Usuarios"
       }

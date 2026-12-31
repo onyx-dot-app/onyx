@@ -6891,7 +6891,7 @@
         },
         "empty": {
           "description": "L’utilisation apparaît ici une fois que {appName} exécute des tâches LLM en arrière-plan.",
-          "title": "Aucune utilisation système sur cette période"
+          "title": "Aucune information d’utilisation système"
         }
       }
     },
@@ -6934,7 +6934,7 @@
         "description": "Activité LLM lancée par les utilisateurs. Cela inclut les messages de chat et les exécutions d’agents.",
         "empty": {
           "description": "L’utilisation apparaît ici une fois que les utilisateurs envoient des messages de chat ou exécutent des agents.",
-          "title": "Aucune utilisation par les utilisateurs sur cette période"
+          "title": "Aucune information d’utilisation des utilisateurs"
         },
         "title": "Utilisateurs"
       }

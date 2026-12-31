@@ -6891,7 +6891,7 @@
         },
         "empty": {
           "description": "Usage shows here after {appName} runs LLM work in the background.",
-          "title": "No system usage in this period"
+          "title": "No System Usage Information"
         }
       }
     },
@@ -6934,7 +6934,7 @@
         "description": "LLM activity that users start. Examples include chat messages and agent runs.",
         "empty": {
           "description": "Usage shows here after users send chat messages or run agents.",
-          "title": "No user usage in this period"
+          "title": "No User Usage Information"
         },
         "title": "Users"
       }
