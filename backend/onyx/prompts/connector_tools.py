@@ -85,3 +85,18 @@ CLAUDE_AUTH_NOTE = (
 # The input that tells a chat's agent of an integration that the user
 # connected from a connect card.
 CONNECTED_NOTICE = "{name} is connected."
+# The input that tells the chat's agent of an integration that the user
+# connected from the card of an agent that Onyx called. It starts with
+# CONNECTED_NOTICE, which the transcript reads the app's name from.
+CONNECTED_FOR_AGENT_NOTICE = (
+    CONNECTED_NOTICE
+    + " The agent {agent} asked for it. Call {agent} again if its task is"
+    " not done."
+)
+# For the chat's agent, when another agent's open card already asks for the
+# app: that agent goes on after the user connects.
+CONNECT_ASKED_BY_AGENT_NOTE = (
+    "{agent} already asked the user to connect {app} and waits for that, so"
+    " this shows no new card. Do not offer {app} again and do not do {agent}'s"
+    " task yourself; you are informed when the user connects."
+)

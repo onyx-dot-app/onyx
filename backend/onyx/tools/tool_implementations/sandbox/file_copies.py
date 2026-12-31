@@ -5,7 +5,10 @@ Three roots, each with its own copy:
 - Chat files: at the turn's first sandbox call, `SandboxTurn` starts the
   turn's `TurnFileCopies` with the chat's complete set of chat files in
   attachments/, attachments/project/, attachments/agent/ and, for the files
-  that tools returned in earlier turns, attachments/tools/.
+  that tools returned in earlier turns, attachments/tools/. When Onyx calls
+  an agent, `SandboxTurn.add_vm_chat_files` adds that agent's files in
+  attachments/agents/<agent ID>/ to the turn's set; an intake after the
+  first copies them.
 - Search result files: when a search returns, `TurnSearchFiles.offer` takes
   the files of the results that the model is shown and copies them into
   attachments/search/.
@@ -31,9 +34,11 @@ The rules:
   VM restart, or a file that is missing, has another size or changed, gets
   the file again. A listing that fails other than by a timeout is unknown,
   and the copy writes every file.
-- Cleanup. The chat file copy deletes the entries of attachments/project/
-  and attachments/agent/ that are not in its set of chat files (a file that
-  left the project or the agent). Other entries in attachments/ (the
+- Cleanup. The chat file copy's first intake deletes the entries of
+  attachments/project/, attachments/agent/ and attachments/agents/<agent
+  ID>/ that are not in its set of chat files (a file that left the project
+  or the agent, or the files of an agent that an earlier turn called). The
+  directory of a called agent whose run has not finished stays. Other entries in attachments/ (the
   model's own) stay, and a deleted upload's copy stays until the VM
   restarts. It never deletes in attachments/search/ or attachments/artifacts/.
   A file that a copy leaves out (over a limit, or not in the file store)
@@ -92,10 +97,11 @@ The rules:
 
 import itertools
 import posixpath
+import random
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import Context, copy_context
 from datetime import datetime, timedelta, timezone
@@ -109,6 +115,7 @@ import grpc
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.db.chat_subagents import unfinished_called_persona_ids
 from onyx.db.document_access import get_accessible_documents_by_ids
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.file_record import get_filerecords_by_file_ids
@@ -133,6 +140,7 @@ from onyx.server.features.sandbox.file_copy_state import copy_generation_key
 from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     CHAT_FILES_DIR,
+    DELEGATED_AGENTS_FILES_DIR,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
     TOOL_FILES_DIR,
@@ -140,6 +148,7 @@ from onyx.server.features.sandbox.harness_base import (
     SandboxPathError,
     SessionFiles,
     chat_file_name,
+    delegated_agent_files_dir,
     search_file_name,
     session_relative_path,
 )
@@ -168,8 +177,12 @@ MAX_TURN_BYTES = _GIB
 COPY_CACHE_SECONDS = 5.0
 BUSY_MARK_SECONDS = 120.0
 MAX_LISTED = 100_000
+# The called agents' directories that one intake lists besides the ones that
+# it writes, for the cleanup: the model can make any number of them.
+MAX_OTHER_AGENT_DIRS = 50
 _CHAT_FILE_DIRS = (CHAT_FILES_DIR, PROJECT_FILES_DIR, AGENT_FILES_DIR, TOOL_FILES_DIR)
 _CLEANED_DIRS = (PROJECT_FILES_DIR, AGENT_FILES_DIR)
+_LISTED_DIRS = (*_CHAT_FILE_DIRS, DELEGATED_AGENTS_FILES_DIR)
 MAX_TURN_SEARCH_FILES = 50
 MAX_TURN_SEARCH_BYTES = 512 * _MIB
 MAX_CHAT_SEARCH_BYTES = _GIB
@@ -352,11 +365,76 @@ class _Listing(NamedTuple):
     not_dirs: dict[str, str]
 
 
-def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
-    """List the session directory and the directories of chat files; None
-    when the instance did not respond. A listing that fails or is truncated
-    marks the chat directories below it whose type it did not show; the copy
-    neither lists nor writes in them."""
+def _delegated_agent_dir(directory: str) -> bool:
+    """Whether `directory` holds the files of one agent that Onyx called
+    (`harness_base.delegated_agent_files_dir`)."""
+    parent, name = posixpath.split(directory)
+    return parent == DELEGATED_AGENTS_FILES_DIR and name.isdigit()
+
+
+def _running_agent_dirs(chat_session_id: UUID) -> set[str]:
+    """The directories of the called agents whose run in the chat has not
+    finished. Such an agent can run on after its turn and read its files."""
+    with get_session_with_current_tenant() as db_session:
+        return {
+            delegated_agent_files_dir(persona_id)
+            for persona_id in unfinished_called_persona_ids(db_session, chat_session_id)
+        }
+
+
+def _chat_file_dir(directory: str) -> bool:
+    return directory in _CHAT_FILE_DIRS or _delegated_agent_dir(directory)
+
+
+def _mark_unchecked_agent_dirs(
+    unlisted: Iterable[str], not_dirs: dict[str, str]
+) -> None:
+    """Only the listing of attachments/agents/ shows that an agent's directory
+    is not a link, so a failed or skipped one leaves each of them unchecked."""
+    for directory in unlisted:
+        if directory == DELEGATED_AGENTS_FILES_DIR or _delegated_agent_dir(directory):
+            not_dirs.setdefault(directory, "could not be checked")
+
+
+def _agent_dirs_to_list(
+    listing: FileListing, write_dirs: Collection[str], not_dirs: dict[str, str]
+) -> list[str]:
+    """Mark the entries of attachments/agents/ that are not directories, and
+    the directories past the limit, and give the directories to list: the
+    ones in `write_dirs`, then at most MAX_OTHER_AGENT_DIRS others, chosen at
+    random."""
+    written: list[str] = []
+    others: list[str] = []
+    for entry in listing.entries:
+        if not _delegated_agent_dir(entry.path):
+            continue
+        if entry.type is not FileType.DIRECTORY:
+            not_dirs[entry.path] = f"{entry.path} is not a directory"
+        elif entry.path in write_dirs:
+            written.append(entry.path)
+        else:
+            others.append(entry.path)
+    # A random choice each intake, so the cleanup reaches every directory
+    # over the turns, not the same ones each time.
+    listed = random.sample(others, min(len(others), MAX_OTHER_AGENT_DIRS))
+    for directory in set(others) - set(listed):
+        not_dirs[directory] = "could not be checked"
+    return written + listed
+
+
+def _list_chat_dirs(
+    files: SessionFiles,
+    sandbox_id: UUID,
+    write_dirs: Collection[str],
+    stopped: Callable[[], bool],
+) -> _Listing | None:
+    """List the session directory, the directories of chat files and the
+    directories of the called agents' files: the ones in `write_dirs`, and
+    at most MAX_OTHER_AGENT_DIRS others. None when the instance did not
+    respond or `stopped` turned true before a listing. A listing that fails
+    or is truncated, and an agent's directory past the limit, marks the
+    directories whose type it did not show; the copy neither lists nor writes
+    in them."""
     entries: dict[str, FileEntry] = {}
     not_dirs: dict[str, str] = {}
 
@@ -364,14 +442,18 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
         """Mark the chat directories below `directory` whose entry, or whose
         parent's entry, the listing of `directory` did not show."""
         prefix = f"{directory}/" if directory else ""
-        for chat_dir in _CHAT_FILE_DIRS:
+        for chat_dir in _LISTED_DIRS:
             if chat_dir in not_dirs or not chat_dir.startswith(prefix):
                 continue
             child = prefix + chat_dir.removeprefix(prefix).split("/", 1)[0]
             if child not in seen:
                 not_dirs[chat_dir] = "could not be checked"
 
-    for directory in ("", *_CHAT_FILE_DIRS):
+    queue = deque(("", *_LISTED_DIRS))
+    while queue:
+        if stopped():
+            return None
+        directory = queue.popleft()
         if directory in not_dirs:
             continue
         try:
@@ -386,14 +468,22 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
                 exc_info=True,
             )
             unchecked(directory, set())
+            _mark_unchecked_agent_dirs((directory, *queue), not_dirs)
             return _Listing(None, not_dirs)
         for entry in listing.entries:
-            if entry.path in _CHAT_FILE_DIRS and entry.type is not FileType.DIRECTORY:
+            if entry.path in _LISTED_DIRS and entry.type is not FileType.DIRECTORY:
                 not_dirs.update(
                     (chat_dir, f"{entry.path} is not a directory")
-                    for chat_dir in _CHAT_FILE_DIRS
+                    for chat_dir in _LISTED_DIRS
                     if f"{chat_dir}/".startswith(f"{entry.path}/")
                 )
+        if directory == DELEGATED_AGENTS_FILES_DIR:
+            if listing.truncated:
+                # An agent's directory that the listing did not show can be
+                # a link.
+                not_dirs[directory] = "could not be checked"
+            else:
+                queue.extend(_agent_dirs_to_list(listing, write_dirs, not_dirs))
         if listing.truncated:
             unchecked(directory, {entry.path for entry in listing.entries})
         if directory:
@@ -713,7 +803,9 @@ class FileWrites:
 
 class TurnFileCopies:
     """The chat file copies of one turn of a chat session. Creating it
-    starts the copy and returns at once; `status` has its progress."""
+    starts the copy and returns at once; `status` has its progress. `add`
+    adds files during the turn: an intake that runs after the first one
+    copies them, and does not clean up."""
 
     def __init__(
         self,
@@ -728,14 +820,16 @@ class TurnFileCopies:
         any file store file that it gets, so callers must authorize every
         `file_id`. Raises SandboxPathError for a path outside the directories
         of chat files."""
-        self._vm_chat_files: dict[str, str] = {}
-        for chat_file in vm_chat_files:
-            path = session_relative_path(ref.session_id, chat_file.path)
-            if posixpath.dirname(path) not in _CHAT_FILE_DIRS:
-                raise SandboxPathError(
-                    f"{chat_file.path!r} is not in a directory of chat files"
-                )
-            self._vm_chat_files[path] = chat_file.file_id
+        self._vm_chat_files = self._paths(ref, vm_chat_files)
+        self._lock = threading.Lock()
+        # Added files that no intake took yet, and whether an intake is
+        # queued or runs. The first intake takes every file.
+        self._waiting: dict[str, str] = {}
+        self._intake_queued = True
+        self._taken = False
+        # The turn's copy limit, which the intakes share; they run one at a
+        # time.
+        self._budget = MAX_TURN_BYTES
         self._ref = ref
         self._sandbox = sandbox
         self._pool = file_copy_pool()
@@ -748,8 +842,48 @@ class TurnFileCopies:
             generation,
         )
         self.status = CopyStatus(self._vm_chat_files)
+        self._start_intake()
+
+    @staticmethod
+    def _paths(
+        ref: HarnessSandboxRef, vm_chat_files: Sequence[VmChatFile]
+    ) -> dict[str, str]:
+        paths: dict[str, str] = {}
+        for chat_file in vm_chat_files:
+            path = session_relative_path(ref.session_id, chat_file.path)
+            if not _chat_file_dir(posixpath.dirname(path)):
+                raise SandboxPathError(
+                    f"{chat_file.path!r} is not in a directory of chat files"
+                )
+            paths[path] = chat_file.file_id
+        return paths
+
+    def add(self, vm_chat_files: Sequence[VmChatFile]) -> None:
+        """Copy more chat files in this turn, in the background. The same
+        rules apply as for the files that the copy started with."""
+        paths = self._paths(self._ref, vm_chat_files)
+        with self._lock:
+            new = {
+                path: file_id
+                for path, file_id in paths.items()
+                if path not in self._vm_chat_files
+            }
+            self._vm_chat_files.update(new)
+            # Under the lock: a running intake can set a new file's state as
+            # soon as the file is in its set.
+            self.status.update((path, CopyState.COPYING, None) for path in new)
+            if self._taken:
+                self._waiting.update(new)
+            start = bool(new) and self._taken and not self._intake_queued
+            self._intake_queued = self._intake_queued or start
+        if start:
+            self._start_intake()
+
+    def _start_intake(self) -> None:
         intake = [self._intake]
-        self._pool.intake.want(ref.sandbox_id, lambda: intake.pop() if intake else None)
+        self._pool.intake.want(
+            self._ref.sandbox_id, lambda: intake.pop() if intake else None
+        )
 
     def _written(self, files: Sequence[FileWrite], failure: CopyFailure | None) -> None:
         if failure is None:
@@ -762,20 +896,34 @@ class TurnFileCopies:
             )
 
     def _intake(self) -> None:
+        with self._lock:
+            first = not self._taken
+            self._taken = True
+            batch = dict(self._vm_chat_files) if first else self._waiting
+            self._waiting = {}
         try:
             # Before the session setup, the listing and the size lookups.
             if self._superseded() or self._pool.stopped.is_set():
                 self.status.settle(_SUPERSEDED.reason)
             else:
-                self._take_in()
+                # An added file's intake lists the files again after the
+                # first intake's cleanup, so the cleanup never deletes it.
+                self._take_in(batch, clean_up=first)
         except Exception:
             logger.exception(
                 "sandbox_file_copies_failed session=%s", self._ref.session_id
             )
             self.status.settle(_ERROR.reason)
+        finally:
+            with self._lock:
+                restart = bool(self._waiting) and not self._pool.stopped.is_set()
+                self._intake_queued = restart
+            if restart:
+                self._start_intake()
 
-    def _take_in(self) -> None:
-        """List the files, classify them, clean up, and queue the writes."""
+    def _take_in(self, batch: Mapping[str, str], *, clean_up: bool) -> None:
+        """List the files, classify the files of `batch`, clean up when
+        `clean_up`, and queue the writes."""
         ref = self._ref
         try:
             files = self._sandbox.session_files(ref)
@@ -785,25 +933,34 @@ class TurnFileCopies:
             )
             self.status.settle(_NO_START.reason)
             return
-        listing = _list_chat_dirs(files, ref.sandbox_id)
+
+        def stopped() -> bool:
+            return self._superseded() or self._pool.stopped.is_set()
+
+        listing = _list_chat_dirs(
+            files,
+            ref.sandbox_id,
+            {posixpath.dirname(path) for path in batch},
+            stopped,
+        )
         if listing is None:
-            self.status.settle(NO_RESPONSE.reason)
+            self.status.settle(_SUPERSEDED.reason if stopped() else NO_RESPONSE.reason)
             return
 
         with get_session_with_current_tenant() as db_session:
             sizes: dict[str, int | None] = {
                 record.file_id: record.file_size
                 for record in get_filerecords_by_file_ids(
-                    list(set(self._vm_chat_files.values())), db_session
+                    list(set(batch.values())), db_session
                 )
             }
         store = get_default_file_store()
         # load_settings fills the upload limit.
         max_file_bytes = cast(int, load_settings().user_file_max_upload_size_mb) * _MIB
-        budget = MAX_TURN_BYTES
+        budget = self._budget
         changes: list[tuple[str, CopyState, str | None]] = []
         writes: list[FileWrite] = []
-        for path, file_id in self._vm_chat_files.items():
+        for path, file_id in batch.items():
             size: int | None = None
             if file_id in sizes:
                 size = sizes[file_id]
@@ -816,7 +973,12 @@ class TurnFileCopies:
                     size = None
             entry = None if listing.entries is None else listing.entries.get(path)
             state, reason = CopyState.COPYING, None
-            not_dir = listing.not_dirs.get(posixpath.dirname(path))
+            directory = posixpath.dirname(path)
+            not_dir = listing.not_dirs.get(directory) or (
+                listing.not_dirs.get(DELEGATED_AGENTS_FILES_DIR)
+                if _delegated_agent_dir(directory)
+                else None
+            )
             if not_dir is not None:
                 state, reason = CopyState.NOT_COPIED, not_dir
             elif size is None:
@@ -845,17 +1007,29 @@ class TurnFileCopies:
                 budget -= size
                 writes.append(FileWrite(path, file_id, size))
             changes.append((path, state, reason))
+        self._budget = budget
         self.status.update(changes)
 
+        running = (
+            _running_agent_dirs(ref.session_id)
+            if listing.entries is not None and clean_up
+            else set()
+        )
         stale = (
             []
-            if listing.entries is None
+            if listing.entries is None or not clean_up
             else sorted(
                 path
                 for path, entry in listing.entries.items()
-                if posixpath.dirname(path) in _CLEANED_DIRS
+                if (
+                    posixpath.dirname(path) in _CLEANED_DIRS
+                    or (
+                        _delegated_agent_dir(posixpath.dirname(path))
+                        and posixpath.dirname(path) not in running
+                    )
+                )
                 and entry.type is not FileType.DIRECTORY
-                and path not in self._vm_chat_files
+                and path not in batch
             )
         )
         for path in stale:

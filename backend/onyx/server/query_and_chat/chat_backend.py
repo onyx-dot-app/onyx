@@ -247,7 +247,7 @@ from onyx.db.models import (
     Persona,
     User,
 )
-from onyx.db.persona import get_persona_by_id
+from onyx.db.persona import get_persona_by_id, get_persona_names
 from onyx.db.question_request import (
     get_question_request_for_user,
     get_response_question_requests,
@@ -397,6 +397,7 @@ from onyx.server.usage_limits import (
     record_usage,
 )
 from onyx.server.utils import bounded_body_route, get_json_line
+from onyx.skills.naming import called_persona_id
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
@@ -2989,6 +2990,16 @@ def get_chat_session_agents(
             db_session,
             [int(agent.latest_run_id) for agent in agents if agent.latest_run_id],
         )
+        # A called agent's description is the task that Onyx gave it.
+        names = get_persona_names(
+            db_session,
+            {
+                persona_id
+                for agent in agents
+                if (persona_id := called_persona_id(agent.agent_type)) is not None
+            },
+            user,
+        )
     cache = get_cache_backend()
     subagents: list[ChatSubagent] = []
     for agent in agents:
@@ -3004,6 +3015,7 @@ def get_chat_session_agents(
             if live and run_id is not None
             else None
         )
+        persona_id = called_persona_id(agent.agent_type)
         subagents.append(
             ChatSubagent(
                 id=UUID(agent.id),
@@ -3016,6 +3028,10 @@ def get_chat_session_agents(
                 activity_tool=pointer.activity_tool if pointer else None,
                 model=model,
                 duration_seconds=duration,
+                persona_id=persona_id,
+                agent_name=names.get(persona_id, agent.description)
+                if persona_id is not None
+                else None,
             )
         )
     return subagents

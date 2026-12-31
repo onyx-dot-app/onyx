@@ -13,7 +13,7 @@ from onyx.db.chat import (
     get_chat_message_reasoning,
     translate_db_message_to_chat_message_detail,
 )
-from onyx.db.models import ChatMessage, ChatResponseItem
+from onyx.db.models import ChatMessage, ChatResponseItem, ChatSession
 from onyx.llm.models import AssistantMessage, TextContent, ThinkingContent
 
 
@@ -62,6 +62,7 @@ def test_detail_selects_the_same_thinking_as_saved_display(
         message="Answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         response_status=status,
         response_items=[
@@ -124,6 +125,7 @@ def test_detail_preserves_thinking_display_settings(
         message="Answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         response_status=RunStatus.COMPLETE,
         response_items=[

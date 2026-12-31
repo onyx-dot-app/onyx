@@ -53,6 +53,8 @@ UPLOADS_SOURCE: Final = "uploads"
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
 DELEGATED_AGENT_PREFIX: Final = "agent:"
+# The address of an agent that the user named with `@`.
+MENTIONED_AGENT_PREFIX: Final = "mention:"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
 _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
@@ -139,6 +141,31 @@ def built_in_agent_address(built_in_name: str, agent_name: str) -> str:
     """``onyx:<built-in>:<agent>``, the name of an agent definition that a
     built-in ships."""
     return _SEPARATOR.join((ONYX_NAMESPACE, built_in_name, agent_name))
+
+
+def _prefixed_id(address: str | None, prefix: str) -> int | None:
+    suffix = (address or "").removeprefix(prefix)
+    return int(suffix) if suffix != address and suffix.isdigit() else None
+
+
+def delegated_persona_id(address: str | None) -> int | None:
+    """The agent id of ``agent:<id>``, the address of an agent that Onyx can
+    call as a subagent; None for another address."""
+    return _prefixed_id(address, DELEGATED_AGENT_PREFIX)
+
+
+def mentioned_persona_id(address: str | None) -> int | None:
+    """The agent id of ``mention:<id>``, the address of an agent that the
+    user named with `@`; None for another address."""
+    return _prefixed_id(address, MENTIONED_AGENT_PREFIX)
+
+
+def called_persona_id(address: str | None) -> int | None:
+    """The agent that a child of `address` runs: an agent that Onyx called
+    (``agent:<id>``) or that the user named (``mention:<id>``)."""
+    delegated = delegated_persona_id(address)
+    # Onyx's own ID is 0, so a test for None.
+    return delegated if delegated is not None else mentioned_persona_id(address)
 
 
 def _source(state: UserPluginState) -> tuple[str, str]:

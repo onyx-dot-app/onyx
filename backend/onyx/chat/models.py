@@ -1,7 +1,7 @@
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import (
@@ -62,6 +62,7 @@ from onyx.file_store.models import (
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, LLMUserIdentity
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     GenerationRequestParams,
     Message,
@@ -116,6 +117,11 @@ from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
+
+if TYPE_CHECKING:
+    # These modules import this one.
+    from onyx.chat.connections import ChatConnections
+    from onyx.tools.interface import Tool
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -642,6 +648,7 @@ class ParkedRun(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    tool_family: ToolFamily | None = None
 
     def matches_host_settings(
         self,
@@ -787,6 +794,8 @@ class SavedAgentContext(BaseModel):
     configuration: ResearchConfiguration | ChatConfiguration | None
     # The name of the agent definition that the agent was started with.
     agent_type: str | None = None
+    # The delegated agent (`agent:<id>`) whose resources it uses, if any.
+    owner: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -1257,6 +1266,12 @@ class ChatTurnSetup(BaseModel):
     # The agent definitions the turn's agents can start, by name: those of
     # the built-ins whose skills the user had as the turn started.
     agent_definitions: tuple[AgentDefinition, ...] = ()
+    # The agents that the root can call as subagents (`chat/delegation.py`).
+    delegated_agents: tuple[AgentDefinition, ...] = ()
+    # Whether the root can call agents at all (`chat_can_delegate`), with or
+    # without `delegated_agents`. The spawn tool keeps its typed schema for
+    # such a chat, so the schema does not change when an agent is added.
+    can_delegate: bool = False
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None
@@ -1330,6 +1345,9 @@ class ResponseCheckpoint(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    # The tool family of the host turn when a parked program calls its
+    # sandbox shell by name; None: the run resumes on any family.
+    tool_family: ToolFamily | None = None
     # The browser that the response's browser tools drive; a parked response
     # resumes on it, so an approved call never moves to another browser.
     browser_target: BrowserTarget | None = None
@@ -1442,3 +1460,26 @@ class ResponseReplayData(BaseModel):
     questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
+
+
+class DelegatedSetup(NamedTuple):
+    """A delegated agent's child turn (`chat/delegation.py`)."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    # The agent's files for the chat's sandbox.
+    vm_chat_files: list[VmChatFile]
+
+
+class DelegatedChild(NamedTuple):
+    """What an agent that a delegated agent owns runs with."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    tools: "list[Tool]"
+    attach_tool_hooks: "Callable[[Sequence[Tool]], None] | None"
+    # Loads the integrations that the user connects during the task, by the
+    # agent's own links.
+    connections: "ChatConnections | None"

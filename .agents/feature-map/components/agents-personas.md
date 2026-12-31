@@ -41,8 +41,9 @@ and per-agent usage stats.
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
-- **Let Onyx call this agent** (`allow_delegation`) is a setting of the
-  agent. It needs a description. A save that turns it on
+- **Let Onyx call this agent** (Settings tab, `allow_delegation`) lets
+  Onyx start the agent as a subagent ([[agent-runtime]]). It needs a
+  description, which Onyx reads to pick the agent. A save that turns it on
   without one fails; a save that clears the description and does not send
   the setting (Terraform) turns it off
   (`backend/onyx/db/persona.py:upsert_persona`).
@@ -313,6 +314,8 @@ a private agent's is Not available. Each `persona__user_group` row can carry
 its own setting (null: the organization one). Each non-default group of the
 user gives its setting, the most open wins, and owners and shares get at
 least Available. `user_persona_preference` holds each user's choice.
+`db/persona_access.py:get_active_persona_ids_for_user` is the one function that
+answers "which agents are on for this user". Call it; do not repeat the rule.
 `GET /persona/states`, `PUT /persona/{id}/preference` and
 `PATCH /admin/persona/{id}/installation-policy` are its routes.
 
@@ -444,6 +447,7 @@ Disable.
 - **Agents use the plugin install settings, and pins stay.** Customize treats
   agents, skills and plugins alike, so one rule and one set of labels serve
   all of them. Pins stay as the sidebar order; they are not the on state.
+- **Delegation is opt-in**, and only Onyx turns outside projects delegate.
 
 ---
 

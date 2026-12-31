@@ -424,10 +424,11 @@ def user_message_packets(
                     placement=layout.next_section(parent),
                     obj=IntegrationConnected(
                         id=message.id or "",
-                        # The agent writes CONNECTED_NOTICE with the app's name.
-                        name=message.text.removesuffix(
-                            CONNECTED_NOTICE.format(name="")
-                        ),
+                        # Each notice starts with CONNECTED_NOTICE and the
+                        # app's name.
+                        name=message.text.partition(CONNECTED_NOTICE.format(name=""))[
+                            0
+                        ],
                     ),
                 )
             )

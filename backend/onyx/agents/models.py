@@ -183,6 +183,8 @@ class AgentInfo(BaseModel):
     parent_id: str | None
     description: str
     restoration_config: SerializeAsAny[BaseModel] | None
+    # The name of the agent definition that a subagent was started with.
+    agent_type: str | None = None
     latest_run_id: str | None = None
     latest_run_started_at: datetime | None = None
     status: RunStatus | None = None

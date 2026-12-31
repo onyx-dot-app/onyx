@@ -69,6 +69,9 @@ from onyx.db.models import (
     SearchDoc as StoredSearchDoc,
 )
 from onyx.llm.models import Message, UserMessage
+from onyx.skills.naming import (
+    called_persona_id,
+)
 
 MAX_AGENT_HISTORY_BYTES = 16 * 1024 * 1024
 
@@ -544,6 +547,7 @@ def _load_history(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,
         agent_type=agent.agent_type,
+        owner=delegated_owners(db_session, [agent.id]).get(agent.id),
         messages=messages,
         previous_run_id=str(responses[0].id) if responses else None,
     )
@@ -596,6 +600,7 @@ def agent_metadata(
         parent_id=str(parent_id) if parent_id else None,
         description=agent.description or "" if parent_id else "",
         restoration_config=agent.restoration_config,
+        agent_type=agent.agent_type,
         latest_run_id=str(latest_response_id)
         if latest_response_id is not None
         else None,
@@ -637,6 +642,52 @@ def agent_run_summaries(
     return {
         row.id: (row.model_display_name, row.processing_duration_seconds)
         for row in rows
+    }
+
+
+def delegated_owners(
+    db_session: Session, agent_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """The called agent (`agent:<id>` or `mention:<id>`) whose resources
+    each agent uses: its own type, or its parent's. Only a root calls an
+    agent, and a called agent's child is at MAX_CHILD_DEPTH, so no other
+    ancestor can be one."""
+    spawner = aliased(ChatMessage)
+    parent = aliased(ChatSession)
+    rows = db_session.execute(
+        select(ChatSession.id, ChatSession.agent_type, parent.agent_type)
+        .outerjoin(spawner, spawner.id == ChatSession.spawned_by_message_id)
+        .outerjoin(parent, parent.id == spawner.chat_session_id)
+        .where(ChatSession.id.in_(agent_ids))
+    )
+    owners: dict[UUID, str] = {}
+    for agent_id, own, parents in rows.tuples():
+        owner = own if called_persona_id(own) is not None else parents
+        if owner is not None and called_persona_id(owner) is not None:
+            owners[agent_id] = owner
+    return owners
+
+
+def unfinished_called_persona_ids(
+    db_session: Session, chat_session_id: UUID
+) -> set[int]:
+    """The agents that Onyx called or the user named in the chat whose run
+    has not finished: running, or suspended until an answer resumes it."""
+    spawner = aliased(ChatMessage)
+    agent_types = db_session.scalars(
+        select(ChatSession.agent_type)
+        .join(spawner, spawner.id == ChatSession.spawned_by_message_id)
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .where(
+            spawner.chat_session_id == chat_session_id,
+            ChatMessage.response_status.in_([RunStatus.RUNNING, RunStatus.SUSPENDED]),
+        )
+        .distinct()
+    )
+    return {
+        persona_id
+        for agent_type in agent_types
+        if (persona_id := called_persona_id(agent_type)) is not None
     }
 
 
