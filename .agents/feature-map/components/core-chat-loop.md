@@ -338,7 +338,8 @@ termination grace period is much shorter, so it ends running turns first
    stream.** Tools open short sessions when they need one. Setup closes its
    session before file loading. Cloud infrastructure drops idle connections
    during long runs.
-   The preparation and `tools/tool_constructor.py:construct_tools` hold one
+   The preparation, `tools/tool_constructor.py:construct_tools` and
+   `chat/delegation.py:delegated_child_setup` hold one
    session while they open more. They wait in
    `db/engine/sql_engine.py:nested_session_slot` first, or a burst of turns
    takes the whole pool and each turn waits for another until the timeout. Each

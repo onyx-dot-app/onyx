@@ -1,5 +1,5 @@
 """A chat turn holds one DB connection while it opens a second, in its
-preparation and when it builds its tools. A burst of turns must wait there, or
+preparation, when it builds its tools and when it calls another agent. A burst of turns must wait there, or
 the turns take the whole pool and block each other until the pool timeout."""
 
 import threading
@@ -13,7 +13,12 @@ import pytest
 from sqlalchemy.engine import Engine
 
 from onyx.cache.interface import CacheLockLostError
-from onyx.chat import chat_processing_checker, execution, process_message
+from onyx.chat import (
+    chat_processing_checker,
+    delegation,
+    execution,
+    process_message,
+)
 from onyx.chat.chat_processing_checker import (
     PREPARATION_LEASE_SECONDS,
     ChatTurnAdmission,
@@ -134,6 +139,11 @@ def _build_tools(
         )
 
 
+def _call_agent(opens: MagicMock) -> None:
+    with patch.object(delegation, "get_session_with_current_tenant", opens):
+        delegation.delegated_child_setup(MagicMock(), MagicMock(), "agent:5")
+
+
 def test_each_engine_has_a_third_of_its_own_pool_as_slots(
     engines: dict[str, Engine],
 ) -> None:
@@ -219,7 +229,7 @@ def test_a_full_engine_does_not_delay_the_tenants_of_another(
         same.join(5)
 
 
-@pytest.mark.parametrize("work", [_prepare, _build_tools])
+@pytest.mark.parametrize("work", [_prepare, _build_tools, _call_agent])
 def test_a_turn_waits_for_a_slot_before_its_first_connection(
     engines: dict[str, Engine], work: Callable[[MagicMock], None]
 ) -> None:

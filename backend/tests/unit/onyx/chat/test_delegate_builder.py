@@ -65,6 +65,7 @@ def test_a_started_delegated_child_gets_its_connections(
     assert build.call_args.kwargs["connections"] is connections
 
 
+@pytest.mark.usefixtures("no_session_slots")
 def test_a_called_agent_takes_no_filters_or_tool_picks_of_the_root_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

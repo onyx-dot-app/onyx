@@ -27,7 +27,10 @@ from onyx.chat.models import (
 from onyx.chat.prompt_utils import calculate_reserved_tokens, combine_chat_instructions
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    nested_session_slot,
+)
 from onyx.db.models import Persona, User
 from onyx.db.persona import (
     get_delegated_personas_for_user,
@@ -38,6 +41,7 @@ from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.file_store.models import SessionFile, SessionFileSource
+from onyx.llm.cancellation import check_cancelled
 from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
 from onyx.prompts.chat_prompts import (
     DELEGATED_AGENT_FILES_LINE,
@@ -192,7 +196,10 @@ def delegated_child_setup(
     persona_id = called_persona_id(address)
     if persona_id is None:
         raise DelegatedAgentUnavailableError(_CALLED_AGENT_UNAVAILABLE)
-    with get_session_with_current_tenant() as db_session:
+    with (
+        nested_session_slot(check_cancelled),
+        get_session_with_current_tenant() as db_session,
+    ):
         check_delegated_access(db_session, user, address)
         persona = get_persona_for_chat_turn(db_session, persona_id)
         llm = get_llm_for_persona(

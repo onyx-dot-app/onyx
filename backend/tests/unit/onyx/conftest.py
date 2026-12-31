@@ -27,8 +27,8 @@ def _capture_audit_logger(
 def no_session_slots(monkeypatch: pytest.MonkeyPatch) -> None:
     """For tests that replace the DB sessions of a turn and build no engine:
     the slots belong to the engine."""
-    from onyx.chat import process_message
+    from onyx.chat import delegation, process_message
     from onyx.tools import tool_constructor
 
-    for module in (process_message, tool_constructor):
+    for module in (delegation, process_message, tool_constructor):
         monkeypatch.setattr(module, "nested_session_slot", lambda *_: nullcontext())
