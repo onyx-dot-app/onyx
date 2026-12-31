@@ -16,8 +16,9 @@
   few turns. Inside a project, the project instructions also apply. When the two
   conflict, the agent instructions win.
 - **Subagent role.** Child chat agents add fixed delegation instructions after the shared
-  system, user, and custom instructions, before files and history. The block contains
-  no agent identity or task text, preserving the reusable prompt prefix.
+  system and user instructions, before the custom instructions, files and history. The
+  block contains no agent identity or task text. A typed subagent's own prompt comes
+  after the custom instructions, so that they do not override its job.
 - **Personal context.** The assistant knows the user's name, email, role,
   directory profile, preferred language, preferences and memories. An agent
   author can write `{{user.<key>}}` in an agent prompt, and each user sees their
@@ -90,8 +91,9 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block, MEMORY.md of the snapshot    stable while warm
 [skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
 [deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
-[custom agent prompt]       SYSTEM message under "# Custom Instructions"                  stable
 [agent role]                SYSTEM message: subagent role, or how a root uses its agents  stable
+[custom agent prompt]       SYSTEM message under "# Custom Instructions"                  stable
+[subagent type]             SYSTEM message: a typed subagent's own prompt                 stable
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      USER message, when a compaction checkpoint applies            stable
@@ -418,7 +420,9 @@ request again with those markers, and the rest of the run does the same.
    prompt; files and conversation are user messages after them.** The custom agent
    prompt is a system message in the fixed preamble. A compaction summary is a user
    message, because it holds text from users and tools that must not get system
-   authority. A system message after a user message makes every request fail on a
+   authority. The system messages go from general to specific, because models give a
+   later instruction priority: agent role, custom agent prompt, then the prompt of a
+   typed subagent. A system message after a user message makes every request fail on a
    chat template that allows only a leading one, such as Qwen's on vLLM. Do not
    move the custom agent prompt ahead of each new question.
 4. `reserve-before-extract` **Reserve before you extract.**

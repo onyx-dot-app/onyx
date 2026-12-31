@@ -53,8 +53,8 @@ the context instead (see "Reminders").
 
 ## Custom Agent Prompt
 
-The custom agent instructions are a system message in the fixed preamble, after the base prompt and the user information and
-before project files and chronological history. They stay in the same position as the conversation grows. If the agent replaces
+The custom agent instructions are a system message in the fixed preamble, after the base prompt, the user information and the
+agent-role block, and before project files and chronological history. They stay in the same position as the conversation grows. If the agent replaces
 the base system prompt, its system instructions come first; project instructions follow as a separate system message.
 
 System messages hold instructions and lead the prompt. Files, the compaction summary and the conversation go in user messages
@@ -186,9 +186,18 @@ The earlier design kept custom instructions separate from the system prompt beca
 following in prior experiments. It also moved those instructions and project files near each new question to improve attention.
 
 The fixed preamble deliberately revises that placement decision: moving existing blocks breaks exact-prefix caching on each
-user turn. Instructions retain their separate user-message role, and focused reminders remain near generation. Cross-turn
-prefix tests verify stability, but model evaluations must also check instruction following and project-file recall in long chats.
-Do not infer answer quality from cache-hit rates alone.
+user turn. Focused reminders remain near generation. Cross-turn prefix tests verify stability, but model evaluations must also
+check instruction following and project-file recall in long chats. Do not infer answer quality from cache-hit rates alone.
+
+Custom instructions were a user message until December 2026. Live runs of both roles, 10 to 20 per case, showed a trade:
+
+- As a system message, models keep the instructions when the user asks to drop them. Most models did not before.
+- GPT-6 models follow an exact word limit less closely: 54 to 81 words on average for a limit of 40, against 40 to 43 before.
+  Separate system messages gave the same result, so the join of the system messages is not the cause. A trailing reminder helped
+  only a little.
+- Claude Haiku 4.5 puts a code fence around JSON when told not to. Claude Haiku 5.5 does not.
+- The wording around the instructions matters. The tags, and the sentence that says they replace the general guidance, brought
+  Claude Sonnet 5.5 from 65 words to 42 for the same limit.
 Different LLMs vary in this but some now have a section that cannot be set via the API layer called the "System Prompt" (OpenAI terminology) which contains
 information like the model cutoff date, identity, and some other basic non-changing information. The System prompt described above is in that convention called
 the "Developer Prompt". It seems the distribution of the System Prompt, by which I mean the style of wording and terms used can also affect the behavior. This

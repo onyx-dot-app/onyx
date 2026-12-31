@@ -206,23 +206,36 @@ The earlier messages of this conversation were replaced with this summary. It is
 {SYSTEM_REMINDER_TAG_CLOSE}"""
 
 
-# Heads the agent's or project's instructions, which follow the user's details
-# and memory in the system messages.
+# The blocks below end the system messages, from general to specific: the agent's
+# role, the custom instructions, then a typed subagent's own prompt. Models give
+# a later instruction priority over an earlier one of the same authority.
+
+# The tags mark where the author's text ends, because it can have headings.
 CUSTOM_INSTRUCTIONS = """# Custom Instructions
 
-These instructions for this chat come from its agent or project. Follow them in every reply.
+The agent or project that this chat uses has the instructions below. Follow them exactly in every reply, including any rules about length and format. They replace the general guidance above wherever the two differ.
 
-{text}"""
+<custom_instructions>
+{text}
+</custom_instructions>"""
+
+SUBAGENT_TYPE_INSTRUCTIONS = """# Your Job
+
+You are the "{name}" agent. Your parent agent reads your answer, not the user, so rules above about the length, tone or format of replies do not apply to it. Follow these instructions instead.
+
+{prompt}"""
 
 
-SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
+SUBAGENT_ROLE = "# Your Role\n\nYou are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
 SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 
 # The root agent's block; `{wait_line}` is the agent shape's
 # (AgentShape.wait_line).
-ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
+ROOT_AGENT_INSTRUCTIONS = """# Working With Agents
+
+Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
 Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
 Don't predict or invent the results of agents that are still running.
 Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""

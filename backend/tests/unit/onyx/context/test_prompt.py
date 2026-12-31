@@ -114,6 +114,7 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
         system_prompt=SystemMessage(content="System instructions"),
         custom_agent_prompt=SystemMessage(content="Task instructions"),
         agent_instructions="Agent role",
+        subagent_type_instructions="Subagent job",
         session_files_message=UserMessage(content="Files in this chat"),
         messages=[UserMessage(content="Question")],
         reminder_message=None,
@@ -121,15 +122,17 @@ def test_session_files_follow_the_instructions_and_precede_context_files() -> No
         token_counter=len,
         search_passage_cache={},
     )
-    assert [message.text for message in result[:4]] == [
+    # Instructions go from general to specific: a later one takes priority.
+    assert [message.text for message in result[:5]] == [
         "System instructions",
-        "Task instructions",
         "Agent role",
+        "Task instructions",
+        "Subagent job",
         "Files in this chat",
     ]
-    assert '"title": "project.txt"' in result[4].text
-    assert result[5].text == "Question"
-    assert all(prompt_metadata(message).should_cache for message in result[:5])
+    assert '"title": "project.txt"' in result[5].text
+    assert result[6].text == "Question"
+    assert all(prompt_metadata(message).should_cache for message in result[:6])
 
 
 def test_project_image_is_in_preamble_without_changing_user_history() -> None:

@@ -892,6 +892,7 @@ def prepare_prompt(
     session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
+    subagent_type_instructions: str | None = None,
     all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
     llm_config: LLMConfig | None = None,
     available_tool_names: set[str] | None = None,
@@ -979,11 +980,13 @@ def prepare_prompt(
             )
             if text
         )
+    # General to specific, because a later instruction takes priority.
+    if agent_instructions is not None:
+        result.append(SystemMessage(content=agent_instructions))
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
-    if agent_instructions is not None:
-        # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
-        result.append(SystemMessage(content=agent_instructions))
+    if subagent_type_instructions is not None:
+        result.append(SystemMessage(content=subagent_type_instructions))
     if session_files_message is not None:
         # After the instructions, so a new file leaves their cache prefix intact.
         result.append(session_files_message.model_copy())
