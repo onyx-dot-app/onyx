@@ -1073,6 +1073,57 @@ def test_a_cron_schedule_that_is_not_recurring_runs_once_at_the_next_match() -> 
     )
 
 
+@pytest.mark.parametrize(
+    ("recurring", "count", "expected_count"),
+    [(False, None, 1), (True, None, 2), (True, 1, 1)],
+)
+@pytest.mark.parametrize(
+    ("zone", "now", "cron", "first", "second"),
+    [
+        (
+            LA,
+            datetime(2026, 3, 8, 10, 5, tzinfo=UTC),
+            "30 2 * * *",
+            datetime(2026, 3, 8, 10, 30, tzinfo=UTC),
+            datetime(2026, 3, 9, 9, 30, tzinfo=UTC),
+        ),
+        (
+            "America/Nuuk",
+            datetime(2027, 3, 28, 1, 5, tzinfo=UTC),
+            "30 23 * * *",
+            datetime(2027, 3, 28, 1, 30, tzinfo=UTC),
+            datetime(2027, 3, 29, 0, 30, tzinfo=UTC),
+        ),
+    ],
+)
+def test_a_cron_created_after_a_skipped_time_keeps_its_moved_fire(
+    recurring: bool,
+    count: int | None,
+    expected_count: int,
+    zone: str,
+    now: datetime,
+    cron: str,
+    first: datetime,
+    second: datetime,
+) -> None:
+    # A skipped local time can still be in the future, including when
+    # the gap is at midnight and the local date has changed.
+    rule = validate_rrule(
+        cron_schedule_rrule(cron, recurring, zone, now, count=count), zone, now
+    )
+    assert next_fires(rule, zone, now, 2) == [first, second][:expected_count]
+
+
+def test_a_cron_created_after_a_gap_can_end_on_the_save_date() -> None:
+    now = datetime(2026, 3, 8, 10, 5, tzinfo=UTC)
+    rule = validate_rrule(
+        cron_schedule_rrule("30 2 * * *", True, LA, now, until=date(2026, 3, 8)),
+        LA,
+        now,
+    )
+    assert next_fires(rule, LA, now, 2) == [datetime(2026, 3, 8, 10, 30, tzinfo=UTC)]
+
+
 def test_a_recurring_cron_schedule_runs_at_each_match_in_the_timezone() -> None:
     rule = cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW)
 
