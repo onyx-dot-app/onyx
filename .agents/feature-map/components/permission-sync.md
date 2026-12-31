@@ -243,6 +243,9 @@ runs.
    stops such a statement. Mark a pair's documents for metadata sync through
    `onyx/db/document.py:mark_documents_for_sync__no_commit`, which updates
    them in batches.
+   A read of all documents of a pair uses a server-side cursor
+   (`yield_per`), without a sort, a DISTINCT or a filter that few rows pass.
+   Each of these makes one fetch read the whole pair.
 5. `bump-only-on-change` **Bump `last_modified` only on a real change.**
    `ee/onyx/db/document.py:upsert_document_external_perms` compares before it
    writes. An unconditional bump makes every synced document look stale to the

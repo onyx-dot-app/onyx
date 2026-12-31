@@ -6,7 +6,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector_credential_pair import get_connector_credential_pair
-from onyx.db.document import build_cc_pair_has_unsynced_documents_clause
+from onyx.db.document import cc_pair_has_unsynced_documents
 from onyx.db.enums import AccessType
 from onyx.db.models import (
     Connector,
@@ -106,14 +106,27 @@ def clear_perm_sync_pending__no_commit(
     pending_since = ConnectorCredentialPair.perm_sync_pending_since
     conditions = [ConnectorCredentialPair.id == cc_pair_id, pending_since.is_not(None)]
     if needs_doc_sync:
-        conditions += [
-            ConnectorCredentialPair.last_time_perm_sync >= pending_since,
-            ~build_cc_pair_has_unsynced_documents_clause(),
-        ]
+        conditions.append(ConnectorCredentialPair.last_time_perm_sync >= pending_since)
     if needs_doc_sync and needs_group_sync:
         conditions.append(
             ConnectorCredentialPair.last_time_external_group_sync >= pending_since
         )
+    if needs_doc_sync:
+        # The syncs first: the documents that they mark are then visible to the
+        # document check.
+        pair = db_session.execute(
+            select(
+                ConnectorCredentialPair.connector_id,
+                ConnectorCredentialPair.credential_id,
+                pending_since.label("pending_since"),
+            ).where(*conditions)
+        ).one_or_none()
+        if pair is None or cc_pair_has_unsynced_documents(
+            db_session, pair.connector_id, pair.credential_id
+        ):
+            return False
+        # An access change during the check sets a new mark, which must stay.
+        conditions.append(pending_since == pair.pending_since)
     cleared_id = db_session.execute(
         update(ConnectorCredentialPair)
         .where(*conditions)
