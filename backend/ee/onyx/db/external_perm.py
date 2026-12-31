@@ -8,11 +8,9 @@ from sqlalchemy import (
     any_,
     cast,
     delete,
-    func,
     literal_column,
     or_,
     select,
-    union,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -95,10 +93,12 @@ def delete_public_external_group_for_cc_pair__no_commit(
     )
 
 
-# Each statement writes or deletes at most this many rows, so that it stays far
-# under a statement_timeout on the role.
+# Each statement writes or deletes at most this many rows, and each fetch of a
+# server-side cursor reads at most this many, so that it stays far under a
+# statement_timeout on the role.
 _UPSERT_BATCH_SIZE = 5000
 _DELETE_BATCH_SIZE = 5000
+_READ_BATCH_SIZE = 5000
 
 
 def _mark_group_documents_for_sync__no_commit(
@@ -385,7 +385,7 @@ def fetch_referenced_external_group_ids_for_cc_pair(
     """The stored group ids that start with ``group_id_prefix`` and that a
     document or hierarchy node of the cc-pair grants access to."""
     document_group_ids = (
-        select(func.unnest(Document.external_user_group_ids).label("group_id"))
+        select(Document.external_user_group_ids)
         .join(
             DocumentByConnectorCredentialPair,
             DocumentByConnectorCredentialPair.id == Document.id,
@@ -396,7 +396,7 @@ def fetch_referenced_external_group_ids_for_cc_pair(
         )
     )
     node_group_ids = (
-        select(func.unnest(HierarchyNode.external_user_group_ids).label("group_id"))
+        select(HierarchyNode.external_user_group_ids)
         .join(
             HierarchyNodeByConnectorCredentialPair,
             HierarchyNodeByConnectorCredentialPair.hierarchy_node_id
@@ -408,11 +408,14 @@ def fetch_referenced_external_group_ids_for_cc_pair(
             == cc_pair.credential_id,
         )
     )
-    referenced = union(document_group_ids, node_group_ids).subquery()
-    return set(
-        db_session.scalars(
-            select(referenced.c.group_id).where(
-                referenced.c.group_id.startswith(group_id_prefix, autoescape=True)
-            )
-        ).all()
-    )
+    # The prefix and the duplicates are handled here, not in SQL: a fetch would
+    # then read many documents to return few rows.
+    return {
+        group_id
+        for stmt in (document_group_ids, node_group_ids)
+        for group_ids in db_session.scalars(
+            stmt.execution_options(yield_per=_READ_BATCH_SIZE)
+        )
+        for group_id in group_ids or []
+        if group_id.startswith(group_id_prefix)
+    }
