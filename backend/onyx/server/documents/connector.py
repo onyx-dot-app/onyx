@@ -1248,8 +1248,9 @@ def get_connector_status(
         and cc_pair.connector
         and cc_pair.credential
         # A personal index user pair joins a document set through its
-        # template, never on its own.
-        and cc_pair.role != CCPairRole.USER
+        # template, never on its own. A content pair grants no one, so it
+        # joins none.
+        and cc_pair.role == CCPairRole.STANDARD
     ]
 
 
@@ -1423,10 +1424,10 @@ def get_connector_indexing_status(
         cc_pair: ConnectorCredentialPair,
         is_editable: bool,
     ) -> ConnectorIndexingStatusLite | None:
-        # Personal index user pairs show under their template
-        # (GET /manage/admin/personal-index/templates/{connector_id}), so a
-        # template with many users is one entry, not one row per user.
-        if cc_pair.name == "DefaultCCPair" or cc_pair.role == CCPairRole.USER:
+        # Personal index user pairs and the content pair show under their
+        # template (GET /manage/admin/personal-index/templates/{connector_id}),
+        # so a template with many users is one entry, not one row per pair.
+        if cc_pair.name == "DefaultCCPair" or cc_pair.role != CCPairRole.STANDARD:
             return None
 
         latest_attempt = cc_pair_to_latest_index_attempt.get(cc_pair.id)
