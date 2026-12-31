@@ -109,7 +109,11 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         in a fresh transaction for each step, so no transaction spans the index
         write. Each row lock re-checks for a delete."""
         user_file_ids = [doc.id for doc in documents]
-        with document_write_lock(self.tenant_id, user_file_ids) as confirm_held:
+        # A pickup of a frozen worker is replaced after a short lease, so the frozen
+        # worker can wake up in its write.
+        with document_write_lock(
+            self.tenant_id, user_file_ids, check_before_writes=True
+        ) as confirm_held:
 
             @contextlib.contextmanager
             def open_transaction() -> Generator[Session, None, None]:

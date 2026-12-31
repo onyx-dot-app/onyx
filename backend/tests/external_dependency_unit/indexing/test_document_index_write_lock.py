@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,7 @@ from onyx.background.celery.tasks.shared.tasks import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLockLostError
+from onyx.cache.redis_backend import RedisCacheBackend
 from onyx.connectors.models import (
     ConnectorFailure,
     Document,
@@ -51,6 +53,7 @@ from onyx.indexing.models import (
 )
 from onyx.server.onyx_api import ingestion
 from onyx.server.onyx_api.ingestion import delete_ingestion_doc
+from onyx.utils.lease_heartbeat import LeaseHeartbeat
 from onyx.utils.pydantic_util import shallow_model_dump
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -501,22 +504,72 @@ def test_a_nested_lock_reuses_the_locks_its_context_holds(
     assert cache.get(outer_key) is None
 
 
-def test_the_confirm_of_a_context_covers_its_nested_locks(
+def test_the_check_of_a_context_covers_its_nested_locks(
     tenant_context: None,  # noqa: ARG001
 ) -> None:
-    """The document index confirms with no lock object at hand."""
+    """The document index checks with no lock object at hand."""
     outer, inner = f"outer-{uuid4().hex}", f"inner-{uuid4().hex}"
     tenant_id = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    document_write_lock.confirm_document_write_locks()
-    with document_write_lock.document_write_lock(tenant_id, [outer]):
+    check = document_write_lock.confirm_document_write_locks
+    check()
+    with document_write_lock.document_write_lock(
+        tenant_id, [outer], check_before_writes=True
+    ):
+        # Also when the nested writer does not ask for the check itself.
         with document_write_lock.document_write_lock(tenant_id, [outer, inner]):
-            document_write_lock.confirm_document_write_locks()
+            check()
             get_cache_backend().delete(f"document_index_write_lock:{outer}")
             with pytest.raises(CacheLockLostError):
-                document_write_lock.confirm_document_write_locks()
+                check()
         with pytest.raises(CacheLockLostError):
+            check()
+    check()
+
+
+def test_a_writer_that_does_not_ask_for_the_check_pays_nothing(
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """Connector batches, pruning and the ingestion API."""
+    document_id = f"connector-{uuid4().hex}"
+    with (
+        patch.object(
+            RedisCacheBackend, "renew_if_value", autospec=True, return_value=True
+        ) as renew,
+        document_write_lock.document_write_lock(
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, [document_id]
+        ),
+    ):
+        before = renew.call_count
+        get_cache_backend().delete(f"document_index_write_lock:{document_id}")
+        for _ in range(3):
             document_write_lock.confirm_document_write_locks()
-    document_write_lock.confirm_document_write_locks()
+        assert renew.call_count == before
+
+
+@pytest.mark.parametrize("lease_can_be_over", [False, True])
+def test_a_cache_that_does_not_answer_stops_a_write_only_after_the_lease(
+    tenant_context: None,  # noqa: ARG001
+    lease_can_be_over: bool,
+) -> None:
+    with (
+        document_write_lock.document_write_lock(
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            [f"silent-{uuid4().hex}"],
+            check_before_writes=True,
+        ) as confirm_held,
+        patch.object(
+            RedisCacheBackend, "renew_if_value", side_effect=RedisConnectionError
+        ),
+        patch.object(LeaseHeartbeat, "is_lost", return_value=lease_can_be_over),
+    ):
+        # The commit always needs an answer.
+        with pytest.raises(RedisConnectionError):
+            confirm_held()
+        if lease_can_be_over:
+            with pytest.raises(CacheLockLostError):
+                document_write_lock.confirm_document_write_locks()
+        else:
+            document_write_lock.confirm_document_write_locks()
 
 
 def test_a_lease_stays_held_while_the_batch_waits_for_another(

@@ -147,7 +147,7 @@ older pickup does not start its index write and does not mark the file `FAILED`
 (`UserFilePickupSupersededSkip`, `db/user_file.py:mark_user_file_failed`). A
 write that already runs checks the document write lock before each group of chunks
 (`indexing/document_write_lock.py:confirm_document_write_locks`,
-in the OpenSearch `index` call, for every document) and before its commit. A user-file worker that lost that lock leaves the file's status
+in the OpenSearch `index` call; only the user-file adapter asks for it) and before its commit. A user-file worker that lost that lock leaves the file's status
 alone and sets `needs_project_sync`, because its chunks may carry older
 project and access metadata than those of the successor.
 
