@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Spend is sorted highest first. Filter the list, then select a user for a complete breakdown.",
+        "description": "LLM activity of each user. Select a user for a breakdown by model and feature.",
         "empty": {
           "description": "No usage recorded for this period."
         },

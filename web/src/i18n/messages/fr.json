@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Les dépenses sont triées de la plus élevée à la plus faible. Filtrez la liste, puis sélectionnez un utilisateur pour un détail complet.",
+        "description": "Activité LLM de chaque utilisateur. Sélectionnez un utilisateur pour voir le détail par modèle et par fonctionnalité.",
         "empty": {
           "description": "Aucune utilisation enregistrée pour cette période."
         },

@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Os gastos são ordenados do maior para o menor. Filtre a lista e selecione um usuário para ver o detalhamento completo.",
+        "description": "Atividade de LLM de cada usuário. Selecione um usuário para ver o detalhamento por modelo e recurso.",
         "empty": {
           "description": "Nenhum uso registrado neste período."
         },

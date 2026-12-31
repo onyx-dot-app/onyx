@@ -6942,7 +6942,7 @@
         }
       },
       "users": {
-        "description": "Die Ausgaben sind absteigend sortiert. Filtern Sie die Liste und wählen Sie dann einen Benutzer für eine vollständige Aufschlüsselung.",
+        "description": "LLM-Aktivität jedes Benutzers. Wählen Sie einen Benutzer aus, um eine Aufschlüsselung nach Modell und Funktion zu sehen.",
         "empty": {
           "description": "Für diesen Zeitraum wurde keine Nutzung erfasst."
         },
