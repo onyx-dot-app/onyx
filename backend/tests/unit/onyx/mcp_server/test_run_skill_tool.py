@@ -13,6 +13,7 @@ from fastmcp.server.auth.auth import AccessToken
 from mcp.types import TextResourceContents
 
 import onyx.mcp_server.resources.skills as skills_resource_module
+import onyx.mcp_server.tools.chat as chat_module
 import onyx.mcp_server.tools.search as search_module
 import onyx.mcp_server.tools.skills as skills_module
 import onyx.mcp_server.utils as utils_module
@@ -91,15 +92,20 @@ async def stub(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Stub, None]:
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
     monkeypatch.setattr(utils_module, "_http_client", client)
-    for module in (search_module, skills_module, skills_resource_module):
+    for module in (
+        chat_module,
+        search_module,
+        skills_module,
+        skills_resource_module,
+    ):
         monkeypatch.setattr(module, "require_access_token", lambda: _TOKEN)
     yield state
     await client.aclose()
 
 
-async def _run(**arguments: Any) -> dict[str, Any]:
+async def _run(tool: str = "run_skill", **arguments: Any) -> dict[str, Any]:
     async with Client(mcp_server) as client:
-        result = await client.call_tool("run_skill", arguments)
+        result = await client.call_tool(tool, arguments)
     assert isinstance(result.structured_content, dict)
     return result.structured_content
 
@@ -196,15 +202,16 @@ async def test_other_refusals_pass_their_own_reason_through(stub: _Stub) -> None
 
 
 @pytest.mark.asyncio
-async def test_run_skill_is_annotated_as_a_write(stub: _Stub) -> None:
+async def test_the_chat_tools_are_annotated_as_writes(stub: _Stub) -> None:
     del stub
     async with Client(mcp_server) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
 
-    annotations = tools["run_skill"].annotations
-    assert annotations is not None
-    assert annotations.read_only_hint is False
-    assert annotations.idempotent_hint is False
+    for name in ("run_skill", "ask_onyx"):
+        annotations = tools[name].annotations
+        assert annotations is not None
+        assert annotations.read_only_hint is False
+        assert annotations.idempotent_hint is False
 
 
 @pytest.mark.asyncio
@@ -214,3 +221,81 @@ async def test_skills_resource_lists_runnable_skills(stub: _Stub) -> None:
 
     assert isinstance(contents, TextResourceContents)
     assert json.loads(contents.text) == stub.skills
+
+
+@pytest.mark.asyncio
+async def test_ask_onyx_sends_one_turn_with_no_skill(stub: _Stub) -> None:
+    output = await _run("ask_onyx", message="Is PROJ-1 open?", agent="support")
+
+    (request,) = stub.chat_requests
+    assert request["message"] == "Is PROJ-1 open?"
+    assert "mentions" not in request
+    assert request["stream"] is False
+    assert request["chat_session_info"] == {"persona_id": 7}
+    assert output["files"] == []
+    assert output["chat_url"].endswith(f"/app?chatId={_SESSION_ID}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"tool": "ask_onyx", "message": "Make it"},
+        {"tool": "run_skill", "skill": "pptx", "message": "Make it"},
+    ],
+)
+async def test_published_files_come_back_once_at_their_last_version(
+    stub: _Stub, arguments: dict[str, Any]
+) -> None:
+    artifact_id = str(uuid4())
+
+    def _publish(**file: Any) -> dict[str, Any]:
+        return {
+            "tool_name": "artifact",
+            "tool_arguments": {},
+            "tool_result": "",
+            "published_files": [
+                {
+                    "file_id": str(uuid4()),
+                    "name": "risks.xlsx",
+                    "path": "risks.xlsx",
+                    "size": 1,
+                    "mime_type": "application/xlsx",
+                    **file,
+                }
+            ],
+        }
+
+    stub.chat_response = _chat_response(
+        tool_calls=[
+            _publish(artifact_id=artifact_id, version=1),
+            _publish(artifact_id=artifact_id, version=2, title="Risks"),
+            _publish(name="old.csv"),
+        ]
+    )
+
+    risks, unversioned = (await _run(**arguments))["files"]
+
+    assert risks["title"] == "Risks"
+    assert risks["url"].endswith(f"/app/artifacts/{artifact_id}/v2")
+    assert unversioned["name"] == "old.csv"
+    assert unversioned["url"].endswith(f"/app?chatId={_SESSION_ID}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("token", "has_note"), [("onyx_oat_abc", True), ("onyx_pat_abc", False)]
+)
+async def test_only_an_oauth_turn_explains_missing_actions(
+    stub: _Stub, monkeypatch: pytest.MonkeyPatch, token: str, has_note: bool
+) -> None:
+    access_token = AccessToken(token=token, client_id="test", scopes=[])
+    monkeypatch.setattr(chat_module, "require_access_token", lambda: access_token)
+
+    async with Client(mcp_server) as client:
+        result = await client.call_tool("ask_onyx", {"message": "Close PROJ-12"})
+
+    assert len(stub.chat_requests) == 1
+    output = result.structured_content
+    assert output is not None
+    assert ("chat_url" in (output["approval_note"] or "")) is has_note

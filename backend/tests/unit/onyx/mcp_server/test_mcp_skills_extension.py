@@ -19,6 +19,8 @@ import onyx.mcp_server.utils as utils_module
 from onyx.mcp_server.api import mcp_server
 
 _TOKEN = AccessToken(token="test-token", client_id="test", scopes=[])
+# Served to every caller, whatever the user's own skills are.
+_GUIDE_URI = "skill://onyx/use-onyx/SKILL.md"
 
 
 def _skill_md(name: str, description: str, body: str = "Do the work.") -> bytes:
@@ -127,6 +129,7 @@ async def test_custom_skills_are_listed_and_built_ins_are_not() -> None:
 
     assert {skill.uri: skill.frontmatter.root["name"] for skill in skills} == {
         "skill://acme/plan/SKILL.md": "plan",
+        _GUIDE_URI: "use-onyx",
         "skill://weekly-status/SKILL.md": "weekly-status",
     }
 
@@ -156,7 +159,11 @@ async def test_a_skill_that_cannot_be_served_leaves_the_others(stub: _Stub) -> N
     async with _client() as client:
         uris = {skill.uri for skill in await client.list_skills()}
 
-    assert uris == {"skill://acme/plan/SKILL.md", "skill://weekly-status/SKILL.md"}
+    assert uris == {
+        "skill://acme/plan/SKILL.md",
+        "skill://weekly-status/SKILL.md",
+        _GUIDE_URI,
+    }
 
 
 @pytest.mark.asyncio
@@ -193,7 +200,8 @@ async def test_a_skill_the_api_could_not_return_is_asked_for_again(
     stub.file_errors["weekly-status"] = 500
     async with _client() as client:
         assert {skill.uri for skill in await client.list_skills()} == {
-            "skill://acme/plan/SKILL.md"
+            "skill://acme/plan/SKILL.md",
+            _GUIDE_URI,
         }
 
     del stub.file_errors["weekly-status"]
@@ -227,7 +235,8 @@ async def test_a_skill_that_moved_to_another_version_is_not_cached(
     stub.served_versions["weekly-status"] = str(uuid4())
     async with _client() as client:
         assert {skill.uri for skill in await client.list_skills()} == {
-            "skill://acme/plan/SKILL.md"
+            "skill://acme/plan/SKILL.md",
+            _GUIDE_URI,
         }
 
     del stub.served_versions["weekly-status"]
@@ -262,7 +271,7 @@ async def test_a_file_read_fetches_only_that_file(stub: _Stub) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_token_without_chat_access_lists_no_skills(
+async def test_a_token_without_chat_access_lists_only_the_guide(
     stub: _Stub, caplog: pytest.LogCaptureFixture
 ) -> None:
     stub.chat_access = False
@@ -272,6 +281,6 @@ async def test_a_token_without_chat_access_lists_no_skills(
         skills = await client.list_skills()
 
     assert "resource://agents" in uris
-    assert not any(uri.startswith("skill://") for uri in uris)
-    assert skills == []
+    assert {uri for uri in uris if uri.endswith("/SKILL.md")} == {_GUIDE_URI}
+    assert [skill.uri for skill in skills] == [_GUIDE_URI]
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]

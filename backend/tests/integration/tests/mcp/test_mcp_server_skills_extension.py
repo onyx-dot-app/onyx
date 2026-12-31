@@ -64,7 +64,9 @@ def test_mcp_serves_a_plugin_skill_for_the_client_to_run(
     skills, skill = _list_and_read(headers, uri)
 
     assert uri in {entry.uri for entry in skills}
-    assert not any(entry.uri.startswith("skill://onyx/") for entry in skills)
+    assert [entry.uri for entry in skills if entry.uri.startswith("skill://onyx/")] == [
+        "skill://onyx/use-onyx/SKILL.md"
+    ]
     assert dict(skill.files) == files
 
 
