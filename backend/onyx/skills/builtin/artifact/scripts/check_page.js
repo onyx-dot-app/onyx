@@ -23,7 +23,7 @@ const CHART_LIBRARY = /(?:^|\/)chart(?:\.umd)?(?:\.min)?\.js/i;
 // mark inside a string is text, and a quote inside a comment opens no string.
 const TOKEN = /\/\*[\s\S]*?\*\/|(?<!\\)\/\/[^\n]*|`(?:\\[\s\S]|[^\\`])*`|(["'])(?:\\.|(?!\1)[^\\\n])*\1/g;
 const NO_FORMS = "a form does not submit in a published artifact, so its submit event never fires. Use a click handler on a <button type=\"button\">.";
-const DATA_SOURCES = " Put the data in the file.";
+const DATA_SOURCES = " Put the data in the file, or read an app's data with a data request (onyx.request).";
 // Matched against script code without its comments and string contents.
 const SCRIPT_RULES = [
   [/\bfetch\s*\(/, "fetch does not work in a published artifact." + DATA_SOURCES],

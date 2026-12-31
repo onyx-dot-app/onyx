@@ -6,13 +6,12 @@ from collections.abc import Mapping
 
 from sqlalchemy.orm import Session
 
-from onyx.agents.tools import CancellationSignal, ToolInvocation
 from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, IntegrationKind
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
+from onyx.integrations.action_call import build_action_tool, run_action_tool
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import (
     ConnectionSecret,
@@ -27,20 +26,15 @@ from onyx.integrations.connections import (
     render_headers,
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
-from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import OTHER_REQUEST_ACTION_KEY, CallCredentials
-from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import (
     load_mcp_actions_for_test__no_commit,
     safe_test_actions,
 )
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.integrations.models import ConnectionTestResult
-from onyx.tools.models import (
-    CustomToolCallSummary,
-    CustomToolUserFileSnapshot,
-    ToolContext,
-)
+from onyx.tools.models import CustomToolCallSummary
 from onyx.tools.tool_implementations.api_app.graphql_tool import graphql_error_message
 from onyx.utils.logger import setup_logger
 
@@ -115,46 +109,26 @@ def _run_action(
     count: int,
     db_session: Session,
 ) -> ConnectionTestResult:
-    tools = get_kind_handler(integration.kind).build_chat_tools(
-        integration,
-        [action],
-        ChatToolContext(
-            user_id=user.id if user is not None else None,
-            user_email=user.email if user is not None else None,
-            credentials=credentials,
-        ),
-        db_session,
-    )
-    if not tools:
+    tool = build_action_tool(user, integration, action, credentials, db_session)
+    if tool is None:
         return ConnectionTestResult(outcome="no_safe_call", action_count=count)
     # A server can require a parameter that the spec gives a default. The
     # built tool has the defaults with the user values, such as USER_ID, in
     # place.
-    properties = tools[0].tool_definition().parameters.get("properties")
+    properties = tool.tool_definition().parameters.get("properties")
     if not isinstance(properties, dict):
         properties = {}
-    outcome = tools[0].run(
-        ToolInvocation(
-            call_id=f"integration-test-{integration.id}",
-            arguments={
-                k: v["default"]
-                for k, v in properties.items()
-                if isinstance(v, dict) and "default" in v
-            },
-            cancellation=CancellationSignal(),
-            update=lambda _: None,
-        ),
-        ToolContext(),
+    outcome = run_action_tool(
+        tool,
+        {
+            k: v["default"]
+            for k, v in properties.items()
+            if isinstance(v, dict) and "default" in v
+        },
+        call_id=f"integration-test-{integration.id}",
+        cancellation=CancellationSignal(),
     )
     details = outcome.details if isinstance(outcome, ToolResult) else None
-    # No chat refers to a file that the call saved, so no chat delete
-    # removes it.
-    if isinstance(details, CustomToolCallSummary) and isinstance(
-        details.tool_result, CustomToolUserFileSnapshot
-    ):
-        file_store = get_default_file_store()
-        for file_id in details.tool_result.file_ids:
-            file_store.delete_file(file_id, error_on_missing=False)
     error = not isinstance(outcome, ToolResult) or outcome.is_error
     status_code = (
         (

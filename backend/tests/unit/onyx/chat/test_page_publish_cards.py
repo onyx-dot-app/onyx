@@ -20,7 +20,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishedPageVersion,
     PublishFileArgument,
 )
-from onyx.tools.tool_implementations.sandbox.page_tools import PublishPageTool
+from onyx.tools.tool_implementations.sandbox.page_tools import (
+    PublishPageTool,
+)
 
 _PAGE = PublishedPageVersion(
     page_id=uuid4(),

@@ -4,7 +4,11 @@ import {
   widgetContentPolicy,
   type WidgetDocumentOptions,
 } from "./document";
-import type { PageDataRequest, WidgetMessage } from "./messages";
+import type {
+  PageDataRequest,
+  PageRequestCall,
+  WidgetMessage,
+} from "./messages";
 
 // Runs in the wrapper. The page's bridge posts to its parent, which is the
 // wrapper, so the wrapper passes that frame's messages on to its own parent.
@@ -25,7 +29,7 @@ const PAGE_FRAME_SCRIPT = `function (page, title) {
 
 interface PageFrameDocumentOptions extends Pick<
   WidgetDocumentOptions,
-  "code" | "theme" | "assetBase" | "secret" | "fontFaces"
+  "code" | "theme" | "assetBase" | "secret" | "fontFaces" | "invalidRequest"
 > {
   /** The accessible name of the page's frame. */
   title: string;
@@ -56,9 +60,10 @@ export function buildPageFrameDocument({
 }
 
 /** A page has no chat to prompt. It fills its frame, so it sends no size.
- * Only a page has saved data. */
+ * Only a page has saved data and data requests. */
 export type PageMessage =
   | PageDataRequest
+  | PageRequestCall
   | Extract<
       WidgetMessage,
       { type: "ready" | "alive" | "leaving" | "error" | "link" }
@@ -77,6 +82,7 @@ export function toPageMessage(
     case "getData":
     case "setData":
     case "deleteData":
+    case "runRequest":
       return message;
     default:
       return null;

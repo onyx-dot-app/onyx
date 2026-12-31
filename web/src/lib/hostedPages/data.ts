@@ -3,12 +3,13 @@ import type {
   HostedPageDataValue,
   HostedPageDataWrite,
 } from "@onyx-ai/shared/api";
-import type { PageDataRequest } from "@onyx-ai/shared/widgets";
+import type { PageDataRequest, PageRequestCall } from "@onyx-ai/shared/widgets";
 import {
   errorHandlingFetcher,
   errorHandlingFetchWith,
   FetchError,
 } from "@/lib/fetcher";
+import type { PageRequestOutcome } from "@/lib/hostedPages/requests";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** A saved value's record as the page's code gets it, in camelCase. */
@@ -41,12 +42,13 @@ export type PageDataOutcome =
   | { ok: true; result: PageDataResult }
   | { ok: false; error: PageDataFailure };
 
-export type PageAnswer = PageDataOutcome;
+export type PageAnswer = PageDataOutcome | PageRequestOutcome;
 
 /** Answers what a hosted page asks of the Onyx page: a request for its
- * saved data. `frameGone` ends with the frame that asked. */
+ * saved data, or a call of one of its data requests. `frameGone` ends with
+ * the frame that asked, and a call of a data request ends with it. */
 export type PageDataHandler = (
-  request: PageDataRequest,
+  request: PageDataRequest | PageRequestCall,
   frameGone: AbortSignal
 ) => Promise<PageAnswer>;
 

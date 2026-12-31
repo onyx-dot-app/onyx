@@ -64,9 +64,9 @@ export const WidgetSendContext = createContext<
 >(null);
 
 /**
- * Answers the saved data requests of the hosted page in a `WidgetCard`. The
- * page's view provides it. Without it, a
- * page's requests get no answer. A visual has no saved data.
+ * Answers the saved data requests of the hosted page in a `WidgetCard`, and
+ * its calls of its data requests. The page's view provides it. Without it, a
+ * page's requests get no answer. A visual has neither.
  */
 export const PageDataContext = createContext<PageDataHandler | null>(null);
 
@@ -133,7 +133,7 @@ export const WidgetCard = memo(function WidgetCard({
   const shownHeight = useRef(WIDGET_MIN_HEIGHT);
   const lastPromptAt = useRef(-Infinity);
   const lastLinkAt = useRef(-Infinity);
-  // A page's requests for its saved data run
+  // A page's requests for its saved data and calls of its data requests run
   // one at a time, in the order it made them, so the page cannot load the
   // server more than its answers allow.
   const dataQueue = useRef(Promise.resolve());
@@ -192,6 +192,7 @@ export const WidgetCard = memo(function WidgetCard({
         ? buildPageFrameDocument({
             ...content,
             title,
+            invalidRequest: tData("invalid"),
           })
         : buildWidgetDocument({ ...content, live }),
     });
@@ -206,6 +207,7 @@ export const WidgetCard = memo(function WidgetCard({
     reducedMotion,
     page,
     title,
+    tData,
   ]);
 
   // A document that did not load gets one more try, as a new document with
@@ -298,7 +300,8 @@ export const WidgetCard = memo(function WidgetCard({
         case "listData":
         case "getData":
         case "setData":
-        case "deleteData": {
+        case "deleteData":
+        case "runRequest": {
           const gone = frameGone.current;
           if (!page || !pageData || !gone) return;
           // The page's frame is the one frame of its wrapper, which passes

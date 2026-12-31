@@ -76,6 +76,16 @@ describe("the artifact skill's checker", () => {
     expect(status).toBe(0);
   });
 
+  test("passes the skill's data request example without a warning", () => {
+    const example = /## Data requests[\s\S]*?```html\n([\s\S]*?)```/.exec(
+      readFileSync(join(SKILL, "SKILL.md"), "utf8")
+    )?.[1];
+    expect(example).toContain('onyx.request("open_issues")');
+    const { status, output } = checkPage(example ?? "");
+    expect(output.trim()).toMatch(/^ok: page\.html is \d+ KB\.$/);
+    expect(status).toBe(0);
+  });
+
   test("refuses a tab that the frame cannot run", () => {
     const { status, output } = checkPage(`
       <div role="tablist" aria-label="Views">

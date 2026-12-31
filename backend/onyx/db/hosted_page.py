@@ -25,13 +25,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import KeyedColumnElement, SQLColumnExpression
 
-from onyx.configs.constants import NotificationType
+from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.chat import (
+    create_chat_session__no_commit,
+    find_chat_artifact_file_messages,
     get_chat_artifact_file,
+    move_chat_artifact__no_commit,
     select_hosted_pages,
 )
 from onyx.db.enums import HostedPageRole, HostedPageShareRole
 from onyx.db.hierarchy import escape_like_pattern
+from onyx.db.hosted_page_request import (
+    delete_page_requests__no_commit,
+    get_page_integration_names,
+    get_page_owner_id,
+    unpin_page_requests_owner__no_commit,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -153,7 +162,12 @@ def withdraw_expiry_warning__no_commit(db_session: Session, artifact_id: UUID) -
 def stop_hosting_chat_artifact__no_commit(
     db_session: Session, artifact_id: UUID
 ) -> None:
+    """Ends the hosting and deletes the page's data requests, so a page that
+    is hosted again has none until a person approves a new list."""
+    # First the page's row: its delete waits for a publish of data requests
+    # that holds the row, and the next delete then removes what it stored.
     db_session.execute(delete(HostedPage).where(HostedPage.artifact_id == artifact_id))
+    delete_page_requests__no_commit(db_session, artifact_id)
     withdraw_expiry_warning__no_commit(db_session, artifact_id)
 
 
@@ -178,6 +192,18 @@ def lock_hosted_page__no_commit(db_session: Session, artifact_id: UUID) -> bool:
         )
         is not None
     )
+
+
+def lock_page_and_owner__no_commit(
+    db_session: Session, artifact_id: UUID
+) -> UUID | None:
+    """The owner of the hosted page, or None for an artifact that is no page.
+    It locks the artifact's row, then the page's, as a delete of the page
+    does. Both stay locked until the transaction ends."""
+    owner_id = get_page_owner_id(db_session, artifact_id, lock=True)
+    if owner_id is None or not lock_hosted_page__no_commit(db_session, artifact_id):
+        return None
+    return owner_id
 
 
 def lock_hosted_page_for_delete__no_commit(
@@ -772,6 +798,9 @@ def _admin_hosted_pages(
     db_session: Session, rows: Sequence[Row]
 ) -> list[AdminHostedPage]:
     shares = get_page_shares(db_session, [row.id for row in rows])
+    integrations = get_page_integration_names(
+        db_session, {row.id: row.version for row in rows}
+    )
     return [
         AdminHostedPage(
             artifact_id=row.id,
@@ -783,6 +812,7 @@ def _admin_hosted_pages(
             hosted_at=row.hosted_at,
             last_opened_at=row.last_opened_at,
             published_at=row.published_at,
+            integrations=integrations[row.id],
             shares=shares[row.id],
         )
         for row in rows
@@ -855,3 +885,54 @@ def search_hosted_pages(
         for row in rows
     ]
     return pages, offset + len(rows) < total
+
+
+def hand_over_hosted_page__no_commit(
+    db_session: Session, artifact_id: UUID, new_owner: User, name: str
+) -> UUID:
+    """Moves the hosted page to a new, empty chat of `new_owner` and returns
+    the old owner. The link, versions, shares and saved data stay. The caller
+    checks the new owner and renews the page's search document."""
+    # Before the locks: this scans the messages of every chat.
+    found = find_chat_artifact_file_messages(db_session, artifact_id)
+    old_owner_id = lock_page_and_owner__no_commit(db_session, artifact_id)
+    if old_owner_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
+    if old_owner_id == new_owner.id:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "This user owns the artifact already."
+        )
+    chat = create_chat_session__no_commit(
+        db_session,
+        description=name,
+        user_id=new_owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    move_chat_artifact__no_commit(
+        db_session, artifact_id, chat.id, new_owner.id, found=found
+    )
+    # Also a hand-over back to an earlier owner waits for that owner.
+    unpin_page_requests_owner__no_commit(db_session, artifact_id)
+    remove_page_user_share__no_commit(db_session, artifact_id, new_owner.id)
+    db_session.execute(
+        update(HostedPage)
+        .where(HostedPage.artifact_id == artifact_id)
+        .values(expiry_warned_at=None)
+    )
+    withdraw_expiry_warning__no_commit(db_session, artifact_id)
+    create_notification(
+        user_id=new_owner.id,
+        notif_type=NotificationType.HOSTED_PAGE_HANDED_OVER,
+        db_session=db_session,
+        title=f'You now own the artifact "{name}"',
+        description=(
+            "An admin handed the artifact to you. Open it to see who it is shared "
+            "with. Data that it reads from an app is off until you turn it on."
+        ),
+        additional_data={
+            "artifact_id": str(artifact_id),
+            "link": f"/artifacts/{artifact_id}",
+        },
+        autocommit=False,
+    )
+    return old_owner_id

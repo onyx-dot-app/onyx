@@ -730,6 +730,9 @@ class HostedPageView(BaseModel):
     role: HostedPageRole
     # Whether anyone but the owner can open the page.
     has_shares: bool
+    # For the owner: the page's data requests were published for another
+    # owner's login, and run only after this owner turns them on.
+    requests_wait_for_owner: bool = False
 
 
 class HostedPageForReader(BaseModel):
@@ -810,6 +813,8 @@ class AdminHostedPage(BaseModel):
     last_opened_at: datetime | None
     # The publish of the newest version.
     published_at: datetime
+    # The names of the integrations that the page's data requests read.
+    integrations: list[str]
     shares: HostedPageShares
 
 
@@ -827,6 +832,13 @@ class HostedPageSearchResponse(BaseModel):
 
     pages: list[HostedPageSearchResult]
     has_more: bool
+
+
+class HostedPageHandOver(BaseModel):
+    """The user who gets a hosted page
+    (PUT /chat/admin/pages/{artifact_id}/owner)."""
+
+    user_id: UUID
 
 
 class HostedPageDataEntry(BaseModel):
@@ -855,6 +867,34 @@ class HostedPageDataWrite(BaseModel):
     value: JsonValue
     # The revision that the writer read. None: the name had no value.
     revision: int | None
+
+
+class PageRequestRun(BaseModel):
+    """A run of a data request of a hosted page
+    (POST /chat/pages/{artifact_id}/requests/{name}/run)."""
+
+    # The version that the page shows. Only a request of the newest version
+    # runs.
+    version: int
+
+
+class PageRequestsTurnOn(BaseModel):
+    """The owner's approval of a hosted page's data requests
+    (POST /chat/pages/{artifact_id}/requests/turn-on)."""
+
+    # The version whose requests the owner reviewed.
+    version: int
+
+
+class PageRequestResult(BaseModel):
+    """The result of a data request of a hosted page: the output of its
+    action."""
+
+    name: str
+    version: int
+    result: JsonValue
+    # When Onyx made the call. Every viewer gets this result for 15 minutes.
+    fetched_at: datetime
 
 
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).

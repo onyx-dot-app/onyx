@@ -219,6 +219,7 @@ class ApiTool(Tool):
         message: str,
         is_unreachable: bool = False,
         is_auth_error: bool = False,
+        response_too_large: bool = False,
     ) -> ToolResult:
         return failed_tool_result(
             tool_name=self._name,
@@ -227,6 +228,7 @@ class ApiTool(Tool):
             status_code=status_code,
             is_unreachable=is_unreachable,
             is_auth_error=is_auth_error,
+            response_too_large=response_too_large,
         )
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
@@ -250,6 +252,7 @@ class ApiTool(Tool):
                 auth,
             )
         self._credentials = credentials
+        limits = context.call_limits
         try:
             response = send_tool_request(
                 method,
@@ -257,6 +260,8 @@ class ApiTool(Tool):
                 headers=self.headers,
                 ssrf=tool_request_ssrf_params(member_private=self._member_private),
                 json_body=request_body,
+                max_response_bytes=limits.max_response_bytes if limits else None,
+                deadline=limits.deadline if limits else None,
             )
         except ToolRequestError as e:
             logger.warning(
@@ -269,6 +274,13 @@ class ApiTool(Tool):
             )
         note_rejected_credential(response, credentials)
         self._rejected = response.status_code == 401
+        if limits is not None and response.truncated:
+            return self._failed_response(
+                status_code=response.status_code,
+                message=f"The response of {self._name} is larger than "
+                f"{limits.max_response_bytes} bytes.",
+                response_too_large=True,
+            )
         content_type = response.content_type
 
         # Detect HTTP errors — only 401/403 are flagged as auth errors

@@ -1460,6 +1460,10 @@
           "description": "이 기간 동안 아무도 열지 않은 게시된 아티팩트를 Onyx가 파일과 함께 삭제합니다. 소유자는 일주일 전에 알림을 받습니다.",
           "days": "{days, plural, other {#일}}"
         },
+        "dataRequests": {
+          "title": "데이터 요청",
+          "description": "게시된 아티팩트가 아티팩트를 열 수 있는 모든 사용자를 위해 소유자의 통합을 통해 데이터를 읽도록 허용합니다. 꺼져 있는 동안에도 아티팩트와 저장된 데이터는 계속 작동하며, 데이터 요청은 실행되지 않습니다."
+        },
         "manage": {
           "title": "모든 아티팩트",
           "description": "워크스페이스의 게시된 아티팩트와 공유 대상을 모두 봅니다. 공유를 제거하거나 아티팩트를 삭제합니다."
@@ -1496,6 +1500,9 @@
           "sharedWith": {
             "header": "공유 대상"
           },
+          "reads": {
+            "header": "읽는 앱"
+          },
           "published": {
             "header": "마지막 게시"
           },
@@ -1505,12 +1512,17 @@
         },
         "neverOpened": "없음",
         "notShared": "공유 안 됨",
+        "readsNothing": "없음",
         "shares": {
           "more": "+{count}",
           "menu": {
             "label": "{name}의 공유",
             "title": "액세스 제거"
           }
+        },
+        "handOverButton": {
+          "tooltip": "아티팩트 넘기기",
+          "label": "{name} 넘기기"
         },
         "deleteButton": {
           "tooltip": "아티팩트 삭제",
@@ -1528,6 +1540,19 @@
           "label": "삭제"
         }
       },
+      "handOverModal": {
+        "title": "아티팩트 넘기기",
+        "description": "<strong>{owner}</strong>의 <strong>{name}</strong>을(를) 새 소유자에게 넘깁니다. 현재 소유자는 이 아티팩트를 잃습니다. 아티팩트는 링크, 버전, 공유, 저장된 데이터와 함께 새 소유자에게 이동합니다. 데이터 요청은 새 소유자가 켤 때까지 꺼집니다. 현재 소유자가 이 아티팩트에 설정한 자동화는 일시 중지됩니다.",
+        "newOwner": {
+          "label": "새 소유자",
+          "placeholder": "사용자 선택",
+          "currentOwner": "현재 소유자",
+          "loadError": "사용자를 불러오지 못했습니다."
+        },
+        "submit": {
+          "label": "넘기기"
+        }
+      },
       "removeShareModal": {
         "title": "공유 제거",
         "description": {
@@ -1543,7 +1568,9 @@
         "deleteFailed": "아티팩트를 삭제할 수 없습니다.",
         "shareRemoved": "공유를 제거했습니다.",
         "shareRemovedDetail": "{name}은(는) 더 이상 {sharedWith}와(과) 공유되지 않습니다.",
-        "shareRemoveFailed": "공유를 제거할 수 없습니다."
+        "shareRemoveFailed": "공유를 제거할 수 없습니다.",
+        "handedOver": "{name}을(를) {owner}에게 넘겼습니다.",
+        "handOverFailed": "아티팩트를 넘기지 못했습니다."
       }
     },
     "connector": {
@@ -14106,8 +14133,72 @@
       },
       "dataRequest": {
         "error": {
+          "unknownRequest": "이 아티팩트에는 해당 이름의 데이터 요청이 없습니다.",
+          "invalid": "이 아티팩트가 유효하지 않은 이름의 데이터 요청을 호출했습니다.",
+          "staleVersion": "이 아티팩트에 새 버전이 있습니다. 데이터를 가져오려면 새로고침하세요.",
+          "failed": "데이터를 불러오지 못했습니다. 1분 후에 다시 시도하세요.",
+          "tooLarge": "데이터가 너무 커서 아티팩트에서 불러올 수 없습니다.",
+          "busy": "데이터를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
           "tooMany": "이 아티팩트가 한 번에 너무 많이 데이터를 요청했습니다.",
-          "unavailable": "지금은 데이터를 사용할 수 없습니다."
+          "unavailable": "지금은 데이터를 사용할 수 없습니다.",
+          "stopped": {
+            "other": "이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시할 수 있습니다.",
+            "ownerInactive": "아티팩트 소유자가 활성 사용자가 아니므로 이 데이터는 중지되었습니다.",
+            "actionUnavailable": "작업을 더 이상 사용할 수 없으므로 이 데이터는 중지되었습니다.",
+            "notARead": "작업이 더 이상 읽기 작업이 아니므로 이 데이터는 중지되었습니다.",
+            "noAccess": "아티팩트 소유자가 더 이상 앱에 액세스할 수 없으므로 이 데이터는 중지되었습니다.",
+            "policy": "규칙이 이제 작업을 차단하거나 승인을 요구하므로 이 데이터는 중지되었습니다.",
+            "notConnected": "아티팩트 소유자가 앱에 다시 로그인해야 하므로 이 데이터는 중지되었습니다.",
+            "definitionChanged": "작업이 변경되어 이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시해야 합니다.",
+            "connectionChanged": "아티팩트 소유자와 앱의 연결이 변경되어 이 데이터는 중지되었습니다. 아티팩트 소유자가 데이터 요청을 다시 게시해야 합니다.",
+            "turnedOff": "관리자가 게시된 아티팩트의 데이터 요청을 껐으므로 이 데이터는 중지되었습니다.",
+            "ownerChanged": "아티팩트의 소유자가 바뀌어 이 데이터는 중지되었습니다. 새 소유자가 데이터 요청을 검토하고 켜야 합니다."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "데이터 요청 게시",
+        "title": "{requester}에서 {page}의 데이터 요청을 게시하려고 합니다",
+        "description": "각 요청은 아티팩트를 열 수 있는 모든 사용자를 위해 아티팩트 소유자의 로그인으로 데이터를 읽습니다.",
+        "removeAll": "아티팩트에 데이터 요청이 없게 됩니다.",
+        "approve": {
+          "button": "게시",
+          "ariaLabel": "이 데이터 요청 게시"
+        },
+        "list": {
+          "label": "데이터 요청"
+        }
+      },
+      "ownerNotice": {
+        "title": "데이터 요청이 꺼져 있습니다",
+        "description": "데이터 요청은 내가 켠 후에만 내 로그인으로 데이터를 읽습니다.",
+        "reviewButton": {
+          "label": "검토"
+        }
+      },
+      "reviewModal": {
+        "title": "데이터 요청 검토",
+        "description": "켜면 각 요청은 아티팩트를 열 수 있는 모든 사용자를 위해 내 로그인으로 데이터를 읽습니다.",
+        "loading": "검토 내용을 불러오는 중...",
+        "loadError": "검토 내용을 불러오지 못했습니다.",
+        "shares": {
+          "label": "공유 대상",
+          "none": "이 아티팩트는 누구와도 공유되지 않았습니다."
+        },
+        "requests": {
+          "label": "데이터 요청"
+        },
+        "cancelButton": {
+          "label": "취소"
+        },
+        "turnOnButton": {
+          "label": "데이터 요청 켜기"
+        },
+        "turnedOn": "데이터 요청이 켜졌습니다.",
+        "turnOnError": "데이터 요청을 켜지 못했습니다. 다시 시도하세요.",
+        "notTurnedOn": {
+          "title": "데이터 요청이 아직 꺼져 있습니다",
+          "description": "지금은 내 로그인으로 실행할 수 없는 요청이 있습니다. 목록에서 이유를 확인하세요."
         }
       },
       "sharedList": {

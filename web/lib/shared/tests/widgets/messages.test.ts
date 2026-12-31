@@ -3,6 +3,7 @@ import { resolve } from "path";
 import {
   PAGE_DATA_NAME,
   PAGE_DATA_VALUE_MAX_CHARACTERS,
+  PAGE_REQUEST_NAME,
   parseWidgetPayload,
   WIDGET_MAX_HEIGHT,
   WIDGET_MIN_HEIGHT,
@@ -247,5 +248,55 @@ describe("a hosted page's saved data requests", () => {
     expect(server).toContain(
       `HOSTED_PAGE_DATA_VALUE_MAX_BYTES = ${PAGE_DATA_VALUE_MAX_CHARACTERS >> 20} * 1024 * 1024`
     );
+  });
+});
+
+describe("a hosted page's call of a data request", () => {
+  test("reads a call with an id and a request's name", () => {
+    for (const name of ["open_issues", "a", `a${"1".repeat(63)}`]) {
+      const call = { type: "runRequest", id: 3, name };
+      expect(fromFrame(call)).toEqual(call);
+    }
+  });
+
+  test("refuses a call with a wrong id or name, or with more than a name", () => {
+    for (const id of ["1", 1.5, -1, null, undefined])
+      expect(fromFrame({ type: "runRequest", id, name: "issues" })).toBeNull();
+    // A name is one path segment of the run route.
+    for (const name of [
+      "",
+      "Issues",
+      "1st",
+      "_a",
+      "a-b",
+      "a.b",
+      "a/b",
+      "..",
+      "a b",
+      `a${"1".repeat(64)}`,
+      7,
+      undefined,
+    ])
+      expect(fromFrame({ type: "runRequest", id: 1, name })).toBeNull();
+    // The page names a request. What the request does is the server's.
+    for (const extra of [
+      { version: 1 },
+      { arguments: { repo: "other" } },
+      { action: "delete_issue" },
+    ])
+      expect(
+        fromFrame({ type: "runRequest", id: 1, name: "issues", ...extra })
+      ).toBeNull();
+  });
+
+  test("checks a request's name as the server does", () => {
+    const server = readFileSync(
+      resolve(
+        __dirname,
+        "../../../../../backend/onyx/integrations/page_requests.py"
+      ),
+      "utf8"
+    );
+    expect(server).toContain(`_NAME_PATTERN = r"${PAGE_REQUEST_NAME.source}"`);
   });
 });

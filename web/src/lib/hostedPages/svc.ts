@@ -2,11 +2,18 @@ import type {
   AdminHostedPage,
   EditableHostedPage,
   HostedPageGroupShare,
+  HostedPageHandOver,
   HostedPageShareRequest,
   HostedPageUserShare,
+  PageRequestsReview,
+  PageRequestsTurnOn,
   PaginatedReturnAdminHostedPage,
 } from "@onyx-ai/shared/api";
-import { errorHandlingFetcher, fetchErrorFrom } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  errorHandlingFetchWith,
+  fetchErrorFrom,
+} from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 export const SHARED_PAGES_PATH = "/artifacts";
@@ -92,6 +99,44 @@ export async function deleteHostedPageAsAdmin(
   );
   if (!response.ok)
     throw await fetchErrorFrom(response, "Failed to delete the artifact.");
+}
+
+/** Hands a hosted page of any user to another user as an admin. The page
+ * keeps its link. A failed response throws a `FetchError`. */
+export async function handOverHostedPageAsAdmin(
+  artifactId: string,
+  userId: string
+): Promise<void> {
+  const request: HostedPageHandOver = { user_id: userId };
+  const response = await fetch(
+    `${SWR_KEYS.adminHostedPages}/${encodeURIComponent(artifactId)}/owner`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    }
+  );
+  if (!response.ok)
+    throw await fetchErrorFrom(response, "Failed to hand over the artifact.");
+}
+
+/** The owner of a hosted page turns the data requests of `version`, the one
+ * that the owner reviewed, on for the owner's own login. The answer is the
+ * review after the call: `waits_for_owner` is still true when a request
+ * cannot run. A failed response throws a `FetchError`. */
+export function turnOnHostedPageRequests(
+  artifactId: string,
+  version: number
+): Promise<PageRequestsReview> {
+  const body: PageRequestsTurnOn = { version };
+  return errorHandlingFetchWith<PageRequestsReview>(
+    `${SWR_KEYS.hostedPageRequests(artifactId)}/turn-on`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
 }
 
 /** A share of a hosted page, with a user or with a user group. */

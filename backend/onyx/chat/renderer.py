@@ -120,7 +120,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
     SandboxExecResult,
     SpilledOutput,
 )
-from onyx.tools.tool_implementations.sandbox.page_tools import PublishPageTool
+from onyx.tools.tool_implementations.sandbox.page_tools import (
+    PublishPageTool,
+)
 from onyx.tools.tool_implementations.sandbox.patch import (
     HUNK_HEADER_MARKERS,
     display_patch,

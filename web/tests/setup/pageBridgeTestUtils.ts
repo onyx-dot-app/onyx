@@ -1,6 +1,7 @@
 import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
 
-/** A saved data request as the bridge posts it to the Onyx page. */
+/** A saved data request, or a call of a data request, as the bridge posts
+ * it to the Onyx page. */
 export interface PostedDataRequest {
   secret: string;
   type: string;
@@ -17,7 +18,7 @@ type Listener = (event: object) => void;
  * own parent and so also the Onyx page. The bridge acts only on events that
  * the browser made, so `press` and `deliver` call its own listeners.
  */
-export function startPageBridge(secret: string) {
+export function startPageBridge(secret: string, invalidRequest?: string) {
   const posted = jest.fn();
   jest.spyOn(window, "postMessage").mockImplementation(posted);
   const listeners: Record<string, Listener | undefined> = {};
@@ -37,6 +38,7 @@ export function startPageBridge(secret: string) {
   new Function(`return (${WIDGET_BRIDGE_SCRIPT})`)()({
     page: true,
     secret,
+    invalidRequest,
     theme: { mode: "light", variables: {} },
   });
   added.mockRestore();
@@ -46,11 +48,15 @@ export function startPageBridge(secret: string) {
     press() {
       listeners.pointerdown?.({ isTrusted: true });
     },
-    /** The saved data requests that the bridge posted since the last call. */
+    /** The saved data requests and the calls of data requests that the
+     * bridge posted since the last call. */
     sent(): PostedDataRequest[] {
       const requests = posted.mock.calls
         .map(([message]): PostedDataRequest => message)
-        .filter((message) => message.type.endsWith("Data"));
+        .filter(
+          (message) =>
+            message.type.endsWith("Data") || message.type === "runRequest"
+        );
       posted.mockClear();
       return requests;
     },
