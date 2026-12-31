@@ -3107,8 +3107,13 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
-            }
+            },
+          "additional_fields_to_index": {
+            "label": "インデックスする追加フィールド",
+            "description": "インデックスされる課題テキストに含める値を持つ追加の Jira フィールドキー（例: customfield_10001）をカンマ区切りで指定します。",
+            "placeholder": "customfield_10001, customfield_10002"
           }
+        }
         },
         "salesforce": {
           "description": "Salesforce コネクターを設定",
