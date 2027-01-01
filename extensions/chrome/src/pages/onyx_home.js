@@ -2,7 +2,6 @@ import { storePreferences, systemTheme } from "../ui/lib/theme";
 import {
   CHROME_MESSAGE,
   CHROME_SPECIFIC_STORAGE_KEYS,
-  WEB_MESSAGE,
   IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
 import {
@@ -18,8 +17,7 @@ import {
 } from "../utils/storage.js";
 
 (function () {
-  let mainIframe = document.getElementById("onyx-iframe");
-  let preloadedIframe = null;
+  const mainIframe = document.getElementById("onyx-iframe");
   const background = document.getElementById("background");
   const content = document.getElementById("content");
   const DEFAULT_LIGHT_BACKGROUND_IMAGE =
@@ -30,31 +28,13 @@ import {
   let iframeLoadTimeout;
   let iframeLoaded = false;
 
-  // Both iframes load the configured Onyx domain. Messages are only accepted
-  // from, and sent to, that origin. Throws if src is not a valid URL.
-  function getOnyxOrigin(iframe) {
-    return new URL(iframe.src).origin;
+  // The iframe loads the configured Onyx domain. Messages are only accepted
+  // from that origin. Throws if src is not a valid URL.
+  function getOnyxOrigin() {
+    return new URL(mainIframe.src).origin;
   }
 
   initErrorModal();
-
-  async function preloadChatInterface() {
-    preloadedIframe = document.createElement("iframe");
-
-    const domain = await getOnyxDomain();
-    preloadedIframe.src = domain + "/chat";
-    preloadedIframe.style.opacity = "0";
-    preloadedIframe.style.visibility = "hidden";
-    preloadedIframe.style.transition = "opacity 0.3s ease-in";
-    preloadedIframe.style.border = "none";
-    preloadedIframe.style.width = "100%";
-    preloadedIframe.style.height = "100%";
-    preloadedIframe.style.position = "absolute";
-    preloadedIframe.style.top = "0";
-    preloadedIframe.style.left = "0";
-    preloadedIframe.style.zIndex = "1";
-    content.appendChild(preloadedIframe);
-  }
 
   function setIframeSrc(url) {
     mainIframe.src = url;
@@ -169,56 +149,18 @@ import {
     );
   }
 
-  function loadNewPage(newSrc) {
-    if (preloadedIframe && preloadedIframe.contentWindow) {
-      preloadedIframe.contentWindow.postMessage(
-        { type: WEB_MESSAGE.PAGE_CHANGE, href: newSrc },
-        getOnyxOrigin(preloadedIframe)
-      );
-    } else {
-      console.error("Preloaded iframe not available");
-    }
-  }
-
-  function completePendingPageLoad() {
-    if (preloadedIframe) {
-      preloadedIframe.style.visibility = "visible";
-      preloadedIframe.style.opacity = "1";
-      preloadedIframe.style.zIndex = "1";
-      mainIframe.style.zIndex = "2";
-      mainIframe.style.opacity = "0";
-
-      setTimeout(() => {
-        if (content.contains(mainIframe)) {
-          content.removeChild(mainIframe);
-        }
-
-        mainIframe = preloadedIframe;
-        mainIframe.id = "onyx-iframe";
-        mainIframe.style.zIndex = "";
-        iframeLoaded = true;
-        clearTimeout(iframeLoadTimeout);
-      }, 200);
-    } else {
-      console.warn("No preloaded iframe available");
-    }
-  }
-
   chrome.storage.onChanged.addListener(function (changes, namespace) {
     if (isNewTabOverrideChange(changes, namespace)) {
       checkOnyxPreference();
     }
   });
 
-  // Only accept messages from one of our own Onyx iframes, and only when
-  // the sender origin matches that iframe's src (fails closed).
+  // Only accept messages from our own Onyx iframe, and only when the sender
+  // origin matches its src (fails closed).
   function isTrustedIframeMessage(event) {
-    const frame = [mainIframe, preloadedIframe].find(
-      (f) => f && f.contentWindow === event.source
-    );
-    if (!frame) return false;
+    if (mainIframe.contentWindow !== event.source) return false;
     try {
-      return getOnyxOrigin(frame) === event.origin;
+      return getOnyxOrigin() === event.origin;
     } catch {
       return false;
     }
@@ -235,10 +177,6 @@ import {
       iframeLoaded = true;
     } else if (event.data.type === CHROME_MESSAGE.PREFERENCES_UPDATED) {
       storePreferences(event.data.payload);
-    } else if (event.data.type === CHROME_MESSAGE.LOAD_NEW_PAGE) {
-      loadNewPage(event.data.href);
-    } else if (event.data.type === CHROME_MESSAGE.LOAD_NEW_CHAT_PAGE) {
-      completePendingPageLoad();
     }
   });
 
@@ -252,5 +190,4 @@ import {
   };
 
   loadThemeAndBackground();
-  preloadChatInterface();
 })();
