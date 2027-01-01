@@ -49,7 +49,7 @@ from onyx.configs.constants import (
 )
 from onyx.redis.iam_auth import (
     configure_redis_iam_auth,
-    create_redis_ssl_context_if_iam,
+    configure_sync_redis_iam_auth,
 )
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
@@ -256,9 +256,13 @@ class RedisPool:
             )
 
         if USE_REDIS_IAM_AUTH:
-            # For IAM authentication, we don't use password
-            # and ensure SSL is enabled with proper context
-            ssl_context = create_redis_ssl_context_if_iam()
+            # For IAM authentication, we don't use password and ensure SSL is
+            # enabled with server-cert verification. The sync SSLConnection
+            # takes no prebuilt ssl_context (it raised TypeError on the first
+            # command), so the native ssl_* kwargs carry the verification here
+            # as they do for the async client.
+            iam_kwargs: dict[str, Any] = {}
+            configure_sync_redis_iam_auth(iam_kwargs)
             return redis.BlockingConnectionPool(
                 host=host,
                 port=port,
@@ -270,7 +274,7 @@ class RedisPool:
                 socket_keepalive=True,
                 socket_keepalive_options=REDIS_SOCKET_KEEPALIVE_OPTIONS,
                 connection_class=redis.SSLConnection,
-                ssl_context=ssl_context,  # Use IAM auth SSL context
+                **iam_kwargs,
                 **connection_settings,
             )
 
