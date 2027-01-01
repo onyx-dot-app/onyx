@@ -175,7 +175,7 @@ Google Drive, SharePoint, OneDrive, File Upload, S3 Object Storage, Cloudflare R
 
 Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it.
 
-Onyx fetches one Connector at a time by default. On a self-hosted deployment, a first index that runs for more than 5 minutes can stop for a while when a new Connector waits for its first run. The stopped run shows as **Interrupted** in the **Indexing Runs** list. It is not an error. Onyx continues it by itself from where it stopped.
+Onyx fetches only a few Connectors at the same time. On a self-hosted deployment, a first index that runs for more than 5 minutes can stop for a while so that a new Connector can start. The stopped run shows as **Interrupted** in the **Indexing Runs** list. It is not an error. Onyx continues it by itself from where it stopped. Only some Connectors can do this, such as Slack, Jira, Confluence and GitHub. Others keep running, and the new Connector waits.
 
 A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
 

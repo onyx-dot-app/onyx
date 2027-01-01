@@ -7,11 +7,13 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from typing_extensions import override
 
 from onyx.background.celery.tasks.docprocessing.utils import should_index
 from onyx.background.indexing import run_docfetching
+from onyx.background.indexing.checkpointing_utils import cleanup_checkpoint
 from onyx.background.indexing.run_docfetching import connector_document_extraction
 from onyx.configs.constants import OnyxCeleryTask
 from onyx.connectors.connector_runner import ConnectorRunner
@@ -20,7 +22,7 @@ from onyx.connectors.models import ConnectorCheckpoint, InputType
 from onyx.db import first_run_turns
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
-from onyx.db.first_run_turns import end_turn_for_waiting_first_run
+from onyx.db.first_run_turns import TurnState, end_turn_for_waiting_first_run
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.search_settings import get_current_search_settings
@@ -93,6 +95,12 @@ def make_pair(
             get_document_batch_storage(
                 pair.id, 0, is_backfill=False
             ).cleanup_all_batches()
+            for attempt_id in db_session.scalars(
+                select(IndexAttempt.id).where(
+                    IndexAttempt.connector_credential_pair_id == pair.id
+                )
+            ).all():
+                cleanup_checkpoint(db_session, attempt_id)
             cleanup_cc_pair_and_attempts(db_session, pair)
 
 
@@ -113,36 +121,48 @@ def _add_attempt(
 
 
 def _end_turn(
-    db_session: Session, attempt: IndexAttempt, *, min_wait: timedelta = timedelta(0)
-) -> bool:
+    db_session: Session,
+    attempt: IndexAttempt,
+    *,
+    min_wait: timedelta = timedelta(0),
+    unprocessed_batches: int = 0,
+) -> TurnState:
     return end_turn_for_waiting_first_run(
         attempt.id,
         db_session,
         min_wait=min_wait,
         max_unprocessed_batches=_MAX_UNPROCESSED,
-        batches_stored=_MAX_UNPROCESSED,
+        batches_stored=unprocessed_batches,
         reason="turn",
     )
 
 
 class _Worker:
-    """The docprocessing worker: it processes each batch when its task is sent, or
-    keeps the task of a batch in ``leave``."""
+    """The docprocessing worker: it processes each batch when its task is sent. A batch
+    in ``slow`` stays in work until ``finish``."""
 
-    def __init__(self, pair_id: int, leave: set[int]) -> None:
+    def __init__(self, pair_id: int, slow: set[int] | None = None) -> None:
         self._pair_id = pair_id
-        self.leave = leave
+        self._slow = slow or set()
+        self._in_work: list[dict[str, Any]] = []
         self.processed: list[str] = []
         self.indexing_checks = 0
 
     def send_task(self, name: str, kwargs: dict[str, Any], **_: Any) -> None:
         if name == OnyxCeleryTask.CHECK_FOR_INDEXING:
             self.indexing_checks += 1
-        if (
-            name != OnyxCeleryTask.DOCPROCESSING_TASK
-            or kwargs["batch_num"] in self.leave
-        ):
+        if name != OnyxCeleryTask.DOCPROCESSING_TASK:
             return
+        if kwargs["batch_num"] in self._slow:
+            self._in_work.append(kwargs)
+        else:
+            self._process(kwargs)
+
+    def finish(self) -> None:
+        while self._in_work:
+            self._process(self._in_work.pop())
+
+    def _process(self, kwargs: dict[str, Any]) -> None:
         attempt_id, batch_num = kwargs["index_attempt_id"], kwargs["batch_num"]
         storage = get_document_batch_storage(
             self._pair_id, attempt_id, is_backfill=False
@@ -203,22 +223,26 @@ def short_turns() -> Generator[None, None, None]:
         yield
 
 
-@pytest.mark.parametrize("unprocessed_batches", [set(), {1}])
+@pytest.mark.parametrize("slow_batches", [set(), {1}])
 def test_a_long_first_run_continues_after_the_new_connector(
     db_session: Session,
     make_pair: Callable[[], ConnectorCredentialPair],
     short_turns: None,  # noqa: ARG001
-    unprocessed_batches: set[int],
+    slow_batches: set[int],
 ) -> None:
     long_pair = make_pair()
     first = _add_attempt(db_session, long_pair, IndexingStatus.IN_PROGRESS)
     waiting = _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
-    worker = _Worker(long_pair.id, leave=unprocessed_batches)
-    pages = _fetch(first, worker)
+    worker = _Worker(long_pair.id, slow=slow_batches)
+    with patch.object(
+        run_docfetching.time, "sleep", side_effect=lambda _: worker.finish()
+    ):
+        pages = _fetch(first, worker)
 
     db_session.expire_all()
     assert pages == [0]
     assert first.status == IndexingStatus.INTERRUPTED
+    assert first.completed_batches == 2
     assert first.total_batches is None
     assert worker.indexing_checks == 1
     assert should_index(
@@ -228,16 +252,50 @@ def test_a_long_first_run_continues_after_the_new_connector(
     # The new connector got its turn, so it does not stop the long run again.
     waiting.status = IndexingStatus.IN_PROGRESS
     db_session.commit()
-    worker.leave = set()
     second = _add_attempt(db_session, long_pair, IndexingStatus.IN_PROGRESS)
-    pages += _fetch(second, worker)
+    last_worker = _Worker(long_pair.id)
+    pages += _fetch(second, last_worker)
 
     db_session.expire_all()
     assert pages == list(range(_PAGES))
-    assert sorted(worker.processed) == [
+    assert sorted(worker.processed + last_worker.processed) == [
         f"turn-doc-{page}-{part}" for page in range(_PAGES) for part in "ab"
     ]
     assert second.total_batches == second.completed_batches == 2 * _PAGES
+
+
+def test_a_batch_that_takes_too_long_keeps_the_slot(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    short_turns: None,  # noqa: ARG001
+) -> None:
+    pair = make_pair()
+    attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
+    _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
+    with patch.object(run_docfetching, "FIRST_RUN_TURN_DRAIN_SECONDS", 0):
+        pages = _fetch(attempt, _Worker(pair.id, slow={0}))
+    db_session.refresh(attempt)
+    assert pages == list(range(_PAGES))
+    assert attempt.status == IndexingStatus.IN_PROGRESS
+
+
+def test_a_pause_stops_a_run_that_waits_for_its_batches(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    short_turns: None,  # noqa: ARG001
+) -> None:
+    pair = make_pair()
+    attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
+    _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
+
+    def _pause(_: float) -> None:
+        pair.status = ConnectorCredentialPairStatus.PAUSED
+        db_session.commit()
+
+    with patch.object(run_docfetching.time, "sleep", side_effect=_pause):
+        _fetch(attempt, _Worker(pair.id, slow={0}))
+    db_session.refresh(attempt)
+    assert attempt.status == IndexingStatus.CANCELED
 
 
 def test_a_run_alone_keeps_the_slot(
@@ -247,7 +305,7 @@ def test_a_run_alone_keeps_the_slot(
 ) -> None:
     pair = make_pair()
     attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
-    worker = _Worker(pair.id, leave=set())
+    worker = _Worker(pair.id)
     assert _fetch(attempt, worker) == list(range(_PAGES))
     db_session.refresh(attempt)
     assert attempt.status == IndexingStatus.IN_PROGRESS
@@ -263,7 +321,7 @@ def test_a_run_on_cloud_keeps_the_slot(
     attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
     _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
     with patch.object(run_docfetching, "MULTI_TENANT", True):
-        pages = _fetch(attempt, _Worker(pair.id, leave=set()))
+        pages = _fetch(attempt, _Worker(pair.id))
     assert pages == list(range(_PAGES))
 
 
@@ -337,7 +395,7 @@ def test_a_run_that_would_not_continue_at_once_keeps_the_slot(
     db_session.commit()
     status = attempt.status
 
-    assert not _end_turn(db_session, attempt)
+    assert _end_turn(db_session, attempt) == TurnState.KEEPS_SLOT
 
     db_session.refresh(attempt)
     assert attempt.status == status
@@ -353,23 +411,20 @@ def test_a_run_keeps_the_slot_during_a_model_change(
         "get_secondary_search_settings",
         return_value=get_current_search_settings(db_session),
     ):
-        assert not _end_turn(db_session, attempt)
+        assert _end_turn(db_session, attempt) == TurnState.KEEPS_SLOT
 
 
-def test_a_long_backlog_keeps_the_slot(
+def test_a_turn_ends_only_without_unprocessed_batches(
     db_session: Session, make_pair: Callable[[], ConnectorCredentialPair]
 ) -> None:
     attempt = _running(db_session, make_pair)
     _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
-    assert not end_turn_for_waiting_first_run(
-        attempt.id,
-        db_session,
-        min_wait=timedelta(0),
-        max_unprocessed_batches=_MAX_UNPROCESSED,
-        batches_stored=_MAX_UNPROCESSED + 1,
-        reason="turn",
-    )
-    assert _end_turn(db_session, attempt)
+    for unprocessed, state in (
+        (_MAX_UNPROCESSED + 1, TurnState.KEEPS_SLOT),
+        (_MAX_UNPROCESSED, TurnState.WAITS_FOR_BATCHES),
+        (0, TurnState.ENDED),
+    ):
+        assert _end_turn(db_session, attempt, unprocessed_batches=unprocessed) == state
 
 
 def test_two_long_runs_do_not_take_turns_forever(
@@ -377,7 +432,7 @@ def test_two_long_runs_do_not_take_turns_forever(
 ) -> None:
     first = _running(db_session, make_pair)
     second = _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
-    assert _end_turn(db_session, first)
+    assert _end_turn(db_session, first) == TurnState.ENDED
 
     resumed = _add_attempt(
         db_session, first.connector_credential_pair, IndexingStatus.NOT_STARTED
@@ -387,7 +442,7 @@ def test_two_long_runs_do_not_take_turns_forever(
     second.total_docs_indexed = 1
     db_session.commit()
     # The first connector waits again, but it had its turn.
-    assert not _end_turn(db_session, second)
+    assert _end_turn(db_session, second) == TurnState.KEEPS_SLOT
 
     # A connector that waits since before this run began was not picked before it,
     # so its task is lost or held.
@@ -395,7 +450,7 @@ def test_two_long_runs_do_not_take_turns_forever(
     resumed.status = IndexingStatus.IN_PROGRESS
     resumed.total_docs_indexed = 1
     db_session.commit()
-    assert not _end_turn(db_session, resumed)
+    assert _end_turn(db_session, resumed) == TurnState.KEEPS_SLOT
 
 
 def test_an_attempt_that_just_starts_does_not_count_as_waiting(
@@ -403,4 +458,7 @@ def test_an_attempt_that_just_starts_does_not_count_as_waiting(
 ) -> None:
     attempt = _running(db_session, make_pair)
     _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
-    assert not _end_turn(db_session, attempt, min_wait=timedelta(seconds=30))
+    assert (
+        _end_turn(db_session, attempt, min_wait=timedelta(seconds=30))
+        == TurnState.KEEPS_SLOT
+    )

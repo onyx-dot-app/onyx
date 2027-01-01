@@ -237,15 +237,16 @@ a hold, a pair's first attempt is created with no task, and each
 With `CONNECTOR_CHECKS_ENABLED` off (the default), nothing is held
 ([[connector-capability-checks]]).
 
-**Turns of first indexes.** The docfetching worker has one slot by default. A first
-index that holds it for `FIRST_RUN_TURN_SECONDS` ends at its next checkpoint when a
-connector that never fetched waits
-(`db/first_run_turns.py:end_turn_for_waiting_first_run`). The attempt becomes
-`INTERRUPTED` and the next one resumes it, as after a deploy. Each new connector ends
-another run's turn at most once, so long runs do not take turns forever. These runs keep
-the slot: refreshes, runs on cloud, runs with many unprocessed batches, runs without a
-refresh interval, and connectors that do not save a checkpoint or that only list
-(the conversion stage).
+**Turns of first indexes.** The docfetching worker has one slot in Compose and two in
+the Helm chart. On a self-hosted deployment, a first index that runs for
+`FIRST_RUN_TURN_SECONDS` ends at a checkpoint when a connector that never fetched waits
+(`db/first_run_turns.py:end_turn_for_waiting_first_run` holds the conditions). It stops
+fetching until each of its batches is processed, so the next attempt sends none again.
+The attempt becomes `INTERRUPTED` and the next one resumes it, as after a deploy. A
+waiting connector ends the turn of the same running index at most once, so long runs do
+not take turns forever. A run whose next attempt would not start at once keeps the slot,
+for example a refresh, or a first index during a model change. So does a connector
+without checkpoints and one that only lists (the conversion stage).
 
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
 `TabularSection` whose CSV is staged in the file store ([[connectors]]).
