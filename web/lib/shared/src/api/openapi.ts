@@ -29585,7 +29585,7 @@ export interface components {
         UsageExportUser: {
             /** Email */
             email: string;
-            user?: components["schemas"]["MinimalUserSnapshot"] | null;
+            user: components["schemas"]["MinimalUserSnapshot"] | null;
             totals: components["schemas"]["UsageExportTotals"];
             /** Records */
             records: components["schemas"]["UsageExportRecord"][];

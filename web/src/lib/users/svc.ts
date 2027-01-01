@@ -199,13 +199,14 @@ function emailUsername(email: string): string {
   return atIndex >= 0 ? email.substring(0, atIndex) : email;
 }
 
-/** A user's name on screen: the nickname, else the name, else the email's username. */
+/** The name a user goes by: the nickname, else the name. Null when the user gave neither. */
+export function getUserName(user: UserIdentity): string | null {
+  return user.preferred_name?.trim() || user.personal_name?.trim() || null;
+}
+
+/** A user's name on screen: the name they go by, else the email's username. */
 export function getUserDisplayName(user: UserIdentity): string {
-  return (
-    user.preferred_name?.trim() ||
-    user.personal_name?.trim() ||
-    emailUsername(user.email)
-  );
+  return getUserName(user) ?? emailUsername(user.email);
 }
 
 export function getUserEmail(user: User | null): string {
@@ -232,9 +233,12 @@ function initialsOf(text: string, separator: RegExp): string | null {
     words.length > 1
       ? [Array.from(first)[0], Array.from(last)[0]]
       : Array.from(first)
-          .slice(0, 2)
-          .filter((letter) => STARTS_WITH_LETTER.test(letter ?? ""));
-  return letters.join("").toUpperCase();
+          .filter((letter) => STARTS_WITH_LETTER.test(letter))
+          .slice(0, 2);
+  // One character for each letter: the capital of "ß" is two.
+  return letters
+    .map((letter) => Array.from(letter?.toUpperCase() ?? "")[0] ?? "")
+    .join("");
 }
 
 /**

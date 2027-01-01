@@ -14,6 +14,8 @@ describe("getUserInitials", () => {
     [{ email: EMAIL, preferred_name: "  ", personal_name: null }, "ZY"],
     // One word: its first two letters.
     [{ email: EMAIL, personal_name: "Madonna" }, "MA"],
+    [{ email: EMAIL, personal_name: "A1b" }, "AB"],
+    [{ email: EMAIL, personal_name: "ßeta" }, "SE"],
     [{ email: EMAIL, personal_name: "李明" }, "李明"],
     // More than two words: the first and the last.
     [{ email: EMAIL, personal_name: "María José García López" }, "ML"],

@@ -84,7 +84,7 @@ class UsageExportTotals(BaseModel):
 class UsageExportUser(BaseModel):
     email: str
     # None when the account is deleted: its usage stays, under a placeholder email.
-    user: MinimalUserSnapshot | None = None
+    user: MinimalUserSnapshot | None
     totals: UsageExportTotals
     records: list[UsageExportRecord]
 

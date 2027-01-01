@@ -26,13 +26,15 @@ import type {
   StatusCountMap,
 } from "./types";
 import { UserAvatar } from "@/lib/users/components";
+import { getUserName } from "@/lib/users/svc";
 
 function renderNameColumn(email: string, row: UserRow) {
+  const name = getUserName(row);
   return (
     <Content
       font="main-ui-action"
-      title={row.personal_name ?? email}
-      description={row.personal_name ? email : undefined}
+      title={name ?? email}
+      description={name ? email : undefined}
     />
   );
 }
