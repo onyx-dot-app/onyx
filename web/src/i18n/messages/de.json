@@ -404,6 +404,9 @@
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
+        "jiraServiceManagement": {
+          "description": "Service-Desk-Tickets & Kundenanfragen"
+        },
         "productboard": {
           "description": "Produktmanagement"
         },
@@ -3147,6 +3150,35 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management-Konnektor konfigurieren",
+          "subtext": "Legen Sie fest, welche Service Desks und Tickets aus Jira Service Management indexiert werden sollen.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "Site-URL",
+              "placeholder": "https://ihre-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Projektschlüssel",
+              "description": "Der Schlüssel eines bestimmten Jira Service Management-Projekts, das indexiert werden soll (z. B. SUP). Lassen Sie sowohl Projektschlüssel als auch Service-Desk-ID leer, um alle zugänglichen Service Desks zu indexieren; sind beide angegeben, gelten beide Filter."
+            },
+            "service_desk_id": {
+              "label": "Service-Desk-ID",
+              "description": "Optionale numerische Service-Desk-ID für die Indexierung. Lassen Sie sowohl Service-Desk-ID als auch Projektschlüssel leer, um alle zugänglichen Service Desks zu indexieren; sind beide angegeben, gelten beide Filter."
+            },
+            "include_internal_comments": {
+              "label": "Interne Kommentare einschließen",
+              "description": "Indexiert zusätzlich zu öffentlichen Kundenkommentaren auch interne Kommentare nur für Agenten. Standardmäßig deaktiviert; aktivieren Sie diese Option nur, wenn alle Onyx-Nutzer mit Zugriff auf diesen Konnektor interne Agentennotizen einsehen dürfen."
+            },
+            "include_attachments": {
+              "description": "Indexiert Text, der aus Dateianhängen von Jira Service Management-Tickets extrahiert wurde."
+            },
+            "comment_email_blacklist": {
+              "label": "Kommentar-E-Mail-Sperrliste",
+              "description": "Überspringt Kommentare von diesen E-Mail-Adressen (nützlich zum Ignorieren automatisierter Benachrichtigungs-Bots)."
             }
           }
         },

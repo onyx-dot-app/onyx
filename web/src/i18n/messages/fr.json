@@ -404,6 +404,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Tickets de centre de services et demandes clients"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3147,6 +3150,35 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez les centres de services et tickets Jira Service Management à indexer.",
+          "fields": {
+            "jsm_base_url": {
+              "label": "URL du site",
+              "placeholder": "https://votre-domaine.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clé du projet",
+              "description": "La clé d'un projet Jira Service Management précis à indexer (par ex., SUP). Laissez la Clé du projet et l'ID du centre de services vides pour indexer tous les centres de services accessibles ; si les deux sont renseignés, les deux filtres s'appliquent."
+            },
+            "service_desk_id": {
+              "label": "ID du centre de services",
+              "description": "ID numérique facultatif du centre de services à indexer. Laissez l'ID du centre de services et la Clé du projet vides pour indexer tous les centres de services accessibles ; si les deux sont renseignés, les deux filtres s'appliquent."
+            },
+            "include_internal_comments": {
+              "label": "Inclure les commentaires internes",
+              "description": "Indexe les commentaires internes réservés aux agents en plus des commentaires publics des clients. Désactivé par défaut ; n'activez cette option que si tous les utilisateurs Onyx ayant accès à ce connecteur sont autorisés à consulter les notes internes des agents."
+            },
+            "include_attachments": {
+              "description": "Indexe le texte extrait des fichiers joints aux tickets Jira Service Management."
+            },
+            "comment_email_blacklist": {
+              "label": "Liste noire d'e-mails des commentaires",
+              "description": "Ignore les commentaires rédigés par ces adresses e-mail (utile pour exclure les bots de notification automatisés)."
             }
           }
         },

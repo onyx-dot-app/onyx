@@ -404,6 +404,9 @@
         "jira": {
           "description": "Atlassian の課題管理"
         },
+        "jiraServiceManagement": {
+          "description": "サービスデスクのチケットと顧客リクエスト"
+        },
         "productboard": {
           "description": "プロダクトマネジメント"
         },
@@ -3147,6 +3150,35 @@
             "comment_email_blacklist": {
               "label": "コメントのメール除外リスト",
               "description": "特定のボットを無視する場合に便利です。コメントをインデックスしないユーザーのメールアドレスを追加してください。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management コネクターを設定",
+          "subtext": "インデックスする Jira Service Management のサービスデスクとチケットを設定します。",
+          "fields": {
+            "jsm_base_url": {
+              "label": "サイト URL",
+              "placeholder": "https://domein-mei.atlassian.net"
+            },
+            "project_key": {
+              "label": "プロジェクトキー",
+              "description": "インデックスする特定の Jira Service Management プロジェクトのキー（例: SUP）。プロジェクトキーとサービスデスク ID の両方を空のままにするとアクセス可能なすべてのサービスデスクがインデックスされ、両方を指定すると両方のフィルターが適用されます。"
+            },
+            "service_desk_id": {
+              "label": "サービスデスク ID",
+              "description": "インデックスするサービスデスクの数値 ID（任意）。サービスデスク ID とプロジェクトキーの両方を空のままにするとアクセス可能なすべてのサービスデスクがインデックスされ、両方を指定すると両方のフィルターが適用されます。"
+            },
+            "include_internal_comments": {
+              "label": "内部コメントを含める",
+              "description": "公開の顧客コメントに加えて、エージェント専用の内部コメントもインデックスします。デフォルトでは無効です。このコネクターにアクセスできるすべての Onyx ユーザーが内部メモの閲覧権限を持つ場合のみ有効にしてください。"
+            },
+            "include_attachments": {
+              "description": "Jira Service Management チケットに添付されたファイルから抽出したテキストをインデックスします。"
+            },
+            "comment_email_blacklist": {
+              "label": "コメントのメール除外リスト",
+              "description": "これらのメールアドレスから投稿されたコメントを除外します（自動通知ボットを無視するのに便利です）。"
             }
           }
         },
