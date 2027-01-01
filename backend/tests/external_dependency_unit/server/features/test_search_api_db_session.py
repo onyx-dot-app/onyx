@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
@@ -21,6 +22,7 @@ from onyx.db.engine import sql_engine
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import User
 from onyx.llm.models import ToolResult
+from onyx.server import api_key_usage
 from onyx.server.features.search import api as search_api
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
@@ -60,6 +62,9 @@ def test_no_connection_checked_out_during_search(
     pool = cast(QueuePool, SqlEngine.get_engine().pool)
     baseline = pool.checkedout()
     checked_out_during_search: list[int] = []
+    count_api_call = MagicMock(
+        side_effect=lambda **kwargs: kwargs["db_session"].execute(text("SELECT 1"))
+    )
 
     def record_pool_state(*_args: object, **_kwargs: object) -> ToolResult:
         checked_out_during_search.append(pool.checkedout() - baseline)
@@ -73,6 +78,13 @@ def test_no_connection_checked_out_during_search(
         patch.object(
             sql_engine, "requires_schema_translation", return_value=tenant_connection
         ),
+        patch.multiple(
+            api_key_usage,
+            is_usage_limits_enabled=MagicMock(return_value=True),
+            get_api_key_from_request=MagicMock(return_value="key"),
+            check_usage_and_raise=MagicMock(),
+            record_usage=count_api_call,
+        ),
         patch.object(SearchTool, "search", side_effect=record_pool_state),
         patch.object(search_api, "get_default_llm", return_value=MagicMock()),
         patch.object(search_api, "get_default_document_index"),
@@ -84,4 +96,5 @@ def test_no_connection_checked_out_during_search(
 
     assert response.status_code == 200, response.text
     assert response.json() == {"results": []}
+    count_api_call.assert_called_once()
     assert checked_out_during_search == [0]

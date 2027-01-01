@@ -171,13 +171,13 @@ Each chat stream holds one thread of the API threadpool until it ends. Deep rese
 | Key | Default | Effect |
 | --- | --- | --- |
 | `api.workers` | `1` | Uvicorn worker processes in each pod. Each process has its own threadpool. |
-| `api.threadpoolSize` | `0` (40 threads) | Threads in each worker. Search requests have a second threadpool of the same size, so they do not block other requests. Each thread uses real CPU and memory. |
+| `api.threadpoolSize` | `0` (40 threads) | Threads in each worker. Search requests run on a second threadpool of the same size, so they do not use the threads of other requests. Each thread uses real CPU and memory. |
 | `api.limitConcurrency` | Empty (no limit) | Maximum connections for each worker. Excess requests get HTTP `503` at once, instead of a queue. |
 | `nginx.timeouts.read` and `.send` | `900` seconds | The bundled NGINX stops streams that last longer than this. |
 
 ### Readiness on a full threadpool
 
-On Onyx v4.7.0 and later, `GET /health/ready` returns `503` when the threadpool has been full for 10 seconds. The pod then leaves the Service until threads become free.
+On Onyx v4.7.0 and later, `GET /health/ready` returns `503` when the threadpool has been full for 10 seconds. The second threadpool, for search requests, does not count. The pod then leaves the Service until threads become free.
 
 ```yaml values.yaml
 api:
