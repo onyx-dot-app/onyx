@@ -7,6 +7,7 @@ from onyx.db.enums import SystemUsageAttribution
 from onyx.db.models import ModelCostOverride
 from onyx.db.user_usage import UserUsageByDay as UsageDayModel
 from onyx.llm.cost import ModelPrice
+from onyx.server.models import MinimalUserSnapshot
 
 
 class CostOverrideRatesRequest(BaseModel):
@@ -82,6 +83,8 @@ class UsageExportTotals(BaseModel):
 
 class UsageExportUser(BaseModel):
     email: str
+    # None when the account is deleted: its usage stays, under a placeholder email.
+    user: MinimalUserSnapshot | None = None
     totals: UsageExportTotals
     records: list[UsageExportRecord]
 

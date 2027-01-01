@@ -25,8 +25,7 @@ import type {
   StatusFilter,
   StatusCountMap,
 } from "./types";
-import UserAvatar from "@/refresh-components/avatars/UserAvatar";
-import { buildUserProfileImageUrl } from "@/lib/users/svc";
+import { UserAvatar } from "@/lib/users/components";
 
 function renderNameColumn(email: string, row: UserRow) {
   return (
@@ -85,14 +84,7 @@ function buildColumns(
       kind: "qualifier",
       content: "icon",
       avatar: true,
-      icon: (row) => (props) => (
-        <UserAvatar
-          name={row.personal_name}
-          email={row.email}
-          imageUrl={buildUserProfileImageUrl(row)}
-          size={props.size}
-        />
-      ),
+      icon: (row) => (props) => <UserAvatar user={row} size={props.size} />,
     },
     {
       kind: "data",

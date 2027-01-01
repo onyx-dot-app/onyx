@@ -3,7 +3,10 @@ import { PROMPT_HANDOFF_KEY_PREFIX } from "@/lib/chat/promptHandoff";
 import { clearWindowPlaces } from "@/lib/sidebar/windowPlaces";
 import { User, UserPersonalization } from "@/lib/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { CustomRefreshTokenResponse } from "@/lib/users/types";
+import type {
+  CustomRefreshTokenResponse,
+  UserIdentity,
+} from "@/lib/users/types";
 import { CHAT_PANEL_STORAGE_PREFIX } from "@/lib/chat/rightPanel";
 import {
   draftKey,
@@ -172,27 +175,37 @@ export function getUserAddressedName(user: User | null): string | null {
  * makes a replaced photo a new URL, so the browser can cache each one forever.
  */
 export function buildUserProfileImageUrl(
-  user:
-    | { id: string | null; profile_image_file_id?: string | null }
-    | null
-    | undefined
+  user: Pick<UserIdentity, "id" | "profile_image_file_id"> | null | undefined
 ): string | null {
   if (!user?.id || !user.profile_image_file_id) return null;
   return `/api/user/${encodeURIComponent(user.id)}/profile-image?v=${encodeURIComponent(user.profile_image_file_id)}`;
 }
 
-export function getUserDisplayName(user: User | null): string {
-  const addressedName = getUserAddressedName(user);
-  if (addressedName) return addressedName;
+/** The signed-in user as other users see them. */
+export function userIdentity(user: User | null): UserIdentity {
+  if (!user) return { email: getUserEmail(user), personal_name: "Anonymous" };
+  return {
+    id: user.id,
+    email: getUserEmail(user),
+    personal_name: user.personalization?.name,
+    preferred_name: user.personalization?.preferred_name,
+    profile_image_file_id: user.profile_image_file_id,
+  };
+}
 
-  if (user?.email) {
-    const atIndex = user.email.indexOf("@");
-    if (atIndex > 0) {
-      return user.email.substring(0, atIndex);
-    }
-  }
+/** The part of an email before the "@". */
+function emailUsername(email: string): string {
+  const atIndex = email.indexOf("@");
+  return atIndex >= 0 ? email.substring(0, atIndex) : email;
+}
 
-  return "Anonymous";
+/** A user's name on screen: the nickname, else the name, else the email's username. */
+export function getUserDisplayName(user: UserIdentity): string {
+  return (
+    user.preferred_name?.trim() ||
+    user.personal_name?.trim() ||
+    emailUsername(user.email)
+  );
 }
 
 export function getUserEmail(user: User | null): string {
@@ -200,55 +213,46 @@ export function getUserEmail(user: User | null): string {
   return "anonymous@email.com";
 }
 
-/**
- * Derive display initials from a user's name or email.
- *
- * - If a name is provided, uses the first letter of the first two words.
- * - Falls back to the email local part, splitting on `.`, `_`, or `-`.
- * - Returns `null` when no valid alpha initials can be derived.
- */
-export function getUserInitials(
-  name: string | null,
-  email: string
-): string | null {
-  if (name) {
-    const words = name.trim().split(/\s+/);
-    if (words.length >= 2) {
-      const first = words[0]?.[0];
-      const second = words[1]?.[0];
-      if (first && second) {
-        const result = (first + second).toUpperCase();
-        if (/^[A-Z]{2}$/.test(result)) return result;
-      }
-      return null;
-    }
-    if (name.trim().length >= 1) {
-      const result = name.trim().slice(0, 2).toUpperCase();
-      if (/^[A-Z]{1,2}$/.test(result)) return result;
-    }
-  }
+const STARTS_WITH_LETTER = /^\p{L}/u;
 
-  const local = email.split("@")[0];
-  if (!local || local.length === 0) return null;
-  const parts = local.split(/[._-]/);
-  if (parts.length >= 2) {
-    const first = parts[0]?.[0];
-    const second = parts[1]?.[0];
-    if (first && second) {
-      const result = (first + second).toUpperCase();
-      if (/^[A-Z]{2}$/.test(result)) return result;
-    }
-    return null;
+/**
+ * Two letters from a text: the first letter of its first and last words, or
+ * the first two letters of its only word. Words that do not start with a
+ * letter do not count. Null when no word counts.
+ */
+function initialsOf(text: string, separator: RegExp): string | null {
+  const words = text
+    .split(separator)
+    .filter((word) => STARTS_WITH_LETTER.test(word));
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (first === undefined || last === undefined) return null;
+  // By code point, so a letter outside the basic plane stays whole.
+  const letters =
+    words.length > 1
+      ? [Array.from(first)[0], Array.from(last)[0]]
+      : Array.from(first)
+          .slice(0, 2)
+          .filter((letter) => STARTS_WITH_LETTER.test(letter ?? ""));
+  return letters.join("").toUpperCase();
+}
+
+/**
+ * A user's initials: from the nickname, else the name, else the email's
+ * username. A username with no letters gives its first two characters. Null
+ * only when the email has no username.
+ */
+export function getUserInitials(user: UserIdentity): string | null {
+  for (const name of [user.preferred_name, user.personal_name]) {
+    const initials = name ? initialsOf(name, /\s+/) : null;
+    if (initials) return initials;
   }
-  if (local.length >= 2) {
-    const result = local.slice(0, 2).toUpperCase();
-    if (/^[A-Z]{2}$/.test(result)) return result;
-  }
-  if (local.length === 1) {
-    const result = local.toUpperCase();
-    if (/^[A-Z]$/.test(result)) return result;
-  }
-  return null;
+  const username = emailUsername(user.email);
+  return (
+    initialsOf(username, /[._+-]+/) ||
+    Array.from(username).slice(0, 2).join("").toUpperCase() ||
+    null
+  );
 }
 
 export async function updateUserPersonalization(

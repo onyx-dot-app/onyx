@@ -1,6 +1,9 @@
 "use client";
 
-import type { UsageExportTotals } from "@onyx-ai/shared/api";
+import type {
+  MinimalUserSnapshot,
+  UsageExportTotals,
+} from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -9,6 +12,8 @@ import { formatDateForApiParam } from "@/lib/dateUtils";
 
 export interface UsageExportUser {
   email: string;
+  /** Null when the account is deleted: its usage stays, under a placeholder email. */
+  user?: MinimalUserSnapshot | null;
   totals: UsageExportTotals;
   records: UsageExportRecord[];
 }

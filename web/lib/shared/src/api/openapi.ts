@@ -19475,6 +19475,8 @@ export interface components {
             password_configured: boolean;
             /** Personal Name */
             personal_name: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
             /** Profile Image File Id */
             profile_image_file_id?: string | null;
             /**
@@ -22660,7 +22662,11 @@ export interface components {
             /** Is Default */
             is_default: boolean;
         };
-        /** MinimalUserSnapshot */
+        /**
+         * MinimalUserSnapshot
+         * @description How a user shows to other users: the fields of an avatar and a display
+         *     name. A source with no user row gives the id and the email only.
+         */
         MinimalUserSnapshot: {
             /**
              * Id
@@ -22669,6 +22675,12 @@ export interface components {
             id: string;
             /** Email */
             email: string;
+            /** Personal Name */
+            personal_name?: string | null;
+            /** Preferred Name */
+            preferred_name?: string | null;
+            /** Profile Image File Id */
+            profile_image_file_id?: string | null;
         };
         /** MobileSsoExchangeRequest */
         MobileSsoExchangeRequest: {
@@ -29573,6 +29585,7 @@ export interface components {
         UsageExportUser: {
             /** Email */
             email: string;
+            user?: components["schemas"]["MinimalUserSnapshot"] | null;
             totals: components["schemas"]["UsageExportTotals"];
             /** Records */
             records: components["schemas"]["UsageExportRecord"][];

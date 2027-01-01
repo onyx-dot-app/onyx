@@ -27,8 +27,24 @@ class IdReturn(BaseModel):
 
 
 class MinimalUserSnapshot(BaseModel):
+    """How a user shows to other users: the fields of an avatar and a display
+    name. A source with no user row gives the id and the email only."""
+
     id: UUID
     email: str
+    personal_name: str | None = None
+    preferred_name: str | None = None
+    profile_image_file_id: str | None = None
+
+    @classmethod
+    def from_user_model(cls, user: User) -> "MinimalUserSnapshot":
+        return cls(
+            id=user.id,
+            email=user.email,
+            personal_name=user.personal_name,
+            preferred_name=user.preferred_name,
+            profile_image_file_id=user.profile_image_file_id,
+        )
 
 
 class UserGroupInfo(BaseModel):
@@ -44,6 +60,7 @@ class FullUserSnapshot(BaseModel):
     is_active: bool
     password_configured: bool
     personal_name: str | None
+    preferred_name: str | None = None
     profile_image_file_id: str | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
@@ -70,6 +87,7 @@ class FullUserSnapshot(BaseModel):
             is_active=user.is_active,
             password_configured=user.password_configured,
             personal_name=user.personal_name,
+            preferred_name=user.preferred_name,
             profile_image_file_id=user.profile_image_file_id,
             created_at=user.created_at,
             updated_at=user.updated_at,
