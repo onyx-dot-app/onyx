@@ -1031,6 +1031,7 @@ class LitellmLLM(LLM):
             api_base=api_base,
         )
         model_kwargs.update(custom_config_mapping.model_kwargs)
+        self._off_signal_extra_body = custom_config_mapping.off_signal_extra_body
         # Keys with no LiteLLM kwarg equivalent. Injected into os.environ during
         # the call on deployments that allow it; dropped (with a warning at call
         # time) otherwise. UI-only form-state keys are neither injected nor
@@ -1816,6 +1817,20 @@ class LitellmLLM(LLM):
             for i, opts in enumerate(attempts):
                 check_cancelled()
                 opts = dict(opts)
+                # A provider 400 can switch the next attempt to OFF.
+                attempt_kwargs = passthrough_kwargs
+                if (
+                    reasoning_effort is ReasoningEffort.OFF
+                    and self._off_signal_extra_body
+                ):
+                    base = passthrough_kwargs.get("extra_body")
+                    attempt_kwargs = {
+                        **passthrough_kwargs,
+                        "extra_body": _merge_under(
+                            base if isinstance(base, dict) else {},
+                            self._off_signal_extra_body,
+                        ),
+                    }
                 # Eligibility and dispatch share the lock for this attempt only.
                 env_ctx: AbstractContextManager[None] = (
                     temporary_env_and_lock(
@@ -1904,7 +1919,7 @@ class LitellmLLM(LLM):
                                 max_tokens=max_tokens,
                                 client=client,
                                 **opts,
-                                **passthrough_kwargs,
+                                **attempt_kwargs,
                             ),
                         )
                 except BadRequestError as e:

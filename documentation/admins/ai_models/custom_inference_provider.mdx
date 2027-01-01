@@ -42,6 +42,29 @@ If Onyx does not list your provider, you can still connect it. Onyx offers two o
   </Step>
 </Steps>
 
+### Turn off thinking for requests that disable reasoning
+
+Some self-hosted models continue to reason when a request omits the reasoning parameter.
+If your chat template supports `enable_thinking`, you can tell it to stop thinking when Onyx requests reasoning effort `OFF`.
+
+With permission to manage language models, update the `openai_compatible` provider through the admin API (`PUT /api/admin/llm/provider`).
+Keep the provider ID, model settings, and existing `custom_config` entries. Add these fields to the request, merging the example key into `custom_config`.
+
+```json
+{
+  "custom_config_changed": true,
+  "custom_config": {
+    "OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS": "{\"chat_template_kwargs\":{\"enable_thinking\":false}}"
+  }
+}
+```
+
+The value must be a JSON object encoded as a string. Onyx logs a warning and ignores invalid values.
+Onyx merges the object into the chat request body only at `OFF`, including retries that switch to `OFF`.
+The configured values override matching fields and preserve other fields. Image generation is unaffected.
+To verify the change, check that the server receives `chat_template_kwargs.enable_thinking` set to `false` for an `OFF` request.
+If the API asks you to re-enter the API key, include the key in the request and set `api_key_changed` to `true`.
+
 ## Custom Models (LiteLLM)
 
 Use this option for a provider that is not OpenAI-compatible but that LiteLLM supports.

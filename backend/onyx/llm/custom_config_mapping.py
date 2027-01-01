@@ -7,6 +7,7 @@ only, default on) and the key is a provider credential name (see
 ``is_injectable_env_key``), dropped otherwise.
 """
 
+import json
 import os
 import re
 from typing import Any
@@ -40,6 +41,9 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_PROJECT_KWARG,
 )
 from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_REGION_NAME_KWARG: AWS_REGION_NAME_KWARG,
@@ -55,6 +59,17 @@ _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_ROLE_NAME_KWARG_ENV_VAR_FORMAT: AWS_ROLE_NAME_KWARG,
     AWS_EXTERNAL_ID_KWARG_ENV_VAR_FORMAT: AWS_EXTERNAL_ID_KWARG,
 }
+
+# openai_compatible only: a JSON object whose contents are merged into the
+# request's extra_body whenever a call runs at ReasoningEffort.OFF. This is
+# the explicit "thinking off" signal for self-hosted hybrid-reasoning engines
+# (vLLM / SGLang): their chat templates default models like Qwen3 / GLM-4.x
+# to thinking-on when no reasoning parameter is sent, so Onyx's silence at
+# OFF does not disable thinking there. e.g.
+#   {"chat_template_kwargs": {"enable_thinking": false}}
+# Applied per call by LitellmLLM (never baked into _model_kwargs), so the
+# main chat answer keeps the engine's default.
+OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS = "OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS"
 
 # custom_config key -> litellm.completion kwarg, per provider. Both the kwarg
 # spelling and the env-var spelling map to the same kwarg; when a config
@@ -178,6 +193,7 @@ class CustomConfigMapping(BaseModel):
 
     model_kwargs: dict[str, Any]
     consumed_keys: frozenset[str]
+    off_signal_extra_body: dict[str, Any] | None = None
 
 
 def _normalize_key(key: str) -> str:
@@ -249,6 +265,29 @@ def map_custom_config_to_model_kwargs(
             consumed.add(key)
             kwargs[kwarg] = value
 
+    # Image generation shares model_kwargs. Keep this chat-only setting separate.
+    off_signal_extra_body: dict[str, Any] | None = None
+    if model_provider == LlmProviderNames.OPENAI_COMPATIBLE:
+        off_signal = custom_config.get(OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS)
+        if off_signal is not None:
+            consumed.add(OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS)
+            try:
+                parsed = json.loads(off_signal)
+            except (TypeError, ValueError):
+                logger.warning(
+                    "Dropping %s: value is not valid JSON",
+                    OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS,
+                )
+            else:
+                if isinstance(parsed, dict):
+                    off_signal_extra_body = parsed
+                else:
+                    logger.warning(
+                        "Dropping %s: expected a JSON object, got %s",
+                        OPENAI_COMPATIBLE_OFF_SIGNAL_KWARGS,
+                        type(parsed).__name__,
+                    )
+
     provider_normalized = _normalize_key(model_provider)
     for key, value in custom_config.items():
         if key in consumed:
@@ -264,7 +303,11 @@ def map_custom_config_to_model_kwargs(
             if value and not api_base and "api_base" not in kwargs:
                 kwargs["api_base"] = value
 
-    return CustomConfigMapping(model_kwargs=kwargs, consumed_keys=frozenset(consumed))
+    return CustomConfigMapping(
+        model_kwargs=kwargs,
+        consumed_keys=frozenset(consumed),
+        off_signal_extra_body=off_signal_extra_body,
+    )
 
 
 def get_unsupported_custom_config_keys(
