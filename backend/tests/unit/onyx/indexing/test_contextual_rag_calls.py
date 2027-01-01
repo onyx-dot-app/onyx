@@ -21,7 +21,13 @@ from onyx.indexing.indexing_pipeline import add_contextual_summaries
 from onyx.indexing.models import DocAwareChunk
 from onyx.llm.exceptions import LLMRateLimitError
 from onyx.llm.interfaces import LLM
-from onyx.llm.models import AssistantMessage, TextContent, UserMessage
+from onyx.llm.models import (
+    AssistantMessage,
+    TextContent,
+    TextContentPart,
+    UserMessage,
+)
+from onyx.llm.prompt_cache.processor import cached_user_message
 from onyx.natural_language_processing.utils import BaseTokenizer
 from onyx.tracing.flows import LLMFlow
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -348,3 +354,83 @@ def test_each_model_has_its_own_rate_limit_state() -> None:
     first = calls_module.contextual_rag_calls(1)
     assert calls_module.contextual_rag_calls(1) is first
     assert calls_module.contextual_rag_calls(2) is not first
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "marks"),
+    [
+        ("anthropic", "claude-haiku-5-5", True),
+        ("bedrock", "us.anthropic.claude-haiku-4-5-20251001-v1:0", True),
+        ("bedrock", "meta.llama3-1-70b-instruct-v1:0", False),
+        ("vertex_ai", "claude-haiku-4-5@20251001", True),
+        ("vertex_ai", "gemini-3-flash", False),
+        ("openai", "gpt-6-luna", False),
+        ("azure", "gpt-6-luna", False),
+        ("litellm", "my-model", False),
+    ],
+)
+@pytest.mark.parametrize("long_document", [False, True])
+def test_the_summary_call_caches_the_document_for_the_chunk_calls(
+    provider: str, model: str, marks: bool, long_document: bool
+) -> None:
+    """Every call of a document starts with the same marked block. A long
+    document is not part of the chunk calls, so its summary call writes no entry."""
+    prompts: list[tuple[LLMFlow, UserMessage]] = []
+    llm = _FakeLLM()
+    llm.config.__dict__.update(
+        model_provider=provider,
+        model_name=model,
+        deployment_name=None,
+        base_model=None,
+        custom_config=None,
+    )
+    invoke = llm.invoke
+
+    def record(request: Any, context: Any) -> AssistantMessage:
+        prompts.append((context.flow, request.messages[0]))
+        return invoke(request, context)
+
+    chunks = _chunks("a", 3)
+    document = " ".join(chunk.content for chunk in chunks)
+    with (
+        patch.object(llm, "invoke", record),
+        patch(
+            "onyx.llm.prompt_cache.processor.cached_user_message", cached_user_message
+        ),
+        patch(
+            "onyx.indexing.indexing_pipeline.MAX_TOKENS_FOR_FULL_INCLUSION",
+            len(document) - long_document,
+        ),
+    ):
+        _enrich(chunks, llm)
+
+    (_, summary), *contexts = prompts
+    head = f"<document>\n{document}\n</document>\n"
+    assert summary.text == (
+        f"{head}Please give a short succinct summary of the entire document. "
+        "Answer only with the succinct summary and nothing else."
+    )
+    info = chunks[0].doc_summary if long_document else document
+    assert sorted(prompt.text for _, prompt in contexts) == [
+        f"<document>\n{info}\n</document>\n"
+        f"Here is the chunk we want to situate within the whole document<chunk>\n{text}\n"
+        "</chunk>\nPlease give a short succinct context to situate this chunk within "
+        "the overall document for the purposes of improving search retrieval of the "
+        "chunk. Answer only with the succinct context and nothing else."
+        for text in sorted(chunk.content for chunk in chunks)
+    ]
+
+    def first_block(text: str) -> TextContentPart:
+        return TextContentPart(text=text, cache_control={"type": "ephemeral"})
+
+    firsts = [
+        prompt.content[0] if isinstance(prompt.content, list) else None
+        for _, prompt in prompts
+    ]
+    if not marks:
+        assert firsts == [None] * 4
+    elif long_document:
+        summary_head = first_block(f"<document>\n{info}\n</document>\n")
+        assert firsts == [None, *[summary_head] * 3]
+    else:
+        assert firsts == [first_block(head)] * 4
