@@ -1,5 +1,6 @@
 """POST /api/search returns each document's metadata as an object."""
 
+import asyncio
 import json
 from unittest.mock import MagicMock, patch
 
@@ -42,9 +43,11 @@ def test_search_returns_document_metadata() -> None:
         patch(f"{_API}.get_tools", return_value=[tool]),
         patch(f"{_API}.SearchTool", search_tool_cls),
     ):
-        response = search(
-            request=SearchRequest(query="who reported PROJ-1"),
-            user=MagicMock(spec=User),
+        response = asyncio.run(
+            search(
+                request=SearchRequest(query="who reported PROJ-1"),
+                user=MagicMock(spec=User),
+            )
         )
 
     with_metadata, without = response.results
@@ -95,9 +98,11 @@ def test_search_gives_no_document_id_to_federated_results() -> None:
         patch(f"{_API}.get_tools", return_value=[tool]),
         patch(f"{_API}.SearchTool", search_tool_cls),
     ):
-        response = search(
-            request=SearchRequest(query="launch plan"),
-            user=MagicMock(spec=User),
+        response = asyncio.run(
+            search(
+                request=SearchRequest(query="launch plan"),
+                user=MagicMock(spec=User),
+            )
         )
 
     indexed, federated = response.results

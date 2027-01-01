@@ -43,6 +43,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.factory import get_default_llm, get_search_selection_llm
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.server.slow_route_threads import in_slow_route_threads
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.server.utils import get_json_line
 from onyx.server.utils_vector_db import require_vector_db
@@ -56,6 +57,7 @@ router = APIRouter(prefix="/search")
 
 
 @router.post("/search-flow-classification", tags=PUBLIC_API_TAGS)
+@in_slow_route_threads
 def search_flow_classification(
     request: SearchFlowClassificationRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
@@ -126,6 +128,7 @@ def search_flow_classification(
         }
     },
 )
+@in_slow_route_threads
 def handle_send_search_message(
     request: SendSearchQueryRequest,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),

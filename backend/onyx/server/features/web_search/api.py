@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.configs.constants import PUBLIC_API_TAGS
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.db.web_search import (
@@ -23,6 +23,7 @@ from onyx.server.manage.web_search.models import (
     WebContentProviderView,
     WebSearchProviderView,
 )
+from onyx.server.slow_route_threads import in_slow_route_threads
 from onyx.tools.models import LlmOpenUrlResult, LlmWebSearchResult
 from onyx.tools.tool_implementations.open_url.models import WebContentProvider
 from onyx.tools.tool_implementations.open_url.onyx_web_crawler import (
@@ -154,9 +155,11 @@ def _get_active_content_provider(
 
 
 def _run_web_search(
-    request: WebSearchToolRequest, db_session: Session
+    request: WebSearchToolRequest,
 ) -> tuple[WebSearchProviderType, list[LlmWebSearchResult]]:
-    provider_view, provider = _get_active_search_provider(db_session)
+    # The provider can be slow: close the session before the first call.
+    with get_session_with_current_tenant() as db_session:
+        provider_view, provider = _get_active_search_provider(db_session)
 
     results: list[LlmWebSearchResult] = []
     for query in request.queries:
@@ -190,12 +193,12 @@ def _run_web_search(
 
 def _open_urls(
     urls: list[str],
-    db_session: Session,
 ) -> tuple[WebContentProviderType | None, list[LlmOpenUrlResult]]:
     # SSRF protection is handled inside the content provider (OnyxWebCrawler)
     # which uses ssrf_safe_get() to validate and fetch atomically,
     # preventing DNS rebinding attacks
-    provider_view, provider = _get_active_content_provider(db_session)
+    with get_session_with_current_tenant() as db_session:
+        provider_view, provider = _get_active_content_provider(db_session)
 
     try:
         docs = filter_web_contents_with_no_title_or_content(
@@ -227,10 +230,10 @@ def _open_urls(
 
 
 @router.post("/search")
+@in_slow_route_threads
 def execute_web_search(
     request: WebSearchToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> WebSearchWithContentResponse:
     """
     Perform a web search and immediately fetch content for the returned URLs.
@@ -240,7 +243,7 @@ def execute_web_search(
     If you want to selectively fetch content (i.e. let the LLM decide which URLs to read),
     use `/search-lite` and then call `/open-urls` separately.
     """
-    search_provider_type, search_results = _run_web_search(request, db_session)
+    search_provider_type, search_results = _run_web_search(request)
 
     if not search_results:
         return WebSearchWithContentResponse(
@@ -259,7 +262,7 @@ def execute_web_search(
             seen.add(url)
             urls_to_fetch.append(url)
 
-    content_provider_type, full_content_results = _open_urls(urls_to_fetch, db_session)
+    content_provider_type, full_content_results = _open_urls(urls_to_fetch)
 
     return WebSearchWithContentResponse(
         search_provider_type=search_provider_type,
@@ -270,30 +273,30 @@ def execute_web_search(
 
 
 @router.post("/search-lite")
+@in_slow_route_threads
 def execute_web_search_lite(
     request: WebSearchToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> WebSearchToolResponse:
     """
     Lightweight search-only endpoint. Returns search snippets and URLs without
     fetching page contents. Pair with `/open-urls` if you need to fetch content
     later.
     """
-    provider_type, search_results = _run_web_search(request, db_session)
+    provider_type, search_results = _run_web_search(request)
 
     return WebSearchToolResponse(results=search_results, provider_type=provider_type)
 
 
 @router.post("/open-urls")
+@in_slow_route_threads
 def execute_open_urls(
     request: OpenUrlsToolRequest,
     _: User = Depends(require_permission(Permission.READ_SEARCH)),
-    db_session: Session = Depends(get_session),
 ) -> OpenUrlsToolResponse:
     """
     Fetch content for specific URLs using the configured content provider.
     Intended to complement `/search-lite` when you need content for a subset of URLs.
     """
-    provider_type, results = _open_urls(request.urls, db_session)
+    provider_type, results = _open_urls(request.urls)
     return OpenUrlsToolResponse(results=results, provider_type=provider_type)
