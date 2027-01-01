@@ -17,6 +17,7 @@ from onyx.configs.constants import OnyxCeleryTask
 from onyx.connectors.connector_runner import ConnectorRunner
 from onyx.connectors.interfaces import CheckpointedConnector, CheckpointOutput
 from onyx.connectors.models import ConnectorCheckpoint, InputType
+from onyx.db import first_run_turns
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
 from onyx.db.first_run_turns import end_turn_for_waiting_first_run
@@ -242,6 +243,20 @@ def test_a_run_alone_keeps_the_slot(
     assert attempt.status == IndexingStatus.IN_PROGRESS
 
 
+def test_a_run_on_cloud_keeps_the_slot(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    short_turns: None,  # noqa: ARG001
+) -> None:
+    """The tenants share the slots, so the run would wait behind other tenants."""
+    pair = make_pair()
+    attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
+    _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
+    with patch.object(run_docfetching, "MULTI_TENANT", True):
+        pages = _fetch(attempt, _Worker(pair.id, leave=set()))
+    assert pages == list(range(_PAGES))
+
+
 def _running(
     db_session: Session, make_pair: Callable[[], ConnectorCredentialPair]
 ) -> IndexAttempt:
@@ -316,6 +331,19 @@ def test_a_run_that_would_not_continue_at_once_keeps_the_slot(
 
     db_session.refresh(attempt)
     assert attempt.status == status
+
+
+def test_a_run_keeps_the_slot_during_a_model_change(
+    db_session: Session, make_pair: Callable[[], ConnectorCredentialPair]
+) -> None:
+    attempt = _running(db_session, make_pair)
+    _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
+    with patch.object(
+        first_run_turns,
+        "get_secondary_search_settings",
+        return_value=get_current_search_settings(db_session),
+    ):
+        assert not _end_turn(db_session, attempt)
 
 
 def test_a_long_backlog_keeps_the_slot(
