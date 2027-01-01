@@ -46,7 +46,7 @@ test("goes through the slides, and the last button dismisses it", async () => {
   show("agents_in_customize_v1");
   await screen.findByText("Agents moved to Customize", { selector: "span" });
   await user.click(screen.getByText("Next", { selector: "button *" }));
-  await screen.findByText("Type @ to call an agent in any chat", {
+  await screen.findByText("Type @ in a chat to call an agent", {
     selector: "span",
   });
   await user.click(screen.getByRole("button", { name: "Got it" }));
@@ -57,6 +57,19 @@ test("goes through the slides, and the last button dismisses it", async () => {
   expect(fetchMock).toHaveBeenCalledWith("/api/notifications/7/dismiss", {
     method: "POST",
   });
+});
+
+test("the close button dismisses it one time", async () => {
+  const user = setupUser();
+  show("agents_in_customize_v1");
+  await user.click(await screen.findByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+  const dismissals = fetchMock.mock.calls.filter(([url]) =>
+    String(url).endsWith("/dismiss")
+  );
+  expect(dismissals).toHaveLength(1);
 });
 
 test("Escape dismisses it", async () => {

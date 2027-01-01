@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
 import type { PaginatedNotifications } from "@onyx-ai/shared/api";
 import { ANNOUNCEMENTS, type Announcement } from "@/lib/announcements/registry";
@@ -12,6 +12,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
  * says whether the page can show one. */
 export function useAnnouncement(enabled: boolean) {
   const [dismissed, setDismissed] = useState(false);
+  const sent = useRef(false);
   const { data } = useSWR<PaginatedNotifications>(
     enabled && !dismissed ? SWR_KEYS.productAnnouncements : null,
     errorHandlingFetcher,
@@ -29,7 +30,10 @@ export function useAnnouncement(enabled: boolean) {
     announcement: enabled && !dismissed ? announcement : null,
     dismiss: () => {
       setDismissed(true);
-      if (notificationId == null) return;
+      // The close button of a modal calls this twice: as a button and as a
+      // change of the modal.
+      if (notificationId == null || sent.current) return;
+      sent.current = true;
       // After a failure it shows again on the next page load.
       dismissNotification(notificationId).catch((error) =>
         console.error("Failed to dismiss the announcement:", error)

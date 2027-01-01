@@ -18803,7 +18803,7 @@
         "description": "Find, create and share agents next to your skills and integrations. Pinned agents stay in your sidebar."
       },
       "mention": {
-        "title": "Type @ to call an agent in any chat",
+        "title": "Type @ in a chat to call an agent",
         "description": "Mention one agent or several. Each one answers in the chat with its own instructions, knowledge and tools."
       },
       "link": "Open Agents"

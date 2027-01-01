@@ -42,8 +42,9 @@ def get_pinned_persona_ids(db_session: Session, user_id: UUID) -> list[int]:
 
 
 def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
-    """Whether the user pinned an agent, or has a chat with one other than the
-    built-in Assistant."""
+    """Whether the user pinned an agent, or started a chat with one other than
+    the built-in Assistant. An agent that a chat called does not count: Onyx can
+    call one by itself."""
     return bool(
         db_session.scalar(
             select(
@@ -52,6 +53,7 @@ def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
                     exists().where(
                         ChatSession.user_id == user_id,
                         ChatSession.onyxbot_flow.is_(False),
+                        ChatSession.spawned_by_message_id.is_(None),
                         ChatSession.persona_id != DEFAULT_PERSONA_ID,
                     ),
                 )

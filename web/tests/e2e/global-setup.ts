@@ -112,7 +112,13 @@ async function closeAnnouncements(ctx: APIRequestContext): Promise<void> {
   }
   const { notifications }: PaginatedNotifications = await res.json();
   for (const { id, dismissed } of notifications) {
-    if (!dismissed) await ctx.post(`/api/notifications/${id}/dismiss`);
+    if (dismissed) continue;
+    const dismissal = await ctx.post(`/api/notifications/${id}/dismiss`);
+    if (!dismissal.ok()) {
+      throw new Error(
+        `[global-setup] Failed to dismiss announcement ${id}: ${dismissal.status()}`
+      );
+    }
   }
 }
 

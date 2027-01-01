@@ -18803,7 +18803,7 @@
         "description": "Unter „Anpassen“ finden, erstellen und teilen Sie Ihre Agenten, neben Ihren Skills und Integrationen. Angeheftete Agenten bleiben in der Seitenleiste."
       },
       "mention": {
-        "title": "Mit @ rufen Sie in jedem Chat einen Agenten auf",
+        "title": "Mit @ rufen Sie im Chat einen Agenten auf",
         "description": "Erwähnen Sie einen oder mehrere Agenten. Jeder antwortet im Chat mit eigenen Anweisungen, eigenem Wissen und eigenen Tools."
       },
       "link": "Agenten öffnen"

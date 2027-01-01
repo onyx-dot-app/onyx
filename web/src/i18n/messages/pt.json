@@ -18803,7 +18803,7 @@
         "description": "Encontre, crie e compartilhe seus agentes em Personalizar, ao lado das suas habilidades e integrações. Os agentes fixados continuam na barra lateral."
       },
       "mention": {
-        "title": "Digite @ para chamar um agente em qualquer chat",
+        "title": "Digite @ em um chat para chamar um agente",
         "description": "Mencione um ou vários agentes. Cada um responde no chat com suas próprias instruções, conhecimentos e ferramentas."
       },
       "link": "Abrir agentes"

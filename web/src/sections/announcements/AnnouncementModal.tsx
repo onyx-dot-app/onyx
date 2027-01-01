@@ -29,7 +29,7 @@ function AnnouncementContent({
   const isLast = page === slides.length;
 
   return (
-    <Modal.Content width="md">
+    <Modal.Content width="md" height="lg">
       {/* Each image is mounted, so the next slide shows with no flash. */}
       {slides.map(({ image }) => (
         <Image
@@ -40,7 +40,11 @@ function AnnouncementContent({
           height={640}
           loading="eager"
           unoptimized
-          className={cn("h-auto w-full", image !== slide.image && "hidden")}
+          className={cn(
+            // On a low screen the buttons stay in view.
+            "h-auto w-full object-cover object-top [@media(max-height:40rem)]:max-h-[35dvh]",
+            image !== slide.image && "hidden"
+          )}
         />
       ))}
       <Modal.Header
