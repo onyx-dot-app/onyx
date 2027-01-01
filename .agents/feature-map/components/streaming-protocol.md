@@ -121,7 +121,10 @@ where it would wait, the event loop waits, and one step serializes what is
 ready and sends it as one body chunk, so a chunk can hold several lines. The
 step runs on the event loop only when `StreamPause.next_is_short` says so: live
 packets with a short line. Long packets, the preparation, the end of the turn
-and every cache read of a resumed stream run in a thread. `ChatDelivery.publish`
+and every cache read of a resumed stream run in a thread. The preparation of a
+turn can wait for a database slot, so it has its own threads
+(`server/query_and_chat/chat_backend.py:_preparation_threads`) and a burst of sends does not stop the
+other routes. `ChatDelivery.publish`
 ends a pause early through `server/stream_body.py:NotifyingQueue`. A new long
 body that waits must use `stream_body`. In-process callers read the same
 `ChatStream` as a blocking iterator.

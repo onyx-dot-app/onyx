@@ -115,6 +115,39 @@ def test_waiting_chat_streams_hold_no_thread() -> None:
     assert bodies == [expected] * _STREAMS
 
 
+def test_turns_that_wait_in_their_preparation_hold_no_api_thread() -> None:
+    """In a burst, the turns wait for a database slot before their first packet.
+    The other routes must not wait with them."""
+    started = threading.Semaphore(0)
+    slot = threading.Event()
+
+    def turn(reader: ChatStream, reader_future: Future[ChatStream]) -> AnswerStream:
+        started.release()
+        slot.wait(10)
+        yield from _turn(reader, reader_future)
+
+    def body() -> AsyncIterator[Any]:
+        reader = ChatStream()
+        reader.publish(_delta("last"))
+        reader.publish(_StreamStatus.DONE)
+        reader_future = Future[ChatStream]()
+        return chat_backend._stream_chat_response(
+            turn(reader, reader_future), reader_future
+        ).body_iterator.__aiter__()
+
+    async def run() -> tuple[int, list[list[str]]]:
+        readers = [asyncio.create_task(_collect(body())) for _ in range(_STREAMS)]
+        for _ in range(int(chat_backend._preparation_threads.total_tokens)):
+            assert await asyncio.to_thread(started.acquire, timeout=5)
+        held = to_thread.current_default_thread_limiter().borrowed_tokens
+        slot.set()
+        return held, await asyncio.gather(*readers)
+
+    held, bodies = asyncio.run(run())
+    assert held == 0
+    assert bodies == [[get_json_line(_delta("last").model_dump())]] * _STREAMS
+
+
 def test_waiting_resumed_streams_hold_no_thread() -> None:
     cache = FakeCache()
     session_id = uuid4()

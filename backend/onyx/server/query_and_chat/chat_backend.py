@@ -9,6 +9,7 @@ from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
+from anyio import CapacityLimiter
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -1214,6 +1215,12 @@ def _packets_and_pauses(
         yield packet
 
 
+# A turn can wait for a database slot in its preparation (`session_slots.py`).
+# In a burst, these waits would take every thread of the API threadpool. The
+# number is above the 16 slots of the default pool, so no slot stays empty.
+_preparation_threads = CapacityLimiter(20)
+
+
 def _stream_chat_response(
     packets: AnswerStream,
     reader_future: Future[ChatStream],
@@ -1247,7 +1254,8 @@ def _stream_chat_response(
             logger.debug("Stream generator finished")
 
     return StreamingResponse(
-        stream_body(stream_generator()), media_type="text/event-stream"
+        stream_body(stream_generator(), _preparation_threads),
+        media_type="text/event-stream",
     )
 
 

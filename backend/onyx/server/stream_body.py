@@ -16,7 +16,7 @@ import queue
 from collections.abc import AsyncGenerator, Callable, Generator
 from typing import NamedTuple, TypeVar
 
-from starlette.concurrency import run_in_threadpool
+from anyio import CapacityLimiter, to_thread
 
 T = TypeVar("T")
 
@@ -121,10 +121,15 @@ async def _wait(pause: StreamPause) -> None:
 
 async def stream_body(
     body: Generator[str | StreamPause, None, None],
+    first_step_threads: CapacityLimiter | None = None,
 ) -> AsyncGenerator[str, None]:
     """The text of `body`, in order, as an async response body. The chunks of
     one step go out together. `body` closes in a thread when the client
-    disconnects."""
+    disconnects.
+
+    A body whose first step can wait long gives `first_step_threads`, so that
+    this wait takes no thread of the API threadpool."""
+    threads = first_step_threads
     next_is_short: Callable[[], bool] | None = None
     try:
         while True:
@@ -134,7 +139,8 @@ async def stream_body(
                     # A stream that is always ready must let other requests run.
                     await asyncio.sleep(0)
             else:
-                step = await run_in_threadpool(_run_step, body)
+                step = await to_thread.run_sync(_run_step, body, limiter=threads)
+                threads = None
             if step.chunks:
                 yield "".join(step.chunks)
             if step.error is not None:
