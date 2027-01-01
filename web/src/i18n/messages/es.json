@@ -16171,7 +16171,7 @@
         "title": "Navegador predeterminado"
       },
       "defaultModel": {
-        "description": "Se usa de forma predeterminada en las sesiones nuevas. Solo se aplica a usted.",
+        "description": "Se usa de forma predeterminada en las sesiones nuevas. Solo se aplica a ti.",
         "title": "Modelo de chat"
       },
       "defaultReasoningLevel": {
