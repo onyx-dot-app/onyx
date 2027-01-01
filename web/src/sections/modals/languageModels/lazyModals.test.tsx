@@ -44,6 +44,7 @@ test("a failed download closes the modal with an error, and the next open tries 
 });
 
 test("a modal opened before the preload ends shows when it loads", async () => {
+  preloadProviderModals();
   const { Modal } = getProvider("openai");
   render(<Modal />);
   expect(screen.queryByText("OpenAI setup")).not.toBeInTheDocument();
