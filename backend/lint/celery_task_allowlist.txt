@@ -155,7 +155,7 @@ beat check-for-scheduled-capability-checks: Starts due capability checks every 5
 beat check-for-stale-capability-runs: Retires stale check runs every 10 minutes.
 beat cleanup-old-capability-check-runs: Deletes old check runs daily.
 beat check-for-unused-hosted-pages: Warns about and deletes unused hosted pages and old page versions, one batch a run.
-beat cleanup-stale-draft-credentials: Deletes stale draft credentials every 30 days.
+beat cleanup-stale-draft-credentials: Deletes stale draft credentials every hour.
 beat check-for-staged-connector-file-cleanup: Deletes unused staged connector files every hour.
 beat check-ttl-management: Starts chat retention cleanup on its configured interval.
 beat export-query-history-cleanup-task: Cleans query history export rows every hour.
