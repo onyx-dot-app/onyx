@@ -1,0 +1,180 @@
+---
+title: "Spending Limits"
+description: "Cap LLM token or cost usage for the workspace, each user, or a group"
+icon: "dollar-sign"
+---
+
+## Overview
+
+Spending limits cap how many LLM tokens, or how much LLM cost, Onyx spends in a reset period. When a limit is reached, Onyx blocks new LLM requests until the period resets.
+
+<Info>
+  **Enterprise Plan Feature**
+
+  Spending limits require an Enterprise plan. Onyx Cloud includes them. [View plans](/admins/billing/overview).
+</Info>
+
+To manage limits, open the **Admin Panel** and select **Spending Limits** under **Usage**.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/spending_limits.webp"
+  alt="The Spending Limits page with Workspace Limits selected and the workspace cards visible"
+/>
+
+## Limit cards
+
+Select **Workspace Limits** or **Group Limits** to see its cards. The page shows only cards that have limits. Each limit is one row with its models, amount, and reset period. Shared budget rows also show the percentage used. On **Workspace Limits**, the **Shared Budget** and **Per-User Limit** cards show the workspace limits. On **Group Limits**, one card shows both the shared budget and the per-member limits of a group.
+
+| Card | Who it caps |
+| --- | --- |
+| **Workspace Limits → Shared Budget** | All users, groups, and API keys together |
+| **Workspace Limits → Per-User Limit** | Each user on their own |
+| **Group Limits → Shared Group Budget** | All members of one group together |
+| **Group Limits → Per-Member Limit** | Each member of one group on their own |
+
+Each card holds one or more limits. Each limit has a reset period and a cost limit, a token limit, or both. A limit with both budgets blocks when the first one is reached.
+
+## Reset Periods
+
+All periods use UTC.
+
+| Period | Resets |
+| --- | --- |
+| **Daily** | Every day at 00:00 UTC |
+| **Weekly** | Every Monday at 00:00 UTC |
+| **Monthly** | On the 1st of every month at 00:00 UTC |
+
+## Create or change a limit
+
+<Steps>
+  <Step title="Open the limit">
+    To add a limit, click **Add Limit** at the top of the page, then select **Shared Budget**, **Per-User Limit**, or **Group Limit**. For a group limit, select the group, then select **Shared Group Budget** or **Per-Member Limit** in the dialog.
+
+    To change a limit that exists, click its row on the card.
+  </Step>
+  <Step title="Choose the models">
+    Under **Models**, select one or more models. Leave **Models** empty to limit all models.
+  </Step>
+  <Step title="Set the budget">
+    Select the **Reset Period**. Enter a **Cost Limit** in USD, a **Token Limit** in thousands of tokens, or both.
+
+    For a new limit, **Reset Period** starts at the first period that the card has no limit for with the same models and **When Reached**. If you change the group or the card type before you select a period, the dialog selects the first free period again. A cost limit can be less than one cent.
+
+    A cost limit on selected models needs a price for each model. Onyx uses the price from its model catalog, or a cost override that you set on the [Default Models](/admins/ai_models/overview#default-models) page. If a model has no price, its usage never reaches a cost limit, so Onyx does not save the limit. Set a cost override for the model, or use a token limit.
+  </Step>
+  <Step title="Check which models share the budget">
+    The selected models share one budget. For example, two models with a \$100 daily budget can spend \$100 combined each day. When they reach the budget, Onyx blocks new requests for those models.
+
+    Each provider has a separate model entry. For example, Opus 5.5 from Anthropic and Opus 5.5 from OpenRouter are separate choices.
+
+    Usage also counts toward any other applicable limits.
+  </Step>
+  <Step title="Save">
+    Click **Create Limit** for a new limit, or **Save** for a limit that exists. The limit applies at once.
+  </Step>
+</Steps>
+
+For the same selection of models and reset period, a card can hold one limit that blocks and one **Notify Only** limit. Different selections can overlap. For example, one daily limit can apply to models A and B, and another to model B alone.
+
+To remove a limit, click its row, then click **Delete Limit**. Onyx stops enforcing the limit at once.
+
+## Alerts
+
+To get a notification instead of a block, set **When Reached** to **Notify Only** when you create or change a limit. Usage continues after an alert limit is reached.
+
+When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. The notification opens **Spending Limits**, or the group's page for a group limit.
+
+Onyx sends one notification for each alert limit in each reset period. For a per-user or per-member alert, it sends one for each user who reaches it. The notification shows on the next request after usage reaches the limit.
+
+If Onyx cannot read usage for a check that has only alert limits, it logs the error, the request continues, and a later request in the same reset period tries again. A check that also has a limit that blocks fails the request instead.
+
+A group's per-member alert replaces the workspace per-user alert of the same kind for the same models, reset period and unit, as a per-member limit replaces a per-user limit. The kind is the percentage, or a fixed amount, so a group's fixed-amount alert does not replace a workspace 80% alert, and both can notify. An alert never replaces a limit that blocks.
+
+On the card, an alert limit shows an **Alert** badge. Alert limits do not count toward the budget on a user's **Usage** page.
+
+Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100, and send no `cost_budget_cents` or `token_budget`. The alert uses the budgets, usage and reset of the limit on the same card with the same models and reset period. To reset its usage, reset that limit. When a group's per-member limit replaces that limit for a user, the alert stops for that user too. Change these alerts through the API.
+
+## Turn off a card
+
+To pause the limits on a card, click the more actions icon on the card, then click **Turn Off Limits**. On a group card, select the shared budget or the per-member limits. The card keeps its limits and shows that they are off. To turn the limits on again, click **Re-enable**, or use the same menu.
+
+## Reset a limit's usage
+
+To let users continue before a limit's next reset, click the limit's row, open **Usage This Period**, and click **Reset Limit Usage Now**.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/spending_limits_reset.webp"
+  alt="The Edit Limit dialog with the When Reached field, Usage This Period open, and the Reset Limit Usage Now button"
+/>
+
+The limit then counts usage from now until its next reset. Onyx keeps the usage records, so usage reports and exports do not change.
+
+A limit keeps its reset when you save it with the same period and model selection, also when you change its amount or **When Reached**. If either changes, the limit counts usage from the start of its period.
+
+A reset applies to everyone the limit covers. For a per-user limit, each user's usage counts from the time of the reset.
+
+Admins can reset any limit, except a percentage alert, which follows the reset of its limit. Group managers can reset the limits on their group's **Shared Group Budget**.
+
+## How limits combine
+
+Onyx checks these rules before each LLM request. The user must pass all of them:
+
+- **Workspace shared budget.** The budget must have room. When it is full, Onyx blocks all users.
+- **Group shared budgets.** When the user's groups have shared budgets for a period, one of them must have room. A user in several groups can continue while any one of these budgets has room.
+- **Per-user allowance.** Onyx compares budgets with the same period, unit, and model selection. It uses the largest per-member limit among the user's groups. If no group sets that budget, Onyx uses the workspace per-user limit.
+- **Model budgets.** A model budget adds usage across its selected models and blocks requests for those models when full.
+
+API keys and other shared accounts use only the workspace shared budget.
+
+<Note>
+  Spending limits count LLM usage from chat, agents, the Slack bot, and the API. Craft adds no new usage, but Craft usage recorded earlier in the current period still counts. Onyx records usage a few seconds after each response, so a user can go slightly over a budget before the block applies.
+</Note>
+
+## Group pages
+
+Each group's page under **Groups** has a **Spending Limits** section. One card lists the group's shared budget and per-member limits. Click **Add Limit** on the card to add a limit to that group.
+
+- Group managers can change the **Shared Group Budget**.
+- Only admins can change the **Per-Member Limit**, because it can give a member more than the workspace per-user limit.
+
+## API
+
+The `/admin/spending-limits` API manages the same cards. It replaces the `/admin/token-rate-limits` API, which Onyx removed.
+
+| Method and path | Action |
+| --- | --- |
+| `GET /admin/spending-limits` | Lists the workspace cards and every group's cards |
+| `GET /admin/spending-limits/groups/{group_id}` | Gets one group's cards |
+| `POST /admin/spending-limits/workspace/pool/limits` | Adds a limit to the workspace shared budget |
+| `POST /admin/spending-limits/workspace/per-user/limits` | Adds a limit to the workspace per-user limits |
+| `POST /admin/spending-limits/groups/{group_id}/pool/limits` | Adds a limit to a group's shared budget |
+| `POST /admin/spending-limits/groups/{group_id}/per-member/limits` | Adds a limit to a group's per-member limits |
+| `PATCH /admin/spending-limits/limits/{limit_id}` | Changes one limit |
+| `DELETE /admin/spending-limits/limits/{limit_id}` | Removes one limit |
+| `POST /admin/spending-limits/limits/{limit_id}/reset-usage` | Counts one limit's usage from now |
+| `PATCH /admin/spending-limits/workspace/pool` | Turns the workspace shared budget on or off |
+| `PATCH /admin/spending-limits/workspace/per-user` | Turns the workspace per-user limits on or off |
+| `PATCH /admin/spending-limits/groups/{group_id}/pool` | Turns a group's shared budget on or off |
+| `PATCH /admin/spending-limits/groups/{group_id}/per-member` | Turns a group's per-member limits on or off |
+| `DELETE /admin/spending-limits/groups/{group_id}` | Removes all of a group's limits |
+| `GET /admin/spending-limits/users/{user_id}/effective` | Shows the limits that apply to one user |
+
+Each write returns the card that holds the limit, except `DELETE /admin/spending-limits/groups/{group_id}`, which returns no card. A group manager can call the routes for their group's shared budget and its limits. All other writes need an admin.
+
+`PATCH /admin/spending-limits/limits/{limit_id}` and `POST /admin/spending-limits/limits/{limit_id}/reset-usage` can also take `expected_period` and `expected_model_configuration_ids`, the period and models you last read. If another change moved the limit to a different period or different models since, Onyx refuses the change with status 409. Read the limit again and retry.
+
+<Warning>
+  Onyx removed the `PUT` routes that replaced every limit on a card, and the `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` route. Update scripts and Terraform to add, change, and remove one limit at a time, and to reset usage through `POST /admin/spending-limits/limits/{limit_id}/reset-usage`.
+</Warning>
+
+To add or change a limit, send its `period` and a `cost_budget_cents` (in cents), a `token_budget` (in thousands of tokens), or both. A percentage alert sends `threshold_percent` instead, with neither budget. A new limit is on or off as its card is.
+
+To turn a card on or off, send `{"enabled": true}` or `{"enabled": false}`. The card keeps the limits it shows. A card with limits that are on shows only those, and a switch deletes its limits that are off, so turning the card on again never turns on limits you did not see.
+
+Turning a card on fails if a cost-only limit on specific models has no price for one of them. Set a cost override under **Default Models**, or add a token budget to that limit. Onyx refuses a request body with a field it does not know, such as the removed `model_configuration_id`.
+
+To limit specific models, set `model_configuration_ids` to a list of up to 500 configuration IDs. Each ID identifies a model on one configured provider. For all models, send an empty list or omit the field. A cost budget on models with no price fails with a `400` error. The `GET` responses list those models in `unpriced_model_configuration_ids`.
+
+The API returns the selected IDs and corresponding labels in `model_configuration_ids` and `model_names`. Both lists are empty for an all-models limit.
