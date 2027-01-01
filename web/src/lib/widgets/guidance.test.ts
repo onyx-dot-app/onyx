@@ -10,11 +10,11 @@ import {
   WIDGET_MORPH_LIBRARY,
 } from "@onyx-ai/shared/widgets";
 
-// The model's guidance for visuals teaches the frame's variables, classes,
+// The artifact skill's design guide teaches the frame's variables, classes,
 // libraries, icons and functions; this keeps it and the web in step.
 const GUIDANCE_DIR = path.join(
   __dirname,
-  "../../../../backend/onyx/tools/tool_implementations/widgets/guidance"
+  "../../../../backend/onyx/skills/builtin/artifact/guide"
 );
 
 const { WIDGET_LIBRARIES, WIDGET_ICONS, widgetLibrarySource } =
@@ -186,15 +186,20 @@ test("the guidance names exactly the frame's window.onyx functions", () => {
     found.filter((m) => m.depth === depth).map((m) => m.name)
   );
   const named = new Set(
-    Array.from(guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)/g), ([, n]) => n!)
+    Array.from(
+      guidanceText().matchAll(/\bonyx\.([a-zA-Z]+)|\b(openLink)\(/g),
+      ([, member, global]) => (member ?? global)!
+    )
   );
   expect(members.size).toBeGreaterThan(3);
   // The artifact skill names the saved data and the data requests, which
-  // only a page has.
+  // only a page has. Only saved visuals send a prompt; the skill says that a
+  // page cannot.
+  named.add("sendPrompt");
   expect([...named, "data", "request"].sort()).toEqual([...members].sort());
   expect(readFileSync(HOSTED_PAGE_SKILL, "utf8")).toContain("onyx.request(");
+  expect(guidanceText()).toContain("openLink(");
   for (const global of ["sendPrompt", "openLink"]) {
-    expect(guidanceText()).toContain(`${global}(`);
     expect(WIDGET_BRIDGE_SCRIPT).toContain(
       `Object.defineProperty(window, "${global}"`
     );

@@ -1,19 +1,19 @@
 ---
 name: artifact
-description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer (use show_widget), or for an HTML file that the user only wants to download."
+description: "Use this skill when the user wants an artifact, a published artifact, or a web page that they keep and open again: a dashboard, a report page, a tracker, a calculator or another small app. It also applies when they say 'publish this as an artifact', site, web app, landing page or 'something I can open by a link'. It covers how to write one HTML file that Onyx publishes as an artifact, how to publish and update it, how the page keeps saved data and reads live data of a connected app, and what a published artifact cannot do. Do not use it for a chart or diagram inside the answer, which you write in the reply itself, or for an HTML file that the user only wants to download."
 ---
 
 # Published artifacts
 
 A published artifact is one HTML file that you publish from this chat as a file and then publish as an artifact. A published artifact runs with its scripts in the file's tab of this chat, and in its own window at a link that stays the same and ends in `/artifacts/<id>`. Both show the newest version of the file. When you talk to the user, call it an artifact. In this skill, "the page" is the artifact's HTML document.
 
-A published artifact runs in the same sandboxed frame as a `show_widget` visual, with the same design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
+A published artifact runs in a sandboxed frame with the Onyx design system. A page written for that frame looks like part of Onyx in light and dark mode, with no styling work from you.
 
 > **Path convention**: Run all commands from your working directory, the chat session folder. The skill files are read-only at `${CLAUDE_SKILL_DIR}/`. Never `cd` into the skill directory.
 
 ## Steps
 
-1. **Read the design guide.** Call the visuals guide tool, which is named `read_me` or `read_widget_guide`, with the `modules` that the page uses: `chart` for charts, stat tiles and dashboards, `interactive` for filters, calculators and other controls, `data_viz` for custom data visuals with D3. Add `mockup` only for a page that imitates an application screen. The whole guide applies to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual). In a chat that has no such tool, keep to the classes and patterns of `template.html`.
+1. **Read the design guide.** Read `${CLAUDE_SKILL_DIR}/guide/core.md` and the modules beside it that the page uses: `chart.md` for charts, stat tiles and dashboards, `interactive.md` for filters, calculators and other controls, `data_viz.md` for custom data visuals with D3. Add `mockup.md` only for a page that imitates an application screen. The modules describe a small visual inside a chat answer. All of their rules apply to a page, except the rows of [A page is not a visual](#a-page-is-not-a-visual).
 2. **Get the content.** For real data, read the files, run the searches and call the tools first, then put the values in the page: a published artifact cannot load anything from the web when it runs. For made-up data, write one data block and derive every number, chart and table from it, so they agree under every filter. A tool with no data, such as a calculator, skips this step. What changes after you publish, such as entries that people make in the page, goes in the page's [saved data](#saved-data). Data that the page must read new from a connected app each time it opens comes through a [data request](#data-requests).
 3. **Write the file.** Copy `${CLAUDE_SKILL_DIR}/template.html` to `<name>.html` in the working directory and change it. The name is lowercase with hyphens, such as `pipeline-review.html`.
 4. **Check it.** Run `node ${CLAUDE_SKILL_DIR}/scripts/check_page.js <name>.html`. Fix every error. Fix every warning too, unless it is a false alarm. The checker reads the file and does not run it, so read your script once more for a crash on empty or missing data.
@@ -53,7 +53,7 @@ Everyone who opens the artifact sees the new version at once. Do not publish the
 
 ## A page is not a visual
 
-| | Visual (`show_widget`) | Published artifact |
+| | Visual in an answer | Published artifact |
 |---|---|---|
 | Code | An HTML fragment, at most 64 KB | A whole HTML file, at most 5 MiB |
 | Document | Onyx supplies all of it | Onyx still supplies the head: the charset, the viewport, the fonts and the theme. From your `<head>`, only `<style>` and `<script>` elements have an effect |

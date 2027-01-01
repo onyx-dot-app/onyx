@@ -1,18 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { test, expect } from "@tests/e2e/chat/fixtures";
+import type { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { AnswerCard } from "@tests/e2e/pages/AnswerCard";
 import { ChatVisual } from "@tests/e2e/pages/ChatVisual";
-import {
-  addMockLlmConversation,
-  mockLlmNonce,
-  releaseMockLlmGate,
-  type MockLlmReply,
-} from "@tests/e2e/utils/mockLlm";
+import { addMockLlmConversation, mockLlmNonce } from "@tests/e2e/utils/mockLlm";
 
-// `show_widget` is a direct tool in both modes, so one native call serves
-// code mode on and off. CI runs `@code-mode` specs in both.
-const SHOW_WIDGET = "show_widget";
-
+// Models no longer draw these visuals (they write `dil` cards), but saved
+// chats hold them. Each test loads a chat whose answer has a saved visual.
 const SVG_WIDGET = [
   '<svg viewBox="0 0 400 200" role="img">',
   "<title>Revenue bars</title>",
@@ -45,17 +41,6 @@ const COUNTER_WIDGET = [
   "});",
   "</script>",
 ].join("\n");
-
-// The mock LLM holds its stream after the first third of the arguments: the
-// first paragraph arrives, the rest and the script after the release.
-const STREAMING_WIDGET = [
-  // A model that moved the box 6px up and left its texts at the old place.
-  '<svg viewBox="0 0 680 70"><g class="node tone-3"><rect x="60" y="12" width="160" height="56" transform="translate(0,-6)"/><text x="140" y="40">Postgres</text><text x="140" y="58">Primary data</text></g></svg>',
-  '<p id="first">First part</p>',
-  ...Array.from({ length: 30 }, (_, i) => `<p class="later">Row ${i}</p>`),
-  '<p id="ran">not run</p>',
-  "<script>document.getElementById('ran').textContent = 'ran';</script>",
-].join("");
 
 // A themed chart in a card, which samples its own pixels: a bar in a CSS
 // variable and a grid line, again after each theme change. A second card's
@@ -191,52 +176,78 @@ const visualTest = test.extend<{ sessionId: string }>({
   },
 });
 
-/** Scripts a turn that draws one visual, then sends the question for it. */
-async function askForVisual(
-  chatPage: {
-    inputBar: { fill(text: string): Promise<void>; send(): Promise<void> };
-  },
+/** The saved visuals of each page, by the text of their answer. */
+const savedVisuals = new WeakMap<Page, Map<string, object>>();
+
+/** Sends a question, then loads the chat with a saved visual in its answer. */
+async function openSavedVisual(
+  chatPage: ChatPage,
   title: string,
-  widgetCode: string,
-  { pause }: { pause?: string } = {}
+  widgetCode: string
 ): Promise<void> {
+  const { page } = chatPage;
+  const saved = savedVisuals.get(page) ?? new Map<string, object>();
+  if (!savedVisuals.has(page)) {
+    savedVisuals.set(page, saved);
+    await page.route("**/api/chat/get-chat-session/*", async (route) => {
+      const response = await route.fetch();
+      const chat: { packets: object[][] } = await response.json();
+      const placement = { turn_index: 0, tab_index: 0 };
+      await route.fulfill({
+        response,
+        json: {
+          ...chat,
+          packets: chat.packets.map((packets) => {
+            const text = JSON.stringify(packets);
+            const visual = [...saved].find(([answer]) =>
+              text.includes(answer)
+            )?.[1];
+            return visual
+              ? [
+                  { placement, obj: visual },
+                  { placement, obj: { type: "section_end" } },
+                  ...packets.map((packet) => ({
+                    ...packet,
+                    placement: { turn_index: 1, tab_index: 0 },
+                  })),
+                ]
+              : packets;
+          }),
+        },
+      });
+    });
+  }
   const nonce = mockLlmNonce();
-  const callId = `call-${nonce}`;
-  const call: MockLlmReply = {
-    tool_calls: [
-      {
-        id: callId,
-        name: SHOW_WIDGET,
-        arguments: { title, widget_code: widgetCode },
-      },
-    ],
-    conditions: { offers: [SHOW_WIDGET] },
-    ...(pause && { pause_after_first_chunk: pause }),
-  };
+  const answer = `Here it is. ${nonce}`;
   await addMockLlmConversation({
     name: nonce,
     conditions: { prompt_contains: [nonce] },
-    replies: [
-      call,
-      { text: "Here it is.", conditions: { has_results_for: [callId] } },
-    ],
+    replies: [{ text: answer }],
   });
   await chatPage.inputBar.fill(`Draw it. ${nonce}`);
   await chatPage.inputBar.send();
+  await chatPage.expectAnswerDone(answer);
+  saved.set(answer, {
+    type: "show_widget_start",
+    title,
+    widget_code: widgetCode,
+    complete: true,
+  });
+  await page.reload();
 }
 
 visualTest(
-  "an SVG and a Chart.js visual render, fit the column and come back on reload @code-mode",
+  "an SVG and a Chart.js visual render, fit the column and come back on reload",
   async ({ chatPage, page, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "revenue_bars", SVG_WIDGET);
+    await openSavedVisual(chatPage, "revenue_bars", SVG_WIDGET);
     const svg = new ChatVisual(chatPage.aiMessage(0));
     await expect(svg.iframe).toBeVisible();
     await expect(svg.frameText("svg title")).toHaveText("Revenue bars");
     // A 2:1 drawing across the column.
     await svg.expectSize([200, 600]);
 
-    await askForVisual(chatPage, "sales_chart", CHART_WIDGET);
+    await openSavedVisual(chatPage, "sales_chart", CHART_WIDGET);
     const chart = new ChatVisual(chatPage.aiMessage(1));
     await expect(chart.frameText("#library")).toHaveText(/^Chart\.js 4\./);
     // The height follows the 240px chart and its caption.
@@ -249,55 +260,12 @@ visualTest(
 );
 
 visualTest(
-  "a visual draws in while the model writes it, then runs its scripts without reloading @code-mode",
-  async ({ chatPage, page, sessionId }) => {
-    await chatPage.goto(sessionId);
-    const gate = mockLlmNonce();
-    await askForVisual(chatPage, "streaming", STREAMING_WIDGET, {
-      pause: gate,
-    });
-    try {
-      const visual = new ChatVisual(chatPage.messageRows.last());
-      await expect(visual.card).toHaveAttribute("data-state", "streaming");
-      await expect(visual.frameText("#first")).toHaveText("First part");
-      await expect(visual.frameText("#ran")).toHaveCount(0);
-      // A mark on the drawn element: the same element after the code is
-      // complete means the document was morphed, not reloaded.
-      const first = visual.frameText("#first");
-      await first.evaluate((element) => {
-        (element as unknown as { mark: number }).mark = 1;
-      });
-      await visual.expectNodeTextCentered();
-
-      await releaseMockLlmGate(gate);
-      await expect(visual.frameText("#ran")).toHaveText("ran");
-      await visual.expectNodeTextCentered();
-      // The arrowhead that diagrams use outlives every render of the body.
-      await expect(visual.frameText("#onyx-arrow")).toHaveCount(1);
-      await expect(visual.card).toHaveAttribute("data-state", "complete");
-      expect(
-        await first.evaluate(
-          (element) => (element as unknown as { mark?: number }).mark
-        )
-      ).toBe(1);
-
-      await page.reload();
-      await expect(
-        new ChatVisual(chatPage.aiMessage(0)).frameText("#ran")
-      ).toHaveText("ran");
-    } finally {
-      await releaseMockLlmGate(gate);
-    }
-  }
-);
-
-visualTest(
   "a chart paints CSS colours, follows a theme switch and switches to a table",
   async ({ chatPage, page, sessionId }) => {
     await ChatVisual.followSystemTheme(page);
     await page.emulateMedia({ colorScheme: "light" });
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "colours", CHART_COLOUR_WIDGET);
+    await openSavedVisual(chatPage, "colours", CHART_COLOUR_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     const result = visual.frameText("#result");
     const sampled = async () =>
@@ -333,15 +301,13 @@ visualTest(
 // edges whose plain-text labels sat on boxes; and the guide's example. Each
 // with how far a label may sit from its edge: in the curves, the gap between
 // App server A and the DB is narrower than "queries", so it sits just above.
-const GUIDE_DIAGRAM = /```svg\n([\s\S]*?)```/.exec(
-  readFileSync(
-    path.join(
-      __dirname,
-      "../../../../backend/onyx/tools/tool_implementations/widgets/guidance/diagram.md"
-    ),
-    "utf8"
-  )
-)![1]!;
+const GUIDE_DIAGRAM = readFileSync(
+  path.join(
+    __dirname,
+    "../../../src/lib/widgets/__fixtures__/guide-diagram.svg"
+  ),
+  "utf8"
+);
 
 const DIAGRAMS: Array<[string, number]> = [
   [
@@ -648,7 +614,7 @@ visualTest(
   async ({ chatPage, page, sessionId }) => {
     await chatPage.goto(sessionId);
     for (const [index, [code, reach]] of DIAGRAMS.entries()) {
-      await askForVisual(chatPage, `diagram_${index}`, code);
+      await openSavedVisual(chatPage, `diagram_${index}`, code);
       // By its frame: a long chat does not keep every earlier message.
       const visual = new ChatVisual(
         chatPage.messageRows.filter({
@@ -683,7 +649,7 @@ visualTest(
   "a visual's frame fits its content with its margins, without scrolling",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "fitted",
       '<div class="card" style="margin: 12px 0"><h3>Margins</h3><p>Body</p></div>' +
@@ -747,7 +713,7 @@ visualTest(
   "a visual that grows shows no scrollbar until it passes its height limit",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "growing", GROWING_WIDGET);
+    await openSavedVisual(chatPage, "growing", GROWING_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.frameText("#flashes")).toHaveText("flashes 0");
 
@@ -778,46 +744,6 @@ visualTest(
   }
 );
 
-// An empty element that a script fills once the code is complete: the
-// first third of the arguments holds the element and part of the script.
-const SCRIPT_FILLED_WIDGET =
-  '<div id="k" class="grid"></div><script>' +
-  'const kpis = [["Revenue", "$190k"], ["Growth", "+12%"], ["Churn", "2.1%"]];' +
-  Array.from({ length: 12 }, (_, i) => `const unused${i} = ${i};`).join("") +
-  "document.getElementById('k').innerHTML = kpis.map(([l, v]) => " +
-  "'<div class=\"tile\"><span class=\"label\">' + l + '</span><span class=\"stat\">' + v + '</span></div>').join('');" +
-  "</script>";
-
-visualTest(
-  "a visual with nothing to draw yet shows a placeholder until it draws @code-mode",
-  async ({ chatPage, sessionId }) => {
-    await chatPage.goto(sessionId);
-    const gate = mockLlmNonce();
-    await askForVisual(chatPage, "kpis", SCRIPT_FILLED_WIDGET, {
-      pause: gate,
-    });
-    try {
-      const visual = new ChatVisual(chatPage.messageRows.last());
-      await expect(visual.card).toHaveAttribute("data-state", "streaming");
-      await expect(visual.iframe).toHaveAttribute("data-ready", "true");
-      await expect(visual.placeholder).toBeVisible();
-      await expect(visual.placeholder).toHaveAttribute("aria-busy", "true");
-      // The placeholder alone gives the card its height.
-      const [card, drawing] = await Promise.all([
-        visual.card.boundingBox(),
-        visual.placeholder.boundingBox(),
-      ]);
-      expect(Math.round(card!.height)).toBe(Math.round(drawing!.height));
-
-      await releaseMockLlmGate(gate);
-      await expect(visual.frameText(".stat").first()).toHaveText("$190k");
-      await expect(visual.placeholder).toHaveCount(0);
-    } finally {
-      await releaseMockLlmGate(gate);
-    }
-  }
-);
-
 // A model's own SVG paint and D3's axis attributes, hidden elements, and
 // the frame's defaults for shapes without attributes.
 const SVG_ATTRIBUTES_WIDGET = `<svg viewBox="0 0 680 120">
@@ -835,7 +761,7 @@ visualTest(
   "a visual's SVG attributes win over the frame's defaults, and hidden elements hide",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "attributes", SVG_ATTRIBUTES_WIDGET);
+    await openSavedVisual(chatPage, "attributes", SVG_ATTRIBUTES_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.iframe).toHaveAttribute("data-ready", "true");
     const style = (selector: string, property: string) =>
@@ -863,7 +789,7 @@ visualTest(
   "a narrow diagram keeps its text size when its view fits",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "narrow",
       '<svg viewBox="0 0 680 400"><g class="node" id="a"><rect x="40" y="160" width="160" height="56"/><text id="name">Small</text></g></svg>'
@@ -886,52 +812,11 @@ visualTest(
   }
 );
 
-// A diagram with an empty band at the top, whose first boxes draw while
-// the rest is still being written.
-const SHIFTING_DIAGRAM =
-  '<svg viewBox="0 0 680 420">' +
-  '<g class="node" id="first"><rect x="40" y="160" width="160" height="56"/><text>First</text></g>' +
-  Array.from(
-    { length: 6 },
-    (_, i) =>
-      `<g class="node" id="n${i}"><rect x="${240 + (i % 2) * 220}" y="${160 + Math.floor(i / 2) * 70}" width="160" height="56"/><text>Box ${i}</text></g>`
-  ).join("") +
-  "</svg>";
-
-visualTest(
-  "a diagram that draws in keeps its boxes in place when its code completes @code-mode",
-  async ({ chatPage, sessionId }) => {
-    await chatPage.goto(sessionId);
-    const gate = mockLlmNonce();
-    await askForVisual(chatPage, "steady", SHIFTING_DIAGRAM, { pause: gate });
-    try {
-      const visual = new ChatVisual(chatPage.messageRows.last());
-      await expect(visual.card).toHaveAttribute("data-state", "streaming");
-      const first = visual.frameText("#first rect");
-      await expect(first).toBeVisible();
-      const top = async () => {
-        const [frame, box] = await Promise.all([
-          visual.iframe.boundingBox(),
-          first.boundingBox(),
-        ]);
-        return Math.round(box!.y - frame!.y);
-      };
-      await expect.poll(top).toBeLessThan(60);
-      const before = await top();
-      await releaseMockLlmGate(gate);
-      await expect(visual.card).toHaveAttribute("data-state", "complete");
-      await expect.poll(top).toBe(before);
-    } finally {
-      await releaseMockLlmGate(gate);
-    }
-  }
-);
-
 visualTest(
   "a chart on a time scale draws with the date adapter from a public CDN",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "time_chart",
       '<div style="position: relative; height: 200px"><canvas id="c"></canvas></div><p id="scale"></p>' +
@@ -973,7 +858,7 @@ visualTest(
   "a canvas paints tones and light-dark(), a bare chart keeps its height, and a pressed button shows it",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "canvas", CANVAS_WIDGET);
+    await openSavedVisual(chatPage, "canvas", CANVAS_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.frameText("#result")).not.toBeEmpty();
     const result = JSON.parse(
@@ -1001,7 +886,7 @@ visualTest(
   "a sectioned form card insets its header like its sections",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "sectioned",
       '<div class="card"><h3 id="title">Chart preferences</h3><div class="label">Pick a type.</div>' +
@@ -1039,7 +924,7 @@ visualTest(
   async ({ chatPage, page, sessionId }) => {
     await page.setViewportSize({ width: 400, height: 900 });
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "narrow_diagram",
       '<svg viewBox="0 0 680 120"><g class="node" id="a"><rect x="20" y="30" width="160" height="56"/><text id="name">Browser</text></g><g class="node" id="b"><rect x="500" y="30" width="160" height="56"/><text>API</text></g></svg>'
@@ -1064,7 +949,7 @@ visualTest(
       )
       .toEqual({ readable: true, scrolls: true });
 
-    await askForVisual(chatPage, "narrow_tools", NARROW_WIDGET);
+    await openSavedVisual(chatPage, "narrow_tools", NARROW_WIDGET);
     const visual = new ChatVisual(
       chatPage.messageRows.filter({
         has: page.locator('iframe[title="narrow_tools"]'),
@@ -1110,7 +995,7 @@ visualTest(
   "a chart that loads Chart.js from a public CDN draws with the frame's copy",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "cdn_chart",
       '<div style="position: relative; height: 200px"><canvas id="c"></canvas></div>' +
@@ -1128,7 +1013,7 @@ visualTest(
   "an outline icon class draws its glyph",
   async ({ chatPage, sessionId }) => {
     await chatPage.goto(sessionId);
-    await askForVisual(
+    await openSavedVisual(
       chatPage,
       "icons",
       '<p><i class="ti ti-home" id="icon" style="font-size: 24px"></i> Home</p>'
@@ -1161,7 +1046,7 @@ visualTest(
     await ChatVisual.followSystemTheme(page);
     await page.emulateMedia({ colorScheme: "light" });
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "counter", COUNTER_WIDGET);
+    await openSavedVisual(chatPage, "counter", COUNTER_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.frameText("#mode")).toHaveText("light");
     await visual.clickInFrame("Add");
@@ -1192,7 +1077,7 @@ visualTest(
       void dialog.dismiss();
     });
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "probes", PROBE_WIDGET);
+    await openSavedVisual(chatPage, "probes", PROBE_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
 
     await expect(visual.frameText("#probe-network")).toHaveText(
@@ -1243,7 +1128,7 @@ visualTest(
         sends.push(request.url());
     });
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "leaving", NAVIGATING_WIDGET);
+    await openSavedVisual(chatPage, "leaving", NAVIGATING_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await visual.expectRemoved();
     // Only the question that asked for the visual.
@@ -1268,7 +1153,7 @@ visualTest(
         sends.push(request.url());
     });
     await chatPage.goto(sessionId);
-    await askForVisual(chatPage, "trip_planner", PROMPT_WIDGET);
+    await openSavedVisual(chatPage, "trip_planner", PROMPT_WIDGET);
     const visual = new ChatVisual(chatPage.aiMessage(0));
     await expect(visual.frameButton("Plan it")).toBeVisible();
     const sentBefore = sends.length;
@@ -1302,13 +1187,29 @@ visualTest(
   }
 );
 
-test("a click in a visual in the extension's chat sends its message", async ({
-  chatPage,
-  page,
-}) => {
-  await page.goto("/nrf");
-  await askForVisual(chatPage, "trip_planner", PROMPT_WIDGET);
-  const visual = new ChatVisual(chatPage.aiMessage(0));
-  await visual.clickInFrame("Plan it");
-  await expect(chatPage.humanMessage(1)).toContainText("Budget: $2,000");
-});
+const FORM_CARD = `\`\`\`dil
+<card title="Trip"><input id="city" label="City" type="text"/>
+<button label="Plan it" send={"Plan a trip to "+city}/></card>
+\`\`\``;
+
+for (const path of ["/app", "/nrf"])
+  test(`a form in an answer card sends the user's answers from ${path}`, async ({
+    chatPage,
+    page,
+  }) => {
+    const nonce = mockLlmNonce();
+    await addMockLlmConversation({
+      name: nonce,
+      conditions: { prompt_contains: [nonce] },
+      replies: [{ text: FORM_CARD }, { text: "Planned." }],
+    });
+    await page.goto(path);
+    await chatPage.inputBar.fill(`Ask me. ${nonce}`);
+    await chatPage.inputBar.send();
+    const card = new AnswerCard(chatPage.aiMessage(0), "Trip");
+    await card.fillField("City", "Lisbon");
+    await card.clickButton("Plan it");
+    await expect(chatPage.humanMessage(1)).toContainText(
+      "Plan a trip to Lisbon"
+    );
+  });

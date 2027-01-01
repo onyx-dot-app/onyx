@@ -29,7 +29,7 @@ const [
 
 /**
  * The CSS variables a visual can use, each with the Onyx design token it
- * takes its value from. The model's guidance teaches these names, so they
+ * takes its value from. Saved visuals use these names, so they
  * stay stable when Onyx renames its tokens or its answer palette changes.
  */
 export const WIDGET_VARIABLE_TOKENS = {

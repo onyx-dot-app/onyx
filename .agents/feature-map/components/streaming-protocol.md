@@ -173,8 +173,7 @@ notifications, so no v1 data is lost. v1 stays the default.
 validated against. Families are control (`stop`, `section_end`, `error`,
 `chat_heartbeat`), reasoning, answer (`message_start`, `message_delta`),
 citations, one family per tool, tool approval, tool question, and deep research.
-The visuals tools' packets carry the stable identity in their type, never a
-model-facing name: `widget_guide_start` (`modules`) for a guide call of
+Saved chats can hold calls of the removed visuals tools ([[tools-framework]]). Their packets are `widget_guide_start` (`modules`) for a guide call of
 either family's name, and `show_widget_start` (`title`, `widget_code`,
 `complete`) for `show_widget`, built from the call arguments, so replay gives
 the same packet. `complete` is false for a call that stopped while the model
@@ -294,10 +293,9 @@ response from its `approval_request` row, and a suspended response ends with
 `stop(awaiting_user)` ([[mcp-and-custom-tools#chat-approval-records-replay]]). `ToolCallArgumentDelta` streams the code of the tools in
 `chat/renderer.py:CODE_ARGUMENT_TOOLS` (the code mode run tool of
 every shape), and the string arguments of the tools in `chat/renderer.py:TEXT_ARGUMENT_TOOLS`
-(the image prompt of `generate_image`, and the `title` and `widget_code` of
-`show_widget`), while the model writes them, with the tool name as `tool_type`; the code
+(the image prompt of `generate_image`), while the model writes them, with the tool name as `tool_type`; the code
 mode run tool of every shape is `execute_code` (backend
-`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). Web and mobile draw the visual from the deltas until `show_widget_start` supplies the saved code. The image step shows
+`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). The image step shows
 the prompt until the revised prompts arrive. Native model reasoning streams
 as reasoning packets.
 

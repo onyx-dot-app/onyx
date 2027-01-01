@@ -1,0 +1,80 @@
+import { BASE_STYLE } from "@/lib/widgets/baseStyle";
+
+// Saved chats hold visuals that models drew with these classes. No model
+// draws new ones, so a class here can never change or go away.
+test.each([
+  "label",
+  "card",
+  "question",
+  "grid",
+  "tile",
+  "stat",
+  "chart",
+  "slider-row",
+  "tone-1",
+  "tone-2",
+  "tone-3",
+  "tone-4",
+  "tone-5",
+  "tone-6",
+  "tone-7",
+  "tone-8",
+  "c-purple",
+  "c-teal",
+  "c-coral",
+  "c-pink",
+  "c-gray",
+  "c-blue",
+  "c-green",
+  "c-amber",
+  "c-red",
+  "tick",
+  "swatch",
+  "node",
+  "edge",
+  "dashed",
+  "edge-label",
+  "t",
+  "ts",
+  "th",
+  "box",
+  "arr",
+  "leader",
+  "elicit",
+  "elicit-header",
+  "elicit-group",
+  "elicit-question",
+  "elicit-pills",
+  "elicit-pill",
+  "elicit-other",
+  "elicit-textarea",
+  "elicit-footer",
+  "elicit-skip",
+  "elicit-submit",
+  "primary",
+  "quiet",
+  "actions",
+  "options",
+  "option",
+])("the frame keeps the .%s style of saved visuals", (name) => {
+  expect(BASE_STYLE).toMatch(new RegExp(`\\.${name}(?![\\w-])`));
+});
+
+const colors: [string, string][] = [
+  ...Array.from({ length: 8 }, (_, i): [string, string] => [
+    `tone-${i + 1}`,
+    `var(--color-series-${i + 1})`,
+  ]),
+  ["c-purple", "var(--color-series-2)"],
+  ["c-teal", "var(--color-series-6)"],
+  ["c-coral", "var(--color-series-8)"],
+  ["c-pink", "var(--color-series-7)"],
+  ["c-gray", "color-mix("],
+  ["c-blue", "var(--color-series-1)"],
+  ["c-green", "var(--color-series-3)"],
+  ["c-amber", "var(--color-series-4)"],
+  ["c-red", "var(--color-series-5)"],
+];
+test.each(colors)("the frame keeps the color of .%s", (name, color) => {
+  expect(BASE_STYLE).toContain(`:where(.${name}) { --tone: ${color}`);
+});

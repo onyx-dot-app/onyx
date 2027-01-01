@@ -250,8 +250,8 @@ the stored messages. A full-history incognito chat is labeled like any chat.
 preamble and growing history.
 
 **Rich answers.** `ChatTurnSetup.renders_rich_answers` decides whether a
-turn gets rich answers: the root agent's Mermaid line and the widget tools
-([[tools-framework]]) follow that one value; subagents get neither. It
+turn gets rich answers: the root agent's Mermaid line and the answer card
+guidance follow that one value; subagents get neither. It
 belongs to the chat session, not to the client that sent the turn, so a user
 who moves between phone and web in one chat gets the same answers.
 `chat/process_message.py:prepare_chat_turn` sets it once, false only for a bot

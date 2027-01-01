@@ -43,7 +43,7 @@ function svgDefaults(
 /**
  * The frame's base styles, under the visual's own: every rule for the
  * visual's elements is in `:where()`, which adds no specificity. Plain HTML
- * then reads as Onyx, and the helper classes that the guidance teaches give
+ * then reads as Onyx, and the helper classes that saved visuals use give
  * cards, stat tiles, charts, slider rows, option tiles, tones and diagram
  * nodes and edges. Code that is one `<svg>` root element is an SVG drawing:
  * it fills the width. The `onyx-` rules style what the frame adds itself.

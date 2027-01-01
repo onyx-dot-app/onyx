@@ -55,7 +55,6 @@ from onyx.tools.tool_implementations.utils import truncation_marker
 from onyx.tools.tool_implementations.web_search.utils import (
     truncate_search_result_content,
 )
-from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_future
 
@@ -107,7 +106,6 @@ _OWN_LIMITS = frozenset(
         LibrarySearchTool.NAME,
         ArtifactTool.NAME,
         *CITEABLE_TOOLS_NAMES,
-        *WIDGET_GUIDE_TOOL_NAMES,
     }
 )
 _UNSAFE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
