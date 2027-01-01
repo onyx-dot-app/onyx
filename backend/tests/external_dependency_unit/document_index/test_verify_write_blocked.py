@@ -11,8 +11,11 @@ DocumentIndex init — catch the block error and proceed degraded.
 
 from collections.abc import Generator
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
+from opensearchpy import AuthorizationException
+from opensearchpy.client.indices import IndicesClient
 
 from onyx.db.enums import VectorQuantization
 from onyx.document_index.interfaces import TenantState
@@ -21,6 +24,7 @@ from onyx.document_index.opensearch import (
 )
 from onyx.document_index.opensearch.client import (
     OpenSearchIndexClient,
+    OpenSearchIndexCreationBlockedError,
     OpenSearchIndexWriteBlockedError,
     is_cluster_block_error,
 )
@@ -80,6 +84,37 @@ def test_setup_document_index_succeeds_under_write_block(
         index_setting=index_setting,
         num_attempts=1,
     )
+
+
+def test_setup_document_index_names_the_full_disk(
+    tenant_context: None,  # noqa: ARG001
+) -> None:
+    """OpenSearch blocks new indexes on a full disk, and its answer does not say why.
+    The block is for the whole cluster, so the test only repeats the answer."""
+    index = OpenSearchDocumentIndex(
+        tenant_state=TenantState(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, multitenant=False
+        ),
+        index_name=f"test_creation_blocked_{uuid4().hex[:8]}",
+        embedding_dim=EMBEDDING_DIM,
+        vector_quantization=VectorQuantization.NONE,
+    )
+    blocked = AuthorizationException(
+        403,
+        "index_create_block_exception",
+        {"error": {"type": "index_create_block_exception"}, "status": 403},
+    )
+    with (
+        patch.object(IndicesClient, "create", side_effect=blocked) as create,
+        patch("onyx.setup.time.sleep"),
+        pytest.raises(OpenSearchIndexCreationBlockedError, match="disk"),
+    ):
+        setup_document_index(
+            document_index=index,
+            index_setting=IndexingSetting.model_construct(model_dim=EMBEDDING_DIM),
+            num_attempts=2,
+        )
+    assert create.call_count == 2
 
 
 def test_mt_init_survives_write_block_and_is_not_cached(
