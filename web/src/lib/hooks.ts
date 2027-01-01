@@ -457,30 +457,22 @@ export function useLlmManager(
     prevAgentIdRef.current = activeAgent?.id;
   }, [activeAgent?.id]);
 
-  // Clear manual override when arriving at a *different* existing session
-  // from any previously-seen defined session. Tracks only the last
-  // *defined* session id so a round-trip through new-chat (A → undefined
-  // → B) still resets, while A → undefined (new-chat) preserves it.
-  const prevDefinedSessionIdRef = useRef<string | undefined>(undefined);
+  // A model that the user picks belongs to the chat where they picked it, as
+  // the chat's actions do. A move to another chat or to a new session drops
+  // the pick, and the new place shows its own model.
+  const modelSessionIdRef = useRef<string | undefined>(currentChatSession?.id);
   // The chat that a send made from a manual choice keeps that choice.
   const modelHandedOffSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
     const nextId = currentChatSession?.id;
+    if (nextId === modelSessionIdRef.current) return;
+    modelSessionIdRef.current = nextId;
     if (nextId !== undefined && nextId === modelHandedOffSessionIdRef.current) {
       modelHandedOffSessionIdRef.current = null;
-      prevDefinedSessionIdRef.current = nextId;
       return;
     }
-    if (
-      nextId !== undefined &&
-      prevDefinedSessionIdRef.current !== undefined &&
-      nextId !== prevDefinedSessionIdRef.current
-    ) {
-      setUserHasManuallyOverriddenLLM(false);
-    }
-    if (nextId !== undefined) {
-      prevDefinedSessionIdRef.current = nextId;
-    }
+    setUserHasManuallyOverriddenLLM(false);
+    setManualLlm({ name: "", provider: "", modelName: "" });
   }, [currentChatSession?.id]);
 
   function getValidLlmDescriptor(

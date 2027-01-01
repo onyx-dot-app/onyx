@@ -35,6 +35,12 @@ restricting a provider to groups needs EE.
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
   A failure after the first token ends the answer where it stopped.
+- **A picked model belongs to its chat**, as the chat's actions do. The chat
+  saves it at the next send. A move to another chat or to New Session drops a
+  pick that was not sent, and the new place shows its own model: the chat's
+  saved model, else the agent's, else the user's default, else the workspace
+  default. A pick on the new chat page goes to the chat that the first send
+  creates (`lib/hooks.ts:useLlmManager`).
 - **When a user's choice is not allowed** (a provider restricted to other
   groups or other agents, a deleted model, or a model that the admin turned
   off), the chat silently uses the workspace default. The user sees no error.

@@ -201,4 +201,21 @@ describe("useLlmManager override persistence", () => {
     expect(result.current.hasTemperatureOverride).toBe(true);
     expect(result.current.reasoningEffort).toBe("high");
   });
+
+  test("a model picked in a chat does not follow the user to a new session", () => {
+    const picked = { name: "Provider", provider: "openai", modelName: "m2" };
+    const { result, rerender } = renderHook(
+      ({ session }: HookProps) => useLlmManager(session),
+      { initialProps: { session: makeSession("session-1", null) } as HookProps }
+    );
+    act(() => result.current.updateCurrentLlm(picked));
+    expect(result.current.currentLlm.modelName).toBe("m2");
+
+    rerender({ session: undefined });
+    expect(result.current.currentLlm.modelName).toBe("");
+
+    act(() => result.current.updateCurrentLlm(picked));
+    rerender({ session: makeSession("session-2", null) });
+    expect(result.current.currentLlm.modelName).toBe("");
+  });
 });
