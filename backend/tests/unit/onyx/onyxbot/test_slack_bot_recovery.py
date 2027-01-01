@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from onyx.onyxbot.slack.listener import SlackbotHandler
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 _LISTENER = "onyx.onyxbot.slack.listener"
 _TENANT = "tenant_aaaaaaaa-0000-0000-0000-000000000000"
@@ -111,7 +112,10 @@ def warm_up() -> Iterator[MagicMock]:
         patch(f"{_LISTENER}.get_session_with_tenant", lambda **_: _fake_session()),
         patch(f"{_LISTENER}.get_current_search_settings"),
         patch(f"{_LISTENER}.EmbeddingModel"),
-        patch(f"{_LISTENER}.get_cache_backend"),
+        patch(
+            f"{_LISTENER}.get_cache_backend",
+            side_effect=lambda **_: MagicMock(lock=lambda *_a, **_k: MagicMock()),
+        ),
         patch(f"{_LISTENER}.warm_up_bi_encoder") as warm_up,
     ):
         yield warm_up
@@ -248,8 +252,31 @@ def test_database_error_keeps_sockets_locks_and_tenants(
     assert connected.socket_clients == clients
     assert not any(client.closed for client in clients.values())
     assert connected.redis_locks == locks
+    for lock in locks.values():
+        assert isinstance(lock, MagicMock)
+        lock.release.assert_not_called()
     # The heartbeat and the active-tenant gauge read this set.
     assert connected.tenant_ids == {_TENANT, _OTHER_TENANT}
+
+
+def test_failed_session_of_one_tenant_does_not_end_the_pass(
+    connected: SlackbotHandler,
+) -> None:
+    clients = dict(connected.socket_clients)
+    # The pass goes through the known tenants in the order of this set.
+    first, second = list(connected.tenant_ids)
+
+    @contextmanager
+    def session() -> Iterator[MagicMock]:
+        if CURRENT_TENANT_ID_CONTEXTVAR.get() == first:
+            raise OperationalError("connect", {}, Exception("no connection"))
+        yield MagicMock()
+
+    with patch(f"{_LISTENER}.get_session_with_current_tenant", session):
+        _run_pass(connected, lambda **_: [], tenants=[_TENANT, _OTHER_TENANT])
+
+    assert connected.socket_clients == {(first, _BOT_ID): clients[(first, _BOT_ID)]}
+    assert clients[(second, _BOT_ID)].closed
 
 
 def test_gated_tenant_is_disconnected_while_the_database_is_away(

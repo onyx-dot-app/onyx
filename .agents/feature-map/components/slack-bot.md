@@ -125,7 +125,8 @@ tenant's sockets. Token changes and deleted bots reach the sockets only at the
 next acquisition cycle. Until then `prefilter_requests` drops events for a
 missing or disabled bot. A start that fails because Slack is not reachable
 is tried again at each cycle; tokens that Slack refuses wait for a token change
-(`SlackStartFailure`). A database error at a cycle keeps the open sockets.
+(`SlackStartFailure`). A database error at a cycle keeps the open sockets, but a
+missing `slack_bot` table closes them.
 
 **Database sessions.** The bot holds no database session across a Slack API
 call, the chat turn, the embedding model warm-up, or a socket client start.

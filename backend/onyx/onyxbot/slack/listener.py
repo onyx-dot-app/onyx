@@ -345,7 +345,7 @@ class SlackbotHandler:
         token: Token[str | None]
         # A tenant that this pass acquires also starts its bots in this pass. A
         # second start right after a failure only makes the pass longer.
-        known_tenant_ids = list(self.tenant_ids)
+        known_tenant_ids: list[str] = list(self.tenant_ids)
 
         # tenants that are disabled (e.g. their trial is over and haven't subscribed)
         # for non-cloud, this will return an empty set
@@ -485,27 +485,25 @@ class SlackbotHandler:
             )
 
             try:
-                with get_session_with_current_tenant() as db_session:
-                    try:
+                try:
+                    with get_session_with_current_tenant() as db_session:
                         bots = list(fetch_slack_bots(db_session=db_session))
-                    except KvKeyNotFoundError:
-                        bots = []
-                    except ProgrammingError as e:
-                        if not isinstance(e.orig, psycopg2.errors.UndefinedTable):
-                            logger.exception(
-                                "Error handling tenant %s: %s", tenant_id, e
-                            )
-                            continue
-                        logger.warning(
-                            "Tenant %s missing slack_bot table (likely mid-provisioning); will retry next cycle.",
-                            tenant_id,
-                        )
-                        bots = []
-                    except Exception as e:
-                        # A failed read does not say that the bots are gone, so
-                        # the tenant keeps its sockets and its lock.
+                except KvKeyNotFoundError:
+                    bots = []
+                except ProgrammingError as e:
+                    if not isinstance(e.orig, psycopg2.errors.UndefinedTable):
                         logger.exception("Error handling tenant %s: %s", tenant_id, e)
                         continue
+                    logger.warning(
+                        "Tenant %s missing slack_bot table (likely mid-provisioning); will retry next cycle.",
+                        tenant_id,
+                    )
+                    bots = []
+                except Exception as e:
+                    # A failed read does not say that the bots are gone, so
+                    # the tenant keeps its sockets and its lock.
+                    logger.exception("Error handling tenant %s: %s", tenant_id, e)
+                    continue
 
                 if not bots:
                     logger.info(
