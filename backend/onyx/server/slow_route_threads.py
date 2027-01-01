@@ -5,9 +5,9 @@ pool has threads stop all other routes until a call ends. The routes here share
 a second pool of the same size, so slow calls wait only for each other.
 """
 
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine, Iterator
 from functools import partial, wraps
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, ParamSpec, TypeVar, cast
 
 from anyio import CapacityLimiter, to_thread
 
@@ -40,3 +40,14 @@ def in_slow_route_threads(
         )
 
     return run
+
+
+async def iterate_in_slow_route_threads(body: Iterator[T]) -> AsyncGenerator[T, None]:
+    """A sync streaming body, with each step on the threads for slow routes.
+    Starlette runs the steps of a sync body on the default pool."""
+    end = object()
+    while True:
+        item = await to_thread.run_sync(next, body, end, limiter=_slow_route_threads)
+        if item is end:
+            return
+        yield cast(T, item)
