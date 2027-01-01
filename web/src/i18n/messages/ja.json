@@ -18778,5 +18778,20 @@
     },
     "adminBlocked": "{count, plural, other {#件のアクションが管理者によってブロックされています。}}",
     "taskPolicyCountsOffInChats": "許可 {allow} ·確認 {ask} · ブロック {blocked} · チャットではオフ"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "エージェントは「カスタマイズ」に移動しました",
+        "description": "「カスタマイズ」で、スキルやインテグレーションと並べてエージェントを検索、作成、共有できます。ピン留めしたエージェントは引き続きサイドバーに表示されます。"
+      },
+      "mention": {
+        "title": "チャットで @ を入力してエージェントを呼び出せます",
+        "description": "1 つまたは複数のエージェントをメンションできます。それぞれが独自の指示、ナレッジ、ツールを使ってチャットで回答します。"
+      },
+      "link": "エージェントを開く"
+    },
+    "next": "次へ",
+    "done": "OK"
   }
 }

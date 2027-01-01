@@ -26,6 +26,7 @@ from onyx.server.features.notifications.models import (
 )
 from onyx.server.features.notifications.utils import (
     ensure_permissions_migration_notification,
+    ensure_product_announcements,
     ensure_system_announcement_notification,
 )
 from onyx.server.features.release_notes.utils import (
@@ -120,7 +121,8 @@ def get_notifications_api(
     that severity or louder — the banner queue asks for WARNING and up).
 
     Note: the first unfiltered page runs the generic create-checks. A filtered
-    request skips them, except that SYSTEM_ANNOUNCEMENT and
+    request skips them, except that a PRODUCT_ANNOUNCEMENT request decides
+    which "what's new" modals the user sees, and that SYSTEM_ANNOUNCEMENT and
     LICENSE_EXPIRY_WARNING are ensured whenever they could appear in the
     response: always on their type filter, and throttled per user on
     severity-only requests (the banner queue's polled fetch).
@@ -133,6 +135,11 @@ def get_notifications_api(
     if page_num == 0:
         if notif_type is None and min_severity is None:
             _check_for_notifications_to_create(user, db_session)
+        if (
+            notif_type == NotificationType.PRODUCT_ANNOUNCEMENT
+            and not user.is_anonymous
+        ):
+            ensure_product_announcements(user, db_session)
         # A severity-only request is the banner queue's polled fetch: its
         # ensures are throttled, and a user is only marked done once both
         # succeed so a transient failure retries on the next poll. Other

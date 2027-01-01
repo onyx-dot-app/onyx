@@ -76,6 +76,7 @@ import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { HEADER_END_INSET, PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import AnnouncementModal from "@/sections/announcements/AnnouncementModal";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 import ChatTitle from "@/layouts/chromes/ChatTitle";
 
@@ -691,6 +692,7 @@ export default function AppChrome({ children }: AppChromeProps) {
           </AppWorkspaceElementsContext.Provider>
         </div>
         <ReadOnlyExplainer />
+        <AnnouncementModal />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

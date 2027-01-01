@@ -1,4 +1,5 @@
-import { FullConfig, request } from "@playwright/test";
+import { type APIRequestContext, FullConfig, request } from "@playwright/test";
+import type { PaginatedNotifications } from "@onyx-ai/shared/api";
 import {
   TEST_ADMIN_CREDENTIALS,
   TEST_ADMIN2_CREDENTIALS,
@@ -96,6 +97,32 @@ async function ensureUserExists(
 }
 
 /**
+ * Settle the "what's new" modals for the user. The first request decides who
+ * sees one, so a modal never opens over a test that used an agent before its
+ * first visit to the start page.
+ */
+async function closeAnnouncements(ctx: APIRequestContext): Promise<void> {
+  const res = await ctx.get(
+    "/api/notifications?notif_type=product_announcement"
+  );
+  if (!res.ok()) {
+    throw new Error(
+      `[global-setup] Failed to read the announcements: ${res.status()}`
+    );
+  }
+  const { notifications }: PaginatedNotifications = await res.json();
+  for (const { id, dismissed } of notifications) {
+    if (dismissed) continue;
+    const dismissal = await ctx.post(`/api/notifications/${id}/dismiss`);
+    if (!dismissal.ok()) {
+      throw new Error(
+        `[global-setup] Failed to dismiss announcement ${id}: ${dismissal.status()}`
+      );
+    }
+  }
+}
+
+/**
  * Log in via the API and save the resulting cookies as a Playwright storage
  * state file.  No browser is needed — this uses Playwright's lightweight
  * request context, which is much faster and produces no console noise.
@@ -117,6 +144,7 @@ async function apiLoginAndSaveState(
         `[global-setup] Login failed for ${email}: ${res.status()} ${body}`
       );
     }
+    await closeAnnouncements(ctx);
     await ctx.storageState({ path: storageStatePath });
   } finally {
     await ctx.dispose();

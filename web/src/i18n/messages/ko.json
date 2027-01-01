@@ -18778,5 +18778,20 @@
     },
     "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
     "taskPolicyCountsOffInChats": "허용 {allow} ·확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "에이전트가 사용자 지정으로 이동했습니다",
+        "description": "사용자 지정에서 스킬, 통합과 함께 에이전트를 찾고, 만들고, 공유하세요. 고정된 에이전트는 사이드바에 그대로 있습니다."
+      },
+      "mention": {
+        "title": "채팅에서 @를 입력해 에이전트를 부르세요",
+        "description": "에이전트를 하나 또는 여러 개 멘션하세요. 각 에이전트가 자체 지침, 지식, 도구로 채팅에서 답합니다."
+      },
+      "link": "에이전트 열기"
+    },
+    "next": "다음",
+    "done": "확인"
   }
 }

@@ -12,7 +12,7 @@
 }
 
 .opal-modal-positioner {
-  @apply fixed -translate-x-1/2;
+  @apply outline-hidden fixed -translate-x-1/2;
   @apply max-w-[calc(100dvw-2rem)];
   --opal-modal-gap: max(2rem, 12dvh);
   --opal-modal-top: var(--opal-modal-gap);

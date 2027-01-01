@@ -6151,7 +6151,8 @@ export interface paths {
          *     that severity or louder — the banner queue asks for WARNING and up).
          *
          *     Note: the first unfiltered page runs the generic create-checks. A filtered
-         *     request skips them, except that SYSTEM_ANNOUNCEMENT and
+         *     request skips them, except that a PRODUCT_ANNOUNCEMENT request decides
+         *     which "what's new" modals the user sees, and that SYSTEM_ANNOUNCEMENT and
          *     LICENSE_EXPIRY_WARNING are ensured whenever they could appear in the
          *     response: always on their type filter, and throttled per user on
          *     severity-only requests (the banner queue's polled fetch).
@@ -22963,7 +22964,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over" | "hosted_page_requests_changed";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "product_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert" | "hosted_page_expiring" | "hosted_page_handed_over" | "hosted_page_requests_changed";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */

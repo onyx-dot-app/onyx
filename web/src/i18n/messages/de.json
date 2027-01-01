@@ -18778,5 +18778,20 @@
     },
     "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
     "taskPolicyCountsOffInChats": "{allow} erlauben · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "Agenten sind jetzt unter „Anpassen“",
+        "description": "Unter „Anpassen“ finden, erstellen und teilen Sie Ihre Agenten, neben Ihren Skills und Integrationen. Angeheftete Agenten bleiben in der Seitenleiste."
+      },
+      "mention": {
+        "title": "Mit @ rufen Sie im Chat einen Agenten auf",
+        "description": "Erwähnen Sie einen oder mehrere Agenten. Jeder antwortet im Chat mit eigenen Anweisungen, eigenem Wissen und eigenen Tools."
+      },
+      "link": "Agenten öffnen"
+    },
+    "next": "Weiter",
+    "done": "Verstanden"
   }
 }

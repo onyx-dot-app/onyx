@@ -18778,5 +18778,20 @@
     },
     "adminBlocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
     "taskPolicyCountsOffInChats": "{allow} allow · {ask} ask · {blocked} blocked · off in your chats"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "Agents moved to Customize",
+        "description": "Find, create and share agents next to your skills and integrations. Pinned agents stay in your sidebar."
+      },
+      "mention": {
+        "title": "Type @ in a chat to call an agent",
+        "description": "Mention one agent or several. Each one answers in the chat with its own instructions, knowledge and tools."
+      },
+      "link": "Open Agents"
+    },
+    "next": "Next",
+    "done": "Got it"
   }
 }

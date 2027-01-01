@@ -18778,5 +18778,20 @@
     },
     "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
     "taskPolicyCountsOffInChats": "允许 {allow} ·询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "智能体已移至“自定义”",
+        "description": "在“自定义”中查找、创建和共享智能体，就在技能和集成旁边。已固定的智能体仍在侧边栏中。"
+      },
+      "mention": {
+        "title": "在聊天中输入 @ 即可调用智能体",
+        "description": "可以提及一个或多个智能体。每个智能体都会用自己的指令、知识和工具在聊天中回答。"
+      },
+      "link": "打开智能体"
+    },
+    "next": "下一步",
+    "done": "知道了"
   }
 }

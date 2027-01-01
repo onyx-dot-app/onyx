@@ -9,17 +9,23 @@ They are rows now, with the ordering the array carried by position moved into
 
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.models import User, User__PinnedPersona, UserPersonaPreference
+from onyx.db.models import (
+    ChatSession,
+    User,
+    User__PinnedPersona,
+    UserPersonaPreference,
+)
 from onyx.db.persona import user_can_access_persona
 from onyx.db.persona_access import (
     load_user_persona_states,
     lock_user_agent_choices__no_commit,
     write_persona_preferences__no_commit,
 )
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -33,6 +39,30 @@ def get_pinned_persona_ids(db_session: Session, user_id: UUID) -> list[int]:
             .where(User__PinnedPersona.user_id == user_id)
             .order_by(User__PinnedPersona.display_order.asc())
         ).all()
+    )
+
+
+def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
+    """Whether the user pinned an agent, started a chat with one other than the
+    built-in Assistant, or named one with `@`. An agent that Onyx called by itself
+    does not count."""
+    return bool(
+        db_session.scalar(
+            select(
+                or_(
+                    exists().where(User__PinnedPersona.user_id == user_id),
+                    exists().where(
+                        ChatSession.user_id == user_id,
+                        ChatSession.onyxbot_flow.is_(False),
+                        or_(
+                            ChatSession.spawned_by_message_id.is_(None),
+                            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+                        ),
+                        ChatSession.persona_id != DEFAULT_PERSONA_ID,
+                    ),
+                )
+            )
+        )
     )
 
 
