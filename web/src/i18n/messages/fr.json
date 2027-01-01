@@ -16171,8 +16171,8 @@
         "title": "Navigateur par défaut"
       },
       "defaultModel": {
-        "description": "Ce modèle sera utilisé par défaut par {appName} dans vos chats.",
-        "title": "Modèle par défaut"
+        "description": "Utilisé par défaut pour les nouvelles sessions. S’applique uniquement à vous.",
+        "title": "Modèle de chat"
       },
       "defaultReasoningLevel": {
         "description": "Niveau de raisonnement initial de vos nouveaux chats. Les réglages administrateur d'un modèle s'appliquent toujours, et chaque chat peut le modifier dans ses réglages de modèle.",

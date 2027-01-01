@@ -16171,8 +16171,8 @@
         "title": "默认浏览器"
       },
       "defaultModel": {
-        "description": "{appName} 会在您的对话中默认使用此模型。",
-        "title": "默认模型"
+        "description": "默认用于新会话。仅对您生效。",
+        "title": "聊天模型"
       },
       "defaultReasoningLevel": {
         "description": "新对话的起始推理级别。模型上的管理员设置始终生效，任何单个对话都可以在其模型设置中覆盖此项。",
