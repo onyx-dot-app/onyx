@@ -425,7 +425,7 @@ class AdminAgentListItem(BaseModel):
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             owner=(
-                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                MinimalUserSnapshot.from_user_model(persona.user)
                 if persona.user
                 else None
             ),

@@ -26,6 +26,7 @@ EDITOR = PersonaSharePermission.EDITOR
 def test_list_matches_the_full_snapshots(db_session: Session) -> None:
     admin = create_test_user(db_session, "agent_list_admin", is_admin=True)
     owner = create_test_user(db_session, "agent_list_owner")
+    owner.preferred_name = "Ada"
     member = create_test_user(db_session, "agent_list_member")
     group = create_test_user_group(db_session, members=[member])
 
