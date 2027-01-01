@@ -563,19 +563,18 @@ def get_search_selection_llm(
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
 ) -> LLM:
-    """The Search Selection model as an LLM, or `fallback` when none is set, it
-    is the model of `fallback`, or it is a decision-only model, which
-    `get_search_selection_decision_client` serves instead."""
-    selection_llm = _role_llm(
-        ModelRole.SEARCH_SELECTION, additional_headers, policy_fn, chat_only=True
+    """The Search Selection model as an LLM, or `fallback` when none is set or
+    it is a decision-only model, which `get_search_selection_decision_client`
+    serves instead."""
+    return (
+        _role_llm(
+            ModelRole.SEARCH_SELECTION,
+            additional_headers,
+            policy_fn,
+            chat_only=True,
+        )
+        or fallback
     )
-    if (
-        selection_llm is None
-        or selection_llm.config.model_configuration_id
-        == fallback.config.model_configuration_id
-    ):
-        return fallback
-    return selection_llm
 
 
 def get_search_selection_decision_client(

@@ -27,7 +27,7 @@ The **Chat Preferences** page sets the default chat behavior and capabilities fo
 
 | Choice | How internal search picks documents |
 | --- | --- |
-| A chat model | The chat model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. If this model fails, the model of the chat selects the documents, within its budget. If that budget is used up, Onyx keeps the first search results. |
+| A chat model | The chat model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. If this model fails and the chat uses another model, the chat's model selects the documents, within its budget. If that is not possible, Onyx keeps the first search results. |
 | A decision model | The decision model ranks a larger set of candidates in one request and keeps the best ones. If the decision model fails, the chat model selects the documents, within the chat model's budget. If that budget is used up, the search stops without a selection. |
 | **Chat Default** | The default chat model selects the documents. |
 

@@ -128,6 +128,7 @@ from onyx.secondary_llm_flows.decision_rerank_expansion import (
 from onyx.secondary_llm_flows.document_filter import (
     select_chunks_for_relevance,
     select_sections_for_expansion,
+    uses_another_model,
 )
 from onyx.secondary_llm_flows.query_expansion import (
     keyword_query_expansion,
@@ -1679,7 +1680,11 @@ class SearchTool(Tool):
                 max_sections=MAX_SELECTED_SECTIONS,
                 max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
                 enforce_llm_input_budget=enforce_selection_input_budget,
-                retry_llm=use_primary_llm if selection_llm is not self.llm else None,
+                retry_llm=(
+                    use_primary_llm
+                    if uses_another_model(selection_llm, self.llm)
+                    else None
+                ),
             )
 
         document_selection_elapsed = time.time() - document_selection_start_time

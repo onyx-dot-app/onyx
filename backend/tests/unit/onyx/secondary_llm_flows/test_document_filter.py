@@ -15,6 +15,7 @@ from onyx.llm.models import AssistantMessage, GenerationOptions, TextContent
 from onyx.secondary_llm_flows.document_filter import (
     classify_section_relevance,
     select_sections_for_expansion,
+    uses_another_model,
 )
 
 
@@ -201,16 +202,37 @@ def test_the_first_sections_are_selected_when_the_retry_fails_too(
     refused: bool,
 ) -> None:
     sections = [_make_section(index) for index in range(3)]
-    down = _make_llm(MagicMock(side_effect=RuntimeError("down")))
+    second = MagicMock(side_effect=RuntimeError("down"))
     retry_llm = MagicMock(
-        side_effect=RuntimeError("over budget") if refused else [down]
+        side_effect=RuntimeError("over budget") if refused else [_make_llm(second)]
     )
-    selected, _ = select_sections_for_expansion(
-        sections=sections,
-        user_query="q",
-        llm=_make_llm(MagicMock(side_effect=RuntimeError("down"))),
-        max_sections=2,
-        retry_llm=retry_llm,
-    )
+    with patch("onyx.secondary_llm_flows.document_filter.SearchPromptBudget") as budget:
+        budget.return_value.fitting_prefix.side_effect = lambda end, build: (
+            end,
+            build(end),
+        )
+        budget.return_value.options = GenerationOptions()
+        selected, _ = select_sections_for_expansion(
+            sections=sections,
+            user_query="q",
+            llm=_make_llm(MagicMock(side_effect=RuntimeError("down"))),
+            max_sections=2,
+            retry_llm=retry_llm,
+        )
     assert selected == sections[:2]
     retry_llm.assert_called_once_with()
+    assert second.call_count == (0 if refused else 1)
+
+
+@pytest.mark.parametrize(
+    ("same_client", "model_id", "another"),
+    [(True, 1, False), (False, 1, False), (False, 2, True)],
+)
+def test_two_clients_of_one_saved_model_are_the_same_model(
+    same_client: bool, model_id: int, another: bool
+) -> None:
+    primary_llm, other = _make_llm(MagicMock()), _make_llm(MagicMock())
+    primary_llm.config.model_configuration_id = 1
+    other.config.model_configuration_id = model_id
+    llm = primary_llm if same_client else other
+    assert uses_another_model(llm, primary_llm) is another

@@ -1297,6 +1297,8 @@ def test_a_failed_selection_model_hands_the_search_to_the_primary_model(
         call.kwargs["section"].center_chunk.document_id: call.kwargs["llm"]
         for call in expand.mock_calls
     } == dict.fromkeys(picked, used)
+    # The chat model's window can be the smaller one.
+    assert all(call.kwargs["enforce_llm_input_budget"] for call in expand.mock_calls)
 
 
 def test_decision_client_is_the_search_selection_decision_client() -> None:

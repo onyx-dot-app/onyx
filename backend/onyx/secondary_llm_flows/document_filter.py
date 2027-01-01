@@ -245,6 +245,15 @@ def _parse_section_ids(llm_response: str) -> tuple[list[str], set[str]]:
     return section_ids, sections_with_exclamation
 
 
+def uses_another_model(llm: LLM, primary_llm: LLM) -> bool:
+    """Two clients can run the same saved model; a retry with it gains nothing."""
+    return (
+        llm is not primary_llm
+        and llm.config.model_configuration_id
+        != primary_llm.config.model_configuration_id
+    )
+
+
 def select_sections_for_expansion(
     sections: list[InferenceSection],
     user_query: str,

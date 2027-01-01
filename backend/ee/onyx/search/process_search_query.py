@@ -48,7 +48,10 @@ from onyx.secondary_llm_flows.decision_rerank_expansion import (
     MAX_DECISION_QUESTIONS,
     rank_sections_listwise,
 )
-from onyx.secondary_llm_flows.document_filter import select_sections_for_expansion
+from onyx.secondary_llm_flows.document_filter import (
+    select_sections_for_expansion,
+    uses_another_model,
+)
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion,
@@ -338,7 +341,7 @@ def stream_search_query(
                     enforce_llm_input_budget=selection_llm is not primary_llm,
                     retry_llm=(
                         partial(_within_cost_limit, primary_llm)
-                        if selection_llm is not primary_llm
+                        if uses_another_model(selection_llm, primary_llm)
                         else None
                     ),
                 )
