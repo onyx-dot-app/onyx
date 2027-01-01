@@ -1,4 +1,4 @@
-// The one place that bypasses apiFetch: it yields each packet when it arrives.
+// Chat does not use apiFetch, which returns a body only when it is complete. This yields packets as they arrive.
 import { fetch as expoFetch } from "expo/fetch";
 
 import { getBaseUrl } from "@/api/config";
