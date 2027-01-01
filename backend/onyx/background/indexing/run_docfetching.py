@@ -1641,7 +1641,7 @@ def connector_document_extraction(
             if not is_backfill:
                 _set_user_pair_invalid(cc_pair_id)
 
-        if isinstance(e, ConnectorValidationError):
+        if isinstance(e, ConnectorValidationError) and not is_source_unavailable(e):
             # On validation errors during indexing, we want to cancel the indexing attempt
             # and mark the CCPair as invalid. This prevents the connector from being
             # used in the future until the credentials are updated.

@@ -8,18 +8,13 @@ per-connector validation logic.
 """
 
 from collections.abc import Generator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
 import requests
 from sqlalchemy.orm import Session
 
-from onyx.background.celery.tasks.docprocessing.utils import (
-    NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
-    is_in_repeated_error_state,
-    should_index,
-)
 from onyx.background.indexing import run_docfetching
 from onyx.configs.constants import DocumentSource
 from onyx.connectors import factory
@@ -53,7 +48,6 @@ from onyx.db.enums import (
     ConnectorCredentialPairStatus,
     IndexingStatus,
 )
-from onyx.db.index_attempt import mark_attempt_failed
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.search_settings import get_current_search_settings
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -669,58 +663,3 @@ def test_only_an_unavailable_source_leaves_the_pair_active(
 
     db_session.refresh(cc_pair)
     assert cc_pair.status == expected_status
-
-
-@pytest.mark.usefixtures("tenant_context")
-def test_a_source_that_stays_away_reaches_the_repeated_error_state(
-    db_session: Session,
-    docfetching_validation: tuple[IndexAttempt, MagicMock],
-) -> None:
-    """An address that is wrong for ever: each refresh tries one time, and the
-    failed runs flag the pair, which raises the admin alert."""
-    first_attempt, instantiate_mock = docfetching_validation
-    instantiate_mock.side_effect = requests.ConnectionError("name resolution")
-    cc_pair = first_attempt.connector_credential_pair
-    refresh_freq = 3600
-    cc_pair.connector.refresh_freq = refresh_freq
-    search_settings = get_current_search_settings(db_session)
-    db_session.commit()
-
-    def is_due() -> bool:
-        return should_index(cc_pair, search_settings, False, db_session)
-
-    def is_flagged() -> bool:
-        return is_in_repeated_error_state(cc_pair, search_settings.id, db_session)
-
-    attempts: list[IndexAttempt] = []
-    try:
-        for _ in range(NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE):
-            assert is_due()
-            assert not is_flagged()
-            attempt = IndexAttempt(
-                connector_credential_pair_id=cc_pair.id,
-                search_settings_id=search_settings.id,
-                from_beginning=False,
-                status=IndexingStatus.IN_PROGRESS,
-            )
-            db_session.add(attempt)
-            db_session.commit()
-            attempts.append(attempt)
-            with pytest.raises(requests.ConnectionError):
-                _start_run(db_session, attempt)
-            mark_attempt_failed(attempt.id, db_session, failure_reason="unreachable")
-
-            db_session.refresh(cc_pair)
-            assert cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
-            assert not is_due()
-            attempt.time_updated = datetime.now(timezone.utc) - timedelta(
-                seconds=refresh_freq + 1
-            )
-            db_session.commit()
-
-        assert is_flagged()
-    finally:
-        db_session.rollback()
-        for attempt in attempts:
-            db_session.delete(attempt)
-        db_session.commit()

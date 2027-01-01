@@ -7,7 +7,7 @@ from aiohttp import ClientConnectionError
 from discord import Client
 from discord.channel import TextChannel, Thread
 from discord.enums import MessageType
-from discord.errors import DiscordServerError, LoginFailure
+from discord.errors import DiscordServerError, HTTPException, LoginFailure
 from discord.flags import Intents
 from discord.http import Route
 from discord.message import Message as DiscordMessage
@@ -17,6 +17,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import (
     CredentialInvalidError,
+    RateLimitedValidationError,
     UnexpectedValidationError,
     UnreachableValidationError,
 )
@@ -337,8 +338,14 @@ class DiscordConnector(PollConnector, LoadConnector):
                 raise UnreachableValidationError(
                     f"Onyx cannot reach Discord: {e}"
                 ) from e
-            except DiscordServerError as e:
-                raise UnexpectedValidationError(f"Discord server error: {e}") from e
+            except HTTPException as e:
+                if e.status == 429:
+                    raise RateLimitedValidationError(
+                        f"Discord rate limited the login: {e}"
+                    ) from e
+                if e.status >= 500:
+                    raise UnexpectedValidationError(f"Discord server error: {e}") from e
+                raise
             finally:
                 loop.run_until_complete(client.close())
         finally:

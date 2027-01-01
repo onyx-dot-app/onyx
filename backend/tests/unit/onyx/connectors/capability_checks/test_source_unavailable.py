@@ -3,11 +3,17 @@ usable answer, against a refusal of the credential or the settings."""
 
 import socket
 from collections.abc import Callable
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import requests
 from aiohttp import ClientConnectionError
+from discord.errors import (
+    DiscordServerError,
+    Forbidden,
+    HTTPException,
+    LoginFailure,
+)
 from dropbox.exceptions import AuthError, InternalServerError, RateLimitError
 
 from onyx.connectors.bookstack.connector import BookstackConnector
@@ -19,6 +25,7 @@ from onyx.connectors.exceptions import (
     CredentialExpiredError,
     CredentialInvalidError,
     InsufficientPermissionsError,
+    RateLimitedValidationError,
     SourceApiError,
     UnexpectedValidationError,
     UnreachableValidationError,
@@ -61,6 +68,8 @@ def _raised_while_handling(error: Exception, handled: Exception) -> Exception:
         requests.Timeout("slow"),
         socket.gaierror(-3, "Temporary failure in name resolution"),
         ConnectionResetError("reset"),
+        # No cause: the resolver gave no address.
+        HostnameResolutionError("no address"),
         TimeoutError("slow"),
         HubSpotConnectionError("portal info", timed_out=False, detail="refused"),
         *(_http_error(status) for status in (429, 502, 503, 504)),
@@ -203,15 +212,30 @@ def test_web_validation_without_dns() -> None:
     assert is_source_unavailable(error)
 
 
-def test_discord_validation_without_a_connection() -> None:
+def _discord_http_error(error_class: type[HTTPException], status: int) -> HTTPException:
+    return error_class(MagicMock(status=status, reason="x"), "x")
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (ClientConnectionError("refused"), UnreachableValidationError),
+        # discord.py raises the base class for a 429 that lasts.
+        (_discord_http_error(HTTPException, 429), RateLimitedValidationError),
+        (_discord_http_error(DiscordServerError, 503), UnexpectedValidationError),
+        (_discord_http_error(Forbidden, 403), Forbidden),
+        (LoginFailure("Improper token"), CredentialInvalidError),
+    ],
+)
+def test_discord_validation(answer: Exception, expected: type[Exception]) -> None:
     connector = DiscordConnector()
     connector.load_credentials({"discord_bot_token": "token"})
     with patch("onyx.connectors.discord.connector.Client") as client:
-        client.return_value.close = MagicMock(side_effect=_nothing)
-        client.return_value.login = MagicMock(side_effect=_lose_connection)
+        client.return_value.login = AsyncMock(side_effect=answer)
+        client.return_value.close = AsyncMock()
         error = _raised(connector.validate_connector_settings)
 
-    assert isinstance(error, UnreachableValidationError)
+    assert type(error) is expected
 
 
 @pytest.mark.parametrize(
@@ -228,11 +252,3 @@ def test_dropbox_validation(answer: Exception, expected: type[Exception]) -> Non
     connector.dropbox_client.files_list_folder.side_effect = answer
 
     assert type(_raised(connector.validate_connector_settings)) is expected
-
-
-async def _nothing() -> None:
-    return None
-
-
-async def _lose_connection(_token: str) -> None:
-    raise ClientConnectionError("refused")

@@ -38,6 +38,7 @@ _UNREACHABLE_ERRORS: tuple[type[Exception], ...] = (
     ConnectionError,
     TimeoutError,
     socket.gaierror,
+    HostnameResolutionError,
 )
 # The source or its gateway is busy or down: the request was not judged.
 _UNAVAILABLE_STATUSES = frozenset({_TOO_MANY_REQUESTS, 502, 503, 504})
