@@ -185,6 +185,11 @@
   white-space: pre;
   overflow-wrap: normal;
 }
+/* As wide as the longest line, so the end padding shows after a scroll. */
+.answer-code-source[data-nowrap] code {
+  display: block;
+  width: max-content;
+}
 
 .response-text.prose > p + p {
   margin-block-start: 0.5rem;
