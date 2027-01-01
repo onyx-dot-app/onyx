@@ -7,7 +7,8 @@
       "@/*": ["./src/*"],
       "@tests/*": ["./tests/*"],
       "@public/*": ["./public/*"],
-      "@opal/*": ["./lib/opal/src/*"]
+      "@opal/*": ["./lib/opal/src/*"],
+      "@onyx-ai/dil/*": ["./lib/dil/src/*"]
     }
   },
   "include": [
@@ -18,5 +19,5 @@
     ".next/dev/types/**/*.ts",
     "types/**/*.d.ts"
   ],
-  "exclude": ["node_modules", "lib/opal", "lib/shared"]
+  "exclude": ["node_modules", "lib/dil", "lib/opal", "lib/shared"]
 }

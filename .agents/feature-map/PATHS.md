@@ -284,7 +284,7 @@ covers new files that match it.
 | `web/src/lib/timeline/` | chat-frontend |
 | `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
 | `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
-| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/`, `web/src/lib/widgets/` | chat-frontend |
+| `web/src/lib/answerText/`, `web/lib/dil/`, `web/src/lib/codeHighlight/`, `web/src/lib/widgets/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
@@ -436,6 +436,7 @@ the admin routes and check that each has a row above, run
 | `pyproject.toml`, `uv.lock` | Python dependencies and tool config for the repo: uv, ruff and ty. `uv.lock` pins the resolved versions. The ruff per-file ignores hold the C901 ratchet list, which only shrinks. |
 | `backend/.gitignore` | Git ignore rules for local backend files. No product surface reads it. |
 | `web/bun.lock` | The `web/` dependency lockfile. `bun install` writes it; do not edit it by hand. |
+| `web/package.json`, `web/jest.config.js`, `web/tsconfig.json`, `web/tsconfig.types.json` | Dependencies, scripts, Jest projects and TypeScript path aliases for all of `web/`. A workspace package under `web/lib/` adds its alias here (`@opal/*`, `@onyx-ai/dil/*`). Read the component whose code the change serves. |
 | `web/.type-coverage-baseline.yaml` | Type-coverage floor of each `web/` directory. The `typescript-check` pre-commit hook fails when a directory falls below its floor (`web/AGENTS.md`, Tests). |
 | `.github/` | CI. Read the workflow. |
 | `.pre-commit-config.yaml` | The pre-commit hooks of every area. Read the hook and the script it runs. |
