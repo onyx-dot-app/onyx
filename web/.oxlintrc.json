@@ -104,6 +104,11 @@
             "message": "Import from @onyx-ai/shared/widgets."
           },
           {
+            "name": "@/sections/chat/WidgetCard",
+            "importNames": ["WidgetSendContext"],
+            "message": "Import from @/lib/widgets/sendContext."
+          },
+          {
             "name": "@/lib/appearance/answerPalette",
             "message": "Import from @onyx-ai/shared/widgets."
           },
@@ -384,6 +389,11 @@
               {
                 "name": "@/lib/widgets/document",
                 "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/sections/chat/WidgetCard",
+                "importNames": ["WidgetSendContext"],
+                "message": "Import from @/lib/widgets/sendContext."
               },
               {
                 "name": "@/lib/appearance/answerPalette",
@@ -872,6 +882,11 @@
               {
                 "name": "@/lib/widgets/document",
                 "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/sections/chat/WidgetCard",
+                "importNames": ["WidgetSendContext"],
+                "message": "Import from @/lib/widgets/sendContext."
               },
               {
                 "name": "@/lib/appearance/answerPalette",

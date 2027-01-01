@@ -42,7 +42,7 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import ChatUI from "@/sections/chat/ChatUI";
-import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import { useWidgetSend } from "@/lib/chat/submitUserText";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";

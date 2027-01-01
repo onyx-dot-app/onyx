@@ -25,7 +25,8 @@ export function readMermaidFenceState(
 }
 
 /**
- * Marks each Mermaid fence with `data-mermaid`: its language, read as for
+ * Marks each Mermaid fence with `data-mermaid`, and each `dil` card with
+ * `data-interactive`: its language, read as for
  * any code block (` ```mermaid `, ` ```Mermaid `, ` ```mermaid:flow.mmd `,
  * ` ```flow.mermaid `), and whether a closing fence ended it. Every reader of
  * a fence (rendering, find in chat) takes the state from here. Reads the
@@ -43,14 +44,16 @@ export function remarkMermaidFences() {
       node.children?.forEach(visit);
       const start = node.position?.start;
       const end = node.position?.end;
+      const language = parseCodeFence(
+        node.lang ?? undefined,
+        node.meta ?? undefined
+      ).language?.toLowerCase();
+      const dil = language === "dil";
       if (
         node.type !== "code" ||
         start?.offset === undefined ||
         end?.offset === undefined ||
-        parseCodeFence(
-          node.lang ?? undefined,
-          node.meta ?? undefined
-        ).language?.toLowerCase() !== "mermaid"
+        (!dil && language !== "mermaid")
       )
         return;
       const opener = /`{3,}|~{3,}/y;
@@ -78,7 +81,10 @@ export function remarkMermaidFences() {
       const state: MermaidFenceState = closed ? "closed" : "open";
       node.data = {
         ...node.data,
-        hProperties: { ...node.data?.hProperties, dataMermaid: state },
+        hProperties: {
+          ...node.data?.hProperties,
+          ...(dil ? { dataInteractive: state } : { dataMermaid: state }),
+        },
       };
     };
     visit(tree);

@@ -445,3 +445,33 @@ test.each([
     ).toBe(textShown);
   }
 );
+
+test("a named agent's card checks its amounts against the question", async () => {
+  const packets = [
+    ...mentionCall(
+      0,
+      7,
+      '~~~dil\n<card title="T"><chart labels={["A","B"]} unit="usd"><series data={[4,8]}/></chart></card>\n~~~'
+    ),
+    QUIET_END,
+    STOP,
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={2}
+      messageId={12}
+      parentMessage={{
+        ...question([BUDGET]),
+        message: "@Budget chart $4k and $8k",
+      }}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(/1,000/);
+});

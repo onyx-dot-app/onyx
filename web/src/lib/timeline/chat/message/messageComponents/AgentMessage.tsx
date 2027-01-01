@@ -12,6 +12,7 @@ import React, {
   useLayoutEffect,
   useState,
 } from "react";
+import { AnswerQuestion } from "@/lib/answerText/interactive/state";
 import { cn } from "@opal/utils";
 import type { CitationMap } from "@/app/app/types";
 import {
@@ -884,6 +885,9 @@ const AgentMessage = React.memo(function AgentMessage({
                 const visualDraws =
                   lastOutput?.kind === "widget" &&
                   lastOutput.state === "streaming";
+                const asked =
+                  section.userMessage?.message ??
+                  (parentMessage?.type === "user" ? parentMessage.message : "");
                 const question: ResponseItem[] = section.userMessage
                   ? [
                       {
@@ -926,33 +930,35 @@ const AgentMessage = React.memo(function AgentMessage({
                                   className="overflow-x-visible focus:outline-hidden select-text cursor-text"
                                   onCopy={handleCopy}
                                 >
-                                  <RendererComponent
-                                    packets={group.packets}
-                                    nestedCalls={group.nestedCalls}
-                                    chatState={effectiveChatState}
-                                    messageNodeId={nodeId}
-                                    hasTimelineThinking={
-                                      section.toolGroups.length > 0
-                                    }
-                                    onComplete={() => {
-                                      if (group === lastAnswerGroup)
-                                        onRenderComplete();
-                                    }}
-                                    restoredTextLength={visibleGroups.get(
-                                      segment.key
-                                    )}
-                                    animate={!stopPacketSeen && isLastSection}
-                                    stopPacketSeen={stopPacketSeen}
-                                    stopReason={stopReason}
-                                  >
-                                    {(results) => (
-                                      <>
-                                        {results.map((r, i) => (
-                                          <div key={i}>{r.content}</div>
-                                        ))}
-                                      </>
-                                    )}
-                                  </RendererComponent>
+                                  <AnswerQuestion.Provider value={asked}>
+                                    <RendererComponent
+                                      packets={group.packets}
+                                      nestedCalls={group.nestedCalls}
+                                      chatState={effectiveChatState}
+                                      messageNodeId={nodeId}
+                                      hasTimelineThinking={
+                                        section.toolGroups.length > 0
+                                      }
+                                      onComplete={() => {
+                                        if (group === lastAnswerGroup)
+                                          onRenderComplete();
+                                      }}
+                                      restoredTextLength={visibleGroups.get(
+                                        segment.key
+                                      )}
+                                      animate={!stopPacketSeen && isLastSection}
+                                      stopPacketSeen={stopPacketSeen}
+                                      stopReason={stopReason}
+                                    >
+                                      {(results) => (
+                                        <>
+                                          {results.map((r, i) => (
+                                            <div key={i}>{r.content}</div>
+                                          ))}
+                                        </>
+                                      )}
+                                    </RendererComponent>
+                                  </AnswerQuestion.Provider>
                                 </div>
                               ),
                             };
@@ -963,26 +969,28 @@ const AgentMessage = React.memo(function AgentMessage({
                               key: `mention-${segment.key}`,
                               node: (
                                 <div className={cn(index > 0 && ANSWER_GAP)}>
-                                  <MentionAnswerBlock
-                                    group={segment.group}
-                                    mentions={parentMessage?.mentions}
-                                    responseId={messageId}
-                                    chatState={effectiveChatState}
-                                    nodeId={nodeId}
-                                    animate={!stopPacketSeen && isLastSection}
-                                    stopPacketSeen={stopPacketSeen}
-                                    stopReason={stopReason}
-                                    llmManager={llmManager}
-                                    alwaysShowFooter={alwaysShowFooter}
-                                    hideFooter={hideFooter}
-                                    turnControls={
-                                      rootSilent &&
-                                      sectionIndex === lastMentionSection &&
-                                      index === lastMentionIndex(segments)
-                                        ? turnRegenerate
-                                        : undefined
-                                    }
-                                  />
+                                  <AnswerQuestion.Provider value={asked}>
+                                    <MentionAnswerBlock
+                                      group={segment.group}
+                                      mentions={parentMessage?.mentions}
+                                      responseId={messageId}
+                                      chatState={effectiveChatState}
+                                      nodeId={nodeId}
+                                      animate={!stopPacketSeen && isLastSection}
+                                      stopPacketSeen={stopPacketSeen}
+                                      stopReason={stopReason}
+                                      llmManager={llmManager}
+                                      alwaysShowFooter={alwaysShowFooter}
+                                      hideFooter={hideFooter}
+                                      turnControls={
+                                        rootSilent &&
+                                        sectionIndex === lastMentionSection &&
+                                        index === lastMentionIndex(segments)
+                                          ? turnRegenerate
+                                          : undefined
+                                      }
+                                    />
+                                  </AnswerQuestion.Provider>
                                 </div>
                               ),
                             };

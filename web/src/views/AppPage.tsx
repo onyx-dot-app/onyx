@@ -55,7 +55,7 @@ import {
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
-import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { WidgetSendContext } from "@/lib/widgets/sendContext";
 import { useWidgetSend } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
