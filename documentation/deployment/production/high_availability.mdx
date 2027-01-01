@@ -171,7 +171,7 @@ Each chat stream holds one thread of the API threadpool until it ends. Deep rese
 | Key | Default | Effect |
 | --- | --- | --- |
 | `api.workers` | `1` | Uvicorn worker processes in each pod. Each process has its own threadpool. |
-| `api.threadpoolSize` | `0` (40 threads) | Threads in each worker. A search request waits for the model on a second threadpool of the same size, so it does not hold a thread that other requests need. Each thread uses real CPU and memory. |
+| `api.threadpoolSize` | `0` (40 threads) | Threads in each worker. Search requests, which can be slow, run on a second threadpool of the same size, so they do not hold a thread that other requests need. Each thread uses real CPU and memory. |
 | `api.limitConcurrency` | Empty (no limit) | Maximum connections for each worker. Excess requests get HTTP `503` at once, instead of a queue. |
 | `nginx.timeouts.read` and `.send` | `900` seconds | The bundled NGINX stops streams that last longer than this. |
 
