@@ -226,8 +226,8 @@ changed. `background/indexing/run_docfetching.py:reissue_old_batches` sends ever
 batch still in storage for the cc-pair as a task of the new attempt. It runs
 when a checkpointed connector resumes, or when the previous attempt finished
 fetching. Otherwise docfetching throws those batches away, because it fetches
-them again. The queue still holds the tasks of the attempt that ended, and
-`docprocessing_task` skips them before any other work.
+them again. Tasks of the attempt that ended can still
+reach a worker, and `docprocessing_task` skips them before any other work.
 
 **Dispatch priority and the first-index hold.** `docfetching_priority` sends a
 pair's first index at HIGH and refreshes at MEDIUM ([[#future-attempts-first]]);

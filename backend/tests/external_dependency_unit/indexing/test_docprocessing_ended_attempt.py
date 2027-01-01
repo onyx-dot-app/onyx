@@ -36,19 +36,13 @@ def cc_pair(
 
 
 @pytest.mark.parametrize(
-    ("status", "processed"),
-    [
-        (IndexingStatus.INTERRUPTED, False),
-        (IndexingStatus.FAILED, False),
-        (IndexingStatus.CANCELED, False),
-        (IndexingStatus.IN_PROGRESS, True),
-    ],
+    "status",
+    [s for s in IndexingStatus if s.is_terminal()] + [IndexingStatus.IN_PROGRESS],
 )
 def test_only_a_running_attempt_processes_its_batches(
     db_session: Session,
     cc_pair: ConnectorCredentialPair,
     status: IndexingStatus,
-    processed: bool,
 ) -> None:
     attempt = IndexAttempt(
         connector_credential_pair_id=cc_pair.id,
@@ -73,7 +67,7 @@ def test_only_a_running_attempt_processes_its_batches(
         )
 
     assert result.successful()
-    assert process.called is processed
+    assert process.called is (status == IndexingStatus.IN_PROGRESS)
     assert storage.get_batch(0) is not None
     db_session.refresh(attempt)
     assert attempt.status == status
