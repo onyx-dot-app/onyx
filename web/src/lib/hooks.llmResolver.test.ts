@@ -281,6 +281,31 @@ describe("duplicate provider display names", () => {
     expect(descriptor.modelName).toBe("gateway/gpt-model");
   });
 
+  test("a saved model that the admin turned off resolves to the default", () => {
+    const defaultText = { provider_id: 24, model_name: "gateway/gpt-model" };
+    for (const saved of [
+      structureValue("Gateway Dual", "bifrost", "gateway/gpt-model", 101),
+      structureValue("Gateway Off", "bifrost", "gateway/off-model"),
+      "gateway/off-model",
+    ]) {
+      const descriptor = getValidLlmDescriptorForProviders(
+        saved,
+        [
+          ...sameNameProviders,
+          makeProvider({
+            id: 30,
+            name: "Gateway Off",
+            provider: "bifrost",
+            model_configurations: [mc(303, "gateway/off-model", false)],
+          }),
+        ],
+        defaultText
+      );
+
+      expect(descriptor.modelConfigurationId).toBe(202);
+    }
+  });
+
   test("structureValue round-trips the model configuration id", () => {
     const parsed = parseLlmDescriptor(
       structureValue("Gateway Dual", "bifrost", "gateway/gpt-model", 202)

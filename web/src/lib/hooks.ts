@@ -31,6 +31,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { MinimalAgent } from "@/lib/agents/types";
 import {
   LLMProviderDescriptor,
+  ModelConfiguration,
   ModelPaging,
   ReasoningEffortOverride,
 } from "@/lib/languageModels/types";
@@ -272,6 +273,29 @@ export function getDefaultLlmDescriptor(
   return null;
 }
 
+/** The admin offers the model. A router can serve as Auto while turned off. */
+function isOfferedModel(model: ModelConfiguration): boolean {
+  return model.is_enabled || model.is_router === true;
+}
+
+/** The providers hold this model, and the admin turned it off. */
+function isTurnedOffModel(
+  llm: LlmDescriptor,
+  llmProviders: LLMProviderDescriptor[]
+): boolean {
+  for (const provider of llmProviders) {
+    const model = provider.model_configurations.find((config) =>
+      llm.modelConfigurationId != null
+        ? config.id === llm.modelConfigurationId
+        : provider.provider === llm.provider &&
+          (provider.name ?? "") === llm.name &&
+          config.name === llm.modelName
+    );
+    if (model) return !isOfferedModel(model);
+  }
+  return false;
+}
+
 export function getValidLlmDescriptorForProviders(
   modelName: string | null | undefined,
   llmProviders: LLMProviderDescriptor[] | undefined | null,
@@ -283,11 +307,18 @@ export function getValidLlmDescriptorForProviders(
     return { name: "", provider: "", modelName: "" };
   }
 
+  // A model that the admin turned off is not a valid choice any more, so a
+  // saved choice of it resolves to the default.
+  const offeredProviders = llmProviders.map((provider) => ({
+    ...provider,
+    model_configurations: provider.model_configurations.filter(isOfferedModel),
+  }));
+
   if (modelName) {
     const model = parseLlmDescriptor(modelName);
 
     if (model.modelConfigurationId != null) {
-      for (const provider of llmProviders) {
+      for (const provider of offeredProviders) {
         const mc = provider.model_configurations.find(
           (config) => config.id === model.modelConfigurationId
         );
@@ -303,7 +334,7 @@ export function getValidLlmDescriptorForProviders(
     }
 
     if (!(model.modelName && model.modelName.length > 0)) {
-      const provider = llmProviders.find((p) =>
+      const provider = offeredProviders.find((p) =>
         p.model_configurations
           .map((modelConfiguration) => modelConfiguration.name)
           .includes(modelName)
@@ -326,7 +357,7 @@ export function getValidLlmDescriptorForProviders(
     if (model.provider && model.provider.length > 0) {
       const hasModel = (p: LLMProviderDescriptor) =>
         p.model_configurations.some((mc) => mc.name === model.modelName);
-      const typeMatches = llmProviders.filter(
+      const typeMatches = offeredProviders.filter(
         (p) => p.provider === model.provider && hasModel(p)
       );
       // When multiple providers share the same type (e.g., two "anthropic"
@@ -346,7 +377,7 @@ export function getValidLlmDescriptorForProviders(
       }
     } else {
       // Only search by model name when no provider info was parsed
-      const provider = llmProviders.find((p) =>
+      const provider = offeredProviders.find((p) =>
         p.model_configurations
           .map((modelConfiguration) => modelConfiguration.name)
           .includes(model.modelName)
@@ -474,7 +505,12 @@ export function useLlmManager(
       return manualLlm;
     }
 
-    if (userHasManuallyOverriddenLLM) {
+    // A choice made in this tab does not outlive the model: the admin can
+    // turn the model off while the chat is open.
+    if (
+      userHasManuallyOverriddenLLM &&
+      !isTurnedOffModel(manualLlm, llmProviders)
+    ) {
       return manualLlm;
     }
 
