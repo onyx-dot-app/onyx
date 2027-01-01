@@ -40,7 +40,7 @@ jest.mock("@/lib/settings/hooks", () => ({
 }));
 jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModelsForCurrentAgent: () => ({
-    llmProviders: mockProviders,
+    llmProviders: mockShownProviders ?? mockProviders,
     isLoading: false,
     modelPaging: undefined,
   }),
@@ -91,6 +91,9 @@ const MODELS: Record<string, ModelFixture> = {
     reasoning: false,
   },
 };
+
+// A test sets this to offer fewer models.
+let mockShownProviders: LLMProviderDescriptor[] | null = null;
 
 const mockProviders: LLMProviderDescriptor[] = [PROVIDER, OTHER_PROVIDER].map(
   (provider) =>
@@ -476,6 +479,7 @@ describe("MultiModelSelector", () => {
   beforeEach(() => {
     mockSettings = { ...DEFAULT_SETTINGS };
     mockUser = null;
+    mockShownProviders = null;
     mockLayout();
   });
 
@@ -1053,6 +1057,27 @@ describe("MultiModelSelector", () => {
   });
 
   describe("flags", () => {
+    test("no + when each offered model is selected", () => {
+      const offer = (count: number) =>
+        mockProviders.slice(0, 1).map((provider) => ({
+          ...provider,
+          model_configurations: provider.model_configurations.slice(0, count),
+        }));
+
+      mockShownProviders = offer(1);
+      const one = renderPicker(["Model A"], makeCallbacks());
+      expect(addButton()).toBeNull();
+      one.unmount();
+
+      mockShownProviders = offer(2);
+      const two = renderPicker(["Model A"], makeCallbacks());
+      expect(addButton()).not.toBeNull();
+      two.unmount();
+
+      renderPicker(["Model A", "Model B"], makeCallbacks());
+      expect(addButton()).toBeNull();
+    });
+
     test("multi-model off: no +, no x, pick replaces index 0 and closes", async () => {
       mockSettings = { ...DEFAULT_SETTINGS, multi_model_chat_enabled: false };
       const user = setupUser();
