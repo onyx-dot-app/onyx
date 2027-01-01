@@ -38,6 +38,9 @@ class GenerationContext(BaseModel):
     stall_timeout_s: int | None = Field(default=None, gt=0)
     # Invoke defaults to LLM_INVOKE_TIMEOUT_S; streams have no default deadline.
     total_timeout_s: float | None = Field(default=None, gt=0)
+    # Invoke only: retries inside the provider's SDK. Each one gets the whole
+    # timeout again. None keeps the default of the SDK.
+    sdk_max_retries: int | None = Field(default=None, ge=0)
     user_identity: LLMUserIdentity | None = None
     flow: LLMFlow | None = None
     content_mode: TraceContentMode | None = None

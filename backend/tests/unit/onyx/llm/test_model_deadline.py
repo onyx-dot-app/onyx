@@ -3,16 +3,20 @@
 import threading
 from unittest.mock import patch
 
+import httpx
 import pytest
 
 from onyx.llm.cancellation import (
     CancellationSignal,
     current_cancellation,
 )
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.exceptions import LLMTimeoutError
+from onyx.llm.factory import get_llm
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import GenerationRequest
 from onyx.llm.multi_llm import LitellmLLM
+from onyx.llm.utils import test_llm as probe_llm
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -86,3 +90,43 @@ def test_nested_cancel_listener_keeps_outer_registration() -> None:
             pass
         signal.cancel()
     assert cancelled.is_set()
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        LlmProviderNames.OPENAI,
+        LlmProviderNames.OPENAI_COMPATIBLE,
+        LlmProviderNames.AZURE,
+        LlmProviderNames.LITELLM_PROXY,
+        LlmProviderNames.LM_STUDIO,
+        LlmProviderNames.PORTKEY,
+        LlmProviderNames.ANTHROPIC,
+        LlmProviderNames.OLLAMA_CHAT,
+        LlmProviderNames.OPENROUTER,
+    ],
+)
+def test_probe_sends_two_requests_to_a_silent_provider(
+    monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def send(_: httpx.Client, request: httpx.Request, **_kwargs: object) -> None:
+        # LiteLLM also asks a local Ollama for the model's details.
+        if request.url.host == "provider.test":
+            requests.append(request)
+        raise httpx.ConnectTimeout("no answer", request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    llm = get_llm(
+        provider=provider,
+        model="local-model",
+        max_input_tokens=1000,
+        deployment_name=None,
+        api_key="test",
+        api_base="http://provider.test",
+        api_version="2024-10-21",
+    )
+    with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
+        assert probe_llm(llm) is not None
+    assert len(requests) == 2
