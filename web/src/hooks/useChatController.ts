@@ -547,10 +547,9 @@ export default function useChatController({
       // update the selected model for the chat session if one is specified so that
       // it persists across page reloads. Do not `await` here so that the message
       // request can continue and this will just happen in the background.
-      // NOTE: only set the model override for the chat session once we send a
-      // message with it. If the user switches models and then starts a new
-      // chat session, it is unexpected for that model to be used when they
-      // return to this session the next day.
+      // A pick in a chat that exists is saved when the user makes it
+      // (`useLlmManager`). This write covers a new chat, which has no row
+      // before the send.
       const finalLLM = llmManager.currentLlm;
       if (isLive)
         updateLlmOverrideForChatSession(

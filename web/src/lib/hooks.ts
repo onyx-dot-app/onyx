@@ -25,6 +25,7 @@ import { InputDateRangePickerValue } from "@opal/components";
 import {
   getProviderOverrideForAgent,
   parseLlmDescriptor,
+  structureValue,
 } from "@/lib/languageModels/utils";
 import { ChatSession } from "@/app/app/types";
 import { useSettings } from "@/lib/settings/hooks";
@@ -40,6 +41,7 @@ import { useUser } from "@/providers/UserProvider";
 import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import {
   updateReasoningEffortForChatSession,
+  updateLlmOverrideForChatSession,
   updateTemperatureOverrideForChatSession,
 } from "@/app/app/services/lib";
 import {
@@ -460,6 +462,10 @@ export function useLlmManager(
   // A model that the user picks belongs to the chat where they picked it, as
   // the chat's actions do. A move to another chat or to a new session drops
   // the pick, and the new place shows its own model.
+  // The picks that this tab saved, for each chat.
+  const [savedPicks, setSavedPicks] = useState<Map<string, LlmDescriptor>>(
+    () => new Map()
+  );
   const modelSessionIdRef = useRef<string | undefined>(currentChatSession?.id);
   // The chat that a send made from a manual choice keeps that choice.
   const modelHandedOffSessionIdRef = useRef<string | null>(null);
@@ -502,6 +508,14 @@ export function useLlmManager(
       return manualLlm;
     }
 
+    // The chat list holds the model that the chat had when the list loaded,
+    // so a pick that this tab saved after that comes first.
+    const savedPick =
+      currentChatSession && savedPicks.get(currentChatSession.id);
+    if (savedPick && !isTurnedOffModel(savedPick, llmProviders)) {
+      return savedPick;
+    }
+
     if (currentChatSession?.current_alternate_model) {
       return getValidLlmDescriptorForProviders(
         currentChatSession.current_alternate_model,
@@ -534,7 +548,9 @@ export function useLlmManager(
   }, [
     llmProviders,
     defaultText,
+    currentChatSession?.id,
     currentChatSession?.current_alternate_model,
+    savedPicks,
     userHasManuallyOverriddenLLM,
     manualLlm.name,
     manualLlm.provider,
@@ -566,14 +582,29 @@ export function useLlmManager(
     setImageFilesPresent(present);
   };
 
+  // A pick in a chat that exists is saved at once, as a change to the chat's
+  // actions is. A new chat has no row yet, so the send saves its pick.
   const updateCurrentLlm = (newLlm: LlmDescriptor) => {
     setManualLlm(newLlm);
     setUserHasManuallyOverriddenLLM(true);
+    const sessionId = currentChatSession?.id;
+    if (!sessionId) return;
+    setSavedPicks((picks) => new Map(picks).set(sessionId, newLlm));
+    void enqueueOverrideWrite(() =>
+      updateLlmOverrideForChatSession(
+        sessionId,
+        structureValue(
+          newLlm.name,
+          newLlm.provider,
+          newLlm.modelName,
+          newLlm.modelConfigurationId
+        )
+      )
+    );
   };
 
   const updateCurrentLlmToModelName = (modelName: string) => {
-    setManualLlm(getValidLlmDescriptor(modelName));
-    setUserHasManuallyOverriddenLLM(true);
+    updateCurrentLlm(getValidLlmDescriptor(modelName));
   };
 
   const updateModelOverrideBasedOnChatSession = (chatSession?: ChatSession) => {
