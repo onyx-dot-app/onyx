@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -45,11 +46,22 @@ def test_server_without_gpu_starts_without_torch(tmp_path: Path) -> None:
 
 def test_simultaneous_first_loads_set_up_torch_once() -> None:
     models = [f"custom/model-{i % 2}" for i in range(20)]
+    second_setup = threading.Event()
+
+    def set_up_slowly() -> None:
+        # Without the lock, the load of the other model gets here during the wait.
+        if set_up.call_count > 1:
+            second_setup.set()
+        second_setup.wait(timeout=0.5)
+
     with (
         patch.object(encoders, "_GLOBAL_MODELS_DICT", {}),
         patch.object(encoders, "_TORCH_IS_SET_UP", False),
         patch.object(encoders, "load_embedding_model", return_value=MagicMock()),
-        patch("transformers.logging.set_verbosity_error") as set_up,
+        patch.object(torch, "set_num_threads"),
+        patch(
+            "transformers.logging.set_verbosity_error", side_effect=set_up_slowly
+        ) as set_up,
         ThreadPoolExecutor(len(models)) as callers,
     ):
         list(
