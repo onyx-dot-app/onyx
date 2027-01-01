@@ -222,8 +222,7 @@ worker shutdown.
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
 the same poll window. Docfetching starts fresh when the attempt is from the
 beginning, is a backfill, follows a success, or the connector config hash
-changed. The hourly cleanup deletes a checkpoint 7 days after its attempt ended.
-`background/indexing/run_docfetching.py:reissue_old_batches` sends every
+changed. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
 batch still in storage for the cc-pair as a task of the new attempt. It runs
 when a checkpointed connector resumes, or when the previous attempt finished
 fetching. Otherwise docfetching throws those batches away, because it fetches
@@ -248,7 +247,8 @@ waiting connector ends the turn of the same running index at most once, so long 
 not take turns forever. The stopped run waits for the whole first fetch of the new
 connector, also when that one hangs. A run whose next attempt would not start at once
 keeps the slot, for example a refresh, or a first index during a model change. So does a connector
-without checkpoints and one that only lists (the conversion stage).
+without checkpoints and one that only lists (the conversion stage). The hourly
+cleanup deletes a checkpoint 7 days after its attempt ended, so the wait does not lose it.
 
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
 `TabularSection` whose CSV is staged in the file store ([[connectors]]).
