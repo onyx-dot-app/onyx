@@ -240,6 +240,10 @@ change on tool behaviour, such as partial results or the indexed fallback.
   `tools/tool_implementations/open_url/`, and add a branch to the matching
   factory in `tools/tool_implementations/web_search/providers.py`. List the
   current clients with `git ls-files backend/onyx/tools/tool_implementations/web_search/clients/`.
+  The client sends each request through `request_provider_json` in
+  `tools/tool_implementations/web_search/provider_errors.py`, retries with
+  `retry_if=is_retryable_provider_error`, and maps a failed connection test
+  with `connection_test_error`.
   Update `provider_requires_api_key` if it needs no key, the key-sync lists in
   `server/manage/web_search/api.py` if one key serves both sides, and the admin
   setup form in `web/src/views/admin/WebSearchPage/`. The admin page lists a

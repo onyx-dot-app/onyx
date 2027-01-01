@@ -35,6 +35,7 @@ def test_custom_tool_parameters_remain_values(value: str) -> None:
 def test_searxng_search_has_connect_and_read_timeouts() -> None:
     client = SearXNGClient("https://example.com")
     with patch.object(client._session, "post") as post:
+        post.return_value.status_code = 200
         post.return_value.json.return_value = {"results": []}
         assert client.search("query") == []
         post.assert_called_once_with(
@@ -50,6 +51,8 @@ def test_searxng_connection_has_connect_and_read_timeouts() -> None:
         patch.object(client._session, "get") as get,
         patch.object(client._session, "post") as post,
     ):
+        get.return_value.status_code = 200
+        post.return_value.status_code = 200
         get.return_value.json.return_value = {
             "brand": {"GIT_URL": "https://github.com/searxng/searxng"}
         }

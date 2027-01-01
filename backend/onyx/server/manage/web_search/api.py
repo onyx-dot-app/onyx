@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -47,6 +47,10 @@ from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import 
     FIRECRAWL_SEARCH_URL,
 )
 from onyx.tools.tool_implementations.web_search.models import WebContentProviderConfig
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    connection_test_error,
+)
 from onyx.tools.tool_implementations.web_search.providers import (
     build_content_provider_from_config,
     build_search_provider_from_config,
@@ -330,10 +334,13 @@ def test_search_provider(
     # Run the API client's test_connection method to ensure the connection is valid.
     try:
         return provider.test_connection()
-    except (HTTPException, OnyxError):
+    except OnyxError:
         raise
     except Exception as e:
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e)) from e
+        logger.exception("Web search provider test failed")
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "The web search provider test failed."
+        ) from e
 
 
 @admin_router.get("/content-providers")
@@ -540,30 +547,27 @@ def test_content_provider(
 
     try:
         test_url = "https://example.com"
-        test_results = filter_web_contents_with_no_title_or_content(
-            list(provider.contents([test_url]))
-        )
+        contents = list(provider.contents([test_url]))
+        test_results = filter_web_contents_with_no_title_or_content(contents)
         if not test_results or not any(
             result.scrape_successful for result in test_results
         ):
+            failure_reason = next(
+                (c.failure_reason for c in contents if c.failure_reason),
+                "content fetch returned no results.",
+            )
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                "API key validation failed: content fetch returned no results.",
+                f"API key validation failed: {failure_reason}",
             )
-    except (HTTPException, OnyxError):
+    except OnyxError:
         raise
+    except WebProviderError as e:
+        raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
     except Exception as e:
-        error_msg = str(e)
-        if (
-            "api" in error_msg.lower()
-            or "key" in error_msg.lower()
-            or "auth" in error_msg.lower()
-        ):
-            raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"Invalid API key: {error_msg}"
-            ) from e
+        logger.exception("Web content provider test failed")
         raise OnyxError(
-            OnyxErrorCode.BAD_REQUEST, f"API key validation failed: {error_msg}"
+            OnyxErrorCode.BAD_REQUEST, "The web content provider test failed."
         ) from e
 
     logger.info(

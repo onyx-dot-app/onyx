@@ -9,6 +9,10 @@ from onyx.tools.tool_implementations.open_url.models import (
     WebContent,
     WebContentProvider,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    request_provider_json,
+    safe_provider_reason,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -27,11 +31,6 @@ class TavilyExtractClient(WebContentProvider):
     ) -> None:
         self._api_key = api_key
         self._timeout_seconds = timeout_seconds
-        self._last_error: str | None = None
-
-    @property
-    def last_error(self) -> str | None:
-        return self._last_error
 
     def contents(self, urls: Sequence[str]) -> list[WebContent]:
         if not urls:
@@ -53,46 +52,15 @@ class TavilyExtractClient(WebContentProvider):
             "format": "markdown",
         }
 
-        try:
-            response = requests.post(
+        data = request_provider_json(
+            "Tavily",
+            lambda: requests.post(
                 TAVILY_EXTRACT_URL,
                 headers=headers,
                 json=body,
                 timeout=self._timeout_seconds,
-            )
-        except requests.RequestException as exc:
-            self._last_error = str(exc)
-            return [
-                WebContent(
-                    title="",
-                    link=url,
-                    full_content="",
-                    scrape_successful=False,
-                )
-                for url in urls
-            ]
-
-        if response.status_code != 200:
-            error_detail = _extract_error_detail(response)
-            self._last_error = error_detail
-
-            if 400 <= response.status_code < 500:
-                return [
-                    WebContent(
-                        title="",
-                        link=url,
-                        full_content="",
-                        scrape_successful=False,
-                    )
-                    for url in urls
-                ]
-
-            raise ValueError(
-                f"Tavily extract failed with status {response.status_code}: {error_detail}"
-            )
-
-        self._last_error = None
-        data = response.json()
+            ),
+        )
 
         results: list[WebContent] = []
 
@@ -122,22 +90,9 @@ class TavilyExtractClient(WebContentProvider):
                     link=url,
                     full_content="",
                     scrape_successful=False,
+                    failure_reason="Tavily could not extract the page: "
+                    f"{safe_provider_reason(str(error))}",
                 )
             )
 
         return results
-
-
-def _extract_error_detail(response: requests.Response) -> str:
-    try:
-        payload: Any = response.json()
-    except Exception:
-        text = response.text.strip()
-        return text[:200] if text else "No error details"
-
-    if isinstance(payload, dict):
-        detail = payload.get("detail") or payload.get("message") or payload.get("error")
-        if isinstance(detail, str):
-            return detail
-
-    return str(payload)[:200]

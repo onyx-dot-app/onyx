@@ -345,6 +345,6 @@ def test_searxng_test_refuses_an_internal_server(server: _Server) -> None:
         with pytest.raises(OnyxError) as error:
             SearXNGClient(target).test_connection()
         _assert_refused_as_field_error(error)
-        assert "Invalid SearXNG URL" in error.value.detail
+        assert "the destination is not allowed" in error.value.detail
 
     assert server.paths == []

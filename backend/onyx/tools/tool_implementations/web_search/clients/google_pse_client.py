@@ -4,13 +4,18 @@ from datetime import datetime
 from typing import Any
 
 import requests
-from fastapi import HTTPException
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
+)
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    connection_test_error,
+    is_retryable_provider_error,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -34,7 +39,7 @@ class GooglePSEClient(WebSearchProvider):
         self._num_results = min(num_results, 10)  # Google API max is 10
         self._timeout_seconds = timeout_seconds
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         params: dict[str, str] = {
             "key": self._api_key,
@@ -43,37 +48,20 @@ class GooglePSEClient(WebSearchProvider):
             "num": str(self._num_results),
         }
 
-        response = requests.get(
-            GOOGLE_CUSTOM_SEARCH_URL, params=params, timeout=self._timeout_seconds
+        data = request_provider_json(
+            "Google PSE",
+            lambda: requests.get(
+                GOOGLE_CUSTOM_SEARCH_URL, params=params, timeout=self._timeout_seconds
+            ),
         )
-
-        # Check for HTTP errors first
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            status = response.status_code
-            error_detail = "Unknown error"
-            try:
-                error_data = response.json()
-                if "error" in error_data:
-                    error_info = error_data["error"]
-                    error_detail = error_info.get("message", str(error_info))
-            except Exception:
-                error_detail = (
-                    response.text[:200] if response.text else "No error details"
-                )
-
-            raise ValueError(
-                f"Google PSE search failed (status {status}): {error_detail}"
-            ) from exc
-
-        data = response.json()
 
         if "error" in data:
             error_info = data["error"]
             error_message = error_info.get("message", "Unknown error")
             error_code = error_info.get("code", "Unknown")
-            raise ValueError(f"Google PSE API error ({error_code}): {error_message}")
+            raise WebProviderError(
+                "Google PSE", f"API error ({error_code}): {error_message}"
+            )
 
         items: list[dict[str, Any]] = data.get("items", [])
         results: list[WebSearchResult] = []
@@ -130,27 +118,13 @@ class GooglePSEClient(WebSearchProvider):
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    "Google PSE validation failed: search returned no results.",
-                )
-        except (HTTPException, OnyxError):
-            raise
-        except Exception as e:
-            error_msg = str(e)
-            if (
-                "api" in error_msg.lower()
-                or "key" in error_msg.lower()
-                or "auth" in error_msg.lower()
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    f"Invalid Google PSE API key: {error_msg}",
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"Google PSE validation failed: {error_msg}"
-            ) from e
+                OnyxErrorCode.BAD_REQUEST,
+                "Google PSE validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Google PSE.")
         return {"status": "ok"}

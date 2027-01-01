@@ -32,7 +32,9 @@ def test_contents_blocks_private_base_url_on_cloud(
     results = client.contents(["https://example.com"])
 
     assert results[0].scrape_successful is False
-    assert client.last_error is not None
+    assert results[0].failure_reason == (
+        "Firecrawl request failed: the destination is not allowed"
+    )
 
 
 def test_contents_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:

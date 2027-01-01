@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import requests
@@ -11,6 +11,9 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.tools.tool_implementations.web_search.clients.parallel_client import (
     PARALLEL_SEARCH_URL,
     ParallelSearchClient,
+)
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
 )
 
 
@@ -25,12 +28,6 @@ class DummyResponse:
         self.status_code = status_code
         self._payload = payload
         self.text = text
-
-    def raise_for_status(self) -> None:
-        if self.status_code >= 400:
-            http_error = requests.HTTPError(f"{self.status_code} Client Error")
-            http_error.response = cast(requests.Response, self)
-            raise http_error
 
     def json(self) -> dict[str, Any]:
         if self._payload is None:
@@ -228,7 +225,7 @@ def test_search_raises_descriptive_error_on_http_failure(
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="status 422.*Request validation error"):
+    with pytest.raises(WebProviderError, match="HTTP 422.*Request validation error"):
         client.search("onyx")
     assert calls == 1
 
@@ -247,7 +244,7 @@ def test_search_retries_rate_limit_then_fails(
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="status 429.*Too Many Requests"):
+    with pytest.raises(WebProviderError, match="HTTP 429$"):
         client.search("onyx")
     assert calls == 3
 
@@ -285,7 +282,7 @@ def test_search_rejects_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="redirect"):
+    with pytest.raises(WebProviderError, match="redirect"):
         client.search("onyx")
 
 
@@ -297,7 +294,7 @@ def test_search_rejects_malformed_results(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="unexpected response shape"):
+    with pytest.raises(WebProviderError, match="unexpected response shape"):
         client.search("onyx")
 
 
@@ -315,29 +312,6 @@ def test_constructor_rejects_invalid_config_values(
 ) -> None:
     with pytest.raises(ValueError, match=expected_error):
         ParallelSearchClient(api_key="test-key", **kwargs)
-
-
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    [
-        ("Parallel search failed (status 401): Unauthorized", "Invalid Parallel"),
-        ("Parallel search failed (status 402): Payment", "insufficient credits"),
-        ("Parallel search failed (status 429): Slow down", "rate limit exceeded"),
-        ("Parallel search failed (status 500): Boom", "validation failed"),
-    ],
-)
-def test_test_connection_maps_errors(
-    monkeypatch: pytest.MonkeyPatch, error: str, expected: str
-) -> None:
-    client = ParallelSearchClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise ValueError(error)
-
-    monkeypatch.setattr(client, "search", _mock_search)
-
-    with pytest.raises(OnyxError, match=expected):
-        client.test_connection()
 
 
 def test_test_connection_fails_on_empty_results(

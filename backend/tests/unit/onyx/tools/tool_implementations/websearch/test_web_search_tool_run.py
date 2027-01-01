@@ -4,11 +4,20 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from pydantic import ValidationError
 
+import onyx.tools.tool_implementations.web_search.clients.google_pse_client as google_pse_module
+import onyx.tools.tool_implementations.web_search.clients.serper_client as serper_module
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.web_search.clients.google_pse_client import (
+    GooglePSEClient,
+)
+from onyx.tools.tool_implementations.web_search.clients.serper_client import (
+    SerperClient,
+)
 from onyx.tools.tool_implementations.web_search.models import (
     WebSearchArguments,
     WebSearchResult,
@@ -161,3 +170,84 @@ class TestWebSearchToolRunQueryCoercion:
 
         assert "queries: Field required" in str(exc_info.value)
         cast(MagicMock, mock_provider.search).assert_not_called()
+
+
+def test_provider_error_message_reaches_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _no_credits(*_args: Any, **_kwargs: Any) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 400
+        response._content = b'{"message":"Not enough credits","statusCode":400}'
+        return response
+
+    monkeypatch.setattr(serper_module.requests, "post", _no_credits)
+    tool = _make_tool(SerperClient(api_key="test-key"))
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
+    assert (
+        "Serper returned HTTP 400: Not enough credits"
+        in exc_info.value.llm_facing_message
+    )
+
+
+def test_transport_failure_reaches_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _refuse_connection(*_args: Any, **_kwargs: Any) -> requests.Response:
+        raise requests.ConnectionError(
+            "HTTPSConnectionPool(host='customsearch.googleapis.com', port=443): "
+            "Max retries exceeded with url: /customsearch/v1?key=SECRET&q=onyx"
+        )
+
+    monkeypatch.setattr(google_pse_module.requests, "get", _refuse_connection)
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    tool = _make_tool(GooglePSEClient(api_key="SECRET", search_engine_id="engine"))
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
+    assert (
+        "Google PSE request failed: connection error"
+        in exc_info.value.llm_facing_message
+    )
+
+
+def test_other_failures_reach_the_model_as_generic_text() -> None:
+    provider = MagicMock()
+    provider.supports_site_filter = False
+    provider.search.side_effect = RuntimeError("internal detail")
+    tool = _make_tool(provider)
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
+    message = exc_info.value.llm_facing_message
+    assert "The web search provider failed." in message
+    assert "internal detail" not in message
