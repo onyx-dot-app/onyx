@@ -35,7 +35,11 @@ import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import {
+  hasSidebar,
+  sidebarWindow,
+  type SidebarWindow,
+} from "@/lib/sidebar/utils";
 import {
   forgetWindowPlace,
   getServerWindowPlaces,
@@ -135,11 +139,14 @@ export function useRecordWindowPlace(): void {
   const href = search ? `${pathname}?${search}` : pathname;
   const known = incognito !== undefined && !runLoading;
   const kept = incognito === false && !appPosition.isSharedChat();
+  // The rail stays mounted while the app moves to a page without it, such as
+  // the sign-in page after a sign-out. That page is no window's place.
+  const railPage = hasSidebar(pathname);
   useEffect(() => {
-    if (!known) return;
+    if (!known || !railPage) return;
     if (kept) rememberWindowPlace(activeWindow, href);
     else forgetWindowPlace(activeWindow, href);
-  }, [activeWindow, href, known, kept]);
+  }, [activeWindow, href, known, kept, railPage]);
 }
 
 /** While `gone` is true, the page shown is no place to come back to: a page
@@ -398,6 +405,9 @@ export default function useChatSearchOptimistic(
  * Where a window's rail tab goes: the page the user last had in that window,
  * or the window's home while it is shown or has no such page.
  */
+// Only to read the path of a stored place. The host is not used.
+const APP_PLACE_BASE = "http://localhost";
+
 export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
   const navigation = useNavigation();
   const activeWindow = useSidebarWindow();
@@ -418,6 +428,8 @@ export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
     return activeWindow === windowName ||
       !place ||
       !isAppRoute(place) ||
+      // A stored place from before the rule above.
+      !hasSidebar(new URL(place, APP_PLACE_BASE).pathname) ||
       blocked
       ? homes[windowName]
       : navigation.linkTo(place, { scroll: false });
