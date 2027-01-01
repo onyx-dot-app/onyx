@@ -13,12 +13,7 @@ import { useTimeRange } from "@/lib/usage/hooks";
 function LoadingDateRange() {
   const [timeRange] = useTimeRange();
   return (
-    <InputDateRangePicker
-      value={timeRange}
-      onValueChange={() => {}}
-      size="sm"
-      disabled
-    />
+    <InputDateRangePicker value={timeRange} onValueChange={() => {}} disabled />
   );
 }
 
