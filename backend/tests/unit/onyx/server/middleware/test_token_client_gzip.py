@@ -82,12 +82,28 @@ def test_keeps_an_existing_vary_header(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
+    "accept_encoding",
+    ["zstd, br, gzip", "GZIP", "br;q=1.0, gzip; q=0.5", "gzip;q=0.01"],
+)
+def test_reads_the_list_of_accepted_encodings(
+    client: TestClient, accept_encoding: str
+) -> None:
+    _, headers = _raw(
+        client, "/large", {**_PROGRAM, "Accept-Encoding": accept_encoding}
+    )
+
+    assert headers["content-encoding"] == "gzip"
+
+
+@pytest.mark.parametrize(
     "changed",
     [
         pytest.param({"Authorization": ""}, id="no-credential"),
         pytest.param({"Authorization": "", "Cookie": "session=x"}, id="cookie"),
         pytest.param({"Authorization": "Basic abc"}, id="basic"),
         pytest.param({"Accept-Encoding": "identity"}, id="no-gzip-support"),
+        pytest.param({"Accept-Encoding": "gzip;q=0, identity"}, id="refuses-gzip"),
+        pytest.param({"Accept-Encoding": "br, gzip; q=0.000"}, id="refuses-gzip-long"),
         pytest.param({"Sec-Fetch-Site": "cross-site"}, id="browser"),
         pytest.param(
             {"Sec-Fetch-Site": "none", "Cookie": "session=x"},

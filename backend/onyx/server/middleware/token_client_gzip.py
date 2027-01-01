@@ -27,13 +27,22 @@ _FIXED_BODY_HEADERS = (
 )
 
 
+def _accepts_gzip(accept_encoding: str) -> bool:
+    for coding in accept_encoding.lower().split(","):
+        name, _, quality = coding.partition(";")
+        if name.strip() == "gzip":
+            # A quality of zero refuses the coding.
+            return quality.replace(" ", "").rstrip("0.") != "q="
+    return False
+
+
 def _accepts_compressed_json(scope: Scope) -> bool:
     if scope["type"] != "http":
         return False
     headers = Headers(scope=scope)
     return (
         headers.get("authorization", "").startswith("Bearer ")
-        and "gzip" in headers.get("accept-encoding", "")
+        and _accepts_gzip(headers.get("accept-encoding", ""))
         # Browsers send Sec-Fetch-Site, and no page can remove it. Safari sends it
         # since 16.4, and no browser sends it over plain HTTP.
         and "sec-fetch-site" not in headers
