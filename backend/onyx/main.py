@@ -187,6 +187,7 @@ from onyx.server.middleware.rate_limiting import (
     get_auth_rate_limiters,
     setup_auth_limiter,
 )
+from onyx.server.middleware.token_client_gzip import TokenClientGZipMiddleware
 from onyx.server.oidc_multi import router as oidc_multi_router
 from onyx.server.onyx_api.ingestion import router as onyx_api_router
 from onyx.server.pat.api import router as pat_router
@@ -938,6 +939,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
             "CORS_ALLOWED_ORIGIN to your frontend origin(s) to allow "
             "credentialed cross-origin requests."
         )
+    application.add_middleware(TokenClientGZipMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=CORS_ALLOWED_ORIGIN,  # Configurable via environment variable

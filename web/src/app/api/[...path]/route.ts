@@ -106,6 +106,9 @@ async function handleRequest(request: NextRequest, path: string[]) {
     for (const name of UNFORWARDED_REQUEST_HEADERS) {
       headers.delete(name);
     }
+    // fetch decompresses the body but keeps the Content-Encoding header, so the
+    // client would try to decompress plain JSON.
+    headers.set("accept-encoding", "identity");
     if (
       process.env.DEBUG_AUTH_COOKIE &&
       process.env.NODE_ENV === "development"
