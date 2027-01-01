@@ -13,7 +13,7 @@ and a click anywhere in an option selects it. Reduced motion turns the slide off
 
 | Prop            | Type                     | Default | Description                                                                                            |
 | --------------- | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------ |
-| `options`       | `InputChoiceOption<T>[]` | —       | `value`, `label`, and optional `icon`, `description` (tooltip), and `disabled`                         |
+| `options`       | `InputChoiceOption<T>[]` | —       | `value`, `label`, and optional `icon`, `rightIcon`, `description` (tooltip), `ariaLabel` and `disabled` |
 | `value`         | `T \| null`              | —       | The selected value. `null` selects no option                                                           |
 | `onValueChange` | `(value: T) => void`     | —       | Fires on each click, also on the selected option                                                       |
 | `label`         | `string`                 | —       | The accessible name of the group                                                                       |
@@ -22,11 +22,13 @@ and a click anywhere in an option selects it. Reduced motion turns the slide off
 | `iconOnly`      | `boolean`                | `false` | An option with an icon shows the icon alone; its label becomes the accessible name and default tooltip |
 | `readOnly`      | `boolean`                | `false` | Shows only the selected icon and label. Omit `onValueChange`.                                          |
 | `readingAid`    | `boolean`                | `false` | Keeps a view control usable inside a read-only region.                                                 |
+| `loading`       | `boolean`                | `false` | Work behind the choice is running: a spinner shows at the end of the strip, and the options stay usable |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables the choice.
 
-`InputChoiceStrip` is the strip alone, for a control that puts its own buttons in it, such as
-`InputDateRangePicker`. It is not in the package barrel.
+The keys are those of `Tabs`. The strip is one tab stop: Tab reaches the selected option, or the
+first one when none is selected. The arrow keys, Home and End move to an option and select it, and
+the arrow keys go round from the last option to the first.
 
 ## Usage
 
