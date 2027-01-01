@@ -316,8 +316,9 @@ class OpenSearchIndexCreationBlockedError(Exception):
         super().__init__(
             f"OpenSearch does not accept the new index {index_name}. The usual cause "
             "is a full disk: by default, OpenSearch blocks new indexes when the disk of "
-            "each node is more than 90% full. Free disk space or use a larger disk. OpenSearch then "
-            "removes the block by itself."
+            "each node is more than 90% full. Free disk space or use a larger disk. A "
+            "managed service can also do this when its memory is short. If the block "
+            "stays, check the cluster setting cluster.blocks.create_index."
         )
 
 

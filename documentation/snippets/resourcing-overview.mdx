@@ -21,5 +21,5 @@
 | Disk | 32 GB + ~2.5x indexed data | 500 GB for organizations \<5000 users |
 
 <Warning>
-  OpenSearch enforces a read-only block on indices when disk usage hits the flood stage watermark (default 95%), which effectively blocks all writes. At 90%, it blocks new indices, so a new installation does not start. Monitor disk usage and plan capacity accordingly.
+  OpenSearch enforces a read-only block on indices when disk usage hits the flood stage watermark (default 95%), which effectively blocks all writes. When each node is above the high watermark (default 90%), OpenSearch blocks new indices, so a new installation does not start. Monitor disk usage and plan capacity accordingly.
 </Warning>
