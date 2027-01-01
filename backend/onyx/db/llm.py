@@ -2102,19 +2102,23 @@ def clear_personal_defaults_for_turned_off_models__no_commit(
             ModelConfiguration.is_enabled,
         ).where(ModelConfiguration.llm_provider_id == provider.id)
     ).all()
-    enabled_by_id = {model.id: model.is_enabled for model in models}
+    # Keyed by text: a saved value is user input, so its id is compared and
+    # never converted.
+    enabled_by_id = {str(model.id): model.is_enabled for model in models}
     enabled_by_name = {model.name: model.is_enabled for model in models}
 
     turned_off_user_ids = []
     for user_id, default_model in saved:
-        prefix = next(p for p in prefixes if default_model.startswith(p))
-        model_name, marker, id_text = default_model[len(prefix) :].rpartition("__mc:")
-        if marker and id_text.isdigit():
-            # Another provider can have the same display name and type. The id
-            # says whose model this is.
-            enabled = enabled_by_id.get(int(id_text))
-        else:
-            enabled = enabled_by_name.get(default_model[len(prefix) :])
+        prefix = next((p for p in prefixes if default_model.startswith(p)), None)
+        if prefix is None:
+            continue
+        model_name = default_model[len(prefix) :]
+        _, marker, id_text = model_name.rpartition("__mc:")
+        # Another provider can have the same display name and type. The id
+        # says whose model this is.
+        enabled = (
+            enabled_by_id.get(id_text) if marker else enabled_by_name.get(model_name)
+        )
         if enabled is False:
             turned_off_user_ids.append(user_id)
 
