@@ -1,11 +1,11 @@
 import asyncio
+import ctypes
+import sys
 import time
 from collections.abc import Callable, Generator, Iterator
 from functools import wraps
 from pathlib import Path
 from typing import Any, TypeVar, cast
-
-import torch
 
 from model_server.constants import GPUStatus
 from onyx.utils.logger import setup_logger
@@ -60,13 +60,38 @@ def simple_log_function_time(
     return decorator
 
 
+def _may_have_gpu() -> bool:
+    """A cheap check before the import of torch, which takes about 280 MB. Torch
+    opens the same NVIDIA driver library, so without it CUDA is not available."""
+    if sys.platform != "linux":
+        return True
+    try:
+        ctypes.CDLL("libcuda.so.1")
+    except OSError:
+        return False
+    return True
+
+
 def get_gpu_type() -> str:
+    if not _may_have_gpu():
+        return GPUStatus.NONE
+
+    import torch
+
     if torch.cuda.is_available():
         return GPUStatus.CUDA
     if torch.backends.mps.is_available():
         return GPUStatus.MAC_MPS
 
     return GPUStatus.NONE
+
+
+def release_freed_memory() -> None:
+    """Return memory that Python freed to the system. A model load frees about
+    250 MB that glibc otherwise keeps. Torch for Linux needs glibc, so the
+    function exists there."""
+    if sys.platform == "linux":
+        ctypes.CDLL(None).malloc_trim(0)
 
 
 def resolve_torch_num_threads(

@@ -1,4 +1,5 @@
 import asyncio
+import os
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -8,7 +9,12 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, HTTPException, Request
 
 from model_server.embedding_model_loader import load_embedding_model
-from model_server.utils import simple_log_function_time
+from model_server.utils import (
+    get_cgroup_cpu_limit,
+    release_freed_memory,
+    resolve_torch_num_threads,
+    simple_log_function_time,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.embedding_models import get_local_model_spec
 from shared_configs.enums import EmbedTextType
@@ -29,6 +35,9 @@ _ROPE_PREWARMED_TO: dict[str, int] = {}
 # One lock per model, so a model loads once even if requests race.
 _MODEL_LOCKS: dict[str, threading.Lock] = {}
 _MODEL_LOCKS_GUARD = threading.Lock()
+
+_TORCH_IS_SET_UP = False
+_TORCH_SETUP_LOCK = threading.Lock()
 
 # Loads (downloads included) run here, off the event loop. Requests for the same
 # model and context length share one job, so requests that wait on a download
@@ -52,6 +61,42 @@ def _model_lock(model_name: str) -> threading.Lock:
             lock = threading.Lock()
             _MODEL_LOCKS[model_name] = lock
         return lock
+
+
+def _set_up_torch() -> None:
+    """
+    Import and configure torch before the first model load, not at startup: it
+    takes about 280 MB, and a deployment with a cloud embedding provider never
+    loads a model.
+    """
+    global _TORCH_IS_SET_UP
+    with _TORCH_SETUP_LOCK:
+        if _TORCH_IS_SET_UP:
+            return
+
+        import torch
+        from transformers import logging as transformer_logging
+
+        transformer_logging.set_verbosity_error()
+
+        # torch sizes its intra-op thread pool from the host core count and ignores
+        # the container's CPU request and quota. Threads that use torch for the
+        # first time after this call copy the count.
+        torch_default_threads = torch.get_num_threads()
+        cpu_limit = get_cgroup_cpu_limit()
+        num_threads, num_threads_source = resolve_torch_num_threads(
+            torch_default_threads, cpu_limit
+        )
+        torch.set_num_threads(num_threads)
+        logger.notice(
+            "Torch Threads: %s (source: %s, torch default: %s, OMP_NUM_THREADS: %s, cgroup cpu limit: %s)",
+            torch.get_num_threads(),
+            num_threads_source,
+            torch_default_threads,
+            os.environ.get("OMP_NUM_THREADS"),
+            cpu_limit,
+        )
+        _TORCH_IS_SET_UP = True
 
 
 def _target_max_seq_length(model_name: str, max_context_length: int) -> int:
@@ -102,11 +147,13 @@ def get_embedding_model(
         model = _GLOBAL_MODELS_DICT.get(model_name)
         if model is None:
             logger.notice("Loading %s", model_name)
+            _set_up_torch()
             # Raises on failure, so a failed or rejected model is never cached.
             model = load_embedding_model(model_name)
             model.max_seq_length = max_seq_length
             _prewarm_rope(model_name, model, max_seq_length)
             _GLOBAL_MODELS_DICT[model_name] = model
+            release_freed_memory()
         elif max_seq_length != model.max_seq_length:
             model.max_seq_length = max_seq_length
             # Caches built for a longer sequence also serve a shorter one.
@@ -256,8 +303,6 @@ async def route_bi_encoder_embed(
 async def process_embed_request(
     embed_request: EmbedRequest, gpu_type: str = "UNKNOWN"
 ) -> EmbedResponse:
-    from litellm.exceptions import RateLimitError
-
     # Only local models should use this endpoint - API providers should make direct API calls
     if embed_request.provider_type is not None:
         raise ValueError(
@@ -288,11 +333,6 @@ async def process_embed_request(
             gpu_type=gpu_type,
         )
         return EmbedResponse(embeddings=embeddings)
-    except RateLimitError as e:
-        raise HTTPException(
-            status_code=429,
-            detail=str(e),
-        )
     except Exception as e:
         logger.exception(
             "Error during embedding process: provider=%s model=%s",

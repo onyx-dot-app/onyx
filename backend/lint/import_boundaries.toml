@@ -312,16 +312,11 @@ reason = "Lists provider names from the SDK registry."
 
 [[contract.exception]]
 importer = "model_server/encoders.py"
-imports = "litellm.exceptions.RateLimitError"
-reason = "Maps the SDK exception to a model-server response."
-
-[[contract.exception]]
-importer = "model_server/encoders.py"
 imports = "sentence_transformers"
 reason = "Uses the local embedding model type."
 
 [[contract.exception]]
-importer = "model_server/main.py"
+importer = "model_server/encoders.py"
 imports = "transformers.logging"
 reason = "Configures local model logging."
 
