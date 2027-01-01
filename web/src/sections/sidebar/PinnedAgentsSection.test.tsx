@@ -23,6 +23,7 @@ const [assistant, first, second] = [
 
 let mockPinned: MinimalAgent[] = [];
 let mockHighlighted: number | null = null;
+let mockActive: MinimalAgent | undefined;
 const mockUpdatePins = jest.fn();
 const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
@@ -34,6 +35,7 @@ jest.mock("@opal/layouts", () => ({
 
 jest.mock("@/lib/agents/hooks", () => ({
   resetNewChatChip: jest.fn(),
+  useActiveAgent: () => mockActive,
   useSidebarHighlight: () => ({
     pinnedAgentId: mockHighlighted,
     newSession: mockHighlighted === null,
@@ -85,6 +87,42 @@ test.each([
   expect(screen.queryByTestId("AppSidebar/pinned-agents") !== null).toBe(
     names.length > 0
   );
+});
+
+const many = Array.from({ length: 8 }, (_, index) =>
+  agent(20 + index, `Agent ${index + 1}`)
+);
+const shownNames = () =>
+  screen.getAllByTestId("PinnedAgentRow").map((row) => row.textContent);
+
+test("many pins show the first five until Show more", () => {
+  expect(rowNames(many)).toHaveLength(5);
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(shownNames()).toHaveLength(8);
+  fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(shownNames()).toHaveLength(5);
+});
+
+test("the agent in use keeps its row in the collapsed list", () => {
+  // In a saved chat no pinned row is highlighted.
+  mockActive = many[7];
+  const names = rowNames(many, null);
+  mockActive = undefined;
+  expect(names).toHaveLength(6);
+  expect(names[5]).toContain("Agent 8");
+});
+
+test.each([
+  ["six pins", 6, undefined],
+  ["seven pins with the seventh in use", 7, many[6]],
+])("%s all show, as Show more would hide only one", (_, count, active) => {
+  mockActive = active;
+  const names = rowNames(many.slice(0, count));
+  mockActive = undefined;
+  expect(names).toHaveLength(count);
+  expect(
+    screen.queryByRole("button", { name: "Show more" })
+  ).not.toBeInTheDocument();
 });
 
 function KeyboardSection() {
@@ -148,6 +186,66 @@ test("Space on the row itself starts a keyboard reorder", () => {
   act(() => row.focus());
   expect(fireEvent.keyDown(row, { code: "Space", key: " " })).toBe(false);
   fireEvent.keyDown(row, { code: "Escape", key: "Escape" });
+});
+
+// Moves the row at `from` one place down with the keyboard.
+async function moveDown(from: number) {
+  jest.useFakeTimers();
+  // jsdom has no layout: each row gets a place by its order.
+  const rects = jest
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const index = screen.getAllByTestId("PinnedAgentRow").indexOf(this);
+      return new DOMRect(0, Math.max(index, 0) * 36, 200, 36);
+    });
+  const section = (
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  const { rerender } = render(section);
+  const row = screen.getAllByTestId("PinnedAgentRow")[from];
+  if (!row) throw new Error("No row.");
+  act(() => row.focus());
+  for (const code of ["Space", "ArrowDown", "Space"]) {
+    fireEvent.keyDown(row, { code });
+    // The keyboard sensor listens from the next task on.
+    await act(() => jest.advanceTimersByTimeAsync(1));
+  }
+  // The mocked pins do not redraw the list.
+  rerender(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  rects.mockRestore();
+  jest.useRealTimers();
+}
+
+test("no agent moves onto the extra row, where it would hide", async () => {
+  mockUpdatePins.mockResolvedValue(undefined);
+  mockPinned = many;
+  mockActive = many[7];
+  await moveDown(4);
+  expect(mockUpdatePins).not.toHaveBeenCalled();
+  cleanup();
+  await moveDown(3);
+  mockActive = undefined;
+  expect(mockUpdatePins).toHaveBeenCalledTimes(1);
+});
+
+test("a drop in a full list does not collapse it", async () => {
+  const seven = many.slice(0, 7);
+  mockPinned = seven;
+  mockActive = many[5];
+  mockUpdatePins.mockImplementation((pins: MinimalAgent[]) => {
+    mockPinned = pins;
+    return Promise.resolve();
+  });
+  await moveDown(4);
+  mockActive = undefined;
+  expect(mockUpdatePins).toHaveBeenCalledTimes(1);
+  expect(shownNames()).toHaveLength(7);
 });
 
 test("a failed unpin shows an error", async () => {

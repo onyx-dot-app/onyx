@@ -16721,6 +16721,12 @@
         "label": "Neue Sitzung"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "Weniger anzeigen"
+        },
+        "showMore": {
+          "label": "Mehr anzeigen"
+        },
         "title": "Angeheftete Agenten"
       },
       "projects": {
@@ -16743,9 +16749,6 @@
       },
       "shared": {
         "title": "Geteilt"
-      },
-      "pinned": {
-        "title": "Angeheftet"
       }
     },
     "chatButton": {
@@ -16782,6 +16785,9 @@
       },
       "pin": {
         "label": "Anheften"
+      },
+      "pinned": {
+        "label": "Angeheftet"
       },
       "pinError": {
         "message": "Konnte nicht angeheftet werden"

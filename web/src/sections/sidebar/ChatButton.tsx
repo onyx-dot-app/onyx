@@ -76,6 +76,7 @@ import { useUnseenRuns, type ChatRunStatus } from "@/lib/chat/runStatus";
 import type { IconFunctionComponent } from "@opal/types";
 import { prefetchChatPage } from "@/lib/chat/prefetch";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
+import PinnedMarker from "@/sections/sidebar/PinnedMarker";
 
 // A pointer that crosses the list does not rest on a row this long, so it
 // requests no chat.
@@ -191,11 +192,11 @@ function SortableChatRow({
 export interface ChatButtonProps {
   chatSession: ChatSession;
   project?: Project;
-  /** The indent of a project's chat. The Pinned section shows such a chat
-   *  without it. */
+  /** The indent of a project's chat. A pinned row in Recents shows such a
+   *  chat without it. */
   nested?: boolean;
-  /** The row's icon, for a section that mixes chats with other rows. */
-  icon?: IconFunctionComponent;
+  /** Shows the pin at the row's end, where a run status takes its place. */
+  pinMarker?: boolean;
   draggable?: boolean;
   jumpShortcut?: { label: string; width: string };
   /** The copy that follows the pointer in a drag: it keeps the hover fill,
@@ -208,7 +209,7 @@ const ChatButton = memo(
     chatSession,
     project,
     nested = !!project,
-    icon,
+    pinMarker = false,
     draggable = false,
     jumpShortcut,
     dragPreview = false,
@@ -629,8 +630,9 @@ const ChatButton = memo(
       runStatus && runStatusLabel
         ? renderRunStatusMarker(runStatus, runStatusLabel)
         : null;
-    // A row shows no time, only its run state.
-    const restingMarker = runStatusMarker;
+    // A row shows no time, only its run state, or its pin.
+    const restingMarker =
+      runStatusMarker ?? (pinMarker ? <PinnedMarker /> : null);
     const optionsButton = (
       <Dropdown.Trigger asChild>
         <Button
@@ -655,12 +657,12 @@ const ChatButton = memo(
           data-testid="ChatButton/options"
           onClick={noProp()}
         >
-          {!renaming && runStatusMarker && (
+          {!renaming && restingMarker && (
             <span
               data-touch-run-marker
               className="pointer-events-none hidden no-hover:block absolute end-6 top-1/2 -translate-y-1/2"
             >
-              {runStatusMarker}
+              {restingMarker}
             </span>
           )}
           {(!renaming || menuOpen) &&
@@ -741,7 +743,6 @@ const ChatButton = memo(
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
-            icon={icon}
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : chatLink.onClick}
             selected={active}
@@ -752,7 +753,7 @@ const ChatButton = memo(
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
               // The 16px marker and 4px before it
-              (!renaming && !!runStatusMarker && "1.25rem")
+              (!renaming && !!restingMarker && "1.25rem")
             }
             nested={nested}
             labelEditor={

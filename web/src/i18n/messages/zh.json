@@ -16721,6 +16721,12 @@
         "label": "新建会话"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "收起"
+        },
+        "showMore": {
+          "label": "显示更多"
+        },
         "title": "已固定的智能体"
       },
       "projects": {
@@ -16743,9 +16749,6 @@
       },
       "shared": {
         "title": "已共享"
-      },
-      "pinned": {
-        "title": "已固定"
       }
     },
     "chatButton": {
@@ -16782,6 +16785,9 @@
       },
       "pin": {
         "label": "固定"
+      },
+      "pinned": {
+        "label": "已固定"
       },
       "pinError": {
         "message": "无法固定"

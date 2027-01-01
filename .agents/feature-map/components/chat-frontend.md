@@ -1925,8 +1925,8 @@ and starts its new chat again (no `@` choice stays); it does not pin. Only
 Pin pins, and each row has an unpin control. One sidebar row is highlighted
 (`useSidebarHighlight` in `lib/agents/hooks.ts`): in a new chat, from New
 Session or an agent's link, the agent's row when it is pinned, else New
-Session; in a shared chat, its row in Shared; in a chat, the chat's row, in
-Pinned or in Recents. Dragging reorders
+Session; in a shared chat, its row in Shared; in a chat, the chat's row in
+Recents. Dragging reorders
 the pins through `usePinnedAgents().updatePinnedAgents` in its own
 `DndContext`, and a refused write shows a toast. The sidebar's sensors drag
 by pointer and by keyboard
@@ -1937,7 +1937,9 @@ click that lands on the link, and a keyboard click (`detail` 0) passes. The
 unpin control and the writes stay off until the pins sync
 (`usePinnedAgents().canWritePins`), since an earlier write sends a partial
 list and drops pins; one queue orders the writes of every caller. With no
-pins the section is hidden.
+pins the section is hidden. A long list shows its first agents
+(`COLLAPSED_COUNT`) and the agent in use until "Show more"; a reload
+collapses it again.
 
 **Pinned chats.** A chat row's menu (`sections/sidebar/ChatButton.tsx`) has
 Pin or Unpin, also for a chat of a project.
@@ -1945,9 +1947,10 @@ Pin or Unpin, also for a chat of a project.
 chat list ([[chat-persistence]]) as `pinnedChatSessions`, and gives Recents
 and the Recents shortcuts `recentChatSessions`, the list without the pinned
 chats. Its `setChatSessionPinned` changes both lists at once and puts them
-back when the server refuses. `sections/sidebar/PinnedSection.tsx` shows the
-pinned chats with the pinned artifacts ([[hosted-pages]]), newest pin first,
-and renders nothing with no pin. A pinned chat of a project stays in its
+back when the server refuses. `sections/sidebar/PinnedRows.tsx` shows the
+pinned chats with the pinned artifacts ([[hosted-pages]]) at the top of
+Recents, newest pin first. They cannot be dragged. A pinned row ends in a pin
+icon; a chat's run status takes its place. A pinned chat of a project stays in its
 project too. A reader of `chatSessions` for Recents shows a pinned chat
 twice.
 

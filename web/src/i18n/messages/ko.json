@@ -16721,6 +16721,12 @@
         "label": "새 세션"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "간략히 보기"
+        },
+        "showMore": {
+          "label": "더 보기"
+        },
         "title": "고정된 에이전트"
       },
       "projects": {
@@ -16743,9 +16749,6 @@
       },
       "shared": {
         "title": "공유됨"
-      },
-      "pinned": {
-        "title": "고정됨"
       }
     },
     "chatButton": {
@@ -16782,6 +16785,9 @@
       },
       "pin": {
         "label": "고정"
+      },
+      "pinned": {
+        "label": "고정됨"
       },
       "pinError": {
         "message": "고정하지 못했습니다"

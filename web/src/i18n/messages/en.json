@@ -16721,6 +16721,12 @@
         "label": "New Session"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "Show less"
+        },
+        "showMore": {
+          "label": "Show more"
+        },
         "title": "Pinned Agents"
       },
       "projects": {
@@ -16743,9 +16749,6 @@
       },
       "shared": {
         "title": "Shared"
-      },
-      "pinned": {
-        "title": "Pinned"
       }
     },
     "chatButton": {
@@ -16782,6 +16785,9 @@
       },
       "pin": {
         "label": "Pin"
+      },
+      "pinned": {
+        "label": "Pinned"
       },
       "pinError": {
         "message": "Could not pin"

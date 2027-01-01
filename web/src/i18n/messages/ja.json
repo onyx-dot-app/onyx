@@ -16721,6 +16721,12 @@
         "label": "新しいセッション"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "表示を減らす"
+        },
+        "showMore": {
+          "label": "さらに表示"
+        },
         "title": "ピン留めしたエージェント"
       },
       "projects": {
@@ -16743,9 +16749,6 @@
       },
       "shared": {
         "title": "共有"
-      },
-      "pinned": {
-        "title": "ピン留め"
       }
     },
     "chatButton": {
@@ -16781,6 +16784,9 @@
         "label": "チャットのオプション"
       },
       "pin": {
+        "label": "ピン留め"
+      },
+      "pinned": {
         "label": "ピン留め"
       },
       "pinError": {
