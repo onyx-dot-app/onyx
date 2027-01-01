@@ -78,8 +78,16 @@ table.tbl .tbl-row[data-drag-handle] > td:last-child {
   border-radius: 0;
 }
 
+/* `:has()` names the cells by class: with a `td` in the target, the browser
+   restyles every table on the page on each DOM change. */
 table.tbl .tbl-row:focus-visible > td,
-table.tbl .tbl-row:has(:focus-visible) > td {
+table.tbl
+  .tbl-row:has(:focus-visible)
+  > :is(
+    .tbl-cell,
+    .tbl-qualifier[data-type="cell"],
+    .tbl-actions[data-type="cell"]
+  ) {
   @apply bg-action-selection-01;
 }
 
