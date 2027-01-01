@@ -41,6 +41,9 @@ restricting a provider to groups needs EE.
   saved model, else the agent's, else the user's default, else the workspace
   default. A pick on the new chat page is not kept: it goes only to the chat
   that the first send creates (`lib/hooks.ts:useLlmManager`).
+  A multi-model selection follows the same rule, but no chat saves it: a
+  move drops it, and only the chat that a send creates keeps it
+  (`hooks/useMultiModelChat.ts`).
 - **When a user's choice is not allowed** (a provider restricted to other
   groups or other agents, a deleted model, or a model that the admin turned
   off), the chat silently uses the workspace default. The user sees no error.
