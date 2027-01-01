@@ -4,16 +4,19 @@
   @apply relative w-full rounded-08;
 }
 
-/* The contained list has the look of `InputChoice`: a bar 36px tall with
-   12px corners, and tabs that sit 2px inside it. */
+/* The contained list is the strip of `InputChoice`: it has the classes
+   `opal-input-choice` and `opal-input-choice-surface`, which give the bar, its
+   sizes and the surface. Only the layout differs: the tabs share the full
+   width of the row. */
 .opal-tabs-list[data-variant="contained"] {
-  --tabs-inset: 0.125rem;
-  --tabs-radius: calc(var(--radius-12) - var(--tabs-inset));
-
   display: grid;
-  padding: var(--tabs-inset);
-  border-radius: var(--radius-12);
-  @apply bg-background-tint-03;
+  width: 100%;
+  align-items: stretch;
+  border-radius: var(--choice-bar-radius);
+}
+
+.opal-tabs-surface[data-variant="contained"] {
+  border-radius: var(--choice-radius);
 }
 
 .opal-tabs-list[data-variant="pill"],
@@ -38,8 +41,9 @@
 }
 
 .opal-tabs-trigger[data-variant="contained"] {
-  @apply min-h-8 min-w-0 whitespace-normal px-2 py-1.5;
-  border-radius: var(--tabs-radius);
+  @apply min-w-0 whitespace-normal px-2 py-1.5;
+  min-height: var(--choice-size);
+  border-radius: var(--choice-radius);
 }
 
 .opal-tabs-trigger[data-variant="pill"] {
@@ -89,12 +93,6 @@
 .opal-tabs-surface {
   @apply absolute top-0 left-0 z-0 pointer-events-none rounded-08;
   will-change: transform, width, height;
-}
-
-.opal-tabs-surface[data-variant="contained"] {
-  @apply bg-background-neutral-00 border border-border-01;
-  border-radius: var(--tabs-radius);
-  box-shadow: var(--shadow-box-00);
 }
 
 .opal-tabs-surface[data-variant="pill"] {
