@@ -104,6 +104,7 @@ def test_reads_the_list_of_accepted_encodings(
         pytest.param({"Accept-Encoding": "identity"}, id="no-gzip-support"),
         pytest.param({"Accept-Encoding": "gzip;q=0, identity"}, id="refuses-gzip"),
         pytest.param({"Accept-Encoding": "br, gzip; q=0.000"}, id="refuses-gzip-long"),
+        pytest.param({"Accept-Encoding": "gzip;\tq=0"}, id="refuses-gzip-tab"),
         pytest.param({"Sec-Fetch-Site": "cross-site"}, id="browser"),
         pytest.param(
             {"Sec-Fetch-Site": "none", "Cookie": "session=x"},

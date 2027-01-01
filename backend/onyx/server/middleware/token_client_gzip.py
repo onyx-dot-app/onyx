@@ -32,7 +32,7 @@ def _accepts_gzip(accept_encoding: str) -> bool:
         name, _, quality = coding.partition(";")
         if name.strip() == "gzip":
             # A quality of zero refuses the coding.
-            return quality.replace(" ", "").rstrip("0.") != "q="
+            return "".join(quality.split()).rstrip("0.") != "q="
     return False
 
 
