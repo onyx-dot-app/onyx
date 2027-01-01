@@ -637,6 +637,9 @@ def document_set(
         yield redis_set
     finally:
         redis_set.reset()
+        redis_set.redis.delete(
+            redis_metadata_sync.metadata_sync_progress_key(redis_set.taskset_key)
+        )
         db_session.rollback()
         db_session.query(SyncRecord).filter(
             SyncRecord.entity_id == set_id,

@@ -133,7 +133,7 @@ document_index_metadata_sync_task               vespa_metadata_sync queue (light
   read the documents and build_metadata_update_requests
   OpenSearchIndexPair.update (primary and secondary) for each document, no re-embed
   mark_documents_as_synced(each document's last_modified from step 1)
-  retry only the documents that failed
+  retry only the documents that are not written yet
 ```
 
 The same beat task also syncs document sets and user groups through their own

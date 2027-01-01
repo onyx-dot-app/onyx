@@ -51,7 +51,7 @@ link here from **Known issues** and do not restate the entry.
 - **Where:** `backend/onyx/background/celery/tasks/vespa/tasks.py:document_index_metadata_sync_task`.
 - **Ends when:** One release after the batches ship. Then make `document_ids`
   required and drop `document_id`.
-- **Owner:** rohoswagger. **Added:** 2026-12-25.
+- **Owner:** rohoswagger. **Added:** 2026-12-29.
 
 ## App type null in task views
 
