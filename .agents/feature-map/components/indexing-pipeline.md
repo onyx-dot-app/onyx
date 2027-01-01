@@ -248,7 +248,8 @@ not take turns forever. The stopped run waits for the whole first fetch of the n
 connector, also when that one hangs. A run whose next attempt would not start at once
 keeps the slot, for example a refresh, or a first index during a model change. So does a connector
 without checkpoints and one that only lists (the conversion stage). The hourly
-cleanup deletes a checkpoint 7 days after its attempt ended, so the wait does not lose it.
+cleanup deletes a checkpoint 7 days after `IndexAttempt.end_time`, so the wait does not
+lose it.
 
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
 `TabularSection` whose CSV is staged in the file store ([[connectors]]).

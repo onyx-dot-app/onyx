@@ -487,11 +487,7 @@ def test_two_long_runs_do_not_take_turns_forever(
     assert _end_turn(db_session, resumed) == TurnState.KEEPS_SLOT
 
 
-def _pause_waiting(attempt: IndexAttempt) -> None:
-    attempt.connector_credential_pair.status = ConnectorCredentialPairStatus.PAUSED
-
-
-@pytest.mark.parametrize("change", [_pause_waiting, _cancelled])
+@pytest.mark.parametrize("change", [_paused, _cancelled])
 def test_a_paused_or_cancelled_connector_does_not_count_as_waiting(
     db_session: Session,
     make_pair: Callable[[], ConnectorCredentialPair],

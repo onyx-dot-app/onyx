@@ -1826,13 +1826,6 @@ def get_oldest_index_attempt_time_created(db_session: Session) -> datetime | Non
     return db_session.query(func.min(IndexAttempt.time_created)).scalar()
 
 
-def _ended_or_created_at() -> ColumnElement[datetime]:
-    """The age of an attempt for cleanup. A first index can run for weeks, and the next
-    attempt needs its checkpoint after it ends. Checkpoint and attempt use the same
-    age: an attempt that is deleted first leaves its checkpoint file behind."""
-    return func.coalesce(IndexAttempt.time_finished, IndexAttempt.time_created)
-
-
 def get_ended_index_attempts_with_checkpoint_before(
     db_session: Session, cutoff_date: datetime
 ) -> list[IndexAttempt]:
@@ -1842,10 +1835,7 @@ def get_ended_index_attempts_with_checkpoint_before(
         .filter(
             and_(
                 IndexAttempt.checkpoint_pointer.isnot(None),
-                IndexAttempt.status.not_in(
-                    [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
-                ),
-                _ended_or_created_at() < cutoff_date,
+                IndexAttempt.end_time < cutoff_date,
             )
         )
         .all()
@@ -1860,7 +1850,11 @@ def get_index_attempt_ids_past_retention(
     ranked_attempts = (
         db_session.query(
             IndexAttempt.id.label("attempt_id"),
-            _ended_or_created_at().label("ended_at"),
+            # The checkpoint cleanup counts from the end too. An attempt that is deleted
+            # first leaves its checkpoint file behind.
+            func.coalesce(IndexAttempt.end_time, IndexAttempt.time_created).label(
+                "ended_at"
+            ),
             func.row_number()
             .over(
                 partition_by=(
