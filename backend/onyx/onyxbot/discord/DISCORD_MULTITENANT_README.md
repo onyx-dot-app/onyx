@@ -51,26 +51,25 @@ class DiscordCacheManager:
 
 #### API Key Provisioning Strategy
 
-API keys are **lazily provisioned** - only created when first needed:
+API keys are **lazily provisioned**. Each load compares the cached key with the stored hash, and makes a new key when they differ:
 
 ```python
 async def _load_tenant_data(self, tenant_id: str) -> tuple[list[int], str | None]:
-    needs_key = tenant_id not in self._api_keys
-
     with get_session_with_tenant(tenant_id) as db:
         # Load guild configs
         configs = get_discord_bot_configs(db)
         guild_ids = [c.guild_id for c in configs if c.enabled]
 
-        # Only provision API key if not already cached
-        api_key = None
-        if needs_key:
+        # Keep the cached key only while it is the stored one
+        api_key = self._api_keys.get(tenant_id)
+        stored_key = get_discord_service_api_key(db)
+        if not (api_key and stored_key and stored_key.hashed_api_key == hash_api_key(api_key)):
             api_key = get_or_create_discord_service_api_key(db, tenant_id)
 
     return guild_ids, api_key
 ```
 
-This optimization avoids repeated database calls for API key generation.
+The check costs one query per tenant with servers at each refresh. A key that an admin deleted or another process replaced is valid again after the next refresh.
 
 #### Concurrency Control
 

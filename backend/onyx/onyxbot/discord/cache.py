@@ -3,7 +3,14 @@
 import asyncio
 from typing import NamedTuple
 
-from onyx.db.discord_bot import get_guild_configs, get_or_create_discord_service_api_key
+from onyx.auth.api_key import hash_api_key
+from onyx.configs.app_configs import DISCORD_BOT_TOKEN
+from onyx.db.discord_bot import (
+    get_discord_bot_config,
+    get_discord_service_api_key,
+    get_guild_configs,
+    get_or_create_discord_service_api_key,
+)
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.engine.tenant_utils import get_all_tenant_ids
 from onyx.onyxbot.discord.exceptions import CacheError
@@ -167,7 +174,8 @@ class DiscordCacheManager:
         resolve the correct tenant; the surrounding copied context keeps this
         isolated from other concurrent workers.
 
-        api_key is the cached key if available, otherwise a newly created one.
+        api_key is the cached key if it is still the stored one, otherwise a newly
+        created one.
         guild_ids is empty if none are found.
         """
         context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
@@ -183,12 +191,22 @@ class DiscordCacheManager:
                 if not guild_ids:
                     return TenantDiscordData([], None)
 
-                if not cached_key:
-                    new_key = get_or_create_discord_service_api_key(db, tenant_id)
-                    db.commit()
-                    return TenantDiscordData(guild_ids, new_key)
+                stored_key = get_discord_service_api_key(db)
+                if (
+                    cached_key
+                    and stored_key
+                    and stored_key.hashed_api_key == hash_api_key(cached_key)
+                ):
+                    return TenantDiscordData(guild_ids, cached_key)
 
-                return TenantDiscordData(guild_ids, cached_key)
+                # An admin who deletes the bot config also deletes the key. A new
+                # key would bring the deleted bot back.
+                if not DISCORD_BOT_TOKEN and get_discord_bot_config(db) is None:
+                    return TenantDiscordData([], None)
+
+                new_key = get_or_create_discord_service_api_key(db, tenant_id)
+                db.commit()
+                return TenantDiscordData(guild_ids, new_key)
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(context_token)
 

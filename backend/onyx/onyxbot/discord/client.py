@@ -246,7 +246,18 @@ def main() -> None:
             # bot.run() handles SIGINT/SIGTERM and calls close() automatically
             bot.run(token, log_handler=None)
 
-        except _TEMPORARY_START_ERRORS as e:
+        except Exception as e:
+            # When the first gateway connection fails, discord.py reads
+            # `ws.sequence` to resume, but there is no `ws` yet.
+            is_gateway_away = (
+                isinstance(e, AttributeError)
+                and e.name == "sequence"
+                and bot.ws is None
+            )
+            if not is_gateway_away and not isinstance(e, _TEMPORARY_START_ERRORS):
+                logger.exception("Fatal error in Discord bot")
+                raise
+
             # Supervisor stops for good after a few fast exits, so wait here.
             logger.warning(
                 "Discord bot could not start; next try in %s seconds: %r",
@@ -254,9 +265,6 @@ def main() -> None:
                 e,
             )
             time.sleep(START_RETRY_INTERVAL)
-        except Exception:
-            logger.exception("Fatal error in Discord bot")
-            raise
 
 
 if __name__ == "__main__":

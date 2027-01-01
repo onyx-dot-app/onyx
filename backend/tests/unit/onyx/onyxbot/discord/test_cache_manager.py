@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from sqlalchemy.exc import OperationalError
 
+from onyx.auth.api_key import generate_api_key, hash_api_key
 from onyx.onyxbot.discord.cache import DiscordCacheManager, TenantDiscordData
 
 
@@ -299,7 +300,8 @@ class TestAPIKeyProvisioning:
     async def test_api_key_cached_after_creation(self) -> None:
         """Subsequent lookups after creation use cached key."""
         cache = DiscordCacheManager()
-        cache._api_keys["tenant1"] = "cached_key"
+        cached_key = generate_api_key()
+        cache._api_keys["tenant1"] = cached_key
 
         mock_config = MagicMock()
         mock_config.guild_id = 111111
@@ -320,6 +322,10 @@ class TestAPIKeyProvisioning:
                 return_value=[mock_config],
             ),
             patch(
+                "onyx.onyxbot.discord.cache.get_discord_service_api_key",
+                return_value=MagicMock(hashed_api_key=hash_api_key(cached_key)),
+            ),
+            patch(
                 "onyx.onyxbot.discord.cache.get_or_create_discord_service_api_key",
             ) as mock_create,
         ):
@@ -331,7 +337,7 @@ class TestAPIKeyProvisioning:
         # Should NOT call create because key is already cached
         mock_create.assert_not_called()
         # Cached key should be preserved after refresh
-        assert cache.get_api_key("tenant1") == "cached_key"
+        assert cache.get_api_key("tenant1") == cached_key
 
 
 class TestGatedTenantHandling:
