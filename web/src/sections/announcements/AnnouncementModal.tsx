@@ -5,7 +5,9 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { Button, Modal, Pagination } from "@opal/components";
+import { SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { useOpalStrings } from "@opal/strings";
 import { cn } from "@opal/utils";
 import { useAnnouncement } from "@/lib/announcements/hooks";
 import type { Announcement } from "@/lib/announcements/registry";
@@ -23,35 +25,53 @@ function AnnouncementContent({
   onClose,
 }: AnnouncementContentProps) {
   const t = useTranslations("announcements");
+  const strings = useOpalStrings();
   const { resolvedTheme } = useTheme();
   const [page, setPage] = useState(1);
   const slide = slides[page - 1] ?? slides[0];
   const isLast = page === slides.length;
 
   return (
-    <Modal.Content width="md" height="lg">
-      {/* Each image is mounted, so the next slide shows with no flash. */}
-      {slides.map(({ image }) => (
-        <Image
-          key={image}
-          src={`/announcements/${image}-${resolvedTheme === "dark" ? "dark" : "light"}.webp`}
-          alt=""
-          width={1280}
-          height={640}
-          loading="eager"
-          unoptimized
-          className={cn(
-            // On a low screen the buttons stay in view.
-            "h-auto w-full object-cover object-top [@media(max-height:40rem)]:max-h-[35dvh]",
-            image !== slide.image && "hidden"
-          )}
-        />
-      ))}
-      <Modal.Header
-        title={t(slide.title)}
-        description={t(slide.description)}
-        onClose={onClose}
-      />
+    <Modal.Content
+      width="md"
+      height="lg"
+      // It opens by itself, so a stray Enter must not press a button.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        if (event.currentTarget instanceof HTMLElement) {
+          event.currentTarget.focus();
+        }
+      }}
+    >
+      <div className="relative shrink-0">
+        {/* Each image is mounted, so the next slide shows with no flash. */}
+        {slides.map(({ image }) => (
+          <Image
+            key={image}
+            src={`/announcements/${image}-${resolvedTheme === "dark" ? "dark" : "light"}.webp`}
+            alt=""
+            width={1280}
+            height={640}
+            loading="eager"
+            unoptimized
+            className={cn(
+              // On a low screen the buttons stay in view.
+              "h-auto w-full object-cover object-top [@media(max-height:40rem)]:max-h-[35dvh]",
+              image !== slide.image && "hidden"
+            )}
+          />
+        ))}
+        <div className="absolute top-1 end-1 sm:top-2 sm:end-2">
+          <Button
+            aria-label={strings.close}
+            icon={SvgX}
+            prominence="tertiary"
+            size="sm"
+            onClick={onClose}
+          />
+        </div>
+      </div>
+      <Modal.Header title={t(slide.title)} description={t(slide.description)} />
       <Modal.Footer justifyContent="between">
         {slides.length > 1 && (
           <Pagination
@@ -70,12 +90,7 @@ function AnnouncementContent({
               <Button onClick={onClose}>{t("done")}</Button>
             </>
           ) : (
-            <>
-              <Button prominence="secondary" onClick={onClose}>
-                {t("notNow")}
-              </Button>
-              <Button onClick={() => setPage(page + 1)}>{t("next")}</Button>
-            </>
+            <Button onClick={() => setPage(page + 1)}>{t("next")}</Button>
           )}
         </Section>
       </Modal.Footer>

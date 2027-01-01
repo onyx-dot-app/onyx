@@ -72,6 +72,19 @@ test("the close button dismisses it one time", async () => {
   expect(dismissals).toHaveLength(1);
 });
 
+test("opens with no button focused, so Enter does not dismiss it", async () => {
+  const user = setupUser();
+  show("agents_in_customize_v1");
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(dialog).toHaveFocus());
+  await user.keyboard("{Enter}");
+  expect(dialog).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalledWith(
+    "/api/notifications/7/dismiss",
+    expect.anything()
+  );
+});
+
 test("Escape dismisses it", async () => {
   const user = setupUser();
   show("agents_in_customize_v1");
