@@ -905,6 +905,7 @@ def upsert_decision_provider(
             },
         )
     provider_id = provider.id
+    clear_personal_defaults_for_turned_off_models__no_commit(db_session, provider)
     db_session.commit()
     db_session.expire_all()
     saved = fetch_existing_llm_provider_by_id(provider_id, db_session)
@@ -1334,6 +1335,9 @@ def upsert_llm_provider(
 
     # Defaults and image selections can enable rows after the chat writes.
     _validate_azure_chat_selection(db_session, existing_llm_provider)
+    clear_personal_defaults_for_turned_off_models__no_commit(
+        db_session, existing_llm_provider
+    )
     try:
         db_session.commit()
     except Exception as e:
@@ -2063,6 +2067,66 @@ def remove_embedding_provider(
     db_session.commit()
 
 
+def clear_personal_defaults_for_turned_off_models__no_commit(
+    db_session: Session, provider: LLMProviderModel
+) -> int:
+    """Clear each user's personal default model that names a model of this
+    provider which is turned off. That user then follows the workspace
+    default, also after the model is turned on again. Returns the number of
+    users changed.
+
+    A personal default is stored as
+    "<provider display name>__<provider type>__<model name>", with an optional
+    "__mc:<model configuration id>" at the end. See `remove_llm_provider` for
+    the display names of a nameless provider."""
+    display_names = [provider.name] if provider.name else ["", str(provider.id)]
+    prefixes = [f"{name}__{provider.provider}__" for name in display_names]
+    saved = db_session.execute(
+        select(UserPreferences.user_id, UserPreferences.default_model).where(
+            or_(
+                *(
+                    UserPreferences.default_model.startswith(prefix, autoescape=True)
+                    for prefix in prefixes
+                )
+            )
+        )
+    ).all()
+    if not saved:
+        return 0
+
+    db_session.flush()
+    models = db_session.execute(
+        select(
+            ModelConfiguration.id,
+            ModelConfiguration.name,
+            ModelConfiguration.is_enabled,
+        ).where(ModelConfiguration.llm_provider_id == provider.id)
+    ).all()
+    enabled_by_id = {model.id: model.is_enabled for model in models}
+    enabled_by_name = {model.name: model.is_enabled for model in models}
+
+    turned_off_user_ids = []
+    for user_id, default_model in saved:
+        prefix = next(p for p in prefixes if default_model.startswith(p))
+        model_name, marker, id_text = default_model[len(prefix) :].rpartition("__mc:")
+        if marker and id_text.isdigit():
+            # Another provider can have the same display name and type. The id
+            # says whose model this is.
+            enabled = enabled_by_id.get(int(id_text))
+        else:
+            enabled = enabled_by_name.get(default_model[len(prefix) :])
+        if enabled is False:
+            turned_off_user_ids.append(user_id)
+
+    if turned_off_user_ids:
+        db_session.execute(
+            update(UserPreferences)
+            .where(UserPreferences.user_id.in_(turned_off_user_ids))
+            .values(default_model=None)
+        )
+    return len(turned_off_user_ids)
+
+
 def remove_llm_provider(
     db_session: Session, provider_id: int, commit: bool = True
 ) -> None:
@@ -2195,6 +2259,7 @@ def set_enabled_models(
         .execution_options(synchronize_session="fetch")
     )
     changes = int(enabled.rowcount) + int(disabled.rowcount)  # ty: ignore[unresolved-attribute]
+    clear_personal_defaults_for_turned_off_models__no_commit(db_session, provider)
     db_session.commit()
     if changes:
         db_session.refresh(provider)
@@ -2309,6 +2374,7 @@ def sync_auto_mode_models(
         )
         changes += int(removed.rowcount)  # ty: ignore[unresolved-attribute]
 
+    clear_personal_defaults_for_turned_off_models__no_commit(db_session, provider)
     db_session.commit()
     if changes:
         db_session.refresh(provider)

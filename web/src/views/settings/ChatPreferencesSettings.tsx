@@ -21,7 +21,7 @@ import {
   filterModelConfigurations,
   findDefaultModelDisplayName,
   findLlmOptionById,
-  findModelConfigId,
+  findSavedModelConfigId,
 } from "@/lib/languageModels/options";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { useLlmManager } from "@/lib/hooks";
@@ -70,12 +70,10 @@ export default function ChatPreferencesSettings() {
     !settings.isLoading && !settings.error && (settings.memory_enabled ?? true);
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
-  const defaultModelConfigId = user?.preferences?.default_model
-    ? findModelConfigId(
-        llmManager.llmProviders,
-        llmManager.currentLlm.provider,
-        llmManager.currentLlm.modelName
-      )
+  // A default whose model is turned off reads as the global default.
+  const savedDefaultModel = user?.preferences?.default_model;
+  const defaultModelConfigId = savedDefaultModel
+    ? findSavedModelConfigId(llmManager.llmProviders, savedDefaultModel)
     : null;
   const userTemperatureDefault = user?.preferences.temperature_default ?? null;
   const userEffortDefault = user?.preferences.reasoning_effort_default ?? null;
@@ -149,9 +147,7 @@ export default function ChatPreferencesSettings() {
       <SettingsSection title={t("modelPreferences.title")}>
         <InputHorizontal
           title={t("chats.defaultModel.title")}
-          description={t("chats.defaultModel.description", {
-            appName: settings.appName,
-          })}
+          description={t("chats.defaultModel.description")}
           withLabel
           fillInput
         >
@@ -164,10 +160,7 @@ export default function ChatPreferencesSettings() {
                 defaultText
               ),
             }}
-            providers={filterModelConfigurations(
-              llmManager.llmProviders ?? [],
-              { keep: defaultModelConfigId }
-            )}
+            providers={filterModelConfigurations(llmManager.llmProviders ?? [])}
             value={defaultModelConfigId}
             grouped={!settings.hide_provider_grouping}
             onChange={(modelConfigurationId) => {

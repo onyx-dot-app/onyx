@@ -7,7 +7,11 @@ import type {
   SelectOptions,
 } from "@opal/components";
 import type { IconProps } from "@opal/types";
-import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
+import {
+  getModelIcon,
+  getProvider,
+  parseLlmDescriptor,
+} from "@/lib/languageModels/utils";
 import type { ProviderNames } from "@/lib/languageModels/useProviderNames";
 import { AGGREGATOR_PROVIDERS } from "@/lib/languageModels/svc";
 import type {
@@ -237,6 +241,36 @@ export function findModelConfigId(
     if (p.provider !== provider) continue;
     const mc = p.model_configurations.find((m) => m.name === modelName);
     if (mc?.id != null) return mc.id;
+  }
+  return null;
+}
+
+/**
+ * The model configuration that a saved model value names, when the model is
+ * turned on. Null for a model that is turned off or gone.
+ */
+export function findSavedModelConfigId(
+  llmProviders: ModelOptionProvider[] | undefined,
+  savedValue: string
+): number | null {
+  if (!llmProviders) return null;
+  const saved = parseLlmDescriptor(savedValue);
+  const typeMatches = llmProviders.filter(
+    (provider) => provider.provider === saved.provider
+  );
+  const ordered = [
+    ...typeMatches.filter((provider) => (provider.name ?? "") === saved.name),
+    ...typeMatches.filter((provider) => (provider.name ?? "") !== saved.name),
+  ];
+  for (const provider of saved.modelConfigurationId != null
+    ? llmProviders
+    : ordered) {
+    const model = provider.model_configurations.find((config) =>
+      saved.modelConfigurationId != null
+        ? config.id === saved.modelConfigurationId
+        : config.name === saved.modelName
+    );
+    if (model) return model.is_enabled ? (model.id ?? null) : null;
   }
   return null;
 }

@@ -50,6 +50,10 @@ restricting a provider to groups needs EE.
   A chat that chose the model before shows and uses the default too.
 - **An admin who deletes a provider** clears it from every agent and personal
   default that used it. Those chats fall back to the workspace default.
+- **An admin who turns a model off** clears each personal default that names
+  it (`db/llm.py:clear_personal_defaults_for_turned_off_models__no_commit`).
+  The user's setting then reads Global Default, also after the model is
+  turned on again.
 
 ---
 

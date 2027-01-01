@@ -16171,8 +16171,8 @@
         "title": "Navegador padrão"
       },
       "defaultModel": {
-        "description": "Este modelo será usado pelo {appName} por padrão nos seus chats.",
-        "title": "Modelo padrão"
+        "description": "Usado por padrão em novas sessões. Aplica-se apenas a você.",
+        "title": "Modelo de chat"
       },
       "defaultReasoningLevel": {
         "description": "Nível de raciocínio inicial para seus novos chats. As configurações do administrador em um modelo sempre se aplicam, e qualquer chat pode substituí-lo nas configurações de modelo.",
