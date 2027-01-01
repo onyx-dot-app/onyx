@@ -22,6 +22,7 @@ def test_provider_requires_api_key() -> None:
     assert provider_requires_api_key(WebSearchProviderType.GOOGLE_PSE) is True
     assert provider_requires_api_key(WebSearchProviderType.FIRECRAWL) is True
     assert provider_requires_api_key(WebSearchProviderType.PARALLEL) is True
+    assert provider_requires_api_key(WebSearchProviderType.SERPAPI) is True
     assert provider_requires_api_key(WebSearchProviderType.SEARXNG) is False
 
 
@@ -179,6 +180,24 @@ def test_build_parallel_provider_rejects_invalid_timeout() -> None:
             provider_type=WebSearchProviderType.PARALLEL,
             api_key="test-api-key",
             config={"timeout_seconds": "-1"},
+        )
+
+
+def test_build_serpapi_provider_requires_api_key() -> None:
+    with pytest.raises(ValueError, match="API key is required"):
+        build_search_provider_from_config(
+            provider_type=WebSearchProviderType.SERPAPI,
+            api_key=None,
+            config=None,
+        )
+
+
+def test_build_serpapi_provider_rejects_invalid_timeout() -> None:
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        build_search_provider_from_config(
+            provider_type=WebSearchProviderType.SERPAPI,
+            api_key="test-api-key",
+            config={"timeout_seconds": "0"},
         )
 
 

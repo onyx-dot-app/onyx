@@ -75,6 +75,11 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     apiKeyUrl: "https://platform.parallel.ai",
     logo: SvgParallel,
   },
+  serpapi: {
+    label: "SerpApi",
+    subtitle: "SerpApi Search API",
+    apiKeyUrl: "https://serpapi.com/manage-api-key",
+  },
 };
 
 export const SEARCH_PROVIDER_ORDER = Object.keys(
@@ -136,6 +141,7 @@ const SEARCH_PROVIDER_CAPABILITIES: Record<
     requiredConfigKeys: ["base_url"],
   },
   parallel: { requiresApiKey: true, requiredConfigKeys: [] },
+  serpapi: { requiresApiKey: true, requiredConfigKeys: [] },
 };
 
 const DEFAULT_SEARCH_CAPABILITIES: SearchProviderCapabilities = {
@@ -189,16 +195,15 @@ export function isSearchProviderConfigured(
 
 export function buildSearchProviderConfig(
   providerType: string,
-  searchEngineIdOrBaseUrl: string
+  searchEngineIdOrBaseUrl: string,
+  existingConfig?: SearchProviderConfig
 ): Record<string, string> {
-  const caps = getSearchCapabilities(providerType);
+  const requiredKey = getSearchCapabilities(providerType).requiredConfigKeys[0];
   const value = searchEngineIdOrBaseUrl.trim();
-  const config: Record<string, string> = {};
-  if (!value || caps.requiredConfigKeys.length === 0) return config;
-  const requiredKey = caps.requiredConfigKeys[0];
-  if (!requiredKey) return config;
-  config[requiredKey] = value;
-  return config;
+  if (!requiredKey || !value || existingConfig?.[requiredKey] === value) {
+    return existingConfig ?? {};
+  }
+  return { ...existingConfig, [requiredKey]: value };
 }
 
 export function getSingleConfigFieldValueForForm(

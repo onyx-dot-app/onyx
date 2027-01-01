@@ -176,7 +176,11 @@ export function WebSearchSetupModal({ state }: WebSearchSetupModalProps) {
 
     const config =
       category === "search"
-        ? buildSearchProviderConfig(providerType, values.config)
+        ? buildSearchProviderConfig(
+            providerType,
+            values.config,
+            isEditing ? provider.config : undefined
+          )
         : buildContentProviderConfig(providerType, values.config);
 
     const configChanged = values.config !== initialConfig;

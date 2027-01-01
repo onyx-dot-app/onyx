@@ -26,6 +26,9 @@ from onyx.tools.tool_implementations.web_search.clients.parallel_client import (
 from onyx.tools.tool_implementations.web_search.clients.searxng_client import (
     SearXNGClient,
 )
+from onyx.tools.tool_implementations.web_search.clients.serpapi_client import (
+    SerpApiSearchClient,
+)
 from onyx.tools.tool_implementations.web_search.clients.serper_client import (
     SerperClient,
 )
@@ -148,6 +151,18 @@ def build_search_provider_from_config(
             ),
             mode=config.get("mode"),
             location=config.get("location"),
+        )
+    if provider_type == WebSearchProviderType.SERPAPI:
+        return SerpApiSearchClient(
+            api_key=api_key,
+            num_results=num_results,
+            timeout_seconds=_parse_positive_int_config(
+                raw_value=config.get("timeout_seconds"),
+                default=30,
+                provider_name="SerpApi",
+                config_key="timeout_seconds",
+            ),
+            engine=config.get("engine"),
         )
     if provider_type == WebSearchProviderType.GOOGLE_PSE:
         search_engine_id = (
