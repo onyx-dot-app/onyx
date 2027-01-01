@@ -727,8 +727,10 @@ class LivenessProbe(bootsteps.StartStopStep):
         self.task_tref = None
         self.path = make_probe_path("liveness", worker.hostname)
 
-    def start(self, worker: Any) -> None:  # ty: ignore[invalid-method-override]
-        self.task_tref = worker.timer.call_repeatedly(
+    def register_with_event_loop(self, worker: Any, hub: Any) -> None:
+        """Celery calls this each time the event loop starts. A broker reconnect
+        clears the timer, and start() does not run again after it."""
+        self.task_tref = hub.timer.call_repeatedly(
             15.0,
             self.update_liveness_file,
             (worker,),
