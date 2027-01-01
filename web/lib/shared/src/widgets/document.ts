@@ -21,11 +21,12 @@ const FONT_PATHS = ["/fonts/", "/_next/static/media/"];
  * libraries and fonts, and data and blob images and media. It blocks every
  * connection, child frame, worker, form and `<base>`. An opaque-origin
  * document matches nothing with `'self'`, so the policy names the absolute asset base.
+ * `wasm` also allows WebAssembly, which the answer card's compute sandbox needs.
  */
-export function widgetContentPolicy(assetBase: string): string {
+export function widgetContentPolicy(assetBase: string, wasm = false): string {
   return [
     "default-src 'none'",
-    `script-src 'unsafe-inline' ${assetBase}${WIDGET_LIBRARY_PATH}`,
+    `script-src 'unsafe-inline'${wasm ? " 'wasm-unsafe-eval'" : ""} ${assetBase}${WIDGET_LIBRARY_PATH}`,
     `style-src 'unsafe-inline' ${assetBase}${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}`,
     "img-src data: blob:",
     `font-src data: ${[...FONT_PATHS, WIDGET_LIBRARY_PATH].map((path) => assetBase + path).join(" ")}`,
@@ -98,6 +99,8 @@ export function partialWidgetMarkup(code: string): string {
   return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
 }
 
+export type WidgetDiagram = "mermaid" | "dil";
+
 export interface WidgetDocumentOptions {
   /** The visual's code, written in full. */
   code: string;
@@ -114,7 +117,15 @@ export interface WidgetDocumentOptions {
   /** `@font-face` rules for the theme's fonts (`readWidgetFontFaces`). */
   fontFaces?: string;
   native?: boolean;
-  diagram?: boolean;
+  /**
+   * The code is a Mermaid diagram or a DIL answer card, which the frame
+   * library of that name draws, not HTML.
+   */
+  diagram?: WidgetDiagram;
+  /** An answer card: the message that it answers. */
+  question?: string;
+  /** An answer card: the values of its last `cardState` message. */
+  cardState?: string;
   zoom?: boolean;
   /** A hosted page: it scrolls inside its frame and reports no height. */
   page?: boolean;
@@ -132,6 +143,8 @@ interface WidgetFrameInit {
   invalidRequest: string | undefined;
   libraryBase: string;
   diagram: string | undefined;
+  question: string | undefined;
+  cardState: string | undefined;
 }
 
 // `<` cannot end the script element from inside a JSON string.
@@ -155,7 +168,9 @@ export function buildWidgetDocument({
   secret,
   fontFaces = "",
   native = false,
-  diagram = false,
+  diagram,
+  question,
+  cardState,
   zoom = false,
   page = false,
   invalidRequest,
@@ -174,6 +189,8 @@ export function buildWidgetDocument({
     invalidRequest,
     libraryBase,
     diagram: diagram ? code : undefined,
+    question,
+    cardState,
   });
   const morph = live
     ? `<script src="${libraryBase}${WIDGET_MORPH_LIBRARY}"></script>`
@@ -191,12 +208,12 @@ export function buildWidgetDocument({
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +
     `<meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(assetBase)}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(assetBase, diagram === "dil")}">` +
     `<meta name="referrer" content="no-referrer">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1${native && !zoom ? ", maximum-scale=1, user-scalable=no" : ""}">` +
     `<style>${style}</style>` +
     morph +
-    `<script src="${libraryBase}${diagram ? "mermaid-frame" : "frame"}.js"></script>` +
+    `<script src="${libraryBase}${diagram ? `${diagram}-frame` : "frame"}.js"></script>` +
     `<script>document.currentScript.remove();${bootstrap}</script>` +
     (body ? "</body></html>" : "</head><body></body></html>")
   );

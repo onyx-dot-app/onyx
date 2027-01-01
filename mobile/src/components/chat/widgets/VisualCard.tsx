@@ -10,6 +10,12 @@ import { Notice, WidgetFrame, type VisualProps } from "./WidgetFrame";
 
 export function VisualCard(props: VisualProps) {
   const [expanded, setExpanded] = useState(false);
+  // The card in the answer and the one in full screen are two documents. A
+  // document takes the values when it starts, so the one in the answer starts
+  // again after a change in full screen.
+  const [cardState, setCardState] = useState<string>();
+  const [changed, setChanged] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
   const send = useContext(WidgetSendContext);
   const [delivery, setDelivery] = useState<
@@ -52,6 +58,11 @@ export function VisualCard(props: VisualProps) {
       )}
     </>
   );
+  function close() {
+    setExpanded(false);
+    if (changed) setRevision(revision + 1);
+    setChanged(false);
+  }
   const { status, title, code } = props;
   const fallback = props.onDiagramError ?? (() => setUnavailable(true));
   if (Platform.OS === "web" || unavailable)
@@ -69,8 +80,10 @@ export function VisualCard(props: VisualProps) {
     <View>
       {show && (
         <WidgetFrame
-          key={props.cacheKey}
+          key={`${props.cacheKey}:${revision}`}
           {...props}
+          cardState={cardState}
+          onCardState={setCardState}
           onUnavailable={fallback}
           onPrompt={send ? submit : undefined}
           zoom={false}
@@ -91,18 +104,23 @@ export function VisualCard(props: VisualProps) {
       </View>
       {!expanded && feedback}
       {expanded && (
-        <Modal animationType="fade" onRequestClose={() => setExpanded(false)}>
+        <Modal animationType="fade" onRequestClose={close}>
           <SafeAreaView className="flex-1 bg-background-neutral-00">
             <View className="flex-row justify-end">
               <Button
                 icon={SvgX}
                 accessibilityLabel="Close"
                 prominence="tertiary"
-                onPress={() => setExpanded(false)}
+                onPress={close}
               />
             </View>
             <WidgetFrame
               {...props}
+              cardState={cardState}
+              onCardState={(state) => {
+                setCardState(state);
+                setChanged(true);
+              }}
               onUnavailable={fallback}
               onPrompt={send ? submit : undefined}
               zoom

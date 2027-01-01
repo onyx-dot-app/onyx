@@ -10,13 +10,16 @@ import {
   Alert,
   AppState,
   Platform,
+  Share,
   useColorScheme,
   View,
 } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { randomUUID } from "expo-crypto";
+import { File, Paths } from "expo-file-system";
 import { varsDark, varsLight } from "@onyx-ai/shared/native";
 import {
+  type WidgetDiagram,
   type WidgetTheme,
   buildWidgetDocument,
   compatibleWidgetCode,
@@ -31,12 +34,15 @@ import type { WidgetContent } from "@/chat/messageProcessor";
 import { openUrl } from "@/chat/openSource";
 import { Text } from "@/components/ui/text";
 import { ShimmerText } from "@/components/chat/timeline/ShimmerText";
+import { toast } from "@/hooks/useToast";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 // Android Fabric requires an array. The iOS wrapper checks its identity.
 const NO_DATA_DETECTORS: "none"[] = ["none"];
 const heights = new Map<string, number>();
 const TIMEOUT_MS = 5000;
+// The data of the largest chart fits: 240 labels of 2,048 characters.
+const MAX_MESSAGE_CHARACTERS = 1_000_000;
 const systemTokens: Record<string, string> = {
   "font-interface": "-apple-system, Roboto, system-ui, sans-serif",
   "font-dm-mono": "ui-monospace, Menlo, monospace",
@@ -53,11 +59,34 @@ function variables(mode: "light" | "dark") {
 }
 const themes = { light: variables("light"), dark: variables("dark") };
 
+// Android shares text only. iOS shares the file.
+async function shareCsv(name: string, text: string) {
+  try {
+    if (Platform.OS !== "ios") {
+      await Share.share({ title: name, message: text });
+      return;
+    }
+    const file = new File(Paths.cache, name);
+    file.create({ overwrite: true });
+    file.write(text);
+    await Share.share({ url: file.uri });
+  } catch {
+    toast.error("Could not share the data");
+  }
+}
+
 export type VisualProps = WidgetContent & {
   cacheKey: string;
+  /** The code is a Mermaid diagram or a DIL card, not HTML. */
+  diagram?: WidgetDiagram;
   onDiagramError?: () => void;
+  /** The message that a DIL card answers. */
+  question?: string;
 };
 type FrameProps = VisualProps & {
+  /** The values of a DIL card, for a document that starts now. */
+  cardState?: string;
+  onCardState?: (state: string) => void;
   zoom: boolean;
   onUnavailable: () => void;
   onPrompt?: (text: string) => void;
@@ -97,6 +126,10 @@ function FrameDocument({
   title,
   cacheKey,
   zoom,
+  diagram,
+  question,
+  cardState,
+  onCardState,
   onDiagramError,
   onUnavailable,
   onPrompt,
@@ -140,7 +173,9 @@ function FrameDocument({
       theme,
       native: true,
       zoom,
-      diagram: !!onDiagramError,
+      diagram,
+      question,
+      cardState,
     });
     return { source: { html }, assetBase, secret, live, theme };
   });
@@ -210,7 +245,8 @@ function FrameDocument({
   }, [mount, ready, status, code]);
 
   function receive({ nativeEvent: { data } }: WebViewMessageEvent) {
-    if (typeof data !== "string" || data.length > 100000) return;
+    if (typeof data !== "string" || data.length > MAX_MESSAGE_CHARACTERS)
+      return;
     let payload: unknown;
     try {
       payload = JSON.parse(data);
@@ -241,6 +277,10 @@ function FrameDocument({
         if (heights.size > 200) heights.delete(heights.keys().next().value!);
         return;
       }
+      case "cardState":
+        if (diagram === "dil") onCardState?.(message.json);
+        return;
+      case "csv":
       case "link":
       case "prompt": {
         const now = Date.now();
@@ -264,6 +304,8 @@ function FrameDocument({
               },
             ]);
           else onPrompt(message.text);
+        } else if (message.type === "csv") {
+          if (diagram === "dil") void shareCsv(message.name, message.text);
         } else
           Alert.alert("Open this link?", message.url, [
             { text: "Cancel", style: "cancel" },

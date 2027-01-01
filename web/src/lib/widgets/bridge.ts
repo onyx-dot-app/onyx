@@ -1915,6 +1915,15 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (init.diagram !== undefined) {
       window.drawDiagram(init.diagram, function () {
         post({ secret: secret, type: "error" });
+      }, {
+        question: init.question,
+        state: init.cardState,
+        save: function (json) {
+          post({ secret: secret, type: "cardState", json: String(json) });
+        },
+        saveCsv: function (name, text) {
+          requestAction({ secret: secret, type: "csv", name: String(name), text: String(text) });
+        }
       });
       new ResizeObserver(size).observe(document.body);
       return;

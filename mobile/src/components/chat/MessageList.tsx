@@ -64,9 +64,18 @@ export function MessageList({ messages, agent }: MessageListProps) {
   // React key.
   const renderItem = useCallback(
     ({ item }: { item: Message }) => (
-      <MessageRow key={item.nodeId} node={item} agent={agent} />
+      <MessageRow
+        key={item.nodeId}
+        node={item}
+        agent={agent}
+        question={
+          messages.find(
+            (m) => m.type === "user" && m.nodeId === item.parentNodeId,
+          )?.message
+        }
+      />
     ),
-    [agent],
+    [agent, messages],
   );
 
   return (

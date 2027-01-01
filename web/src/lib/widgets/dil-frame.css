@@ -1,0 +1,21 @@
+/* The mobile card frame's styles: the app's, the answer card's, and the
+   system fonts, because the frame does not load the web fonts. */
+@import "../../app/globals.css";
+@import "../answerText/styles.css";
+@import "../answerText/interactive/dil.css";
+@import "../answerText/interactive/calculator.css";
+@import "../answerText/interactive/disclosure.css";
+
+:root {
+  --font-hanken-grotesk: -apple-system, Roboto, system-ui, sans-serif;
+  --font-system: -apple-system, Roboto, system-ui, sans-serif;
+  --font-ibm-plex-serif: Georgia, serif;
+  --font-dm-mono: ui-monospace, Menlo, monospace;
+}
+html,
+body {
+  background: transparent;
+}
+body {
+  margin: 0;
+}

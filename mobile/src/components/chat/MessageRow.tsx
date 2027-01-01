@@ -81,9 +81,11 @@ function ErrorMessage({ node }: { node: Message }) {
 function AssistantMessage({
   node,
   agent,
+  question,
 }: {
   node: Message;
   agent: MinimalAgent | null;
+  question?: string;
 }) {
   const {
     processed,
@@ -174,12 +176,13 @@ function AssistantMessage({
   const chatState = useMemo<FullChatState>(
     () => ({
       agent,
+      question,
       citations: processed.citationMap,
       documentMap: processed.documentMap,
       openSource,
       openFullText: setFullTextKey,
     }),
-    [agent, processed.citationMap, processed.documentMap],
+    [agent, question, processed.citationMap, processed.documentMap],
   );
 
   // The timeline owns the loading state, so there's no separate spinner here.
@@ -313,15 +316,18 @@ function AssistantMessage({
 function MessageRowComponent({
   node,
   agent,
+  question,
 }: {
   node: Message;
   agent: MinimalAgent | null;
+  /** The user's message that an answer is for. */
+  question?: string;
 }) {
   if (node.type === "user") return <UserMessage node={node} />;
   if (node.type === "error") return <ErrorMessage node={node} />;
   // The follow-up answer after it renders the agents' results.
   if (node.type === "agent_results") return null;
-  return <AssistantMessage node={node} agent={agent} />;
+  return <AssistantMessage node={node} agent={agent} question={question} />;
 }
 
 export const MessageRow = memo(
@@ -337,5 +343,6 @@ export const MessageRow = memo(
       next.node.processingDurationSeconds &&
     prev.node.packets === next.node.packets &&
     prev.node.files === next.node.files &&
-    prev.agent === next.agent,
+    prev.agent === next.agent &&
+    prev.question === next.question,
 );

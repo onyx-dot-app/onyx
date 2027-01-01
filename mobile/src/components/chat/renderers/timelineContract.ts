@@ -39,6 +39,8 @@ export type RendererOutput = RendererResult[];
 // Mobile's subset of web's FullChatState — the context a renderer may read.
 export interface FullChatState {
   agent: MinimalAgent | null;
+  // The user's message that this answer is for.
+  question?: string;
   citations?: CitationMap;
   documentMap?: Map<string, SearchDoc>;
   // Opens a cited source (9a); used by later source-row renderers.

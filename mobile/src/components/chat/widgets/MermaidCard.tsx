@@ -48,6 +48,7 @@ export function MermaidCard({
           cacheKey={cacheKey}
           code={code}
           status="complete"
+          diagram="mermaid"
           onDiagramError={onError}
         />
       )}
