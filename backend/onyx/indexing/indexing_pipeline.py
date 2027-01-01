@@ -1174,10 +1174,18 @@ def _ask_for_context(prompt: UserMessage, llm: LLM, flow: LLMFlow) -> str:
     return calls.send(lambda: llm.invoke(request, context=context)).text
 
 
-def _summarize_document(doc_content: str, llm: LLM) -> str:
-    # The document changes on every call, so there is no prefix to cache.
+def _summarize_document(
+    doc_content: str, llm: LLM, *, cache_document: bool = False
+) -> str:
+    """``cache_document`` writes the document to the provider's cache. The chunk
+    calls start together, so none of them can write it in time for the others."""
+    from onyx.llm.prompt_cache.processor import cached_user_message
+
+    document = CONTEXTUAL_RAG_PROMPT1.format(document=doc_content)
     return _ask_for_context(
-        UserMessage(content=DOCUMENT_SUMMARY_PROMPT.format(document=doc_content)),
+        cached_user_message(llm.config, prefix=document, suffix=DOCUMENT_SUMMARY_PROMPT)
+        if cache_document
+        else UserMessage(content=document + DOCUMENT_SUMMARY_PROMPT),
         llm,
         LLMFlow.CONTEXTUAL_RAG_DOC_SUMMARY,
     )
@@ -1198,7 +1206,9 @@ def _add_document_summaries(
     def summarize(index: int, summary_input: str | None, full_text: str) -> None:
         chunks_by_doc = docs[index]
         if summary_input is not None:
-            doc_summary = _summarize_document(summary_input, llm)
+            doc_summary = _summarize_document(
+                summary_input, llm, cache_document=summary_input == full_text
+            )
             for chunk in chunks_by_doc:
                 chunk.doc_summary = doc_summary
         if USE_CHUNK_SUMMARY:
@@ -1302,7 +1312,7 @@ def add_contextual_summaries(
     docs = list(doc2chunks.values())
 
     trunc_doc_summary_tokens = llm.config.max_input_tokens - len(
-        tokenizer.encode(DOCUMENT_SUMMARY_PROMPT)
+        tokenizer.encode(CONTEXTUAL_RAG_PROMPT1 + DOCUMENT_SUMMARY_PROMPT)
     )
     prompt_tokens = len(
         tokenizer.encode(CONTEXTUAL_RAG_PROMPT1 + CONTEXTUAL_RAG_PROMPT2)

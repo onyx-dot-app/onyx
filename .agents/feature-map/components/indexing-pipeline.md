@@ -260,6 +260,9 @@ off ([[document-index#contextual-rag-validator]]). A batch enriches small
 documents side by side. `indexing/contextual_rag_calls.py:ContextualRagCalls`
 bounds these calls for the worker process, waits out a rate limit, and then
 makes all batches enrich one document after the other for some minutes.
+The summary call marks the document for the provider's prompt cache, and the
+chunk calls read it. The prompts in `prompts/contextual_retrieval.py` must
+start with the same bytes.
 
 **Hooks and push.** The document-ingestion hook and the document-push sink
 call the customer endpoint once per document, in sequence. The push runs only
