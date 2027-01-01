@@ -11056,7 +11056,7 @@
           "title": "Amorces de conversation"
         },
         "defaultModel": {
-          "description": "Utilisé par défaut pour les nouvelles sessions. S’applique uniquement à cet agent.",
+          "description": "Utilisé par défaut pour les nouvelles sessions. S'applique uniquement à cet agent.",
           "title": "Modèle de chat"
         },
         "knowledgeCutoff": {
@@ -16171,7 +16171,7 @@
         "title": "Navigateur par défaut"
       },
       "defaultModel": {
-        "description": "Utilisé par défaut pour les nouvelles sessions. S’applique uniquement à vous.",
+        "description": "Utilisé par défaut pour les nouvelles sessions. S'applique uniquement à vous.",
         "title": "Modèle de chat"
       },
       "defaultReasoningLevel": {

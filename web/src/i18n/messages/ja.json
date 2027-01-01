@@ -16171,7 +16171,7 @@
         "title": "既定のブラウザー"
       },
       "defaultModel": {
-        "description": "新しいセッションで既定で使用されます。自分にのみ適用されます。",
+        "description": "新しいセッションで既定で使用されます。あなたにのみ適用されます。",
         "title": "チャットモデル"
       },
       "defaultReasoningLevel": {
