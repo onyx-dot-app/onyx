@@ -471,6 +471,18 @@ export default function UsageReports() {
     itemSelector: "[data-usage-report] a",
   });
   const { gridRef } = search;
+  // The tab's own focus on mount is lost on a click: the tab opens on mouse
+  // down, and the browser then moves focus to the tab. A frame later the
+  // click is over. A tab that the keyboard reached keeps focus, so the arrow
+  // keys still move along the tabs.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (!document.activeElement?.matches('[role="tab"]:focus-visible'))
+        search.focusSearch();
+    });
+    return () => cancelAnimationFrame(frame);
+    // Once, when the tab mounts.
+  }, []);
   const [requesting, setRequesting] = useState(false);
   const [requestedReportId, setRequestedReportId] = useState<string | null>(
     null
