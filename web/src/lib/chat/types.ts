@@ -3,6 +3,11 @@ import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
+import type {
+  AgentMention,
+  ChatSubagent,
+  RecordedAgentMention,
+} from "@onyx-ai/shared/api";
 
 /** An integration of the agent the user picked with `/`. The server reads
  * only `integration_id`; `name` is the `/name` text in the message. */
@@ -12,14 +17,25 @@ export interface IntegrationMention {
   name: string;
 }
 
-/** What the user tagged in a message with `/`. Mirrors `Mention` in
- * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
- * on `type`. */
-export type Mention = SkillMention | IntegrationMention;
+/** An agent that the user named with `@`. `name` is the `@name` text in the
+ * message. */
+export type NamedAgentMention = AgentMention & { name: string };
+
+/** What the user tagged in a message with `/` or `@`: each kind is one member
+ * of the union on `type`, and each one shows as a tile. */
+export type Mention = SkillMention | IntegrationMention | NamedAgentMention;
+
+/** A mention that a message sends. The server also takes an agent mention
+ * without its name, such as a queued one. */
+export type MessageMention = Mention | AgentMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
 export const MAX_MENTIONS_PER_MESSAGE = 20;
+
+/** The most agents one message can name. Mirrors `MAX_AGENT_MENTIONS` in
+ * `backend/onyx/chat/mention_models.py`. */
+export const MAX_AGENT_MENTIONS = 5;
 
 /** A picked skill at the version the user ran when its question was
  * accepted. */
@@ -39,20 +55,23 @@ export interface RecordedIntegrationMention extends IntegrationMention {
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */
-export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
+export type RecordedMention =
+  | RecordedSkillMention
+  | RecordedIntegrationMention
+  | RecordedAgentMention;
 
 /** A mention as a question holds it: one per picked tile, with `index`, where
  * its `/name` starts in the message. A mention known only from the server,
  * such as a recorded or queued one, has no `index`. The server gets each
  * mention once, without `index` (`lib/chat/mentions.ts:requestMentions`). */
-export type ComposedMention = Mention & { index?: number };
+export type ComposedMention = MessageMention & { index?: number };
 
 /** A mention at a known place in its message. */
 export type PlacedMention = Mention & { index: number };
 
 /** A question as the user wrote it: its text and what the user tagged in it.
- * Mentions come only from the `/` menu; the text holds an `/name` for each,
- * and plain `/name` text mentions nothing. */
+ * Mentions come only from the `/` and `@` menus; the text holds an `/name` or
+ * `@name` for each, and plain text mentions nothing. */
 export interface ComposedMessage {
   message: string;
   mentions: ComposedMention[];
@@ -83,7 +102,7 @@ export interface PendingChatMessage {
   delivery: "send" | "queue" | "interrupt";
   target_response_id: number | null;
   llm_override: LLMOverride | null;
-  mentions: Mention[];
+  mentions: MessageMention[];
 }
 
 export interface ChatHistoryPage {
@@ -113,28 +132,6 @@ export type RunStatus =
   | "limit"
   | "cancelled"
   | "error";
-
-/** A background agent that the chat's selected branch started. */
-export interface ChatSubagent {
-  id: string;
-  /** The agent tree path, such as `/root/researcher`. */
-  path: string;
-  /** Null before its first run starts. */
-  status: RunStatus | null;
-  stopped_by_user: boolean;
-  /** When its current or latest run started, as an ISO date. */
-  started_at: string | null;
-  /** Its current or latest run; another branch's run has another id. */
-  latest_run_id: number | null;
-  /** The live stream of its running response, while it runs. */
-  stream_id: number | null;
-  /** The tool that its running response last called. */
-  activity_tool: string | null;
-  /** The model of its current or latest run. */
-  model: string | null;
-  /** How long its latest run worked, once saved. */
-  duration_seconds: number | null;
-}
 
 /** The chat's background agents, as `useChatSubagents` gives them. */
 export interface ChatSubagents {

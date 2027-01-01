@@ -71,7 +71,12 @@ from onyx.agents.models import (
     RunStatus,
 )
 from onyx.auth.constants import OAUTH_PROVIDER_MAX_HOST_LENGTH
-from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
+from onyx.chat.mention_models import (
+    Mention,
+    PickedSkillMessage,
+    PromptMention,
+    RecordedMention,
+)
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
@@ -213,6 +218,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.subagents.models import (
     AgentWaitDetails,
     ChatConfiguration,
+    MentionAnswerDetails,
 )
 from onyx.tools.tool_implementations.web_search.models import WebContentProviderConfig
 from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
@@ -1228,8 +1234,7 @@ class User__PinnedPersona(Base):
     """An agent a user has pinned to their sidebar, and where it sits.
 
     `display_order` carries the ordering that a JSONB array used to carry by
-    position. It is only meaningful within one user, and it is dense: every
-    write path replaces the user's whole set and numbers it 0..n-1.
+    position. It is only meaningful within one user and can have gaps.
     """
 
     __tablename__ = "user__pinned_persona"
@@ -4680,7 +4685,8 @@ SavedToolResultDetails = Annotated[
     | SandboxExecResult
     | ApplyPatchResult
     | PublishedFiles
-    | QuestionToolDetails,
+    | QuestionToolDetails
+    | MentionAnswerDetails,
     Field(discriminator="type"),
 ]
 SAVED_TOOL_RESULT_TYPES: tuple[type[BaseModel], ...] = get_args(
@@ -4942,7 +4948,7 @@ class ChatMessageFeedback(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     chat_message_id: Mapped[int | None] = mapped_column(
-        ForeignKey("chat_message.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("chat_message.id", ondelete="SET NULL"), index=True, nullable=True
     )
     is_positive: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     required_followup: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -5507,10 +5513,14 @@ class Persona(Base):
     # Treated specially (cannot be user edited etc.)
     builtin_persona: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    # Featured personas are highlighted in the UI
-    is_featured: Mapped[bool] = mapped_column(Boolean, default=False)
-    # controls whether the persona is listed in user-facing agent lists
-    is_listed: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The organization setting of a public agent. A private agent reaches
+    # only its owners and shares, whatever this holds.
+    installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
+        Enum(PluginInstallationPolicy, native_enum=False),
+        nullable=False,
+        default=PluginInstallationPolicy.AVAILABLE,
+        server_default=PluginInstallationPolicy.AVAILABLE.value,
+    )
     # controls the ordering of personas in the UI
     # higher priority personas are displayed first, ties are resolved by the ID,
     # where lower value IDs (e.g. created earlier) are displayed first
@@ -5528,6 +5538,10 @@ class Persona(Base):
         String(length=PROMPT_LENGTH), nullable=True
     )
     datetime_aware: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Onyx can call the agent as a subagent.
+    allow_delegation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     uploaded_image_id: Mapped[str | None] = mapped_column(String, nullable=True)
     icon_name: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -5716,6 +5730,7 @@ class ChannelConfig(TypedDict):
     channel_name: str | None  # None for default channel config
     respond_tag_only: NotRequired[bool]  # defaults to False
     respond_to_bots: NotRequired[bool]  # defaults to False
+    require_tag_in_threads: NotRequired[bool]
     is_ephemeral: NotRequired[bool]  # defaults to False
     respond_member_group_list: NotRequired[list[str]]
     answer_filters: NotRequired[list[AllowedAnswerFilters]]
@@ -7895,8 +7910,36 @@ class Persona__UserGroup(Base):
         default=PersonaSharePermission.VIEWER,
         server_default=PersonaSharePermission.VIEWER.value,
     )
+    # NULL: the group gets the agent's organization setting.
+    installation_policy: Mapped[PluginInstallationPolicy | None] = mapped_column(
+        Enum(PluginInstallationPolicy, native_enum=False),
+        nullable=True,
+    )
 
     user_group: Mapped["UserGroup"] = relationship("UserGroup")
+
+
+class UserPersonaPreference(Base):
+    """A user's choice to add (enabled) or disable an agent, as
+    ``UserPluginPreference`` holds it for a plugin."""
+
+    __tablename__ = "user_persona_preference"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    persona_id: Mapped[int] = mapped_column(
+        ForeignKey("persona.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    # Last time the user added the agent. NULL for migrated pins.
+    enabled_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (Index("ix_user_persona_preference_persona_id", "persona_id"),)
 
 
 class LLMProvider__Persona(Base):
@@ -9920,6 +9963,13 @@ class ScheduledTask(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    # What the owner picked with `/` in the prompt. Each run sends them with
+    # the prompt, as a chat message does.
+    mentions: Mapped[list[PromptMention]] = mapped_column(
+        PydanticListType(PromptMention),
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
 
     # RFC 5545 recurrence: a DTSTART line with a local time in `timezone`
     # and no TZID, then one or more RRULE lines that form one set.

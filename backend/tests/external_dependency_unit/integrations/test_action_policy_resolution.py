@@ -44,6 +44,7 @@ from onyx.integrations.models import (
     EffectivePolicy,
 )
 from onyx.integrations.policy import (
+    KnownAgent,
     resolve_action_policies,
     resolve_chat_action_policies,
 )
@@ -297,6 +298,7 @@ def _recheck(
             action_ids=[action_id],
             user_id=user.id,
             chat_session_id=chat_session.id,
+            agent=KnownAgent(persona_id),
         )[action_id]
     finally:
         db_session.delete(chat_session)

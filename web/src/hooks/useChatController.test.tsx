@@ -75,10 +75,11 @@ jest.mock("@/hooks/useChatSessions", () => ({
     addPendingChatSession: jest.fn(),
   }),
 }));
+const mockTogglePinnedAgent = jest.fn(async () => {});
 jest.mock("@/lib/agents/hooks", () => ({
   usePinnedAgents: () => ({
     pinnedAgents: [],
-    togglePinnedAgent: jest.fn(async () => {}),
+    togglePinnedAgent: mockTogglePinnedAgent,
   }),
 }));
 const mockBeginUpload = jest.fn();
@@ -341,6 +342,43 @@ test("a private chat created for a replaced private session never opens", async 
   expect(endIncognitoSession).toHaveBeenCalledWith("session");
   expect(sendMessage).not.toHaveBeenCalled();
   expect(useChatSessionStore.getState().currentSessionId).toBeNull();
+});
+
+test("a new chat with a picked agent starts with that agent and names no agent", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: null,
+  });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const picked = {
+    id: 7,
+    name: "Budget",
+    tools: [],
+  } as unknown as MinimalAgent;
+  const { result } = renderChatController(jest.fn(), null, picked);
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+
+  expect(createChatSession).toHaveBeenLastCalledWith(
+    7,
+    null,
+    null,
+    false,
+    null
+  );
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ mentions: [] })
+  );
 });
 
 test.each([
@@ -1182,9 +1220,8 @@ test.each([false, true])(
       starter_messages: null,
       document_sets: [],
       is_public: true,
-      is_listed: true,
       display_priority: null,
-      is_featured: false,
+      installation_policy: "AVAILABLE",
       builtin_persona: false,
       owner: null,
       owner_group: null,
@@ -1206,7 +1243,10 @@ test.each([false, true])(
         },
       ],
     };
-    const selectedConfiguration = { ...toolConfiguration, preferredToolId: 3 };
+    const selectedConfiguration = {
+      ...toolConfiguration,
+      preferredToolId: 3,
+    };
     const { result } = renderHook(() =>
       useChatController({
         llmManager: createLlmManager(),
@@ -1323,13 +1363,17 @@ test("a send after a failed turn continues after the failed response", async () 
 
 function renderChatController(
   restoreInputBar = jest.fn(),
-  existingChatSessionId: string | null = "session"
+  existingChatSessionId: string | null = "session",
+  activeAgent?: MinimalAgent,
+  configuration = toolConfiguration
 ) {
   return renderHook(() =>
     useChatController({
-      llmManager: createLlmManager(),
-      toolConfiguration,
-      activeAgent: undefined,
+      llmManager: activeAgent
+        ? { ...createLlmManager(), activeAgent }
+        : createLlmManager(),
+      toolConfiguration: configuration,
+      activeAgent,
       availableAgents: [],
       existingChatSessionId,
       searchParams: new ReadonlyURLSearchParams(),
@@ -1440,6 +1484,55 @@ test("an edit sends the composer's files and keeps a kept file's descriptor", as
       ],
     })
   );
+});
+
+test("a message in an existing chat sends its named agents with the chat agent's model and tools", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const chatAgent = {
+    id: 5,
+    name: "Planner",
+    tools: [],
+  } as unknown as MinimalAgent;
+  const allowed = [{ type: "capability" as const, tool_id: 2 }];
+  const { result } = renderChatController(jest.fn(), "session", chatAgent, {
+    ...toolConfiguration,
+    allowed,
+  });
+  const mentions = [
+    { type: "agent" as const, persona_id: 7, name: "Budget", index: 0 },
+    { type: "agent" as const, persona_id: 8, name: "Travel", index: 8 },
+  ];
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "@Budget @Travel plan the trip",
+      mentions,
+      currentMessageFiles: [],
+    })
+  );
+
+  expect(createChatSession).not.toHaveBeenCalled();
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mentions,
+      toolOptions: expect.objectContaining({ allowed }),
+      modelProvider: "provider",
+    })
+  );
+  const [question] = getLatestMessageChain(
+    useChatSessionStore.getState().sessions.get("session")!.messageTree
+  );
+  expect(question?.mentions).toEqual(mentions);
+  // A send to an agent leaves the sidebar pins alone.
+  expect(mockTogglePinnedAgent).not.toHaveBeenCalled();
 });
 
 test("a sent question shows its picks until the server records its skills", async () => {

@@ -230,6 +230,15 @@ def is_input_context(message: Message) -> bool:
     )
 
 
+def labels_next(message: Message) -> bool:
+    """Whether a message labels the message after it, so a cut keeps them
+    together."""
+    return (
+        isinstance(message.metadata, CompactionMetadata)
+        and message.metadata.labels_next
+    )
+
+
 def messages_after_compaction(
     messages: list[Message], boundary: int, *, summary: str
 ) -> list[Message]:
@@ -260,8 +269,8 @@ def messages_after_compaction(
 def history_boundaries(
     messages: list[Message], *, input_start: int | None = None
 ) -> list[int]:
-    """Preserve tool exchanges, input context and unanswered input from
-    input_start onward.
+    """Preserve tool exchanges, input context, labels with the message they
+    label, and unanswered input from input_start onward.
 
     Without a run boundary, retain the whole trailing unanswered input group.
     """
@@ -282,8 +291,12 @@ def history_boundaries(
             and (input_start is None or index >= input_start)
         ):
             unanswered_input_start = index
-        if not pending and not (
-            index + 1 < len(messages) and is_input_context(messages[index + 1])
+        if (
+            not pending
+            and not (
+                index + 1 < len(messages) and is_input_context(messages[index + 1])
+            )
+            and not labels_next(message)
         ):
             boundaries.append(index + 1)
     if unanswered_input_start is not None:

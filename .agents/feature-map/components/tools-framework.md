@@ -474,8 +474,10 @@ or the text that the user typed, after the query hook and with nothing added
 (`chat/tool_questions.py:question_answer`).
 
 **Subagents.** A tool that starts a foreground child returns `ChildRunWait`,
-and the runtime calls `result_from_children` when the child ends. No product
-tool does. Saved deep research responses hold calls of control functions, such
+and the runtime calls `result_from_children` when the child ends. One product
+tool does:
+`tools/tool_implementations/subagents/mention_tools.py:AskMentionedAgentTool`,
+which runs a named agent's answer. Saved deep research responses hold calls of control functions, such
 as `generate_report`, that have no `Tool` row, and
 `chat/renderer.py:HIDDEN_TOOLS` keeps them out of the replay.
 

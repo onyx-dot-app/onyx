@@ -60,6 +60,80 @@
   ([[skills]]): sent into the running response, they apply to that response.
   Pending submission takes no attached files and is unavailable in incognito
   and for anonymous users.
+- **`@` names subagents, in a new chat and in an existing one.**
+  A second `useEntryPicker` in `sections/input/AppInputBar.tsx`
+  (`AGENT_TRIGGER`) opens the agent list (`mentionAgents` in
+  `lib/chat/mentions.ts`): pinned agents, then added or own ones, then the
+  rest, each by name. It lists only agents the user can add, so an admin does
+  not see another user's private agent there (Admin → Agents still lists it);
+  access does not change. Where `@` offers an agent, the composer's
+  placeholder says so. A pick never changes
+  the chat's agent, greeting, starter prompts, model, title or sidebar
+  highlight. A new chat's agent comes only from an explicit choice: a pinned
+  row, Chat on the agent page or in its row menu, a starter, or `/app?agentId=N`. That
+  choice is the new
+  chat's agent chip (`useAgentChip`, key `new:<agentId>`); the composer shows
+  no chip. The chip's agent, else the session's, is the one current agent
+  (`useActiveAgent`): the new chat's greeting, starter prompts and model
+  follow it, and the chat is created with that agent. The empty new chat names
+  the agent only in its greeting, whose avatar and name are one Stop Using
+  button (`web/src/app/app/components/WelcomeMessage.tsx`);
+  Backspace in the empty composer
+  (no text, no files, not during IME composition), New Session and leaving
+  the page (a kept page that another page hides) also drop the choice. A `/app?agentId=N` link to an agent
+  that the user cannot read sets no chip: the session's agent answers, and a
+  toast gives the agent page's not-available words, which do not tell whether
+  the agent exists (`useAgentLinkNotice`). It waits for the agent list and
+  shows nothing when that list fails. In a new chat and in a chat with
+  messages alike, a pick inserts an inline agent tile (`@name`,
+  `lib/chat/mentions.ts`, `web/src/lib/chat/types.ts:NamedAgentMention`)
+  that sends an `agent` mention, at most
+  `backend/onyx/chat/mention_models.py:MAX_AGENT_MENTIONS`; the list
+  leaves out the chat's agent and agents already named, and is not offered in
+  incognito, project chats, search mode or while a question of the agent
+  waits. With several models picked, or in an answer to a waiting question
+  (`sections/input/AppInputBar.tsx`, `lib/chat/submitUserText.ts`), a
+  message with an agent tile shows a hint and does not send. An agent tile
+  and its chip in the sent message show the agent's avatar
+  (`lib/chat/components.tsx:AgentTileAvatars`). Each named
+  agent's answer renders inline, in full and streaming, under its name and
+  avatar, with the answer toolbar (copy, feedback on that agent's answer,
+  which is its first response, `ChatSubagent.answer_run_id`, then a link
+  into its subagent view)
+  (`lib/timeline/chat/renderers/agent/MentionAnswerBlock.tsx`, from the
+  `ask_mentioned_agent` calls' nested packets), before the chat agent's own
+  text ([[core-chat-loop#mentioned-agents]]). An answer shows Completed only
+  when its call has the agent's result, else Stopped. The export writes each
+  answer under its agent's name in turn order with input sent during the
+  turn, and a notice for a failed or a stopped agent
+  (`lib/chat/exportChatSession.ts`, `lib/timeline/chat/renderers/agent/mentionAnswers.ts:mentionResponseParts`).
+  The chat agent's text, also in a turn that names no agent, has its
+  response's `persona_name` as its heading, else "Assistant"
+  (`web/src/lib/chat/exportChatSession.ts:roleLabel`). After a quiet end, the
+  export leaves out the chat agent's text after the last named answer, as the
+  chat does. A chat agent that adds
+  nothing shows nothing, also when its steps only read and the turn ends with
+  a `quiet_end` packet: Regenerate for the whole message is the last control
+  of the toolbar of the last named answer in any section, and an agent that the user named does
+  not open the Activity card (`ChatSubagent.named_by_user`). Chat find searches the named
+  answers (`lib/chatFind/match.ts`). A chat with messages names the
+  agent in its title, `agent / chat`
+  (`layouts/chromes/ChatTitle.tsx:AgentCrumb`), whose menu opens a new chat
+  with the agent. Under the greeting,
+  `app/app/components/AgentDescription.tsx` shows the agent's description and
+  its integrations as logo tags, from the composer's
+  `useAgentChatIntegrations` list. An answer shows its agent's name and
+  avatar (`sections/chat/AnswerAgentLabel.tsx`) only in a chat that needs it:
+  a question names another agent, or an answer comes from another agent
+  (`chatNeedsAgentLabels` in `lib/timeline/chat/renderers/agent/mentionAnswers.ts`).
+  A chat that only its own agent answers names it in the title only (`/app`
+  passes `agentInTitle`); a shared chat and the extension have no such title,
+  so their answers keep the label. Onyx answers show no label, except before
+  the chat agent's own output after named agents' answers, also after input
+  that the user sent below them.
+  A message that names agents, sent during a response, waits in the queue for
+  its own turn. Pages outside chat (the extension's new tab) offer no agents.
+  Refusals map by error code (`lib/chat/mentions.ts:agentRejection`).
 - **A user drives the chat from the keyboard.** Cmd/Ctrl+Shift+O starts a
   new session, Cmd/Ctrl+Shift+S folds the sidebar, Cmd/Ctrl+Shift+E opens or closes the shown chat's right panel (only while a chat is shown: the store keeps the last chat on other windows), Cmd/Ctrl+/ opens or closes the
   model picker, Alt+Up and Alt+Down open the previous or next Recents chat,
@@ -133,7 +207,22 @@
   typed source. `decorateMarks` only wraps
   text in `<span data-md>`; it never hides or moves a character, so a caret
   offset means one place. Keep those spans free of inline padding, margin
-  and border (`app/css/content-editable.css`). Ctrl/Cmd+B, I, U and Shift+X
+  and border (`app/css/content-editable.css`). With a `placeholders` check
+  (`useContentEditable` option), each `{{name}}` token is marked
+  `placeholder`, plus `unknown` when the prompt does not fill it in or
+  `empty` when it does but the caller has no value now
+  (`PlaceholderState`); its `{{` and `}}` also get `edge`. `PromptInput` takes the check by scope
+  from `lib/agents/promptPlaceholders.ts` (agent and project instructions:
+  user and system placeholders; admin system prompt: system only). On hover,
+  or while the caret is in a token, it marks the whole token (`data-placeholder-hover`) and sets a tooltip
+  with its value for the caller now (`GET /api/user/placeholder-values`,
+  `previewPlaceholder`). Typing `{{` opens the placeholder menu
+  (`lib/chat/hooks.ts:usePlaceholderMenu`, a second `useEntryPicker` whose
+  entries come from `lib/agents/promptPlaceholders.ts:placeholderEntries`); a pick
+  inserts the token as text. Plain words also work, except in an agent that
+  overwrites the system prompt: the model reads the user's details from the
+  user details block, which an empty base prompt still sends
+  (`chat/prompt_utils.py:build_user_details_prompt`). Ctrl/Cmd+B, I, U and Shift+X
   toggle delimiters around the selection. Shift+Enter in a list item starts
   the next item, from any number, and an empty item leaves the list, one
   level at a time. Tab and Shift+Tab move a list item one level in or out,
@@ -167,7 +256,10 @@
   `pasteTiles`, and `lib/chat/components.tsx:PasteTiles` portals an Opal
   `Tag` with a hover `Popover` into each one. An undo snapshot keeps the
   host empty. A check that reads `textContent` to find an empty input must
-  also look for tiles. Mention tiles are still raw DOM.
+  also look for tiles. Mention tiles are raw DOM, and
+  `lib/chat/components.tsx:AgentTileAvatars` portals each agent tile's
+  avatar into it; an undo snapshot removes those avatars too
+  (`lib/contentEditable.ts`).
 - **An answer with other versions swaps in place.** The row of such an
   answer has one React key for all its versions
   (`sections/chat/ChatUI.tsx:AnswerSwap`), so the left and right buttons
@@ -890,7 +982,7 @@ Neighbours own the rest. [[streaming-protocol]] owns the packet vocabulary,
 the enum mirrors, line framing and heartbeats. [[citations]] owns marker
 resolution and the partial-link hiding inside the answer. [[core-chat-loop]]
 owns the send, stop, resume and status endpoints, and [[chat-persistence]] the server
-tree and replay. [[agents-personas]] owns `/app/agents`. [[plugins]] owns the
+tree and replay. [[agents-personas]] owns `/app/customize/agents`. [[plugins]] owns the
 plugins page and the tools popover, and [[mcp-and-custom-tools]] the MCP
 connection prompt. [[desktop-widget-extensions]] owns the Chrome extension's
 new-tab and side-panel pages and framed sign-in.
@@ -990,8 +1082,9 @@ before the URL changes, so a switch to a new session in that gap writes no new
 URL; `openNewSession` and `linkToNewSession` clear the current chat for that
 case. `AppChrome`'s `PendingRoute` loader is
 `web/src/layouts/chromes/AppChromeLoader.tsx:AppChromeLoader`, which picks the
-URL's page loader (the agents catalog, the agent editor, the page loader, or
-blank for a view of `/app`). `/app/loading.tsx` re-exports it, so the same
+URL's loader: the admin loader for an admin page, the loaders of the settings
+pages, the automations list and the Customize lists, a blank view (or, with
+`chatFrame`, the chat frame) for a view of `/app`, and else the page loader. `/app/loading.tsx` re-exports it, so the same
 loader shows while Next commits the route. `AdminChrome`'s loader is
 `web/src/layouts/chromes/AdminChromeLoader.tsx:AdminChromeLoader`: a page with
 an entry in `ADMIN_ROUTES` shows its header at once over the page loader, with
@@ -1561,20 +1654,26 @@ subagent Stop there. It has no Files panel, so its menu leaves out the files
 (`showFiles={false}`). It is always the icon alone, so the header never shifts,
 and toggles the menu. The menu also
 opens when the count of live agents goes from zero to more while the chat
-shows. `loaded` from `useChatSubagents` turns true only after a successful list read from
+shows; an agent that the user named with `@` does not count, since its answer
+shows in the chat (`named_by_user`). `loaded` from `useChatSubagents` turns true only after a successful list read from
 the server, so a cached list is never the baseline. In the first list, a live
 run that started up to 10 seconds before the button mounted counts as new (a new
 chat's reply can start agents before that list arrives); older live agents
 leave the menu closed, and a menu closed during a run of agents stays closed.
 The agent rows copy T3 Code's lineage rows: the section header counts the
-running agents ("Agents · 2 running"), and a live row shows the agent glyph
-with a blue dot, its name and its run time, counted up from `started_at`
-(`useStreamingDuration`, plain `Text` so the ticks do not flash). Hover or
+running agents ("Agents · 2 running"), and a live row shows an icon with a
+blue dot, its name and its run time, counted up from `started_at`
+(`useStreamingDuration`, plain `Text` so the ticks do not flash). The icon is
+the agent's avatar for a row with `persona_id` (an agent that Onyx called or
+that the user named), else the agent glyph. Such a row names that agent, or
+`agent_name` while the viewer cannot load it; other rows name the path. Hover or
 keyboard focus on the row swaps the time for a red filled square Stop (two
 overlaid `Hoverable.Item`s, so the Stop stays in the tab order; a touch screen
 shows the Stop): `useChatSubagents().stopAgent` posts
 `/api/chat/chat-session/{id}/stop-subagents` with `{ "agent_id": ... }`, then
 reloads the status and the list. A finished row shows its outcome and no time.
+Finished rows stay folded under one row with their count until the
+user opens it.
 A row opens the agent in the main view (`lib/chat/subagents.ts:useSubagentNavigation`).
 
 **Subagent view.** As T3 Code's, a subagent opens in the main view in place
@@ -1585,8 +1684,13 @@ while a chat is open: it renders `SubagentView` in the ChatUI slot (no
 `ChatScrollContainer`, no `ChatFind`) and `SubagentBar` in place of
 `MultiModelSelector` and `AppInputBar`. The sidebar and right panel stay the
 parent chat's; subagents never open in the output panel. The header title
-reads `{chat title} / {subagent name}` (`layouts/chromes/AppChrome.tsx:ChatTitle`),
-and the chat title links back to the parent chat. It gives way first on a narrow screen.
+reads `{agent} / {chat title} / {subagent}`, after the project crumb when the
+chat has a project (`web/src/layouts/chromes/ChatTitle.tsx:ChatTitle`), with a
+Subagent tag. The agent crumb shows only for an agent other than the
+Assistant. The subagent crumb names the agent that Onyx called or that the
+user named (`persona?.name ?? agent.agent_name`, with its avatar), else the
+last part of the path. The chat title links back to the parent chat. The chat
+title gives way first on a narrow screen; the subagent name does not clip.
 `sections/chat/SubagentView.tsx:SubagentView` renders the
 agent's conversation; the way back to the parent is the back button of the
 subagent bar, and in a shared chat, which has no bar, a "Subagent
@@ -1641,12 +1745,25 @@ panel. Agents come from
 `GET /chat/chat-session/{id}/agents` (`lib/chat/hooks.ts:useChatSubagents`),
 which reads `load_session_agent_metadata` for the selected branch and keeps
 the `spawn_agent` children (`ChatConfiguration`; the research agents of a saved deep research response
-are left out): `id`, `path`, `status`, `stopped_by_user`, and the latest run's
-`started_at` (its response's `time_sent`), with no transcript. One more query
-(`db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
+are left out), with no transcript
+(`backend/onyx/server/query_and_chat/models.py:ChatSubagent`): `id`, `path`,
+`status` (none before its first run), `stopped_by_user`, and the latest run's
+`started_at` (its response's `time_sent`); `latest_run_id`, its current or
+latest run, which is different on another branch; for a live run, `stream_id`
+and `activity_tool`, the tool that it started last, from the run's stream
+pointer in the cache ([[streaming-protocol]]); `persona_id`, the agent that Onyx called or that the user named
+with `@`, so the rows, the card and the title show its name and avatar;
+`agent_name`, that agent's current name, or the subagent's description when
+the viewer cannot load the agent; `named_by_user`, true for an agent that the
+user named, whose answer shows in the chat; `answer_run_id`, a named agent's
+first response, which is its answer, also after a later continuation; and
+`current_feedback`, the user's vote on that answer
+(`backend/onyx/db/chat_subagents.py:latest_feedback_by_response`). One more query
+(`backend/onyx/db/chat_subagents.py:agent_run_summaries`) gives each latest run's `model`
 (`model_display_name`, copied from the spawning response when the run is
-reserved) and `duration_seconds` (`processing_duration_seconds`, saved with
-a finished child's reply). The list loads again when the status changes
+reserved; a delegated agent's child saves its own model with its reply,
+`chat/run_store.py`) and `duration_seconds` (`processing_duration_seconds`,
+saved with a finished child's reply). The list loads again when the status changes
 `has_active_subagents` or `latest_response_id`, and polls while agents are
 active. The status it reads (`useChatSessionStatus`) also polls while a reply
 streams, so agents that the reply starts show. An idle chat that sees a running or unknown
@@ -1768,11 +1885,9 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Automations and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
-Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
-its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+Chat (`/app`, `/nrf`, and an agent's bookmark `/app?agentId=…`), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`: Agents, Skills, Integrations and Plugins), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
 The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
@@ -1802,19 +1917,44 @@ successful `lib/users/svc.ts:logout` forgets every place. The macOS app's inject
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
+The Chat sidebar starts with Pinned Agents
+(`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins only
+(never the Assistant, id 0). An agent in use that is not pinned has no row;
+the chat's title or the greeting names it. A row links to `/app?agentId=…`
+and starts its new chat again (no `@` choice stays); it does not pin. Only
+Pin pins, and each row has an unpin control. One sidebar row is highlighted
+(`useSidebarHighlight` in `lib/agents/hooks.ts`): in a new chat, from New
+Session or an agent's link, the agent's row when it is pinned, else New
+Session; in a shared chat, its row in Shared; in a chat, the chat's row in
+Recents. Dragging reorders
+the pins through `usePinnedAgents().updatePinnedAgents` in its own
+`DndContext`, and a refused write shows a toast. The sidebar's sensors drag
+by pointer and by keyboard
+(`web/src/sections/sidebar/AppSidebar.tsx:AppSidebar`). The whole row is the
+drag activator, not a handle, so Enter or Space on its link or unpin button
+acts on that element and starts no drag; a pointer drop swallows the one
+click that lands on the link, and a keyboard click (`detail` 0) passes. The
+unpin control and the writes stay off until the pins sync
+(`usePinnedAgents().canWritePins`), since an earlier write sends a partial
+list and drops pins; one queue orders the writes of every caller. With no
+pins the section is hidden. A long list shows its first agents
+(`COLLAPSED_COUNT`) and the agent in use until "Show more"; a reload
+collapses it again.
+
 **Pinned chats.** A chat row's menu (`sections/sidebar/ChatButton.tsx`) has
 Pin or Unpin, also for a chat of a project.
 `hooks/useChatSessions.ts` reads `pinned_sessions` from the first page of the
 chat list ([[chat-persistence]]) as `pinnedChatSessions`, and gives Recents
 and the Recents shortcuts `recentChatSessions`, the list without the pinned
 chats. Its `setChatSessionPinned` changes both lists at once and puts them
-back when the server refuses. `sections/sidebar/PinnedSection.tsx` shows the
-pinned chats with the pinned artifacts ([[hosted-pages]]), newest pin first,
-and renders nothing with no pin. A pinned chat of a project stays in its
+back when the server refuses. `sections/sidebar/PinnedRows.tsx` shows the
+pinned chats with the pinned artifacts ([[hosted-pages]]) at the top of
+Recents, newest pin first. They cannot be dragged. A pinned row ends in a pin
+icon; a chat's run status takes its place. A pinned chat of a project stays in its
 project too. A reader of `chatSessions` for Recents shows a pinned chat
 twice.
 
-Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
+Each section (pinned agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
 `usePinnedAgents` stays loading until the user's pins are in its list. The
 header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
@@ -2051,6 +2191,15 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     them from loaded rows only, so a switch never waits on the network. Rows
     use `lib/chat/rowIds.ts:messageRowId`.
 
+16. `agent-chip-is-composer-state` **The new chat's explicitly chosen agent
+    is composer state (`web/src/lib/agents/hooks.ts:useAgentChip`).** The
+    server keeps no current agent. Only a new chat page has a chip, set by an
+    explicit choice, never by `@`; it ends when its page closes or the user
+    selects New Session (`useNewChatChipLifetime`), so each visit to
+    `/app?agentId=N` starts with N and plain `/app` starts with Onyx. A new
+    chat is created with the chosen agent. Agents named with `@`, also in the
+    first message, run as subagents of that message only.
+
 ---
 
 ## Decisions
@@ -2100,7 +2249,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
 - [[chat-persistence]]: session reads, replay packets, branch and pick
   endpoints, feedback, sharing and incognito teardown.
 - [[citations]]: marker resolution inside the answer.
-- [[agents-personas]]: the active agent from `agentId`.
+- [[agents-personas]]: the session agent and the chip's agent.
 - [[projects]]: `ProjectsProvider` and project context.
 - [[llm-providers]]: `useLlmManager` and model capabilities.
 - [[file-store-and-user-files]]: `beginUpload` and attached files.

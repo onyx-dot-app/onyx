@@ -12,6 +12,7 @@ logger = setup_logger()
 
 
 class KnowledgeGraphTool(Tool):
+    read_only = True
     rank = ToolRank.KNOWLEDGE_GRAPH
     _NAME = "run_kg_search"
     _DESCRIPTION = "Search the knowledge graph for information. Never call this tool."

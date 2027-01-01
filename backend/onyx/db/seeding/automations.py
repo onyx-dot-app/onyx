@@ -257,6 +257,7 @@ def automation_views(
                 id=key,
                 name=task.name,
                 prompt=task.prompt,
+                mentions=[],
                 status=status,
                 rrule=rule,
                 timezone="UTC",

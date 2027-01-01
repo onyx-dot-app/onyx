@@ -41,6 +41,7 @@ const TAB_ICONS: Record<CustomizeTab, IconFunctionComponent> = {
   skills: ADMIN_ROUTES.SKILLS.icon,
   integrations: ADMIN_ROUTES.INTEGRATIONS.icon,
   plugins: ADMIN_ROUTES.PLUGINS.icon,
+  agents: ADMIN_ROUTES.AGENTS.icon,
 };
 
 /** Selects the items of a Customize list that the arrow keys move between:

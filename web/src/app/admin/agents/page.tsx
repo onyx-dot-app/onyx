@@ -1,1 +1,3 @@
-export { default } from "@/views/admin/AgentsPage";
+export default function Page() {
+  return null;
+}

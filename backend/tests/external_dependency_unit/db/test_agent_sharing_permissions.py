@@ -132,18 +132,6 @@ def test_public_editor_permission_grants_org_wide_edit(db_session: Session) -> N
     assert _can_fetch(db_session, persona.id, other, editable=True)
 
 
-def test_unlisted_shared_persona_hidden_from_use_but_owner_sees(
-    db_session: Session,
-) -> None:
-    owner = create_test_user(db_session, "owner")
-    viewer = create_test_user(db_session, "viewer")
-    persona = create_test_persona(db_session, owner, is_listed=False)
-    share_persona_with_user(db_session, persona, viewer, PersonaSharePermission.VIEWER)
-
-    assert not _can_fetch(db_session, persona.id, viewer, editable=False)
-    assert _can_fetch(db_session, persona.id, owner, editable=False)
-
-
 def test_legacy_user_ids_path_defaults_to_viewer(db_session: Session) -> None:
     """Pre-permission callers (plain user_ids) must keep today's use-only
     semantics: new rows land as VIEWER and grant no edit access."""

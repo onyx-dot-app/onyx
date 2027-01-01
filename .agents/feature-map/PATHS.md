@@ -28,6 +28,7 @@ covers new files that match it.
 | `backend/onyx/chat/persistence.py` | chat-persistence, core-chat-loop |
 | `backend/onyx/chat/history_store.py`, `backend/onyx/chat/response.py`, `backend/onyx/db/chat_checkpoint.py` | chat-persistence |
 | `backend/onyx/chat/run_store.py`, `backend/onyx/chat/checkpoint.py`, `backend/onyx/chat/restoration.py` | agent-runtime, chat-persistence |
+| `backend/onyx/chat/delegation.py` | agent-runtime, agents-personas |
 | `backend/onyx/tools/tool_implementations/subagents/` | core-chat-loop, tools-framework |
 | `backend/onyx/tools/tool_implementations/skills/` | skills, tools-framework |
 | `backend/onyx/chat/files.py` | context-assembly, projects |
@@ -49,6 +50,7 @@ covers new files that match it.
 | `backend/onyx/prompts/`, `backend/ee/onyx/prompts/` | context-assembly |
 | `backend/onyx/chat/citation_processor.py`, `backend/onyx/chat/citation_utils.py` | citations |
 | `backend/onyx/chat/tool_approvals.py`, `backend/onyx/chat/auto_approval.py`, `backend/onyx/prompts/auto_approval.py`, `backend/onyx/db/approval_request.py` | mcp-and-custom-tools |
+| `backend/onyx/chat/argument_headers.py` | mcp-and-custom-tools |
 | `backend/onyx/chat/tool_questions.py`, `backend/onyx/db/question_request.py` | mcp-and-custom-tools, tools-framework |
 | `backend/onyx/db/chat_response.py`, `backend/onyx/db/chat_subagents.py`, `backend/onyx/db/chat_inputs.py` | chat-persistence |
 | `backend/onyx/db/chat.py`, `backend/onyx/db/chat_search.py`, `backend/onyx/db/feedback.py` | chat-persistence |
@@ -150,7 +152,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
+| `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/db/persona_access.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
 | `backend/onyx/db/projects.py`, `backend/onyx/server/features/projects/` | projects |
 | `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/skill_models.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
 | `backend/onyx/server/features/action_policies/` | sandbox-egress-proxy, plugins |
@@ -158,6 +160,7 @@ covers new files that match it.
 | `backend/onyx/server/features/tool/tool_visibility.py` | mcp-and-custom-tools, plugins |
 | `backend/onyx/integrations/`, `backend/onyx/db/integration.py`, `backend/onyx/db/integration_access.py`, `backend/onyx/db/integration_connection.py`, `backend/onyx/db/integration_policy.py`, `backend/onyx/server/features/integrations/` | mcp-and-custom-tools, sandbox-egress-proxy |
 | `terraform-provider-onyx/internal/client/custom_tool.go`, `terraform-provider-onyx/internal/client/custom_tool_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource.go`, `terraform-provider-onyx/internal/provider/custom_tool_resource_test.go`, `terraform-provider-onyx/internal/provider/custom_tool_availability_test.go`, `terraform-provider-onyx/docs/resources/custom_tool.md` | mcp-and-custom-tools |
+| `terraform-provider-onyx/internal/client/agent.go`, `terraform-provider-onyx/internal/client/agent_test.go`, `terraform-provider-onyx/internal/provider/agent_resource.go`, `terraform-provider-onyx/internal/provider/agent_resource_test.go`, `terraform-provider-onyx/internal/provider/agent_listed_test.go`, `terraform-provider-onyx/internal/provider/agent_label_resource.go`, `terraform-provider-onyx/internal/provider/agent_label_resource_test.go`, `terraform-provider-onyx/docs/resources/agent.md`, `terraform-provider-onyx/examples/resources/onyx_agent/` | agents-personas |
 | `backend/onyx/db/user_preferences.py` | chat-preferences |
 | `backend/onyx/server/settings/api.py`, `backend/onyx/server/settings/models.py`, `backend/onyx/server/settings/store.py`, `backend/onyx/server/settings/build_info.py` | chat-preferences |
 | `backend/onyx/db/hierarchy.py`, `backend/onyx/server/features/hierarchy/`, `backend/ee/onyx/db/hierarchy.py` | agents-personas, access-control |
@@ -290,8 +293,9 @@ covers new files that match it.
 | `web/src/sections/modals/PreviewModal/`, `web/src/sections/file-preview/`, `web/src/lib/filePreview/` | chat-frontend |
 | `web/src/sections/Suggestions.tsx` | chat-frontend |
 | `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts`, `web/src/lib/richInputMarks.ts` | chat-frontend |
-| `web/src/app/app/agents/` | chat-frontend, agents-personas |
-| `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/` | plugins, skills, chat-frontend |
+| `web/src/app/app/customize/agents/` | agents-personas |
+| `web/src/sections/customize/CustomizeAgent*.tsx` | agents-personas, plugins |
+| `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/`, `web/src/hooks/useBulkSelection.ts` | plugins, skills, chat-frontend |
 | `web/src/app/app/settings/usage/` | observability |
 | `web/src/views/settings/`, `web/src/app/app/settings/account/`, `web/src/app/app/settings/appearance/`, `web/src/app/app/settings/chat-preferences/`, `web/src/app/app/settings/layout.tsx`, `web/src/sections/settings/SettingsSidebarContent.tsx`, `web/src/providers/WideChatProvider.tsx`, `web/src/providers/AppearancePreferencesProvider.tsx`, `web/src/lib/appearance/` | chat-preferences |
 | `web/src/views/settings/ThirdPartyAccessSettings.tsx`, `web/src/views/settings/PATModal.tsx`, `web/src/app/app/settings/third-party-access/` | auth-and-identity, federated-search |
@@ -300,12 +304,12 @@ covers new files that match it.
 | `web/lib/opal/src/components/file-tree/` | chat-preferences, skills |
 | `web/src/lib/settings/`, `web/src/providers/SettingsProvider.tsx` | chat-preferences, whitelabelling-and-theme |
 | `web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`, `web/src/hooks/useVoicePlayback.ts`, `web/src/hooks/useVoiceStatus.ts`, `web/src/lib/streamingTTS.ts`, `web/src/sections/input/MicrophoneButton.tsx`, `web/src/components/voice/` | voice |
-| `web/src/lib/projects/` | projects |
+| `web/src/lib/projects/`, `web/src/sections/modals/AddInstructionModal.tsx` | projects |
 | `web/src/lib/tools/` | plugins |
 | `web/src/lib/tools/components/ToolsPopover.tsx` | plugins, chat-frontend |
 | `web/lib/opal/src/hooks/useHoverPopover.ts` | chat-frontend |
 | `web/src/lib/onboarding/` | chat-frontend |
-| `web/src/views/AgentEditorPage/`, `web/src/views/AgentsCatalogPage/`, `web/src/sections/agents/` | agents-personas |
+| `web/src/sections/agents/` | agents-personas |
 | `web/src/lib/notifications/`, `web/src/lib/banner/`, `web/src/sections/banners/BannerQueue.tsx`, `web/src/lib/app/components/NotificationsPopover.tsx`, `web/src/hooks/useNotifications.ts` | notifications |
 | `web/src/app/nrf/`, `web/src/app/components/nrf/`, `web/src/lib/extension/` | desktop-widget-extensions, chat-frontend |
 | `mobile/` | mobile-app |
@@ -350,7 +354,7 @@ covers new files that match it.
 | `web/src/app/admin/sso-providers/`, `web/src/app/admin/security-and-hardening/`, `web/src/app/admin/oauth-test/`, `web/src/views/admin/SSOProvidersPage.tsx`, `web/src/views/admin/SecurityHardeningPage.tsx`, `web/src/views/admin/RetentionField.tsx`, `web/src/sections/modals/sso/` | auth-and-identity |
 | `web/src/app/auth/`, `web/src/sections/auth/`, `web/src/app/oauth-config/`, `web/src/app/oauth/`, `web/src/lib/oauth/`, `web/src/app/anonymous/` | auth-and-identity |
 | `web/src/app/oauth-provider/`, `web/src/sections/oauth-provider/`, `web/src/lib/oauth-provider/`, `web/src/lib/sso/`, `web/src/lib/users/`, `web/src/lib/auth/` | auth-and-identity |
-| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/admin/AgentsPage.tsx`, `web/src/views/admin/AgentsPage/`, `web/src/app/ee/agents/stats/` | agents-personas |
+| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/AdminAgentsPage.tsx`, `web/src/sections/modals/agents/`, `web/src/app/ee/agents/stats/` | agents-personas |
 | `web/src/sections/modals/SharePeoplePicker.tsx`, `web/src/sections/modals/TransferOwnershipView.tsx`, `web/src/sections/modals/ShareAccessTable.tsx` | agents-personas, skills, plugins |
 | `web/src/app/admin/chat-preferences/` | chat-preferences |
 | `web/src/lib/hostedPages/`, `web/src/sections/hosted-pages/`, `web/src/app/artifacts/`, `web/src/app/admin/artifacts/`, `web/src/views/admin/HostedPagesPage.tsx` | hosted-pages |
@@ -396,10 +400,14 @@ the admin routes and check that each has a row above, run
 | `backend/onyx/db/models.py`, `backend/onyx/db/enums.py` | Models and enums for every table. Look up the components that own the tables the diff touches. |
 | `backend/onyx/db/dal.py`, `backend/onyx/db/utils.py`, `backend/onyx/db/constants.py`, `backend/onyx/db/pydantic_type.py`, `backend/onyx/db/README.md`, `backend/onyx/db/_deprecated/` | Database helpers that every component uses. |
 | `.devcontainer/` | Developer container image. No product surface reads it. |
+| `web/src/sections/dev/`, `web/src/lib/dev/` | Development-only example rows (seeds and fixture ids) that preview pages with sample data. No customer sees them. |
 | `backend/alembic/` | Migrations. Read the component that owns the table being migrated. |
 | `backend/supervisord.conf` | The process list of the background container in Docker Compose. Read the component of the worker you change; [[background-jobs]] has the queue rules. |
 | `web/src/lib/types.ts` | Shared API types for many components. Look up the component that owns the type the diff touches. |
+| `terraform-provider-onyx/CHANGELOG.md` | Release notes of every provider resource. Read the component of the resource that the entry is about. |
 | `web/src/lib/constants.ts` | Shared URLs and environment-derived constants for many components. Look up the component that reads the constant the diff touches. |
+| `web/src/lib/dateUtils.ts` | Date and time formatting helpers for many components. Look up the component that calls the helper the diff touches. |
+| `web/src/lib/hooks.ts` | Shared hooks for many components (`useLlmManager` belongs to llm-providers). Look up the component that owns the hook the diff touches. |
 | `documentation/` | Customer docs (Mintlify). `documentation/AGENTS.md` sets their rules, and `documentation/audit/` maps each page to the components it describes. A code change updates the page that covers it. |
 | `backend/onyx/db/seeding/`, `backend/onyx/seeding/`, `backend/ee/onyx/server/seeding.py` | Seed data for rows that several components own. The default agent and the built-in tool rows come from migrations. |
 | `backend/onyx/evals/`, `backend/onyx/server/evals/`, `backend/ee/onyx/server/evals/` | The eval harness. Read the component being evaluated. A prompt or retrieval change needs an eval, not only a unit test. |

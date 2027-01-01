@@ -17,6 +17,7 @@ import {
   processPackets,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { getToolKey } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import { isMentionCallGroup } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 import {
   expandCodeModeSteps,
   transformPacketGroups,
@@ -33,6 +34,9 @@ export interface UsePacketProcessorResult {
    * the steps, without waiting for the final answer.
    */
   interimDisplayGroups: GroupedPacket[];
+  /** The calls that run the agents the question named. Each shows as an
+   * answer of its own, not as a step. */
+  mentionGroups: GroupedPacket[];
   toolTurnGroups: TurnGroup[];
   /** A code mode program works between tool calls; it has no step. */
   codeModeWorking: boolean;
@@ -161,11 +165,16 @@ export function usePacketProcessor(
     interimDisplayGroups,
   ]);
 
+  const mentionGroups = useMemo(
+    () => state.toolGroups.filter(isMentionCallGroup),
+    [state.toolGroups]
+  );
   const { toolTurnGroups, codeModeWorking } = useMemo(() => {
     const { steps, codeModeWorking } = expandCodeModeSteps(
       transformPacketGroups(
         state.toolGroups.filter(
           (group) =>
+            !isMentionCallGroup(group) &&
             !state.steplessGroupKeys.has(
               getToolKey(group.turn_index, group.tab_index)
             )
@@ -189,6 +198,7 @@ export function usePacketProcessor(
     toolGroups: state.toolGroups,
     displayGroups,
     interimDisplayGroups,
+    mentionGroups,
     toolTurnGroups,
     codeModeWorking,
     citations: state.citations,

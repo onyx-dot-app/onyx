@@ -30,8 +30,11 @@ such as Slack or Gmail, that the form shows as a row of the integration list
 with Connect, or as not available, when the task list does not show it:
 `TaskActionPolicies` `suggested`) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
 new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
-cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
-prompt, picks a
+cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does; a copy keeps the prompt's
+`/` picks), writes a
+prompt (`/` picks a skill or an enabled integration as a tile; the task saves
+the picks in `mentions`, and each run sends them with the prompt, see
+[[skills]]), picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -569,7 +572,9 @@ desktop launcher's Ask send none (UTC).
 5. `task-choices-default-ask` **A run chat keeps the task's authority.**
    `chat_integrations` uses the task's current links in the chat of a run,
    also after the run ends, so a command that outlives the run never gains
-   the agent's integrations. A task edit applies to that chat too. Saved
+   the agent's integrations. This holds for each agent that the chat calls
+   or names too; an action that such an agent's own link blocks stays
+   Blocked (`integrations/policy.py:_with_agent_blocks`). A task edit applies to that chat too. Saved
    user choices (Allow, Ask, Blocked) do not apply to a task link
    (`AgentIntegration.task_link`). The task's settings are link settings: an
    admin Blocked stays final

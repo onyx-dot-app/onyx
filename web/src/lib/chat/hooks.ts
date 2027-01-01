@@ -21,6 +21,25 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  MENTION_TRIGGER,
+  PLACEHOLDER_TRIGGER,
+  filterMentionEntries,
+  mentionKey,
+} from "@/lib/chat/mentions";
+import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import type { CaretText } from "@/lib/contentEditable";
+import type {
+  PickerEntry,
+  PickerPlaceholder,
+  PickerSections,
+} from "@/lib/skills/picker";
+import {
+  useChatSkills,
+  useEntryPicker,
+  type UseEntryPickerResult,
+} from "@/lib/skills/hooks";
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -71,16 +90,16 @@ import {
 } from "@/lib/chat/sessionReadiness";
 import { postChatApprovalDecision, postQuestionAnswers } from "@/lib/chat/svc";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
-import { requestMentions } from "@/lib/chat/mentions";
+import { agentRejection, requestMentions } from "@/lib/chat/mentions";
 import type {
   ChatSessionQueue,
   ChatSessionStatus,
-  ChatSubagent,
   ChatSubagents,
   ComposedMessage,
   Mention,
   PendingChatMessage,
 } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import {
   getLatestMessageChain,
   type MessageTreeState,
@@ -947,6 +966,7 @@ export function useChatSessionQueue(
   onMessageSaved?: () => void
 ): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
+  const tAgentMention = useTranslations("chat.agentMention");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
   const {
@@ -1117,7 +1137,11 @@ export function useChatSessionQueue(
             onMessageSaved?.();
             return true;
           } catch (failure) {
+            const rejection =
+              failure instanceof FetchError &&
+              agentRejection(failure.info?.error_code);
             if (isApprovalPendingError(failure)) showPendingRequest();
+            else if (rejection) toast.error(tAgentMention(rejection));
             else toast.error(fetchErrorDetail(failure) ?? t("submitFailed"));
             return false;
           }
@@ -1378,7 +1402,10 @@ export function useSendChatMessageFromURL({
       setPendingMessage({
         message: queuedRequest.message,
         mentions: queuedRequest.skills.map(
-          (name): Mention => ({ type: "skill", name })
+          (name): Mention => ({
+            type: "skill",
+            name,
+          })
         ),
       });
   }, [
@@ -1506,10 +1533,14 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const status = shared
     ? sharedStatus && {
         has_active_subagents: sharedStatus.is_processing,
+        is_processing: sharedStatus.is_processing,
         latest_response_id: sharedStatus.latest_message_id ?? null,
       }
     : ownStatus;
   const active = status?.has_active_subagents ?? false;
+  // A turn's foreground agents, such as the agents that a message names,
+  // end with the turn: its end reads the list again.
+  const processing = status?.is_processing ?? false;
   const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
@@ -1517,13 +1548,15 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     isValidating,
     mutate: reloadAgents,
   } = useSWR<ChatSubagent[], Error>(
-    status && sessionId ? [url, active, status.latest_response_id] : null,
+    status && sessionId
+      ? [url, active, processing, status.latest_response_id]
+      : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      // A shared chat's agents can outlive its turn: the list is read
-      // while one of them runs
+      // An agent can outlive its turn: the list is read while one of them
+      // runs.
       refreshInterval: (latest) =>
-        active || (shared && latest?.some(isLiveSubagent))
+        active || (Array.isArray(latest) && latest.some(isLiveSubagent))
           ? SERVER_WORK_POLL_MS
           : 0,
       keepPreviousData: true,
@@ -2223,5 +2256,137 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
     page,
     messageTree: current.liveTree ?? savedTree,
     isStreaming: current.liveTree !== null,
+  };
+}
+
+interface UseMentionMenuOptions {
+  /** The mention tiles in the input (`useContentEditable().mentions`). */
+  mentions: readonly Mention[];
+  /** Replaces the `/<query>` word with a tile
+   * (`useContentEditable().insertMentionTile`). */
+  insertMentionTile: (mention: Mention, token: CaretText) => boolean;
+  /** The integrations the menu offers after the skills; it offers only the
+   * connected ones. */
+  integrations: readonly MemberIntegration[];
+  /** Offer built-in skills. */
+  builtIns: boolean;
+}
+
+export interface MentionMenu {
+  picker: UseEntryPickerResult;
+  /** Puts the entry's tile in the input; the chat's `@` menu shares it. */
+  onPick: (entry: PickerEntry, token: CaretText) => void;
+  /** Everything the menu can offer, before the typed query filters it. */
+  entries: PickerSections;
+  /** The input's focus handler: fetches the skills again when they are
+   * old. */
+  onInputFocus: () => void;
+  /** The skills arrived. Before, `entries` has none. */
+  skillsLoaded: boolean;
+}
+
+/** The `/` menu of a prompt input: the chat skills, then the connected
+ * `integrations`. A pick puts a mention tile in the input. At the limit of
+ * distinct mentions, the menu offers only what is already picked; a menu
+ * with no match stays closed. */
+export function useMentionMenu({
+  mentions,
+  insertMentionTile,
+  integrations,
+  builtIns,
+}: UseMentionMenuOptions): MentionMenu {
+  const chatSkills = useChatSkills({ builtIns });
+  const all = useMemo(
+    (): PickerSections => ({
+      skills: chatSkills.entries.skills,
+      integrations: integrations
+        .filter((integration) => integration.status.state === "connected")
+        .map((integration) => ({ kind: "integration" as const, integration })),
+    }),
+    [chatSkills.entries, integrations]
+  );
+  const entries = useMemo((): PickerSections => {
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < MAX_MENTIONS_PER_MESSAGE) return all;
+    return {
+      skills: all.skills.filter((skill) => picked.has(`skill:${skill.name}`)),
+      integrations: all.integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [all, mentions]);
+  const onPick = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind === "placeholder") return;
+      insertMentionTile(
+        entry.kind === "agent"
+          ? {
+              type: "agent",
+              persona_id: entry.agent.id,
+              name: entry.agent.name,
+            }
+          : entry.kind === "skill"
+            ? { type: "skill", name: entry.name }
+            : {
+                type: "integration",
+                integration_id: entry.integration.id,
+                name: entry.integration.name,
+              },
+        token
+      );
+    },
+    [insertMentionTile]
+  );
+  const picker = useEntryPicker({
+    trigger: MENTION_TRIGGER,
+    entries,
+    filter: filterMentionEntries,
+    onSelect: onPick,
+  });
+  return {
+    picker,
+    onPick,
+    entries: all,
+    onInputFocus: chatSkills.onInputFocus,
+    skillsLoaded: chatSkills.loaded,
+  };
+}
+
+/** The `{{` menu of a prompt input: the placeholders that the prompt fills
+ * in. A pick replaces the typed `{{query` with the whole token, as text. */
+export function usePlaceholderMenu(
+  placeholders: PickerPlaceholder[],
+  replaceToken: (token: CaretText, text: string) => boolean
+): UseEntryPickerResult {
+  return useEntryPicker({
+    trigger: PLACEHOLDER_TRIGGER,
+    entries: useMemo(
+      () => ({ skills: [], integrations: [], placeholders }),
+      [placeholders]
+    ),
+    filter: filterPlaceholderEntries,
+    onSelect: useCallback(
+      (entry: PickerEntry, token: CaretText) => {
+        if (entry.kind === "placeholder") replaceToken(token, entry.token);
+      },
+      [replaceToken]
+    ),
+  });
+}
+
+/** The placeholders whose token holds the query, ignoring case. A query that
+ * reaches a `}` is a token the user finished, so the menu closes. */
+function filterPlaceholderEntries(
+  { placeholders = [] }: PickerSections,
+  query: string
+): PickerSections {
+  return {
+    skills: [],
+    integrations: [],
+    placeholders: placeholders.filter(
+      ({ token }) =>
+        !query.includes("}") &&
+        token.toLowerCase().includes(query.toLowerCase())
+    ),
   };
 }

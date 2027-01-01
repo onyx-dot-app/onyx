@@ -9,7 +9,9 @@ type AgentSummary struct {
 	Name             string `json:"name"`
 	Description      string `json:"description"`
 	IsDefaultPersona bool   `json:"is_default_persona"`
-	IsVisible        bool   `json:"is_listed"`
+	// False only from an Onyx version that still unlists agents; a newer one
+	// always sends true.
+	IsListed *bool `json:"is_listed,omitempty"`
 }
 
 // DocumentSetSummary is a document set the current user can search.

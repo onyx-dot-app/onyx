@@ -317,6 +317,13 @@ def normalize_char(c: str) -> str:
         return c.lower()
 
 
-def shorten(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` characters, ending in "…" when cut."""
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+def shorten(text: str, limit: int, *, one_line: bool = False) -> str:
+    """``text`` cut to ``limit`` characters, ending in "…" when cut. With
+    ``one_line``, each run of whitespace becomes one space first, and the cut
+    text ends in no space."""
+    if one_line:
+        text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    return (cut.rstrip() if one_line else cut) + "…"

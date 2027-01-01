@@ -25,11 +25,18 @@ export async function verifyAgentIsChosen(
   await verifyCustomAgentIsChosen(page);
 }
 
-export async function sendMessage(page: Page, message: string) {
+/** Sends `message`. With `append`, the text goes after what the input holds
+ * (such as agent tiles), which a fill would remove. */
+export async function sendMessage(
+  page: Page,
+  message: string,
+  { append = false }: { append?: boolean } = {}
+) {
   const chat = new ChatPage(page);
 
   await chat.inputBar.textbox.click();
-  await chat.inputBar.fill(message);
+  if (append) await chat.inputBar.typeText(` ${message}`);
+  else await chat.inputBar.fill(message);
   await chat.inputBar.sendButton.click();
 
   // Wait on the latest turn, not on a count of AI messages: a long chat

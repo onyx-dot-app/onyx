@@ -100,6 +100,7 @@ compaction candidate. The list on each model call:
 [chronological history]     questions, attachments, assistant messages, full tool results stable
   [tool images]             in each tool result, or a USER message after a step's last tool result (route)
   [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
+  [other agent label]       USER message: <agent> with the name of another agent, right before an answer that it wrote
   [context change]          USER <system-reminder> before the first assistant message told of another chat context snapshot
 [context change]            the same, for the current step, when its chat context changed
 [request-only context]      USER reminder, supplied only for the current request
@@ -238,6 +239,13 @@ and compacted history drops it with the summarized prefix. No cut falls just
 before one (`agents/compaction.py:history_boundaries`), so a kept message
 keeps its skills. Message text never mentions a skill; an agent message
 mentions none.
+The `<agent>` label (`OTHER_AGENT_ANSWER_LABEL`) is `is_input_context` of the
+question before it and `labels_next` of the answer after it
+(`agents/compaction.py:history_boundaries`), so no cut falls between the
+question and the label or between the label and its answer. It depends on the turn's agent, so a switch of
+agent misses the prompt cache. A usage-only incognito chat gets no labels:
+its temporary history (`chat/history_store.py:RedisChatHistoryStore`) keeps
+the stored messages. A full-history incognito chat is labeled like any chat.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
@@ -429,7 +437,9 @@ request again with those markers, and the rest of the run does the same.
    message, because it holds text from users and tools that must not get system
    authority. The system messages go from general to specific, because models give a
    later instruction priority: agent role, custom agent prompt, then the prompt of a
-   typed subagent. A system message after a user message makes every request fail on a
+   typed subagent. A named agent (`mention:<id>`) gets its spawn line there without the
+   typed subagent's sentence that the parent reads the answer: the user reads it, so the
+   format rules for the user apply. A system message after a user message makes every request fail on a
    chat template that allows only a leading one, such as Qwen's on vLLM. Do not
    move the custom agent prompt ahead of each new question.
 4. `reserve-before-extract` **Reserve before you extract.**
@@ -474,11 +484,15 @@ request again with those markers, and the rest of the run does the same.
    (`backend/scripts/prompt_visualizer/preview.py`) call it. Check both after
    you change the signature or order.
 9. `replace-base-drops-user-block` **Replacing the base prompt drops the
-   per-user block.** With `replace_base_system_prompt`, or with an empty default
-   prompt, `build_chat_prompt` builds no user-information message, so memories
-   and preferences do not reach the model. `prompt_utils.prompt_has_user_info`
-   is that gate; `ChatFeature` also uses it to leave MEMORY.md out of the
-   chat context snapshot.
+   per-user block.** With `replace_base_system_prompt`, the author's prompt is
+   the whole prompt: no user-information message (its `{{user.<key>}}`
+   placeholders name the details it wants). With an empty default prompt,
+   `build_chat_prompt` sends `build_user_details_prompt` (name, email, role and
+   directory profile) as the user-information message. Memories and
+   preferences reach the model in neither case.
+   `prompt_utils.prompt_has_user_info` is that gate;
+   `ChatFeature` also uses it to leave MEMORY.md out of the chat context
+   snapshot.
 10. `prompt-change-needs-eval` **Prompt wording and position change behaviour a
     lot.** Moving one sentence in the system prompt changed
     instruction-following from about 30% to about 90% (`chat/README.md`,

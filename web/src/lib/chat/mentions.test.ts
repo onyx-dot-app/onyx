@@ -1,10 +1,20 @@
 import {
+  agentMentionCount,
+  agentMentionFits,
+  agentRejection,
   filterMentionEntries,
+  mentionAgents,
   placeMentions,
   requestMentions,
+  textMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
-import type { Mention } from "@/lib/chat/types";
+import type { MinimalAgent } from "@/lib/agents/types";
+import {
+  MAX_AGENT_MENTIONS,
+  MAX_MENTIONS_PER_MESSAGE,
+  type Mention,
+} from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
@@ -60,6 +70,40 @@ describe("filterMentionEntries", () => {
 
   it("keeps every skill for an empty query", () => {
     expect(matches("")).toHaveLength(entries.skills.length);
+  });
+
+  it("matches a name of several words from the start of any word", () => {
+    const named: PickerSections = {
+      skills: [],
+      integrations: [
+        {
+          kind: "integration",
+          integration: makeMemberIntegration({
+            id: 1,
+            name: "Google Calendar",
+          }),
+        },
+      ],
+      agents: [
+        { kind: "agent", agent: { id: 7, name: "Data Analyst" } },
+      ] as PickerSections["agents"],
+    };
+    const found = (query: string) => {
+      const sections = filterMentionEntries(named, query);
+      return [
+        ...sections.integrations.map(({ integration }) => integration.name),
+        ...(sections.agents ?? []).map(({ agent }) => agent.name),
+      ];
+    };
+
+    expect(found("Data An")).toEqual(["Data Analyst"]);
+    expect(found("data   analyst")).toEqual(["Data Analyst"]);
+    expect(found("analyst")).toEqual(["Data Analyst"]);
+    expect(found("google cal")).toEqual(["Google Calendar"]);
+    // After the whole name and a space, the user writes the message.
+    expect(found("Data Analyst ")).toEqual([]);
+    expect(found("ata")).toEqual([]);
+    expect(found("data x")).toEqual([]);
   });
 });
 
@@ -253,5 +297,174 @@ describe("trimComposedMessage", () => {
     expect(
       trimComposedMessage({ message: " hello", mentions: [skill("a")] })
     ).toEqual({ message: "hello", mentions: [skill("a")] });
+  });
+});
+
+describe("agent mentions", () => {
+  const agent = (persona_id: number, name: string): Mention => ({
+    type: "agent",
+    persona_id,
+    name,
+  });
+  const budget = agent(5, "Budget Bot");
+
+  it("places an agent's tile on its `@name`, and never on `/name`", () => {
+    expect(placeMentions("ask @Budget Bot now", [budget])).toEqual([
+      { ...budget, index: 4 },
+    ]);
+    expect(placeMentions("ask /Budget Bot now", [budget])).toEqual([]);
+  });
+
+  it("keeps a skill's `/name` and an agent's `@name` apart", () => {
+    expect(
+      placeMentions("@Budget Bot /review it", [skill("review"), budget])
+    ).toEqual([
+      { ...budget, index: 0 },
+      { ...skill("review"), index: 12 },
+    ]);
+  });
+
+  it("sends each agent once, with its name, in order", () => {
+    const data = agent(7, "Data");
+    expect(
+      requestMentions([
+        { ...budget, index: 0 },
+        { ...data, index: 12 },
+        { ...budget, index: 20 },
+      ])
+    ).toEqual([budget, data]);
+  });
+
+  it("resends a queued agent mention without a name, with no tile", () => {
+    const queued = { type: "agent", persona_id: 5 } as const;
+    expect(requestMentions([queued])).toEqual([queued]);
+    expect(placeMentions("ask @Budget Bot", [queued])).toEqual([]);
+  });
+
+  it("fits agents up to the agent limit and the mention limit", () => {
+    const agents = Array.from({ length: MAX_AGENT_MENTIONS }, (_, i) =>
+      agent(i + 1, `a${i}`)
+    );
+    expect(agentMentionCount(agents)).toBe(MAX_AGENT_MENTIONS);
+    expect(agentMentionFits(agents.slice(1))).toBe(true);
+    expect(agentMentionFits(agents)).toBe(false);
+    const skills = Array.from({ length: MAX_MENTIONS_PER_MESSAGE }, (_, i) =>
+      skill(`s${i}`)
+    );
+    expect(agentMentionFits(skills)).toBe(false);
+  });
+
+  it("names an agent refusal by its error code, not its status", () => {
+    expect(agentRejection("AGENT_ACCESS_DENIED")).toBe("noAccess");
+    expect(agentRejection("AGENT_IN_PROJECT_CHAT")).toBe("projectChat");
+    expect(agentRejection("AGENT_IN_INCOGNITO_CHAT")).toBe("incognitoChat");
+    expect(agentRejection("TOO_MANY_AGENT_MENTIONS")).toBe("tooManyAgents");
+    expect(agentRejection("MULTIPLE_AGENT_MENTIONS")).toBeNull();
+    expect(agentRejection("VALIDATION_ERROR")).toBeNull();
+  });
+});
+
+describe("mentionAgents", () => {
+  const named = (id: number, name: string) =>
+    ({ id, name }) as unknown as MinimalAgent;
+  const zed = named(1, "Zed");
+  const mineAgent = named(2, "beta");
+  const added = named(3, "Alpha");
+  const pinned = named(4, "Yak");
+  const other = named(5, "Moss");
+  const adminOnly = named(6, "Aardvark");
+  const all = [zed, mineAgent, added, pinned, other, adminOnly];
+
+  it("orders pinned, then added or own, then the rest, each by name", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [pinned.id],
+        canAdd: undefined,
+        addedOrOwn: (agent) =>
+          agent.id === added.id || agent.id === mineAgent.id,
+      }).map((agent) => agent.name)
+    ).toEqual(["Yak", "Alpha", "beta", "Aardvark", "Moss", "Zed"]);
+  });
+
+  it("leaves out an agent that the user cannot add, such as one an admin reaches only as admin", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [],
+        canAdd: (id) => id !== adminOnly.id,
+        addedOrOwn: () => false,
+      }).map((agent) => agent.name)
+    ).not.toContain("Aardvark");
+  });
+
+  it("keeps every agent while the user's agent states are unknown", () => {
+    expect(
+      mentionAgents(all, {
+        pinnedIds: [],
+        canAdd: undefined,
+        addedOrOwn: () => false,
+      })
+    ).toHaveLength(all.length);
+  });
+});
+
+describe("textMentions", () => {
+  const entries: PickerSections = {
+    skills: ["code", "code-review", "pptx"].map((name) => ({
+      kind: "skill",
+      name,
+      path: "",
+      description: "",
+    })),
+    integrations: [
+      {
+        kind: "integration",
+        integration: makeMemberIntegration({ id: 7, name: "Google Drive" }),
+      },
+    ],
+  };
+
+  it("finds each `/name` of an entry that is a whole word", () => {
+    expect(
+      textMentions("Run /code-review, then (/pptx) on /Google Drive.", entries)
+    ).toEqual([
+      at("code-review", 4),
+      at("pptx", 24),
+      {
+        type: "integration",
+        integration_id: 7,
+        name: "Google Drive",
+        index: 34,
+      },
+    ]);
+  });
+
+  it("reads a name that a skill and an integration share as the skill", () => {
+    const shared: PickerSections = {
+      ...entries,
+      integrations: [
+        {
+          kind: "integration",
+          integration: makeMemberIntegration({ id: 8, name: "pptx" }),
+        },
+      ],
+    };
+    expect(textMentions("/pptx and /pptx", shared)).toEqual([
+      at("pptx", 0),
+      at("pptx", 10),
+    ]);
+  });
+
+  it.each([
+    ["/pptx를 사용", 0],
+    ["使用/pptx。", 2],
+    ["（/pptx）", 1],
+  ])("reads a name that touches text with no spaces: %s", (text, index) => {
+    expect(textMentions(text, entries)).toEqual([at("pptx", index)]);
+  });
+
+  it("leaves a path, an unknown name and a longer word as text", () => {
+    expect(
+      textMentions("See a/code, /codes, /unknown and /pptx2.", entries)
+    ).toEqual([]);
   });
 });

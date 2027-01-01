@@ -54,6 +54,7 @@ class StreamingType(Enum):
     """Enum defining all streaming packet types. This is the single source of truth for type strings."""
 
     SECTION_END = "section_end"
+    QUIET_END = "quiet_end"
     STOP = "stop"
     CONTEXT_COMPACTION = "context_compaction"
     ERROR = "error"
@@ -130,10 +131,19 @@ class SectionEnd(BaseObj):
     type: Literal["section_end"] = StreamingType.SECTION_END.value
 
 
+# The response's own agent ended its turn with no answer after the answers of
+# the agents that its question named, and its steps only read: the chat shows
+# nothing of it.
+class QuietEnd(BaseObj):
+    type: Literal["quiet_end"] = StreamingType.QUIET_END.value
+
+
 # The stop reason of a response whose run waits for the user: approval
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
 APPROVAL_EXPIRED = "approval_expired"
+# A user's Stop ended the response.
+USER_CANCELLED = "user_cancelled"
 
 
 class OverallStop(BaseObj):
@@ -155,7 +165,11 @@ class ReplayEnd(BaseObj):
 class PacketException(BaseObj):
     type: Literal["error"] = StreamingType.ERROR.value
 
-    exception: Exception = Field(exclude=True)
+    # The stream buffer stores packets without the exception, so a reader of
+    # the buffer (a resumed Slack answer) gets this placeholder.
+    exception: Exception = Field(
+        default_factory=lambda: Exception("The tool failed"), exclude=True
+    )
     model_config = {"arbitrary_types_allowed": True}
 
 
@@ -688,6 +702,7 @@ PacketObj = Union[
     OverallStop,
     ContextCompaction,
     SectionEnd,
+    QuietEnd,
     PacketException,
     ChatHeartbeat,
     AgentResponseStart,

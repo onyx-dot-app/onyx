@@ -28,29 +28,19 @@ Scope each Agent to one task. A focused instruction set and a narrow document sc
 
 <img
   className="rounded-image"
-  src="/assets/overview/getting_started/explore_agents.webp"
-  alt="The Agents page with Featured Agents and agent cards"
+  src="/assets/admins/agents/explore_agents.webp"
+  alt="Onyx Customize Agents page with Agent cards under Your agents"
 />
 
-Select **Agents** in the left rail (or **Explore Agents** in the sidebar) to open the Agents catalog.
-
-The catalog groups Agents into three sections:
-
-- **Featured**: Agents highlighted by your workspace admins.
-- **Created by you**: Custom Agents that you own.
-- **Created by others**: Public Agents and Agents shared with you.
-
-Use the search bar to search by Agent name or label. Select **Filter** to narrow the list by **Created by** or **Actions**.
+Open **Customize → Agents** from the rail to see the Agents that you can use. [Create a custom Agent](#create-a-custom-agent) describes the lists on this page.
 
 ### Pin Agents to your sidebar
 
-Select **Pin to Sidebar** on any Agent card to keep it in your sidebar. Select **Unpin from Sidebar** to remove it. Each user manages their own pinned Agents.
-
-New accounts start with admin-featured Agents pinned automatically. Featuring an Agent later does not change existing users' pins.
+Open an Agent's **…** menu in **Customize → Agents** and click **Pin to Sidebar**. Pinned Agents show at the top of the **Chats** sidebar. When you pin more than six Agents, the sidebar shows the first five. Click **Show more** to see all of them. Each user manages their own pinned Agents.
 
 ### Run an Agent
 
-Select an Agent from your sidebar or the **Agents** page to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions.
+Select an Agent in your sidebar, or open it in **Customize → Agents** and click **Chat**, to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions. To ask an Agent about one message in any chat, type **@** in the message box and pick it; see [Chat](/overview/core_features/chat).
 
 You can still invoke your enabled [Skills](/overview/core_features/skills) inside a custom Agent chat by typing `/` in the message box. If someone edits an Agent, the changes apply to the next turn of every chat using that Agent; earlier messages do not change.
 
@@ -59,35 +49,54 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
 <img
   className="rounded-image"
   src="/assets/overview/core_features/agent.webp"
-  alt="The Create Agent editor with Name, Instructions, Knowledge, and Actions"
+  alt="An Agent's page with the Overview, Instructions, Knowledge, Tools, Settings and Activity tabs"
 />
+
+Open **Customize → Agents** from the rail, the thin column at the far left. **Your agents** lists your own Agents and the Agents that are on for you. **From your organization** lists the other Agents that are shared with you, and **From Onyx** lists the Agents that Onyx provides. Click **Add** to create one. A new Agent is on for its creator. Admins manage all Agents at **Admin Panel → Agents**.
+
+Click **\+** on an Agent to turn it on. To turn an Agent off, open its **…** menu and click **Disable**. Your own Agents stay in **Your agents** and show **Off**. An admin can make an Agent **Required** or **On by default** for you. You cannot disable a **Required** Agent. See [Agent Availability](/admins/agents/overview#agent-availability). In a chat, **@** lists every Agent that you can add, also when the Agent is off. Admins find other users' private Agents in **Admin Panel → Agents**, not in **@**.
+
+Pins are separate from **Your agents**. Click **Pin to Sidebar** in an Agent's **…** menu to pin it. Pinned Agents show at the top of the **Chats** sidebar. Click one to start a chat with it, and drag one to change the order. A pin also turns the Agent on, and **Disable** removes the pin.
+
+Click an Agent to open its page. The header shows the Agent's owner and these buttons: the gear (edit), the trash (delete), **Share**, **Enable** or **Disable**, **Chat**, and the **…** menu, which holds **Pin to Sidebar**. If you can edit the Agent, click its avatar to upload an image or pick an icon, and click the pencil beside its name to rename it. These changes save at once.
+
+The page has a tab for each part of the Agent: **Overview**, **Instructions**, **Knowledge**, **Tools** and **Settings**. On Enterprise and Onyx Cloud, the **Activity** tab shows the Agent's messages and unique users for each day, if you can see its statistics. See [Agent activity](/admins/agents/overview#agent-activity). To change the Agent, click the gear in the header. Edit mode makes every tab editable, and you can change tabs without losing changes. A dot marks each tab with unsaved changes. Click **Save** in the header to save the changes of all tabs together. **Cancel** discards them, and Onyx asks first. Onyx also asks before you leave the page with changes that are not saved. Each tab shows only the settings that are set. The **Overview** shows the **Agent ID**, with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
 
 <Note>
   In Community Edition, every user can create Agents. On **Enterprise** or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
 </Note>
 
 <Steps>
-  <Step title="Open the Agent editor">
-    Select **Agents** in the left rail, then select **New**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
+  <Step title="Create the Agent">
+    Open **Customize → Agents**, then click **Add**. Enter a **Name**, an optional **Description**, and optional **Instructions**, then click **Create**. The Agent's page opens.
   </Step>
-  <Step title="Write Instructions and Conversation Starters">
-    In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.
+  <Step title="Open edit mode">
+    Click the gear in the header. Every tab of the page becomes editable. Change the tabs in the next steps in any order.
+  </Step>
+  <Step title="Write the instructions">
+    On the **Instructions** tab, in **Instructions**, write plain-language rules for how the Agent should answer. To adapt answers to each user, name the user's details in plain words, such as "answer HR questions for the user's country". Add optional **Reminders**, and turn on **Overwrite System Prompt** only if you must.
 
-    Add optional **Conversation Starters** so users see example prompts when they open the Agent.
+    An Agent with **Overwrite System Prompt** on does not get the user's details. Type `{{` to pick a placeholder instead, such as `{{user.department}}`, which Onyx fills from each user's profile. A placeholder that Onyx does not know stays as text.
   </Step>
-  <Step title="Attach Knowledge">
-    Turn on **Knowledge** to limit what the Agent searches. Attach [Connectors](/overview/core_features/connectors), Document Sets, specific folders, individual documents, or uploaded files.
+  <Step title="Add conversation starters">
+    On the **Overview** tab, add optional **Conversation Starters**, so users see example prompts when they open the Agent.
   </Step>
-  <Step title="Configure Actions and Integrations">
-    Under **Actions**, turn on the built-in capabilities the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
+  <Step title="Attach knowledge">
+    On the **Knowledge** tab, turn on **Knowledge** to limit what the Agent searches. Attach [Connectors](/overview/core_features/connectors), Document Sets, specific folders, individual documents, or uploaded files.
+  </Step>
+  <Step title="Configure tools and integrations">
+    On the **Tools** tab, turn on the built-in tools the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
 
-    Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
+    Use **Add Integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for New Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
   </Step>
-  <Step title="Set Advanced Options (optional)">
-    Expand **Advanced Options** to pick a **Default Model**, set a **Knowledge Cutoff Date**, add **Reminders** appended to each turn, toggle **Overwrite System Prompt**, or add [Tool Argument Overrides](#tool-argument-overrides).
+  <Step title="Set the settings (optional)">
+    On the **Settings** tab, pick a **Default Model**, set a **Knowledge Cutoff Date**, turn on [Let Onyx Call This Agent](#let-onyx-call-this-agent), add **Labels**, or add [Tool Argument Overrides](#tool-argument-overrides).
   </Step>
-  <Step title="Share and create">
-    Under **Share Agent**, choose who can view or edit the Agent, then select **Create** (or **Save** when updating an existing Agent).
+  <Step title="Save the changes">
+    Click **Save** in the header. Onyx saves the changes of all tabs together.
+  </Step>
+  <Step title="Share the Agent">
+    Click **Share** in the header to choose who can view or edit the Agent. Admins can also set the Agent's [availability](/admins/agents/overview#agent-availability).
   </Step>
 </Steps>
 
@@ -99,9 +108,11 @@ Write **Instructions** in clear, direct sentences. Examples:
 - Quote directly from source documents instead of paraphrasing.
 - Flag information from documents last updated more than 90 days ago.
 
+To name a [Skill](/overview/core_features/skills) or an integration of the Agent, type **/** in **Instructions** or **Reminders** and pick it. The name shows as a tile, and Onyx saves it as `/name` text. The model reads the name and loads the Skill when the request needs it. A name in the instructions does not load the Skill on each turn. When the Agent is shared, a tile shows a warning if some users do not have the Skill. For those users, the name does nothing.
+
 See the [default system prompt](/admins/managing_features/chat#system-prompt) for workspace-wide instructions. Leave **Overwrite System Prompt** off unless you need to replace the base prompt completely, because turning it on removes built-in formatting and citation guidance.
 
-Use **Reminders** in **Advanced Options** for short rules that the model should re-read on every turn in long chats.
+Use **Reminders** on the **Instructions** tab for short rules that the model should re-read on every turn in long chats.
 
 ### Knowledge
 
@@ -109,7 +120,7 @@ Use **Reminders** in **Advanced Options** for short rules that the model should 
   Attach only the knowledge sources the Agent needs. A smaller document scope produces faster and more accurate answers.
 </Tip>
 
-An Agent can search [Connectors](/overview/core_features/connectors), Document Sets, connector folders, single documents, and uploaded files. To ignore older content, set a **Knowledge Cutoff Date** under **Advanced Options** so Onyx excludes documents last updated before that date.
+An Agent can search [Connectors](/overview/core_features/connectors), Document Sets, connector folders, single documents, and uploaded files. To ignore older content, set a **Knowledge Cutoff Date** on the **Settings** tab so Onyx excludes documents last updated before that date.
 
 ### Actions and integrations
 
@@ -121,11 +132,24 @@ Built-in actions let an Agent search the web, fetch web pages, and generate imag
 
 Linking an integration to an Agent does not grant users access to that integration. Each user who runs the Agent must have permission and an active connection for the integration; otherwise the chat runs without it.
 
-An Agent's action policies cannot override stricter admin rules. If an admin blocks an action or locks an integration setting, **Allow** is not available in the Agent editor.
+An Agent's action policies cannot override stricter admin rules. If an admin blocks an action or locks an integration setting, **Allow** is not available on the Agent's **Tools** tab.
+
+### Let Onyx Call This Agent
+
+When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. If a tool that does not send this option, such as Terraform, clears the description, Onyx turns the option off. To ask the Agent about one message yourself, type **@** in a chat and pick it. See [Chat](/overview/core_features/chat).
+
+- Only Onyx calls the Agent, only in a chat that is not in a project, and only for users for whom the Agent is on.
+- The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.
+- The search filters that you set in the chat apply to Onyx only. The Agent searches its own knowledge.
+- Onyx reads only the start of the description, on one line.
+- If the chat has a sandbox, Onyx copies the Agent's files into it for that turn. Onyx can also open these files.
+- The commands that the Agent runs in the chat's sandbox use the Agent's integrations and action settings, not the settings of the chat's agent. All agents of a chat use one sandbox, so this does not keep the files or processes of one agent from the other agents.
+- Search uses the permissions of the user who sent the message. The Agent's knowledge limits the search.
+- If the Agent is deleted, the option is turned off, or the user can no longer use the Agent, Onyx gets a message that the Agent is not available.
 
 ## Share an Agent
 
-Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent card in the catalog.
+Click **Share** in the header of the Agent's page, or select **Share** in an Agent's **…** menu in the catalog.
 
 - **Users**: Share with specific teammates as viewers or editors.
 - **Organization**: Make the Agent available to everyone in your workspace.
@@ -135,7 +159,7 @@ Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent 
   Sharing an Agent never grants access to connector documents that a viewer does not already have permission to see. Internal Search always enforces each viewer's own source permissions. Files uploaded directly to an Agent follow the Agent's sharing permissions.
 </Warning>
 
-Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. When editing an existing Agent, admins can select **Unlist Agent** in the **Unlist This Agent** card at the bottom of the editor (alongside **Delete This Agent**) to hide it from the catalog while keeping direct links working.
+Admins can also use **Share** to set the Agent's [availability](/admins/agents/overview#agent-availability). Add **Labels** for filtering on the **Settings** tab. To delete an Agent, click the trash in the header.
 
 ## Tool Argument Overrides
 
@@ -145,7 +169,7 @@ Use an override when the model must not choose a value, such as the customer ID 
 
 <Steps>
   <Step title="Add the override">
-    Open **Advanced Options** in the Agent editor. Under **Tool Argument Overrides**, select **Add override**.
+    On the Agent's page, click the gear, then open the **Settings** tab. Under **Tool Argument Overrides**, select **Add override**.
   </Step>
   <Step title="Pick the action and argument">
     Select the integration action, then select the argument. The list shows actions from integrations linked to the Agent.

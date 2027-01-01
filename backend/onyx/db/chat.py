@@ -66,6 +66,7 @@ from onyx.configs.constants import (
     CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS,
     FileOrigin,
     MessageType,
+    QAFeedbackType,
 )
 from onyx.context.search.models import SavedSearchDoc
 from onyx.context.search.models import SearchDoc as ServerSearchDoc
@@ -118,6 +119,7 @@ from onyx.server.query_and_chat.models import (
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX
 from onyx.tools.models import CustomToolCallSummary, IntegrationEntry, ToolOptions
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -382,6 +384,29 @@ def get_chat_sessions_by_slack_thread_id(
             or_(ChatSession.user_id == user_id, ChatSession.user_id.is_(None))
         )
     return db_session.scalars(stmt).all()
+
+
+def get_slack_thread_chat_session(
+    slack_thread_id: str,
+    user_id: UUID,
+    persona_id: int,
+    db_session: Session,
+) -> ChatSession | None:
+    """The owner must match exactly, so an answer never continues a session
+    that ran with another user's access."""
+    return db_session.scalars(
+        select(ChatSession)
+        .where(
+            ChatSession.slack_thread_id == slack_thread_id,
+            ChatSession.onyxbot_flow.is_(True),
+            ChatSession.deleted.is_(False),
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatSession.user_id == user_id,
+            ChatSession.persona_id == persona_id,
+        )
+        .order_by(ChatSession.time_created.desc())
+        .limit(1)
+    ).first()
 
 
 def get_incognito_session_ids_for_user(
@@ -1072,13 +1097,23 @@ def get_chat_message(
     chat_message_id: int,
     user_id: UUID | None,
     db_session: Session,
+    *,
+    mention_answers: bool = False,
 ) -> ChatMessage:
+    """A message of a chat of the user. With `mention_answers`, also the
+    answer of an agent that the user named with `@`, which the chat shows as
+    an answer (feedback reads it)."""
     stmt = (
         select(ChatMessage)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
             ChatMessage.id == chat_message_id,
-            ChatSession.spawned_by_message_id.is_(None),
+            or_(
+                ChatSession.spawned_by_message_id.is_(None),
+                ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX)
+                if mention_answers
+                else false(),
+            ),
             visible_chat_messages_filter(),
         )
     )
@@ -2874,6 +2909,38 @@ def lock_agent(session: Session, agent_id: str) -> ChatSession:
     return agent
 
 
+def get_named_agent_ids(db_session: Session, chat_session: ChatSession) -> set[int]:
+    """The agents that the chat's messages named with `@`, on every branch.
+    Their answers are in child chats."""
+    named = db_session.scalars(
+        select(ChatSession.persona_id)
+        .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
+        .where(
+            ChatMessage.chat_session_id == chat_session.id,
+            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+        )
+        .distinct()
+    )
+    return {persona_id for persona_id in named if persona_id is not None}
+
+
+def get_responding_agent_id(
+    db_session: Session, chat_session: ChatSession, response_id: int
+) -> int | None:
+    """The agent of response `response_id` of the chat's user: the agent of
+    the response's conversation, the chat's or a subagent's. None when the
+    user has no such response."""
+    return db_session.scalar(
+        select(ChatSession.persona_id)
+        .join(ChatMessage, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatMessage.id == response_id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatSession.user_id == chat_session.user_id,
+        )
+    )
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
@@ -3373,6 +3440,10 @@ def get_chat_message_reasoning(chat_message: ChatMessage) -> str | None:
     return None
 
 
+def feedback_type(is_positive: bool) -> QAFeedbackType:
+    return QAFeedbackType.LIKE if is_positive else QAFeedbackType.DISLIKE
+
+
 def translate_db_message_to_chat_message_detail(
     chat_message: ChatMessage,
     remove_doc_content: bool = False,
@@ -3381,7 +3452,13 @@ def translate_db_message_to_chat_message_detail(
     if chat_message.chat_message_feedbacks:
         latest_feedback = chat_message.chat_message_feedbacks[-1]
         if latest_feedback.is_positive is not None:
-            current_feedback = "like" if latest_feedback.is_positive else "dislike"
+            current_feedback = feedback_type(latest_feedback.is_positive)
+
+    agent = (
+        chat_message.chat_session.persona
+        if chat_message.message_type == MessageType.ASSISTANT
+        else None
+    )
 
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
@@ -3457,6 +3534,10 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        persona_id=agent.id if agent else None,
+        persona_name=agent.name if agent else None,
+        persona_icon_name=agent.icon_name if agent else None,
+        persona_uploaded_image_id=agent.uploaded_image_id if agent else None,
         is_multi_model_response=chat_message.is_multi_model_response,
     )
 

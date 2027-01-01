@@ -15,14 +15,12 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import type { CaretText } from "@/lib/contentEditable";
-import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
-import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
 import { Button, Text, ShadowDiv } from "@opal/components";
 import { SvgArrowUp, SvgLoader, SvgStop } from "@opal/icons";
 import { useContentEditable } from "@/hooks/useContentEditable";
+import RichPromptEditable from "@/sections/input/RichPromptEditable";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
 import { useQueuedMessageNavigation } from "@/hooks/useQueuedMessageNavigation";
@@ -37,8 +35,6 @@ interface BaseInputBarHandle {
   focus: () => void;
   setMessage: (message: string) => void;
   pasteText: (text: string) => void;
-  /** Delete `token` around the caret (e.g. `/pp` before it, `tx` after). */
-  deleteToken: (token: CaretText) => boolean;
 }
 
 export interface BaseInputBarProps {
@@ -109,37 +105,22 @@ const BaseInputBar = memo(
       placeholder ?? t("baseInputBar.input.placeholder");
 
     const inputWrapperRef = useRef<HTMLDivElement>(null);
-    const {
-      ref: inputRef,
-      message,
-      setMessage,
-      clearMessage,
-      deleteToken,
-      handleInput: onInput,
-      handleCompositionStart,
-      handleCompositionEnd,
-      pasteText,
-      pasteExpandHintVisible,
-      handleCopy,
-      handleCut,
-      setCursorToEnd,
-      handleTileMouseDown,
-      handleTileClick,
-      handleTileKeyDown,
-      pasteTiles,
-      taskBoxes,
-      toggleTask,
-      removeTile,
-      tilePopover,
-      dismissTilePopover,
-      updateTileText,
-      expandTile,
-    } = useContentEditable({
+    const editor = useContentEditable({
       wrapperRef: inputWrapperRef,
       onContentChange,
       pasteTilesEnabled,
       disabled,
     });
+    const {
+      ref: inputRef,
+      message,
+      setMessage,
+      clearMessage,
+      pasteText,
+      pasteExpandHintVisible,
+      setCursorToEnd,
+      handleTileKeyDown,
+    } = editor;
 
     const editQueuedMessage = (index: number) => {
       const queued = queue[index];
@@ -164,7 +145,6 @@ const BaseInputBar = memo(
       },
       setMessage: (msg: string) => setMessage(msg),
       pasteText: (text: string) => pasteText(text),
-      deleteToken,
     }));
 
     const handlePaste = useCallback(
@@ -225,14 +205,6 @@ const BaseInputBar = memo(
       queue,
       clearMessage,
     ]);
-
-    const handleInput = useCallback(
-      (event: SyntheticEvent<HTMLDivElement>) => {
-        onInput(event);
-        onInputCallback?.(event);
-      },
-      [onInput, onInputCallback]
-    );
 
     const handleKeyDown = useCallback(
       (event: KeyboardEvent<HTMLDivElement>) => {
@@ -297,22 +269,13 @@ const BaseInputBar = memo(
               scrollbarColor: "var(--border-02) transparent",
             }}
           >
-            <div
-              ref={inputRef}
-              contentEditable={!disabled}
-              // Direction follows what the user types. While empty it
-              // follows the placeholder so its punctuation sits on the
-              // correct side in every locale.
-              dir={
-                message
-                  ? "auto"
-                  : (firstStrongTextDir(resolvedPlaceholder) ?? "auto")
-              }
-              suppressContentEditableWarning
+            <RichPromptEditable
+              editor={editor}
+              disabled={disabled}
+              placeholder={resolvedPlaceholder}
+              ariaLabel={t("baseInputBar.input.ariaLabel")}
               onPaste={handlePaste}
-              onInput={handleInput}
-              onCompositionStart={handleCompositionStart}
-              onCompositionEnd={handleCompositionEnd}
+              onInput={onInputCallback}
               onKeyDown={handleKeyDown}
               onFocus={onFocus}
               onBlur={() => queueNav.setHighlightedId(null)}
@@ -320,23 +283,6 @@ const BaseInputBar = memo(
                 "w-full min-h-full h-fit outline-hidden bg-transparent",
                 "whitespace-pre-wrap wrap-break-word"
               )}
-              tabIndex={disabled ? -1 : 0}
-              role="textbox"
-              aria-label={t("baseInputBar.input.ariaLabel")}
-              aria-multiline={true}
-              aria-disabled={disabled}
-              aria-placeholder={resolvedPlaceholder}
-              data-placeholder={resolvedPlaceholder}
-              data-empty={!message ? "" : undefined}
-              onCopy={handleCopy}
-              onCut={handleCut}
-              onMouseDown={handleTileMouseDown}
-              onClick={handleTileClick}
-            />
-            <TaskBoxes
-              boxes={taskBoxes}
-              onToggle={toggleTask}
-              disabled={disabled}
             />
           </ShadowDiv>
 
@@ -399,15 +345,6 @@ const BaseInputBar = memo(
             </div>
           </div>
         </div>
-        <PasteTiles
-          tiles={pasteTiles}
-          openTile={tilePopover?.tile ?? null}
-          onRemove={removeTile}
-          onTextChange={updateTileText}
-          onExpand={expandTile}
-          onDismiss={dismissTilePopover}
-          disabled={disabled}
-        />
       </Disabled>
     );
   })

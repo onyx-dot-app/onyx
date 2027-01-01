@@ -145,7 +145,11 @@ export function DetailOverview({
   children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
-  const factsCard = <FactsCard facts={facts} footer={footer} />;
+  // No facts and no footer: no empty card beside the description.
+  const factsCard =
+    facts.length === 0 && footer === undefined ? null : (
+      <FactsCard facts={facts} footer={footer} />
+    );
   if (main !== undefined)
     return <DetailColumns main={main} facts={factsCard} />;
   if (description === undefined) return factsCard;

@@ -25,6 +25,12 @@ from onyx.browser_extension.relay import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.agent_mentions import (
+    mention_task_text,
+    mentioned_agent_ids,
+    resolve_agent_mentions,
+    with_mention_answers,
+)
 from onyx.chat.argument_headers import (
     turn_argument_headers__no_commit,
 )
@@ -38,6 +44,7 @@ from onyx.chat.chat_utils import (
     convert_chat_history,
     create_chat_session_from_request,
 )
+from onyx.chat.delegation import chat_can_delegate, delegated_agent_definitions
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
@@ -57,7 +64,10 @@ from onyx.chat.incognito import (
     incognito_llm_request_policy,
 )
 from onyx.chat.incognito_context import incognito_session_ended
-from onyx.chat.mention_models import AcceptedPicks
+from onyx.chat.mention_history import thread_before_question
+from onyx.chat.mention_models import (
+    AcceptedPicks,
+)
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -65,6 +75,7 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     ChatTurnSetup,
     CreateChatSessionID,
+    MentionedAgentRun,
     ParkedRun,
     PersonaPromptConfig,
     QueuedChatTurn,
@@ -129,7 +140,7 @@ from onyx.db.enums import (
 )
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
-from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.db.models import ChatMessage, ChatSession, Persona, User
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -163,6 +174,7 @@ from onyx.microvm.availability import (
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
+from onyx.prompts.chat_prompts import MENTION_ONLY_FIRST_TASK, MENTION_ONLY_TASK
 from onyx.prompts.prompt_utils import substitute_user_placeholders
 from onyx.prompts.sandbox_tools import (
     FILES_NEED_ADMIN_SECTION,
@@ -269,6 +281,7 @@ def _load_session(
 def _select_models(
     new_msg_req: SendMessageRequest,
     chat_session: ChatSession,
+    persona: Persona,
     user: User,
     user_defaults: UserChatDefaults,
     llm_overrides: list[LLMOverride] | None,
@@ -295,7 +308,7 @@ def _select_models(
     )
     for override in selected_overrides:
         llm = get_llm_for_persona(
-            persona=chat_session.persona,
+            persona=persona,
             user=user,
             user_defaults=user_defaults,
             llm_override=override,
@@ -524,33 +537,6 @@ def prepare_chat_turn(
                 admission.check_owner(chat_session.id)
             elif not request_rebuild:
                 admission.claim(chat_session.id)
-            # A queued message runs with the values of the request that
-            # queued it.
-            queued_headers = (
-                queued_argument_headers(
-                    db_session, chat_session.id, queued_turn.message.id
-                )
-                if queued_turn is not None and queued_turn.message is not None
-                else None
-            )
-            saved_headers = chat_session.tool_argument_headers
-            argument_headers = (
-                {}
-                if search_only
-                else turn_argument_headers__no_commit(
-                    db_session,
-                    chat_session,
-                    request_headers if queued_headers is None else queued_headers,
-                    user_id=user.id,
-                    save=record_mode_persists_content(
-                        chat_session.incognito_record_mode
-                    ),
-                    complete=queued_headers is not None,
-                )
-            )
-            # A regeneration commits nothing here; its reservation saves these.
-            headers_changed = chat_session.tool_argument_headers != saved_headers
-            headers_to_save = chat_session.tool_argument_headers
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
@@ -563,11 +549,6 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else (None, None)
             )
-            saved_options = parked_options or chat_session.tool_options
-            if server_started and saved_options is not None:
-                new_msg_req = new_msg_req.model_copy(
-                    update={"tool_options": saved_options}
-                )
             if parked_options is not None:
                 filters = parked_options.internal_search_filters
                 require_document_set_access(
@@ -603,11 +584,6 @@ def prepare_chat_turn(
                         )
                     }
                 )
-            # The agent's knowledge is the only search scope of a restricted
-            # key: request filters (document sets included) and tool choices
-            # do not apply.
-            if search_only:
-                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             chat_history, parent_message = load_message_branch(
                 chat_session.id,
                 new_msg_req.parent_message_id,
@@ -621,6 +597,17 @@ def prepare_chat_turn(
                 # The route checked before the response parked and released
                 # admission; a send does not attach under a parked response.
                 raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
+            # A parked run keeps the options its checkpoint saved.
+            saved_options = parked_options or chat_session.tool_options
+            if server_started and saved_options is not None:
+                new_msg_req = new_msg_req.model_copy(
+                    update={"tool_options": saved_options}
+                )
+            # The agent's knowledge is the only search scope of a restricted
+            # key: request filters (document sets included) and tool choices
+            # do not apply.
+            if search_only:
+                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             stream_id: int | None = None
             if resumed_response_id is not None:
                 if parent_message.id != resumed_response_id or len(chat_history) < 2:
@@ -630,6 +617,46 @@ def prepare_chat_turn(
                 check_token_rate_limits(user)
                 response_ids = [resumed_response_id]
                 stream_id = reserve_stream_id(db_session)
+            # The agents of the message and, for a regeneration or a resumed
+            # response, of its saved question: their header values apply.
+            named_agent_ids = mentioned_agent_ids(
+                [
+                    *new_msg_req.mentions,
+                    *(
+                        parent_message.mentions
+                        if parent_message.message_type == MessageType.USER
+                        else []
+                    ),
+                ]
+            )
+            # A queued message runs with the values of the request that
+            # queued it.
+            queued_headers = (
+                queued_argument_headers(
+                    db_session, chat_session.id, queued_turn.message.id
+                )
+                if queued_turn is not None and queued_turn.message is not None
+                else None
+            )
+            saved_headers = chat_session.tool_argument_headers
+            argument_headers = (
+                {}
+                if search_only
+                else turn_argument_headers__no_commit(
+                    db_session,
+                    chat_session,
+                    request_headers if queued_headers is None else queued_headers,
+                    user_id=user.id,
+                    named_agent_ids=named_agent_ids,
+                    save=record_mode_persists_content(
+                        chat_session.incognito_record_mode
+                    ),
+                    complete=queued_headers is not None,
+                )
+            )
+            # A regeneration commits nothing here; its reservation saves these.
+            headers_changed = chat_session.tool_argument_headers != saved_headers
+            headers_to_save = chat_session.tool_argument_headers
             accepted_text = None
             auto_name = False
             if results_turn and accepted_browser_switch(db_session, parent_message.id):
@@ -680,12 +707,12 @@ def prepare_chat_turn(
             elif parent_is_history:
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
+            persona = chat_session.persona
             if (
                 not results_turn
                 and not parent_is_history
                 and resumed_response_id is None
             ):
-                persona = chat_session.persona
                 tenant_id = get_current_tenant_id()
                 # Record the user's first chat for milestone tracking.
                 mt_cloud_telemetry(
@@ -725,6 +752,7 @@ def prepare_chat_turn(
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
+                persona,
                 user,
                 preferences.chat_defaults,
                 llm_overrides,
@@ -744,6 +772,13 @@ def prepare_chat_turn(
                 raise OnyxError(
                     OnyxErrorCode.NOT_FOUND,
                     "The model that this response ran on is no longer available",
+                )
+            # Each model would run the named agents again. Validate before
+            # the message is saved.
+            if len(selected_models) > 1 and named_agent_ids:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "A message that names agents runs with one model",
                 )
             if asked_deep_research:
                 # Validate before the user message is saved.
@@ -766,13 +801,17 @@ def prepare_chat_turn(
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
+            # A resumed turn has no origin, so a bot session marks it.
+            bot_turn = new_msg_req.origin in (
+                MessageOrigin.SLACKBOT,
+                MessageOrigin.DISCORDBOT,
+            ) or (resumed_response_id is not None and chat_session.onyxbot_flow)
             owned_turn = (
                 selected_models[0][0].config.supports_tools
                 and not user.is_anonymous
                 and not search_only
                 and chat_session.user_id == user.id
-                and new_msg_req.origin
-                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+                and not bot_turn
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
             )
@@ -971,9 +1010,20 @@ def prepare_chat_turn(
             # Its run parks while it waits. An
             # agent host runs no root; a resumed root gets the tool when its
             # saved step declared it (restoration.py:restore_chat_agent).
+            # Of the bots, only Slack shows questions. A Slack turn as the
+            # anonymous user has no one to answer them, and one without a
+            # thread (a slash command) has no place for a reply.
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
                 and not search_only
+                and (
+                    not bot_turn
+                    or (
+                        new_msg_req.origin == MessageOrigin.SLACKBOT
+                        and not user.is_anonymous
+                        and chat_session.slack_thread_id is not None
+                    )
+                )
                 and not agent_host
                 and len(selected_models) == 1
             )
@@ -1060,9 +1110,10 @@ def prepare_chat_turn(
                     chat_skills,
                     mentionable_integrations(
                         user,
-                        chat_session.persona_id,
+                        persona.id,
                         [picked],
                         db_session,
+                        chat_session_id=chat_session.id,
                     ),
                     user.id,
                     db_session,
@@ -1072,6 +1123,32 @@ def prepare_chat_turn(
                 if accepts_picks
                 else AcceptedPicks()
             )
+            # The agents that the question names run as subagents of this
+            # response. A regeneration runs them again, after the same checks;
+            # a resumed response keeps its first step's calls of them.
+            agent_mentions = (
+                resolve_agent_mentions(
+                    db_session,
+                    user,
+                    chat_session,
+                    picked if accepts_question else parent_message.mentions,
+                    key_scope,
+                )
+                if accepts_question
+                or regenerates
+                or (
+                    resumed_response_id is not None
+                    and parent_message.message_type == MessageType.USER
+                )
+                else []
+            )
+            # A restricted key's turn offers only search, so it runs no agents.
+            if agent_mentions and search_only:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "This key cannot run other agents"
+                )
+            if accepts_question:
+                picks.mentions[0:0] = agent_mentions
             # A regeneration of a deep research question is a run of its own,
             # so it needs deep research on now, whenever the pick was saved.
             regenerates_research = regenerates and picks_deep_research(
@@ -1220,7 +1297,6 @@ def prepare_chat_turn(
                     tenant_id=get_current_tenant_id(),
                     user_id=limited_user_id(user),
                 )
-            persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             user_message_id = (
                 None
@@ -1372,6 +1448,14 @@ def prepare_chat_turn(
                         "integration_links": [],
                     }
                 )
+            # A search-only turn offers no agents to call.
+            delegated_agents = (
+                ()
+                if search_only
+                else delegated_agent_definitions(
+                    db_session, user, persona.id, chat_session.project_id
+                )
+            )
             previous_run_id = (
                 next(
                     (
@@ -1390,6 +1474,34 @@ def prepare_chat_turn(
                 tool_names,
                 token_counter,
                 checkpoint,
+                turn_agent_id=persona.id,
+            )
+            # Each named agent gets the same conversation, labelled for it.
+            mention_histories = {
+                mention.persona_id: capture_chat_history(
+                    chat_history,
+                    tool_names,
+                    token_counter,
+                    checkpoint,
+                    turn_agent_id=mention.persona_id,
+                )
+                for mention in agent_mentions
+            }
+            mention_task = (
+                # The question as the query hooks left it.
+                mention_task_text(
+                    accepted_text
+                    if accepts_question and accepted_text is not None
+                    else parent_message.message,
+                    agent_mentions,
+                    # No answer before the question: a new chat's first message.
+                    starts_chat=not any(
+                        message.message_type == MessageType.ASSISTANT
+                        for message in chat_history
+                    ),
+                )
+                if agent_mentions
+                else ""
             )
             if regenerates and picks.skill_messages:
                 # The added pick belongs to this response, not to the saved
@@ -1437,6 +1549,19 @@ def prepare_chat_turn(
             vm_paths={}
             if placed_chat_files is None
             else placed_chat_files.upload_paths,
+        )
+        mention_runs = tuple(
+            MentionedAgentRun(
+                persona_id=mention.persona_id,
+                name=mention.name,
+                task=mention_task,
+                messages=thread_before_question(
+                    mention_histories[mention.persona_id],
+                    loaded_files,
+                    {} if placed_chat_files is None else placed_chat_files.upload_paths,
+                ),
+            )
+            for mention in agent_mentions
         )
         if not any(
             tool.in_code_tool_id == FILE_READER_TOOL_ID
@@ -1601,6 +1726,17 @@ def prepare_chat_turn(
             search_only=search_only,
             chat_skills=turn_skills,
             skill_authoring=skill_authoring,
+            delegated_agents=delegated_agents,
+            agent_mentions=mention_runs,
+            mentions_only=bool(mention_runs)
+            and mention_task in (MENTION_ONLY_TASK, MENTION_ONLY_FIRST_TASK)
+            and not (
+                new_msg_req.file_descriptors
+                if accepts_question
+                else parent_message.files
+            ),
+            can_delegate=not search_only
+            and chat_can_delegate(persona.id, chat_session.project_id),
             agent_definitions=built_in_agent_definitions(
                 skill.built_in_skill_id
                 for skill in chat_skills
@@ -2237,7 +2373,9 @@ def gather_stream_full(
 
     outcome = response_future.result(timeout=CHAT_RESPONSE_WAIT_TIMEOUT_S)
     snapshot = outcome.response
-    final_answer = snapshot.answer or ""
+    # The saved text: the named agents' answers, under their names, before
+    # the response's own text.
+    final_answer = with_mention_answers(snapshot, response_id=message_id).answer or ""
 
     reasoning = snapshot.reasoning
 

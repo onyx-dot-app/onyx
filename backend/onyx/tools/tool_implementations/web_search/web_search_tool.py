@@ -54,6 +54,7 @@ logger = setup_logger()
 
 
 class WebSearchTool(Tool):
+    read_only = True
     rank = ToolRank.WEB_SEARCH
     merge_list_argument = "queries"
 

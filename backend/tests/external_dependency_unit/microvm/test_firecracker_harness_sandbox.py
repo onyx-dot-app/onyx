@@ -66,6 +66,7 @@ from onyx.server.features.sandbox.harness_base import (
     ExecCapReachedError,
     ExecSessionEndedError,
     ExecSessionNotFoundError,
+    ExecSessionOtherAgentError,
     HarnessSandboxError,
     SandboxFileNotFoundError,
     SandboxFileTooLargeError,
@@ -337,7 +338,9 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
 ) -> None:
     ref = new_ref()
     hold = _Hold()
-    deltas, result = _run(sandbox.exec_command(ref, "echo hi there", hold=hold))
+    deltas, result = _run(
+        sandbox.exec_command(ref, "echo hi there", hold=hold, agent_id=7)
+    )
 
     assert result.exit_code == 0
     assert result.completion == "exited"
@@ -364,9 +367,10 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
         hold.begun[0],
         "127.0.0.1:3128",
     )
-    assert approval_cache.command_is_registered(
-        command_id, session_id, secret, get_cache_backend(tenant_id=ref.tenant_id)
-    )
+    cache = get_cache_backend(tenant_id=ref.tenant_id)
+    assert approval_cache.command_is_registered(command_id, session_id, secret, cache)
+    # The proxy applies the policies of the agent whose call started it.
+    assert approval_cache.command_agent(command_id, cache) == 7
 
 
 def test_exec_command_reports_a_failed_command_and_relative_workdir(
@@ -828,6 +832,48 @@ def test_a_full_execution_table_is_a_clear_tool_error(
 
     with pytest.raises(ExecCapReachedError, match="Too many commands"):
         _run(sandbox.exec_command(ref, "echo hi"))
+
+
+@pytest.mark.usefixtures("node")
+def test_a_record_that_lost_its_agent_keeps_the_agent_of_its_command(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    """An API pod of an older version rewrites the table without
+    `agent_id` during a deploy; the command's agent key still applies."""
+    ref = new_ref()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250, agent_id=7))
+    assert result.session_id is not None
+    tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+    record = harness_state.get_exec_session(
+        tenant_cache, ref.sandbox_id, result.session_id
+    )
+    assert record is not None and record.command_id is not None
+    harness_state.put_exec_session(
+        tenant_cache, ref.sandbox_id, record.model_copy(update={"agent_id": None})
+    )
+
+    # Neither another agent nor a caller of no agent writes to it.
+    for other in (8, None):
+        with pytest.raises(ExecSessionOtherAgentError, match="another agent"):
+            _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=other))
+    _, polled = _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=7))
+    assert "hi" in _output(polled)
+
+
+@pytest.mark.usefixtures("node")
+def test_a_command_with_no_agent_takes_input_from_any_agent(
+    sandbox: FirecrackerHarnessSandbox,
+    new_ref: NewRef,
+) -> None:
+    """A record of no agent (cached before records had one, during a
+    deploy) stays reachable: its agent cannot be known."""
+    ref = new_ref()
+    _, result = _run(sandbox.exec_command(ref, "cat", yield_time_ms=250))
+    assert result.session_id is not None
+
+    _, polled = _run(sandbox.write_stdin(ref, result.session_id, "hi\n", agent_id=7))
+    assert "hi" in _output(polled)
 
 
 @pytest.mark.usefixtures("node")

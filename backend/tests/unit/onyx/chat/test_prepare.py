@@ -412,6 +412,10 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr("onyx.chat.process_message.get_tools", lambda *_args: [])
     monkeypatch.setattr(
+        "onyx.chat.process_message.delegated_agent_definitions",
+        lambda *_args: (),
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message.find_summary_for_branch",
         lambda *_args, **_kwargs: None,
     )
@@ -434,7 +438,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_chat_history",
-        lambda _messages, _tools, _tokens, checkpoint: [
+        lambda _messages, _tools, _tokens, checkpoint, **_kwargs: [
             ChatHistoryMessage(
                 skill_messages=[],
                 id=2,
@@ -1070,7 +1074,10 @@ def test_a_question_with_a_dropped_skill_pick_is_refused_before_it_is_saved(
         )
 
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    assert raised.value.detail == (
+        "The skill /review is not available to you. Remove it, or ask an admin "
+        "for access."
+    )
     create_message.assert_not_called()
 
 

@@ -197,7 +197,8 @@ typography presets read.
 `chat/prompt_utils.py:build_chat_prompt` substitutes `{{user.<key>}}`
 placeholders into the agent, project and task prompts on each step, and
 `prepare_chat_turn` substitutes them before it reserves tokens. Name, role and email never overwrite an
-IdP field with the same key. [[context-assembly]] owns the prompt section
+IdP field with the same key (`db/memory.py:get_user_placeholder_values`, which
+`GET /api/user/placeholder-values` also returns for the prompt field previews). [[context-assembly]] owns the prompt section
 where each value lands.
 
 **Memory files.** Each `memory` row is one file of a user, keyed by

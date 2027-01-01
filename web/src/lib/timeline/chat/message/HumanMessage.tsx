@@ -18,6 +18,7 @@ import {
   SvgChevronDown,
   SvgChevronUp,
   SvgEdit,
+  SvgAgent,
   SvgLink,
   SvgSparkle,
 } from "@opal/icons";
@@ -34,16 +35,42 @@ import {
 import { SentTaskBoxes } from "@/lib/chat/components";
 import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { useTranslations } from "next-intl";
 import { chatFindTextKey } from "@/lib/chatFind/match";
 import { selectedTileText } from "@/lib/contentEditable";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
+import { useAgents } from "@/lib/agents/hooks";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
+import { withLoadableImage } from "@/sections/chat/AnswerAgentLabel";
 
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
   integration: SvgLink,
+  agent: SvgAgent,
 };
+
+/** An agent's chip, with the agent's own avatar. A viewer who cannot load
+ * the agent sees its initial. */
+function AgentMentionBadge({
+  personaId,
+  name,
+}: {
+  personaId: number;
+  name: string;
+}) {
+  const { agents } = useAgents();
+  const icon = useMemo(() => {
+    const agent = withLoadableImage(
+      agents.find((each) => each.id === personaId) ?? { id: personaId, name },
+      agents
+    );
+    return function AgentChipIcon({ size }: IconProps) {
+      return <AgentAvatar agent={agent} size={size ?? 16} />;
+    };
+  }, [agents, personaId, name]);
+  return <Badge icon={icon} title={name} color="info" size={5} />;
+}
 
 interface HumanMessageBubbleProps {
   content: string;
@@ -165,14 +192,19 @@ export function HumanMessageBubble({
           data-mention-type={run.type}
           data-rich-tile=""
           data-text={run.token}
-          className="inline-block align-middle"
+          // A chip shows its whole name; it is cut only at the line's width.
+          className="sent-mention-chip inline-block align-middle"
         >
-          <Badge
-            icon={MENTION_CHIP_ICONS[run.type]}
-            title={run.name}
-            color="info"
-            size={5}
-          />
+          {run.type === "agent" ? (
+            <AgentMentionBadge personaId={run.persona_id} name={run.name} />
+          ) : (
+            <Badge
+              icon={MENTION_CHIP_ICONS[run.type]}
+              title={run.name}
+              color="info"
+              size={5}
+            />
+          )}
         </span>
       )
     );

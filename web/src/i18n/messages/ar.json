@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "إجمالي المستخدمين الفريدين"
-      },
-      "unknownError": {
-        "message": "حدث خطأ غير معروف"
       }
     },
     "agents": {
@@ -610,52 +607,11 @@
           "ariaLabel": "توسيع القسم"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "هل أنت متأكد من رغبتك في حذف <emphasis>{name}</emphasis>؟ لا يمكن التراجع عن هذا الإجراء."
-        },
-        "header": {
-          "title": "حذف الوكيل"
-        },
-        "submitButton": {
-          "label": "حذف"
-        }
-      },
       "emptyState": {
         "description": "لا يوجد وكلاء مطابقون للبحث الحالي.",
-        "title": "لم يتم العثور على وكلاء"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "يظهر الوكلاء المميزون في أعلى قائمة استكشاف الوكلاء ويُثبّتون تلقائيًا في الشريط الجانبي للمستخدمين الجدد الذين لديهم صلاحية وصول. استخدم هذا لإبراز الوكلاء الموصى بهم في مؤسستك."
-        },
-        "addHeader": {
-          "title": "تمييز {name}"
-        },
-        "featureButton": {
-          "label": "تمييز"
-        },
-        "removeBody": {
-          "description": "سيؤدي هذا إلى إزالة {name} من قسم المميزين أعلى قائمة استكشاف الوكلاء. لن يراه المستخدمون الجدد مثبتًا في شريطهم الجانبي، لكن التثبيتات الحالية لن تتأثر."
-        },
-        "removeHeader": {
-          "title": "إزالة {name} من المميزين"
-        },
-        "unfeatureButton": {
-          "label": "إلغاء التمييز"
-        }
-      },
-      "header": {
-        "description": "خصص سلوك الذكاء الاصطناعي ومعرفته باستخدام الوكلاء. أدر الوكلاء في مؤسستك.",
-        "title": "الوكلاء"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "هذا لا يغيّر من يمكنه الوصول إلى هذا الوكيل."
-        }
-      },
-      "newAgentButton": {
-        "label": "وكيل جديد"
+        "title": "لم يتم العثور على وكلاء",
+        "filterDescription": "لا يوجد وكلاء يطابقون عوامل التصفية هذه. جرّب عامل تصفية أو بحثًا مختلفًا.",
+        "noAgents": "أنشئ وكيلًا لإضافته إلى مؤسستك."
       },
       "reorderError": {
         "message": "فشل تحديث ترتيب الوكلاء"
@@ -667,86 +623,50 @@
         "editAgentButton": {
           "label": "تعديل الوكيل"
         },
-        "genericError": {
-          "message": "حدث خطأ"
-        },
-        "listItem": {
-          "title": "إدراج الوكيل"
-        },
-        "menuButton": {
-          "ariaLabel": "إجراءات الوكيل"
-        },
-        "relistAgentButton": {
-          "label": "إعادة إدراج الوكيل"
-        },
-        "removeFeaturedButton": {
-          "label": "إزالة التمييز"
-        },
-        "setFeaturedButton": {
-          "label": "تعيين كمميز"
-        },
         "shareItem": {
           "title": "مشاركة"
-        },
-        "statsItem": {
-          "title": "الإحصاءات"
-        },
-        "unlistItem": {
-          "title": "إلغاء إدراج الوكيل"
-        },
-        "updateSuccess": {
-          "message": "تم تحديث {name} بنجاح."
         }
       },
       "search": {
         "placeholder": "البحث في الوكلاء..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "مميز"
-          },
-          "private": {
-            "label": "خاص"
-          },
-          "public": {
-            "label": "المؤسسة"
-          },
-          "shared": {
-            "label": "مُشارك"
-          },
-          "unlisted": {
-            "label": "غير مدرج"
-          }
-        },
-        "accessColumn": {
-          "header": "الوصول"
-        },
-        "createdBy": {
-          "system": {
-            "label": "النظام"
-          }
-        },
         "createdByColumn": {
           "header": "أنشأه"
         },
-        "descriptionColumn": {
-          "header": "الوصف"
-        },
         "nameColumn": {
           "header": "الاسم"
+        },
+        "selectReason": {
+          "noEditAccess": "يمكنك تحديد الوكلاء الذين يمكنك مشاركتهم أو حذفهم فقط."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "لا يظهر الوكلاء غير المدرجين في قائمة استكشاف الوكلاء، لكنهم يظلون متاحين عبر الرابط المباشر وللمستخدمين الذين استخدموهم أو ثبّتوهم سابقًا."
-        },
-        "header": {
-          "title": "إلغاء إدراج *{name}*"
-        },
-        "submitButton": {
-          "label": "إلغاء الإدراج"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {تم تحديث وكيل واحد} other {تم تحديث # وكيل}}",
+        "failed": "تعذر تحديث الوكلاء. حاول مرة أخرى.",
+        "partialFailure": "{count, plural, one {تعذر تحديث وكيل واحد} other {تعذر تحديث # وكيل}}",
+        "deleted": "{count, plural, one {تم حذف وكيل واحد} other {تم حذف # وكيل}}",
+        "deleteFailure": "{count, plural, one {تعذر حذف وكيل واحد} other {تعذر حذف # وكيل}}",
+        "deleteTitle": "{count, plural, one {حذف وكيل واحد؟} other {حذف # وكيل؟}}",
+        "deleteDescription": "{count, plural, one {يؤدي هذا إلى إزالة الوكيل المحدد لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يؤدي هذا إلى إزالة جميع الوكلاء المحددين البالغ عددهم # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
+        "deleteOneTitle": "حذف {name}؟",
+        "deleteOneDescription": "يؤدي هذا إلى إزالة الوكيل لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
+        "shareTitle": "{count, plural, one {تحديث الوصول لوكيل واحد} other {تحديث الوصول لـ # وكيل}}",
+        "shareDescription": "طبّق هذه التغييرات على كل وكيل محدد. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
+        "availabilityDescription": "اختر كيف يحصل الأعضاء على الوكلاء المحددين. ينطبق هذا عندما يمكن لكل من في المؤسسة الوصول إلى الوكيل.",
+        "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل وكيل محدد. يحصل الأشخاص والمجموعات المدرجون على الإذن المختار. ويحتفظ الآخرون بوصولهم الحالي.",
+        "apply": "{count, plural, one {تطبيق على وكيل واحد} other {تطبيق على # وكيل}}"
+      },
+      "ownerFilter": {
+        "label": "التصفية حسب المالك",
+        "all": "كل المالكين",
+        "groups": "المجموعات",
+        "people": "الأشخاص",
+        "none": "بلا مالك"
+      },
+      "accessFilter": {
+        "label": "التصفية حسب الوصول",
+        "all": "كل أنواع الوصول"
       }
     },
     "analytics": {
@@ -1324,7 +1244,7 @@
         "title": "اللغة الافتراضية"
       },
       "disableDefaultChat": {
-        "description": "يزيل هذا المحادثة الافتراضية. سيبدأ المستخدمون دائمًا في وكيل، وستُنشأ المحادثات الجديدة في آخر وكيل نشط لديهم. عيّن [وكلاء مميزين](/admin/agents) لمساعدة المستخدمين الجدد على البدء.",
+        "description": "يزيل هذا المحادثة الافتراضية. سيبدأ المستخدمون دائمًا في وكيل، وستُنشأ المحادثات الجديدة في آخر وكيل نشط لديهم. اضبط [الوكلاء](/admin/agents) على مفعّل افتراضيًا لمساعدة المستخدمين الجدد على البدء.",
         "title": "البدء دائمًا بوكيل"
       },
       "fileLimits": {
@@ -1386,7 +1306,8 @@
             "citationNote": "تُضمَّن فقط عند استخدام أدوات البحث.",
             "currentDatetime": "`{token}` - التاريخ الحالي واليوم من الأسبوع بتنسيق مقروء.",
             "intro": "يمكنك استخدام العناصر النائبة التالية في مطالبتك:",
-            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين."
+            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين.",
+            "diagramGuidance": "`{token}` - أن تطبيق الويب يعرض كتل تعليمات Mermaid البرمجية كمخططات. فارغ في Slack والتطبيقات الأخرى."
           },
           "restoreTooltip": "استعادة الافتراضي",
           "saveButton": {
@@ -8009,6 +7930,10 @@
         "removedDocumentSets": {
           "toast": "أزلنا مجموعة مستندات أو أكثر من اختيارك لأنها لم تعد صالحة. يرجى المراجعة وتحديث التهيئة."
         },
+        "requireTagInThreads": {
+          "label": "اشتراط @OnyxBot في سلاسل الرسائل",
+          "tooltip": "إذا تم التفعيل، تحتاج الردود في سلسلة أجاب فيها OnyxBot إلى إشارة إليه. وإلا، يقرأ OnyxBot كل رد في سلاسله ويجيب على الردود الموجهة إليه. تحتاج الردود على الإجابات الخاصة دائمًا إلى إشارة."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "معطّل أثناء تفعيل \"الرد على المستخدم برسالة خاصة (مؤقتة)\"، فالردود المؤقتة تستهدف مستخدمًا واحدًا فقط."
@@ -10809,18 +10734,14 @@
         "message": "تعذّر تحديث التثبيت. حاول مرة أخرى."
       },
       "share": {
-        "tooltip": "مشاركة الوكيل"
+        "tooltip": "مشاركة"
       },
       "unpin": {
         "tooltip": "إلغاء التثبيت من الشريط الجانبي"
-      },
-      "viewStats": {
-        "tooltip": "عرض إحصاءات الوكيل"
       }
     },
     "editor": {
       "actions": {
-        "description": "الأدوات والقدرات المتاحة لهذا الوكيل لاستخدامها.",
         "imageGeneration": {
           "description": "أنشئ الصور وعالجها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
           "title": "توليد الصور",
@@ -10830,16 +10751,25 @@
         },
         "openUrl": {
           "description": "اجلب المحتوى من عناوين URL على الويب واقرأه.",
-          "title": "فتح عنوان URL"
+          "title": "فتح عنوان URL",
+          "unavailable": {
+            "tooltip": "أوقف أحد المسؤولين هذه الأداة لمؤسستك."
+          }
         },
-        "title": "الإجراءات",
         "webSearch": {
           "description": "ابحث في الويب عن معلومات فورية ونتائج محدثة.",
-          "title": "البحث على الويب"
-        }
+          "title": "البحث على الويب",
+          "unavailable": {
+            "tooltip": "يتطلب البحث على الويب محرك بحث متصلًا. إذا كان لديك إذن، فاربط محركًا من لوحة الإدارة > البحث على الويب، أو اطلب ذلك من المسؤول."
+          }
+        },
+        "loadFailed": "لم تُحمَّل قائمة الأدوات. أعد تحميل الصفحة للمحاولة مرة أخرى."
       },
       "advanced": {
-        "description": "اضبط موجهات الوكيل ومعرفته بدقة.",
+        "allowDelegation": {
+          "description": "يقرأ {appName} الوصف ليقرر متى يستدعي هذا الوكيل. يحتاج هذا الإعداد إلى وصف.",
+          "title": "السماح لـ {appName} باستدعاء هذا الوكيل"
+        },
         "overwritePrompt": {
           "suffix": "(غير موصى به)",
           "title": "استبدال موجه النظام"
@@ -10848,8 +10778,7 @@
           "description": "أضف تذكيرًا موجزًا إلى رسائل الموجه. استخدم هذا لتذكير الوكيل إذا وجدت أنه يميل إلى نسيان تعليمات معينة مع تقدم المحادثة. يجب أن يكون موجزًا وألا يتعارض مع رسائل المستخدم.",
           "placeholder": "تذكر، أريد منك دائمًا تنسيق ردك كقائمة مرقمة.",
           "title": "التذكيرات"
-        },
-        "title": "خيارات متقدمة"
+        }
       },
       "argumentOverrides": {
         "title": "تجاوزات وسيطات الأدوات",
@@ -10888,14 +10817,15 @@
         },
         "uploadImage": {
           "label": "رفع صورة"
+        },
+        "default": {
+          "label": "الصورة الرمزية الافتراضية"
         }
       },
       "delete": {
         "button": {
           "label": "حذف الوكيل"
-        },
-        "description": "لن يتمكن أي شخص يستخدم هذا الوكيل من الوصول إليه بعد الآن.",
-        "title": "حذف هذا الوكيل"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10834,7 @@
         },
         "title": "حذف الوكيل"
       },
-      "filesModal": {
-        "description": "جميع الملفات المحددة لهذا الوكيل",
-        "placeholderName": "ملف {id}",
-        "title": "ملفات المستخدم"
-      },
       "general": {
-        "avatar": {
-          "title": "الصورة الرمزية للوكيل"
-        },
         "descriptionField": {
           "placeholder": "ماذا يفعل هذا الوكيل؟",
           "title": "الوصف"
@@ -10926,11 +10848,7 @@
         "create": {
           "label": "إنشاء"
         },
-        "createTitle": "إنشاء وكيل",
-        "editTitle": "تعديل الوكيل",
-        "save": {
-          "label": "حفظ"
-        }
+        "createTitle": "إنشاء وكيل"
       },
       "page": {
         "ariaLabel": "صفحة محرر الوكلاء"
@@ -10946,35 +10864,11 @@
           "title": "بادئات المحادثة"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "يرجى إصلاح الأخطاء في النموذج قبل الحفظ.",
-        "noChanges": "لم يتم إجراء أي تغييرات.",
-        "saving": "جارٍ حفظ التغييرات...",
-        "uploading": "يرجى الانتظار حتى انتهاء رفع الملفات."
-      },
       "share": {
-        "feature": {
-          "description": "اعرض هذا الوكيل في أعلى قائمة استكشاف الوكلاء وثبّته تلقائيًا في الشريط الجانبي للمستخدمين الجدد الذين لديهم وصول.",
-          "privateNotice": {
-            "title": "هذا الوكيل خاص بك وسيظهر مميزًا لك وحدك."
-          },
-          "title": "تمييز هذا الوكيل",
-          "unlistedWarning": {
-            "title": "هذا الوكيل غير مدرج ولن يظهر في قائمة المميزين."
-          }
-        },
         "labels": {
           "description": "أضف تسميات وفئات لمساعدة الآخرين على اكتشاف هذا الوكيل بشكل أفضل.",
           "placeholder": "إضافة تسميات..."
-        },
-        "share": {
-          "button": {
-            "label": "مشاركة"
-          },
-          "description": "مع مستخدمين آخرين أو مجموعات أو الجميع في مؤسستك.",
-          "title": "مشاركة هذا الوكيل"
-        },
-        "title": "مشاركة الوكيل"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10888,15 @@
         "deleteFailed": "فشل حذف الوكيل: {error}",
         "deleted": "تم حذف الوكيل بنجاح",
         "genericError": "حدث خطأ: {error}",
-        "noResponse": "لم يتم تلقي استجابة",
         "sharingFailed": "تم إنشاء الوكيل، لكن فشلت المشاركة: {error}",
-        "toggleListedFailed": "فشل تبديل حالة الظهور",
         "unknownDetail": "خطأ غير معروف",
-        "unknownError": "خطأ غير معروف",
-        "updateFailed": "فشل تحديث الوكيل - {detail}",
-        "updated": "تم تحديث الوكيل \"{name}\" بنجاح"
+        "unknownError": "خطأ غير معروف"
       },
       "validation": {
         "cutoffInFuture": "يجب أن يكون تاريخ انقطاع المعرفة اليوم أو قبله.",
         "descriptionMax": "يجب ألا يتجاوز الوصف {max} حرفًا",
         "nameRequired": "اسم الوكيل مطلوب.",
         "starterMax": "يجب ألا يتجاوز بادئ المحادثة {max} حرفًا"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "إعادة إدراج الوكيل"
-          },
-          "description": "يظهر الوكلاء المعاد إدراجهم في قائمة استكشاف الوكلاء مجددًا.",
-          "title": "إعادة إدراج هذا الوكيل"
-        },
-        "unlist": {
-          "button": {
-            "label": "إلغاء إدراج الوكيل"
-          },
-          "description": "الوكلاء غير المدرجين لا يظهرون في قائمة استكشاف الوكلاء لكن يظل الوصول إليهم ممكنًا.",
-          "title": "إلغاء إدراج هذا الوكيل"
-        }
       },
       "warnings": {
         "openUrl": "قد يؤدي البحث على الويب دون القدرة على فتح عناوين URL إلى نتائج ويب أسوأ بكثير."
@@ -11037,8 +10911,7 @@
           "agentDefault": "استخدام الإعداد الافتراضي للوكيل"
         },
         "default": {
-          "description": "ينطبق على كل إجراء ليس له إعداد خاص، وكذلك على الإجراءات التي يضيفها التكامل لاحقًا.",
-          "title": "الافتراضي للإجراءات الأخرى"
+          "unset": "غير محدد. يستخدم كل إجراء إعداد التكامل."
         },
         "description": "امنح الوكيل تكاملات. يستخدم كل إجراء إعداد التكامل ما لم تختر إعدادًا آخر.",
         "effective": "{policy, select, allow {يسمح} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
@@ -11046,14 +10919,15 @@
         "loadFailed": "تعذر تحميل التكاملات.",
         "lock": {
           "adminBlocked": "السماح غير متاح: حظر أحد المسؤولين هذا الإجراء.",
-          "alwaysAsks": "السماح غير متاح: يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
           "adminFinal": "السماح غير متاح: إعداد المسؤول لهذا التكامل نهائي."
         },
         "noActions": "لا يحتوي هذا التكامل على إجراءات بعد.",
         "notVisible": "لا يمكنك رؤية إجراءات هذا التكامل. تبقى إعداداته كما هي.",
         "title": "التكاملات",
         "add": {
-          "placeholder": "أضف تكاملًا"
+          "placeholder": "ابحث في التكاملات",
+          "title": "إضافة تكامل",
+          "description": "امنح الوكيل إجراءات تكامل متصل."
         },
         "remove": {
           "ariaLabel": "إزالة {integration}"
@@ -11069,43 +10943,14 @@
         },
         "openIntegration": {
           "label": "فتح إجراءات {integration}"
+        },
+        "actionCount": "{count, plural, zero {لا إجراءات} one {إجراء واحد} two {إجراءان} few {# إجراءات} many {# إجراءً} other {# إجراء}}",
+        "columns": {
+          "result": "النتيجة"
+        },
+        "followSetting": {
+          "label": "إعدادات أخرى لـ {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "جميع الإجراءات"
-        },
-        "multiple": {
-          "label": "{count} محدد"
-        },
-        "search": {
-          "placeholder": "تصفية الإجراءات..."
-        },
-        "title": "الإجراءات"
-      },
-      "creator": {
-        "all": {
-          "label": "الجميع"
-        },
-        "me": {
-          "description": "أنا"
-        },
-        "multiple": {
-          "label": "{count} أشخاص"
-        },
-        "search": {
-          "placeholder": "أنشأه..."
-        },
-        "single": {
-          "label": "بواسطة {email}"
-        },
-        "title": "أنشأه"
-      },
-      "label": "تصفية",
-      "search": {
-        "placeholder": "البحث عن الأشخاص والإجراءات"
       }
     },
     "modals": {
@@ -11195,6 +11040,7 @@
         "toasts": {
           "accessRemoved": "تمت إزالة صلاحية الوصول.",
           "ownershipTransferred": "تم نقل الملكية.",
+          "policyNotSaved": "تم تحديث المشاركة، لكن لم يتم حفظ الإتاحة: {error}",
           "sharingUpdated": "تم تحديث المشاركة."
         },
         "transfer": {
@@ -11213,16 +11059,16 @@
         },
         "organizationAccess": {
           "title": "كل من في المؤسسة"
+        },
+        "policy": {
+          "title": "الإتاحة",
+          "description": "اختر كيف يحصل الأعضاء على هذا الوكيل.",
+          "groupSection": "الإتاحة لـ {name}",
+          "sameAsEveryone": "مثل الجميع",
+          "groupSummary": "الإتاحة: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "لا توجد إجراءات"
-          },
-          "title": "الإجراءات والأدوات",
-          "noAccess": "لا يمكنك استخدام هذا التكامل. تعمل المحادثة مع هذا الوكيل بدونه."
-        },
         "conversationStarters": {
           "title": "بادئات المحادثة"
         },
@@ -11230,85 +11076,77 @@
           "description": "سيستخدم {appName} هذا النموذج افتراضيًا في محادثاتك.",
           "title": "النموذج الافتراضي"
         },
-        "featured": {
-          "label": "مميز"
-        },
-        "instructions": {
-          "title": "التعليمات"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "لا توجد معرفة"
-          },
-          "title": "المعرفة"
-        },
         "knowledgeCutoff": {
           "description": "سيتم تجاهل المستندات التي يسبق تاريخ آخر تحديث لها هذا التاريخ.",
           "title": "تاريخ حد المعرفة"
         },
-        "moreInfo": {
-          "title": "مزيد من المعلومات"
-        },
         "overwritePrompts": {
-          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات.",
-          "title": "استبدال مطالبات النظام"
+          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات."
         },
-        "promptReminders": {
-          "title": "تذكيرات المطالبة"
-        },
-        "public": {
-          "label": "متاح لمؤسستك"
+        "links": {
+          "chat": "محادثة",
+          "copyAgentId": "نسخ معرّف الوكيل"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك.",
-        "filteredDescription": "لا يوجد وكلاء يطابقون عوامل التصفية المحددة.",
-        "item": "وكلاء"
-      },
-      "header": {
-        "title": "الوكلاء"
-      },
       "newAgent": {
-        "label": "جديد",
-        "noPermission": {
-          "tooltip": "ليست لديك صلاحية إنشاء الوكلاء. تواصل مع المسؤول لطلب الوصول."
-        }
-      },
-      "page": {
-        "ariaLabel": "صفحة الوكلاء"
-      },
-      "sections": {
-        "featured": {
-          "title": "مميزة"
-        },
-        "mine": {
-          "title": "أنشأتها أنت"
-        },
-        "others": {
-          "title": "أنشأها آخرون"
-        }
-      },
-      "search": {
-        "placeholder": "البحث عن الوكلاء"
+        "label": "إضافة"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "إدراج متغير مستخدم"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "بواسطتك",
-        "owner": "بواسطة {email}",
-        "group": "بواسطة {group}",
-        "onyx": "بواسطة Onyx"
+    "page": {
+      "loadFailed": "تعذّر تحميل هذا الوكيل.",
+      "files": "{count, plural, zero {لا ملفات مرفوعة} one {ملف مرفوع واحد} two {ملفان مرفوعان} few {# ملفات مرفوعة} many {# ملفًا مرفوعًا} other {# ملف مرفوع}}",
+      "unusable": {
+        "label": "غير متاح لك",
+        "value": "{names}. تعمل المحادثة مع هذا الوكيل بدونها."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "المزيد لـ {name}",
-      "viewDetails": "عرض التفاصيل"
+      "agentId": "معرّف الوكيل",
+      "avatar": {
+        "change": "تغيير الصورة الرمزية",
+        "saveFailed": "تعذر حفظ الصورة الرمزية. حاول مرة أخرى."
+      },
+      "tabs": {
+        "activity": "النشاط",
+        "overview": "نظرة عامة",
+        "instructions": "التعليمات",
+        "knowledge": "المعرفة",
+        "knowledgeCount": "المعرفة · {count}",
+        "tools": "الأدوات",
+        "toolsCount": "الأدوات · {count}",
+        "settings": "الإعدادات"
+      },
+      "edit": {
+        "save": "حفظ",
+        "saved": "تم حفظ الوكيل.",
+        "failed": "تعذّر حفظ الوكيل: {detail}",
+        "uploading": "انتظر حتى يكتمل رفع الملفات.",
+        "reloadFailed": "لم يُعَد تحميل الصفحة. أعد تحميلها لرؤية التغييرات المحفوظة.",
+        "unsaved": "تغييرات غير محفوظة",
+        "invalid": "صحّح الحقول المحدّدة، ثم احفظ.",
+        "cancel": "إلغاء"
+      },
+      "on": "مفعّل",
+      "knowledge": {
+        "documentSets": "مجموعات المستندات",
+        "sources": "المجلدات والمساحات",
+        "documents": "المستندات",
+        "files": "الملفات"
+      },
+      "settings": {
+        "labels": "التصنيفات",
+        "overrides": "{count, plural, zero {لا وسائط} one {وسيط واحد} two {وسيطان} few {# وسائط} many {# وسيطًا} other {# وسيط}}",
+        "modelLoading": "جارٍ التحميل…",
+        "modelUnavailable": "نموذج غير متاح",
+        "modelLoadFailed": "لم يُحمَّل النموذج",
+        "globalDefaultModel": "الافتراضي العام ({model})"
+      },
+      "nothingSet": "لم يُضبط شيء في هذا التبويب.",
+      "create": {
+        "description": "امنح الوكيل اسمًا وتعليمات. بعد ذلك تحدد صفحته المعرفة والأدوات والإعدادات.",
+        "overridesLeftOut": "بعض تجاوزات وسيطات الأدوات في المسودة لم تكن صالحة، لذا أُنشئ الوكيل بدونها. اضبطها مرة أخرى في علامة التبويب الإعدادات:",
+        "retryShare": "المشاركة مرة أخرى"
+      }
     }
   },
   "auth": {
@@ -12007,6 +11845,11 @@
             "message": "تعذّر نسخ الرابط."
           }
         }
+      },
+      "agentMenu": {
+        "label": "الوكيل",
+        "newChat": "محادثة جديدة مع {agent}",
+        "stop": "إيقاف استخدام {agent}"
       }
     },
     "banners": {
@@ -12129,7 +11972,8 @@
           "queuedPlaceholder": "اضغط السهم لأعلى لتعديل الرسائل في قائمة الانتظار",
           "searchPlaceholder": "البحث في المصادر المتصلة",
           "speakingPlaceholder": "{appName} يتحدث...",
-          "readOnlyPlaceholder": "للقراءة فقط"
+          "readOnlyPlaceholder": "للقراءة فقط",
+          "agentPlaceholder": "اسأل عن أي شيء، أو استخدم @ لاختيار وكيل"
         },
         "sendButton": {
           "processingFilesTooltip": "في انتظار انتهاء معالجة الملفات المرفقة",
@@ -12146,17 +11990,20 @@
           "chooseResponseHint": "اختر ردًا قبل إضافة رسالة إلى قائمة الانتظار.",
           "incognitoHint": "انتظر انتهاء الرد في المحادثة المتخفية.",
           "sendHint": "الإرسال في الخطوة التالية من هذه الاستجابة",
+          "queueHint": "إرسال بعد انتهاء هذا الرد",
           "interruptHint": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
           "interruptLabel": "مقاطعة",
           "waitHint": "انتظر حتى ينتهي الرد."
         },
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
+        "questionAgentsHint": "لا يمكن أن تذكر الإجابات على أسئلة الوكيل وكلاء. أزل الوكلاء للإجابة.",
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         },
         "setUpProvider": {
           "label": "إعداد مزوّد الذكاء الاصطناعي"
-        }
+        },
+        "agentsNeedOneModelHint": "تعمل الرسالة التي تسمّي وكلاء بنموذج واحد. أزل النماذج الأخرى لإرسالها."
       },
       "baseInputBar": {
         "input": {
@@ -12188,6 +12035,12 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
+        },
+        "agentsGroup": {
+          "label": "الوكلاء"
+        },
+        "placeholdersGroup": {
+          "label": "العناصر النائبة"
         }
       },
       "microphoneButton": {
@@ -12227,7 +12080,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "إزالة {name}"
-          }
+          },
+          "missingSkill": "ليست لديك هذه المهارة. أزلها، أو اطلب الوصول من مسؤول.",
+          "skillNotForEveryone": "بعض الأشخاص ليست لديهم هذه المهارة. بالنسبة لهم، لا يفعل هذا النص شيئًا."
         },
         "pasteTile": {
           "ariaLabel": "نص ملصق: {preview}، {meta}",
@@ -12237,6 +12092,11 @@
         },
         "taskBox": {
           "ariaLabel": "مهمة: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "ليست لديك قيمة لهذا الآن. يتركه Onyx فارغًا.",
+          "guidanceTooltip": "يضع Onyx هنا إرشاداته الخاصة.",
+          "unknownTooltip": "عنصر نائب غير صالح. يبقى نصًا."
         }
       },
       "queuedMessageBar": {
@@ -12292,6 +12152,12 @@
             "description": "أنت توافق على كل إجراء يطلب الموافقة."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "تاريخ اليوم ويوم الأسبوع",
+        "reminderTag": "كيفية قراءة تذكيرات النظام",
+        "diagramGuidance": "أن تطبيق الويب يعرض مخططات Mermaid",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -13392,6 +13258,12 @@
         "stopButton": {
           "tooltip": "إيقاف التشغيل"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "وكيل",
+        "regenerateTurn": "تشغيل الرسالة كاملة مرة أخرى",
+        "open": "فتح عمل {name}",
+        "failed": "لم يتمكن {name} من إنهاء إجابته."
       }
     },
     "modals": {
@@ -14652,6 +14524,12 @@
       "questionName": "سؤال",
       "previous": "الطلب السابق ({position} من {count})",
       "next": "الطلب التالي ({position} من {count})"
+    },
+    "agentMention": {
+      "noAccess": "لا يمكنك استخدام وكيل تسمّيه هذه الرسالة. اطلب من مالك الوكيل مشاركته معك.",
+      "projectChat": "لا يمكن لمحادثة المشروع تشغيل وكلاء آخرين.",
+      "incognitoChat": "لا يمكن للمحادثة الخفية تشغيل وكلاء آخرين.",
+      "tooManyAgents": "يمكن للرسالة أن تسمّي 5 وكلاء على الأكثر."
     }
   },
   "common": {
@@ -16821,9 +16699,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "الوكلاء"
-      },
       "chat": {
         "label": "المحادثات"
       },
@@ -16835,15 +16710,6 @@
       "adminPanel": {
         "label": "لوحة الإدارة"
       },
-      "agents": {
-        "title": "الوكلاء",
-        "empty": {
-          "text": "لا يوجد وكلاء مثبّتون"
-        }
-      },
-      "exploreAgents": {
-        "label": "استكشاف الوكلاء"
-      },
       "moveChatError": {
         "message": "فشل نقل المحادثة. يرجى المحاولة مرة أخرى."
       },
@@ -16853,6 +16719,15 @@
       },
       "newSession": {
         "label": "جلسة جديدة"
+      },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "عرض أقل"
+        },
+        "showMore": {
+          "label": "عرض المزيد"
+        },
+        "title": "الوكلاء المثبتون"
       },
       "projects": {
         "title": "المشاريع"
@@ -16874,9 +16749,6 @@
       },
       "shared": {
         "title": "مشتركة"
-      },
-      "pinned": {
-        "title": "المثبّتة"
       }
     },
     "chatButton": {
@@ -16913,6 +16785,9 @@
       },
       "pin": {
         "label": "تثبيت"
+      },
+      "pinned": {
+        "label": "المثبّتة"
       },
       "pinError": {
         "message": "تعذّر التثبيت"
@@ -18172,7 +18047,8 @@
     "tabs": {
       "skills": "المهارات",
       "integrations": "عمليات التكامل",
-      "plugins": "الإضافات"
+      "plugins": "الإضافات",
+      "agents": "الوكلاء"
     },
     "skills": {
       "loadFailed": "تعذر تحميل مهاراتك.",
@@ -18260,14 +18136,14 @@
       "description": "الوصف",
       "noDescription": "لا يوجد وصف.",
       "notFound": "غير متاح",
-      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
+      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} agent {هذا الوكيل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
       "source": {
         "label": "المصدر",
         "status": "الحالة"
       },
       "header": {
-        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} other {العنصر}}",
-        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} other {العنصر}}",
+        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
+        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
         "manageInAdmin": "الإدارة في لوحة المسؤول",
         "tryInChat": "جرّبه في المحادثة",
         "moreActions": "إجراءات أخرى"
@@ -18361,7 +18237,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} other {إضافاتك}}",
+          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} agents {وكلاؤك} other {إضافاتك}}",
           "organization": "من مؤسستك",
           "marketplaces": "من متاجرك",
           "onyx": "من Onyx"
@@ -18404,7 +18280,7 @@
           "managePlugin": "إدارة الإضافة",
           "viewPlugin": "عرض الإضافة"
         },
-        "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} other {تشترط مؤسستك هذا التكامل.}}"
+        "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} agent {تشترط مؤسستك هذا الوكيل.} other {تشترط مؤسستك هذا التكامل.}}"
       }
     },
     "adminSource": {
@@ -18421,6 +18297,22 @@
     "builtinNames": {
       "pptx": "العروض التقديمية",
       "hostedPage": "المخرجات التفاعلية المنشورة"
+    },
+    "agents": {
+      "description": "مساعدون لكل منهم تعليماته ومعرفته وأدواته.",
+      "search": "البحث عن الوكلاء",
+      "item": "الوكلاء",
+      "loadFailed": "تعذر تحميل الوكلاء.",
+      "empty": {
+        "title": "لا توجد وكلاء بعد",
+        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك."
+      },
+      "noMatches": {
+        "title": "لا توجد وكلاء مطابقة",
+        "description": "جرّب بحثًا آخر.",
+        "clear": "مسح البحث"
+      },
+      "adminSettings": "إدارة الوكلاء لمؤسستك"
     }
   },
   "scheduledTasks": {

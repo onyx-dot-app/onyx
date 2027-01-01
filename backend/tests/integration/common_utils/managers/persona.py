@@ -1,7 +1,13 @@
+from typing import Any
 from uuid import UUID, uuid4
 
+import httpx2
+
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.server.features.persona.models import (
+    AgentUserState,
     FullPersonaSnapshot,
+    MinimalPersonaSnapshot,
     PersonaUpsertRequest,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -31,7 +37,8 @@ class PersonaManager:
         label_ids: list[int] | None = None,
         user_file_ids: list[str] | None = None,
         display_priority: int | None = None,
-        featured: bool = False,
+        installation_policy: PluginInstallationPolicy | None = None,
+        allow_delegation: bool | None = None,
     ) -> DATestPersona:
         name = name or f"test-persona-{uuid4()}"
         description = description or f"Description for {name}"
@@ -53,7 +60,7 @@ class PersonaManager:
             label_ids=label_ids or [],
             user_file_ids=user_file_ids or [],
             display_priority=display_priority,
-            is_featured=featured,
+            allow_delegation=allow_delegation,
         )
 
         response = client.post(
@@ -63,6 +70,10 @@ class PersonaManager:
         )
         response.raise_for_status()
         persona_data = response.json()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona_data["id"], installation_policy, user_performing_action
+            )
 
         return DATestPersona(
             id=persona_data["id"],
@@ -78,8 +89,75 @@ class PersonaManager:
             users=users or [],
             groups=groups or [],
             label_ids=label_ids or [],
-            is_featured=featured,
+            installation_policy=(
+                installation_policy or PluginInstallationPolicy.AVAILABLE
+            ),
         )
+
+    @staticmethod
+    def set_installation_policy(
+        persona_id: int,
+        installation_policy: PluginInstallationPolicy | None,
+        user_performing_action: DATestUser,
+        group_settings: list[dict[str, Any]] | None = None,
+    ) -> None:
+        client.patch(
+            f"{API_SERVER_URL}/admin/persona/{persona_id}/installation-policy",
+            json={
+                "installation_policy": installation_policy,
+                "group_settings": group_settings or [],
+            },
+            headers=user_performing_action.headers,
+        ).raise_for_status()
+
+    @staticmethod
+    def get_states(user_performing_action: DATestUser) -> dict[int, AgentUserState]:
+        response = client.get(
+            f"{API_SERVER_URL}/persona/states", headers=user_performing_action.headers
+        )
+        response.raise_for_status()
+        states = [AgentUserState(**state) for state in response.json()]
+        return {state.persona_id: state for state in states}
+
+    @staticmethod
+    def set_preference(
+        persona_id: int, enabled: bool, user_performing_action: DATestUser
+    ) -> httpx2.Response:
+        return client.put(
+            f"{API_SERVER_URL}/persona/{persona_id}/preference",
+            json={"enabled": enabled},
+            headers=user_performing_action.headers,
+        )
+
+    @staticmethod
+    def patch_fields(
+        persona_id: int, fields: dict[str, Any], user_performing_action: DATestUser
+    ) -> httpx2.Response:
+        return client.patch(
+            f"{API_SERVER_URL}/persona/{persona_id}/fields",
+            json=fields,
+            headers=user_performing_action.headers,
+        )
+
+    @staticmethod
+    def get_listed(user_performing_action: DATestUser) -> list[MinimalPersonaSnapshot]:
+        response = client.get(
+            f"{API_SERVER_URL}/persona", headers=user_performing_action.headers
+        )
+        response.raise_for_status()
+        return [MinimalPersonaSnapshot(**persona) for persona in response.json()]
+
+    @staticmethod
+    def bulk(
+        body: dict[str, Any], user_performing_action: DATestUser
+    ) -> dict[str, Any]:
+        response = client.post(
+            f"{API_SERVER_URL}/admin/agents/bulk",
+            json=body,
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return response.json()
 
     @staticmethod
     def edit(
@@ -97,7 +175,7 @@ class PersonaManager:
         users: list[str] | None = None,
         groups: list[int] | None = None,
         label_ids: list[int] | None = None,
-        featured: bool | None = None,
+        installation_policy: PluginInstallationPolicy | None = None,
     ) -> DATestPersona:
         system_prompt = system_prompt or f"System prompt for {persona.name}"
         task_prompt = task_prompt or f"Task prompt for {persona.name}"
@@ -117,7 +195,6 @@ class PersonaManager:
             users=[UUID(user) for user in (users or persona.users)],
             groups=groups or persona.groups,
             label_ids=label_ids or persona.label_ids,
-            is_featured=featured if featured is not None else persona.is_featured,
         )
 
         response = client.patch(
@@ -126,6 +203,15 @@ class PersonaManager:
             headers=user_performing_action.headers,
         )
         response.raise_for_status()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona.id, installation_policy, user_performing_action
+            )
+            response = client.get(
+                f"{API_SERVER_URL}/persona/{persona.id}",
+                headers=user_performing_action.headers,
+            )
+            response.raise_for_status()
         updated_persona_data = response.json()
 
         return DATestPersona(
@@ -144,7 +230,7 @@ class PersonaManager:
             users=[user["email"] for user in updated_persona_data["users"]],
             groups=updated_persona_data["groups"],
             label_ids=[label["id"] for label in updated_persona_data["labels"]],
-            is_featured=updated_persona_data["is_featured"],
+            installation_policy=updated_persona_data["installation_policy"],
         )
 
     @staticmethod
@@ -183,7 +269,7 @@ class PersonaManager:
             "name": persona.name,
             "description": persona.description,
             "is_public": persona.is_public,
-            "is_featured": persona.is_featured,
+            "installation_policy": persona.installation_policy,
             "default_model_configuration_id": persona.default_model_configuration_id,
             "system_prompt": persona.system_prompt,
             "task_prompt": persona.task_prompt,
@@ -198,7 +284,7 @@ class PersonaManager:
             "name": fetched.name,
             "description": fetched.description,
             "is_public": fetched.is_public,
-            "is_featured": fetched.is_featured,
+            "installation_policy": fetched.installation_policy,
             "default_model_configuration_id": fetched.default_model_configuration_id,
             "system_prompt": fetched.system_prompt,
             "task_prompt": fetched.task_prompt,

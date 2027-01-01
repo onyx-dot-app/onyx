@@ -94,8 +94,21 @@ jest.mock("@/lib/navigation/hooks", () => ({
     agent: () => null,
   }),
 }));
+jest.mock("@/lib/agents/hooks", () => ({
+  useAgentChip: () => ({ key: null }),
+  useSessionAgent: () => ({ id: 0, name: "Onyx" }),
+  useAgentStates: () => ({ isLoading: false, error: undefined }),
+  useAgents: () => ({ agents: [] }),
+  setAgentChip: jest.fn(),
+}));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ appName: "Onyx" }),
+}));
+jest.mock("@/lib/projects/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
+    "@/lib/projects/hooks"
+  ),
+  useActiveProject: () => null,
 }));
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
@@ -1507,6 +1520,36 @@ test("an edited queued message keeps its picks, and a send carries them into the
     message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
+  });
+});
+
+test("a message that names an agent waits for its own turn", async () => {
+  const user = setupUser();
+  render(
+    <ChatInput
+      {...props("streaming")}
+      initialContent={{
+        message: "@Budget check this",
+        mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
+      }}
+    />
+  );
+  const textbox = screen.getByRole("textbox", { name: "Message input" });
+  await waitFor(() =>
+    expect(textbox.querySelector('[data-mention-type="agent"]')).not.toBeNull()
+  );
+  await user.click(textbox);
+  // The send button's tooltip carries the hint while a message can wait.
+  await user.hover(document.getElementById("onyx-chat-input-send-button")!);
+  expect(
+    await screen.findAllByText("Send after this response finishes")
+  ).not.toHaveLength(0);
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(pending[1]).toMatchObject({
+    message: "@Budget check this",
+    delivery: "queue",
+    mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
   });
 });
 

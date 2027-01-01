@@ -12,6 +12,8 @@ import pytest
 from onyx.agents.models import (
     AgentCompletion,
     ExecutionStatus,
+    RunFailure,
+    RunFailureKind,
     RunProgress,
     RunState,
     RunStatus,
@@ -24,11 +26,14 @@ from onyx.chat import run_store
 from onyx.chat.models import (
     AgentResultState,
     ChatBranch,
+    ChatInbox,
     ChatResponseSnapshot,
+    ParkedRun,
     ResponseOwner,
 )
 from onyx.chat.run_store import ChatRunStore, _OwnedRun, _OwnerLease
 from onyx.db.models import User
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import AssistantMessage, ToolResultMessage
 from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.tools.interface import Tool
@@ -505,3 +510,78 @@ def test_root_intermediate_save_keeps_checkpoint_for_root_response_finalization(
 
     store._save_output(_OwnedRun(run, lease))
     assert finished == []
+
+
+@pytest.mark.parametrize(
+    ("saved_family", "resumes"),
+    [(None, True), (ToolFamily.CLAUDE, True), (ToolFamily.OPENAI, False)],
+)
+def test_delegated_parked_program_resumes_only_on_its_tool_family(
+    monkeypatch: pytest.MonkeyPatch, saved_family: ToolFamily | None, resumes: bool
+) -> None:
+    """A delegated agent's parked program calls the sandbox shell of the tool
+    family that it was saved with; a host of another family ends the run as a
+    response that cannot continue. A run that parked without a program saves
+    no family and resumes on any host."""
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=2,
+        visible_response_ids=[1],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        model_configuration_id=7,
+        tool_family=ToolFamily.CLAUDE,
+    )
+    store._coordinator = MagicMock()
+    store._pending_dispatch = True
+    agent_id = uuid4()
+    parked = ParkedRun(
+        agent_id=str(agent_id),
+        response_id=5,
+        root_response_id=1,
+        model_configuration_id=3,
+        tool_family=saved_family,
+    )
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=store.chat_session_id, message_ids=[2, 1]),
+        selected_response_id=2,
+        resumable_runs=[parked],
+    )
+    monkeypatch.setattr(store, "_read_inbox", lambda: (inbox, False))
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "delegated_owners", lambda *_: {agent_id: "agent:1"})
+    resume = MagicMock()
+    monkeypatch.setattr(store, "resume", resume)
+    failed: list[tuple[int, RunFailure]] = []
+    monkeypatch.setattr(
+        run_store,
+        "fail_suspended_response",
+        lambda _cache, _tenant, response_id, failure: failed.append(
+            (response_id, failure)
+        ),
+    )
+
+    store._dispatch_messages()
+
+    if resumes:
+        resume.assert_called_once()
+        assert failed == []
+    else:
+        resume.assert_not_called()
+        assert failed == [
+            (
+                5,
+                RunFailure(
+                    kind=RunFailureKind.EXECUTION,
+                    message=run_store.RESUME_FAILED_MESSAGE,
+                ),
+            )
+        ]

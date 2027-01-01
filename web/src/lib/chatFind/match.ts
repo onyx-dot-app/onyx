@@ -17,6 +17,7 @@ import type { ComposedMention } from "@/lib/chat/types";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { isNestedPacket } from "@/lib/timeline/chat/packetHelpers";
+import { isMentionCallPacket } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 
 /**
  * The `data-chat-find-text` value of a message's text: a user row's text or
@@ -287,8 +288,42 @@ function agentMessageParts(message: Message): MessagePart[] {
   const answers = new Map<string, MessagePart & { text: string }>();
   const parts: MessagePart[] = [];
   const userTurns = new Set<number>();
+  // The answers of the agents that the question named, which show in full
+  // under their names: the text of each call's nested steps, in call order.
+  const mentionCalls = new Set(
+    message.packets
+      .filter(isMentionCallPacket)
+      .map(
+        ({ placement }) => `${placement.turn_index}:${placement.tab_index ?? 0}`
+      )
+  );
+  const mentionAnswers = new Map<
+    string,
+    { turn: number; tab: number; sub: number; text: string }
+  >();
   for (const packet of message.packets) {
-    if (isNestedPacket(packet)) continue;
+    if (isNestedPacket(packet)) {
+      const { obj, placement } = packet;
+      const call = `${placement.turn_index}:${placement.tab_index ?? 0}`;
+      if (
+        mentionCalls.has(call) &&
+        (obj.type === PacketType.MESSAGE_START ||
+          obj.type === PacketType.MESSAGE_DELTA)
+      ) {
+        const sub = placement.sub_turn_index ?? 0;
+        const key = `${call}:${sub}`;
+        const answer = mentionAnswers.get(key);
+        if (answer) answer.text += obj.content;
+        else
+          mentionAnswers.set(key, {
+            turn: placement.turn_index,
+            tab: placement.tab_index ?? 0,
+            sub,
+            text: obj.content,
+          });
+      }
+      continue;
+    }
     const { obj, placement } = packet;
     if (obj.type === PacketType.USER_MESSAGE) {
       userTurns.add(placement.turn_index);
@@ -332,6 +367,15 @@ function agentMessageParts(message: Message): MessagePart[] {
         `question:${request.question_request_id}`
       ),
       segments: userSegments(text, []),
+    });
+  }
+  for (const { turn, text } of Array.from(mentionAnswers.values()).sort(
+    (a, b) => a.turn - b.turn || a.tab - b.tab || a.sub - b.sub
+  )) {
+    parts.push({
+      turn,
+      scopeKey: chatFindTextKey("answer", message.nodeId),
+      segments: cachedAnswerSegments(text),
     });
   }
   // A user message opens its section, so it comes before text of its turn.

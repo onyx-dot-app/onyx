@@ -18,7 +18,6 @@ export const EXPECTED_SKIPS: Record<string, string> = {
     NO_API_KEY,
   "auth/password_managements.spec.ts › User changes password and logs in with new password":
     DISABLED,
-  "chat/current_agent.spec.ts › Assistant Drag and Drop": DISABLED,
   "chat/dev_stack.spec.ts › dev stack streams and persists a backend chat response":
     "Needs the local scripted LLM server",
   "connectors/federated_slack.spec.ts › Federated Slack Connector - Create, OAuth Modal, and User Settings Flow":

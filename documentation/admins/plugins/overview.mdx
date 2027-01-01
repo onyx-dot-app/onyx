@@ -208,7 +208,7 @@ Turn on **Users Can Save Always Allow** on the **Actions** tab to let each user 
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
 
-The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them. Each tool that the agent of a bot had before integrations were added keeps running without approval. In some other chats, a tool call cannot wait for approval, and a tool with the **Ask** policy does not run. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).
+The [new Slack bot](/admins/getting_started/slack_bot_setup#how-the-bot-answers) (preview) shows approval requests in DMs and private answers. The current Slack bot, the new Slack bot in public channels, and the Discord bot cannot show them, so a tool with the **Ask** policy is not available there. Each tool that the agent of a bot had before integrations were added keeps running without approval. In some other chats, a tool call cannot wait for approval, and a tool with the **Ask** policy does not run. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).
 
 <Warning>
   OpenAPI integrations follow the same policies. A `GET` operation runs without a prompt, and each other operation asks. The OpenAPI integrations made before integrations were added keep running without a prompt.

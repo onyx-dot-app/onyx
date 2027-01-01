@@ -54,6 +54,8 @@ You can connect a decision model provider in the **Add Provider** section of the
 
 The system prompt is the base instruction set for chats, [Agents](/admins/agents/overview), and projects.
 
+To name a Skill in the system prompt or in **Team Context**, type **/** and pick it. Onyx saves the name as `/name` text. The model loads the Skill when a request needs it, if the user of the chat has that Skill. A tile shows a warning when some users do not have the Skill. For those users, the name does nothing. To give the Skill to all users, publish it to the organization, set it to **Required** or **Installed by default**, and remove each group setting that makes it **Available** or **Not available** for a group. A Skill that only a newer, unpublished version of its plugin holds is not available to other users yet.
+
 <Warning>
   Changes to this prompt affect answer quality and behavior across your workspace.
 </Warning>
@@ -81,6 +83,8 @@ Use tables when the reader needs to compare values.{{DIAGRAM_GUIDANCE}}
   - `{{CITATION_GUIDANCE}}` adds citation instructions when a search tool retrieved facts. It is empty otherwise.
   - `{{REMINDER_TAG_DESCRIPTION}}` explains how to read system reminders in user messages.
   - `{{DIAGRAM_GUIDANCE}}` says that the web app shows Mermaid code blocks as diagrams. It is empty in Slack and other apps.
+
+  Type `{{` in the editor to list these placeholders and pick one. Any other `{{...}}` text, such as `{{user.name}}`, stays as text in the system prompt.
 </Info>
 
 ## Connectors
@@ -168,4 +172,4 @@ When on, Onyx removes the default chat. Users always start in an Agent, and new 
   This mode disables the connector controls and the Internal Search, Image Generation, Web Search, and Open URL switches. Configure knowledge and tools on each [Agent](/admins/agents/overview). The **Browser** and **Memory** cards still apply to the workspace.
 </Note>
 
-Set [featured Agents](/admins/agents/overview) so new users have a clear starting point.
+Set Agents to **On by default** or **Required** so new users have a clear starting point. See [Agent Availability](/admins/agents/overview#agent-availability).
