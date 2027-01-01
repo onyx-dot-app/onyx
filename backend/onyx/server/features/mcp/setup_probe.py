@@ -9,7 +9,12 @@ from mcp import ClientSession
 from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 
 from onyx.db.enums import MCPTransport
-from onyx.server.features.mcp.client import call_mcp_client_function_async
+from onyx.server.features.mcp.client import (
+    MAX_TOOL_LIST_BYTES,
+    MAX_TOOL_LIST_SECONDS,
+    _list_all_tools,
+    call_mcp_client_function_async,
+)
 from onyx.server.features.mcp.models import (
     MCPOAuthProbeResult,
     MCPPublicProbeResult,
@@ -21,6 +26,10 @@ from onyx.server.features.mcp.oauth_discovery import discover_oauth_capabilities
 from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
+
+_CONNECT_TIMEOUT_SECONDS = 5
+_LIST_PAGE_TIMEOUT_SECONDS = 10
+_PROBE_TIMEOUT_SECONDS = 2 * (_CONNECT_TIMEOUT_SECONDS + MAX_TOOL_LIST_SECONDS) + 15
 
 
 class MCPProbeProgress(TypedDict):
@@ -35,10 +44,6 @@ class MCPProbeCompletion(TypedDict):
 
 
 Progress = Callable[[MCPProbeProgress], Awaitable[None]]
-
-# Any user with create:integrations can probe a URL, so the server must not
-# read an unbounded body into memory for them.
-_MAX_PROBE_BYTES = 5 * 1024 * 1024
 
 
 async def stream_mcp_probe(server_url: str) -> AsyncGenerator[str, None]:
@@ -100,7 +105,7 @@ async def probe_mcp_server(
         )
     result: MCPSetupProbeResult = MCPUnreachableProbeResult()
     try:
-        async with asyncio.timeout(25):
+        async with asyncio.timeout(_PROBE_TIMEOUT_SECONDS):
             for transport in (MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE):
                 transport_result = await _probe_transport(
                     server_url, transport, report_contact
@@ -135,7 +140,7 @@ async def _probe_transport(
     challenges: list[httpx2.Response] = []
     sse_established = False
     # The responses of one transport attempt share the limit.
-    budget = ResponseBudget(_MAX_PROBE_BYTES)
+    budget = ResponseBudget(MAX_TOOL_LIST_BYTES)
 
     async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
@@ -164,14 +169,23 @@ async def _probe_transport(
 
     try:
 
+        def reset_page_deadline() -> None:
+            deadline.reschedule(
+                asyncio.get_running_loop().time() + _LIST_PAGE_TIMEOUT_SECONDS
+            )
+
         async def inspect(session: ClientSession) -> tuple[str, int]:
+            reset_page_deadline()
             await contacted()
-            tools = await session.list_tools()
+            pages = await _list_all_tools(session, on_page=reset_page_deadline)
             # A 2026-07-28 server may leave out its name.
             server_info = session.server_info
-            return server_info.name if server_info else "", len(tools.tools)
+            return (
+                server_info.name if server_info else "",
+                sum(len(page.tools) for page in pages),
+            )
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(_CONNECT_TIMEOUT_SECONDS) as deadline:
             name, tool_count = await call_mcp_client_function_async(
                 inspect,
                 server_url,
