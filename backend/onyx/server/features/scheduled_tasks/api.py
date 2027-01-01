@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.chat.mention_models import PromptMentions
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
     Permission,
@@ -116,6 +117,7 @@ class ScheduledTaskCreate(_Forbid):
     integrations: list[IntegrationLinkConfiguration] | None = None
     # The hosted page that the task refreshes.
     page_id: UUID | None = None
+    mentions: PromptMentions = Field(default_factory=list)
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -136,6 +138,7 @@ class ScheduledTaskPatch(_Forbid):
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
     page_id: UUID | None = None
+    mentions: PromptMentions | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -299,6 +302,7 @@ def create_task(
             run_immediately=request.run_immediately,
             integrations=request.integrations,
             page_id=request.page_id,
+            mentions=request.mentions,
         ),
     )
 
@@ -331,6 +335,7 @@ def patch_task(
         timezone=request.timezone,
         status=request.status,
         integrations=request.integrations,
+        mentions=request.mentions,
     )
     if "page_id" in request.model_fields_set:
         update.page_id = request.page_id

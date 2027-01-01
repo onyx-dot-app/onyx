@@ -216,7 +216,9 @@ def _chat_ctx(db_session: Session, user: User, integration_id: int) -> SessionCo
     )
     db_session.add(chat)
     db_session.commit()
-    return _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    return _sandbox(user).with_session(
+        chat.id, chat_command_id=uuid4(), chat_agent_id=agent.id
+    )
 
 
 def test_sandbox_calls_an_api_app_and_an_mcp_server(
@@ -668,7 +670,9 @@ def test_a_chat_session_takes_the_policies_of_its_chat(
     )
     db_session.add(chat)
     db_session.commit()
-    chat_ctx = _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    chat_ctx = _sandbox(user).with_session(
+        chat.id, chat_command_id=uuid4(), chat_agent_id=agent.id
+    )
     addon = _addon()
 
     def policy(method: str, path: str) -> ActionPolicy:
@@ -773,7 +777,9 @@ def test_a_chat_cannot_call_an_action_whose_arguments_its_agent_sets(
     )
     db_session.add(chat)
     db_session.commit()
-    chat_ctx = _sandbox(user).with_session(chat.id, chat_command_id=uuid4())
+    chat_ctx = _sandbox(user).with_session(
+        chat.id, chat_command_id=uuid4(), chat_agent_id=agent.id
+    )
     addon = _addon()
 
     def policy(method: str, path: str) -> ActionPolicy:
@@ -804,14 +810,46 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
     db_session.commit()
     request = _request(f"https://{host}/items")
 
-    matched = IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, chat.id)
+    matched = IntegrationRequestEvaluator().evaluate(
+        request, TENANT, user.id, lambda: (chat.id, agent.id)
+    )
 
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == app.id
     assert matched.target.kind is IntegrationKind.API
     assert _evaluate(request, user) is None
     assert (
-        IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, uuid4())
+        IntegrationRequestEvaluator().evaluate(
+            request, TENANT, user.id, lambda: (uuid4(), agent.id)
+        )
+        is None
+    )
+
+
+def test_an_unverified_tag_matches_only_the_integrations_of_the_user(
+    db_session: Session, created: list[int], user: User
+) -> None:
+    """The gate refuses a match of an unverified tag, also for an app that
+    the user turned off. A match of an integration that the user cannot use
+    would show that it exists, so such a request gets the result of an
+    untagged request."""
+    off_host = _host()
+    off_app = _api_app(db_session, created, off_host)
+    _run(db_session, [off_app], user)
+    turn_off_integrations(db_session, user.id, [off_app])
+    other_host = _host()
+    _api_app(db_session, created, other_host)
+    evaluator = IntegrationRequestEvaluator()
+
+    matched = evaluator.evaluate(
+        _request(f"https://{off_host}/items"), TENANT, user.id, lambda: None
+    )
+    assert isinstance(matched, AllMatchedActions)
+    assert matched.target.integration_id == off_app.id
+    assert (
+        evaluator.evaluate(
+            _request(f"https://{other_host}/items"), TENANT, user.id, lambda: None
+        )
         is None
     )
 
@@ -862,7 +900,9 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
     db_session.add(others_chat)
     db_session.commit()
     assert (
-        IntegrationRequestEvaluator().evaluate(request, TENANT, user.id, others_chat.id)
+        IntegrationRequestEvaluator().evaluate(
+            request, TENANT, user.id, lambda: (others_chat.id, agent.id)
+        )
         is None
     )
 

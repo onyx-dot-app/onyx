@@ -307,8 +307,12 @@ def test_google_retry_wait(cloud: bool) -> None:
     with patch.object(google_utils.time, "sleep") as sleep:
         assert google_utils._execute_with_retry(request) == "ok"
     slept = sleep.call_args.args[0]
-    # Google adds a 3 s buffer after the server value.
+    # Google adds a 3 s buffer and random jitter after the server value.
     if cloud:
-        assert slept == MAX_SERVER_WAIT_SECONDS + 3
+        assert (
+            MAX_SERVER_WAIT_SECONDS + 3
+            <= slept
+            <= MAX_SERVER_WAIT_SECONDS + 3 + google_utils._RATE_LIMIT_JITTER_SECONDS
+        )
     else:
         assert slept > 900 * 365 * 86400

@@ -52,8 +52,17 @@ describe("detectPickerTrigger", () => {
     expect(detectPickerTrigger(atEnd("http://x"), "/")).toBeNull();
   });
 
-  it("rejects when query contains whitespace", () => {
-    expect(detectPickerTrigger(atEnd("/foo bar"), "/")).toBeNull();
+  it("runs a query across spaces, so a name of several words matches", () => {
+    expect(detectPickerTrigger(atEnd("ask @Data  An"), "@")).toEqual({
+      triggerIndex: 4,
+      query: "Data  An",
+      token: { before: "@Data  An", after: "" },
+    });
+  });
+
+  it("rejects a trigger with a space or a new line after it", () => {
+    expect(detectPickerTrigger(atEnd("@ 5pm"), "@")).toBeNull();
+    expect(detectPickerTrigger(atEnd("/foo\nbar"), "/")).toBeNull();
   });
 
   describe("with a `@` trigger", () => {

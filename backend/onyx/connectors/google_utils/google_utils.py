@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import socket
 import ssl
@@ -110,6 +111,10 @@ class GoogleFields(str, Enum):
     PARENTS = "parents"
 
 
+_RATE_LIMIT_BUFFER_SECONDS = 3.0
+_RATE_LIMIT_JITTER_SECONDS = 3.0
+
+
 def _execute_with_retry(request: Any, first_error: HttpError | None = None) -> Any:
     """Execute the request, and wait out rate limits. Raises the last rate-limit
     error when it persists. ``first_error`` is the answer to a try that the
@@ -164,11 +169,15 @@ def _execute_with_retry(request: Any, first_error: HttpError | None = None) -> A
                         )
                         sleep_time = 60
 
-                sleep_time += 3  # Add a buffer to be safe
+                # Jitter breaks lockstep retries when parallel workers hit the
+                # same rolling quota window together.
+                sleep_time += _RATE_LIMIT_BUFFER_SECONDS + random.uniform(
+                    0, _RATE_LIMIT_JITTER_SECONDS
+                )
                 record_pushback()
 
                 logger.info(
-                    "Rate limit exceeded. Attempt %s/%s. Sleeping for %s seconds.",
+                    "Rate limit exceeded. Attempt %s/%s. Sleeping for %.2f seconds.",
                     attempt,
                     max_attempts,
                     sleep_time,

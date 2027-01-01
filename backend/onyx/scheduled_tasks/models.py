@@ -7,8 +7,9 @@ from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
+from onyx.chat.mention_models import PromptMention, PromptMentions
 from onyx.db.enums import (
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
@@ -79,6 +80,7 @@ class TaskCreate(BaseModel):
     # The hosted page that the task refreshes; the owner must be able to
     # edit it.
     page_id: UUID | None = None
+    mentions: PromptMentions = Field(default_factory=list)
 
 
 class TaskUpdate(BaseModel):
@@ -94,6 +96,8 @@ class TaskUpdate(BaseModel):
     # Only a request that sets the field changes the page: an id names the
     # page that the task refreshes, and None removes it.
     page_id: UUID | None = None
+    # None keeps the mentions whose `/name` the prompt still holds.
+    mentions: PromptMentions | None = None
 
 
 class RunSummary(BaseModel):
@@ -157,6 +161,7 @@ class _ScheduledTaskBase(BaseModel):
     id: str
     name: str
     prompt: str
+    mentions: list[PromptMention]
     human_readable_schedule: str
     rrule: str
     timezone: str

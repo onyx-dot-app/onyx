@@ -5,6 +5,7 @@ commits its own change and raises OnyxError."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -13,6 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as celery_app
+from onyx.chat.mention_models import PromptMention
 from onyx.configs.app_configs import SCHEDULED_TASK_MIN_INTERVAL_MINUTES
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -184,6 +186,7 @@ def _base_fields(
         "editor_mode": task.editor_mode,
         "editor_state": decode_editor_state(task.rrule, task.editor_mode),
         "prompt": task.prompt,
+        "mentions": task.mentions,
         "status": task.status,
         "next_run_at": next_run,
         "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
@@ -237,6 +240,24 @@ def _new_task_integrations(
     ]
 
 
+def _mentions_in_prompt(
+    prompt: str, mentions: list[PromptMention]
+) -> list[PromptMention]:
+    """The mentions whose `/name` the prompt holds as a whole word, as
+    `web/src/lib/chat/mentions.ts:wordMentions` reads it: a prompt edit that
+    removes the name also removes the pick. Longer names match first, so
+    `/review-weekly` keeps no `/review` pick. Chinese, Japanese and Korean put
+    no space between words, so their text can touch a name."""
+    names = sorted({m.name for m in mentions if m.name}, key=len, reverse=True)
+    word = "|".join(map(re.escape, names))
+    held = re.findall(
+        rf"(?<![^\s(\[{{\"'\u0080-\U0010ffff])/({word})"
+        r"(?=$|[\s.,;:!?)\]}\"'”’。、，．！？；：）」』】]|(?<=[!-~])[^\x00-\x7f])",
+        prompt,
+    )
+    return [mention for mention in mentions if mention.name and mention.name in held]
+
+
 def create_task(
     db_session: Session, user: User, request: TaskCreate
 ) -> ScheduledTaskDetail:
@@ -249,6 +270,7 @@ def create_task(
         user_id=user.id,
         name=request.name,
         prompt=request.prompt,
+        mentions=_mentions_in_prompt(request.prompt, request.mentions),
         rrule=request.rrule,
         timezone=request.timezone,
         editor_mode=request.editor_mode,
@@ -362,11 +384,16 @@ def update_task(
         rrule, timezone, editor_mode = _updated_schedule(task, request, now)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    mentions = _mentions_in_prompt(
+        request.prompt or task.prompt,
+        task.mentions if request.mentions is None else request.mentions,
+    )
     task = update_scheduled_task(
         db_session=db_session,
         task=task,
         name=request.name,
         prompt=request.prompt,
+        mentions=mentions,
         rrule=rrule,
         timezone=timezone,
         editor_mode=editor_mode,

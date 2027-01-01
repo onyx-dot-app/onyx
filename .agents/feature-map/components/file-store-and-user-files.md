@@ -284,9 +284,12 @@ streams the link, or returns 409 `PREVIEW_NOT_READY` when the row has none).
 original file with the same headers and caching, but takes no `parsed` or
 `preview` option. It is for agents behind MCP servers that got the IDs from
 the chat. It serves only a file of that chat: an attachment of its messages on
-any branch, a project file, or a file of the chat's agent while the chat's
-owner can use the agent (`backend/onyx/db/persona.py:user_can_access_persona`, also for a
-holder of the grant) (`chat/files.py:chat_session_stored_file_ids`), or a
+any branch, a project file, or a file of the chat's agent
+while the chat's owner can use that agent
+(`backend/onyx/db/persona.py:user_can_access_persona`, also for a holder of
+the grant), or a file of an agent that Onyx called in the chat and the owner
+can still call (`backend/onyx/db/persona.py:get_delegated_personas_for_user`)
+(`chat/files.py:chat_session_stored_file_ids`), or a
 tool output file stamped with exactly that chat or a file that the chat
 published (`db/access.py:is_chat_output_file_of_session`; not an unstamped
 file or one of another chat), also during the turn that made it. After that turn, the

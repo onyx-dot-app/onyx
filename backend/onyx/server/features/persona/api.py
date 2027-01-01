@@ -33,6 +33,7 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
 )
@@ -44,6 +45,7 @@ from onyx.db.persona import (
     create_assistant_label,
     create_update_persona,
     delete_persona_label,
+    fetch_persona_by_id_for_user,
     get_assistant_labels,
     get_minimal_persona_snapshots_for_user,
     get_minimal_persona_snapshots_paginated,
@@ -53,15 +55,22 @@ from onyx.db.persona import (
     get_persona_snapshots_paginated,
     get_personas_by_ids,
     is_persona_editable_by_user,
+    lock_persona_for_save__no_commit,
+    lock_persona_for_share__no_commit,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
+    mark_persona_user_files_for_sync,
     remove_user_from_persona_shares,
-    update_persona_featured,
     update_persona_label,
     update_persona_public_status,
     update_persona_shared,
-    update_persona_visibility,
     update_personas_display_priority,
+)
+from onyx.db.persona_access import (
+    check_agent_installation_policy,
+    load_user_persona_states,
+    set_persona_group_settings__no_commit,
+    set_persona_preference__no_commit,
 )
 from onyx.db.persona_sharing import (
     get_persona_access_level,
@@ -77,18 +86,30 @@ from onyx.file_store.serving import (
     RESPONSE_POLICY_VERSION,
     resolve_inline_disposition,
 )
+from onyx.integrations.models import PersonaIntegrationLink
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
     AGENTS_RESOURCE,
 )
 from onyx.server.features.persona.models import (
+    AgentBulkActionRequest,
+    AgentBulkFailure,
+    AgentBulkResponse,
+    AgentBulkShareRequest,
+    AgentBulkSharing,
+    AgentInstallationPolicyRequest,
+    AgentPreferenceRequest,
+    AgentUserState,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
+    PersonaGroupShareRequest,
     PersonaLabelCreate,
     PersonaLabelResponse,
+    PersonaPatchRequest,
     PersonaSnapshot,
     PersonaUpsertRequest,
+    PersonaUserShareRequest,
 )
 from onyx.server.features.tool.api import openapi_tool_snapshots
 from onyx.server.features.tool.models import ToolSnapshot
@@ -172,7 +193,7 @@ def _validate_user_knowledge_enabled(
 
 
 def _validate_vector_db_knowledge(
-    persona_upsert_request: PersonaUpsertRequest,
+    persona_upsert_request: PersonaUpsertRequest | PersonaPatchRequest,
 ) -> None:
     """Reject connector-sourced knowledge types when vector DB is disabled.
 
@@ -217,22 +238,31 @@ class IsPublicRequest(BaseModel):
     is_public: bool
 
 
-class IsFeaturedRequest(BaseModel):
-    is_featured: bool
-
-
-@admin_router.patch("/{persona_id}/listed")
+@admin_router.patch("/{persona_id}/listed", deprecated=True)
 def patch_persona_visibility(
     persona_id: int,
     is_listed_request: IsListedRequest,
     user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    update_persona_visibility(
+    """Released Terraform providers (0.3.0, 0.4.0) send `is_public=true` for
+    an agent with `is_listed = false`, then call this route. Unlisting it makes
+    it private, as migration 6f859e35489c did for each unlisted agent: no
+    public access and no user or group shares. `is_listed: true` changes
+    nothing, so it never makes an agent public again."""
+    if is_listed_request.is_listed:
+        fetch_persona_by_id_for_user(
+            db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+        )
+        return
+    update_persona_shared(
         persona_id=persona_id,
-        is_listed=is_listed_request.is_listed,
-        db_session=db_session,
+        user_ids=None,
         user=user,
+        db_session=db_session,
+        is_public=False,
+        user_shares={},
+        group_shares={},
     )
 
 
@@ -267,23 +297,158 @@ def patch_user_persona_public_status(
     )
 
 
-@admin_router.patch("/{persona_id}/featured")
-def patch_persona_featured_status(
+def _require_organization_agent_manager(user: User) -> None:
+    if not has_global_permission(user, Permission.MANAGE_AGENTS):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only an organization-wide agent manager can set the access policy.",
+        )
+
+
+@admin_router.patch("/{persona_id}/installation-policy")
+def patch_agent_installation_policy(
     persona_id: int,
-    is_featured_request: IsFeaturedRequest,
+    request: AgentInstallationPolicyRequest,
     user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    try:
-        update_persona_featured(
-            persona_id=persona_id,
-            is_featured=is_featured_request.is_featured,
-            db_session=db_session,
-            user=user,
+    """Set the organization setting of an agent and the settings of groups."""
+    _require_organization_agent_manager(user)
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    group_settings = {
+        setting.group_id: setting.installation_policy
+        for setting in request.group_settings
+    }
+    if len(group_settings) != len(request.group_settings):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Each group can appear only one time."
         )
-    except ValueError as e:
-        logger.exception("Failed to update persona featured status")
-        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, str(e))
+    if request.installation_policy is not None:
+        check_agent_installation_policy(request.installation_policy)
+        persona.installation_policy = request.installation_policy
+    if set_persona_group_settings__no_commit(persona_id, group_settings, db_session):
+        mark_persona_user_files_for_sync(persona_id, db_session)
+    db_session.commit()
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {
+            "change": "installation_policy",
+            "installation_policy": persona.installation_policy.value,
+            "group_settings": {
+                str(group_id): policy.value if policy else None
+                for group_id, policy in group_settings.items()
+            },
+        },
+    )
+
+
+@admin_agents_router.post("/bulk")
+def bulk_update_agents(
+    request: AgentBulkShareRequest | AgentBulkActionRequest,
+    # A scoped manager reaches Admin → Agents too; each agent's own check below
+    # decides what the user may share or delete.
+    user: User = Depends(
+        require_permission(Permission.MANAGE_AGENTS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> AgentBulkResponse:
+    """Change the access of many agents, or delete them, one agent at a time.
+    An agent that fails is reported and the others still change."""
+    sharing = request.sharing if isinstance(request, AgentBulkShareRequest) else None
+    if sharing is not None and sharing.installation_policy is not None:
+        _require_organization_agent_manager(user)
+        check_agent_installation_policy(sharing.installation_policy)
+    succeeded: list[int] = []
+    failed: list[AgentBulkFailure] = []
+    for persona_id in dict.fromkeys(request.persona_ids):
+        try:
+            if sharing is None:
+                mark_persona_as_deleted(
+                    persona_id=persona_id, user=user, db_session=db_session
+                )
+                _emit_persona_event(AuditAction.PERSONA_DELETE, user, persona_id)
+            else:
+                _share_one_agent(persona_id, sharing, user, db_session)
+            succeeded.append(persona_id)
+        except (
+            OnyxError,
+            ValueError,
+            PermissionError,
+            IntegrityError,
+            # A group share on a build without groups.
+            NotImplementedError,
+        ) as error:
+            db_session.rollback()
+            if isinstance(error, OnyxError):
+                detail = error.detail
+            elif isinstance(error, IntegrityError):
+                # A user or group deleted after the picker loaded.
+                detail = "A selected user or group no longer exists."
+            else:
+                detail = str(error)
+            failed.append(AgentBulkFailure(persona_id=persona_id, detail=detail))
+    return AgentBulkResponse(succeeded=succeeded, failed=failed)
+
+
+def _share_one_agent(
+    persona_id: int, sharing: AgentBulkSharing, user: User, db_session: Session
+) -> None:
+    # The merge below reads the shares; a share added meanwhile must stay.
+    lock_persona_for_share__no_commit(persona_id, db_session)
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    if persona.builtin_persona:
+        raise ValueError("Built-in agents cannot be shared.")
+    # Organization access is the owner's or an organization-wide manager's
+    # call: an editor's change would be dropped, so it fails instead.
+    if (
+        sharing.is_public is not None or sharing.public_permission is not None
+    ) and not can_delete_persona(user, persona, db_session):
+        raise PermissionError(
+            "Only the owner or an organization-wide agent manager can change "
+            "who in the organization can use this agent."
+        )
+    changes_shares = (
+        sharing.is_public is not None
+        or sharing.public_permission is not None
+        or sharing.user_shares
+        or sharing.group_shares
+    )
+    if changes_shares:
+        user_shares = {
+            share.user_id: share.permission
+            for share in persona.user_shares
+            if share.user_id is not None
+        }
+        user_shares |= {s.user_id: s.permission for s in sharing.user_shares}
+        group_shares = {
+            share.user_group_id: share.permission for share in persona.group_shares
+        }
+        group_shares |= {s.group_id: s.permission for s in sharing.group_shares}
+        update_persona_shared(
+            persona_id=persona_id,
+            user_ids=None,
+            user=user,
+            db_session=db_session,
+            is_public=sharing.is_public,
+            public_permission=sharing.public_permission,
+            user_shares=user_shares if sharing.user_shares else None,
+            group_shares=group_shares if sharing.group_shares else None,
+        )
+    if sharing.installation_policy is not None:
+        persona.installation_policy = sharing.installation_policy
+        db_session.commit()
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {"change": "bulk_share", **_persona_sharing_state(db_session, persona_id)},
+    )
 
 
 @admin_agents_router.patch("/display-priorities")
@@ -473,8 +638,115 @@ def update_persona(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> FullPersonaSnapshot:
-    _validate_user_knowledge_enabled(persona_upsert_request, "update")
     _validate_vector_db_knowledge(persona_upsert_request)
+    return _save_persona(persona_id, persona_upsert_request, user, db_session)
+
+
+@basic_router.patch("/{persona_id}/fields")
+def patch_persona_fields(
+    persona_id: int,
+    request: PersonaPatchRequest,
+    # Editable is the gate, as for a whole-agent save.
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> FullPersonaSnapshot:
+    """Change only the fields that the request sends, in one transaction. The
+    agent page's edit mode saves this way, so a save never writes back a field
+    that the editor cannot read."""
+    # Only the sent knowledge is checked: an agent that keeps document sets
+    # can still change its other fields when the vector DB is disabled.
+    _validate_vector_db_knowledge(request)
+    # Only an editor takes the lock. The stored values fill the unsent
+    # fields, so they are read again under the lock that the save holds; a
+    # save in between cannot be written back over.
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    lock_persona_for_save__no_commit(persona_id, db_session)
+    db_session.expire(persona)
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    stored = {
+        "name": persona.name,
+        "description": persona.description,
+        "system_prompt": persona.system_prompt,
+        "task_prompt": persona.task_prompt,
+        "replace_base_system_prompt": persona.replace_base_system_prompt,
+        "datetime_aware": persona.datetime_aware,
+        "starter_messages": persona.starter_messages,
+        "default_model_configuration_id": persona.default_model_configuration_id,
+        "search_start_date": persona.search_start_date,
+        "uploaded_image_id": persona.uploaded_image_id,
+        "icon_name": persona.icon_name,
+        "document_set_ids": [document_set.id for document_set in persona.document_sets],
+        # Tools, integration links, sharing, labels, files, attachments and
+        # delegation: None keeps them.
+    }
+    sent = request.model_dump(
+        exclude_unset=True,
+        exclude={
+            "add_tool_ids",
+            "remove_tool_ids",
+            "set_integrations",
+            "remove_integration_ids",
+        },
+    )
+    # The tool and link changes apply to the stored values, read under the
+    # lock.
+    add = request.add_tool_ids or []
+    remove = set(request.remove_tool_ids or [])
+    if add or remove:
+        built_in = [tool.id for tool in persona.tools if tool.in_code_tool_id]
+        stored["tool_ids"] = [
+            tool_id for tool_id in built_in if tool_id not in remove
+        ] + [
+            tool_id
+            for tool_id in dict.fromkeys(add)
+            if tool_id not in built_in and tool_id not in remove
+        ]
+    # New tool ids without links would replace the links of the integrations
+    # that have an OpenAPI or an old MCP tool, so the stored links go with
+    # them.
+    if (
+        "tool_ids" in stored
+        or request.set_integrations is not None
+        or request.remove_integration_ids is not None
+    ):
+        links = list_persona_link_settings(db_session, persona_id)
+        for link in request.set_integrations or []:
+            links[link.integration_id] = link.action_settings
+        for integration_id in request.remove_integration_ids or []:
+            links.pop(integration_id, None)
+        stored["integrations"] = [
+            PersonaIntegrationLink(
+                integration_id=integration_id, action_settings=settings
+            )
+            for integration_id, settings in links.items()
+        ]
+    # The avatar is an uploaded image or an icon; a request that sends one
+    # clears the other, and null for both is the default avatar.
+    avatar_sent = "uploaded_image_id" in sent or "icon_name" in sent
+    if avatar_sent:
+        if request.uploaded_image_id is not None and request.icon_name is not None:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT, "Send an image or an icon, not both."
+            )
+        stored["uploaded_image_id"] = None
+        stored["icon_name"] = None
+    merged = PersonaUpsertRequest.model_validate(
+        {**stored, **sent, "remove_image": avatar_sent}
+    )
+    return _save_persona(persona_id, merged, user, db_session)
+
+
+def _save_persona(
+    persona_id: int,
+    persona_upsert_request: PersonaUpsertRequest,
+    user: User,
+    db_session: Session,
+) -> FullPersonaSnapshot:
+    _validate_user_knowledge_enabled(persona_upsert_request, "update")
 
     persona_snapshot = create_update_persona(
         persona_id=persona_id,
@@ -551,16 +823,6 @@ def delete_label(
     db_session: Session = Depends(get_session),
 ) -> None:
     delete_persona_label(label_id=label_id, db_session=db_session)
-
-
-class PersonaUserShareRequest(BaseModel):
-    user_id: UUID
-    permission: PersonaSharePermission
-
-
-class PersonaGroupShareRequest(BaseModel):
-    group_id: int
-    permission: PersonaSharePermission
 
 
 class PersonaShareRequest(BaseModel):
@@ -773,6 +1035,28 @@ def list_personas(
         personas = [p for p in personas if p.id in persona_ids]
 
     return personas
+
+
+@basic_router.get("/states")
+def list_agent_states(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[AgentUserState]:
+    """The agents the user can add, each with whether it is on for the
+    user."""
+    return load_user_persona_states(user.id, db_session)
+
+
+@basic_router.put("/{persona_id}/preference")
+def set_agent_preference(
+    persona_id: int,
+    request: AgentPreferenceRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Add or disable an agent for the user. Disable also unpins it."""
+    set_persona_preference__no_commit(user.id, persona_id, request.enabled, db_session)
+    db_session.commit()
 
 
 @agents_router.get("", tags=PUBLIC_API_TAGS)

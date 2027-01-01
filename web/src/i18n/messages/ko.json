@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "총 고유 사용자"
-      },
-      "unknownError": {
-        "message": "알 수 없는 오류가 발생했습니다"
       }
     },
     "agents": {
@@ -610,52 +607,11 @@
           "ariaLabel": "섹션 펼치기"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "<emphasis>{name}</emphasis>을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
-        },
-        "header": {
-          "title": "에이전트 삭제"
-        },
-        "submitButton": {
-          "label": "삭제"
-        }
-      },
       "emptyState": {
         "description": "현재 검색과 일치하는 에이전트가 없습니다.",
-        "title": "에이전트를 찾을 수 없음"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "추천 에이전트는 에이전트 탐색 목록의 맨 위에 표시되며, 접근 권한이 있는 신규 사용자의 사이드바에 자동으로 고정됩니다. 조직 전체에 권장 에이전트를 강조할 때 사용하세요."
-        },
-        "addHeader": {
-          "title": "{name} 추천 설정"
-        },
-        "featureButton": {
-          "label": "추천 설정"
-        },
-        "removeBody": {
-          "description": "{name}이(가) 에이전트 탐색 목록 맨 위의 추천 섹션에서 제거됩니다. 신규 사용자의 사이드바에는 더 이상 고정되지 않지만, 기존 고정은 영향을 받지 않습니다."
-        },
-        "removeHeader": {
-          "title": "추천에서 {name} 제거"
-        },
-        "unfeatureButton": {
-          "label": "추천 해제"
-        }
-      },
-      "header": {
-        "description": "에이전트로 AI 동작과 지식을 사용자 지정하세요. 조직의 에이전트를 관리합니다.",
-        "title": "에이전트"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "이 설정은 이 에이전트에 접근할 수 있는 사용자를 변경하지 않습니다."
-        }
-      },
-      "newAgentButton": {
-        "label": "새 에이전트"
+        "title": "에이전트를 찾을 수 없음",
+        "filterDescription": "이 필터와 일치하는 에이전트가 없습니다. 다른 필터나 검색을 사용해 보세요.",
+        "noAgents": "에이전트를 만들어 조직에 추가하세요."
       },
       "reorderError": {
         "message": "에이전트 순서를 업데이트하지 못했습니다"
@@ -667,86 +623,50 @@
         "editAgentButton": {
           "label": "에이전트 편집"
         },
-        "genericError": {
-          "message": "오류가 발생했습니다"
-        },
-        "listItem": {
-          "title": "에이전트 목록에 표시"
-        },
-        "menuButton": {
-          "ariaLabel": "에이전트 작업"
-        },
-        "relistAgentButton": {
-          "label": "에이전트 다시 목록에 표시"
-        },
-        "removeFeaturedButton": {
-          "label": "추천 해제"
-        },
-        "setFeaturedButton": {
-          "label": "추천으로 설정"
-        },
         "shareItem": {
           "title": "공유"
-        },
-        "statsItem": {
-          "title": "통계"
-        },
-        "unlistItem": {
-          "title": "에이전트 목록에서 숨기기"
-        },
-        "updateSuccess": {
-          "message": "{name}을(를) 업데이트했습니다."
         }
       },
       "search": {
         "placeholder": "에이전트 검색..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "추천"
-          },
-          "private": {
-            "label": "비공개"
-          },
-          "public": {
-            "label": "조직"
-          },
-          "shared": {
-            "label": "공유됨"
-          },
-          "unlisted": {
-            "label": "목록에서 숨김"
-          }
-        },
-        "accessColumn": {
-          "header": "접근 권한"
-        },
-        "createdBy": {
-          "system": {
-            "label": "시스템"
-          }
-        },
         "createdByColumn": {
           "header": "만든 사람"
         },
-        "descriptionColumn": {
-          "header": "설명"
-        },
         "nameColumn": {
           "header": "이름"
+        },
+        "selectReason": {
+          "noEditAccess": "공유하거나 삭제할 수 있는 에이전트만 선택할 수 있습니다."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "목록에서 숨긴 에이전트는 에이전트 탐색 목록에 표시되지 않습니다. 하지만 직접 링크로는 계속 접근할 수 있으며, 이전에 사용했거나 고정한 사용자도 계속 사용할 수 있습니다."
-        },
-        "header": {
-          "title": "*{name}* 목록에서 숨기기"
-        },
-        "submitButton": {
-          "label": "목록에서 숨기기"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {에이전트 #개를 업데이트했습니다} other {에이전트 #개를 업데이트했습니다}}",
+        "failed": "에이전트를 업데이트할 수 없습니다. 다시 시도하세요.",
+        "partialFailure": "{count, plural, one {에이전트 #개를 업데이트할 수 없습니다} other {에이전트 #개를 업데이트할 수 없습니다}}",
+        "deleted": "{count, plural, one {에이전트 #개를 삭제했습니다} other {에이전트 #개를 삭제했습니다}}",
+        "deleteFailure": "{count, plural, one {에이전트 #개를 삭제할 수 없습니다} other {에이전트 #개를 삭제할 수 없습니다}}",
+        "deleteTitle": "{count, plural, one {에이전트 #개를 삭제할까요?} other {에이전트 #개를 삭제할까요?}}",
+        "deleteDescription": "{count, plural, =1 {선택한 에이전트를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.} other {선택한 에이전트 #개를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.}}",
+        "deleteOneTitle": "{name}을(를) 삭제할까요?",
+        "deleteOneDescription": "이 에이전트를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+        "shareTitle": "{count, plural, one {에이전트 #개의 액세스 업데이트} other {에이전트 #개의 액세스 업데이트}}",
+        "shareDescription": "선택한 모든 에이전트에 이 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
+        "availabilityDescription": "멤버가 선택한 에이전트를 받는 방법을 선택하세요. 조직의 모든 사람이 액세스할 수 있는 에이전트에 적용됩니다.",
+        "addAccessDescription": "선택한 모든 에이전트에 이 사용자와 그룹을 추가합니다. 목록의 사용자와 그룹은 선택한 권한을 받습니다. 다른 사람은 현재 액세스를 유지합니다.",
+        "apply": "{count, plural, one {에이전트 #개에 적용} other {에이전트 #개에 적용}}"
+      },
+      "ownerFilter": {
+        "label": "소유자로 필터링",
+        "all": "모든 소유자",
+        "groups": "그룹",
+        "people": "사용자",
+        "none": "소유자 없음"
+      },
+      "accessFilter": {
+        "label": "액세스로 필터링",
+        "all": "모든 액세스"
       }
     },
     "analytics": {
@@ -1324,7 +1244,7 @@
         "title": "기본 언어"
       },
       "disableDefaultChat": {
-        "description": "기본 채팅을 제거합니다. 사용자는 항상 에이전트에서 시작하며, 새 채팅은 마지막으로 사용한 에이전트에서 생성됩니다. 새 사용자가 쉽게 시작할 수 있도록 [추천 에이전트](/admin/agents)를 설정하세요.",
+        "description": "기본 채팅을 제거합니다. 사용자는 항상 에이전트에서 시작하며, 새 채팅은 마지막으로 사용한 에이전트에서 생성됩니다. 새 사용자가 쉽게 시작할 수 있도록 [에이전트](/admin/agents)를 '기본적으로 켜짐'으로 설정하세요.",
         "title": "항상 에이전트로 시작"
       },
       "fileLimits": {
@@ -1386,7 +1306,8 @@
             "citationNote": "검색 도구를 사용할 때만 포함됩니다.",
             "currentDatetime": "`{token}` - 사람이 읽을 수 있는 형식의 현재 날짜와 요일입니다.",
             "intro": "프롬프트에서 다음 자리 표시자를 사용할 수 있습니다:",
-            "reminderTag": "`{token}` - 사용자 메시지의 시스템 알림을 해석하는 방법에 대한 지침입니다."
+            "reminderTag": "`{token}` - 사용자 메시지의 시스템 알림을 해석하는 방법에 대한 지침입니다.",
+            "diagramGuidance": "`{token}` - 웹 앱이 Mermaid 코드 블록을 다이어그램으로 표시한다는 것. Slack 및 다른 앱에서는 비어 있습니다."
           },
           "restoreTooltip": "기본값 복원",
           "saveButton": {
@@ -8009,6 +7930,10 @@
         "removedDocumentSets": {
           "toast": "일부 문서 세트가 더 이상 유효하지 않아 선택 항목에서 제거했습니다. 구성을 검토하고 업데이트하세요."
         },
+        "requireTagInThreads": {
+          "label": "스레드에서 @OnyxBot 필수",
+          "tooltip": "설정하면 OnyxBot이 답변한 스레드의 답글에 태그가 필요합니다. 설정하지 않으면 OnyxBot이 자신의 스레드에 달린 모든 답글을 읽고 자신에게 온 답글에 답변합니다. 비공개 답변에 대한 답글에는 항상 태그가 필요합니다."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "'비공개(임시) 메시지로 사용자에게 응답'이 켜져 있는 동안에는 비활성화됩니다. 임시 응답은 한 명의 사용자에게만 전달됩니다."
@@ -10809,18 +10734,14 @@
         "message": "고정 상태를 업데이트하지 못했습니다. 다시 시도하세요."
       },
       "share": {
-        "tooltip": "에이전트 공유"
+        "tooltip": "공유"
       },
       "unpin": {
         "tooltip": "사이드바에서 고정 해제"
-      },
-      "viewStats": {
-        "tooltip": "에이전트 통계 보기"
       }
     },
     "editor": {
       "actions": {
-        "description": "이 에이전트가 사용할 수 있는 도구와 기능입니다.",
         "imageGeneration": {
           "description": "AI 기반 도구로 이미지를 생성하고 편집합니다.",
           "title": "이미지 생성",
@@ -10830,16 +10751,25 @@
         },
         "openUrl": {
           "description": "웹 URL에서 콘텐츠를 가져와 읽습니다.",
-          "title": "URL 열기"
+          "title": "URL 열기",
+          "unavailable": {
+            "tooltip": "관리자가 조직에서 이 도구를 꺼 두었습니다."
+          }
         },
-        "title": "액션",
         "webSearch": {
           "description": "웹에서 실시간 정보와 최신 결과를 검색합니다.",
-          "title": "웹 검색"
-        }
+          "title": "웹 검색",
+          "unavailable": {
+            "tooltip": "웹 검색에는 연결된 검색 엔진이 필요합니다. 권한이 있다면 관리자 패널 > 웹 검색에서 연결하거나 관리자에게 요청하세요."
+          }
+        },
+        "loadFailed": "도구 목록을 불러오지 못했습니다. 페이지를 새로 고쳐 다시 시도하세요."
       },
       "advanced": {
-        "description": "에이전트 프롬프트와 지식을 세밀하게 조정합니다.",
+        "allowDelegation": {
+          "description": "{appName}은(는) 설명을 읽고 이 에이전트를 호출할 시점을 결정합니다. 이 설정에는 설명이 필요합니다.",
+          "title": "{appName}이(가) 이 에이전트를 호출하도록 허용"
+        },
         "overwritePrompt": {
           "suffix": "(권장하지 않음)",
           "title": "시스템 프롬프트 덮어쓰기"
@@ -10848,8 +10778,7 @@
           "description": "프롬프트 메시지에 짧은 리마인더를 추가합니다. 채팅이 진행되면서 에이전트가 특정 지침을 잊는 경향이 있을 때 사용하세요. 짧아야 하며 사용자 메시지를 방해하지 않아야 합니다.",
           "placeholder": "기억하세요, 응답은 항상 번호가 매겨진 목록 형식으로 작성해 주세요.",
           "title": "리마인더"
-        },
-        "title": "고급 옵션"
+        }
       },
       "argumentOverrides": {
         "title": "도구 인수 재정의",
@@ -10888,14 +10817,15 @@
         },
         "uploadImage": {
           "label": "이미지 업로드"
+        },
+        "default": {
+          "label": "기본 아바타"
         }
       },
       "delete": {
         "button": {
           "label": "에이전트 삭제"
-        },
-        "description": "이 에이전트를 사용하는 모든 사용자가 더 이상 액세스할 수 없게 됩니다.",
-        "title": "이 에이전트 삭제"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10834,7 @@
         },
         "title": "에이전트 삭제"
       },
-      "filesModal": {
-        "description": "이 에이전트에 대해 선택된 모든 파일",
-        "placeholderName": "파일 {id}",
-        "title": "사용자 파일"
-      },
       "general": {
-        "avatar": {
-          "title": "에이전트 아바타"
-        },
         "descriptionField": {
           "placeholder": "이 에이전트는 어떤 역할을 하나요?",
           "title": "설명"
@@ -10926,11 +10848,7 @@
         "create": {
           "label": "만들기"
         },
-        "createTitle": "에이전트 만들기",
-        "editTitle": "에이전트 편집",
-        "save": {
-          "label": "저장"
-        }
+        "createTitle": "에이전트 만들기"
       },
       "page": {
         "ariaLabel": "에이전트 편집기 페이지"
@@ -10946,35 +10864,11 @@
           "title": "대화 시작 문구"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "저장하기 전에 양식의 오류를 수정하세요.",
-        "noChanges": "변경된 사항이 없습니다.",
-        "saving": "변경 사항 저장 중...",
-        "uploading": "파일 업로드가 완료될 때까지 기다려 주세요."
-      },
       "share": {
-        "feature": {
-          "description": "이 에이전트를 에이전트 탐색 목록 상단에 표시하고 액세스 권한이 있는 신규 사용자의 사이드바에 자동으로 고정합니다.",
-          "privateNotice": {
-            "title": "이 에이전트는 나에게만 비공개이며 나에게만 추천으로 표시됩니다."
-          },
-          "title": "이 에이전트 추천",
-          "unlistedWarning": {
-            "title": "이 에이전트는 목록에서 제외되어 추천 목록에 표시되지 않습니다."
-          }
-        },
         "labels": {
           "description": "레이블과 카테고리를 추가하여 사람들이 이 에이전트를 더 쉽게 찾을 수 있게 하세요.",
           "placeholder": "레이블 추가..."
-        },
-        "share": {
-          "button": {
-            "label": "공유"
-          },
-          "description": "다른 사용자, 그룹 또는 조직의 모든 구성원과 공유합니다.",
-          "title": "이 에이전트 공유"
-        },
-        "title": "에이전트 공유"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10888,15 @@
         "deleteFailed": "에이전트를 삭제하지 못했습니다: {error}",
         "deleted": "에이전트가 삭제되었습니다",
         "genericError": "오류가 발생했습니다: {error}",
-        "noResponse": "응답을 받지 못했습니다",
         "sharingFailed": "에이전트가 생성되었지만 공유에 실패했습니다: {error}",
-        "toggleListedFailed": "표시 여부를 전환하지 못했습니다",
         "unknownDetail": "알 수 없는 오류",
-        "unknownError": "알 수 없는 오류",
-        "updateFailed": "에이전트를 업데이트하지 못했습니다 - {detail}",
-        "updated": "에이전트 \"{name}\"이(가) 업데이트되었습니다"
+        "unknownError": "알 수 없는 오류"
       },
       "validation": {
         "cutoffInFuture": "지식 마감일은 오늘 또는 그 이전이어야 합니다.",
         "descriptionMax": "설명은 {max}자 이하여야 합니다",
         "nameRequired": "에이전트 이름은 필수입니다.",
         "starterMax": "대화 시작 문구는 {max}자 이하여야 합니다"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "다시 목록에 추가"
-          },
-          "description": "다시 목록에 추가된 에이전트는 에이전트 탐색 목록에 다시 표시됩니다.",
-          "title": "이 에이전트 다시 목록에 추가"
-        },
-        "unlist": {
-          "button": {
-            "label": "목록에서 제외"
-          },
-          "description": "목록에서 제외된 에이전트는 에이전트 탐색 목록에 표시되지 않지만 계속 액세스할 수 있습니다.",
-          "title": "이 에이전트 목록에서 제외"
-        }
       },
       "warnings": {
         "openUrl": "URL을 열 수 없는 웹 검색은 웹 기반 결과가 크게 나빠질 수 있습니다."
@@ -11037,8 +10911,7 @@
           "agentDefault": "에이전트 기본값 사용"
         },
         "default": {
-          "description": "자체 설정이 없는 각 작업에 적용되며, 통합이 나중에 추가하는 작업에도 적용됩니다.",
-          "title": "기타 작업의 기본값"
+          "unset": "설정되지 않았습니다. 각 작업은 통합 설정을 사용합니다."
         },
         "description": "에이전트에 통합을 추가합니다. 다른 설정을 고르지 않으면 각 작업은 통합 설정을 사용합니다.",
         "effective": "{policy, select, allow {허용} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
@@ -11046,14 +10919,15 @@
         "loadFailed": "통합을 불러오지 못했습니다.",
         "lock": {
           "adminBlocked": "허용을 사용할 수 없습니다: 관리자가 이 작업을 차단했습니다.",
-          "alwaysAsks": "허용을 사용할 수 없습니다: Onyx는 이러한 요청마다 승인을 요청합니다.",
           "adminFinal": "허용을 사용할 수 없습니다: 이 통합의 관리자 설정은 확정되어 있습니다."
         },
         "noActions": "이 통합에는 아직 작업이 없습니다.",
         "notVisible": "이 통합의 작업을 볼 수 없습니다. 설정은 그대로 유지됩니다.",
         "title": "통합",
         "add": {
-          "placeholder": "통합 추가"
+          "placeholder": "통합 검색",
+          "title": "통합 추가",
+          "description": "연결된 통합의 작업을 에이전트에 제공합니다."
         },
         "remove": {
           "ariaLabel": "{integration} 제거"
@@ -11069,43 +10943,14 @@
         },
         "openIntegration": {
           "label": "{integration} 작업 열기"
+        },
+        "actionCount": "{count, plural, other {작업 #개}}",
+        "columns": {
+          "result": "결과"
+        },
+        "followSetting": {
+          "label": "{action}의 기타 설정"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "모든 액션"
-        },
-        "multiple": {
-          "label": "{count}개 선택됨"
-        },
-        "search": {
-          "placeholder": "액션 필터링..."
-        },
-        "title": "액션"
-      },
-      "creator": {
-        "all": {
-          "label": "모든 사용자"
-        },
-        "me": {
-          "description": "나"
-        },
-        "multiple": {
-          "label": "{count}명"
-        },
-        "search": {
-          "placeholder": "만든 사람..."
-        },
-        "single": {
-          "label": "작성자: {email}"
-        },
-        "title": "작성자"
-      },
-      "label": "필터",
-      "search": {
-        "placeholder": "사용자 및 액션 검색"
       }
     },
     "modals": {
@@ -11195,6 +11040,7 @@
         "toasts": {
           "accessRemoved": "액세스 권한이 제거되었습니다.",
           "ownershipTransferred": "소유권이 이전되었습니다.",
+          "policyNotSaved": "공유가 업데이트되었지만 사용 가능 여부는 저장되지 않았습니다: {error}",
           "sharingUpdated": "공유 설정이 업데이트되었습니다."
         },
         "transfer": {
@@ -11213,16 +11059,16 @@
         },
         "organizationAccess": {
           "title": "조직의 모든 사용자"
+        },
+        "policy": {
+          "title": "사용 가능 여부",
+          "description": "멤버가 이 에이전트를 받는 방식을 선택하세요.",
+          "groupSection": "{name}의 사용 가능 여부",
+          "sameAsEveryone": "모든 사용자와 동일",
+          "groupSummary": "사용 가능 여부: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "액션 없음"
-          },
-          "title": "액션 및 도구",
-          "noAccess": "이 통합을 사용할 수 없습니다. 이 에이전트와의 채팅은 이 통합 없이 실행됩니다."
-        },
         "conversationStarters": {
           "title": "대화 시작 문구"
         },
@@ -11230,85 +11076,77 @@
           "description": "{appName}는 기본적으로 이 모델을 채팅에 사용합니다.",
           "title": "기본 모델"
         },
-        "featured": {
-          "label": "추천"
-        },
-        "instructions": {
-          "title": "지침"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "지식 없음"
-          },
-          "title": "지식"
-        },
         "knowledgeCutoff": {
           "description": "이 날짜 이전에 마지막으로 업데이트된 문서는 무시됩니다.",
           "title": "지식 기준 날짜"
         },
-        "moreInfo": {
-          "title": "추가 정보"
-        },
         "overwritePrompts": {
-          "description": "유용한 지침(예: \"Markdown 표를 사용할 수 있습니다\")이 포함된 기본 시스템 프롬프트를 제거합니다. 응답 품질에 영향을 줄 수 있습니다.",
-          "title": "시스템 프롬프트 덮어쓰기"
+          "description": "유용한 지침(예: \"Markdown 표를 사용할 수 있습니다\")이 포함된 기본 시스템 프롬프트를 제거합니다. 응답 품질에 영향을 줄 수 있습니다."
         },
-        "promptReminders": {
-          "title": "프롬프트 리마인더"
-        },
-        "public": {
-          "label": "조직에서 사용 가능"
+        "links": {
+          "chat": "채팅",
+          "copyAgentId": "에이전트 ID 복사"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다.",
-        "filteredDescription": "선택한 필터와 일치하는 에이전트가 없습니다.",
-        "item": "에이전트"
-      },
-      "header": {
-        "title": "에이전트"
-      },
       "newAgent": {
-        "label": "새로 만들기",
-        "noPermission": {
-          "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
-        }
-      },
-      "page": {
-        "ariaLabel": "에이전트 페이지"
-      },
-      "sections": {
-        "featured": {
-          "title": "추천"
-        },
-        "mine": {
-          "title": "내가 만든 항목"
-        },
-        "others": {
-          "title": "다른 사용자가 만든 항목"
-        }
-      },
-      "search": {
-        "placeholder": "에이전트 검색"
+        "label": "추가"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "사용자 변수 삽입"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "작성자: 나",
-        "owner": "작성자: {email}",
-        "group": "작성자: {group}",
-        "onyx": "작성자: Onyx"
+    "page": {
+      "loadFailed": "이 에이전트를 불러올 수 없습니다.",
+      "files": "{count, plural, other {업로드한 파일 #개}}",
+      "unusable": {
+        "label": "사용할 수 없음",
+        "value": "{names}. 이 에이전트와의 채팅은 이 통합 없이 실행됩니다."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} 더보기",
-      "viewDetails": "세부 정보 보기"
+      "agentId": "에이전트 ID",
+      "avatar": {
+        "change": "아바타 변경",
+        "saveFailed": "아바타를 저장할 수 없습니다. 다시 시도하세요."
+      },
+      "tabs": {
+        "activity": "활동",
+        "overview": "개요",
+        "instructions": "지침",
+        "knowledge": "지식",
+        "knowledgeCount": "지식 · {count}",
+        "tools": "도구",
+        "toolsCount": "도구 · {count}",
+        "settings": "설정"
+      },
+      "edit": {
+        "save": "저장",
+        "saved": "에이전트를 저장했습니다.",
+        "failed": "에이전트를 저장할 수 없습니다: {detail}",
+        "uploading": "파일 업로드가 끝날 때까지 기다리세요.",
+        "reloadFailed": "페이지가 새로 고쳐지지 않았습니다. 저장한 변경 사항을 보려면 페이지를 새로 고치세요.",
+        "unsaved": "저장하지 않은 변경 사항",
+        "invalid": "표시된 필드를 수정한 다음 저장하세요.",
+        "cancel": "취소"
+      },
+      "on": "켜짐",
+      "knowledge": {
+        "documentSets": "문서 세트",
+        "sources": "폴더 및 스페이스",
+        "documents": "문서",
+        "files": "파일"
+      },
+      "settings": {
+        "labels": "레이블",
+        "overrides": "{count, plural, other {인수 #개}}",
+        "modelLoading": "불러오는 중…",
+        "modelUnavailable": "사용할 수 없는 모델",
+        "modelLoadFailed": "모델을 불러오지 못했습니다",
+        "globalDefaultModel": "전역 기본값 ({model})"
+      },
+      "nothingSet": "이 탭에 설정된 항목이 없습니다.",
+      "create": {
+        "description": "에이전트의 이름과 지침을 입력하세요. 지식, 도구, 설정은 그다음 에이전트 페이지에서 정합니다.",
+        "overridesLeftOut": "초안의 일부 도구 인수 재정의가 올바르지 않아 이를 제외하고 에이전트를 만들었습니다. 설정 탭에서 다시 설정하세요:",
+        "retryShare": "다시 공유"
+      }
     }
   },
   "auth": {
@@ -12007,6 +11845,11 @@
             "message": "링크를 복사하지 못했습니다."
           }
         }
+      },
+      "agentMenu": {
+        "label": "에이전트",
+        "newChat": "{agent}와(과) 새 채팅",
+        "stop": "{agent} 사용 중지"
       }
     },
     "banners": {
@@ -12129,7 +11972,8 @@
           "queuedPlaceholder": "위쪽 방향키를 눌러 대기 중인 메시지를 편집하세요",
           "searchPlaceholder": "연결된 소스 검색",
           "speakingPlaceholder": "{appName}가 말하는 중...",
-          "readOnlyPlaceholder": "읽기 전용"
+          "readOnlyPlaceholder": "읽기 전용",
+          "agentPlaceholder": "무엇이든 물어보세요. @로 에이전트를 선택할 수 있습니다"
         },
         "sendButton": {
           "processingFilesTooltip": "첨부 파일 처리가 끝나기를 기다리는 중",
@@ -12146,17 +11990,20 @@
           "chooseResponseHint": "메시지를 대기열에 추가하기 전에 응답을 선택하세요.",
           "incognitoHint": "시크릿 채팅에서는 응답이 끝날 때까지 기다리세요.",
           "sendHint": "이 응답의 다음 단계에서 전송",
+          "queueHint": "이 응답이 끝난 후 보내기",
           "interruptHint": "현재 작업을 중단하고 이 메시지 전송",
           "interruptLabel": "중단",
           "waitHint": "응답이 끝날 때까지 기다리세요."
         },
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
+        "questionAgentsHint": "에이전트의 질문에 대한 답변에는 에이전트를 지정할 수 없습니다. 답변하려면 에이전트를 제거하세요.",
         "readOnly": {
           "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
         },
         "setUpProvider": {
           "label": "AI 제공업체 설정"
-        }
+        },
+        "agentsNeedOneModelHint": "에이전트를 지정한 메시지는 모델 하나로 실행됩니다. 보내려면 다른 모델을 제거하세요."
       },
       "baseInputBar": {
         "input": {
@@ -12188,6 +12035,12 @@
         },
         "manageSkills": {
           "label": "스킬 관리"
+        },
+        "agentsGroup": {
+          "label": "에이전트"
+        },
+        "placeholdersGroup": {
+          "label": "자리 표시자"
         }
       },
       "microphoneButton": {
@@ -12227,7 +12080,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "{name} 제거"
-          }
+          },
+          "missingSkill": "이 스킬이 없습니다. 제거하거나 관리자에게 접근 권한을 요청하세요.",
+          "skillNotForEveryone": "일부 사용자에게는 이 스킬이 없습니다. 그 사용자에게는 이 텍스트가 아무 효과가 없습니다."
         },
         "pasteTile": {
           "ariaLabel": "붙여넣은 텍스트: {preview}, {meta}",
@@ -12237,6 +12092,11 @@
         },
         "taskBox": {
           "ariaLabel": "작업: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "현재 이 항목에 값이 없습니다. Onyx는 비워 둡니다.",
+          "guidanceTooltip": "Onyx가 여기에 자체 안내를 넣습니다.",
+          "unknownTooltip": "잘못된 자리 표시자입니다. 텍스트로 남습니다."
         }
       },
       "queuedMessageBar": {
@@ -12292,6 +12152,12 @@
             "description": "승인이 필요한 모든 작업을 직접 승인합니다."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "오늘 날짜와 요일",
+        "reminderTag": "시스템 알림을 읽는 방법",
+        "diagramGuidance": "웹 앱이 Mermaid 다이어그램을 표시한다는 것",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -13392,6 +13258,12 @@
         "stopButton": {
           "tooltip": "재생 중지"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "에이전트",
+        "regenerateTurn": "메시지 전체를 다시 실행",
+        "open": "{name}의 작업 열기",
+        "failed": "{name}이(가) 답변을 끝내지 못했습니다."
       }
     },
     "modals": {
@@ -14652,6 +14524,12 @@
       "questionName": "질문",
       "previous": "이전 요청 ({count}개 중 {position}번째)",
       "next": "다음 요청 ({count}개 중 {position}번째)"
+    },
+    "agentMention": {
+      "noAccess": "이 메시지에서 지정한 에이전트를 사용할 수 없습니다. 에이전트 소유자에게 공유를 요청하세요.",
+      "projectChat": "프로젝트 채팅에서는 다른 에이전트를 실행할 수 없습니다.",
+      "incognitoChat": "시크릿 채팅에서는 다른 에이전트를 실행할 수 없습니다.",
+      "tooManyAgents": "메시지 하나에는 에이전트를 최대 5개까지 지정할 수 있습니다."
     }
   },
   "common": {
@@ -16821,9 +16699,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "에이전트"
-      },
       "chat": {
         "label": "채팅"
       },
@@ -16835,15 +16710,6 @@
       "adminPanel": {
         "label": "관리자 패널"
       },
-      "agents": {
-        "title": "에이전트",
-        "empty": {
-          "text": "고정된 에이전트가 없습니다"
-        }
-      },
-      "exploreAgents": {
-        "label": "에이전트 둘러보기"
-      },
       "moveChatError": {
         "message": "채팅을 이동하지 못했습니다. 다시 시도하세요."
       },
@@ -16853,6 +16719,15 @@
       },
       "newSession": {
         "label": "새 세션"
+      },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "간략히 보기"
+        },
+        "showMore": {
+          "label": "더 보기"
+        },
+        "title": "고정된 에이전트"
       },
       "projects": {
         "title": "프로젝트"
@@ -16874,9 +16749,6 @@
       },
       "shared": {
         "title": "공유됨"
-      },
-      "pinned": {
-        "title": "고정됨"
       }
     },
     "chatButton": {
@@ -16913,6 +16785,9 @@
       },
       "pin": {
         "label": "고정"
+      },
+      "pinned": {
+        "label": "고정됨"
       },
       "pinError": {
         "message": "고정하지 못했습니다"
@@ -18172,7 +18047,8 @@
     "tabs": {
       "skills": "스킬",
       "integrations": "통합",
-      "plugins": "플러그인"
+      "plugins": "플러그인",
+      "agents": "에이전트"
     },
     "skills": {
       "loadFailed": "스킬을 불러오지 못했습니다.",
@@ -18260,14 +18136,14 @@
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "notFound": "사용할 수 없음",
-      "notFoundMessage": "이 {kind, select, skill {스킬} plugin {플러그인} integration {통합} other {항목}}은(는) 사용할 수 없거나 삭제되었습니다.",
+      "notFoundMessage": "이 {kind, select, skill {스킬} plugin {플러그인} integration {통합} agent {에이전트} other {항목}}은(는) 사용할 수 없거나 삭제되었습니다.",
       "source": {
         "label": "출처",
         "status": "상태"
       },
       "header": {
-        "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} other {항목}} 편집",
-        "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} other {항목}} 삭제",
+        "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} agent {에이전트} other {항목}} 편집",
+        "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} agent {에이전트} other {항목}} 삭제",
         "manageInAdmin": "관리자에서 관리",
         "tryInChat": "채팅에서 사용해 보기",
         "moreActions": "추가 작업"
@@ -18361,7 +18237,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {내 스킬} integrations {내 통합} other {내 플러그인}}",
+          "yours": "{tab, select, skills {내 스킬} integrations {내 통합} agents {내 에이전트} other {내 플러그인}}",
           "organization": "조직에서",
           "marketplaces": "내 마켓플레이스에서",
           "onyx": "Onyx에서"
@@ -18404,7 +18280,7 @@
           "managePlugin": "플러그인 관리",
           "viewPlugin": "플러그인 보기"
         },
-        "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
+        "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} agent {조직에서 이 에이전트를 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
       }
     },
     "adminSource": {
@@ -18421,6 +18297,22 @@
     "builtinNames": {
       "pptx": "프레젠테이션",
       "hostedPage": "게시된 아티팩트"
+    },
+    "agents": {
+      "description": "자체 지침, 지식, 도구를 가진 어시스턴트입니다.",
+      "search": "에이전트 검색",
+      "item": "에이전트",
+      "loadFailed": "에이전트를 불러오지 못했습니다.",
+      "empty": {
+        "title": "아직 에이전트가 없습니다",
+        "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다."
+      },
+      "noMatches": {
+        "title": "일치하는 에이전트가 없습니다",
+        "description": "다른 검색어를 사용해 보세요.",
+        "clear": "검색 지우기"
+      },
+      "adminSettings": "조직의 에이전트 관리"
     }
   },
   "scheduledTasks": {

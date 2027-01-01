@@ -210,7 +210,7 @@ A subagent that works in the background can also call a tool with the **Ask** po
 The mobile app, the widget, the [Onyx CLI](/overview/onyx_anywhere/cli), and [Chat API](/developers/guides/chat_new_guide#tool-approvals) clients also show approval requests. A Chat API client can send headers for MCP servers, such as an end-user token, in `mcp_headers`. Onyx does not save them. After the decisions, the answer gets these headers only if the client sends them again with the decision, and only when that decision call continues the answer. See [Send a decision](/developers/guides/chat_new_guide#send-a-decision).
 
 <Note>
-  The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them. They can use the tools of their agent that run without approval. Each tool that the agent of a bot had before integrations were added keeps running without approval. They cannot use tools with the **Blocked** policy.
+  The [new Slack bot](/admins/getting_started/slack_bot_setup#how-the-bot-answers) (preview) shows approval requests in DMs and private answers. The current Slack bot, the new Slack bot in public channels, and the Discord bot cannot show them, so a tool with the **Ask** policy is not available there. The bots can use the tools of their agent that run without approval. Each tool that the agent of a bot had before integrations were added keeps running without approval. They cannot use tools with the **Blocked** policy.
 </Note>
 
 In some chats, a tool call cannot wait for approval. There, a tool with the **Ask** policy does not run, and the agent gets an error that explains why:
@@ -367,4 +367,4 @@ The files of the arguments of one call can have at most 25 MB together. A larger
 
 ## Use MCP tools in custom agents
 
-Open the agent editor and select the MCP server under **Actions**. Then select the tools the agent can use. See [Agents](/admins/agents/overview).
+On the agent's page, click the gear, open the **Tools** tab, and select the MCP server under **Add Integration**. Then select the tools the agent can use and click **Save**. See [Agents](/admins/agents/overview).

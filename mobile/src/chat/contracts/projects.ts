@@ -77,5 +77,4 @@ export interface Project {
 export interface ProjectDetails {
   project: Project;
   files: ProjectFile[] | null;
-  persona_id_to_is_featured: Record<number, boolean> | null;
 }

@@ -177,6 +177,7 @@ export const SWR_KEYS = {
 
   agents: "/api/persona",
   agent: (agentId: number) => `/api/persona/${agentId}`,
+  agentStates: "/api/persona/states",
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,
@@ -343,6 +344,7 @@ export const SWR_KEYS = {
 
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
+  userPlaceholderValues: "/api/user/placeholder-values",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
   userSkillPreview: (skillId: string, path?: string) =>
     `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,
@@ -369,6 +371,11 @@ export const SWR_KEYS = {
     }`,
   pluginUsage: "/api/plugins/usage",
   pluginActivity: (pluginId: string) => `/api/plugins/${pluginId}/activity`,
+  agentStats: (agentId: number, start: Date, end: Date) =>
+    `/api/analytics/assistant/${agentId}/stats?${new URLSearchParams({
+      start: start.toISOString(),
+      end: end.toISOString(),
+    })}`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",
@@ -583,3 +590,12 @@ export const SWR_KEYS = {
   chatScheduledRun: (chatSessionId: string) =>
     `/api/scheduled-tasks/chat-sessions/${chatSessionId}/run`,
 } as const;
+
+/** A key of any agent list: the member list and both admin lists. */
+export function isAgentListKey(key: string): boolean {
+  return (
+    key.startsWith(SWR_KEYS.agents) ||
+    key.startsWith(SWR_KEYS.adminPersona) ||
+    key.startsWith(SWR_KEYS.adminAgents)
+  );
+}

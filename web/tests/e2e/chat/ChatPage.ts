@@ -152,6 +152,37 @@ export class ChatPage {
     return this.aiMessages.nth(index);
   }
 
+  /** The Onyx logo of the empty chat's welcome screen. */
+  get onyxWelcome(): Locator {
+    return this.page.getByTestId("onyx-logo");
+  }
+
+  /** The agent name of an agent's welcome screen. */
+  get agentWelcome(): Locator {
+    return this.page.getByTestId("agent-name-display");
+  }
+
+  /** The agent crumb of the chat title: the chat's agent. */
+  get titleAgent(): Locator {
+    return this.page.getByTestId("chat-title-agent");
+  }
+
+  /** The answers of the agents that questions named with `@`. */
+  get mentionAnswers(): Locator {
+    return this.scrollContainer.getByTestId("mention-answer");
+  }
+
+  starterPrompt(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  answerAgent(index = 0): Locator {
+    return this.messageRows
+      .filter({ has: this.aiMessages })
+      .nth(index)
+      .getByTestId("answer-agent");
+  }
+
   private firstRunStep(): Locator {
     return this.messageRows.last().locator("[data-run-step-id]").first();
   }
@@ -164,6 +195,18 @@ export class ChatPage {
       (element, mark) => element.setAttribute(mark, ""),
       KEPT_ELEMENT_MARK
     );
+  }
+
+  /** The rendered avatar image of agent `agentId`. */
+  agentAvatarImage(agentId: number): Locator {
+    return this.page
+      .locator(`img[src^="/api/persona/${agentId}/avatar"]`)
+      .first();
+  }
+
+  /** The frame around agent `agentId`'s avatar image, for a screenshot. */
+  agentAvatarFrame(agentId: number): Locator {
+    return this.agentAvatarImage(agentId).locator("..");
   }
 
   /** The first step card of the latest reply is the element that
@@ -686,9 +729,7 @@ export class ChatPage {
    * message sent sooner goes to the default agent. */
   async gotoAgent(agentId: number, name: string): Promise<void> {
     await this.page.goto(`/app?agentId=${agentId}`);
-    await expect(this.page.getByTestId("agent-name-display")).toContainText(
-      name
-    );
+    await expect(this.agentWelcome).toContainText(name);
   }
 
   /** With `skills`, also waits until the composer has the user's chat

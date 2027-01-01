@@ -322,6 +322,11 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
   clone
     .querySelectorAll('[data-rich-tile][data-tile-type="paste"]')
     .forEach((tile) => tile.replaceChildren());
+  // React renders an agent tile's avatar (`AgentTileAvatars`) in the same
+  // way; a restored copy would show twice.
+  clone
+    .querySelectorAll(".rich-input-tile-avatar")
+    .forEach((avatar) => avatar.remove());
   return { html: clone.innerHTML, selStart, selEnd };
 }
 

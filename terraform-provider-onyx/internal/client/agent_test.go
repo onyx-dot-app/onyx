@@ -12,8 +12,7 @@ const agentResponse = `{
 	"name": "support",
 	"description": "answers support questions",
 	"is_public": true,
-	"is_listed": true,
-	"is_featured": false,
+	"installation_policy": "AVAILABLE",
 	"builtin_persona": true,
 	"icon_name": null,
 	"display_priority": null,
@@ -55,7 +54,7 @@ func TestCreateAgentSendsFullBody(t *testing.T) {
 	// "null means leave unchanged" never applies.
 	for _, field := range []string{
 		"name", "description", "document_set_ids", "tool_ids", "system_prompt",
-		"task_prompt", "datetime_aware", "is_public", "is_featured", "starter_messages",
+		"task_prompt", "datetime_aware", "is_public", "starter_messages",
 		"label_ids", "users", "groups",
 	} {
 		if _, ok := body[field]; !ok {
@@ -104,20 +103,6 @@ func TestGetAgentAndDelete(t *testing.T) {
 	}
 	if captured.Method != http.MethodDelete || captured.Path != "/persona/4" {
 		t.Errorf("%s %s", captured.Method, captured.Path)
-	}
-}
-
-// is_listed is not on the upsert body; it has an admin-only endpoint.
-func TestSetAgentListed(t *testing.T) {
-	c, captured := newTestServer(t, http.StatusOK, `null`)
-	if err := c.SetAgentListed(context.Background(), 4, false); err != nil {
-		t.Fatal(err)
-	}
-	if captured.Method != http.MethodPatch || captured.Path != "/admin/persona/4/listed" {
-		t.Errorf("%s %s", captured.Method, captured.Path)
-	}
-	if bodyAsMap(t, captured.Body)["is_listed"] != false {
-		t.Errorf("unexpected body: %s", captured.Body)
 	}
 }
 

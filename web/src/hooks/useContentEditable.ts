@@ -12,7 +12,6 @@ import {
   setCursorBeforeNode,
   insertTextAtCursor as insertTextAtCursorUtil,
   insertNodeAtCursor as insertNodeAtCursorUtil,
-  readContent,
   getTextContent,
   selectedTileText,
   selectionIsNode,
@@ -29,7 +28,7 @@ import {
 } from "@/lib/contentEditable";
 import {
   createRichInputTileNode,
-  tileMention,
+  readMentions,
   deleteCharBetweenTiles,
   getAdjacentRichTile,
   moveFocusPastTiles,
@@ -56,13 +55,10 @@ import {
   selectedTaskBoxes,
   toggleMark,
   toggleTaskBox,
+  type PlaceholderCheck,
   type TaskBox,
 } from "@/lib/richInputMarks";
-import {
-  MENTION_TRIGGER,
-  mentionKey,
-  placeMentions,
-} from "@/lib/chat/mentions";
+import { mentionKey, mentionText, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
@@ -98,6 +94,11 @@ export interface UseContentEditableOptions {
   pasteTilesEnabled?: boolean;
   onContentChange?: (text: string) => void;
   disabled?: boolean;
+  /** Focus the input on mount. A form field leaves the focus where it is. */
+  autoFocus?: boolean;
+  /** Marks each `{{name}}` token, and the ones this check does not know.
+   * Without it, `{{name}}` is plain text. */
+  placeholders?: PlaceholderCheck;
 }
 
 export interface UseContentEditableReturn {
@@ -111,11 +112,13 @@ export interface UseContentEditableReturn {
   setMessage: (
     text: string,
     mentions?: readonly ComposedMention[],
-    options?: { focus?: boolean }
+    options?: {
+      focus?: boolean;
+      /** False adds no undo step: undo does not bring back what was there. */
+      undoable?: boolean;
+    }
   ) => void;
   clearMessage: () => void;
-  /** Delete `token` around the caret: `token.before` ends at the caret. */
-  deleteToken: (token: CaretText) => boolean;
   handleInput: (event: React.SyntheticEvent<HTMLDivElement>) => string;
   handleCompositionStart: () => void;
   handleCompositionEnd: () => void;
@@ -127,6 +130,8 @@ export interface UseContentEditableReturn {
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
   /** Add a mention tile and a space after all the text. */
   appendMentionTile: (mention: Mention) => void;
+  /** Replace `token` (the word around the caret), as one undo step. */
+  replaceToken: (token: CaretText, text: string) => boolean;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -159,6 +164,8 @@ export function useContentEditable({
   pasteTilesEnabled = false,
   onContentChange,
   disabled = false,
+  autoFocus = true,
+  placeholders,
 }: UseContentEditableOptions): UseContentEditableReturn {
   const t = useTranslations("chat.input.richTile");
   const ref = useRef<HTMLDivElement>(null);
@@ -168,6 +175,7 @@ export function useContentEditable({
   const [mentions, setMentionsState] = useState<PlacedMention[]>([]);
   const isComposingRef = useRef(false);
   const onContentChangeRef = useRef(onContentChange);
+  const placeholdersRef = useRef(placeholders);
   const rafRef = useRef<number | null>(null);
   const wrapperPaddingYRef = useRef(0);
   const selectedTileRef = useRef<HTMLElement | null>(null);
@@ -214,6 +222,12 @@ export function useContentEditable({
   }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
+  // A new check marks the text again.
+  useEffect(() => {
+    placeholdersRef.current = placeholders;
+    if (ref.current) decorateMarks(ref.current, placeholders);
+  }, [placeholders]);
+
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
   }, [onContentChange]);
@@ -227,7 +241,7 @@ export function useContentEditable({
   }, [wrapperRef]);
 
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || !autoFocus) return;
     ref.current?.focus();
   }, []);
 
@@ -327,11 +341,11 @@ export function useContentEditable({
 
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
-      // The message keeps the `/`; the tile shows the bare name, as its icon
-      // already marks it as a mention.
+      // The message keeps the `/` or `@`; the tile shows the bare name, as
+      // its icon already marks it as a mention.
       return createRichInputTileNode({
         type: MENTION_TILE_TYPE,
-        text: `${MENTION_TRIGGER}${mention.name}`,
+        text: mentionText(mention),
         preview: mention.name,
         meta: "",
         mention,
@@ -349,25 +363,22 @@ export function useContentEditable({
     if (!el) return "";
 
     // A paste tile has no text until React renders it, so look for tiles too.
+    // A lone newline shows as no line: Chrome leaves the last one when the
+    // user deletes all the text.
     if (
       !isComposingRef.current &&
-      !el.textContent &&
+      (!el.textContent || getTextContent(el) === "\n") &&
       el.innerHTML &&
       !el.querySelector("[data-rich-tile]")
     ) {
       el.innerHTML = "";
     }
-    if (!isComposingRef.current) decorateMarks(el);
+    if (!isComposingRef.current) decorateMarks(el, placeholdersRef.current);
 
-    const { text, tiles } = readContent(el);
+    const { text, mentions: placed } = readMentions(el);
     messageRef.current = text;
     setMessageState(text);
-    setMentions(
-      tiles.flatMap(({ tile, index }): PlacedMention[] => {
-        const mention = tileMention(tile);
-        return mention ? [{ ...mention, index }] : [];
-      })
-    );
+    setMentions(placed);
     const tilesNow = readPasteTiles(el);
     setPasteTiles(tilesNow);
     setPasteExpandHintVisible(tilesNow.length > 0);
@@ -635,9 +646,17 @@ export function useContentEditable({
       }
       if (
         (inputType === "insertLineBreak" || inputType === "insertParagraph") &&
-        ref.current &&
-        breakListLine(ref.current)
+        ref.current
       ) {
+        if (!breakListLine(ref.current)) {
+          if (inputType === "insertLineBreak") return;
+          // An Enter that the host does not take, as in a form field: the
+          // browser's paragraph is a `<div>`, which the `/` menu and the
+          // text read as no line. Its line break also moves the caret.
+          event.preventDefault();
+          document.execCommand("insertLineBreak");
+          return;
+        }
         event.preventDefault();
         syncFromDOM();
         resize();
@@ -748,31 +767,32 @@ export function useContentEditable({
     (
       text: string,
       picked: readonly ComposedMention[] = [],
-      { focus = true } = {}
+      { focus = true, undoable = true } = {}
     ) => {
       const el = ref.current;
       if (!el) return;
 
-      pushUndoSnapshot();
+      if (undoable) pushUndoSnapshot();
       clearTileSelection();
       setTilePopover(null);
       setPasteExpandHintVisible(false);
 
       el.textContent = "";
       let textStart = 0;
-      // A tile writes `/name`, also over the `@name` of an old message.
+      // A skill or integration tile writes `/name`, also over the `@name` of
+      // an old message.
       let message = "";
       const placed = placeMentions(text, picked);
       for (const mention of placed) {
         const before = text.slice(textStart, mention.index);
+        const token = mentionText(mention);
         el.append(before, createMentionTile(mention));
-        message += `${before}${MENTION_TRIGGER}${mention.name}`;
-        textStart =
-          mention.index + MENTION_TRIGGER.length + mention.name.length;
+        message += `${before}${token}`;
+        textStart = mention.index + token.length;
       }
       el.append(text.slice(textStart));
       el.normalize();
-      decorateMarks(el);
+      decorateMarks(el, placeholdersRef.current);
       message += text.slice(textStart);
       messageRef.current = message;
       setMessageState(message);
@@ -828,20 +848,6 @@ export function useContentEditable({
     if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
-
-  const deleteToken = useCallback(
-    (token: CaretText): boolean => {
-      const el = ref.current;
-      if (!el) return false;
-      const snapshot = captureSnapshot(el);
-      if (!deleteTokenAtCursor(el, token)) return false;
-      pushUndoSnapshot(snapshot);
-      syncFromDOM();
-      resize();
-      return true;
-    },
-    [pushUndoSnapshot, syncFromDOM, resize]
-  );
 
   const insertTextAtCursor = useCallback(
     (text: string) => {
@@ -918,21 +924,27 @@ export function useContentEditable({
     [syncFromDOM, resize, pushUndoSnapshot]
   );
 
-  const insertMentionTile = useCallback(
-    (mention: Mention, token: CaretText): boolean => {
+  const replaceToken = useCallback(
+    (token: CaretText, text: string, tile?: HTMLElement): boolean => {
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
-      // Bail if the typed `/<query>` can't be verifiably removed, since the
-      // tile would then sit beside its own partial text.
+      // Bail if the typed token can't be verifiably removed, since the
+      // replacement would then sit beside its own partial text.
       if (!deleteTokenAtCursor(el, token)) return false;
-      insertNodeAtCursorUtil(el, createMentionTile(mention));
-      insertTextAtCursorUtil(el, " ");
+      if (tile) insertNodeAtCursorUtil(el, tile);
+      insertTextAtCursorUtil(el, text);
       syncFromDOM();
       resize();
       return true;
     },
-    [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
+    [syncFromDOM, resize, pushUndoSnapshot]
+  );
+
+  const insertMentionTile = useCallback(
+    (mention: Mention, token: CaretText): boolean =>
+      replaceToken(token, " ", createMentionTile(mention)),
+    [replaceToken, createMentionTile]
   );
 
   const appendMentionTile = useCallback(
@@ -1303,7 +1315,6 @@ export function useContentEditable({
     mentions,
     setMessage,
     clearMessage,
-    deleteToken,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,
@@ -1311,6 +1322,7 @@ export function useContentEditable({
     insertTileAtCursor,
     expandTile,
     insertMentionTile,
+    replaceToken,
     appendMentionTile,
     pasteText,
     pasteExpandHintVisible,

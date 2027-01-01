@@ -5,13 +5,14 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
-from onyx.agents.models import AgentInfo, MessageDelivery, RunFailureKind
+from onyx.agents.models import AgentInfo, MessageDelivery, RunFailureKind, RunStatus
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentLifetime, ToolInvocation
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.db.chat_inputs import MAX_PENDING_MESSAGE_BYTES
 from onyx.llm.models import ToolDefinition, ToolResult, UserMessage
 from onyx.skills.models import AgentDefinition
+from onyx.skills.naming import delegated_persona_id
 from onyx.tools.constants import (
     INTERRUPT_AGENT_TOOL_NAME,
     LIST_AGENTS_TOOL_NAME,
@@ -42,6 +43,53 @@ from onyx.tools.tool_implementations.subagents.shapes import (
 MAX_AGENT_NAME_BYTES = 256
 
 
+NAMED_AGENT_ANSWERED = (
+    "{name} already received the user's message and answered it; its answer is "
+    "above. Do not message it. Do only the parts of the message that its answer "
+    "does not complete, or end your turn with no text."
+)
+
+
+def mentioned_agent_name(persona_id: int, run_id: str | None) -> str:
+    """The name of the child that runs agent `persona_id` for the message of
+    run `run_id`: one per root response, so the same agent can answer the
+    questions of later turns."""
+    return f"agent-{persona_id}-{run_id}"
+
+
+def is_mentioned_agent_name(name: str, run_id: str) -> bool:
+    """Whether `name` is a `mentioned_agent_name` of run `run_id`."""
+    persona_id = name.removeprefix("agent-").removesuffix(f"-{run_id}")
+    return persona_id.isdecimal() and name == mentioned_agent_name(
+        int(persona_id), run_id
+    )
+
+
+def named_agent_of_run(
+    agents: list[AgentInfo], target: str, run_id: str
+) -> AgentInfo | None:
+    """The agent that the user named with `@` in the message of run `run_id`,
+    that answered it, and that `target` means: its path, its ID or its
+    agent's name. A named agent answers each message once; one that failed
+    or stopped takes a message again."""
+    wanted = target.strip().lstrip("@").casefold()
+    return next(
+        (
+            agent
+            for agent in agents
+            if agent.status is RunStatus.COMPLETE
+            and is_mentioned_agent_name(agent.path.rsplit("/", 1)[-1], run_id)
+            and wanted
+            in (
+                agent.path.casefold(),
+                agent.id.casefold(),
+                agent.description.casefold(),
+            )
+        ),
+        None,
+    )
+
+
 def _find_agent(agents: list[AgentInfo], caller_id: str, target: str) -> AgentInfo:
     """The agent at `target`: a path, `..` for the caller's parent, or an agent ID.
 
@@ -70,7 +118,7 @@ def _find_agent(agents: list[AgentInfo], caller_id: str, target: str) -> AgentIn
     return found
 
 
-class _SubagentTool(Tool):
+class SubagentTool(Tool):
     id = None
     code_mode_exposure = CodeModeExposure.DIRECT
     arguments: type[BaseModel]
@@ -88,7 +136,7 @@ class AgentType(NamedTuple):
     create_agent: Callable[[], Agent]
 
 
-class SpawnAgentTool(_SubagentTool):
+class SpawnAgentTool(SubagentTool):
     """Starts an agent; the tool family's agent shape (AGENT_SHAPES) names
     it and takes its arguments. With `agent_types`, a call can name one."""
 
@@ -106,22 +154,30 @@ class SpawnAgentTool(_SubagentTool):
         *,
         max_steps: int,
         agent_types: Sequence[AgentType] = (),
+        typed: bool = False,
     ) -> None:
+        """`typed`: take the agent type argument also when `agent_types` is
+        empty, for a chat whose callable agents change between turns."""
         self.create_agent = create_agent
         self.shape = shape
         self.agent_types = {
             agent_type.definition.address: agent_type for agent_type in agent_types
         }
         self._spawn_arguments = (
-            shape.typed_spawn_arguments if agent_types else shape.spawn_arguments
+            shape.typed_spawn_arguments
+            if agent_types or typed
+            else shape.spawn_arguments
         )
         self.arguments = self._spawn_arguments
         self._description = self._DESCRIPTION
-        if agent_types:
-            self._description += "\nAgent types:\n" + "\n".join(
-                f"- {address}: {agent_type.definition.description}"
-                for address, agent_type in self.agent_types.items()
-            )
+        # The delegated agents change between turns; a reminder lists them.
+        listed = [
+            f"- {address}: {agent_type.definition.description}"
+            for address, agent_type in self.agent_types.items()
+            if delegated_persona_id(address) is None
+        ]
+        if listed:
+            self._description += "\nAgent types:\n" + "\n".join(listed)
         self.max_steps = max_steps
 
     @property
@@ -175,7 +231,7 @@ class SpawnAgentTool(_SubagentTool):
         return ToolResult(content=f"Started {started.agent_path}.")
 
 
-class ListAgentsTool(_SubagentTool):
+class ListAgentsTool(SubagentTool):
     rank = ToolRank.LIST_AGENTS
     name = LIST_AGENTS_TOOL_NAME
     display_name = "List agents"
@@ -225,7 +281,7 @@ class ListAgentsTool(_SubagentTool):
         return ToolResult(content="\n".join(lines))
 
 
-class SendMessageTool(_SubagentTool):
+class SendMessageTool(SubagentTool):
     """Sends a message to an agent; the tool family's agent shape
     (AGENT_SHAPES) takes its arguments."""
 
@@ -247,8 +303,20 @@ class SendMessageTool(_SubagentTool):
             self.shape.send_arguments, invocation.arguments
         ).request()
         control = invocation.agents
+        agents = control.discover_agents()
+        # An agent that the user named in this message already answered it; a
+        # weak model reads the `@` name as an order to contact that agent.
+        named = (
+            named_agent_of_run(agents, request.target, invocation.run_id)
+            if invocation.run_id is not None
+            else None
+        )
+        if named is not None:
+            return ToolResult(
+                content=NAMED_AGENT_ANSWERED.format(name=named.description)
+            )
         receipt = control.send_message(
-            _find_agent(control.discover_agents(), control.agent_id, request.target).id,
+            _find_agent(agents, control.agent_id, request.target).id,
             message=request.message,
             delivery=request.delivery,
             max_steps=self.max_steps,
@@ -261,7 +329,7 @@ class SendMessageTool(_SubagentTool):
         )
 
 
-class InterruptAgentTool(_SubagentTool):
+class InterruptAgentTool(SubagentTool):
     rank = ToolRank.INTERRUPT_AGENT
     name = INTERRUPT_AGENT_TOOL_NAME
     display_name = "Interrupt agent"
@@ -285,7 +353,7 @@ class InterruptAgentTool(_SubagentTool):
         return ToolResult(content=f"Interruption requested for {agent.path}.")
 
 
-class WaitAgentTool(_SubagentTool):
+class WaitAgentTool(SubagentTool):
     """Ends the root's response until its agents finish, under the shape's
     name (AgentShape.wait_name)."""
 

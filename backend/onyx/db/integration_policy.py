@@ -13,6 +13,7 @@ from onyx.db.enums import (
 from onyx.db.integration import check_integration_action_ids
 from onyx.db.models import (
     ApprovalRequest,
+    ChatSession,
     Integration,
     IntegrationAction,
     IntegrationActionPolicy,
@@ -257,6 +258,13 @@ def list_chat_task_link_settings(
     if task.deleted:
         return {}
     return list_task_link_settings(db_session, task.id)
+
+
+def get_chat_agent_id(db_session: Session, chat_session_id: UUID) -> int | None:
+    """The chat's own agent; None for a chat without one."""
+    return db_session.scalar(
+        select(ChatSession.persona_id).where(ChatSession.id == chat_session_id)
+    )
 
 
 def _check_link_actions(

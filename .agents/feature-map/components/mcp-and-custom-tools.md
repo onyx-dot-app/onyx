@@ -93,9 +93,10 @@
   response continues in a new stream, on any server, and the answer continues.
   A policy change applies from the next message.
   Web, mobile, the widget, the CLI and API callers all show requests; a
-  non-streaming API call returns them when the response stops. A Slack bot run
-  and a run of the Discord bot's service key have no approver, so an action
-  that is still Ask is not offered. Evals run Ask actions with no question.
+  non-streaming API call returns them when the response stops. The Slack bot
+  shows them as cards with Approve and Deny buttons in DMs and private answers.
+  A run of the Discord bot's service key has no approver, so an action that is
+  still Ask is not offered. Evals run Ask actions with no question.
   Usage-only incognito
   chats and anonymous users cannot wait, so they also have no approver and an
   Ask action is not offered. Agent runs, foreground or background, ask and park as
@@ -762,6 +763,27 @@ lacks them and its type allows them (`ChatConnections.tools`,
 "<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
 ID>`, `ChatFeature._connection_notices`) when it has at least one of the
 integration's tools, also for one that it already loads (a reconnect).
+The card decides the notice: for an answer to the card of an agent that
+Onyx called, the chat's agent hears "<App> is connected. The agent <Agent>
+asked for it. …" (`CONNECTED_FOR_AGENT_NOTICE`, same ID), so that it calls
+that agent again, also when it can use the app itself. A card of no other
+agent gives the plain notice, and so does an agent's card in the cases
+below. For an
+agent that the user named with `@` in the chat, also one with
+`allow_delegation` off, the notice gives the path of the agent's own chat
+(`CONNECTED_FOR_NAMED_AGENT_NOTICE`, `db/chat_connections.py:card_agent_path`),
+and tells the chat's agent to call `send_message` to it now and not to use
+the app for that task itself; Connect on such a card is accepted for the
+same agents (`chat/connections.py:card_agent`). The chat's agent opens no
+card of its own for an app that another agent's open card asks for, while
+the user can use that agent and its links still load the app
+(`tools/tool_implementations/connectors/connector_tools.py:_asked_by_other_agents`), and a named agent's result
+says that it waits for its card (`MENTION_CONNECT_PENDING_NOTE`).
+An agent's card decides the notice only while `ChatConnections.called_agents`
+names that agent. Once the user cannot use the agent, or the agent's links no
+longer load the integration, the answer gives the plain notice, if the chat's
+agent has the integration's tools. Not now, or a card that a new offer
+supersedes, tells nothing.
 Without code mode the chat's next turn loads the tools and tells. Only
 cards that this owner opened count; a released build's connect requests,
 which paused their response, lack `ConnectTarget.proactive`. When the
@@ -1124,6 +1146,16 @@ integration can write them. `backend/onyx/integrations/policy.py` resolves
 them. Policy precedence is in [[sandbox-egress-proxy]]. The sandbox proxy and the chat
 gate below read the same policies.
 
+**Argument headers.** An argument override can read a request header. A chat
+keeps the values of the headers that these overrides read
+(`backend/onyx/chat/argument_headers.py:_agent_header_names`): the overrides
+of the chat's agent, of every agent that a message of the chat named with `@`
+(`backend/onyx/db/chat.py:get_named_agent_ids`), of the agents that the
+turn's question names, of the agents that Onyx can call (only in a chat of a
+user that is not in a project), and of the task's links in the chat of a
+scheduled run. The preset hooks of the user's plugins add their headers
+(`backend/onyx/chat/argument_headers.py:_preset_header_names`).
+
 **Chat approvals.**
 
 ```
@@ -1315,8 +1347,9 @@ shown as Manual, or `auto`). In the Auto mode (`ToolOptions.chat_auto`), an
 Ask that is left becomes Auto, unless the Ask is the locked admin or link
 value (the user's own Ask over an admin or link Allow still becomes Auto). A
 task link takes the mode too (`integrations/policy.py:with_chat_auto`): an
-automation run's chat is always Auto. A bot run is `NO_APPROVER`, so step 6
-blocks first. An `always_asks`
+automation run's chat is always Auto. A Discord bot run, and a Slack bot run
+in a public channel or with `SLACKBOT_V2_ENABLED` off, is `NO_APPROVER`, so
+step 6 blocks first. An `always_asks`
 action skips the user's Allow and steps 5 to 7, so it never reaches the Auto
 Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
@@ -1328,7 +1361,24 @@ the command approval re-check
 `integrations/policy.py:current_chat_action_policies` and `recheck_approval`
 (Blocked, or an action that asks or is Auto now but did not ask before;
 the chat's current approval mode decides Auto),
-with no chat grant. It reads the agent links that construction reads
+with no chat grant. For a tool approval, the agent is the one that wrote the
+waiting response (`db/chat.py:get_responding_agent_id` with its
+`response_id`; a subagent's conversation has the agent of its root
+response, or the agent that Onyx called or that the user named), so the
+approval of an agent that the user named with `@` checks that agent
+([[core-chat-loop#mentioned-agents]]). That
+agent's integrations alone apply: no merge with the other agents that Onyx
+called in the chat. Each caller names the agent
+(`integrations/policy.py:CallAgent`): the agent of a saved response, or a
+known agent, such as the run's agent in a run with no store
+(`StorelessAutoApprovals`). A response that the user does not have names no
+agent, and each action is Blocked. The command re-check uses the agent that
+started the command (`approval_cache.command_agent`). A command with no
+agent key is Blocked. A failed first read of the key, before the decision
+is saved (`server/query_and_chat/command_approvals.py:CommandAgentUnreadable`),
+returns a retryable `SERVICE_UNAVAILABLE` and saves nothing. A failed read in
+the grant scan, after the decision is saved, keeps that decision and leaves
+the requests that the grant covers waiting. It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.
@@ -1585,7 +1635,8 @@ default agent, is Blocked.
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
     signed-in user's single-model turn that keeps content, asks for approval
-    (`chat/process_message.py:prepare_chat_turn`,
+    and is not a bot turn without a Slack thread, so no Discord turn and no
+    Slack slash command (`chat/process_message.py:prepare_chat_turn`,
     `ChatTurnSetup.question_tool`). A question parks and resumes through the
     same flow, and its rows are `question_request`
     (`chat/tool_questions.py`). Turns the server starts (queued messages,
@@ -1596,7 +1647,9 @@ default agent, is Blocked.
     questions in `pending_tool_questions`. The
     run's `ApprovalMode` (`ChatTurnSetup.approval_mode`,
     `construct_tools(approval_mode=...)`) decides what Ask does: the Slack
-    handler passes `NO_APPROVER` (Ask is Blocked and not built), evals pass
+    bot passes `INTERACTIVE` with `SLACKBOT_V2_ENABLED` on, else
+    `NO_APPROVER` (the runtime makes it `NO_APPROVER` for the
+    anonymous user, so Ask is Blocked and not built there), evals pass
     `RUN_WITHOUT_ASKING` (Ask runs), and
     `server/query_and_chat/chat_backend.py:handle_send_chat_message` passes
     `NO_APPROVER` for the Discord bot's service API key. Authentication marks that key
@@ -1940,9 +1993,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ## Known issues
 
-- The Slack and Discord bots have no approval buttons, so they get no Ask
-  action. An admin sets an action to Allow, or the agent sets it to Allow, to
-  let a bot run it.
+- The Discord bot, and the Slack bot in a public channel, get no Ask action.
+  An admin sets an action to Allow, or the agent sets it to Allow, to let them
+  run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
 - No listing of an MCP server with an individual sign-in is authoritative

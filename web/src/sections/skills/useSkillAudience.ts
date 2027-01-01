@@ -74,9 +74,18 @@ export function useSkillAudience() {
   /** The Source and Audience facts, and a Groups fact when a group has
    * access. The page names the owner, so a private item says so in words.
    * A plain Required audience repeats the Required badge beside the title,
-   * so it is left out. */
-  function facts(skill: Skill): DetailFact[] {
+   * so it is left out. With `ownerInHeader`, a Source that only repeats the
+   * header's "by <owner>" is left out too; a marketplace still shows. */
+  function facts(
+    skill: Skill,
+    { ownerInHeader = false }: { ownerInHeader?: boolean } = {}
+  ): DetailFact[] {
     const sourceFact = { label: sourceCopy("label"), value: source(skill) };
+    const repeatsOwner =
+      ownerInHeader &&
+      skill.source !== "builtin" &&
+      skillSource(skill).kind !== "marketplace";
+    const sourceFacts = repeatsOwner ? [] : [sourceFact];
     if (skill.source === "builtin")
       return [
         sourceFact,
@@ -102,10 +111,10 @@ export function useSkillAudience() {
         skill.required_for_user &&
         skill.public_permission !== null &&
         skill.installation_policy === "REQUIRED"
-        ? [sourceFact]
-        : [sourceFact, audience];
+        ? sourceFacts
+        : [...sourceFacts, audience];
     return [
-      sourceFact,
+      ...sourceFacts,
       audience,
       {
         label: t("groups.title"),

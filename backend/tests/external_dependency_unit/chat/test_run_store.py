@@ -77,6 +77,7 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
+    resumable_parked_runs,
 )
 from onyx.db.chat_inputs import (
     agent_result_states,
@@ -174,7 +175,8 @@ def open_question(chat_session_id: UUID, response_id: int) -> None:
 
 @pytest.fixture
 def branch(db_session: Session) -> Generator[tuple[UUID, int], None, None]:
-    chat = ChatSession(id=uuid4(), description="checkpoint test")
+    # Every chat that runs a turn has an agent; the store below runs as 0.
+    chat = ChatSession(id=uuid4(), description="checkpoint test", persona_id=0)
     db_session.add(chat)
     db_session.flush()
     question = ChatMessage(
@@ -888,6 +890,47 @@ def test_transfer_rejects_input_missing_from_history_before_handoff(
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is None
     finally:
         assert coordinator.close(timeout=10)
+
+
+@pytest.mark.parametrize("parked_program", [False, True])
+def test_checkpoint_saves_the_tool_family_only_with_a_parked_program(
+    branch: tuple[UUID, int], user_message: UserMessage, parked_program: bool
+) -> None:
+    """Only a parked program calls the host turn's sandbox shell by name, so
+    only its checkpoint limits the run to the host's tool family."""
+    owner = store(branch)
+    owner._tool_family = ToolFamily.CLAUDE
+    owner._sandbox_tools = True
+    coordinator = AgentCoordinator()
+    view = owner.bind(
+        coordinator, build_agent=never_restore("The test only reads the checkpoint")
+    )
+    agent = fake_agent(
+        lambda *_: calls(call("question", "ask")),
+        agent_id=str(branch[0]),
+        tools=[ask_tool()],
+    )
+    run = agent.start(messages=[user_message], max_steps=2, coordinator=view)
+
+    def files(checkpoint: ExecutionCheckpoint, *, session_id: UUID) -> list[str]:
+        dumps = persist_checkpoint_files(checkpoint, session_id=session_id)
+        # A parked program's dump, which only its checkpoint holds.
+        return [*dumps, f"missing-dump-{uuid4()}"] if parked_program else dumps
+
+    try:
+        assert run.wait_until_settled(timeout=10).status == RunStatus.SUSPENDED
+        assert run.wait_for_idle(timeout=10)
+        with patch("onyx.chat.run_store.persist_checkpoint_files", side_effect=files):
+            owner.handoff(run.id)
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            parked = resumable_parked_runs(session, branch[0])
+        assert [(run.response_id, run.tool_family) for run in parked] == [
+            (branch[1], ToolFamily.CLAUDE if parked_program else None)
+        ]
+    finally:
+        coordinator.close(timeout=1)
 
 
 @pytest.mark.parametrize("cancel_paused", [False, True])

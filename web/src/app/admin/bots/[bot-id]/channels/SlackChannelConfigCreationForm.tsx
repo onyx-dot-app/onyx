@@ -88,6 +88,9 @@ export const SlackChannelConfigCreationForm = ({
           respond_to_bots:
             existingSlackChannelConfig?.channel_config?.respond_to_bots ||
             false,
+          require_tag_in_threads:
+            existingSlackChannelConfig?.channel_config
+              ?.require_tag_in_threads || false,
           show_continue_in_web_ui:
             existingSlackChannelConfig?.channel_config
               ?.show_continue_in_web_ui ?? !isUpdate,
@@ -139,6 +142,7 @@ export const SlackChannelConfigCreationForm = ({
           questionmark_prefilter_enabled: Yup.boolean().required(),
           respond_tag_only: Yup.boolean().required(),
           respond_to_bots: Yup.boolean().required(),
+          require_tag_in_threads: Yup.boolean().required(),
           is_ephemeral: Yup.boolean().required(),
           show_continue_in_web_ui: Yup.boolean().required(),
           enable_auto_filters: Yup.boolean().required(),

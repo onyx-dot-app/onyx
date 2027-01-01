@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/accordion";
 import { CheckboxField } from "@/refresh-components/form/LabeledCheckboxField";
 import { isPermSynced } from "@/lib/connectors/accessType";
+import { agentEditHref } from "@/lib/customize/paths";
 
 export interface SlackChannelConfigFormFieldsProps {
   isUpdate: boolean;
@@ -391,7 +392,7 @@ export function SlackChannelConfigFormFields({
                     <button
                       type="button"
                       onClick={() =>
-                        navigation.go(`/app/agents/edit/${persona.id}`)
+                        navigation.go(agentEditHref(persona.id, "customize"))
                       }
                       key={persona.id}
                       className="p-2 bg-background-100 cursor-pointer rounded-md flex items-center gap-2"
@@ -527,6 +528,11 @@ export function SlackChannelConfigFormFields({
                 name="respond_tag_only"
                 label={t("form.respondTagOnly.label")}
                 tooltip={t("form.respondTagOnly.tooltip")}
+              />
+              <CheckboxField
+                name="require_tag_in_threads"
+                label={t("form.requireTagInThreads.label")}
+                tooltip={t("form.requireTagInThreads.tooltip")}
               />
               <CheckboxField
                 name="respond_to_bots"

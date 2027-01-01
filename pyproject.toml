@@ -113,7 +113,7 @@ backend = [
     "requests==2.33.0",
     "requests-oauthlib==2.0.0",
     "simple-salesforce==1.12.6",
-    "slack-sdk==3.20.2",
+    "slack-sdk==3.48.0",
     "SQLAlchemy==2.0.50",
     "starlette==1.3.1",
     "supervisor==4.3.0",

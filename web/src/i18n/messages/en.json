@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "Total Unique Users"
-      },
-      "unknownError": {
-        "message": "An unknown error occurred"
       }
     },
     "agents": {
@@ -610,52 +607,11 @@
           "ariaLabel": "Expand section"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Are you sure you want to delete <emphasis>{name}</emphasis>? This action cannot be undone."
-        },
-        "header": {
-          "title": "Delete Agent"
-        },
-        "submitButton": {
-          "label": "Delete"
-        }
-      },
       "emptyState": {
         "description": "No agents match the current search.",
-        "title": "No agents found"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Featured agents appear at the top of the explore agents list and are automatically pinned to the sidebar for new users with access. Use this to highlight recommended agents across your organization."
-        },
-        "addHeader": {
-          "title": "Feature {name}"
-        },
-        "featureButton": {
-          "label": "Feature"
-        },
-        "removeBody": {
-          "description": "This will remove {name} from the featured section on top of the explore agents list. New users will no longer see it pinned to their sidebar, but existing pins are unaffected."
-        },
-        "removeHeader": {
-          "title": "Remove {name} from Featured"
-        },
-        "unfeatureButton": {
-          "label": "Unfeature"
-        }
-      },
-      "header": {
-        "description": "Customize AI behavior and knowledge with agents. Manage agents in your organization.",
-        "title": "Agents"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "This does not change who can access this agent."
-        }
-      },
-      "newAgentButton": {
-        "label": "New Agent"
+        "title": "No agents found",
+        "filterDescription": "No agents match these filters. Try a different filter or search.",
+        "noAgents": "Create an agent to add it to your organization."
       },
       "reorderError": {
         "message": "Failed to update agent order"
@@ -667,86 +623,50 @@
         "editAgentButton": {
           "label": "Edit Agent"
         },
-        "genericError": {
-          "message": "An error occurred"
-        },
-        "listItem": {
-          "title": "List Agent"
-        },
-        "menuButton": {
-          "ariaLabel": "Agent actions"
-        },
-        "relistAgentButton": {
-          "label": "Re-list Agent"
-        },
-        "removeFeaturedButton": {
-          "label": "Remove Featured"
-        },
-        "setFeaturedButton": {
-          "label": "Set as Featured"
-        },
         "shareItem": {
           "title": "Share"
-        },
-        "statsItem": {
-          "title": "Stats"
-        },
-        "unlistItem": {
-          "title": "Unlist Agent"
-        },
-        "updateSuccess": {
-          "message": "{name} updated successfully."
         }
       },
       "search": {
         "placeholder": "Search agents..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "Featured"
-          },
-          "private": {
-            "label": "Private"
-          },
-          "public": {
-            "label": "Organization"
-          },
-          "shared": {
-            "label": "Shared"
-          },
-          "unlisted": {
-            "label": "Unlisted"
-          }
-        },
-        "accessColumn": {
-          "header": "Access"
-        },
-        "createdBy": {
-          "system": {
-            "label": "System"
-          }
-        },
         "createdByColumn": {
           "header": "Created By"
         },
-        "descriptionColumn": {
-          "header": "Description"
-        },
         "nameColumn": {
           "header": "Name"
+        },
+        "selectReason": {
+          "noEditAccess": "You can only select agents that you can share or delete."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible via direct link, and to users who have previously used or pinned them."
-        },
-        "header": {
-          "title": "Unlist *{name}*"
-        },
-        "submitButton": {
-          "label": "Unlist"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {# agent updated} other {# agents updated}}",
+        "failed": "Could not update agents. Try again.",
+        "partialFailure": "{count, plural, one {# agent could not be updated} other {# agents could not be updated}}",
+        "deleted": "{count, plural, one {# agent deleted} other {# agents deleted}}",
+        "deleteFailure": "{count, plural, one {# agent could not be deleted} other {# agents could not be deleted}}",
+        "deleteTitle": "{count, plural, one {Delete # agent?} other {Delete # agents?}}",
+        "deleteDescription": "{count, plural, one {This removes the selected agent for everyone who has access. This cannot be undone.} other {This removes all # selected agents for everyone who has access. This cannot be undone.}}",
+        "deleteOneTitle": "Delete {name}?",
+        "deleteOneDescription": "This removes the agent for everyone who has access. This cannot be undone.",
+        "shareTitle": "{count, plural, one {Update Access for # Agent} other {Update Access for # Agents}}",
+        "shareDescription": "Apply these changes to every selected agent. Settings left unchanged keep their current values.",
+        "availabilityDescription": "Choose how members get the selected agents. This applies when everyone in the organization can access an agent.",
+        "addAccessDescription": "Add these people and groups to every selected agent. People and groups you list get the chosen permission. Everyone else keeps their current access.",
+        "apply": "{count, plural, one {Apply to # agent} other {Apply to # agents}}"
+      },
+      "ownerFilter": {
+        "label": "Filter by owner",
+        "all": "All owners",
+        "groups": "Groups",
+        "people": "People",
+        "none": "No owner"
+      },
+      "accessFilter": {
+        "label": "Filter by access",
+        "all": "All access"
       }
     },
     "analytics": {
@@ -1324,7 +1244,7 @@
         "title": "Default Language"
       },
       "disableDefaultChat": {
-        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [featured agents](/admin/agents) to help new users get started.",
+        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [agents](/admin/agents) to On by default to help new users get started.",
         "title": "Always Start with an Agent"
       },
       "fileLimits": {
@@ -1386,7 +1306,8 @@
             "citationNote": "Only included when search tools are used.",
             "currentDatetime": "`{token}` - Current date and day of the week in a human-readable format.",
             "intro": "You can use the following placeholders in your prompt:",
-            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages."
+            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages.",
+            "diagramGuidance": "`{token}` - That the web app shows Mermaid code blocks as diagrams. Empty in Slack and other apps."
           },
           "restoreTooltip": "Restore default",
           "saveButton": {
@@ -8009,6 +7930,10 @@
         "removedDocumentSets": {
           "toast": "We removed one or more document sets from your selection because they are no longer valid. Please review and update your configuration."
         },
+        "requireTagInThreads": {
+          "label": "Require @OnyxBot in Threads",
+          "tooltip": "If set, replies in a thread that OnyxBot answered need a tag. If not set, OnyxBot reads every reply in its threads and answers the replies that are for it. Replies to private answers always need a tag."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Disabled while 'Respond to user in a private (ephemeral) message' is on — ephemeral responses target a single user only."
@@ -10800,7 +10725,7 @@
   "agents": {
     "card": {
       "edit": {
-        "tooltip": "Edit Agent"
+        "tooltip": "Edit agent"
       },
       "pin": {
         "tooltip": "Pin to Sidebar"
@@ -10809,18 +10734,14 @@
         "message": "Couldn't update the pin. Try again."
       },
       "share": {
-        "tooltip": "Share Agent"
+        "tooltip": "Share"
       },
       "unpin": {
         "tooltip": "Unpin from Sidebar"
-      },
-      "viewStats": {
-        "tooltip": "View Agent Stats"
       }
     },
     "editor": {
       "actions": {
-        "description": "Tools and capabilities available for this agent to use.",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
           "title": "Image Generation",
@@ -10830,16 +10751,25 @@
         },
         "openUrl": {
           "description": "Fetch and read content from web URLs.",
-          "title": "Open URL"
+          "title": "Open URL",
+          "unavailable": {
+            "tooltip": "An admin turned this tool off for your organization."
+          }
         },
-        "title": "Actions",
         "webSearch": {
           "description": "Search the web for real-time information and up-to-date results.",
-          "title": "Web Search"
-        }
+          "title": "Web Search",
+          "unavailable": {
+            "tooltip": "Web search requires a connected search engine. If you have access, connect one under Admin Panel > Web Search, or ask an admin."
+          }
+        },
+        "loadFailed": "The tool list did not load. Reload the page to try again."
       },
       "advanced": {
-        "description": "Fine-tune agent prompts and knowledge.",
+        "allowDelegation": {
+          "description": "{appName} reads the description to decide when to call this agent. This setting needs a description.",
+          "title": "Let {appName} Call This Agent"
+        },
         "overwritePrompt": {
           "suffix": "(Not Recommended)",
           "title": "Overwrite System Prompt"
@@ -10848,8 +10778,7 @@
           "description": "Append a brief reminder to the prompt messages. Use this to remind the agent if you find that it tends to forget certain instructions as the chat progresses. This should be brief and not interfere with the user messages.",
           "placeholder": "Remember, I want you to always format your response as a numbered list.",
           "title": "Reminders"
-        },
-        "title": "Advanced Options"
+        }
       },
       "argumentOverrides": {
         "title": "Tool Argument Overrides",
@@ -10888,14 +10817,15 @@
         },
         "uploadImage": {
           "label": "Upload Image"
+        },
+        "default": {
+          "label": "Default avatar"
         }
       },
       "delete": {
         "button": {
           "label": "Delete Agent"
-        },
-        "description": "Anyone using this agent will no longer be able to access it.",
-        "title": "Delete This Agent"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10834,7 @@
         },
         "title": "Delete Agent"
       },
-      "filesModal": {
-        "description": "All files selected for this agent",
-        "placeholderName": "File {id}",
-        "title": "User Files"
-      },
       "general": {
-        "avatar": {
-          "title": "Agent Avatar"
-        },
         "descriptionField": {
           "placeholder": "What does this agent do?",
           "title": "Description"
@@ -10926,11 +10848,7 @@
         "create": {
           "label": "Create"
         },
-        "createTitle": "Create Agent",
-        "editTitle": "Edit Agent",
-        "save": {
-          "label": "Save"
-        }
+        "createTitle": "Create agent"
       },
       "page": {
         "ariaLabel": "Agents Editor Page"
@@ -10946,35 +10864,11 @@
           "title": "Conversation Starters"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "Please fix the errors in the form before saving.",
-        "noChanges": "No changes have been made.",
-        "saving": "Saving changes...",
-        "uploading": "Please wait for files to finish uploading."
-      },
       "share": {
-        "feature": {
-          "description": "Show this agent at the top of the explore agents list and automatically pin it to the sidebar for new users with access.",
-          "privateNotice": {
-            "title": "This agent is private to you and will only be featured for yourself."
-          },
-          "title": "Feature This Agent",
-          "unlistedWarning": {
-            "title": "This agent is unlisted and won't be shown in the featured list."
-          }
-        },
         "labels": {
           "description": "Add labels and categories to help people better discover this agent.",
           "placeholder": "Add labels..."
-        },
-        "share": {
-          "button": {
-            "label": "Share"
-          },
-          "description": "with other users, groups, or everyone in your organization.",
-          "title": "Share This Agent"
-        },
-        "title": "Share Agent"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10888,15 @@
         "deleteFailed": "Failed to delete agent: {error}",
         "deleted": "Agent deleted successfully",
         "genericError": "An error occurred: {error}",
-        "noResponse": "no response received",
         "sharingFailed": "Agent created, but sharing failed: {error}",
-        "toggleListedFailed": "Failed to toggle visibility",
         "unknownDetail": "unknown error",
-        "unknownError": "Unknown error",
-        "updateFailed": "Failed to update agent - {detail}",
-        "updated": "Agent \"{name}\" updated successfully"
+        "unknownError": "Unknown error"
       },
       "validation": {
         "cutoffInFuture": "Knowledge cutoff date must be today or earlier.",
         "descriptionMax": "Description must be {max} characters or less",
         "nameRequired": "Agent name is required.",
         "starterMax": "Conversation starter must be {max} characters or less"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Relist Agent"
-          },
-          "description": "Relisted agents appear in the explore agents list again.",
-          "title": "Relist This Agent"
-        },
-        "unlist": {
-          "button": {
-            "label": "Unlist Agent"
-          },
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible.",
-          "title": "Unlist This Agent"
-        }
       },
       "warnings": {
         "openUrl": "Web Search without the ability to open URLs can lead to significantly worse web based results."
@@ -11037,8 +10911,7 @@
           "agentDefault": "Use the agent default"
         },
         "default": {
-          "description": "Applies to each action with no setting of its own, also to actions that the integration adds later.",
-          "title": "Default for Other Actions"
+          "unset": "Not set. Each action uses the integration setting."
         },
         "description": "Give the agent integrations. Each action uses the integration setting unless you pick another one.",
         "effective": "{policy, select, allow {Allows} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
@@ -11046,14 +10919,15 @@
         "loadFailed": "Could not load the integrations.",
         "lock": {
           "adminBlocked": "Allow is not available: an admin blocked this action.",
-          "alwaysAsks": "Allow is not available: Onyx asks for approval for each of these requests.",
           "adminFinal": "Allow is not available: the admin setting of this integration is final."
         },
         "noActions": "This integration has no actions yet.",
         "notVisible": "You cannot see the actions of this integration. Its settings stay as they are.",
         "title": "Integrations",
         "add": {
-          "placeholder": "Add an integration"
+          "placeholder": "Search integrations",
+          "title": "Add Integration",
+          "description": "Give the agent the actions of a connected integration."
         },
         "remove": {
           "ariaLabel": "Remove {integration}"
@@ -11069,43 +10943,14 @@
         },
         "openIntegration": {
           "label": "Open {integration} actions"
+        },
+        "actionCount": "{count, plural, one {# action} other {# actions}}",
+        "columns": {
+          "result": "Result"
+        },
+        "followSetting": {
+          "label": "Other settings for {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "All Actions"
-        },
-        "multiple": {
-          "label": "{count} selected"
-        },
-        "search": {
-          "placeholder": "Filter actions..."
-        },
-        "title": "Actions"
-      },
-      "creator": {
-        "all": {
-          "label": "Everyone"
-        },
-        "me": {
-          "description": "Me"
-        },
-        "multiple": {
-          "label": "{count} people"
-        },
-        "search": {
-          "placeholder": "Created by..."
-        },
-        "single": {
-          "label": "By {email}"
-        },
-        "title": "Created by"
-      },
-      "label": "Filter",
-      "search": {
-        "placeholder": "Search people and actions"
       }
     },
     "modals": {
@@ -11195,6 +11040,7 @@
         "toasts": {
           "accessRemoved": "Access removed.",
           "ownershipTransferred": "Ownership transferred.",
+          "policyNotSaved": "Sharing updated, but availability was not saved: {error}",
           "sharingUpdated": "Sharing updated."
         },
         "transfer": {
@@ -11213,16 +11059,16 @@
         },
         "organizationAccess": {
           "title": "Everyone in the organization"
+        },
+        "policy": {
+          "title": "Availability",
+          "description": "Choose how members get this agent.",
+          "groupSection": "Availability for {name}",
+          "sameAsEveryone": "Same as everyone",
+          "groupSummary": "Availability: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "No Actions"
-          },
-          "title": "Actions & Tools",
-          "noAccess": "You cannot use this integration. A chat with this agent runs without it."
-        },
         "conversationStarters": {
           "title": "Conversation Starters"
         },
@@ -11230,85 +11076,77 @@
           "description": "This model will be used by {appName} by default in your chats.",
           "title": "Default Model"
         },
-        "featured": {
-          "label": "Featured"
-        },
-        "instructions": {
-          "title": "Instructions"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "No Knowledge"
-          },
-          "title": "Knowledge"
-        },
         "knowledgeCutoff": {
           "description": "Documents with a last-updated date prior to this will be ignored.",
           "title": "Knowledge Cutoff Date"
         },
-        "moreInfo": {
-          "title": "More Info"
-        },
         "overwritePrompts": {
-          "description": "Remove the base system prompt which includes useful instructions (e.g. \"You can use Markdown tables\"). This may affect response quality.",
-          "title": "Overwrite System Prompts"
+          "description": "Remove the base system prompt which includes useful instructions (e.g. \"You can use Markdown tables\"). This may affect response quality."
         },
-        "promptReminders": {
-          "title": "Prompt Reminders"
-        },
-        "public": {
-          "label": "Available to your organization"
+        "links": {
+          "chat": "Chat",
+          "copyAgentId": "Copy agent ID"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Agents you create, and agents shared with you, appear here.",
-        "filteredDescription": "No agents match the selected filters.",
-        "item": "agents"
-      },
-      "header": {
-        "title": "Agents"
-      },
       "newAgent": {
-        "label": "New",
-        "noPermission": {
-          "tooltip": "You don't have permission to create agents. Contact your admin to request access."
-        }
-      },
-      "page": {
-        "ariaLabel": "Agents Page"
-      },
-      "sections": {
-        "featured": {
-          "title": "Featured"
-        },
-        "mine": {
-          "title": "Created by you"
-        },
-        "others": {
-          "title": "Created by others"
-        }
-      },
-      "search": {
-        "placeholder": "Search agents"
+        "label": "Add"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insert user variable"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "by you",
-        "owner": "by {email}",
-        "group": "by {group}",
-        "onyx": "by Onyx"
+    "page": {
+      "loadFailed": "Could not load this agent.",
+      "files": "{count, plural, one {# uploaded file} other {# uploaded files}}",
+      "unusable": {
+        "label": "Not Available to You",
+        "value": "{names}. A chat with this agent runs without them."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "More for {name}",
-      "viewDetails": "View details"
+      "agentId": "Agent ID",
+      "avatar": {
+        "change": "Change avatar",
+        "saveFailed": "Couldn't save the avatar. Try again."
+      },
+      "tabs": {
+        "activity": "Activity",
+        "overview": "Overview",
+        "instructions": "Instructions",
+        "knowledge": "Knowledge",
+        "knowledgeCount": "Knowledge · {count}",
+        "tools": "Tools",
+        "toolsCount": "Tools · {count}",
+        "settings": "Settings"
+      },
+      "edit": {
+        "save": "Save",
+        "saved": "Saved the agent.",
+        "failed": "Couldn't save the agent: {detail}",
+        "uploading": "Wait for the files to finish uploading.",
+        "reloadFailed": "The page did not reload. Reload it to see the saved changes.",
+        "unsaved": "Unsaved changes",
+        "invalid": "Fix the marked fields, then save.",
+        "cancel": "Cancel"
+      },
+      "on": "On",
+      "knowledge": {
+        "documentSets": "Document Sets",
+        "sources": "Folders and Spaces",
+        "documents": "Documents",
+        "files": "Files"
+      },
+      "settings": {
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Loading…",
+        "modelUnavailable": "A model that is not available",
+        "modelLoadFailed": "The model did not load",
+        "globalDefaultModel": "Global Default ({model})"
+      },
+      "nothingSet": "Nothing is set on this tab.",
+      "create": {
+        "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
+        "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
+        "retryShare": "Share again"
+      }
     }
   },
   "auth": {
@@ -12007,6 +11845,11 @@
             "message": "Could not copy the link."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agent",
+        "newChat": "New Chat with {agent}",
+        "stop": "Stop Using {agent}"
       }
     },
     "banners": {
@@ -12129,7 +11972,8 @@
           "queuedPlaceholder": "Press up to edit queued messages",
           "searchPlaceholder": "Search connected sources",
           "speakingPlaceholder": "{appName} is speaking...",
-          "readOnlyPlaceholder": "Read-only"
+          "readOnlyPlaceholder": "Read-only",
+          "agentPlaceholder": "Ask anything, or @ an agent"
         },
         "sendButton": {
           "processingFilesTooltip": "Waiting for attached file(s) to finish processing",
@@ -12146,17 +11990,20 @@
           "chooseResponseHint": "Choose a response before queueing a message.",
           "incognitoHint": "Wait for the response to finish in incognito chat.",
           "sendHint": "Send at the next step of this response",
+          "queueHint": "Send after this response finishes",
           "interruptHint": "Interrupt current work and send this message",
           "interruptLabel": "Interrupt",
           "waitHint": "Wait for the response to finish."
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
+        "questionAgentsHint": "Answers to the agent's questions can't name agents. Remove the agents to answer.",
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
         },
         "setUpProvider": {
           "label": "Set Up AI Provider"
-        }
+        },
+        "agentsNeedOneModelHint": "A message that names agents runs with one model. Remove the other models to send it."
       },
       "baseInputBar": {
         "input": {
@@ -12188,6 +12035,12 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "agentsGroup": {
+          "label": "Agents"
+        },
+        "placeholdersGroup": {
+          "label": "Placeholders"
         }
       },
       "microphoneButton": {
@@ -12227,7 +12080,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Remove {name}"
-          }
+          },
+          "missingSkill": "You do not have this skill. Remove it, or ask an admin for access.",
+          "skillNotForEveryone": "Some people do not have this skill. For them, this text does nothing."
         },
         "pasteTile": {
           "ariaLabel": "Pasted text: {preview}, {meta}",
@@ -12237,6 +12092,11 @@
         },
         "taskBox": {
           "ariaLabel": "Task: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "You have no value for this now. Onyx leaves it empty.",
+          "guidanceTooltip": "Onyx puts its own guidance here.",
+          "unknownTooltip": "Invalid placeholder. It stays as text."
         }
       },
       "queuedMessageBar": {
@@ -12292,6 +12152,12 @@
             "description": "You approve each action that asks."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Today's date and weekday",
+        "reminderTag": "How to read system reminders",
+        "diagramGuidance": "That the web app shows Mermaid diagrams",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -13392,6 +13258,12 @@
         "stopButton": {
           "tooltip": "Stop playback"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agent",
+        "regenerateTurn": "Run the whole message again",
+        "open": "Open the work of {name}",
+        "failed": "{name} could not finish its answer."
       }
     },
     "modals": {
@@ -14652,6 +14524,12 @@
       "questionName": "A question",
       "previous": "Previous request ({position} of {count})",
       "next": "Next request ({position} of {count})"
+    },
+    "agentMention": {
+      "noAccess": "You cannot use an agent that this message names. Ask the agent's owner to share it with you.",
+      "projectChat": "A project chat cannot run other agents.",
+      "incognitoChat": "An incognito chat cannot run other agents.",
+      "tooManyAgents": "A message can name at most 5 agents."
     }
   },
   "common": {
@@ -16821,9 +16699,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agents"
-      },
       "chat": {
         "label": "Chats"
       },
@@ -16835,15 +16710,6 @@
       "adminPanel": {
         "label": "Admin Panel"
       },
-      "agents": {
-        "title": "Agents",
-        "empty": {
-          "text": "No pinned agents"
-        }
-      },
-      "exploreAgents": {
-        "label": "Explore Agents"
-      },
       "moveChatError": {
         "message": "Failed to move chat. Please try again."
       },
@@ -16853,6 +16719,15 @@
       },
       "newSession": {
         "label": "New Session"
+      },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "Show less"
+        },
+        "showMore": {
+          "label": "Show more"
+        },
+        "title": "Pinned Agents"
       },
       "projects": {
         "title": "Projects"
@@ -16874,9 +16749,6 @@
       },
       "shared": {
         "title": "Shared"
-      },
-      "pinned": {
-        "title": "Pinned"
       }
     },
     "chatButton": {
@@ -16913,6 +16785,9 @@
       },
       "pin": {
         "label": "Pin"
+      },
+      "pinned": {
+        "label": "Pinned"
       },
       "pinError": {
         "message": "Could not pin"
@@ -18172,7 +18047,8 @@
     "tabs": {
       "skills": "Skills",
       "integrations": "Integrations",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agents"
     },
     "skills": {
       "loadFailed": "Could not load your skills.",
@@ -18260,14 +18136,14 @@
       "description": "Description",
       "noDescription": "No description.",
       "notFound": "Not available",
-      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} other {item}} is not available to you, or it was removed.",
+      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} agent {agent} other {item}} is not available to you, or it was removed.",
       "source": {
         "label": "Source",
         "status": "Status"
       },
       "header": {
-        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} other {item}}",
-        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} other {item}}",
+        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} agent {agent} other {item}}",
+        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} agent {agent} other {item}}",
         "manageInAdmin": "Manage in Admin",
         "tryInChat": "Try in chat",
         "moreActions": "More actions"
@@ -18361,7 +18237,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Your skills} integrations {Your integrations} other {Your plugins}}",
+          "yours": "{tab, select, skills {Your skills} integrations {Your integrations} agents {Your agents} other {Your plugins}}",
           "organization": "From your organization",
           "marketplaces": "From your marketplaces",
           "onyx": "From Onyx"
@@ -18404,7 +18280,7 @@
           "managePlugin": "Manage plugin",
           "viewPlugin": "View plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} other {This integration is required by your organization.}}"
+        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} agent {This agent is required by your organization.} other {This integration is required by your organization.}}"
       }
     },
     "adminSource": {
@@ -18421,6 +18297,22 @@
     "builtinNames": {
       "pptx": "Presentations",
       "hostedPage": "Published artifacts"
+    },
+    "agents": {
+      "description": "Assistants with their own instructions, knowledge and tools.",
+      "search": "Search agents",
+      "item": "agents",
+      "loadFailed": "Could not load agents.",
+      "empty": {
+        "title": "No agents yet",
+        "description": "Agents you create, and agents shared with you, appear here."
+      },
+      "noMatches": {
+        "title": "No matching agents",
+        "description": "Try another search.",
+        "clear": "Clear search"
+      },
+      "adminSettings": "Manage agents for your organization"
     }
   },
   "scheduledTasks": {

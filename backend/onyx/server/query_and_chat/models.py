@@ -20,7 +20,7 @@ from onyx.browser_extension.models import (
     Installation,
 )
 from onyx.chat.mention_models import Mentions, RecordedMention
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import DocumentSource, MessageType, QAFeedbackType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
 from onyx.db.enums import (
     ApprovalDecidedVia,
@@ -203,7 +203,10 @@ class SendMessageRequest(BaseModel):
             "names a chat skill; its SKILL.md, as it is when the question is "
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
-            "message text never tags anything."
+            "message text never tags anything. An `agent` mention names an agent "
+            "that answers this message as a subagent, also in a new chat's "
+            "first message; the chat's agent stays the one that answers the "
+            "chat, and adds only what the agents' answers leave out."
         ),
     )
 
@@ -549,6 +552,11 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # The agent that answered an assistant message, kept after a delete.
+    persona_id: int | None = None
+    persona_name: str | None = None
+    persona_icon_name: str | None = None
+    persona_uploaded_image_id: str | None = None
     is_multi_model_response: bool = False
     # A context summary is saved under this response: the next message
     # continues from the summary, not the full history.
@@ -616,6 +624,20 @@ class ChatSubagent(BaseModel):
     activity_tool: str | None = None
     model: str | None = None
     duration_seconds: float | None = None
+    # The agent of a subagent that Onyx called or that the user named.
+    persona_id: int | None = None
+    # That agent's current name. When the viewer cannot load the agent
+    # (deleted, or no access): the subagent's description, which is its task
+    # for an agent that Onyx called and its name for an agent that the user
+    # named.
+    agent_name: str | None = None
+    # The user named the agent with `@`: its answer shows in the chat.
+    named_by_user: bool = False
+    # For a named agent, the response of its answer in the turn that named
+    # it: its first. A later continuation does not change it.
+    answer_run_id: int | None = None
+    # The user's vote on that answer.
+    current_feedback: QAFeedbackType | None = None
 
 
 class ChatSubagentHistory(BaseModel):

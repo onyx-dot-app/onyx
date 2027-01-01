@@ -56,7 +56,7 @@ test("the page shown is its window's place", () => {
 test("a place drops the one-shot prompt that opened the page", () => {
   at("/app?agentId=7&user-prompt=hello&submit-on-load=true&skills=a");
   renderHook(() => useRecordWindowPlace());
-  expect(getWindowPlaces().agents).toBe("/app?agentId=7");
+  expect(getWindowPlaces().chat).toBe("/app?agentId=7");
 });
 
 test("a chat becomes the Chats place once it loads as not incognito", async () => {
@@ -106,9 +106,9 @@ test("a page without the rail records no place", () => {
 test("a place that is not a page of this app sends the tab home", () => {
   at("/app/customize/plugins");
   // A stored place this app never writes, e.g. edited by hand.
-  rememberWindowPlace("agents", "//evil.example/app");
+  rememberWindowPlace("settings", "//evil.example/app");
   const view = renderHook(() => useRailLink());
-  expect(view.result.current("agents").href).toBe("/app/agents");
+  expect(view.result.current("settings").href).toBe("/app/settings/account");
 });
 
 test("Customize links directly to Skills until the user visits another tab", () => {

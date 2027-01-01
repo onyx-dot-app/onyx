@@ -88,6 +88,28 @@ Onyx can use your custom and built-in [Skills](/overview/core_features/skills) i
 
 To manage skills, select **Manage skills** in the **/** menu or open **Customize → Skills**.
 
+### Agents
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/agent_picker.webp"
+  alt="The @ menu in the message box, with a list of Agents"
+/>
+
+To chat with an [Agent](/overview/core_features/agents), start the chat from that Agent: select it in the sidebar, select **Chat** on its page or in its **…** menu, or use one of its starter prompts. The greeting shows the name of the Agent, and the chat uses its instructions, model, knowledge, and actions. To go back to Onyx before the first message, select the Agent's name in the greeting (**Stop Using**), or press Backspace in the empty message box.
+
+In any chat, also in its first message, type **@** and pick an Agent to ask that Agent about one message. Where **@** works, the empty message box says "Ask anything, or @ an agent". The list shows your pinned Agents first, then the Agents that you added or own, then the others, each in name order. It shows only the Agents that you can add. Admins manage other Agents in **Admin Panel → Agents**. Picking an Agent with **@** does not change the chat's own agent. The Agent appears as a tile in your message. When you send the message, the Agent answers as a subagent: it reads the chat, and it uses its own instructions, model, knowledge, and actions. Its full answer shows in the chat under its name. The chat's own agent then continues only if your message asks for more, for example "@Reviewer check this plan, then update the summary". You can name up to five Agents in one message, and they answer at the same time. A message that names Agents runs with one model. Incognito chats and Project chats do not offer Agents. While an Agent waits for your answer to its question, the message box does not offer Agents.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/agent_mention_answers.webp"
+  alt="Two Agents named in one message, each answer under the Agent's name with its own toolbar"
+/>
+
+To see the work of an Agent, such as its searches and tool calls, select the arrow in the toolbar under its answer.
+
+A link such as `/app?agentId=12` opens a new chat with that Agent. The number is the **Agent ID** on the Agent's **Overview** in **Customize → Agents**.
+
 ### Send while Onyx responds
 
 You can keep typing while Onyx generates an answer:
@@ -185,20 +207,19 @@ The Onyx chat workspace has three areas: the Window Rail on the far left, the ch
 
 The Window Rail on the far left switches between the main app windows:
 
-- **Chats**: your **Projects**, your **Pinned** chats and artifacts, **Shared** chats, and **Recents**.
-- **Agents**: your pinned Agents and the gallery to browse, use, and create custom [Agents](/overview/core_features/agents).
+- **Chats**: your **Pinned Agents**, your **Projects**, **Shared** chats, and **Recents**.
 - **Automations**: schedule prompts to run on a timer. See [Automations](/overview/core_features/automations).
-- **Customize**: manage your [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), and [Plugins](/overview/core_features/plugins).
+- **Customize**: manage your [Agents](/overview/core_features/agents), [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), and [Plugins](/overview/core_features/plugins).
 - **Admin Panel** (admins only) and your account menu at the bottom of the rail.
 
 Selecting another window returns to the last page you visited in it. Selecting the active window opens its home page. When the sidebar is folded (**Cmd/Ctrl+Shift+S**), hover over the active window tab to peek at its sidebar.
 
 ### Pin a chat
 
-To keep a chat in the **Pinned** section of the sidebar, open the chat's menu in the sidebar and select **Pin**. To remove the pin, select **Unpin** in the same menu.
+To keep a chat at the top of **Recents**, open the chat's menu in the sidebar and select **Pin**. To remove the pin, select **Unpin** in the same menu.
 
-- A pinned chat shows under **Pinned** and not under **Recents**. A pinned chat of a Project also stays in its Project.
-- The **Pinned** section shows your pinned chats and your pinned [artifacts](/overview/core_features/artifacts#use-the-artifact-options-menu) together, with the newest pin first. The section shows only when you have a pin.
+- A pin icon marks each pinned chat. When a chat needs your attention, its status icon shows instead. A pinned chat of a Project also stays in its Project.
+- Your pinned chats and your pinned [artifacts](/overview/core_features/artifacts#use-the-artifact-options-menu) show together, with the newest pin first. To unpin an artifact, hover over it in the sidebar and select the **X**.
 - The shortcuts for Recent chats skip a pinned chat.
 
 ### Chat header

@@ -83,15 +83,6 @@ class _AsyncSessionContextManager:
         return False
 
 
-@pytest.fixture(autouse=True)
-def _no_pinned_persona_seeding() -> Iterator[None]:
-    """Seeding needs a real session; these tests only cover registration logic."""
-    with patch(
-        "onyx.auth.users.seed_pinned_personas_from_featured", new_callable=AsyncMock
-    ):
-        yield
-
-
 @pytest.fixture
 def _env_security_settings() -> Iterator[None]:
     """The OAuth callback reads the security settings with no fallback, and

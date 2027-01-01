@@ -89,6 +89,8 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "interrupt_agent",
             "send_message",
             "wait_agent",
+            "ask_mentioned_agent",
+            "end_turn",
         ],
         question="request_user_input",
         scheduled_tasks=[
@@ -125,6 +127,8 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "interrupt_agent",
             "send_message",
             "wait_agents",
+            "ask_mentioned_agent",
+            "end_turn",
         ],
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],

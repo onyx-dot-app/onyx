@@ -43,7 +43,7 @@ OnyxBot enforces different document access rules depending on where you ask:
 
 - **Public channels**: Searches only indexed documents visible to an anonymous user (public or organization-wide sources), even if the person asking has broader permissions.
 - **Direct messages, slash commands, and ephemeral-reply channels**: Uses the Onyx account matching the sender's Slack email so that user's private document permissions apply.
-- **Integration actions**: OnyxBot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts in Slack. Only actions with the **Allow** policy run. Actions with the **Ask** or **Blocked** policy do not run.
+- **Integration actions**: Actions with the **Allow** policy run, and actions with the **Blocked** policy do not. The [new Slack bot](/admins/getting_started/slack_bot_setup#how-the-bot-answers) (preview) asks for [approval](/admins/plugins/mcp#approvals-in-chat) of actions with the **Ask** policy in DMs and private answers. In public channels, and with the current bot, these actions do not run.
 
 <Warning>
   Clicking **Share with Everyone** on an ephemeral reply posts that answer publicly in the channel without re-checking channel members' document permissions.

@@ -41,6 +41,7 @@ PREVIEW_CHARS = 500
 
 
 class FileReaderTool(Tool):
+    read_only = True
     rank = ToolRank.READ_FILE
     NAME = "read_file"
     # A chat can get files, and so this tool, after it starts.

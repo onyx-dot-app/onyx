@@ -596,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "Usuarios únicos totales"
-      },
-      "unknownError": {
-        "message": "Ocurrió un error desconocido"
       }
     },
     "agents": {
@@ -610,52 +607,11 @@
           "ariaLabel": "Expandir sección"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "¿Seguro que quieres eliminar <emphasis>{name}</emphasis>? Esta acción no se puede deshacer."
-        },
-        "header": {
-          "title": "Eliminar el agente"
-        },
-        "submitButton": {
-          "label": "Eliminar"
-        }
-      },
       "emptyState": {
         "description": "Ningún agente coincide con la búsqueda actual.",
-        "title": "No se encontraron agentes"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Los agentes destacados aparecen al principio de la lista de explorar agentes y se fijan automáticamente en la barra lateral de los usuarios nuevos con acceso. Usa esta opción para resaltar los agentes recomendados en toda tu organización."
-        },
-        "addHeader": {
-          "title": "Destacar {name}"
-        },
-        "featureButton": {
-          "label": "Destacar"
-        },
-        "removeBody": {
-          "description": "Esto quitará a {name} de la sección de destacados que aparece al principio de la lista de explorar agentes. Los usuarios nuevos ya no lo verán fijado en su barra lateral, pero los agentes ya fijados no cambian."
-        },
-        "removeHeader": {
-          "title": "Quitar {name} de los destacados"
-        },
-        "unfeatureButton": {
-          "label": "Dejar de destacar"
-        }
-      },
-      "header": {
-        "description": "Personaliza el comportamiento y el conocimiento de la IA con agentes. Gestiona los agentes de tu organización.",
-        "title": "Agentes"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "Esto no cambia quién puede acceder a este agente."
-        }
-      },
-      "newAgentButton": {
-        "label": "Nuevo agente"
+        "title": "No se encontraron agentes",
+        "filterDescription": "Ningún agente coincide con estos filtros. Prueba otro filtro u otra búsqueda.",
+        "noAgents": "Crea un agente para agregarlo a tu organización."
       },
       "reorderError": {
         "message": "No se pudo actualizar el orden de los agentes"
@@ -667,86 +623,50 @@
         "editAgentButton": {
           "label": "Editar el agente"
         },
-        "genericError": {
-          "message": "Ocurrió un error"
-        },
-        "listItem": {
-          "title": "Mostrar el agente en la lista"
-        },
-        "menuButton": {
-          "ariaLabel": "Acciones del agente"
-        },
-        "relistAgentButton": {
-          "label": "Volver a mostrar el agente en la lista"
-        },
-        "removeFeaturedButton": {
-          "label": "Quitar de los destacados"
-        },
-        "setFeaturedButton": {
-          "label": "Marcar como destacado"
-        },
         "shareItem": {
           "title": "Compartir"
-        },
-        "statsItem": {
-          "title": "Estadísticas"
-        },
-        "unlistItem": {
-          "title": "Quitar el agente de la lista"
-        },
-        "updateSuccess": {
-          "message": "{name} se actualizó correctamente."
         }
       },
       "search": {
         "placeholder": "Buscar agentes..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "Destacado"
-          },
-          "private": {
-            "label": "Privado"
-          },
-          "public": {
-            "label": "Organización"
-          },
-          "shared": {
-            "label": "Compartido"
-          },
-          "unlisted": {
-            "label": "Fuera de la lista"
-          }
-        },
-        "accessColumn": {
-          "header": "Acceso"
-        },
-        "createdBy": {
-          "system": {
-            "label": "Sistema"
-          }
-        },
         "createdByColumn": {
           "header": "Creado por"
         },
-        "descriptionColumn": {
-          "header": "Descripción"
-        },
         "nameColumn": {
           "header": "Nombre"
+        },
+        "selectReason": {
+          "noEditAccess": "Solo puedes seleccionar agentes que puedes compartir o eliminar."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "Los agentes fuera de la lista no aparecen en la lista de explorar agentes, pero siguen siendo accesibles por enlace directo y para los usuarios que ya los usaron o los fijaron."
-        },
-        "header": {
-          "title": "Quitar *{name}* de la lista"
-        },
-        "submitButton": {
-          "label": "Quitar de la lista"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {# agente actualizado} other {# agentes actualizados}}",
+        "failed": "No se pudieron actualizar los agentes. Inténtalo de nuevo.",
+        "partialFailure": "{count, plural, one {No se pudo actualizar # agente} other {No se pudieron actualizar # agentes}}",
+        "deleted": "{count, plural, one {# agente eliminado} other {# agentes eliminados}}",
+        "deleteFailure": "{count, plural, one {No se pudo eliminar # agente} other {No se pudieron eliminar # agentes}}",
+        "deleteTitle": "{count, plural, one {¿Eliminar # agente?} other {¿Eliminar # agentes?}}",
+        "deleteDescription": "{count, plural, one {Esto elimina el agente seleccionado para todas las personas con acceso. No se puede deshacer.} other {Esto elimina los # agentes seleccionados para todas las personas con acceso. No se puede deshacer.}}",
+        "deleteOneTitle": "¿Eliminar {name}?",
+        "deleteOneDescription": "Esto elimina el agente para todas las personas con acceso. No se puede deshacer.",
+        "shareTitle": "{count, plural, one {Actualizar acceso de # agente} other {Actualizar acceso de # agentes}}",
+        "shareDescription": "Aplica estos cambios a cada agente seleccionado. Los ajustes sin cambios conservan sus valores actuales.",
+        "availabilityDescription": "Elige cómo reciben los miembros los agentes seleccionados. Se aplica cuando todos en la organización pueden acceder a un agente.",
+        "addAccessDescription": "Agrega estas personas y grupos a cada agente seleccionado. Las personas y los grupos de la lista obtienen el permiso elegido. Los demás conservan su acceso actual.",
+        "apply": "{count, plural, one {Aplicar a # agente} other {Aplicar a # agentes}}"
+      },
+      "ownerFilter": {
+        "label": "Filtrar por propietario",
+        "all": "Todos los propietarios",
+        "groups": "Grupos",
+        "people": "Personas",
+        "none": "Sin propietario"
+      },
+      "accessFilter": {
+        "label": "Filtrar por acceso",
+        "all": "Todo el acceso"
       }
     },
     "analytics": {
@@ -1324,7 +1244,7 @@
         "title": "Idioma predeterminado"
       },
       "disableDefaultChat": {
-        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Define [agentes destacados](/admin/agents) para ayudar a los nuevos usuarios a empezar.",
+        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Configura [agentes](/admin/agents) como Activado por defecto para ayudar a los nuevos usuarios a empezar.",
         "title": "Empezar siempre con un agente"
       },
       "fileLimits": {
@@ -1386,7 +1306,8 @@
             "citationNote": "Solo se incluye cuando se usan herramientas de búsqueda.",
             "currentDatetime": "`{token}` - Fecha actual y día de la semana en un formato legible.",
             "intro": "Puedes usar los siguientes marcadores de posición en tu prompt:",
-            "reminderTag": "`{token}` - Instrucciones sobre cómo interpretar los recordatorios del sistema en los mensajes de los usuarios."
+            "reminderTag": "`{token}` - Instrucciones sobre cómo interpretar los recordatorios del sistema en los mensajes de los usuarios.",
+            "diagramGuidance": "`{token}` - Que la app web muestra los bloques de código Mermaid como diagramas. Vacío en Slack y otras apps."
           },
           "restoreTooltip": "Restaurar el valor predeterminado",
           "saveButton": {
@@ -8009,6 +7930,10 @@
         "removedDocumentSets": {
           "toast": "Quitamos uno o más conjuntos de documentos de tu selección porque ya no son válidos. Revisa y actualiza tu configuración."
         },
+        "requireTagInThreads": {
+          "label": "Requerir @OnyxBot en hilos",
+          "tooltip": "Si está activado, las respuestas en un hilo que OnyxBot respondió necesitan una mención. Si no, OnyxBot lee cada respuesta en sus hilos y contesta las que son para él. Las respuestas a respuestas privadas siempre necesitan una mención."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Desactivado mientras 'Responder al usuario con un mensaje privado (efímero)' esté activo: las respuestas efímeras se dirigen a un solo usuario."
@@ -10809,18 +10734,14 @@
         "message": "No se pudo actualizar el anclaje. Inténtalo de nuevo."
       },
       "share": {
-        "tooltip": "Compartir el agente"
+        "tooltip": "Compartir"
       },
       "unpin": {
         "tooltip": "Quitar de la barra lateral"
-      },
-      "viewStats": {
-        "tooltip": "Ver las estadísticas del agente"
       }
     },
     "editor": {
       "actions": {
-        "description": "Herramientas y capacidades disponibles para que este agente las use.",
         "imageGeneration": {
           "description": "Genera y manipula imágenes con herramientas impulsadas por IA.",
           "title": "Generación de imágenes",
@@ -10830,16 +10751,25 @@
         },
         "openUrl": {
           "description": "Obtén y lee contenido de URLs web.",
-          "title": "Abrir URL"
+          "title": "Abrir URL",
+          "unavailable": {
+            "tooltip": "Un administrador desactivó esta herramienta para su organización."
+          }
         },
-        "title": "Acciones",
         "webSearch": {
           "description": "Busca en la web información en tiempo real y resultados actualizados.",
-          "title": "Búsqueda web"
-        }
+          "title": "Búsqueda web",
+          "unavailable": {
+            "tooltip": "La búsqueda web necesita un motor de búsqueda conectado. Si tiene acceso, conecte uno en Panel de administración > Búsqueda web, o pídalo a un administrador."
+          }
+        },
+        "loadFailed": "La lista de herramientas no se cargó. Recargue la página para intentarlo de nuevo."
       },
       "advanced": {
-        "description": "Ajusta los prompts y el conocimiento del agente.",
+        "allowDelegation": {
+          "description": "{appName} lee la descripción para decidir cuándo llamar a este agente. Esta opción necesita una descripción.",
+          "title": "Permitir que {appName} llame a este agente"
+        },
         "overwritePrompt": {
           "suffix": "(No recomendado)",
           "title": "Sobrescribir el prompt del sistema"
@@ -10848,8 +10778,7 @@
           "description": "Añade un breve recordatorio a los mensajes del prompt. Úsalo para recordarle al agente si notas que tiende a olvidar ciertas instrucciones a medida que avanza el chat. Debe ser breve y no interferir con los mensajes del usuario.",
           "placeholder": "Recuerda, quiero que siempre des formato de lista numerada a tu respuesta.",
           "title": "Recordatorios"
-        },
-        "title": "Opciones avanzadas"
+        }
       },
       "argumentOverrides": {
         "title": "Valores fijos de argumentos de herramientas",
@@ -10888,14 +10817,15 @@
         },
         "uploadImage": {
           "label": "Subir imagen"
+        },
+        "default": {
+          "label": "Avatar predeterminado"
         }
       },
       "delete": {
         "button": {
           "label": "Eliminar agente"
-        },
-        "description": "Cualquiera que use este agente ya no podrá acceder a él.",
-        "title": "Eliminar este agente"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10904,15 +10834,7 @@
         },
         "title": "Eliminar agente"
       },
-      "filesModal": {
-        "description": "Todos los archivos seleccionados para este agente",
-        "placeholderName": "Archivo {id}",
-        "title": "Archivos del usuario"
-      },
       "general": {
-        "avatar": {
-          "title": "Avatar del agente"
-        },
         "descriptionField": {
           "placeholder": "¿Qué hace este agente?",
           "title": "Descripción"
@@ -10926,11 +10848,7 @@
         "create": {
           "label": "Crear"
         },
-        "createTitle": "Crear agente",
-        "editTitle": "Editar agente",
-        "save": {
-          "label": "Guardar"
-        }
+        "createTitle": "Crear agente"
       },
       "page": {
         "ariaLabel": "Página del editor de agentes"
@@ -10946,35 +10864,11 @@
           "title": "Iniciadores de conversación"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "Corrige los errores del formulario antes de guardar.",
-        "noChanges": "No se han realizado cambios.",
-        "saving": "Guardando los cambios...",
-        "uploading": "Espera a que los archivos terminen de subirse."
-      },
       "share": {
-        "feature": {
-          "description": "Muestra este agente en la parte superior de la lista de exploración de agentes y fíjalo automáticamente en la barra lateral para los nuevos usuarios con acceso.",
-          "privateNotice": {
-            "title": "Este agente es privado y solo se destacará para ti."
-          },
-          "title": "Destacar este agente",
-          "unlistedWarning": {
-            "title": "Este agente no está listado y no se mostrará en la lista de destacados."
-          }
-        },
         "labels": {
           "description": "Agrega etiquetas y categorías para ayudar a las personas a descubrir mejor este agente.",
           "placeholder": "Agregar etiquetas..."
-        },
-        "share": {
-          "button": {
-            "label": "Compartir"
-          },
-          "description": "con otros usuarios, grupos o todos en tu organización.",
-          "title": "Compartir este agente"
-        },
-        "title": "Compartir agente"
+        }
       },
       "starters": {
         "examples": {
@@ -10994,35 +10888,15 @@
         "deleteFailed": "No se pudo eliminar el agente: {error}",
         "deleted": "El agente se eliminó correctamente",
         "genericError": "Ocurrió un error: {error}",
-        "noResponse": "no se recibió respuesta",
         "sharingFailed": "Se creó el agente, pero falló el uso compartido: {error}",
-        "toggleListedFailed": "No se pudo cambiar la visibilidad",
         "unknownDetail": "error desconocido",
-        "unknownError": "Error desconocido",
-        "updateFailed": "No se pudo actualizar el agente - {detail}",
-        "updated": "El agente \"{name}\" se actualizó correctamente"
+        "unknownError": "Error desconocido"
       },
       "validation": {
         "cutoffInFuture": "La fecha límite de conocimiento debe ser hoy o anterior.",
         "descriptionMax": "La descripción debe tener {max} caracteres o menos",
         "nameRequired": "El nombre del agente es obligatorio.",
         "starterMax": "El iniciador de conversación debe tener {max} caracteres o menos"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Volver a listar"
-          },
-          "description": "Los agentes vueltos a listar aparecen de nuevo en la lista de exploración de agentes.",
-          "title": "Volver a listar este agente"
-        },
-        "unlist": {
-          "button": {
-            "label": "Quitar de la lista"
-          },
-          "description": "Los agentes no listados no aparecen en la lista de exploración de agentes, pero siguen siendo accesibles.",
-          "title": "Quitar este agente de la lista"
-        }
       },
       "warnings": {
         "openUrl": "La búsqueda web sin la capacidad de abrir URLs puede producir resultados web significativamente peores."
@@ -11037,8 +10911,7 @@
           "agentDefault": "Usar el valor predeterminado del agente"
         },
         "default": {
-          "description": "Se aplica a cada acción sin configuración propia, también a las acciones que la integración añada más adelante.",
-          "title": "Predeterminado para Otras Acciones"
+          "unset": "Sin definir. Cada acción usa la configuración de la integración."
         },
         "description": "Dale integraciones al agente. Cada acción usa la configuración de la integración, salvo que elijas otra.",
         "effective": "{policy, select, allow {Permite} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
@@ -11046,14 +10919,15 @@
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
           "adminBlocked": "Permitir no está disponible: un administrador bloqueó esta acción.",
-          "alwaysAsks": "Permitir no está disponible: Onyx pide aprobación para cada una de estas solicitudes.",
           "adminFinal": "Permitir no está disponible: la configuración del administrador de esta integración es definitiva."
         },
         "noActions": "Esta integración aún no tiene acciones.",
         "notVisible": "No puedes ver las acciones de esta integración. Su configuración se mantiene igual.",
         "title": "Integraciones",
         "add": {
-          "placeholder": "Agrega una integración"
+          "placeholder": "Buscar integraciones",
+          "title": "Añadir integración",
+          "description": "Da al agente las acciones de una integración conectada."
         },
         "remove": {
           "ariaLabel": "Quitar {integration}"
@@ -11069,43 +10943,14 @@
         },
         "openIntegration": {
           "label": "Abrir acciones de {integration}"
+        },
+        "actionCount": "{count, plural, one {# acción} other {# acciones}}",
+        "columns": {
+          "result": "Resultado"
+        },
+        "followSetting": {
+          "label": "Otras configuraciones para {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Todas las acciones"
-        },
-        "multiple": {
-          "label": "{count} seleccionadas"
-        },
-        "search": {
-          "placeholder": "Filtrar acciones..."
-        },
-        "title": "Acciones"
-      },
-      "creator": {
-        "all": {
-          "label": "Todos"
-        },
-        "me": {
-          "description": "Yo"
-        },
-        "multiple": {
-          "label": "{count} personas"
-        },
-        "search": {
-          "placeholder": "Creado por..."
-        },
-        "single": {
-          "label": "Por {email}"
-        },
-        "title": "Creado por"
-      },
-      "label": "Filtrar",
-      "search": {
-        "placeholder": "Buscar personas y acciones"
       }
     },
     "modals": {
@@ -11195,6 +11040,7 @@
         "toasts": {
           "accessRemoved": "Acceso quitado.",
           "ownershipTransferred": "Propiedad transferida.",
+          "policyNotSaved": "Se actualizó el uso compartido, pero no se guardó la disponibilidad: {error}",
           "sharingUpdated": "Uso compartido actualizado."
         },
         "transfer": {
@@ -11213,16 +11059,16 @@
         },
         "organizationAccess": {
           "title": "Todos en la organización"
+        },
+        "policy": {
+          "title": "Disponibilidad",
+          "description": "Elige cómo reciben los miembros este agente.",
+          "groupSection": "Disponibilidad para {name}",
+          "sameAsEveryone": "Igual que para todos",
+          "groupSummary": "Disponibilidad: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "Sin acciones"
-          },
-          "title": "Acciones y herramientas",
-          "noAccess": "No puedes usar esta integración. Un chat con este agente funciona sin ella."
-        },
         "conversationStarters": {
           "title": "Iniciadores de conversación"
         },
@@ -11230,85 +11076,77 @@
           "description": "{appName} usará este modelo de forma predeterminada en tus chats.",
           "title": "Modelo predeterminado"
         },
-        "featured": {
-          "label": "Destacado"
-        },
-        "instructions": {
-          "title": "Instrucciones"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "Sin conocimiento"
-          },
-          "title": "Conocimiento"
-        },
         "knowledgeCutoff": {
           "description": "Se ignorarán los documentos cuya fecha de última actualización sea anterior a esta.",
           "title": "Fecha límite del conocimiento"
         },
-        "moreInfo": {
-          "title": "Más información"
-        },
         "overwritePrompts": {
-          "description": "Quita el prompt base del sistema, que incluye instrucciones útiles (p. ej. \"Puedes usar tablas de Markdown\"). Esto puede afectar a la calidad de las respuestas.",
-          "title": "Sobrescribir los prompts del sistema"
+          "description": "Quita el prompt base del sistema, que incluye instrucciones útiles (p. ej. \"Puedes usar tablas de Markdown\"). Esto puede afectar a la calidad de las respuestas."
         },
-        "promptReminders": {
-          "title": "Recordatorios del prompt"
-        },
-        "public": {
-          "label": "Disponible para tu organización"
+        "links": {
+          "chat": "Chat",
+          "copyAgentId": "Copiar ID del agente"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Aquí aparecen los agentes que creas y los que se comparten contigo.",
-        "filteredDescription": "Ningún agente coincide con los filtros seleccionados.",
-        "item": "agentes"
-      },
-      "header": {
-        "title": "Agentes"
-      },
       "newAgent": {
-        "label": "Nuevo",
-        "noPermission": {
-          "tooltip": "No tienes permiso para crear agentes. Contacta a tu administrador para solicitar acceso."
-        }
-      },
-      "page": {
-        "ariaLabel": "Página de agentes"
-      },
-      "sections": {
-        "featured": {
-          "title": "Destacados"
-        },
-        "mine": {
-          "title": "Creados por ti"
-        },
-        "others": {
-          "title": "Creados por otros"
-        }
-      },
-      "search": {
-        "placeholder": "Buscar agentes"
+        "label": "Añadir"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insertar una variable de usuario"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "por ti",
-        "owner": "por {email}",
-        "group": "por {group}",
-        "onyx": "por Onyx"
+    "page": {
+      "loadFailed": "No se pudo cargar este agente.",
+      "files": "{count, plural, one {# archivo subido} other {# archivos subidos}}",
+      "unusable": {
+        "label": "No disponible para ti",
+        "value": "{names}. Un chat con este agente funciona sin ellas."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "Más para {name}",
-      "viewDetails": "Ver detalles"
+      "agentId": "ID del agente",
+      "avatar": {
+        "change": "Cambiar avatar",
+        "saveFailed": "No se pudo guardar el avatar. Inténtalo de nuevo."
+      },
+      "tabs": {
+        "activity": "Actividad",
+        "overview": "Resumen",
+        "instructions": "Instrucciones",
+        "knowledge": "Conocimiento",
+        "knowledgeCount": "Conocimiento · {count}",
+        "tools": "Herramientas",
+        "toolsCount": "Herramientas · {count}",
+        "settings": "Configuración"
+      },
+      "edit": {
+        "save": "Guardar",
+        "saved": "Agente guardado.",
+        "failed": "No se pudo guardar el agente: {detail}",
+        "uploading": "Espere a que terminen de subirse los archivos.",
+        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados.",
+        "unsaved": "Cambios sin guardar",
+        "invalid": "Corrija los campos marcados y luego guarde.",
+        "cancel": "Cancelar"
+      },
+      "on": "Activado",
+      "knowledge": {
+        "documentSets": "Conjuntos de documentos",
+        "sources": "Carpetas y espacios",
+        "documents": "Documentos",
+        "files": "Archivos"
+      },
+      "settings": {
+        "labels": "Etiquetas",
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
+        "modelLoading": "Cargando…",
+        "modelUnavailable": "Un modelo que no está disponible",
+        "modelLoadFailed": "El modelo no se cargó",
+        "globalDefaultModel": "Predeterminado global ({model})"
+      },
+      "nothingSet": "No hay nada configurado en esta pestaña.",
+      "create": {
+        "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",
+        "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas del borrador no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración:",
+        "retryShare": "Compartir de nuevo"
+      }
     }
   },
   "auth": {
@@ -12007,6 +11845,11 @@
             "message": "No se pudo copiar el enlace."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agente",
+        "newChat": "Nuevo chat con {agent}",
+        "stop": "Dejar de usar {agent}"
       }
     },
     "banners": {
@@ -12129,7 +11972,8 @@
           "queuedPlaceholder": "Pulsa la flecha arriba para editar los mensajes en cola",
           "searchPlaceholder": "Buscar en las fuentes conectadas",
           "speakingPlaceholder": "{appName} está hablando...",
-          "readOnlyPlaceholder": "Solo lectura"
+          "readOnlyPlaceholder": "Solo lectura",
+          "agentPlaceholder": "Pregunta lo que quieras, o usa @ para elegir un agente"
         },
         "sendButton": {
           "processingFilesTooltip": "Esperando a que terminen de procesarse los archivos adjuntos",
@@ -12146,17 +11990,20 @@
           "chooseResponseHint": "Elige una respuesta antes de poner un mensaje en cola.",
           "incognitoHint": "Espera a que termine la respuesta en el chat de incógnito.",
           "sendHint": "Enviar en el siguiente paso de esta respuesta",
+          "queueHint": "Enviar cuando termine esta respuesta",
           "interruptHint": "Interrumpir el trabajo actual y enviar este mensaje",
           "interruptLabel": "Interrumpir",
           "waitHint": "Espera a que termine la respuesta."
         },
         "questionAttachmentsHint": "Las respuestas a las preguntas del agente no pueden incluir archivos. Quita los archivos para responder.",
+        "questionAgentsHint": "Las respuestas a las preguntas del agente no pueden nombrar agentes. Quita los agentes para responder.",
         "readOnly": {
           "tooltip": "El playground es de solo lectura: su prueba ha terminado."
         },
         "setUpProvider": {
           "label": "Configurar proveedor de IA"
-        }
+        },
+        "agentsNeedOneModelHint": "Un mensaje que nombra agentes se ejecuta con un modelo. Quita los otros modelos para enviarlo."
       },
       "baseInputBar": {
         "input": {
@@ -12188,6 +12035,12 @@
         },
         "manageSkills": {
           "label": "Gestionar habilidades"
+        },
+        "agentsGroup": {
+          "label": "Agentes"
+        },
+        "placeholdersGroup": {
+          "label": "Marcadores"
         }
       },
       "microphoneButton": {
@@ -12227,7 +12080,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Quitar {name}"
-          }
+          },
+          "missingSkill": "No tienes esta habilidad. Quítala o pide acceso a un administrador.",
+          "skillNotForEveryone": "Algunas personas no tienen esta habilidad. Para ellas, este texto no hace nada."
         },
         "pasteTile": {
           "ariaLabel": "Texto pegado: {preview}, {meta}",
@@ -12237,6 +12092,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tarea: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Ahora no tienes un valor para esto. Onyx lo deja vacío.",
+          "guidanceTooltip": "Onyx pone aquí sus propias indicaciones.",
+          "unknownTooltip": "Marcador no válido. Se queda como texto."
         }
       },
       "queuedMessageBar": {
@@ -12292,6 +12152,12 @@
             "description": "Usted aprueba cada acción que pide aprobación."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Fecha y día de la semana de hoy",
+        "reminderTag": "Cómo leer los recordatorios del sistema",
+        "diagramGuidance": "Que la app web muestra diagramas Mermaid",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -13392,6 +13258,12 @@
         "stopButton": {
           "tooltip": "Detener reproducción"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agente",
+        "regenerateTurn": "Volver a ejecutar todo el mensaje",
+        "open": "Abrir el trabajo de {name}",
+        "failed": "{name} no pudo terminar su respuesta."
       }
     },
     "modals": {
@@ -14652,6 +14524,12 @@
       "questionName": "Una pregunta",
       "previous": "Solicitud anterior ({position} de {count})",
       "next": "Siguiente solicitud ({position} de {count})"
+    },
+    "agentMention": {
+      "noAccess": "No puedes usar un agente que nombra este mensaje. Pide a su propietario que lo comparta contigo.",
+      "projectChat": "Un chat de proyecto no puede ejecutar otros agentes.",
+      "incognitoChat": "Un chat de incógnito no puede ejecutar otros agentes.",
+      "tooManyAgents": "Un mensaje puede nombrar como máximo 5 agentes."
     }
   },
   "common": {
@@ -16821,9 +16699,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agentes"
-      },
       "chat": {
         "label": "Chats"
       },
@@ -16835,15 +16710,6 @@
       "adminPanel": {
         "label": "Panel de administración"
       },
-      "agents": {
-        "title": "Agentes",
-        "empty": {
-          "text": "No hay agentes fijados"
-        }
-      },
-      "exploreAgents": {
-        "label": "Explorar agentes"
-      },
       "moveChatError": {
         "message": "No se pudo mover el chat. Inténtalo de nuevo."
       },
@@ -16853,6 +16719,15 @@
       },
       "newSession": {
         "label": "Nueva sesión"
+      },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "Mostrar menos"
+        },
+        "showMore": {
+          "label": "Mostrar más"
+        },
+        "title": "Agentes fijados"
       },
       "projects": {
         "title": "Proyectos"
@@ -16874,9 +16749,6 @@
       },
       "shared": {
         "title": "Compartidos"
-      },
-      "pinned": {
-        "title": "Fijados"
       }
     },
     "chatButton": {
@@ -16913,6 +16785,9 @@
       },
       "pin": {
         "label": "Fijar"
+      },
+      "pinned": {
+        "label": "Fijados"
       },
       "pinError": {
         "message": "No se pudo fijar"
@@ -18172,7 +18047,8 @@
     "tabs": {
       "skills": "Habilidades",
       "integrations": "Integraciones",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agentes"
     },
     "skills": {
       "loadFailed": "No se pudieron cargar tus habilidades.",
@@ -18260,14 +18136,14 @@
       "description": "Descripción",
       "noDescription": "Sin descripción.",
       "notFound": "No disponible",
-      "notFoundMessage": "{kind, select, skill {Esta habilidad no está disponible} plugin {Este plugin no está disponible} integration {Esta integración no está disponible} other {Este elemento no está disponible}} para ti, o se eliminó.",
+      "notFoundMessage": "{kind, select, skill {Esta habilidad no está disponible} plugin {Este plugin no está disponible} integration {Esta integración no está disponible} agent {Este agente no está disponible} other {Este elemento no está disponible}} para ti, o se eliminó.",
       "source": {
         "label": "Origen",
         "status": "Estado"
       },
       "header": {
-        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} other {elemento}}",
-        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} other {elemento}}",
+        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} agent {agente} other {elemento}}",
+        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} agent {agente} other {elemento}}",
         "manageInAdmin": "Gestionar en Administración",
         "tryInChat": "Probar en el chat",
         "moreActions": "Más acciones"
@@ -18361,7 +18237,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Tus skills} integrations {Tus integraciones} other {Tus plugins}}",
+          "yours": "{tab, select, skills {Tus skills} integrations {Tus integraciones} agents {Tus agentes} other {Tus plugins}}",
           "organization": "De tu organización",
           "marketplaces": "De tus marketplaces",
           "onyx": "De Onyx"
@@ -18404,7 +18280,7 @@
           "managePlugin": "Gestionar plugin",
           "viewPlugin": "Ver plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} other {Tu organización requiere esta integración.}}"
+        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} agent {Tu organización exige este agente.} other {Tu organización requiere esta integración.}}"
       }
     },
     "adminSource": {
@@ -18421,6 +18297,22 @@
     "builtinNames": {
       "pptx": "Presentaciones",
       "hostedPage": "Artefactos publicados"
+    },
+    "agents": {
+      "description": "Asistentes con sus propias instrucciones, conocimientos y herramientas.",
+      "search": "Buscar agentes",
+      "item": "agentes",
+      "loadFailed": "No se pudieron cargar los agentes.",
+      "empty": {
+        "title": "Aún no hay agentes",
+        "description": "Aquí aparecen los agentes que creas y los que se comparten contigo."
+      },
+      "noMatches": {
+        "title": "No hay agentes que coincidan",
+        "description": "Prueba con otra búsqueda.",
+        "clear": "Borrar búsqueda"
+      },
+      "adminSettings": "Gestionar agentes de tu organización"
     }
   },
   "scheduledTasks": {

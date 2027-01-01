@@ -36,6 +36,7 @@ from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.browser_extension.relay import connected_installations, end_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.chat.agent_mentions import mentioned_agent_ids, resolve_agent_mentions
 from onyx.chat.agent_stream import read_agent_stream_pointer
 from onyx.chat.argument_headers import override_header_values
 from onyx.chat.chat_processing_checker import (
@@ -60,6 +61,7 @@ from onyx.chat.incognito import (
     incognito_allowed_for_user,
 )
 from onyx.chat.incognito_context import teardown_incognito_session
+from onyx.chat.mention_models import RecordedAgentMention, RecordedMention
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -171,7 +173,9 @@ from onyx.db.chat_response import (
 from onyx.db.chat_search import search_chat_sessions
 from onyx.db.chat_subagents import (
     agent_run_summaries,
+    first_response_ids,
     latest_agent_response,
+    latest_feedback_by_response,
     load_session_agent_metadata,
     selected_agent_message_ids,
 )
@@ -245,9 +249,10 @@ from onyx.db.models import (
     ChatMessage,
     FileRecord,
     Persona,
+    QuestionRequest,
     User,
 )
-from onyx.db.persona import get_persona_by_id
+from onyx.db.persona import get_persona_by_id, get_persona_names
 from onyx.db.question_request import (
     get_question_request_for_user,
     get_response_question_requests,
@@ -281,7 +286,7 @@ from onyx.integrations.page_requests import (
     run_page_request,
     turn_on_page_requests__no_commit,
 )
-from onyx.integrations.policy import action_always_asks
+from onyx.integrations.policy import AgentOfResponse, action_always_asks
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -397,6 +402,7 @@ from onyx.server.usage_limits import (
     record_usage,
 )
 from onyx.server.utils import bounded_body_route, get_json_line
+from onyx.skills.naming import called_persona_id, mentioned_persona_id
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
@@ -616,13 +622,24 @@ def update_chat_session_model(
     db_session.commit()
 
 
+def _shared_mentions(mentions: list[RecordedMention]) -> list[RecordedMention]:
+    """The picks that a shared view shows: the agents that the question
+    named, whose answers it shows under their names, and no skill or
+    integration that the owner picked."""
+    return [m for m in mentions if isinstance(m, RecordedAgentMention)]
+
+
 def _redact_shared_packet(packet: Packet) -> Packet:
     """A shared view shows no skills the owner picked: not on questions and
     not on messages accepted during a response. It also names no integration
     on an approval card, as the viewer may not have access."""
     if isinstance(packet.obj, UserMessagePacket):
         return packet.model_copy(
-            update={"obj": packet.obj.model_copy(update={"mentions": []})}
+            update={
+                "obj": packet.obj.model_copy(
+                    update={"mentions": _shared_mentions(packet.obj.mentions)}
+                )
+            }
         )
     if isinstance(packet.obj, ToolApprovalRequest):
         return packet.model_copy(
@@ -645,7 +662,14 @@ def _redact_shared_lines(block: str) -> str:
                 _redact_shared_packet(Packet.model_validate(data)).model_dump()
             )
         elif "mentions" in data:
-            lines[index] = get_json_line({**data, "mentions": []})
+            lines[index] = get_json_line(
+                {
+                    **data,
+                    "mentions": [
+                        m for m in data["mentions"] if m.get("type") == "agent"
+                    ],
+                }
+            )
     return "".join(lines)
 
 
@@ -792,7 +816,9 @@ def get_chat_session(
         if is_shared:
             # A shared view shows no skills the owner picked on questions.
             chat_message_details = [
-                detail.model_copy(update={"mentions": []})
+                detail.model_copy(
+                    update={"mentions": _shared_mentions(detail.mentions)}
+                )
                 for detail in chat_message_details
             ]
             replay_packet_lists = [
@@ -1262,7 +1288,7 @@ def handle_send_chat_message(
     if chat_message_req.chat_session_id is not None:
         with get_session_with_current_tenant() as db_session:
             try:
-                get_chat_session_by_id(
+                chat_session = get_chat_session_by_id(
                     chat_session_id=chat_message_req.chat_session_id,
                     user_id=user.id,
                     db_session=db_session,
@@ -1272,6 +1298,13 @@ def handle_send_chat_message(
             else:
                 _reject_while_user_input_waits(
                     db_session, chat_message_req.chat_session_id
+                )
+                resolve_agent_mentions(
+                    db_session,
+                    user,
+                    chat_session,
+                    chat_message_req.mentions,
+                    fetch_api_key_chat_scope(db_session, user),
                 )
 
     chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
@@ -2989,6 +3022,25 @@ def get_chat_session_agents(
             db_session,
             [int(agent.latest_run_id) for agent in agents if agent.latest_run_id],
         )
+        answers = first_response_ids(
+            db_session,
+            [
+                UUID(agent.id)
+                for agent in agents
+                if mentioned_persona_id(agent.agent_type) is not None
+            ],
+        )
+        votes = latest_feedback_by_response(db_session, list(answers.values()))
+        # A called agent's description is the task that Onyx gave it.
+        names = get_persona_names(
+            db_session,
+            {
+                persona_id
+                for agent in agents
+                if (persona_id := called_persona_id(agent.agent_type)) is not None
+            },
+            user,
+        )
     cache = get_cache_backend()
     subagents: list[ChatSubagent] = []
     for agent in agents:
@@ -3004,6 +3056,8 @@ def get_chat_session_agents(
             if live and run_id is not None
             else None
         )
+        persona_id = called_persona_id(agent.agent_type)
+        answer_run_id = answers.get(UUID(agent.id))
         subagents.append(
             ChatSubagent(
                 id=UUID(agent.id),
@@ -3016,6 +3070,15 @@ def get_chat_session_agents(
                 activity_tool=pointer.activity_tool if pointer else None,
                 model=model,
                 duration_seconds=duration,
+                persona_id=persona_id,
+                agent_name=names.get(persona_id, agent.description)
+                if persona_id is not None
+                else None,
+                named_by_user=mentioned_persona_id(agent.agent_type) is not None,
+                answer_run_id=answer_run_id,
+                current_feedback=votes.get(answer_run_id)
+                if answer_run_id is not None
+                else None,
             )
         )
     return subagents
@@ -3105,7 +3168,10 @@ def get_chat_subagent_history(
                 root_session_id=session_id,
             )
     if is_shared:
-        messages = [detail.model_copy(update={"mentions": []}) for detail in messages]
+        messages = [
+            detail.model_copy(update={"mentions": _shared_mentions(detail.mentions)})
+            for detail in messages
+        ]
         packets = [
             [_redact_shared_packet(packet) for packet in response_packets]
             for response_packets in packets
@@ -3381,12 +3447,19 @@ def submit_pending_chat_message(
             has_mentions=bool(body.mentions) or body.deep_research,
         )
     _reject_while_user_input_waits(db_session, session_id)
+    names_agents = bool(
+        resolve_agent_mentions(db_session, user, chat_session, body.mentions, key_scope)
+    )
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(
         db_session,
         session_id,
         message=process_chat_query(body.message, chat_session, user, db_session),
-        delivery=body.delivery,
+        # The named agents start at a turn's first step, so the message
+        # starts a turn of its own.
+        delivery=MessageDelivery.QUEUE
+        if names_agents and body.delivery == MessageDelivery.SEND
+        else body.delivery,
         target_response_id=body.target_response_id,
         # A turn that holds admission without a stream has no response yet.
         turn_preparing=is_chat_session_processing(session_id, cache)
@@ -3396,7 +3469,10 @@ def submit_pending_chat_message(
         mentions=body.mentions,
         # The turn that takes the message uses this request's values.
         argument_headers=override_header_values(
-            db_session, chat_session, dict(request.headers)
+            db_session,
+            chat_session,
+            dict(request.headers),
+            mentioned_agent_ids(body.mentions),
         )
         if record_mode_persists_content(chat_session.incognito_record_mode)
         else None,
@@ -3560,6 +3636,39 @@ def _chat_choice(
     return choice
 
 
+def decide_approval__no_commit(
+    db_session: Session,
+    approval: ApprovalRequest,
+    choice: ApprovalChoice,
+    user_id: UUID,
+) -> tuple[
+    Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED], ApprovalDecidedVia
+]:
+    """Record the owner's `choice`. The caller commits, then continues the
+    response with `dispatch_pending_chat_messages`."""
+    choice = _chat_choice(db_session, approval, choice)
+    if approval.decision is None or choice.upgrades(
+        approval.decision, approval.decided_via
+    ):
+        record_approval_decision__no_commit(
+            db_session,
+            approval,
+            *choice.outcome(
+                blocked=action_now_blocked(
+                    db_session,
+                    scope=approval_scope(approval),
+                    user_id=user_id,
+                    chat_session_id=approval.chat_session_id,
+                    agent=AgentOfResponse(approval.chat_message_id),
+                )
+            ),
+        )
+    db_session.refresh(approval)
+    # A saved answer also comes from an earlier attempt, a session grant from
+    # another request, or a concurrent decision.
+    return saved_answer_or_conflict(choice, approval.decision, approval.decided_via)
+
+
 @router.post("/approvals/{approval_id}/decision", tags=PUBLIC_API_TAGS)
 def decide_approval(
     approval_id: UUID,
@@ -3596,27 +3705,8 @@ def decide_approval(
         return decide_command_approval(
             db_session, command_approval, body.decision, user.id
         )
-    choice = _chat_choice(db_session, approval, body.decision)
-    if approval.decision is None or choice.upgrades(
-        approval.decision, approval.decided_via
-    ):
-        record_approval_decision__no_commit(
-            db_session,
-            approval,
-            *choice.outcome(
-                blocked=action_now_blocked(
-                    db_session,
-                    scope=approval_scope(approval),
-                    user_id=user.id,
-                    chat_session_id=approval.chat_session_id,
-                )
-            ),
-        )
-    db_session.refresh(approval)
-    # A saved answer also comes from an earlier attempt, a session grant from
-    # another request, or a concurrent decision.
-    decision, decided_via = saved_answer_or_conflict(
-        choice, approval.decision, approval.decided_via
+    decision, decided_via = decide_approval__no_commit(
+        db_session, approval, body.decision, user.id
     )
     return ApprovalDecisionResponse(
         approval_id=approval_id,
@@ -3709,6 +3799,34 @@ def answer_questions(
     after the response ends; a different one, or a question that no longer
     waits, is a conflict.
     """
+    question, answered = answer_questions__no_commit(
+        db_session, user, question_request_id, body
+    )
+    return QuestionAnswersResponse(
+        question_request_id=question_request_id,
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
+        continuation=_continue_response(
+            db_session,
+            request,
+            user,
+            question.chat_session_id,
+            question.chat_message_id,
+            body.mcp_headers,
+        ),
+    )
+
+
+def answer_questions__no_commit(
+    db_session: Session,
+    user: User,
+    question_request_id: UUID,
+    body: ChatQuestionAnswersRequest,
+) -> tuple[QuestionRequest, list[UUID]]:
+    """Save the user's answers and return the request with the IDs of the
+    questions that they answered. The caller commits, then continues the
+    response with `dispatch_pending_chat_messages`."""
     question = get_question_request_for_user(db_session, question_request_id, user.id)
     if question is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Question request not found")
@@ -3895,20 +4013,7 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
-    return QuestionAnswersResponse(
-        question_request_id=question_request_id,
-        answered_question_request_ids=(
-            answered if body.message is not None else [question_request_id]
-        ),
-        continuation=_continue_response(
-            db_session,
-            request,
-            user,
-            question.chat_session_id,
-            response_id,
-            body.mcp_headers,
-        ),
-    )
+    return question, answered
 
 
 @router.post("/stop-chat-session/{chat_session_id}", tags=PUBLIC_API_TAGS)

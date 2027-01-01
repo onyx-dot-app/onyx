@@ -52,6 +52,10 @@ class ToolRank(IntEnum):
     INTERRUPT_AGENT = auto()
     SEND_MESSAGE = auto()
     WAIT_AGENT = auto()
+    # Only the server calls it, so it comes after the tools that the model
+    # calls.
+    ASK_MENTIONED_AGENT = auto()
+    END_TURN = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
     # The connector directory functions, in the order of each family's

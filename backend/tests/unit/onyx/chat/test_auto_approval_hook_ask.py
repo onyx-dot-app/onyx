@@ -62,6 +62,7 @@ def test_a_run_with_no_store_refuses_a_hooks_ask(
         tenant_id="public",
         user_id=uuid4(),
         chat_session_id=uuid4(),
+        agent_id=0,
         auto_approval_llm=MagicMock(),
         tool_options=ToolOptions(approval_mode=ChatApprovalMode.AUTO),
     )

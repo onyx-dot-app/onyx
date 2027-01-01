@@ -4,13 +4,11 @@ import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleSelect } from "@opal/components";
 import { SvgUsers } from "@opal/icons";
-import type { SkillGroupSummary } from "@/lib/skills/types";
-
 interface GroupedItem {
-  group_summaries: SkillGroupSummary[];
+  group_summaries: readonly { group_id: number; group_name: string }[];
 }
 
-/** A filter on the groups that the admin tables' skills and plugins show.
+/** A filter on the groups that the rows of an admin table are shared with.
  * `active` is `selected` while some item is in that group, else null for all
  * groups. */
 export function useGroupFilter(

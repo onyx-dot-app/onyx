@@ -733,6 +733,48 @@ describe("useChatSessionStatus", () => {
     await passPoll();
     expect(statusReads(fetchMock)).toBeGreaterThan(1);
   });
+  it("reads the agents list again when the turn ends, so a turn's own agents end with it", async () => {
+    startChat("named-session", "input", []);
+    let processing = true;
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        const body = url.endsWith("/status")
+          ? {
+              is_processing: processing,
+              current_stream: null,
+              has_startable_input: false,
+              has_active_subagents: false,
+              latest_response_id: 7,
+              latest_response_status: processing ? "running" : "complete",
+            }
+          : [
+              {
+                id: "c",
+                path: "/root/agent-5-7",
+                status: processing ? "running" : "complete",
+                stopped_by_user: false,
+                persona_id: 5,
+                agent_name: "Fact Checker",
+              },
+            ];
+        return new Response(JSON.stringify(body), { status: 200 });
+      });
+
+    const { result } = renderHook(() => useChatSubagents("named-session"), {
+      wrapper: fresh,
+    });
+    await waitFor(() =>
+      expect(result.current.agents[0]?.status).toBe("running")
+    );
+    processing = false;
+    await passPoll();
+    await waitFor(() =>
+      expect(result.current.agents[0]?.status).toBe("complete")
+    );
+    fetchMock.mockRestore();
+  });
 });
 
 describe("useSendChatMessageFromURL", () => {

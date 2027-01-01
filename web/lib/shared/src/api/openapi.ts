@@ -2753,6 +2753,27 @@ export interface paths {
         patch: operations["update_user_assistant_visibility_api"];
         trace?: never;
     };
+    "/user/placeholder-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Placeholder Values For User
+         * @description The values that each `{{user.<key>}}` placeholder takes in the
+         *     caller's chats now.
+         */
+        get: operations["get_placeholder_values_for_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/assistant/preferences": {
         parameters: {
             query?: never;
@@ -5703,6 +5724,28 @@ export interface paths {
         patch: operations["update_persona"];
         trace?: never;
     };
+    "/persona/{persona_id}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Persona Fields
+         * @description Change only the fields that the request sends, in one transaction. The
+         *     agent page's edit mode saves this way, so a save never writes back a field
+         *     that the editor cannot read.
+         */
+        patch: operations["patch_persona_fields"];
+        trace?: never;
+    };
     "/persona/labels": {
         parameters: {
             query?: never;
@@ -5775,6 +5818,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persona/states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agent States
+         * @description The agents the user can add, each with whether it is on for the
+         *     user.
+         */
+        get: operations["list_agent_states"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/{persona_id}/preference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Agent Preference
+         * @description Add or disable an agent for the user. Disable also unpins it.
+         */
+        put: operations["set_agent_preference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persona/{persona_id}/avatar": {
         parameters: {
             query?: never;
@@ -5805,11 +5889,19 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Persona Visibility */
+        /**
+         * Patch Persona Visibility
+         * @deprecated
+         * @description Released Terraform providers (0.3.0, 0.4.0) send `is_public=true` for
+         *     an agent with `is_listed = false`, then call this route. Unlisting it makes
+         *     it private, as migration 6f859e35489c did for each unlisted agent: no
+         *     public access and no user or group shares. `is_listed: true` changes
+         *     nothing, so it never makes an agent public again.
+         */
         patch: operations["patch_persona_visibility"];
         trace?: never;
     };
-    "/admin/persona/{persona_id}/featured": {
+    "/admin/persona/{persona_id}/installation-policy": {
         parameters: {
             query?: never;
             header?: never;
@@ -5822,8 +5914,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Persona Featured Status */
-        patch: operations["patch_persona_featured_status"];
+        /**
+         * Patch Agent Installation Policy
+         * @description Set the organization setting of an agent and the settings of groups.
+         */
+        patch: operations["patch_agent_installation_policy"];
         trace?: never;
     };
     "/admin/persona": {
@@ -5915,6 +6010,27 @@ export interface paths {
         get: operations["get_agents_paginated"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/agents/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Update Agents
+         * @description Change the access of many agents, or delete them, one agent at a time.
+         *     An agent that fails is reported and the others still change.
+         */
+        post: operations["bulk_update_agents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10706,7 +10822,8 @@ export interface paths {
          * List Minimal User Groups
          * @description ``manageable_for``: only the groups whose shares the user can change
          *     with that permission. A scoped manager gets the groups they manage, and a
-         *     user without the permission gets none.
+         *     user without the permission gets none. For agents, a global groups admin
+         *     sets any group's shares too (`_assert_group_share_within_scope`).
          */
         get: operations["list_minimal_user_groups"];
         put?: never;
@@ -13721,7 +13838,7 @@ export interface components {
             /** Content */
             content: string;
             /** Mentions */
-            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * AccessType
@@ -13972,6 +14089,78 @@ export interface components {
             /** Cron */
             cron: string;
         };
+        /** AgentBulkActionRequest */
+        AgentBulkActionRequest: {
+            /** Persona Ids */
+            persona_ids: number[];
+            /**
+             * Action
+             * @constant
+             */
+            action: "delete";
+        };
+        /** AgentBulkFailure */
+        AgentBulkFailure: {
+            /** Persona Id */
+            persona_id: number;
+            /** Detail */
+            detail: string;
+        };
+        /** AgentBulkResponse */
+        AgentBulkResponse: {
+            /** Succeeded */
+            succeeded: number[];
+            /** Failed */
+            failed: components["schemas"]["AgentBulkFailure"][];
+        };
+        /** AgentBulkShareRequest */
+        AgentBulkShareRequest: {
+            /** Persona Ids */
+            persona_ids: number[];
+            /**
+             * Action
+             * @constant
+             */
+            action: "share";
+            sharing: components["schemas"]["AgentBulkSharing"];
+        };
+        /**
+         * AgentBulkSharing
+         * @description An access change for many agents. A missing field leaves it as it is.
+         *     Shares are added, or change the level of an existing share; other shares
+         *     stay. Group install settings are set one agent at a time.
+         */
+        AgentBulkSharing: {
+            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
+            /** Is Public */
+            is_public?: boolean | null;
+            public_permission?: components["schemas"]["PersonaSharePermission"] | null;
+            /**
+             * User Shares
+             * @default []
+             */
+            user_shares: components["schemas"]["PersonaUserShareRequest"][];
+            /**
+             * Group Shares
+             * @default []
+             */
+            group_shares: components["schemas"]["PersonaGroupShareRequest"][];
+        };
+        /** AgentGroupSetting */
+        AgentGroupSetting: {
+            /** Group Id */
+            group_id: number;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"] | null;
+        };
+        /** AgentInstallationPolicyRequest */
+        AgentInstallationPolicyRequest: {
+            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
+            /**
+             * Group Settings
+             * @default []
+             */
+            group_settings: components["schemas"]["AgentGroupSetting"][];
+        };
         /** AgentIntegrationOption */
         AgentIntegrationOption: {
             /** Id */
@@ -13986,6 +14175,29 @@ export interface components {
             users_can_save_always_allow: boolean;
             /** Actions */
             actions: components["schemas"]["IntegrationActionView"][];
+        };
+        /**
+         * AgentMention
+         * @description An agent that the user named with `@`: it runs as
+         *     a subagent for the message, and the chat's agent stays the one that
+         *     answers. Extra fields are ignored, so a resend can pass back a recorded
+         *     mention.
+         */
+        AgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name?: string | null;
+        };
+        /** AgentPreferenceRequest */
+        AgentPreferenceRequest: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** AgentResponseDelta */
         AgentResponseDelta: {
@@ -14008,6 +14220,16 @@ export interface components {
             final_documents?: components["schemas"]["SearchDoc"][] | null;
             /** Pre Answer Processing Seconds */
             pre_answer_processing_seconds?: number | null;
+        };
+        /** AgentUserState */
+        AgentUserState: {
+            /** Persona Id */
+            persona_id: number;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"];
+            /** Active */
+            active: boolean;
+            /** Can Toggle */
+            can_toggle: boolean;
         };
         /** AllUsersResponse */
         AllUsersResponse: {
@@ -15719,6 +15941,8 @@ export interface components {
             respond_tag_only?: boolean;
             /** Respond To Bots */
             respond_to_bots?: boolean;
+            /** Require Tag In Threads */
+            require_tag_in_threads?: boolean;
             /** Is Ephemeral */
             is_ephemeral?: boolean;
             /** Respond Member Group List */
@@ -15923,7 +16147,7 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileDescriptor"][];
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
             /** Error */
             error?: string | null;
             error_info?: components["schemas"]["StreamingError"] | null;
@@ -15936,6 +16160,14 @@ export interface components {
             preferred_response_id?: number | null;
             /** Model Display Name */
             model_display_name?: string | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Persona Name */
+            persona_name?: string | null;
+            /** Persona Icon Name */
+            persona_icon_name?: string | null;
+            /** Persona Uploaded Image Id */
+            persona_uploaded_image_id?: string | null;
             /**
              * Is Multi Model Response
              * @default false
@@ -16248,12 +16480,26 @@ export interface components {
             pinned_sessions: components["schemas"]["ChatSessionDetails"][];
         };
         /**
-         * ChatSkill
-         * @description A skill that chat offers the user: a custom skill at the version the
-         *     user runs, or a built-in, whose ``version_id`` is its id. Each
-         *     description is one line: runs of whitespace become one space.
+         * ChatSkillFilesResponse
+         * @description The version of a custom chat skill and its files as stored, base64
+         *     encoded, by their path in the skill.
          */
-        ChatSkill: {
+        ChatSkillFilesResponse: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ChatSkillOption
+         * @description A chat skill as the `/` menu offers it.
+         */
+        ChatSkillOption: {
             /** Name */
             name: string;
             /** Folder */
@@ -16278,22 +16524,8 @@ export interface components {
             built_in_skill_id?: string | null;
             /** Plugin Id */
             plugin_id?: string | null;
-        };
-        /**
-         * ChatSkillFilesResponse
-         * @description The version of a custom chat skill and its files as stored, base64
-         *     encoded, by their path in the skill.
-         */
-        ChatSkillFilesResponse: {
-            /**
-             * Version Id
-             * Format: uuid
-             */
-            version_id: string;
-            /** Files */
-            files: {
-                [key: string]: string;
-            };
+            /** For Everyone */
+            for_everyone: boolean;
         };
         /**
          * ChatSubagent
@@ -16322,6 +16554,18 @@ export interface components {
             model?: string | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Agent Name */
+            agent_name?: string | null;
+            /**
+             * Named By User
+             * @default false
+             */
+            named_by_user: boolean;
+            /** Answer Run Id */
+            answer_run_id?: number | null;
+            current_feedback?: components["schemas"]["QAFeedbackType"] | null;
         };
         /**
          * ChatSubagentHistory
@@ -16765,6 +17009,8 @@ export interface components {
              * @default false
              */
             proactive: boolean;
+            /** Agent Id */
+            agent_id?: number | null;
         };
         /** ConnectTemplateRequest */
         ConnectTemplateRequest: {
@@ -19125,8 +19371,13 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */
@@ -19135,8 +19386,7 @@ export interface components {
             user_file_ids: string[];
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
             /** Starter Messages */
@@ -19183,6 +19433,11 @@ export interface components {
              * @default true
              */
             datetime_aware: boolean;
+            /**
+             * Allow Delegation
+             * @default false
+             */
+            allow_delegation: boolean;
             /** Search Start Date */
             search_start_date?: string | null;
             /** Integrations */
@@ -20927,11 +21182,6 @@ export interface components {
             /** Email */
             email: string;
         };
-        /** IsFeaturedRequest */
-        IsFeaturedRequest: {
-            /** Is Featured */
-            is_featured: boolean;
-        };
         /** IsListedRequest */
         IsListedRequest: {
             /** Is Listed */
@@ -22377,12 +22627,16 @@ export interface components {
             icon_name: string | null;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
             /** Labels */
@@ -22390,6 +22644,8 @@ export interface components {
             owner: components["schemas"]["MinimalUserSnapshot"] | null;
             owner_group: components["schemas"]["PersonaOwnerGroupSnapshot"] | null;
             user_permission?: components["schemas"]["PersonaAccessLevel"] | null;
+            /** Is Shared */
+            is_shared?: boolean | null;
             /** Permissions */
             permissions?: {
                 [key: string]: boolean;
@@ -23179,7 +23435,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["QuietEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -23427,7 +23683,7 @@ export interface components {
             deep_research: boolean;
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
-            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -23452,7 +23708,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /**
          * PendingCheck
@@ -23531,6 +23787,7 @@ export interface components {
             /** Group Name */
             group_name: string;
             permission: components["schemas"]["PersonaSharePermission"];
+            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
         };
         /** PersonaGroupShareRequest */
         PersonaGroupShareRequest: {
@@ -23613,6 +23870,56 @@ export interface components {
             name: string;
         };
         /**
+         * PersonaPatchRequest
+         * @description A change to some fields of an agent. A field that the request does not
+         *     send keeps its stored value, also one that the sender cannot read, such
+         *     as a model the sender cannot use. Only the model, the knowledge cutoff
+         *     date, the conversation starters and the avatar can be sent as null, which
+         *     clears them.
+         */
+        PersonaPatchRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+            /** Task Prompt */
+            task_prompt?: string | null;
+            /** Replace Base System Prompt */
+            replace_base_system_prompt?: boolean | null;
+            /** Starter Messages */
+            starter_messages?: components["schemas"]["StarterMessage"][] | null;
+            /** Default Model Configuration Id */
+            default_model_configuration_id?: number | null;
+            /** Search Start Date */
+            search_start_date?: string | null;
+            /** Allow Delegation */
+            allow_delegation?: boolean | null;
+            /** Document Set Ids */
+            document_set_ids?: number[] | null;
+            /** User File Ids */
+            user_file_ids?: string[] | null;
+            /** Hierarchy Node Ids */
+            hierarchy_node_ids?: number[] | null;
+            /** Document Ids */
+            document_ids?: string[] | null;
+            /** Add Tool Ids */
+            add_tool_ids?: number[] | null;
+            /** Remove Tool Ids */
+            remove_tool_ids?: number[] | null;
+            /** Set Integrations */
+            set_integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
+            /** Remove Integration Ids */
+            remove_integration_ids?: number[] | null;
+            /** Label Ids */
+            label_ids?: number[] | null;
+            /** Uploaded Image Id */
+            uploaded_image_id?: string | null;
+            /** Icon Name */
+            icon_name?: string | null;
+        };
+        /**
          * PersonaSharePermission
          * @description Level granted by a persona share row (user or group), or to the whole
          *     org via `Persona.public_permission`.
@@ -23653,8 +23960,13 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
-            /** Is Listed */
-            is_listed: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */
@@ -23663,8 +23975,7 @@ export interface components {
             user_file_ids: string[];
             /** Display Priority */
             display_priority: number | null;
-            /** Is Featured */
-            is_featured: boolean;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"];
             /** Builtin Persona */
             builtin_persona: boolean;
             /** Starter Messages */
@@ -23711,6 +24022,11 @@ export interface components {
              * @default true
              */
             datetime_aware: boolean;
+            /**
+             * Allow Delegation
+             * @default false
+             */
+            allow_delegation: boolean;
         };
         /** PersonaUniqueUsersResponse */
         PersonaUniqueUsersResponse: {
@@ -23743,7 +24059,7 @@ export interface components {
             /** Groups */
             groups?: number[] | null;
             /** Tool Ids */
-            tool_ids: number[];
+            tool_ids?: number[] | null;
             /** Integrations */
             integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
             /** Remove Image */
@@ -23756,8 +24072,6 @@ export interface components {
             search_start_date?: string | null;
             /** Label Ids */
             label_ids?: number[] | null;
-            /** Is Featured */
-            is_featured?: boolean | null;
             /** Display Priority */
             display_priority?: number | null;
             /** User File Ids */
@@ -23767,16 +24081,18 @@ export interface components {
             /** Document Ids */
             document_ids?: string[] | null;
             /** System Prompt */
-            system_prompt: string;
+            system_prompt: string | null;
             /**
              * Replace Base System Prompt
              * @default false
              */
             replace_base_system_prompt: boolean;
             /** Task Prompt */
-            task_prompt: string;
+            task_prompt: string | null;
             /** Datetime Aware */
             datetime_aware: boolean;
+            /** Allow Delegation */
+            allow_delegation?: boolean | null;
         };
         /** PersonaUserShare */
         PersonaUserShare: {
@@ -23812,6 +24128,14 @@ export interface components {
             search_past_chats?: boolean | null;
             /** User Preferences */
             user_preferences?: string | null;
+        };
+        /**
+         * PinnedAssistantsResponse
+         * @description The saved pins: the request's ids less the ones the user cannot pin.
+         */
+        PinnedAssistantsResponse: {
+            /** Ordered Assistant Ids */
+            ordered_assistant_ids: number[];
         };
         /**
          * PinnedHostedPage
@@ -24272,10 +24596,6 @@ export interface components {
             project: components["schemas"]["UserProjectSnapshot"];
             /** Files */
             files?: components["schemas"]["UserFileSnapshot"][] | null;
-            /** Persona Id To Is Featured */
-            persona_id_to_is_featured?: {
-                [key: string]: boolean;
-            } | null;
         };
         /**
          * ProposedPairState
@@ -24582,6 +24902,14 @@ export interface components {
             answered_question_request_ids: string[];
             continuation?: components["schemas"]["CurrentStreamInfo"] | null;
         };
+        /** QuietEnd */
+        QuietEnd: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "quiet_end";
+        };
         /** RawSearchRequest */
         RawSearchRequest: {
             /** Query */
@@ -24695,6 +25023,18 @@ export interface components {
          * @enum {string}
          */
         ReconciliationOption: "prune" | "full_reindex" | "both" | "nothing";
+        /** RecordedAgentMention */
+        RecordedAgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name: string;
+        };
         /**
          * RecordedIntegrationMention
          * @description An integration the user picked for a message, with its name and kind
@@ -25429,6 +25769,8 @@ export interface components {
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
             /** Page Id */
             page_id?: string | null;
+            /** Mentions */
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
         };
         /**
          * ScheduledTaskDetail
@@ -25441,6 +25783,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -25487,6 +25831,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -25546,6 +25892,8 @@ export interface components {
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
             /** Page Id */
             page_id?: string | null;
+            /** Mentions */
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[] | null;
         };
         /**
          * ScheduledTaskRunStatus
@@ -26377,9 +26725,9 @@ export interface components {
             file_descriptors: components["schemas"]["FileDescriptor"][];
             /**
              * Mentions
-             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything.
+             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names an agent that answers this message as a subagent, also in a new chat's first message; the chat's agent stays the one that answers the chat, and adds only what the agents' answers leave out.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
             /**
              * Deep Research
              * @default false
@@ -27474,6 +27822,11 @@ export interface components {
              * @default false
              */
             respond_to_bots: boolean;
+            /**
+             * Require Tag In Threads
+             * @default false
+             */
+            require_tag_in_threads: boolean;
             /**
              * Is Ephemeral
              * @default false
@@ -29578,7 +29931,7 @@ export interface components {
             /** Message */
             message: string;
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * UserOAuthStatus
@@ -29656,6 +30009,13 @@ export interface components {
              * @default
              */
             user_preferences: string;
+        };
+        /** UserPlaceholderValues */
+        UserPlaceholderValues: {
+            /** Values */
+            values: {
+                [key: string]: string;
+            };
         };
         /** UserPreferences */
         UserPreferences: {
@@ -30747,6 +31107,8 @@ export interface components {
             name: string;
             /** Prompt */
             prompt: string;
+            /** Mentions */
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
             /** Human Readable Schedule */
             human_readable_schedule: string;
             /** Rrule */
@@ -30968,9 +31330,19 @@ export type AdminIntegrationDetail = components['schemas']['AdminIntegrationDeta
 export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
 export type AdminSearchResponse = components['schemas']['AdminSearchResponse'];
 export type AdvancedPayload = components['schemas']['AdvancedPayload'];
+export type AgentBulkActionRequest = components['schemas']['AgentBulkActionRequest'];
+export type AgentBulkFailure = components['schemas']['AgentBulkFailure'];
+export type AgentBulkResponse = components['schemas']['AgentBulkResponse'];
+export type AgentBulkShareRequest = components['schemas']['AgentBulkShareRequest'];
+export type AgentBulkSharing = components['schemas']['AgentBulkSharing'];
+export type AgentGroupSetting = components['schemas']['AgentGroupSetting'];
+export type AgentInstallationPolicyRequest = components['schemas']['AgentInstallationPolicyRequest'];
 export type AgentIntegrationOption = components['schemas']['AgentIntegrationOption'];
+export type AgentMention = components['schemas']['AgentMention'];
+export type AgentPreferenceRequest = components['schemas']['AgentPreferenceRequest'];
 export type AgentResponseDelta = components['schemas']['AgentResponseDelta'];
 export type AgentResponseStart = components['schemas']['AgentResponseStart'];
+export type AgentUserState = components['schemas']['AgentUserState'];
 export type AllUsersResponse = components['schemas']['AllUsersResponse'];
 export type AllVersions = components['schemas']['AllVersions'];
 export type AnalyticsScriptUpload = components['schemas']['AnalyticsScriptUpload'];
@@ -31127,8 +31499,8 @@ export type ChatSessionSnapshot = components['schemas']['ChatSessionSnapshot'];
 export type ChatSessionSummary = components['schemas']['ChatSessionSummary'];
 export type ChatSessionUpdateRequest = components['schemas']['ChatSessionUpdateRequest'];
 export type ChatSessionsResponse = components['schemas']['ChatSessionsResponse'];
-export type ChatSkill = components['schemas']['ChatSkill'];
 export type ChatSkillFilesResponse = components['schemas']['ChatSkillFilesResponse'];
+export type ChatSkillOption = components['schemas']['ChatSkillOption'];
 export type ChatSubagent = components['schemas']['ChatSubagent'];
 export type ChatSubagentHistory = components['schemas']['ChatSubagentHistory'];
 export type CheckAdvisory = components['schemas']['CheckAdvisory'];
@@ -31470,7 +31842,6 @@ export type IntermediateReportDelta = components['schemas']['IntermediateReportD
 export type IntermediateReportStart = components['schemas']['IntermediateReportStart'];
 export type IntervalPayload = components['schemas']['IntervalPayload'];
 export type InvitedUserSnapshot = components['schemas']['InvitedUserSnapshot'];
-export type IsFeaturedRequest = components['schemas']['IsFeaturedRequest'];
 export type IsListedRequest = components['schemas']['IsListedRequest'];
 export type IsPublicRequest = components['schemas']['IsPublicRequest'];
 export type JsonValue = components['schemas']['JsonValue'];
@@ -31657,6 +32028,7 @@ export type PersonaLabelResponse = components['schemas']['PersonaLabelResponse']
 export type PersonaLabelSnapshot = components['schemas']['PersonaLabelSnapshot'];
 export type PersonaMessageAnalyticsResponse = components['schemas']['PersonaMessageAnalyticsResponse'];
 export type PersonaOwnerGroupSnapshot = components['schemas']['PersonaOwnerGroupSnapshot'];
+export type PersonaPatchRequest = components['schemas']['PersonaPatchRequest'];
 export type PersonaSharePermission = components['schemas']['PersonaSharePermission'];
 export type PersonaShareRequest = components['schemas']['PersonaShareRequest'];
 export type PersonaSharingStatus = components['schemas']['PersonaSharingStatus'];
@@ -31666,6 +32038,7 @@ export type PersonaUpsertRequest = components['schemas']['PersonaUpsertRequest']
 export type PersonaUserShare = components['schemas']['PersonaUserShare'];
 export type PersonaUserShareRequest = components['schemas']['PersonaUserShareRequest'];
 export type PersonalizationUpdateRequest = components['schemas']['PersonalizationUpdateRequest'];
+export type PinnedAssistantsResponse = components['schemas']['PinnedAssistantsResponse'];
 export type PinnedHostedPage = components['schemas']['PinnedHostedPage'];
 export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
@@ -31722,6 +32095,7 @@ export type QueryAnalyticsResponse = components['schemas']['QueryAnalyticsRespon
 export type QueryHistoryExport = components['schemas']['QueryHistoryExport'];
 export type QueryHistoryType = components['schemas']['QueryHistoryType'];
 export type QuestionAnswersResponse = components['schemas']['QuestionAnswersResponse'];
+export type QuietEnd = components['schemas']['QuietEnd'];
 export type RawSearchRequest = components['schemas']['RawSearchRequest'];
 export type ReasoningDelta = components['schemas']['ReasoningDelta'];
 export type ReasoningDone = components['schemas']['ReasoningDone'];
@@ -31732,6 +32106,7 @@ export type RecheckNotice = components['schemas']['RecheckNotice'];
 export type RecheckNoticeReason = components['schemas']['RecheckNoticeReason'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
+export type RecordedAgentMention = components['schemas']['RecordedAgentMention'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];
 export type RecordedSkillMention = components['schemas']['RecordedSkillMention'];
 export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload'];
@@ -32052,6 +32427,7 @@ export type UserOAuthStatus = components['schemas']['UserOAuthStatus'];
 export type UserPastWriteLimit = components['schemas']['UserPastWriteLimit'];
 export type UserPermissionsResponse = components['schemas']['UserPermissionsResponse'];
 export type UserPersonalization = components['schemas']['UserPersonalization'];
+export type UserPlaceholderValues = components['schemas']['UserPlaceholderValues'];
 export type UserPreferences = components['schemas']['UserPreferences'];
 export type UserProfileImageResponse = components['schemas']['UserProfileImageResponse'];
 export type UserProjectSnapshot = components['schemas']['UserProjectSnapshot'];
@@ -36759,7 +37135,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PinnedAssistantsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -36802,6 +37178,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_placeholder_values_for_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPlaceholderValues"];
                 };
             };
         };
@@ -42175,6 +42571,41 @@ export interface operations {
             };
         };
     };
+    patch_persona_fields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FullPersonaSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_labels: {
         parameters: {
             query?: never;
@@ -42329,6 +42760,61 @@ export interface operations {
             };
         };
     };
+    list_agent_states: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUserState"][];
+                };
+            };
+        };
+    };
+    set_agent_preference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_persona_avatar: {
         parameters: {
             query?: never;
@@ -42395,7 +42881,7 @@ export interface operations {
             };
         };
     };
-    patch_persona_featured_status: {
+    patch_agent_installation_policy: {
         parameters: {
             query?: never;
             header?: never;
@@ -42406,7 +42892,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IsFeaturedRequest"];
+                "application/json": components["schemas"]["AgentInstallationPolicyRequest"];
             };
         };
         responses: {
@@ -42622,6 +43108,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedReturn_MinimalPersonaSnapshot_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_update_agents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentBulkShareRequest"] | components["schemas"]["AgentBulkActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentBulkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -48867,7 +49386,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatSkill"][];
+                    "application/json": components["schemas"]["ChatSkillOption"][];
                 };
             };
         };

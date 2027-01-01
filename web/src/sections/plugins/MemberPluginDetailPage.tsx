@@ -22,7 +22,7 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgDownload, SvgUploadCloud } from "@opal/icons";
+import { SvgDownload, SvgShare, SvgUploadCloud } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { MENTION_TRIGGER, skillChatHref } from "@/lib/chat/mentions";
@@ -927,6 +927,7 @@ export default function MemberPluginDetailPage({
           secondary: actions?.share
             ? {
                 label: t("actions.share"),
+                icon: SvgShare,
                 onClick: () => setSharing("share"),
               }
             : undefined,
