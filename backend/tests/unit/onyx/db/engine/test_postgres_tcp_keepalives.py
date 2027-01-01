@@ -1,7 +1,13 @@
 import importlib
 import os
+import socket
+import sys
 from types import ModuleType
 from unittest.mock import patch
+
+import pytest
+
+from onyx.db.engine.async_sql_engine import _set_keepalive_options
 
 
 def _reload_app_configs() -> ModuleType:
@@ -40,9 +46,11 @@ def test_postgres_tcp_keepalives_defaults_to_enabled() -> None:
         module = _reload_sql_engine()
         assert module.psycopg2_keepalive_connect_args() == {
             "keepalives": 1,
-            "keepalives_idle": 30,
-            "keepalives_interval": 10,
+            "keepalives_idle": 10,
+            "keepalives_interval": 5,
             "keepalives_count": 5,
+            "tcp_user_timeout": 30_000,
+            "connect_timeout": 10,
         }
 
 
@@ -71,6 +79,8 @@ def test_postgres_tcp_keepalives_respects_overrides() -> None:
             "keepalives_idle": 15,
             "keepalives_interval": 5,
             "keepalives_count": 3,
+            "tcp_user_timeout": 30_000,
+            "connect_timeout": 10,
         }
 
 
@@ -95,8 +105,10 @@ def test_merge_psycopg2_connect_args_caller_wins() -> None:
         assert merged == {
             "keepalives": 1,
             "keepalives_idle": 5,
-            "keepalives_interval": 10,
+            "keepalives_interval": 5,
             "keepalives_count": 5,
+            "tcp_user_timeout": 30_000,
+            "connect_timeout": 10,
             "sslmode": "require",
         }
 
@@ -107,3 +119,17 @@ def test_merge_psycopg2_connect_args_returns_none_when_empty() -> None:
     with patch.dict(os.environ, {"POSTGRES_TCP_KEEPALIVES": "false"}):
         module = _reload_sql_engine()
         assert module._merge_psycopg2_connect_args({}) is None
+
+
+def test_keepalive_options_skip_a_unix_socket() -> None:
+    client, server = socket.socketpair(socket.AF_UNIX)
+    with client, server:
+        _set_keepalive_options(client)
+        assert client.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 0
+
+
+def test_keepalive_options_skip_macos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    with socket.socket(socket.AF_INET) as sock:
+        _set_keepalive_options(sock)
+        assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 0
