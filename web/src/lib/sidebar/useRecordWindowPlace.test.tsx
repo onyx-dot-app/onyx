@@ -103,6 +103,19 @@ test("a page without the rail records no place", () => {
   expect(getWindowPlaces().chat).toBeUndefined();
 });
 
+test("the rail, still mounted on the sign-in page, records no place", () => {
+  at("/auth/login?next=%2Fapp%2Fsettings%2Faccount&autoRedirectToSso=false");
+  renderHook(() => useRecordWindowPlace());
+  expect(getWindowPlaces().chat).toBeUndefined();
+});
+
+test("a stored sign-in page sends the Chats tab home", () => {
+  at("/app/settings/account");
+  rememberWindowPlace("chat", "/auth/login?next=%2Fapp%2Fsettings%2Faccount");
+  const view = renderHook(() => useRailLink());
+  expect(view.result.current("chat").href).toBe("/app");
+});
+
 test("a place that is not a page of this app sends the tab home", () => {
   at("/app/customize/plugins");
   // A stored place this app never writes, e.g. edited by hand.
