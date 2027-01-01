@@ -198,6 +198,7 @@ class XenforoConnector(LoadConnector):
                 )
             if doc_batch:
                 yield doc_batch
+                doc_batch = []
 
         # Mark the initial run finished after all threads and pages have been processed
         XenforoConnector.has_been_run_before = True
