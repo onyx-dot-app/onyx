@@ -97,6 +97,33 @@ class UsageExportResponse(BaseModel):
     users: list[UsageExportUser]
 
 
+class UsageSummaryRecord(UsageExportTotals):
+    model: str
+
+
+class UsageSummaryUser(BaseModel):
+    email: str
+    # None: the usage of all deleted users and API keys.
+    user: MinimalUserSnapshot | None
+    totals: UsageExportTotals
+    records: list[UsageSummaryRecord]
+
+
+class UsageSummaryDay(BaseModel):
+    day: str  # YYYY-MM-DD
+    cost_cents: float
+
+
+class UsageSummaryResponse(BaseModel):
+    """Per-user usage for the whole range, split by model."""
+
+    start: str
+    end: str
+    users: list[UsageSummaryUser]
+    # The spend of all users on each day with usage.
+    days: list[UsageSummaryDay]
+
+
 class SystemUsageRecord(BaseModel):
     attribution: SystemUsageAttribution
     model: str

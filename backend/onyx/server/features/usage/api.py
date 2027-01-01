@@ -1,7 +1,7 @@
 """Admin cost overrides + user/usage endpoints."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
@@ -50,14 +50,17 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_usage import (
     COST_MICROS_PER_CENT,
+    DeletedUsers,
     cost_budget_limits,
     cost_micros,
     get_group_cost_cents_buckets_since,
     get_model_usage_buckets_since,
     get_period_window_reset,
+    get_spend_by_day,
     get_total_cost_cents_buckets_since,
     get_usage_export,
     get_usage_reset_window_start,
+    get_usage_summary,
     get_user_cost_cents_since,
     get_user_usage_by_day_and_model,
     period_fetch_cutoff,
@@ -87,6 +90,10 @@ from onyx.server.features.usage.models import (
     UsageExportResponse,
     UsageExportTotals,
     UsageExportUser,
+    UsageSummaryDay,
+    UsageSummaryRecord,
+    UsageSummaryResponse,
+    UsageSummaryUser,
     UserUsageResponse,
 )
 from onyx.server.models import MinimalUserSnapshot
@@ -400,23 +407,53 @@ def get_my_usage(
     )
 
 
+def _date_range_or_default(start: date | None, end: date | None) -> tuple[date, date]:
+    end_date = end or datetime.now(timezone.utc).date()
+    start_date = start or _start_for_inclusive_range(
+        end_date, _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS
+    )
+    return start_date, end_date
+
+
+def _sum_usage(
+    records: Sequence[UsageExportRecord | UsageSummaryRecord | SystemUsageRecord],
+) -> UsageExportTotals:
+    return UsageExportTotals(
+        input_tokens=sum(r.input_tokens for r in records),
+        output_tokens=sum(r.output_tokens for r in records),
+        cache_read_tokens=sum(r.cache_read_tokens for r in records),
+        cache_creation_tokens=sum(r.cache_creation_tokens for r in records),
+        cost_cents=sum(r.cost_cents for r in records),
+    )
+
+
+def _users_by_email(
+    db_session: Session, emails: Collection[str]
+) -> dict[str, MinimalUserSnapshot]:
+    """A deleted user has no entry."""
+    return {
+        email: MinimalUserSnapshot.model_validate(identity.model_dump())
+        for email, identity in get_user_identities_by_email(db_session, emails).items()
+    }
+
+
 @admin_usage_router.get("/export")
 def export_usage(
     start: date | None = None,
     end: date | None = None,
     model: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> UsageExportResponse:
     """Company-wide daily usage export by email."""
-    end_date = end or datetime.now(timezone.utc).date()
-    start_date = start or _start_for_inclusive_range(
-        end_date, _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS
-    )
+    start_date, end_date = _date_range_or_default(start, end)
     start_dt, end_dt = _date_range_to_utc_bounds(start_date, end_date)
 
     # TODO(evan-onyx): this might need to be done in a background task
-    rows = get_usage_export(db_session, start=start_dt, end=end_dt, model=model)
+    rows = get_usage_export(
+        db_session, start=start_dt, end=end_dt, model=model, user_id=user_id
+    )
 
     records_by_email: dict[str, list[UsageExportRecord]] = defaultdict(list)
     for row in rows:
@@ -424,23 +461,13 @@ def export_usage(
             UsageExportRecord.model_validate(row.model_dump(exclude={"email"}))
         )
 
-    identities = get_user_identities_by_email(db_session, records_by_email.keys())
+    users_by_email = _users_by_email(db_session, records_by_email.keys())
 
     users = [
         UsageExportUser(
             email=email,
-            user=(
-                MinimalUserSnapshot.model_validate(identities[email].model_dump())
-                if email in identities
-                else None
-            ),
-            totals=UsageExportTotals(
-                input_tokens=sum(r.input_tokens for r in records),
-                output_tokens=sum(r.output_tokens for r in records),
-                cache_read_tokens=sum(r.cache_read_tokens for r in records),
-                cache_creation_tokens=sum(r.cache_creation_tokens for r in records),
-                cost_cents=sum(r.cost_cents for r in records),
-            ),
+            user=users_by_email.get(email),
+            totals=_sum_usage(records),
             records=records,
         )
         for email, records in records_by_email.items()
@@ -453,6 +480,46 @@ def export_usage(
     )
 
 
+@admin_usage_router.get("/summary")
+def get_usage_summary_by_user(
+    start: date | None = None,
+    end: date | None = None,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> UsageSummaryResponse:
+    """Usage of each user for the whole range, split by model, and the spend of
+    each day."""
+    start_date, end_date = _date_range_or_default(start, end)
+    start_dt, end_dt = _date_range_to_utc_bounds(start_date, end_date)
+
+    records_by_email: dict[str, list[UsageSummaryRecord]] = defaultdict(list)
+    for row in get_usage_summary(db_session, start=start_dt, end=end_dt):
+        records_by_email[row.email].append(
+            UsageSummaryRecord.model_validate(row.model_dump(exclude={"email"}))
+        )
+    users_by_email = _users_by_email(db_session, records_by_email.keys())
+
+    return UsageSummaryResponse(
+        start=start_date.isoformat(),
+        end=end_date.isoformat(),
+        users=[
+            UsageSummaryUser(
+                email=email,
+                user=users_by_email.get(email),
+                totals=_sum_usage(records),
+                records=records,
+            )
+            for email, records in records_by_email.items()
+        ],
+        days=[
+            UsageSummaryDay(day=day, cost_cents=cost_cents)
+            for day, cost_cents in get_spend_by_day(
+                db_session, start=start_dt, end=end_dt
+            )
+        ],
+    )
+
+
 @admin_usage_router.get("/system")
 def get_system_usage(
     start: date | None = None,
@@ -461,10 +528,7 @@ def get_system_usage(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SystemUsageResponse:
-    end_date = end or datetime.now(timezone.utc).date()
-    start_date = start or _start_for_inclusive_range(
-        end_date, _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS
-    )
+    start_date, end_date = _date_range_or_default(start, end)
     start_dt, end_dt = _date_range_to_utc_bounds(start_date, end_date)
 
     records_by_category: dict[str, list[SystemUsageRecord]] = defaultdict(list)
@@ -481,15 +545,7 @@ def get_system_usage(
     categories = [
         SystemUsageCategory(
             category=category,
-            totals=UsageExportTotals(
-                input_tokens=sum(record.input_tokens for record in records),
-                output_tokens=sum(record.output_tokens for record in records),
-                cache_read_tokens=sum(record.cache_read_tokens for record in records),
-                cache_creation_tokens=sum(
-                    record.cache_creation_tokens for record in records
-                ),
-                cost_cents=sum(record.cost_cents for record in records),
-            ),
+            totals=_sum_usage(records),
             records=records,
         )
         for category, records in sorted(records_by_category.items())
