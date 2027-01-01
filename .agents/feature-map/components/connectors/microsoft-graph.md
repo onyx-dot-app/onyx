@@ -254,9 +254,10 @@ found keep the inherited access until the next run.
    A group first appears there after a doc sync, so its members get access
    at the next group sync. No sync lists every group of the tenant.
 4. `validation-error-not-runtime-error` **Raising `ConnectorValidationError`
-   from auth code is not the same as `RuntimeError`.** A validation error
-   cancels the index attempt and counts toward marking the credential invalid
-   (`connectors/microsoft_utils/graph_auth.py` module docstring).
+   from auth code is not the same as `RuntimeError`.** During the fetch, a
+   validation error cancels the index attempt and counts toward marking the
+   cc-pair invalid, unless it wraps an unavailable source
+   ([[indexing-pipeline]], Credential errors).
 5. `checkpoint-aliases` **A checkpoint shape change needs aliases.**
    `SharepointConnectorCheckpoint` reads older field names through
    `AliasChoices` (`connectors/sharepoint/connector.py:SharepointConnectorCheckpoint`). In-flight attempts keep their saved checkpoints across a

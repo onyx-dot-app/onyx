@@ -271,11 +271,25 @@ for PUBLIC cc-pairs, never in a from-beginning index, and never under
 `indexing/document_push.py:get_document_push_config` is cached per process, so
 a changed push endpoint needs a restart.
 
-**Credential errors.** A connector that raises `ConnectorValidationError`
-cancels the attempt. When the 5 most recent completed attempts of a PRESENT,
-non-backfill run all ended this way, `connector_document_extraction` marks the
-cc-pair `INVALID`. A `RuntimeError` fails the attempt and does neither, so pick
-the error type on purpose in auth code.
+**Credential errors.** The effect depends on where the connector raises.
+
+- At the start of a run (`_get_connector_runner`), an error fails the
+  attempt and pauses an active cc-pair. An `UnexpectedValidationError` or an
+  unavailable source fails the attempt only, and a stop request cancels it. A
+  backfill and `leave_connector_active` never pause. On a personal index user
+  pair, a credential error sets `INVALID` in place of a pause, and a token
+  refresh that did not complete leaves the pair active.
+- During the fetch, a `ConnectorValidationError` cancels the attempt. When the
+  5 most recent completed attempts of a PRESENT, non-backfill run all ended
+  this way, `connector_document_extraction` marks the cc-pair `INVALID`. A
+  `RuntimeError` fails the attempt and does neither, so pick the error type on
+  purpose in auth code.
+
+A `ConnectorValidationError` that wraps a lost connection, a timeout or an HTTP
+429, 502, 503 or 504 is an unavailable source
+(`connectors/capability_checks/generic_row.py:is_source_unavailable`). It fails
+the attempt, also during the fetch. It does not count toward `INVALID`. It
+counts toward the repeated-error state, which reads failed attempts only.
 
 ## Contracts and traps
 
