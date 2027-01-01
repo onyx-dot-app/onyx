@@ -162,6 +162,7 @@ def test_celery_settings_dump_hides_the_result_backend_password() -> None:
     from celery import Celery
 
     with patch.dict(os.environ, {"REDIS_PASSWORD": "datapw"}, clear=False):
+        _clear_redis_tls_env()
         import onyx.background.celery.configs.base as celery_base
         import onyx.configs.app_configs as app_configs
 
