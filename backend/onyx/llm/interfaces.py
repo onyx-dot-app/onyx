@@ -39,7 +39,8 @@ class GenerationContext(BaseModel):
     # Invoke defaults to LLM_INVOKE_TIMEOUT_S; streams have no default deadline.
     total_timeout_s: float | None = Field(default=None, gt=0)
     # Invoke only: retries inside the provider's SDK. Each one gets the whole
-    # timeout again. None keeps the default of the SDK.
+    # timeout again. None keeps the default of the SDK, and so does a provider
+    # for which LiteLLM does not list the argument.
     sdk_max_retries: int | None = Field(default=None, ge=0)
     user_identity: LLMUserIdentity | None = None
     flow: LLMFlow | None = None

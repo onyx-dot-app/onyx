@@ -104,6 +104,8 @@ def test_nested_cancel_listener_keeps_outer_registration() -> None:
         LlmProviderNames.ANTHROPIC,
         LlmProviderNames.OLLAMA_CHAT,
         LlmProviderNames.OPENROUTER,
+        # LiteLLM refuses the retry argument for this one.
+        "gradient_ai",
     ],
 )
 def test_probe_sends_two_requests_to_a_silent_provider(

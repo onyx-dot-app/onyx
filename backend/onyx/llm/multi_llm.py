@@ -1605,8 +1605,15 @@ class LitellmLLM(LLM):
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
+        # A provider that does not know the argument can refuse the request. LiteLLM
+        # takes it for Azure but does not list it.
         if sdk_max_retries is not None:
-            passthrough_kwargs["max_retries"] = sdk_max_retries
+            provider = self._custom_llm_provider or self._model_provider
+            supported = litellm.get_supported_openai_params(
+                model=self.config.model_name, custom_llm_provider=provider
+            )
+            if provider == LlmProviderNames.AZURE or "max_retries" in (supported or []):
+                passthrough_kwargs["max_retries"] = sdk_max_retries
 
         if drops_mismatched_thinking:
             passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
