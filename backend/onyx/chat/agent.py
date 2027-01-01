@@ -293,8 +293,8 @@ class ChatFeature(AgentFeature):
         code mode tools, the agent tools, the question tool and the scheduled
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `renders_diagrams`: that client renders
-        Mermaid code blocks, so the prompt says so. `files_section`: as
-        `build_system_prompt` takes it. `timezone` is the user's IANA time zone,
+        Mermaid code blocks and ```dil answer cards, so the prompt teaches them.
+        `files_section`: as `build_system_prompt` takes it. `timezone` is the user's IANA time zone,
         for the date in the prompt and for new tasks. `chat_skills`: the
         user's skills that the turn loaded, for the skills catalog. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own

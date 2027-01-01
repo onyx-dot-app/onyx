@@ -1,5 +1,8 @@
 # ruff: noqa: E501, W605 start
 
+from functools import lru_cache
+from pathlib import Path
+
 from onyx.prompts.constants import (
     REMINDER_TAG_NO_HEADER,
     SYSTEM_REMINDER_TAG_CLOSE,
@@ -50,6 +53,14 @@ Use tables when the reader needs to compare values.{DIAGRAM_GUIDANCE_REPLACEMENT
 # For a client that renders Mermaid code blocks, such as the web app.
 DIAGRAM_GUIDANCE = """
 A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and state diagrams."""
+
+
+@lru_cache(maxsize=1)
+def answer_card_guidance() -> str:
+    """For a client that renders ```dil answer cards (web/lib/dil), such as the
+    web app. A web test parses the file's example card."""
+    text = (Path(__file__).parent / "answer_cards.md").read_text(encoding="utf-8")
+    return "\n\n# Interactive Answer Cards\n" + text.strip()
 
 
 COMPANY_NAME_BLOCK = """

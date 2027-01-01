@@ -1,17 +1,23 @@
-"""The diagram line of the default prompt reaches only turns whose client
-renders Mermaid code blocks, and every token estimate."""
+"""The diagram line of the default prompt and the answer card guidance reach
+only turns whose client renders them, and every token estimate."""
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from onyx.chat.agent import build_chat_agent
-from onyx.chat.prompt_utils import build_system_prompt
+from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.prompt_utils import build_chat_prompt, build_system_prompt
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT, DIAGRAM_GUIDANCE
+from onyx.prompts.chat_prompts import (
+    DEFAULT_SYSTEM_PROMPT,
+    DIAGRAM_GUIDANCE,
+    answer_card_guidance,
+)
 from onyx.prompts.prompt_utils import apply_prompt_placeholders
 
 LINE = DIAGRAM_GUIDANCE.strip()
+CARDS = answer_card_guidance().strip()
 
 
 @pytest.mark.parametrize(
@@ -62,11 +68,93 @@ def test_the_default_prompt_has_the_line_only_where_diagrams_render() -> None:
     assert "{{DIAGRAM_GUIDANCE}}" not in web + other
 
 
-def test_the_token_estimate_counts_the_line() -> None:
-    assert LINE in _system_prompt(all_guidance_family=ToolFamily.OPENAI)
+def test_the_token_estimate_counts_both() -> None:
+    prompt = _system_prompt(all_guidance_family=ToolFamily.OPENAI)
+    assert LINE in prompt
+    assert CARDS in prompt
 
 
 def test_a_custom_prompt_without_the_placeholder_is_unchanged() -> None:
     prompt, _ = apply_prompt_placeholders("Answer briefly.", renders_diagrams=True)
 
     assert prompt == "Answer briefly."
+
+
+def test_the_default_prompt_has_the_card_guidance_only_where_cards_render() -> None:
+    web = _system_prompt(renders_diagrams=True)
+
+    assert CARDS in web
+    # Braces in the card syntax survive the prompt placeholders.
+    assert "{@body const sales=[80000,95000].map(x=>x*rate/100)}" in web
+    assert "# Interactive Answer Cards" not in _system_prompt(renders_diagrams=False)
+
+
+def test_the_chat_prompt_passes_the_flag_to_the_system_prompt() -> None:
+    with patch(
+        "onyx.chat.prompt_utils.build_system_prompt", return_value="system"
+    ) as build:
+        build_chat_prompt(
+            tools=[],
+            persona=None,
+            custom_prompt=None,
+            base_prompt=DEFAULT_SYSTEM_PROMPT,
+            files=MagicMock(use_as_search_filter=False, file_texts=[]),
+            memory=None,
+            memory_reader=None,
+            inject_memories=False,
+            reminders_enabled=False,
+            results=[],
+            previous_results=[],
+            is_last_step=False,
+            renders_diagrams=True,
+        )
+
+    assert build.call_args.kwargs["renders_diagrams"] is True
+
+
+@pytest.mark.parametrize("renders_diagrams", [True, False])
+@pytest.mark.parametrize(
+    ("persona", "base_prompt", "custom_prompt", "own"),
+    [
+        (
+            PersonaPromptConfig(
+                system_prompt="Be a pirate.",
+                task_prompt=None,
+                datetime_aware=False,
+                replace_base_system_prompt=True,
+            ),
+            DEFAULT_SYSTEM_PROMPT,
+            None,
+            "Be a pirate.",
+        ),
+        (None, "", "Project rules.", "Project rules."),
+        (None, "", None, ""),
+    ],
+)
+def test_a_prompt_that_replaces_the_default_gets_the_guidance_too(
+    persona: PersonaPromptConfig | None,
+    base_prompt: str,
+    custom_prompt: str | None,
+    own: str,
+    renders_diagrams: bool,
+) -> None:
+    prompt = build_chat_prompt(
+        tools=[],
+        persona=persona,
+        custom_prompt=custom_prompt,
+        base_prompt=base_prompt,
+        files=MagicMock(use_as_search_filter=False, file_texts=[]),
+        memory=None,
+        memory_reader=None,
+        inject_memories=False,
+        reminders_enabled=False,
+        results=[],
+        previous_results=[],
+        is_last_step=False,
+        renders_diagrams=renders_diagrams,
+    ).system_prompt
+
+    text = prompt.content if prompt else ""
+    assert isinstance(text, str)
+    assert text.startswith(own)
+    assert text.count(CARDS) == int(renders_diagrams)
