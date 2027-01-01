@@ -32,9 +32,22 @@ def test_large_layers_come_first_and_do_not_depend_on_the_layers_below() -> None
 def test_large_layers_hold_no_build_time() -> None:
     stages = _stages()
     assert any("PYTHONDONTWRITEBYTECODE=1" in line for line in stages["builder"])
+    file_times = set()
     for stage in _LAYER_STAGES:
+        (folder,) = (
+            match.group(1)
+            for line in stages["final"]
+            if (match := re.match(rf"COPY --link --from={stage} (\S+) /app$", line))
+        )
         last_run = [line for line in stages[stage] if line.startswith("RUN ")][-1]
-        assert re.search(r"find /\w+ -exec touch -h -d \S+ \{\} \+$", last_run), stage
+        match = re.search(
+            rf"find {folder} -exec touch -h -d (\d{{4}}-\d\d-\d\dT[\d:]+Z) \{{\}} \+$",
+            last_run,
+        )
+        assert match, stage
+        file_times.add(match.group(1))
+    # A folder that is in two layers, such as /app, must not change between them.
+    assert len(file_times) == 1
 
 
 def test_the_two_install_stages_split_the_requirements() -> None:
