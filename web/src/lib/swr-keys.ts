@@ -282,6 +282,7 @@ export const SWR_KEYS = {
     });
     return `/api/notifications?${params.toString()}`;
   },
+  productAnnouncements: "/api/notifications?notif_type=product_announcement",
   notificationsBySeverity: (minSeverity: string, pageSize: number) => {
     const params = new URLSearchParams({
       min_severity: minSeverity,

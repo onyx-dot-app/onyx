@@ -18795,5 +18795,21 @@
     },
     "adminBlocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}",
     "taskPolicyCountsOffInChats": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
+  },
+  "announcements": {
+    "agentsInCustomize": {
+      "moved": {
+        "title": "Los agentes ahora están en Personalizar",
+        "description": "Encuentra, crea y comparte tus agentes en Personalizar, junto a tus habilidades e integraciones. Los agentes fijados siguen en la barra lateral."
+      },
+      "mention": {
+        "title": "Escribe @ para llamar a un agente en cualquier chat",
+        "description": "Menciona uno o varios agentes. Cada uno responde en el chat con sus propias instrucciones, conocimientos y herramientas."
+      },
+      "link": "Abrir agentes"
+    },
+    "next": "Siguiente",
+    "notNow": "Ahora no",
+    "done": "Entendido"
   }
 }

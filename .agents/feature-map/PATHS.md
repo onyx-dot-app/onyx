@@ -310,7 +310,7 @@ covers new files that match it.
 | `web/lib/opal/src/hooks/useHoverPopover.ts` | chat-frontend |
 | `web/src/lib/onboarding/` | chat-frontend |
 | `web/src/sections/agents/` | agents-personas |
-| `web/src/lib/notifications/`, `web/src/lib/banner/`, `web/src/sections/banners/BannerQueue.tsx`, `web/src/lib/app/components/NotificationsPopover.tsx`, `web/src/hooks/useNotifications.ts` | notifications |
+| `web/src/lib/notifications/`, `web/src/lib/banner/`, `web/src/sections/banners/BannerQueue.tsx`, `web/src/lib/app/components/NotificationsPopover.tsx`, `web/src/hooks/useNotifications.ts`, `web/src/lib/announcements/`, `web/src/sections/announcements/`, `web/public/announcements/` | notifications |
 | `web/src/app/nrf/`, `web/src/app/components/nrf/`, `web/src/lib/extension/` | desktop-widget-extensions, chat-frontend |
 | `mobile/` | mobile-app |
 | `mobile/src/chat/streamingModels.ts`, `mobile/src/chat/ndjson.ts` | mobile-app, streaming-protocol |

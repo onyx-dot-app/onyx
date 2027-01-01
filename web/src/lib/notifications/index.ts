@@ -52,6 +52,7 @@ export function getNotificationIcon(
     case NotificationType.RELEASE_NOTES:
     case NotificationType.FEATURE_ANNOUNCEMENT:
     case NotificationType.SYSTEM_ANNOUNCEMENT:
+    case NotificationType.PRODUCT_ANNOUNCEMENT:
       return SvgBullhorn;
 
     default:

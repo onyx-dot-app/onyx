@@ -416,6 +416,8 @@ class NotificationType(str, Enum):
     ASSISTANT_FILES_READY = "assistant_files_ready"
     FEATURE_ANNOUNCEMENT = "feature_announcement"
     SYSTEM_ANNOUNCEMENT = "system_announcement"  # admin-authored site-wide banner
+    # A "what's new" modal of the web app. The bell and the banners leave it out.
+    PRODUCT_ANNOUNCEMENT = "product_announcement"
     CONNECTOR_REPEATED_ERRORS = "connector_repeated_errors"
     CONNECTOR_INVALID = "connector_invalid"
     LICENSE_EXPIRY_WARNING = "license_expiry_warning"

@@ -26,6 +26,10 @@
 - **An admin** writes one site-wide banner (title and body) on the EE theme
   page. Every user sees it with the other loud notifications. When the admin
   edits it, users who dismissed the old text see the new one.
+- **A "what's new" modal** tells a user one time about a feature that moved or is
+  new. It opens over the start page, never in a chat, and is not in the bell. Any
+  way to close it dismisses it on all devices. Only users that the feature
+  concerns see it.
 - **An air-gapped deployment** (`ONYX_AIRGAPPED`) gets no release notes.
 
 When a producer fails, the user sees nothing: the notification does not
@@ -63,7 +67,8 @@ producer ── create_notification / batch_create_notifications ── INSERT .
                                                                   (unique on user, type, additional_data)
 GET /notifications ── page 0: lazy ensures ── feed (caller's own rows only)
    ├─ unfiltered: permissions migration, release notes
-   └─ SYSTEM_ANNOUNCEMENT and LICENSE_EXPIRY_WARNING (throttled on the banner poll)
+   ├─ SYSTEM_ANNOUNCEMENT and LICENSE_EXPIRY_WARNING (throttled on the banner poll)
+   └─ PRODUCT_ANNOUNCEMENT (only on its own type filter)
 web: bell (useNotifications) + banner queue (min_severity=warning, buildBannerQueue)
 ```
 
@@ -85,6 +90,18 @@ at most once per user per `ENSURE_THROTTLE_SECONDS` in each process.
 `server/features/release_notes/utils.py:ensure_release_notes_fresh_and_notify`
 fetches the changelog from GitHub at most once an hour, with an ETag and a lock
 in the shared cache, and creates one row per active user per new version.
+
+**Product announcements** ("what's new" modals).
+`server/features/notifications/utils.py:PRODUCT_ANNOUNCEMENTS` maps a feature id
+to the rule for who sees it. `ensure_product_announcements` applies the rule one
+time for each user, on their first visit to the start page, and stores the
+decision as a row. A user outside the audience gets a dismissed row, so later use
+of the feature does not bring the modal. `_notification_filters` leaves the type
+out of every request without a type filter: the feed, the badge, the banner queue
+and dismiss-all. The text and images are in the web app
+(`web/src/lib/announcements/registry.ts`, `web/public/announcements/`), and
+`web/src/sections/announcements/AnnouncementModal.tsx` shows at most one for each
+page load. It ignores an id that it does not know.
 
 **The admin banner** lives in the key-value store (`db/admin_banner.py`).
 `server/features/notifications/utils.py:ensure_system_announcement_notification`
@@ -218,6 +235,12 @@ banner queue adds it to its list.
   and call it from `_check_for_notifications_to_create`
   ([[#read-ensure-no-refresh]]). List the producers with
   `git grep -nE "create_notification\(|batch_create_notifications\(" backend`.
+- `add-product-announcement` **Add a "what's new" modal.** Add a new id and its
+  audience rule to `PRODUCT_ANNOUNCEMENTS`, and the slides under the same id to
+  `web/src/lib/announcements/registry.ts`. Add the copy under `announcements` in
+  each locale, and light and dark 1280×640 WebP images. Never change an id that
+  shipped ([[#additional-data-is-dedup-key]]). To see the modal again on a
+  development stack, delete the user's `PRODUCT_ANNOUNCEMENT` rows.
 - `show-admin-banner` **Show the admin banner by hand.** As an admin, PUT `/api/admin/banner`
   through the frontend and reload. Dismiss the card, reload, and confirm it
   stays hidden. PUT new text and confirm it shows again.

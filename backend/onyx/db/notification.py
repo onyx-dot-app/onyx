@@ -38,6 +38,9 @@ def _notification_filters(
         filters.append(Notification.dismissed.is_(False))
     if notif_type:
         filters.append(Notification.notif_type == notif_type)
+    else:
+        # Only its own modal shows and dismisses a product announcement.
+        filters.append(Notification.notif_type != NotificationType.PRODUCT_ANNOUNCEMENT)
     if min_severity is not None:
         ordered = list(NotificationSeverity)
         filters.append(
@@ -56,6 +59,7 @@ def create_notification(
     autocommit: bool = True,
     refresh_existing: bool = True,
     severity: NotificationSeverity = NotificationSeverity.INFO,
+    dismissed: bool = False,
 ) -> Notification:
     """Create or return a notification without racing concurrent user inserts."""
 
@@ -90,7 +94,7 @@ def create_notification(
             severity=severity,
             title=title,
             description=description,
-            dismissed=False,
+            dismissed=dismissed,
             last_shown=func.now(),
             first_shown=func.now(),
             additional_data=additional_data_normalized,

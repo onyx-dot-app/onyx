@@ -23,6 +23,7 @@ export enum NotificationType {
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",
   SYSTEM_ANNOUNCEMENT = "system_announcement",
+  PRODUCT_ANNOUNCEMENT = "product_announcement",
 }
 
 // INFO renders in the bell popover only; WARNING/ERROR also as a banner.

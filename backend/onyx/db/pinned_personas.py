@@ -9,11 +9,16 @@ They are rows now, with the ordering the array carried by position moved into
 
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.models import User, User__PinnedPersona, UserPersonaPreference
+from onyx.db.models import (
+    ChatSession,
+    User,
+    User__PinnedPersona,
+    UserPersonaPreference,
+)
 from onyx.db.persona import user_can_access_persona
 from onyx.db.persona_access import (
     load_user_persona_states,
@@ -33,6 +38,25 @@ def get_pinned_persona_ids(db_session: Session, user_id: UUID) -> list[int]:
             .where(User__PinnedPersona.user_id == user_id)
             .order_by(User__PinnedPersona.display_order.asc())
         ).all()
+    )
+
+
+def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
+    """Whether the user pinned an agent, or has a chat with one other than the
+    built-in Assistant."""
+    return bool(
+        db_session.scalar(
+            select(
+                or_(
+                    exists().where(User__PinnedPersona.user_id == user_id),
+                    exists().where(
+                        ChatSession.user_id == user_id,
+                        ChatSession.onyxbot_flow.is_(False),
+                        ChatSession.persona_id != DEFAULT_PERSONA_ID,
+                    ),
+                )
+            )
+        )
     )
 
 
