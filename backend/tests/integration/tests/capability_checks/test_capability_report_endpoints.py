@@ -161,9 +161,11 @@ def test_list_for_source_returns_visible_rows_newest_first(
     response.raise_for_status()
     rows = response.json()
     assert all(row["source"] == DocumentSource.SLACK.value for row in rows)
-    credential_ids = [row["credential_id"] for row in rows]
-    assert other_source.id not in credential_ids
-    assert newer.id in credential_ids
-    assert older.id in credential_ids
-    # Rows from other tests may interleave; only relative order is pinned.
-    assert credential_ids.index(newer.id) < credential_ids.index(older.id)
+    assert other_source.id not in [row["credential_id"] for row in rows]
+    # A new credential also gets a row without a connector from a background
+    # check, which can end in any order. Only the seeded rows have a fixed one.
+    assert [
+        row["credential_id"]
+        for row in rows
+        if row["connector_id"] == slack_connector.id
+    ] == [newer.id, older.id]
