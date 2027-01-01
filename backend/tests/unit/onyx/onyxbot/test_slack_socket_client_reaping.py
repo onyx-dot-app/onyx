@@ -4,9 +4,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-from slack_sdk.errors import SlackApiError
-
 from onyx.onyxbot.slack.listener import SlackbotHandler, prefilter_requests
+from onyx.onyxbot.slack.models import SlackStartFailure
 from onyx.server.manage.models import SlackBotTokens
 
 _LISTENER = "onyx.onyxbot.slack.listener"
@@ -28,6 +27,7 @@ def _make_handler(
     handler.tenant_ids = {tenant_id for tenant_id, _ in pairs}
     handler.socket_clients = {}
     handler.slack_bot_tokens = {}
+    handler.unreachable_bots = set()
     handler.redis_locks = {}
 
     clients: dict[tuple[str, int], MagicMock] = {}
@@ -185,7 +185,11 @@ def test_failed_reconnect_does_not_leave_the_closed_client_mapped() -> None:
         bot_token="xoxb-old", app_token="xapp-old"
     )
 
-    with patch.object(SlackbotHandler, "start_socket_client", return_value=None):
+    with patch.object(
+        SlackbotHandler,
+        "start_socket_client",
+        return_value=SlackStartFailure.REFUSED,
+    ):
         handler._manage_clients_per_tenant(
             tenant_id=_TENANT,
             bot=_bot_with_tokens("xoxb-new", "xapp-new"),
@@ -195,55 +199,24 @@ def test_failed_reconnect_does_not_leave_the_closed_client_mapped() -> None:
     assert (_TENANT, 4) not in handler.socket_clients
 
 
-def test_failed_auth_closes_the_client_it_built() -> None:
-    """__init__ starts worker threads, so a client that is dropped needs a close."""
-    built = MagicMock()
-    built.web_client.auth_test.side_effect = SlackApiError(
-        "invalid_auth", response=MagicMock()
-    )
-
-    with patch(f"{_LISTENER}._get_socket_client", return_value=built):
-        result = SlackbotHandler.start_socket_client(
-            slack_bot_id=4,
-            tenant_id=_TENANT,
-            slack_bot_tokens=SlackBotTokens(bot_token="xoxb-t", app_token="xapp-t"),
-        )
-
-    assert result is None
-    built.close.assert_called_once()
-
-
-def test_failed_connect_closes_the_client_it_built() -> None:
-    built = MagicMock()
-    built.web_client.auth_test.return_value = {"ok": False}
-    built.connect.side_effect = SlackApiError("bad app token", response=MagicMock())
-
-    with patch(f"{_LISTENER}._get_socket_client", return_value=built):
-        result = SlackbotHandler.start_socket_client(
-            slack_bot_id=4,
-            tenant_id=_TENANT,
-            slack_bot_tokens=SlackBotTokens(bot_token="xoxb-t", app_token="xapp-t"),
-        )
-
-    assert result is None
-    built.close.assert_called_once()
-
-
 def test_unexpected_connect_error_closes_the_client_and_lets_the_pass_continue() -> (
     None
 ):
+    """Each client starts threads, so a client that is dropped needs a close."""
     built = MagicMock()
-    built.web_client.auth_test.return_value = {"ok": False}
     built.connect.side_effect = OSError("network unreachable")
 
-    with patch(f"{_LISTENER}._get_socket_client", return_value=built):
+    with (
+        patch(f"{_LISTENER}.WebClient"),
+        patch(f"{_LISTENER}._get_socket_client", return_value=built),
+    ):
         result = SlackbotHandler.start_socket_client(
             slack_bot_id=4,
             tenant_id=_TENANT,
             slack_bot_tokens=SlackBotTokens(bot_token="xoxb-t", app_token="xapp-t"),
         )
 
-    assert result is None
+    assert result is SlackStartFailure.UNREACHABLE
     built.close.assert_called_once()
 
 

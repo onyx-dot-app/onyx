@@ -96,6 +96,7 @@ from onyx.onyxbot.slack.models import (
     SlackContext,
     SlackFile,
     SlackMessageInfo,
+    SlackStartFailure,
     ThreadMessage,
 )
 from onyx.onyxbot.slack.thread_turn import bot_is_in_thread
@@ -160,6 +161,30 @@ _OFFICIAL_SLACKBOT_USER_ID = "USLACKBOT"
 
 _EXCLUDED_SLACK_PAYLOAD_FIELDS = {"text", "blocks"}
 
+# One pass starts the bots one after the other, so a start gives up fast. The
+# next pass tries again.
+_SLACK_START_TIMEOUT_SECONDS = 10
+
+# Slack does not accept the app or its tokens. A new try cannot change that, so
+# the bot waits for new tokens. Each other error gets a new try at each pass.
+_REFUSED_SLACK_ERRORS = {
+    "access_denied",
+    "accesslimited",
+    "account_inactive",
+    "ekm_access_denied",
+    "enterprise_is_restricted",
+    "forbidden_team",
+    "invalid_auth",
+    "missing_scope",
+    "no_permission",
+    "not_allowed_token_type",
+    "not_authed",
+    "team_access_not_granted",
+    "token_expired",
+    "token_revoked",
+    "two_factor_setup_required",
+}
+
 
 class SlackbotHandler:
     def __init__(self) -> None:
@@ -167,6 +192,8 @@ class SlackbotHandler:
         self.tenant_ids: set[str] = set()
         self.socket_clients: Dict[tuple[str, int], TenantSocketModeClient] = {}
         self.slack_bot_tokens: Dict[tuple[str, int], SlackBotTokens] = {}
+        # Bots to start again at the next pass.
+        self.unreachable_bots: set[tuple[str, int]] = set()
 
         # Store Redis lock objects here so we can release them properly
         self.redis_locks: Dict[str, CacheLock] = {}
@@ -240,6 +267,7 @@ class SlackbotHandler:
         - If the tokens are missing or empty, close the socket client and remove them.
         - If the tokens have changed, close the existing socket client and reconnect.
         - If the tokens are new, warm up the model and start a new socket client.
+        - If Slack was not reachable at the last start, start the socket client again.
         """
         tenant_bot_pair = (tenant_id, bot.id)
 
@@ -260,14 +288,18 @@ class SlackbotHandler:
         tokens_changed = (
             tokens_exist and slack_bot_tokens != self.slack_bot_tokens[tenant_bot_pair]
         )
-        if not tokens_exist or tokens_changed:
-            if tokens_exist:
+        if (
+            not tokens_exist
+            or tokens_changed
+            or tenant_bot_pair in self.unreachable_bots
+        ):
+            if tokens_changed:
                 logger.info(
                     "Slack Bot tokens changed for tenant=%s, bot %s; reconnecting",
                     tenant_id,
                     bot.id,
                 )
-            else:
+            elif not tokens_exist:
                 with get_session_with_current_tenant() as db_session:
                     embedding_model = EmbeddingModel.from_db_model(
                         search_settings=get_current_search_settings(db_session),
@@ -279,14 +311,16 @@ class SlackbotHandler:
             # Dropped before the start, so a failed start cannot leave the old
             # client mapped as live.
             self._drop_bot(tenant_id, bot.id)
-            # Stored before the start, so a failed start waits for a token change
+            # Stored before the start, so refused tokens wait for a token change
             # instead of retrying every cycle.
             self.slack_bot_tokens[tenant_bot_pair] = slack_bot_tokens
 
             socket_client = self.start_socket_client(
                 bot.id, tenant_id, slack_bot_tokens
             )
-            if socket_client:
+            if socket_client is SlackStartFailure.UNREACHABLE:
+                self.unreachable_bots.add(tenant_bot_pair)
+            elif socket_client is not SlackStartFailure.REFUSED:
                 # Ensure tenant is tracked as active
                 self.socket_clients[tenant_id, bot.id] = socket_client
 
@@ -308,6 +342,9 @@ class SlackbotHandler:
         """
 
         token: Token[str | None]
+        # A tenant that this pass acquires also starts its bots in this pass. A
+        # second start right after a failure only makes the pass longer.
+        known_tenant_ids = list(self.tenant_ids)
 
         # tenants that are disabled (e.g. their trial is over and haven't subscribed)
         # for non-cloud, this will return an empty set
@@ -422,7 +459,7 @@ class SlackbotHandler:
             finally:
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        for tenant_id in list(self.tenant_ids):
+        for tenant_id in known_tenant_ids:
             if tenant_id in gated_tenants:
                 logger.info(
                     "Tenant %s is now gated (suspended). Disconnecting.", tenant_id
@@ -453,19 +490,21 @@ class SlackbotHandler:
                     except KvKeyNotFoundError:
                         bots = []
                     except ProgrammingError as e:
-                        if isinstance(e.orig, psycopg2.errors.UndefinedTable):
-                            logger.warning(
-                                "Tenant %s missing slack_bot table (likely mid-provisioning); will retry next cycle.",
-                                tenant_id,
-                            )
-                        else:
+                        if not isinstance(e.orig, psycopg2.errors.UndefinedTable):
                             logger.exception(
                                 "Error handling tenant %s: %s", tenant_id, e
                             )
+                            continue
+                        logger.warning(
+                            "Tenant %s missing slack_bot table (likely mid-provisioning); will retry next cycle.",
+                            tenant_id,
+                        )
                         bots = []
                     except Exception as e:
+                        # A failed read does not say that the bots are gone, so
+                        # the tenant keeps its sockets and its lock.
                         logger.exception("Error handling tenant %s: %s", tenant_id, e)
-                        bots = []
+                        continue
 
                 if not bots:
                     logger.info(
@@ -535,6 +574,7 @@ class SlackbotHandler:
     def _drop_bot(self, tenant_id: str, bot_id: int) -> None:
         """Forget a bot's tokens and close its socket client, if it has one."""
         self.slack_bot_tokens.pop((tenant_id, bot_id), None)
+        self.unreachable_bots.discard((tenant_id, bot_id))
         client: TenantSocketModeClient | None = self.socket_clients.pop(
             (tenant_id, bot_id), None
         )
@@ -581,81 +621,68 @@ class SlackbotHandler:
     @staticmethod
     def start_socket_client(
         slack_bot_id: int, tenant_id: str, slack_bot_tokens: SlackBotTokens
-    ) -> TenantSocketModeClient | None:
-        """Returns the socket client if this succeeds"""
-        socket_client: TenantSocketModeClient = _get_socket_client(
-            slack_bot_tokens, tenant_id, slack_bot_id
+    ) -> TenantSocketModeClient | SlackStartFailure:
+        # The retries of the SDK can wait for minutes, and a rate limit on
+        # apps.connections.open makes `connect()` wait with no end.
+        start_client = WebClient(
+            token=slack_bot_tokens.bot_token,
+            base_url=SLACK_API_URL,
+            timeout=_SLACK_START_TIMEOUT_SECONDS,
+            retry_handlers=[],
         )
-
+        bot_name: str | None = None
         try:
-            bot_info = socket_client.web_client.auth_test()
-
-            if bot_info["ok"]:
-                bot_user_id = bot_info["user_id"]
-                user_info = socket_client.web_client.users_info(user=bot_user_id)
-                if user_info["ok"]:
-                    bot_name = (
-                        user_info["user"]["real_name"] or user_info["user"]["name"]
-                    )
-                    socket_client.bot_name = bot_name
-        except SlackApiError as e:
-            # Any auth failure means connect() will also fail — bail early
-            # so slack_sdk's socket_mode client never logs its own error.
-            if any(
-                code in str(e)
-                for code in (
-                    "not_authed",
-                    "invalid_auth",
-                    "token_expired",
-                    "token_revoked",
-                    "account_inactive",
-                )
-            ):
+            bot_user_id = start_client.auth_test()["user_id"]
+            try:
+                user = start_client.users_info(user=bot_user_id)["user"]
+                bot_name = user["real_name"] or user["name"]
+            except Exception as e:
+                # The name is only for the logs.
                 logger.warning(
-                    "Slack auth failed, skipping bot: tenant_id=%r slack_bot_id=%r error=%s",
+                    "Error fetching bot name: tenant_id=%r slack_bot_id=%r error=%s",
                     tenant_id,
                     slack_bot_id,
                     e,
                 )
-                SlackbotHandler._discard_client(socket_client, tenant_id, slack_bot_id)
-                return None
-
-            logger.error(
-                "Slack API error fetching bot info: %s for tenant: %s, app: %s",
-                e,
-                tenant_id,
-                slack_bot_id,
-            )
+            wss_uri = start_client.apps_connections_open(
+                app_token=slack_bot_tokens.app_token
+            )["url"]
         except Exception as e:
-            logger.error(
-                "Error fetching bot info: %s for tenant: %s, app: %s",
-                e,
+            is_refused = (
+                isinstance(e, SlackApiError)
+                and e.response.get("error") in _REFUSED_SLACK_ERRORS
+            )
+            failure = (
+                SlackStartFailure.REFUSED
+                if is_refused
+                else SlackStartFailure.UNREACHABLE
+            )
+            logger.warning(
+                "Failed to start Slack bot (%s): tenant_id=%r slack_bot_id=%r error=%s",
+                failure.value,
                 tenant_id,
                 slack_bot_id,
+                e,
             )
+            return failure
+
+        # Built after the checks: each client starts threads.
+        socket_client: TenantSocketModeClient = _get_socket_client(
+            slack_bot_tokens, tenant_id, slack_bot_id
+        )
+        if bot_name:
+            socket_client.bot_name = bot_name
+        socket_client.wss_uri = wss_uri
 
         process_slack_event = create_process_slack_event()
         socket_client.socket_mode_request_listeners.append(
             process_slack_event  # ty: ignore[invalid-argument-type]
         )
 
-        # Establish a WebSocket connection to the Socket Mode servers.
-        # connect() internally calls apps.connections.open; on auth failure
-        # slack_sdk's socket_mode client logs its own error (shipped to
-        # Sentry as ONYX-BACKEND-4) and re-raises. The common case is
-        # caught above by the auth_test guard — this wrapper covers the
-        # rarer path where bot_token is valid but app_token is not.
         try:
+            # A failed WebSocket handshake does not raise: the client connects
+            # again by itself.
             socket_client.connect()
-        except SlackApiError as e:
-            logger.warning(
-                "Failed to open Slack socket connection: tenant_id=%r slack_bot_id=%r error=%s",
-                tenant_id,
-                slack_bot_id,
-                e,
-            )
-            SlackbotHandler._discard_client(socket_client, tenant_id, slack_bot_id)
-            return None
         except Exception:
             # Returned, not raised, so one bot's failure does not end the pass.
             logger.exception(
@@ -664,7 +691,7 @@ class SlackbotHandler:
                 slack_bot_id,
             )
             SlackbotHandler._discard_client(socket_client, tenant_id, slack_bot_id)
-            return None
+            return SlackStartFailure.UNREACHABLE
 
         return socket_client
 

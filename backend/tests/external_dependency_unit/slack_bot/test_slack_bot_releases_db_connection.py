@@ -310,6 +310,7 @@ def test_bot_startup_network_calls_hold_no_db_connection(
     handler.tenant_ids = set()
     handler.socket_clients = {}
     handler.slack_bot_tokens = {}
+    handler.unreachable_bots = set()
     handler.redis_locks = {}
 
     with (
@@ -325,7 +326,7 @@ def test_bot_startup_network_calls_hold_no_db_connection(
         patch.object(
             SlackbotHandler,
             "start_socket_client",
-            side_effect=recorder.recording("start_socket_client", None),
+            side_effect=recorder.recording("start_socket_client", Mock()),
         ),
     ):
         handler.acquire_tenants()
