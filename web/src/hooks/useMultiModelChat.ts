@@ -1,7 +1,7 @@
 "use client";
 
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   MAX_MODELS,
   SelectedModel,
@@ -23,6 +23,9 @@ export interface UseMultiModelChatReturn {
   replaceModel: (index: number, model: SelectedModel) => void;
   /** Clear all selected models. */
   clearModels: () => void;
+  /** A send from a new chat calls this: the chat that the send creates keeps
+   *  the selection. */
+  keepForNextChat: () => void;
   /** Build the LLMOverride[] array from selectedModels. */
   buildLlmOverrides: () => LLMOverride[];
   /**
@@ -41,9 +44,27 @@ export interface UseMultiModelChatReturn {
 }
 
 export default function useMultiModelChat(
-  llmManager: LlmManager
+  llmManager: LlmManager,
+  chatSessionId: string | null = null
 ): UseMultiModelChatReturn {
   const [selectedModels, setSelectedModels] = useState<SelectedModel[]>([]);
+
+  // The selection belongs to the chat where the user made it, as a picked
+  // model does. A move to another chat or to a new session drops it. A send
+  // from a new chat is the exception: the chat it creates is the same place.
+  const chatSessionIdRef = useRef(chatSessionId);
+  const keepForNextChatRef = useRef(false);
+  useEffect(() => {
+    if (chatSessionId === chatSessionIdRef.current) return;
+    const kept =
+      chatSessionIdRef.current === null && keepForNextChatRef.current;
+    chatSessionIdRef.current = chatSessionId;
+    keepForNextChatRef.current = false;
+    if (!kept) setSelectedModels([]);
+  }, [chatSessionId]);
+  const keepForNextChat = useCallback(() => {
+    keepForNextChatRef.current = true;
+  }, []);
 
   // Keep the current model in the option list even if `is_enabled` is off
   // (e.g. a stale admin/personal default pointing at a hidden model), so
@@ -251,6 +272,7 @@ export default function useMultiModelChat(
     removeModel,
     replaceModel,
     clearModels,
+    keepForNextChat,
     buildLlmOverrides,
     restoreFromModelNames,
     selectSingleModel,

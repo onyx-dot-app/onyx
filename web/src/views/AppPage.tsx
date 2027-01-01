@@ -314,7 +314,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const { llmManager, multiModel } = chatModels(
     mode,
     configuredManager,
-    useMultiModelChat(configuredManager)
+    useMultiModelChat(configuredManager, currentChatSessionId)
   );
 
   const {
@@ -672,6 +672,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (composed: ComposedMessage) => {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
+        multiModel.keepForNextChat();
       }
       onSubmit({
         ...composed,
@@ -694,6 +695,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       currentMessageFiles,
       multiModel.isMultiModelActive,
       multiModel.selectedModels,
+      multiModel.keepForNextChat,
       foldSidebarForMultiModel,
       showOnboarding,
       onboardingDismissed,
