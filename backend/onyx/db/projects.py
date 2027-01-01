@@ -48,11 +48,13 @@ def create_user_files(
     temp_id_map: dict[str, str] | None = None,
     incognito_session_id: UUID | None = None,
     temp_ids: list[str] | None = None,
+    skip_indexing: bool = False,
 ) -> CategorizedFilesResult:
     """`temp_ids`: the client's temporary ID of each of `files`, in order.
     When given, it sets the ID of each file, also an empty one. `temp_id_map`,
     by `build_hashed_file_key`, serves a client that sends no `temp_ids`;
-    files of one name and size share its key."""
+    files of one name and size share its key. `skip_indexing` stores every
+    accepted file as SKIPPED."""
     categorized_files = categorize_uploaded_files(files, db_session)
     upload_response = upload_files(categorized_files.acceptable, FileOrigin.USER_FILE)
     user_files = []
@@ -86,7 +88,11 @@ def create_user_files(
             link_url=link_url,
             content_type=file.content_type,
             file_type=file.content_type,
-            status=UserFileStatus.SKIPPED if should_skip else UserFileStatus.PROCESSING,
+            status=(
+                UserFileStatus.SKIPPED
+                if skip_indexing or should_skip
+                else UserFileStatus.PROCESSING
+            ),
             incognito=incognito_session_id is not None,
             incognito_session_id=incognito_session_id,
             last_accessed_at=datetime.datetime.now(datetime.timezone.utc),

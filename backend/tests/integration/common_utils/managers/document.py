@@ -269,6 +269,37 @@ class IngestionManager(DocumentManager):
         return response.json()
 
     @staticmethod
+    def ingest_image(
+        document_id: str,
+        image_file_id: str,
+        cc_pair_id: int,
+        user_performing_action: DATestUser,
+    ) -> dict:
+        """Sends one document whose only section is an uploaded image and
+        returns the response body."""
+        response = client.post(
+            f"{API_SERVER_URL}/onyx-api/ingestion",
+            json={
+                "document": {
+                    "id": document_id,
+                    "semantic_identifier": document_id,
+                    "metadata": {},
+                    "source": DocumentSource.FILE,
+                    "sections": [
+                        {
+                            "image_file_id": image_file_id,
+                            "link": f"https://example.com/{document_id}",
+                        }
+                    ],
+                },
+                "cc_pair_id": cc_pair_id,
+            },
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    @staticmethod
     def list_all_ingestion_docs(
         api_key: DATestAPIKey,
     ) -> list[dict]:
