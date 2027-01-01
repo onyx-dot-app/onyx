@@ -396,6 +396,7 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_browser_enabled
+from onyx.server.slow_route_threads import in_slow_route_threads_if
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -1249,6 +1250,10 @@ def _stream_chat_response(
             },
         }
     },
+)
+# A call with `stream=false` waits for the whole turn.
+@in_slow_route_threads_if(
+    lambda chat_message_req, *_args, **_kwargs: not chat_message_req.stream
 )
 def handle_send_chat_message(
     chat_message_req: SendMessageRequest,

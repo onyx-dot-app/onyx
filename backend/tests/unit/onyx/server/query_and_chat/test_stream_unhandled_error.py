@@ -40,12 +40,14 @@ def _failing_stream(**_: object) -> Iterator[StreamingError]:
 def _collect(req: SendMessageRequest) -> list[str]:
     user = Mock()
     user.is_anonymous = False
-    response = chat_backend.handle_send_chat_message(
-        chat_message_req=req,
-        request=_request(),
-        user=user,
-        _rate_limit_check=None,
-        _api_key_usage_check=None,
+    response = asyncio.run(
+        chat_backend.handle_send_chat_message(
+            chat_message_req=req,
+            request=_request(),
+            user=user,
+            _rate_limit_check=None,
+            _api_key_usage_check=None,
+        )
     )
     assert isinstance(response, StreamingResponse)
 

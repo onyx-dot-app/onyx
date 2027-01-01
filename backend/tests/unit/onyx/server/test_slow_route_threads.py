@@ -25,6 +25,7 @@ from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.search import api as search_api
 from onyx.server.features.web_search import api as web_search_api
 from onyx.server.query_and_chat import chat_backend
+from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 
 _THREADS = 2
@@ -179,3 +180,32 @@ def test_checks_run_before_the_request_session_opens(
     session = order.index(get_session)
     assert order.index(check_token_rate_limits) < session
     assert order.index(check_api_key_usage) < session
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_only_a_chat_without_a_stream_runs_in_the_slow_threads(
+    monkeypatch: pytest.MonkeyPatch, stream: bool
+) -> None:
+    slow_threads = CapacityLimiter(_THREADS)
+    monkeypatch.setattr(slow_route_threads, "_slow_route_threads", slow_threads)
+    borrowed: list[int] = []
+
+    class Reached(Exception):
+        pass
+
+    def reached(*_args: object, **_kwargs: object) -> None:
+        borrowed.append(slow_threads.borrowed_tokens)
+        raise Reached
+
+    monkeypatch.setattr(chat_backend, "resolve_action_names", reached)
+    with pytest.raises(Reached):
+        asyncio.run(
+            chat_backend.handle_send_chat_message(
+                chat_message_req=SendMessageRequest(message="hello", stream=stream),
+                request=MagicMock(),
+                user=MagicMock(),
+                _rate_limit_check=None,
+                _api_key_usage_check=None,
+            )
+        )
+    assert borrowed == [0 if stream else 1]

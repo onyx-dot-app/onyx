@@ -32,14 +32,26 @@ def in_slow_route_threads(
 
     The route must hold no database connection while it waits for the slow
     service: the two pools of threads share one pool of connections."""
+    return in_slow_route_threads_if(lambda *_args, **_kwargs: True)(route)
 
-    @wraps(route)
-    async def run(*args: P.args, **kwargs: P.kwargs) -> T:
-        return await to_thread.run_sync(
-            partial(route, *args, **kwargs), limiter=_slow_route_threads
-        )
 
-    return run
+def in_slow_route_threads_if(
+    is_slow: Callable[..., bool],
+) -> Callable[[Callable[P, T]], Callable[P, Coroutine[Any, Any, T]]]:
+    """`in_slow_route_threads` for the calls whose arguments make `is_slow` true.
+    The other calls run on the default pool."""
+
+    def decorate(route: Callable[P, T]) -> Callable[P, Coroutine[Any, Any, T]]:
+        @wraps(route)
+        async def run(*args: P.args, **kwargs: P.kwargs) -> T:
+            return await to_thread.run_sync(
+                partial(route, *args, **kwargs),
+                limiter=_slow_route_threads if is_slow(*args, **kwargs) else None,
+            )
+
+        return run
+
+    return decorate
 
 
 async def iterate_in_slow_route_threads(body: Iterator[T]) -> AsyncGenerator[T, None]:
