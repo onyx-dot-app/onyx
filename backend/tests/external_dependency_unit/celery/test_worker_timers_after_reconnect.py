@@ -20,6 +20,7 @@ from redis import Redis
 from onyx.background.celery.apps.app_base import LivenessProbe
 from onyx.background.celery.configs.base import broker_transport_options, broker_url
 from onyx.configs.app_configs import (
+    REDIS_DB_NUMBER,
     REDIS_DB_NUMBER_CELERY,
     REDIS_DB_NUMBER_CELERY_RESULT_BACKEND,
 )
@@ -34,6 +35,7 @@ def _test_broker_url() -> str:
     if parts.scheme not in ("redis", "rediss"):
         pytest.skip("The test needs a direct Redis broker URL")
     if TEST_BROKER_DB in (
+        REDIS_DB_NUMBER,
         REDIS_DB_NUMBER_CELERY,
         REDIS_DB_NUMBER_CELERY_RESULT_BACKEND,
     ):
