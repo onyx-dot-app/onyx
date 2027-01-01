@@ -79,6 +79,10 @@ key carries the tenant id (`parse_discord_registration_key`), which is how
 `backend/onyx/onyxbot/discord/DISCORD_MULTITENANT_README.md` explains the
 design.
 
+**Start.** When Discord or the cache is not reachable, `onyxbot/discord/client.py:main` waits
+`START_RETRY_INTERVAL` and tries again. A refused token ends the process, and
+supervisor then stops after a few fast exits.
+
 **The service API key.** `db/discord_bot.py:get_or_create_discord_service_api_key`
 creates an `ApiKey` named `DISCORD_SERVICE_API_KEY_NAME`. The database keeps
 only the hash, so when the cache has no raw key the function regenerates the
@@ -118,6 +122,7 @@ starts a new chat session, so the API sees no history.
    tenants that are not gated
    (`onyxbot/discord/cache.py:DiscordCacheManager.refresh_all`). A gated
    tenant's guilds get no reply. Registration calls `refresh_guild` at once.
+   A tenant that fails to load keeps its entries until the next good refresh.
    Enabling a guild through the admin API waits for the next refresh. Disabling
    takes effect at once, because
    `onyxbot/discord/handle_message.py:should_respond` reads `enabled` from the

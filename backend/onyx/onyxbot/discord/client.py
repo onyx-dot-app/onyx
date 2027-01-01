@@ -3,13 +3,18 @@
 import asyncio
 import time
 
+import aiohttp
 import discord
 from discord.ext import commands
 
 from onyx.configs.app_configs import DISCORD_BOT_INVOKE_CHAR
 from onyx.onyxbot.discord.api_client import OnyxAPIClient
 from onyx.onyxbot.discord.cache import DiscordCacheManager
-from onyx.onyxbot.discord.constants import CACHE_REFRESH_INTERVAL
+from onyx.onyxbot.discord.constants import (
+    CACHE_REFRESH_INTERVAL,
+    START_RETRY_INTERVAL,
+)
+from onyx.onyxbot.discord.exceptions import CacheError
 from onyx.onyxbot.discord.handle_commands import (
     handle_dm,
     handle_registration_command,
@@ -21,6 +26,16 @@ from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# A later start can succeed after these errors. A refused token raises
+# `discord.LoginFailure`, which is not one of them.
+_TEMPORARY_START_ERRORS = (
+    OSError,
+    TimeoutError,
+    aiohttp.ClientError,
+    discord.HTTPException,
+    CacheError,
+)
 
 
 class OnyxDiscordClient(commands.Bot):
@@ -210,6 +225,9 @@ def main() -> None:
     set_is_ee_if_available()
     validate_encryption_configuration()
 
+    # One time here, because each `bot.run` would add a log handler again.
+    discord.utils.setup_logging(root=False)
+
     counter = 0
     while True:
         token = get_bot_token()
@@ -226,8 +244,16 @@ def main() -> None:
 
         try:
             # bot.run() handles SIGINT/SIGTERM and calls close() automatically
-            bot.run(token)
+            bot.run(token, log_handler=None)
 
+        except _TEMPORARY_START_ERRORS as e:
+            # Supervisor stops for good after a few fast exits, so wait here.
+            logger.warning(
+                "Discord bot could not start; next try in %s seconds: %r",
+                START_RETRY_INTERVAL,
+                e,
+            )
+            time.sleep(START_RETRY_INTERVAL)
         except Exception:
             logger.exception("Fatal error in Discord bot")
             raise

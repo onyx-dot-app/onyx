@@ -86,6 +86,24 @@ class DiscordCacheManager:
                     max_workers=_REFRESH_MAX_WORKERS,
                 )
 
+                # A failed load does not say that the guilds are gone, so the
+                # tenant keeps its entries. Entries loaded now overwrite them.
+                failed_tenant_ids = {
+                    tenant_id
+                    for tenant_id, result in zip(tenant_ids, results, strict=True)
+                    if result is None
+                }
+                new_guild_tenants.update(
+                    (guild_id, tenant_id)
+                    for guild_id, tenant_id in self._guild_tenants.items()
+                    if tenant_id in failed_tenant_ids
+                )
+                new_api_keys.update(
+                    (tenant_id, api_key)
+                    for tenant_id, api_key in self._api_keys.items()
+                    if tenant_id in failed_tenant_ids
+                )
+
                 for tenant_id, result in zip(tenant_ids, results, strict=True):
                     if result is None:
                         continue
