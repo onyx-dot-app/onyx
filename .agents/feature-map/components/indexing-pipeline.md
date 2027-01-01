@@ -285,11 +285,14 @@ a changed push endpoint needs a restart.
   `RuntimeError` fails the attempt and does neither, so pick the error type on
   purpose in auth code.
 
-A `ConnectorValidationError` that wraps a lost connection, a timeout or an HTTP
-429, 502, 503 or 504 is an unavailable source
-(`connectors/capability_checks/generic_row.py:is_source_unavailable`). It fails
-the attempt, also during the fetch. It does not count toward `INVALID`. It
-counts toward the repeated-error state, which reads failed attempts only.
+An unavailable source is an error for which
+`connectors/capability_checks/generic_row.py:is_source_unavailable` is true: the
+source gave no usable answer, such as no connection or a gateway error. The
+first error in the chain that tells decides, so a credential error that wraps a
+lost connection is a rejection. An unavailable source fails the attempt, also
+during the fetch and also inside a `ConnectorValidationError`. It does not count
+toward `INVALID`. It counts toward the repeated-error state, which needs the
+latest attempts to be FAILED in a row: a canceled attempt breaks the row.
 
 ## Contracts and traps
 
