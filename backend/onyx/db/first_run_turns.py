@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, aliased
 from onyx.connectors.models import InputType
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
 from onyx.db.index_attempt import mark_attempt_interrupted
-from onyx.db.models import IndexAttempt
+from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.search_settings import get_secondary_search_settings
 
 
@@ -68,6 +68,13 @@ def end_turn_for_waiting_first_run(
                 IndexAttempt.id > index_attempt_id,
                 IndexAttempt.status == IndexingStatus.NOT_STARTED,
                 IndexAttempt.celery_task_id.is_not(None),
+                # A paused or canceled attempt stays NOT_STARTED until the next check.
+                IndexAttempt.cancellation_requested.is_(False),
+                IndexAttempt.connector_credential_pair.has(
+                    ConnectorCredentialPair.status.in_(
+                        ConnectorCredentialPairStatus.active_statuses()
+                    )
+                ),
                 IndexAttempt.targeted_reindex_job_id.is_(None),
                 IndexAttempt.is_backfill.is_(False),
                 IndexAttempt.time_created < func.now() - min_wait,

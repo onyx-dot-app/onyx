@@ -222,7 +222,8 @@ worker shutdown.
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
 the same poll window. Docfetching starts fresh when the attempt is from the
 beginning, is a backfill, follows a success, or the connector config hash
-changed. `background/indexing/run_docfetching.py:reissue_old_batches` sends every
+changed. The hourly cleanup deletes a checkpoint 7 days after its attempt ended.
+`background/indexing/run_docfetching.py:reissue_old_batches` sends every
 batch still in storage for the cc-pair as a task of the new attempt. It runs
 when a checkpointed connector resumes, or when the previous attempt finished
 fetching. Otherwise docfetching throws those batches away, because it fetches
@@ -244,8 +245,9 @@ the Helm chart. On a self-hosted deployment, a first index that runs for
 fetching until each of its batches is processed, so the next attempt sends none again.
 The attempt becomes `INTERRUPTED` and the next one resumes it, as after a deploy. A
 waiting connector ends the turn of the same running index at most once, so long runs do
-not take turns forever. A run whose next attempt would not start at once keeps the slot,
-for example a refresh, or a first index during a model change. So does a connector
+not take turns forever. The stopped run waits for the whole first fetch of the new
+connector, also when that one hangs. A run whose next attempt would not start at once
+keeps the slot, for example a refresh, or a first index during a model change. So does a connector
 without checkpoints and one that only lists (the conversion stage).
 
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
@@ -508,6 +510,10 @@ the error type on purpose in auth code.
 
 ## Known issues
 
+- **The error count of a resumed run starts at zero.** Errors stay on the attempt that
+  recorded them. When an `INTERRUPTED` attempt had a failed document and the next one
+  has none, the last run shows success and the connector row counts no open error. The
+  error is still on the interrupted run. This is so after a deploy and after a turn.
 - **Index-time LLM steps skip the provider cost limit.** Contextual RAG
   (`llm/factory.py:get_llm_for_contextual_rag`) and image summarization
   (`llm/factory.py:get_default_llm_with_vision`) do not call

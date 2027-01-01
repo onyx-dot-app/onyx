@@ -1826,16 +1826,26 @@ def get_oldest_index_attempt_time_created(db_session: Session) -> datetime | Non
     return db_session.query(func.min(IndexAttempt.time_created)).scalar()
 
 
-def get_index_attempts_with_checkpoint_created_before(
+def _ended_or_created_at() -> ColumnElement[datetime]:
+    """The age of an attempt for cleanup. A first index can run for weeks, and the next
+    attempt needs its checkpoint after it ends. Checkpoint and attempt use the same
+    age: an attempt that is deleted first leaves its checkpoint file behind."""
+    return func.coalesce(IndexAttempt.time_finished, IndexAttempt.time_created)
+
+
+def get_ended_index_attempts_with_checkpoint_before(
     db_session: Session, cutoff_date: datetime
 ) -> list[IndexAttempt]:
-    """Attempts that hold a checkpoint and were created before `cutoff_date`."""
+    """Attempts that hold a checkpoint and ended before `cutoff_date`."""
     return (
         db_session.query(IndexAttempt)
         .filter(
             and_(
                 IndexAttempt.checkpoint_pointer.isnot(None),
-                IndexAttempt.time_created < cutoff_date,
+                IndexAttempt.status.not_in(
+                    [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+                ),
+                _ended_or_created_at() < cutoff_date,
             )
         )
         .all()
@@ -1845,12 +1855,12 @@ def get_index_attempts_with_checkpoint_created_before(
 def get_index_attempt_ids_past_retention(
     db_session: Session, cutoff_date: datetime, num_recent_to_keep: int
 ) -> list[int]:
-    """Ids of attempts created before `cutoff_date`, except the latest
+    """Ids of attempts that ended before `cutoff_date`, except the latest
     `num_recent_to_keep` of each connector/search settings pair."""
     ranked_attempts = (
         db_session.query(
             IndexAttempt.id.label("attempt_id"),
-            IndexAttempt.time_created.label("time_created"),
+            _ended_or_created_at().label("ended_at"),
             func.row_number()
             .over(
                 partition_by=(
@@ -1870,7 +1880,7 @@ def get_index_attempt_ids_past_retention(
             IndexAttempt.id == ranked_attempts.c.attempt_id,
         )
         .filter(
-            ranked_attempts.c.time_created < cutoff_date,
+            ranked_attempts.c.ended_at < cutoff_date,
             ranked_attempts.c.attempt_rank > num_recent_to_keep,
         )
         .all()

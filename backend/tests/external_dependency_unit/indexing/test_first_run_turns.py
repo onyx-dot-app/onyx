@@ -1,6 +1,8 @@
 """A long first index ends its turn when a new connector waits for the fetch slot, and
 its next attempt continues at the checkpoint with no document missed or repeated."""
 
+import sys
+import time
 from collections.abc import Callable, Generator
 from datetime import timedelta
 from typing import Any
@@ -13,9 +15,13 @@ from typing_extensions import override
 
 from onyx.background.celery.tasks.docprocessing.utils import should_index
 from onyx.background.indexing import run_docfetching
-from onyx.background.indexing.checkpointing_utils import cleanup_checkpoint
+from onyx.background.indexing.checkpointing_utils import (
+    cleanup_checkpoint,
+    get_index_attempts_with_old_checkpoints,
+    save_checkpoint,
+)
 from onyx.background.indexing.run_docfetching import connector_document_extraction
-from onyx.configs.constants import OnyxCeleryTask
+from onyx.configs.constants import NUM_DAYS_TO_KEEP_CHECKPOINTS, OnyxCeleryTask
 from onyx.connectors.connector_runner import ConnectorRunner
 from onyx.connectors.interfaces import CheckpointedConnector, CheckpointOutput
 from onyx.connectors.models import ConnectorCheckpoint, InputType
@@ -279,6 +285,34 @@ def test_a_batch_that_takes_too_long_keeps_the_slot(
     assert attempt.status == IndexingStatus.IN_PROGRESS
 
 
+def test_a_batch_that_never_completes_stops_the_fetch_less_and_less(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A page takes as long as a turn. Without the longer interval, the run waits for
+    its batches after each of the 19 pages that have a next page."""
+    monkeypatch.setattr(sys.modules[__name__], "_PAGES", 20)
+    pair = make_pair()
+    attempt = _add_attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
+    worker = _Worker(pair.id)
+    clock = MagicMock(wraps=time)
+    clock.monotonic.side_effect = lambda: (
+        len(worker.processed) / 2 * run_docfetching.FIRST_RUN_TURN_SECONDS
+    )
+    with (
+        patch.object(run_docfetching, "time", clock),
+        patch.object(
+            run_docfetching,
+            "_try_ending_turn",
+            return_value=TurnState.WAITS_FOR_BATCHES,
+        ) as wait,
+    ):
+        assert len(_fetch(attempt, worker)) == 20
+    # After pages 1, 3, 7 and 15.
+    assert wait.call_count == 4
+
+
 def test_a_pause_stops_a_run_that_waits_for_its_batches(
     db_session: Session,
     make_pair: Callable[[], ConnectorCredentialPair],
@@ -451,6 +485,51 @@ def test_two_long_runs_do_not_take_turns_forever(
     resumed.total_docs_indexed = 1
     db_session.commit()
     assert _end_turn(db_session, resumed) == TurnState.KEEPS_SLOT
+
+
+def _pause_waiting(attempt: IndexAttempt) -> None:
+    attempt.connector_credential_pair.status = ConnectorCredentialPairStatus.PAUSED
+
+
+@pytest.mark.parametrize("change", [_pause_waiting, _cancelled])
+def test_a_paused_or_cancelled_connector_does_not_count_as_waiting(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    change: Callable[[IndexAttempt], None],
+) -> None:
+    attempt = _running(db_session, make_pair)
+    waiting = _add_attempt(db_session, make_pair(), IndexingStatus.NOT_STARTED)
+    change(waiting)
+    db_session.commit()
+    assert _end_turn(db_session, attempt) == TurnState.KEEPS_SLOT
+
+
+@pytest.mark.parametrize(
+    ("status", "days_since_end", "is_old"),
+    [
+        (IndexingStatus.INTERRUPTED, 1, False),
+        (IndexingStatus.INTERRUPTED, NUM_DAYS_TO_KEEP_CHECKPOINTS + 1, True),
+        (IndexingStatus.IN_PROGRESS, None, False),
+        # A bulk update ends an attempt without a time.
+        (IndexingStatus.FAILED, None, True),
+    ],
+)
+def test_the_checkpoint_of_a_long_first_index_stays_after_it_ends(
+    db_session: Session,
+    make_pair: Callable[[], ConnectorCredentialPair],
+    status: IndexingStatus,
+    days_since_end: int | None,
+    is_old: bool,
+) -> None:
+    attempt = _add_attempt(db_session, make_pair(), status)
+    now = attempt.time_created
+    attempt.time_created = now - timedelta(days=3 * NUM_DAYS_TO_KEEP_CHECKPOINTS)
+    if days_since_end is not None:
+        attempt.time_finished = now - timedelta(days=days_since_end)
+    save_checkpoint(db_session, attempt.id, _PageCheckpoint(has_more=True, page=31))
+
+    old = {a.id for a in get_index_attempts_with_old_checkpoints(db_session)}
+    assert (attempt.id in old) == is_old
 
 
 def test_an_attempt_that_just_starts_does_not_count_as_waiting(

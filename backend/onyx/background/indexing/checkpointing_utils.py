@@ -9,8 +9,8 @@ from onyx.connectors.models import ConnectorCheckpoint
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.index_attempt import (
     add_index_attempt__no_commit,
+    get_ended_index_attempts_with_checkpoint_before,
     get_index_attempt,
-    get_index_attempts_with_checkpoint_created_before,
     get_recent_completed_attempts_for_cc_pair,
 )
 from onyx.db.models import IndexAttempt
@@ -203,7 +203,7 @@ def get_latest_valid_checkpoint(
 def get_index_attempts_with_old_checkpoints(
     db_session: Session, days_to_keep: int = NUM_DAYS_TO_KEEP_CHECKPOINTS
 ) -> list[IndexAttempt]:
-    """Get all index attempts with checkpoints older than the specified number of days.
+    """Get the attempts with a checkpoint that ended more than the specified number of days ago.
 
     Args:
         db_session: The database session
@@ -214,7 +214,7 @@ def get_index_attempts_with_old_checkpoints(
     """
     cutoff_date = get_db_current_time(db_session) - timedelta(days=days_to_keep)
 
-    return get_index_attempts_with_checkpoint_created_before(db_session, cutoff_date)
+    return get_ended_index_attempts_with_checkpoint_before(db_session, cutoff_date)
 
 
 def cleanup_checkpoint(db_session: Session, index_attempt_id: int) -> None:

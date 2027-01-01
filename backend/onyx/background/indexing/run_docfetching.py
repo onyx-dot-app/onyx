@@ -1332,7 +1332,8 @@ def connector_document_extraction(
         else None
     )
     search_settings_status = index_attempt.search_settings.status
-    turn_end = start_time + FIRST_RUN_TURN_SECONDS
+    turn_seconds = FIRST_RUN_TURN_SECONDS
+    turn_end = start_time + turn_seconds
 
     def raise_if_stopped() -> None:
         if callback and callback.should_stop():
@@ -1607,7 +1608,9 @@ def connector_document_extraction(
                 if turn == TurnState.ENDED:
                     return
                 if turn == TurnState.WAITS_FOR_BATCHES:
-                    turn_end = time.monotonic() + FIRST_RUN_TURN_SECONDS
+                    # A batch that never completes must not stop the fetch each turn.
+                    turn_seconds *= 2
+                    turn_end = time.monotonic() + turn_seconds
 
         elapsed_time = time.monotonic() - start_time
 
