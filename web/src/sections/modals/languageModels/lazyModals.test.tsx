@@ -15,9 +15,13 @@ jest.mock("@/sections/modals/languageModels/OpenAIModal", () => {
   return { __esModule: true, default: () => <div>OpenAI setup</div> };
 });
 
-jest.mock("@/sections/modals/languageModels/AnthropicModal", () => ({
+// Not the real chunk: Jest reads and compiles all of its modals in the first
+// import, which can take longer than a query waits.
+jest.mock("@/sections/modals/languageModels/providerModals", () => ({
   __esModule: true,
-  default: () => <div>Anthropic setup</div>,
+  OpenAIModal: jest.requireMock("@/sections/modals/languageModels/OpenAIModal")
+    .default,
+  AnthropicModal: () => <div>Anthropic setup</div>,
 }));
 
 // The tests run in this order: a module loads one time for the whole file.
