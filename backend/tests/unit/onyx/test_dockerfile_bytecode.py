@@ -50,3 +50,14 @@ def test_bytecode_is_compiled_after_the_code_is_written(
     assert writes
     assert len(compiles) == 1
     assert compiles[0] > max(writes)
+
+
+def test_model_server_bytecode_is_equal_between_builds() -> None:
+    (compile_step,) = [
+        line
+        for line in _instructions("Dockerfile.model_server")
+        if "-m compileall" in line
+    ]
+    assert "PYTHONHASHSEED=0" in compile_step
+    assert "--invalidation-mode checked-hash" in compile_step
+    assert " -j" not in compile_step
