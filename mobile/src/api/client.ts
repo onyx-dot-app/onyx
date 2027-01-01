@@ -7,6 +7,8 @@ export interface ApiFetchInit extends Omit<RequestInit, "body"> {
   // Plain objects are JSON-serialized; pass a string/FormData to send as-is.
   body?: unknown;
   auth?: boolean | "stored";
+  // The longest wait for the response, and then for each next part of its body. Not a limit for
+  // the whole download: a large answer on a slow link can take longer.
   timeoutMs?: number;
 }
 
@@ -95,6 +97,22 @@ async function toApiError(res: Response): Promise<ApiError> {
   });
 }
 
+async function readText(
+  res: Response,
+  onProgress: () => void,
+): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return res.text();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    onProgress();
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   init?: ApiFetchInit,
@@ -112,7 +130,12 @@ export async function apiFetch<T>(
   if (callerSignal?.aborted) abort();
   else if (controller)
     callerSignal?.addEventListener("abort", abort, { once: true });
-  const timeout = controller ? setTimeout(abort, timeoutMs) : undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const restartTimeout = () => {
+    clearTimeout(timeout);
+    timeout = setTimeout(abort, timeoutMs);
+  };
+  if (controller) restartTimeout();
   const signal = controller?.signal ?? callerSignal;
 
   try {
@@ -140,7 +163,9 @@ export async function apiFetch<T>(
     if (res.status === 204) {
       return undefined as T;
     }
-    const text = await res.text();
+    const text = controller
+      ? await readText(res, restartTimeout)
+      : await res.text();
     if (text.trim().length === 0) {
       return undefined as T;
     }
@@ -163,7 +188,7 @@ export async function apiFetch<T>(
       });
     }
   } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
+    clearTimeout(timeout);
     if (controller) callerSignal?.removeEventListener("abort", abort);
   }
 }
