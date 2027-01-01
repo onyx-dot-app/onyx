@@ -17,10 +17,10 @@ from sqlalchemy.pool import QueuePool
 
 from onyx.auth.users import current_user
 from onyx.context.search.models import SearchDocsResponse
+from onyx.db.engine import sql_engine
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import User
 from onyx.llm.models import ToolResult
-from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.search import api as search_api
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
@@ -41,9 +41,8 @@ def _search_app(user: User) -> FastAPI:
     app = FastAPI()
     app.include_router(search_api.router)
     app.dependency_overrides[current_user] = lambda: user
-    # Only the route's own session is under test.
+    # Only the sessions of the route and of the API key count are under test.
     app.dependency_overrides[check_token_rate_limits] = lambda: None
-    app.dependency_overrides[check_api_key_usage] = lambda: None
     return app
 
 
@@ -54,8 +53,9 @@ def _search_app(user: User) -> FastAPI:
         ("/search/raw", {"query": "quarterly revenue"}),
     ],
 )
+@pytest.mark.parametrize("tenant_connection", [False, True])
 def test_no_connection_checked_out_during_search(
-    search_user: User, path: str, body: dict[str, Any]
+    search_user: User, path: str, body: dict[str, Any], tenant_connection: bool
 ) -> None:
     pool = cast(QueuePool, SqlEngine.get_engine().pool)
     baseline = pool.checkedout()
@@ -69,6 +69,10 @@ def test_no_connection_checked_out_during_search(
         )
 
     with (
+        # A session of a multi-tenant deployment connects when it opens.
+        patch.object(
+            sql_engine, "requires_schema_translation", return_value=tenant_connection
+        ),
         patch.object(SearchTool, "search", side_effect=record_pool_state),
         patch.object(search_api, "get_default_llm", return_value=MagicMock()),
         patch.object(search_api, "get_default_document_index"),

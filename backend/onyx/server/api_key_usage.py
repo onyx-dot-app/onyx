@@ -1,11 +1,10 @@
 """API key and PAT usage tracking for cloud usage limits."""
 
-from fastapi import Depends, Request
-from sqlalchemy.orm import Session
+from fastapi import Request
 
 from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.usage import UsageType
 from onyx.server.usage_limits import (
     check_usage_and_raise,
@@ -18,10 +17,7 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 
-def check_api_key_usage(
-    request: Request,
-    db_session: Session = Depends(get_session),
-) -> None:
+def check_api_key_usage(request: Request) -> None:
     """
     FastAPI dependency that checks and tracks API key/PAT usage limits.
 
@@ -39,18 +35,20 @@ def check_api_key_usage(
 
     tenant_id = get_current_tenant_id()
 
-    # Check usage limit
-    check_usage_and_raise(
-        db_session=db_session,
-        usage_type=UsageType.API_CALLS,
-        tenant_id=tenant_id,
-        pending_amount=1,
-    )
+    # A session from a dependency stays open until the response ends, and a
+    # search can take minutes.
+    with get_session_with_current_tenant() as db_session:
+        check_usage_and_raise(
+            db_session=db_session,
+            usage_type=UsageType.API_CALLS,
+            tenant_id=tenant_id,
+            pending_amount=1,
+        )
 
-    record_usage(
-        db_session=db_session,
-        usage_type=UsageType.API_CALLS,
-        amount=1,
-        tenant_id=tenant_id,
-    )
-    db_session.commit()
+        record_usage(
+            db_session=db_session,
+            usage_type=UsageType.API_CALLS,
+            amount=1,
+            tenant_id=tenant_id,
+        )
+        db_session.commit()
