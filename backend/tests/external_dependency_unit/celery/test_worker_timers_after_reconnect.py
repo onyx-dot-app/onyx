@@ -19,6 +19,10 @@ from redis import Redis
 
 from onyx.background.celery.apps.app_base import LivenessProbe
 from onyx.background.celery.configs.base import broker_transport_options, broker_url
+from onyx.configs.app_configs import (
+    REDIS_DB_NUMBER_CELERY,
+    REDIS_DB_NUMBER_CELERY_RESULT_BACKEND,
+)
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
@@ -29,13 +33,19 @@ def _test_broker_url() -> str:
     parts = urlsplit(broker_url)
     if parts.scheme not in ("redis", "rediss"):
         pytest.skip("The test needs a direct Redis broker URL")
+    if TEST_BROKER_DB in (
+        REDIS_DB_NUMBER_CELERY,
+        REDIS_DB_NUMBER_CELERY_RESULT_BACKEND,
+    ):
+        pytest.skip("The test flushes a Redis database that this stack uses")
     return urlunsplit(parts._replace(path=f"/{TEST_BROKER_DB}"))
 
 
 @pytest.fixture
 def primary() -> ModuleType:
     """The primary worker's module without its worker signals. They would make each
-    worker in this process start as the primary and reset the Redis of a live stack."""
+    worker in this process start as the primary and reset the Redis of a live stack.
+    They stay disconnected, as they were before this import, for the later tests."""
     from onyx.background.celery.apps import primary as module
 
     signals.celeryd_init.disconnect(module.on_celeryd_init)
@@ -110,5 +120,6 @@ def test_primary_renews_its_lock_and_liveness_file_after_a_reconnect(
                     assert renewed.wait(10), "the primary does not renew its lock"
                 assert r.exists(lock_name)
         finally:
+            set_event_loop(None)
             admin.flushdb()
             r.delete(lock_name)
