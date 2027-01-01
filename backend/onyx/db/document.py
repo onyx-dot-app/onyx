@@ -2310,18 +2310,22 @@ def delete_all_documents_for_connector_credential_pair__no_commit(
 
 def get_ingestion_documents(
     db_session: Session,
-) -> list[DbDocument]:
-    stmt = select(DbDocument).where(DbDocument.from_ingestion_api.is_(True))
-    documents = db_session.execute(stmt).scalars().all()
-    return list(documents)
+) -> Sequence[Row[tuple[str, str, str | None]]]:
+    """The id, semantic_id and link of each document from the ingestion API."""
+    return db_session.execute(
+        select(DbDocument.id, DbDocument.semantic_id, DbDocument.link).where(
+            DbDocument.from_ingestion_api.is_(True)
+        )
+    ).all()
 
 
 def get_documents_by_cc_pair(
     cc_pair_id: int,
     db_session: Session,
-) -> list[DbDocument]:
-    return (
-        db_session.query(DbDocument)
+) -> Sequence[Row[tuple[str, str, str | None]]]:
+    """The id, semantic_id and link of each document of a cc-pair."""
+    return db_session.execute(
+        select(DbDocument.id, DbDocument.semantic_id, DbDocument.link)
         .join(
             DocumentByConnectorCredentialPair,
             DbDocument.id == DocumentByConnectorCredentialPair.id,
@@ -2335,9 +2339,8 @@ def get_documents_by_cc_pair(
                 == ConnectorCredentialPair.credential_id,
             ),
         )
-        .filter(ConnectorCredentialPair.id == cc_pair_id)
-        .all()
-    )
+        .where(ConnectorCredentialPair.id == cc_pair_id)
+    ).all()
 
 
 def get_document(
