@@ -6915,7 +6915,7 @@
         },
         "topSpender": {
           "detail": "Höchste Ausgaben in diesem Zeitraum",
-          "label": "Höchste Ausgaben"
+          "label": "Top-Ausgeber"
         },
         "totalTokens": {
           "detail": "Eingabe (einschließlich Cache-Lesevorgängen) und Ausgabe",

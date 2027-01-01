@@ -6855,11 +6855,11 @@
           "label": "Jour le plus actif"
         },
         "cacheReads": {
-          "detail": "Tokens lus depuis le cache",
+          "detail": "Jetons lus depuis le cache",
           "label": "Lectures du cache"
         },
         "cacheWrites": {
-          "detail": "Tokens écrits dans le cache",
+          "detail": "Jetons écrits dans le cache",
           "label": "Écritures du cache"
         },
         "spend": {
@@ -6902,11 +6902,11 @@
           "label": "Jour le plus actif"
         },
         "cacheReads": {
-          "detail": "Tokens lus depuis le cache",
+          "detail": "Jetons lus depuis le cache",
           "label": "Lectures du cache"
         },
         "cacheWrites": {
-          "detail": "Tokens écrits dans le cache",
+          "detail": "Jetons écrits dans le cache",
           "label": "Écritures du cache"
         },
         "topModel": {

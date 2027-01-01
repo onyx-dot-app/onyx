@@ -7,37 +7,17 @@ import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent } from "@opal/types";
 import type { DateRange } from "@opal/components";
 import { formatCalendarDay } from "@/lib/dateUtils";
-import { type UsageExportRecord, useUsageExport } from "@/lib/usage/userUsage";
+import { useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
+import { topSpend } from "@/lib/usage/utils";
 import UsageStats from "@/sections/usage/UsageStats";
 import UsageTable, { type UsageTableRow } from "@/sections/usage/UsageTable";
 import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
 
 function formatDate(value: string, locale: string): string {
   return formatCalendarDay(value, locale, { withYear: true });
-}
-
-/** The key with the highest total spend, or null when nothing was spent. */
-function topKeyBySpend(
-  records: UsageExportRecord[],
-  keyOf: (record: UsageExportRecord) => string
-): string | null {
-  const spend = new Map<string, number>();
-  for (const record of records) {
-    const key = keyOf(record);
-    spend.set(key, (spend.get(key) ?? 0) + record.cost_cents);
-  }
-  let top: string | null = null;
-  let topCents = 0;
-  for (const [key, cents] of spend) {
-    if (cents > topCents) {
-      top = key;
-      topCents = cents;
-    }
-  }
-  return top;
 }
 
 // Declared here so the table's columns stay the same between renders.
@@ -105,8 +85,8 @@ export default function PerUserUsagePanel({
     0
   );
   const records = users.flatMap((user) => user.records);
-  const topModel = topKeyBySpend(records, (record) => record.model);
-  const busiestDay = topKeyBySpend(records, (record) => record.day);
+  const topModel = topSpend(records, (record) => record.model)?.key ?? null;
+  const busiestDay = topSpend(records, (record) => record.day)?.key ?? null;
   const topSpender = users.reduce<(typeof users)[number] | null>(
     (top, user) =>
       user.totals.cost_cents > 0 &&

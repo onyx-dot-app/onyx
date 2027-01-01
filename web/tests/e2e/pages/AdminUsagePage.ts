@@ -8,10 +8,10 @@ export class AdminUsagePage {
   constructor(page: Page) {
     this.page = page;
     this.usageRows = page.locator('tr[aria-label^="View usage details for "]');
-    this.nextPageButton = page.getByRole("button", {
-      name: "Next page",
-      exact: true,
-    });
+    // The user table is the first table of the page.
+    this.nextPageButton = page
+      .getByRole("button", { name: "Next page", exact: true })
+      .first();
   }
 
   async goto(): Promise<void> {

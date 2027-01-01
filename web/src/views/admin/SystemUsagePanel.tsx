@@ -16,12 +16,10 @@ import type { IconFunctionComponent } from "@opal/types";
 import { Content, Section } from "@opal/layouts";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
-import type {
-  SystemUsageCategory,
-  SystemUsageRecord,
-} from "@/lib/usage/systemUsage";
+import type { SystemUsageCategory } from "@/lib/usage/systemUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
+import { topSpend, type TopSpend } from "@/lib/usage/utils";
 import UsageStats from "@/sections/usage/UsageStats";
 import UsageTable from "@/sections/usage/UsageTable";
 
@@ -102,28 +100,6 @@ function categoryRow(category: SystemUsageCategory): SystemUsageRow | null {
     ...totals,
     total_tokens: totals.input_tokens + totals.output_tokens,
   };
-}
-
-interface TopSpend {
-  key: string;
-  costCents: number;
-}
-
-/** The key with the highest spend, or null when nothing was spent. */
-function topSpend(
-  records: SystemUsageRecord[],
-  keyOf: (record: SystemUsageRecord) => string
-): TopSpend | null {
-  const spend = new Map<string, number>();
-  for (const record of records) {
-    const key = keyOf(record);
-    spend.set(key, (spend.get(key) ?? 0) + record.cost_cents);
-  }
-  let top: TopSpend | null = null;
-  for (const [key, costCents] of spend) {
-    if (costCents > (top?.costCents ?? 0)) top = { key, costCents };
-  }
-  return top;
 }
 
 interface SystemUsagePanelProps {

@@ -71,6 +71,7 @@ export default function UsageTable({
         field: "name",
         title: nameHeader,
         weight: 38,
+        truncate: true,
         cell: (value) => (
           <span
             className={
@@ -82,7 +83,8 @@ export default function UsageTable({
             <Text
               font="main-ui-body"
               color="text-05"
-              wordWrap="whitespace-nowrap"
+              maxLines={1}
+              overflowTooltip
             >
               {value}
             </Text>
