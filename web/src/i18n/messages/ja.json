@@ -11056,8 +11056,8 @@
           "title": "会話のきっかけ"
         },
         "defaultModel": {
-          "description": "このモデルが、{appName} のチャットでデフォルトとして使用されます。",
-          "title": "デフォルトモデル"
+          "description": "新しいセッションで既定で使用されます。このエージェントにのみ適用されます。",
+          "title": "チャットモデル"
         },
         "knowledgeCutoff": {
           "description": "この日付より前に最終更新されたドキュメントは無視されます。",

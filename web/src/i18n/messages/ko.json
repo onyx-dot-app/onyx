@@ -11056,8 +11056,8 @@
           "title": "대화 시작 문구"
         },
         "defaultModel": {
-          "description": "{appName}는 기본적으로 이 모델을 채팅에 사용합니다.",
-          "title": "기본 모델"
+          "description": "새 세션에 기본으로 사용됩니다. 이 에이전트에만 적용됩니다.",
+          "title": "채팅 모델"
         },
         "knowledgeCutoff": {
           "description": "이 날짜 이전에 마지막으로 업데이트된 문서는 무시됩니다.",

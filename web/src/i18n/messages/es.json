@@ -11056,8 +11056,8 @@
           "title": "Iniciadores de conversación"
         },
         "defaultModel": {
-          "description": "{appName} usará este modelo de forma predeterminada en tus chats.",
-          "title": "Modelo predeterminado"
+          "description": "Se usa de forma predeterminada en las sesiones nuevas. Solo se aplica a este agente.",
+          "title": "Modelo de chat"
         },
         "knowledgeCutoff": {
           "description": "Se ignorarán los documentos cuya fecha de última actualización sea anterior a esta.",

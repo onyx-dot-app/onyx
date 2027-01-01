@@ -11056,8 +11056,8 @@
           "title": "对话开场白"
         },
         "defaultModel": {
-          "description": "{appName} 将在您的聊天中默认使用此模型。",
-          "title": "默认模型"
+          "description": "默认用于新会话。仅对此智能体生效。",
+          "title": "聊天模型"
         },
         "knowledgeCutoff": {
           "description": "最后更新日期早于此日期的文档将被忽略。",

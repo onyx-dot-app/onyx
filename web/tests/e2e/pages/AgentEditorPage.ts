@@ -61,11 +61,11 @@ export class AgentEditorPage {
     this.mainContainer = page.locator("[data-main-container]");
     this.createButton = page.getByRole("button", { name: "Create" });
     this.saveButton = page.getByRole("button", { name: "Save", exact: true });
-    // The Default Model picker is a select inside its labelled row; its
+    // The Chat Model picker is a select inside its labelled row; its
     // list is portalled, so the listbox is found from the page.
     this.defaultModelTrigger = page
       .locator("label")
-      .filter({ hasText: "Default Model" })
+      .filter({ hasText: "Chat Model" })
       .first()
       .getByRole("combobox", { name: "Select model" });
     this.defaultModelListbox = page.getByRole("listbox", {
