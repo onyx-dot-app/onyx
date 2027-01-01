@@ -450,7 +450,7 @@ export function SettingsFields({ agent }: { agent: FullAgent }) {
       <InputHorizontal
         withLabel="llm_model"
         title={t("modals.viewer.defaultModel.title")}
-        description={t("modals.viewer.defaultModel.description", { appName })}
+        description={t("modals.viewer.defaultModel.description")}
       >
         <SimpleModelSelector
           nullable

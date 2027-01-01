@@ -11056,8 +11056,8 @@
           "title": "Gesprächseinstiege"
         },
         "defaultModel": {
-          "description": "Dieses Modell wird von {appName} standardmäßig in Ihren Chats verwendet.",
-          "title": "Standardmodell"
+          "description": "Wird standardmäßig für neue Sitzungen verwendet. Gilt nur für diesen Agenten.",
+          "title": "Chatmodell"
         },
         "knowledgeCutoff": {
           "description": "Dokumente, deren letzte Aktualisierung vor diesem Datum liegt, werden ignoriert.",

@@ -11056,8 +11056,8 @@
           "title": "Amorces de conversation"
         },
         "defaultModel": {
-          "description": "Ce modèle sera utilisé par défaut par {appName} dans vos discussions.",
-          "title": "Modèle par défaut"
+          "description": "Utilisé par défaut pour les nouvelles sessions. S’applique uniquement à cet agent.",
+          "title": "Modèle de chat"
         },
         "knowledgeCutoff": {
           "description": "Les documents dont la date de dernière mise à jour est antérieure seront ignorés.",
