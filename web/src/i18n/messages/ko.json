@@ -3147,8 +3147,13 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
-            }
+            },
+          "additional_fields_to_index": {
+            "label": "인덱싱할 추가 필드",
+            "description": "인덱싱된 이슈 텍스트에 포함할 값을 가진 추가 Jira 필드 키(예: customfield_10001)를 쉼표로 구분하여 입력하세요.",
+            "placeholder": "customfield_10001, customfield_10002"
           }
+        }
         },
         "salesforce": {
           "description": "Salesforce 커넥터 구성",

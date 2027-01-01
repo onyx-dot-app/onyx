@@ -117,6 +117,42 @@ def rich_text(value: Any) -> str:
     return extract_text_from_adf(value if isinstance(value, dict) else None)
 
 
+def issue_field_text(value: Any) -> str:
+    """Plain text of an arbitrary Jira issue field value, for indexing.
+
+    Custom fields arrive in many shapes: rich text (string or ADF), plain
+    scalars, option objects (``{"value": ...}``), named objects
+    (``{"name": ...}``), users (``{"displayName": ...}``), and lists of any
+    of those (multi-select, labels, checkboxes). Anything unrecognized
+    renders as empty text rather than a repr, so a field the connector does
+    not understand never pollutes the indexed document.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return ", ".join(
+            text for item in value if (text := issue_field_text(item))
+        )
+    if isinstance(value, dict):
+        # Atlassian Document Format carries a top-level "type": "doc".
+        if value.get("type") == "doc":
+            return extract_text_from_adf(value)
+        for key in ("value", "name", "displayName"):
+            if key in value:
+                # Cascading selects nest the child option under "child";
+                # index both levels, e.g. "Hardware, Laptop".
+                child_text = issue_field_text(value.get("child"))
+                parts = [issue_field_text(value[key]), child_text]
+                return ", ".join(part for part in parts if part)
+        return issue_field_text(value.get("child"))
+
+
 def build_jira_url(jira_base_url: str, issue_key: str) -> str:
     """
     Get the url used to access an issue in the UI.

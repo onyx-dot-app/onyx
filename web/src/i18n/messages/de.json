@@ -3147,8 +3147,13 @@
             "comment_email_blacklist": {
               "label": "Kommentar-E-Mail-Sperrliste",
               "description": "Nützlich, um bestimmte Bots zu ignorieren. Fügen Sie E-Mail-Adressen von Nutzern hinzu, deren Kommentare NICHT indexiert werden sollen."
-            }
+            },
+          "additional_fields_to_index": {
+            "label": "Zusätzliche Felder für die Indizierung",
+            "description": "Zusätzliche Jira-Feldschlüssel (z. B. customfield_10001), deren Werte in den indizierten Vorgangstext aufgenommen werden sollen, durch Kommas getrennt.",
+            "placeholder": "customfield_10001, customfield_10002"
           }
+        }
         },
         "salesforce": {
           "description": "Salesforce-Konnektor konfigurieren",

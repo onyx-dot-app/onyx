@@ -1220,6 +1220,17 @@ export const connectorConfigs: Record<
           "connectors.jira.fields.comment_email_blacklist.description",
         optional: true,
       },
+      {
+        type: "list",
+        label: "connectors.jira.fields.additional_fields_to_index.label",
+        name: "additional_fields_to_index",
+        transform: splitAtCommas,
+        description:
+          "connectors.jira.fields.additional_fields_to_index.description",
+        placeholder:
+          "connectors.jira.fields.additional_fields_to_index.placeholder",
+        optional: true,
+      },
     ],
     advanced_values: [],
   },

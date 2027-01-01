@@ -49,6 +49,12 @@ class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
     comment_email_blacklist: Annotated[
         list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
     ] = None
+    # Extra issue field keys (e.g. "customfield_12345") whose values are
+    # appended to the indexed issue text. For customized projects whose
+    # content lives outside the standard description field.
+    additional_fields_to_index: Annotated[
+        list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
+    ] = None
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
     labels_to_skip: Annotated[
         list[str], FieldPolicy(FieldClass.SCOPE, scope=ScopeExclude())
