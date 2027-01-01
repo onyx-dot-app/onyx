@@ -1051,20 +1051,52 @@ class _Killed(BaseException):
     """No handler of the task runs, as when its process is killed."""
 
 
+def _run_check() -> None:
+    """The check that the beat starts, without the tasks that it sends."""
+    check = sync_tasks.check_for_vespa_sync_task
+    with (
+        patch.object(check.app, "send_task"),
+        patch.object(sync_tasks, "try_generate_stale_document_sync_tasks"),
+    ):
+        check.apply(kwargs={"tenant_id": TENANT_ID})
+
+
+@pytest.mark.parametrize("record_lost_by", [None, "pause", "redis restart"])
 def test_a_killed_sync_that_wrote_last_is_repaired(
-    db_session: Session, doc_ids: list[str]
+    db_session: Session, doc_ids: list[str], record_lost_by: str | None
 ) -> None:
     """The killed sync wrote an older state after a newer sync stamped the
     document. No taskset or message of it is left. The check marks its documents
-    one time, when the task no longer shows that it runs."""
+    one time, when the task no longer shows that it runs. A task that still lives
+    writes its record again after a pause longer than its lease, when the check
+    removed the record, and after a restart of Redis."""
     doc_id = doc_ids[0]
     redis_client = get_redis_client(tenant_id=TENANT_ID)
     index = _StubIndex()
     task_id = str(uuid4())
     task = MagicMock(max_retries=3)
     task.request.id, task.request.retries = task_id, 0
+    renew_interval_s = 0.5 if record_lost_by else 20
+
+    def _lose_the_record() -> None:
+        lost_keys = [redis_metadata_sync._running_task_key(task_id)]
+        if record_lost_by == "redis restart":
+            lost_keys += [
+                redis_metadata_sync._STARTED_TASKS_KEY,
+                redis_metadata_sync._started_task_documents_key(task_id),
+            ]
+        redis_client.delete(*lost_keys)
+        _run_check()
+        deadline = time.monotonic() + 10
+        while not redis_client.exists(redis_metadata_sync._running_task_key(task_id)):
+            assert time.monotonic() < deadline
+            threading.Event().wait(0.05)
+        # The lease is the first write of a renewal. Wait for a full one.
+        threading.Event().wait(2 * renew_interval_s)
 
     def _change_and_sync_again() -> None:
+        if record_lost_by:
+            _lose_the_record()
         with get_session_with_current_tenant() as session:
             session.execute(
                 update(DbDocument)
@@ -1081,24 +1113,86 @@ def test_a_killed_sync_that_wrote_last_is_repaired(
 
     index.before_write = [_change_and_sync_again, lambda: None]
     index.after_write = [_kill, lambda: None]
-    with patch.object(sync_tasks, "get_default_document_index", return_value=index):
+    with (
+        patch.object(sync_tasks, "get_default_document_index", return_value=index),
+        patch.object(
+            redis_metadata_sync, "_RUNNING_TASK_RENEW_INTERVAL_S", renew_interval_s
+        ),
+    ):
         with pytest.raises(_Killed):
             sync_tasks._run_metadata_sync(task, [doc_id], TENANT_ID)
         assert index.boosts[doc_id] == 5
         assert not _is_stale(db_session, doc_id)
 
         # It still shows that it runs.
-        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        _run_check()
         assert not _is_stale(db_session, doc_id)
 
         redis_client.delete(redis_metadata_sync._running_task_key(task_id))
-        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        _run_check()
         assert _is_stale(db_session, doc_id)
 
         assert sync_tasks._sync_documents_metadata([doc_id]) == []
         assert index.boosts[doc_id] == 9
-        sync_tasks._mark_documents_of_killed_tasks(redis_client)
+        _run_check()
         assert not _is_stale(db_session, doc_id)
+
+
+def _record_killed_task(document_ids: list[str]) -> str:
+    task_id = str(uuid4())
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    with redis_metadata_sync.metadata_sync_task_running(
+        redis_client, task_id, document_ids
+    ):
+        pass
+    redis_client.delete(redis_metadata_sync._running_task_key(task_id))
+    return task_id
+
+
+def test_the_repair_keeps_the_lock_of_the_check(doc_ids: list[str]) -> None:
+    """Many killed tasks with a locked document can take longer than the lock lasts.
+    A check that lost its lock stops, and the next one goes on."""
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    task_ids = {_record_killed_task([doc_id]) for doc_id in doc_ids[:2]}
+    lock = MagicMock()
+    lock.reacquire.side_effect = [None, LockNotOwnedError("lost")]
+
+    with pytest.raises(LockNotOwnedError):
+        sync_tasks._mark_documents_of_killed_tasks(redis_client, lock)
+    assert (
+        len(task_ids & dict(iterate_killed_metadata_sync_tasks(redis_client)).keys())
+        == 1
+    )
+
+    _run_check()
+    assert not task_ids & dict(iterate_killed_metadata_sync_tasks(redis_client)).keys()
+
+
+def test_a_kill_while_the_record_is_removed_leaves_no_key(doc_ids: list[str]) -> None:
+    redis_client = get_redis_client(tenant_id=TENANT_ID)
+    task_id = _record_killed_task(doc_ids)
+    client = MagicMock(wraps=redis_client)
+    calls: list[Callable[..., int]] = []
+
+    def _kill_at_the_second(remove: Callable[..., int]) -> Callable[..., int]:
+        def _call(*args: Any) -> int:
+            calls.append(remove)
+            if len(calls) == 2:
+                raise _Killed
+            return remove(*args)
+
+        return _call
+
+    client.delete.side_effect = _kill_at_the_second(redis_client.delete)
+    client.srem.side_effect = _kill_at_the_second(redis_client.srem)
+    with pytest.raises(_Killed):
+        redis_metadata_sync.forget_metadata_sync_task(client, task_id)
+
+    _run_check()
+    assert not redis_client.exists(
+        redis_metadata_sync._started_task_documents_key(task_id)
+    )
+    assert task_id not in dict(iterate_killed_metadata_sync_tasks(redis_client))
 
 
 @pytest.mark.parametrize("index_works", [True, False])

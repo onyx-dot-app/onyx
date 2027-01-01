@@ -57,13 +57,17 @@ def metadata_sync_task_running(
     Also records the documents, for iterate_killed_metadata_sync_tasks. The record
     stays until the caller calls forget_metadata_sync_task."""
 
+    documents = json.dumps(document_ids)
+
     def renew() -> bool:
         redis_client.set(_running_task_key(task_id), 1, ex=_RUNNING_TASK_LEASE_S)
+        # Each time: the check removes the record of a task that was paused for
+        # longer than the lease, and a restart of Redis loses it.
+        redis_client.set(_started_task_documents_key(task_id), documents)
+        redis_client.sadd(_STARTED_TASKS_KEY, task_id)
         return True
 
     renew()
-    redis_client.set(_started_task_documents_key(task_id), json.dumps(document_ids))
-    redis_client.sadd(_STARTED_TASKS_KEY, task_id)
     with LeaseHeartbeat(
         name=f"metadata sync task {task_id}",
         renew=renew,
@@ -78,8 +82,9 @@ def forget_metadata_sync_task(redis_client: TenantRedisClient, task_id: str) -> 
     """Call when the documents of the task are stamped or marked. An error is only
     logged: the check then marks the documents one more time."""
     try:
-        redis_client.srem(_STARTED_TASKS_KEY, task_id)
+        # In this order, so a kill between the two leaves nothing for ever.
         redis_client.delete(_started_task_documents_key(task_id))
+        redis_client.srem(_STARTED_TASKS_KEY, task_id)
     except RedisError:
         logger.exception("Could not forget the metadata sync task %s", task_id)
 

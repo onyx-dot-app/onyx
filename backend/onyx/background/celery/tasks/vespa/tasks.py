@@ -105,8 +105,10 @@ def _log_error_and_continue(action: str) -> Generator[None, None, None]:
         task_logger.exception(f"check_for_vespa_sync_task could not {action}")
 
 
-def _mark_documents_of_killed_tasks(r: TenantRedisClient) -> None:
+def _mark_documents_of_killed_tasks(r: TenantRedisClient, lock: RedisLock) -> None:
     for task_id, document_ids in iterate_killed_metadata_sync_tasks(r):
+        # A locked row takes up to 2 seconds for each task.
+        lock.reacquire()
         with _log_error_and_continue(f"mark the documents of task {task_id}"):
             with get_session_with_current_tenant() as db_session:
                 mark_document_ids_for_sync(db_session, document_ids)
@@ -151,7 +153,7 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
         return None
 
     try:
-        _mark_documents_of_killed_tasks(r)
+        _mark_documents_of_killed_tasks(r, lock_beat)
 
         # 1/3: KICKOFF
         with get_session_with_current_tenant() as db_session:
