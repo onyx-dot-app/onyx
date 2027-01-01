@@ -63,13 +63,16 @@ def test_only_a_running_attempt_processes_its_batches(
     storage.store_batch(0, [make_doc("ended-attempt-doc")])
 
     with patch.object(tasks, "_docprocessing_task") as process:
-        tasks.docprocessing_task(
-            index_attempt_id=attempt.id,
-            cc_pair_id=cc_pair.id,
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-            batch_num=0,
+        result = tasks.docprocessing_task.apply(
+            kwargs={
+                "index_attempt_id": attempt.id,
+                "cc_pair_id": cc_pair.id,
+                "tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                "batch_num": 0,
+            }
         )
 
+    assert result.successful()
     assert process.called is processed
     assert storage.get_batch(0) is not None
     db_session.refresh(attempt)
