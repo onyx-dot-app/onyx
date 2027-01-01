@@ -1663,6 +1663,15 @@ class SearchTool(Tool):
                 max_tokens=max_tokens_for_selection,
                 token_counter=token_counter,
             )
+
+            def use_primary_llm() -> LLM:
+                """The expansion below does not wait on the failed model again."""
+                nonlocal selection_llm, enforce_selection_input_budget
+                check_primary_llm_cost()
+                selection_llm = self.llm
+                enforce_selection_input_budget = False
+                return self.llm
+
             # Use LLM to select the most relevant sections for expansion
             selected_sections, best_doc_ids = select_sections_for_expansion(
                 sections=sections_for_selection,
@@ -1671,6 +1680,7 @@ class SearchTool(Tool):
                 max_sections=MAX_SELECTED_SECTIONS,
                 max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
                 enforce_llm_input_budget=enforce_selection_input_budget,
+                retry_llm=use_primary_llm if selection_llm is not self.llm else None,
             )
 
         document_selection_elapsed = time.time() - document_selection_start_time

@@ -153,7 +153,10 @@ which has no request policy. A chat model as the default uses LLM selection.
 query processing use the agent's primary model. LLM selection and relevance
 classification use `selection_llm`, which resolves lazily from the
 SEARCH_SELECTION default after retrieval returns sections. If that fails or
-is unset, it uses the primary model. Chat checks the primary provider's cost
+is unset, it uses the primary model. When the selection call fails or gives no
+usable answer, the primary model gets one try in the rest of the same time limit
+(`backend/onyx/secondary_llm_flows/document_filter.py:select_sections_for_expansion`, `retry_llm`) and also
+classifies. Chat checks the primary provider's cost
 limit at turn start (`chat/process_message.py`). The tool checks it itself,
 once per call, only when a `/search` caller skipped that check
 (`primary_llm_cost_checked`). The Slack lane shares that check, and a failure

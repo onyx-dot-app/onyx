@@ -198,6 +198,18 @@ def test_ee_search_expansion_uses_primary_and_selection_uses_its_own_default(
     assert rewrite.call_args.kwargs["llm"] is primary
     assert select.call_args.kwargs["llm"] is (selection if configured else primary)
     assert select.call_args.kwargs["enforce_llm_input_budget"] is configured
+    retry_llm = select.call_args.kwargs["retry_llm"]
+    if configured:
+        with (
+            patch.object(process_search_query, "get_session_with_current_tenant"),
+            patch.object(
+                process_search_query, "check_llm_cost_limit_for_provider"
+            ) as cost,
+        ):
+            assert retry_llm() is primary
+        cost.assert_called_once()
+    else:
+        assert retry_llm is None
     resolver.assert_called_once_with(fallback=primary)
 
 
