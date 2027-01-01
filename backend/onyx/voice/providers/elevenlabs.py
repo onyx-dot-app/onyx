@@ -72,7 +72,7 @@ def _http_to_ws_url(http_url: str) -> str:
 ELEVENLABS_VOICES = [
     {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel"},
     {"id": "AZnzlk1XvdvUeBnXmlld", "name": "Domi"},
-    {"id": "EXAVITQu4vr4xnSDxMaL", "name": "Bella"},
+    {"id": "OZ0L6eISlOejga3XjDFt", "name": "Talia"},
     {"id": "ErXwobaYiN019PkySvjV", "name": "Antoni"},
     {"id": "MF3mGyEYCl7XYWbV9V6O", "name": "Elli"},
     {"id": "TxGEqnHWrfWFTfGW9XjX", "name": "Josh"},

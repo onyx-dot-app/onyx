@@ -70,6 +70,14 @@ def test_provider_get_available_voices_returns_copy() -> None:
     assert len(provider.get_available_voices()) > 0
 
 
+def test_provider_available_voices_exclude_retiring_dec31_default_id() -> None:
+    provider = ElevenLabsVoiceProvider(api_key="test")
+    voices = provider.get_available_voices()
+    voice_ids = {voice["id"] for voice in voices}
+    assert "EXAVITQu4vr4xnSDxMaL" not in voice_ids
+    assert {"id": "OZ0L6eISlOejga3XjDFt", "name": "Talia"} in voices
+
+
 class FakeTextMessage:
     def __init__(self, payload: dict[str, Any]) -> None:
         self.type = aiohttp.WSMsgType.TEXT
