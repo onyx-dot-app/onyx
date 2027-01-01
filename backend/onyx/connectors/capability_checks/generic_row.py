@@ -6,6 +6,7 @@ report show the same row.
 Import-light, like the recorder: no registry, runner or factory imports.
 """
 
+import socket
 from collections.abc import Iterator
 
 import requests
@@ -36,7 +37,10 @@ _UNREACHABLE_ERRORS: tuple[type[Exception], ...] = (
     requests.Timeout,
     ConnectionError,
     TimeoutError,
+    socket.gaierror,
 )
+# The source or its gateway is busy or down: the request was not judged.
+_UNAVAILABLE_STATUSES = frozenset({_TOO_MANY_REQUESTS, 502, 503, 504})
 
 
 _REJECTED_ROW = CheckRowText(
@@ -109,19 +113,28 @@ def _exception_chain(error: BaseException) -> Iterator[BaseException]:
         )
 
 
+def _http_response(
+    error: BaseException,
+) -> SourceApiError | requests.Response | None:
+    # A source error without response data can wrap the HTTP error.
+    if isinstance(error, SourceApiError) and (
+        error.status_code is not None or error.url is not None or error.body
+    ):
+        return error
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        return error.response
+    return None
+
+
 def http_response_in_chain(
     error: BaseException,
 ) -> SourceApiError | requests.Response | None:
     """The first source error with response data, or HTTP response, in the
     chain."""
     for current in _exception_chain(error):
-        # A source error without response data can wrap the HTTP error.
-        if isinstance(current, SourceApiError) and (
-            current.status_code is not None or current.url is not None or current.body
-        ):
-            return current
-        if isinstance(current, requests.HTTPError) and current.response is not None:
-            return current.response
+        response = _http_response(current)
+        if response is not None:
+            return response
     return None
 
 
@@ -133,6 +146,36 @@ def ssrf_refusal_in_chain(error: BaseException) -> bool:
         and not isinstance(current, HostnameResolutionError)
         for current in _exception_chain(error)
     )
+
+
+def is_source_unavailable(error: BaseException) -> bool:
+    """Whether ``error`` only says that the source gave no usable answer: no
+    connection, a timeout, a rate limit or a gateway error. Nothing is proved
+    about the credential or the settings then.
+
+    The outermost error in the chain that tells decides. A refusal that is
+    raised while a connection error is handled stays a refusal, and a lost
+    connection while a refusal is handled is an unavailable source. A plain
+    ``ConnectorValidationError`` does not tell: connectors also wrap a
+    connection error in it."""
+    if ssrf_refusal_in_chain(error):
+        return False
+    for current in _exception_chain(error):
+        if isinstance(
+            current,
+            (
+                CredentialExpiredError,
+                CredentialInvalidError,
+                InsufficientPermissionsError,
+            ),
+        ):
+            return False
+        response = _http_response(current)
+        if response is not None and response.status_code is not None:
+            return response.status_code in _UNAVAILABLE_STATUSES
+        if isinstance(current, _UNREACHABLE_ERRORS):
+            return True
+    return False
 
 
 def _http_status(error: BaseException) -> int | None:

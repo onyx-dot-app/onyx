@@ -40,6 +40,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.connectors.capability_checks.generic_row import is_source_unavailable
 from onyx.connectors.capability_checks.recorder import (
     record_blocking_validation_outcome,
 )
@@ -458,13 +459,15 @@ def _get_connector_runner(
         # connector is fine, so the pair stays active.
         raise
     except Exception as e:
-        logger.exception("Unable to instantiate connector. Pausing until fixed.")
+        logger.exception("Unable to instantiate connector.")
         _record_outcome(e, perm_sync_validated=False)
         _report_rejected_token(
             e, attempt.connector_credential_pair.credential.integration_connection_id
         )
         # since we failed to even instantiate the connector, we pause the CCPair since
-        # it will never succeed
+        # it will never succeed. A source that gave no usable answer can come
+        # back, so the pair stays active and the next refresh tries again. The
+        # repeated error state flags a source that stays away.
 
         # Sometimes there are cases where the connector will
         # intermittently fail to initialize in which case we should pass in
@@ -488,6 +491,10 @@ def _get_connector_runner(
                 pause_status = ConnectorCredentialPairStatus.INVALID
             elif isinstance(e, TokenRefreshPendingError):
                 pause_status = None
+        if pause_status == ConnectorCredentialPairStatus.PAUSED and (
+            is_source_unavailable(e)
+        ):
+            pause_status = None
         if not leave_connector_active and not is_backfill and pause_status is not None:
             with get_session_with_current_tenant() as pause_session:
                 cc_pair = get_connector_credential_pair_from_id(
