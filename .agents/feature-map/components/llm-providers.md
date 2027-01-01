@@ -383,7 +383,10 @@ voice row holds the Scribe model.
    generation deadline ends the wait. A 429 for an exhausted quota does not
    retry. A retry after content would duplicate output, and the tool calls of
    a step come only in its chunks. The boundary is the first
-   chunk, even a role-only one.
+   chunk, even a role-only one. When Vertex Gemini chat ends without content,
+   the same budget can retry an otherwise normal empty stream. Its metadata
+   stays buffered until the stream produces output or the last attempt ends.
+   Reasoning and tool deltas go through as soon as they arrive.
 5. `context-limit-error-type` **A context overflow must raise
    `LLMContextLimitError`.** `llm/multi_llm.py:_provider_scope` maps LiteLLM's
    `ContextWindowExceededError` to it, and timeouts and rate limits to

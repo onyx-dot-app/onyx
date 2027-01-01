@@ -8,12 +8,23 @@ import httpx
 import pytest
 from litellm.exceptions import MidStreamFallbackError, RateLimitError
 from litellm.exceptions import Timeout as LiteLLMTimeout
+from litellm.types.utils import Delta as LiteLLMDelta
+from litellm.types.utils import ModelResponseStream as LiteLLMStream
+from litellm.types.utils import StreamingChoices as LiteLLMChoice
 
 from onyx.llm.cancellation import generation_scope, wait_before_retry
 from onyx.llm.exceptions import litellm_exception_to_error_msg
 from onyx.llm.interfaces import GenerationContext
-from onyx.llm.model_request import ChatCompletionMessage, UserMessage
+from onyx.llm.model_request import ChatCompletionMessage
+from onyx.llm.model_request import UserMessage as ProviderUserMessage
 from onyx.llm.model_response import Delta, ModelResponseStream, StreamingChoice
+from onyx.llm.models import (
+    GenerationDoneEvent,
+    GenerationRequest,
+    TextDeltaEvent,
+    ThinkingDeltaEvent,
+    UserMessage,
+)
 from onyx.llm.multi_llm import (
     LitellmLLM,
     LLMRateLimitError,
@@ -32,7 +43,7 @@ def _make_fake_llm() -> MagicMock:
 
 
 def _make_prompt() -> list[ChatCompletionMessage]:
-    return [UserMessage(content="hello")]
+    return [ProviderUserMessage(content="hello")]
 
 
 def _make_stream_response(content: str) -> ModelResponseStream:
@@ -331,3 +342,94 @@ def test_an_exhausted_litellm_proxy_budget_is_a_quota_error() -> None:
     )
 
     assert _is_quota_error(error)
+
+
+def _vertex_chat_llm() -> LitellmLLM:
+    return LitellmLLM(
+        api_key="test-key",
+        model_provider="vertex_ai",
+        model_name="gemini-3-flash",
+        max_input_tokens=1000,
+    )
+
+
+@pytest.mark.parametrize("metadata_only", [False, True])
+def test_vertex_chat_retries_an_empty_gemini_stream(metadata_only: bool) -> None:
+    llm = _vertex_chat_llm()
+    role = LiteLLMStream(choices=[LiteLLMChoice(delta=LiteLLMDelta(role="assistant"))])
+    stop = LiteLLMStream(
+        choices=[LiteLLMChoice(finish_reason="MALFORMED_FUNCTION_CALL")]
+    )
+    answer = LiteLLMStream(
+        choices=[LiteLLMChoice(delta=LiteLLMDelta(content="answer"))]
+    )
+    empty = [role, stop] if metadata_only else []
+    completion = MagicMock(side_effect=[empty, [answer]])
+    request = GenerationRequest(messages=[UserMessage(content="hello")])
+
+    with (
+        patch("onyx.llm.multi_llm.LLM_FIRST_CHUNK_MAX_RETRIES", 1),
+        patch.object(llm, "_completion", completion),
+    ):
+        events = list(llm.stream(request))
+
+    assert [event.text for event in events if isinstance(event, TextDeltaEvent)] == [
+        "answer"
+    ]
+    assert completion.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("last_reason", "mapped_reason"),
+    [
+        ("SAFETY", "content_filter"),
+        ("MAX_TOKENS", "length"),
+        ("STOP", "stop"),
+    ],
+)
+def test_vertex_chat_keeps_the_terminal_empty_gemini_reason(
+    last_reason: str, mapped_reason: str
+) -> None:
+    llm = _vertex_chat_llm()
+    stop = LiteLLMStream(choices=[LiteLLMChoice(finish_reason="STOP")])
+    terminal = LiteLLMStream(choices=[LiteLLMChoice(finish_reason=last_reason)])
+    retries = 1 if last_reason == "STOP" else 2
+    completion = MagicMock(side_effect=[[stop], [terminal]])
+    request = GenerationRequest(messages=[UserMessage(content="hello")])
+
+    with (
+        patch("onyx.llm.multi_llm.LLM_FIRST_CHUNK_MAX_RETRIES", retries),
+        patch.object(llm, "_completion", completion),
+    ):
+        events = list(llm.stream(request))
+
+    assert not any(isinstance(event, TextDeltaEvent) for event in events)
+    assert isinstance(events[-1], GenerationDoneEvent)
+    assert events[-1].stop_reason == mapped_reason
+    assert completion.call_count == 2
+
+
+def test_vertex_chat_does_not_retry_after_gemini_reasoning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    llm = _vertex_chat_llm()
+    thinking = LiteLLMStream(
+        choices=[LiteLLMChoice(delta=LiteLLMDelta(reasoning_content="plan"))]
+    )
+    stop = LiteLLMStream(choices=[LiteLLMChoice(finish_reason="STOP")])
+    completion = MagicMock(return_value=[thinking, stop])
+    request = GenerationRequest(messages=[UserMessage(content="hello")])
+
+    with (
+        patch("onyx.llm.multi_llm.LLM_FIRST_CHUNK_MAX_RETRIES", 2),
+        patch.object(llm, "_completion", completion),
+    ):
+        events = list(llm.stream(request))
+
+    assert [
+        event.text for event in events if isinstance(event, ThinkingDeltaEvent)
+    ] == ["plan"]
+    assert isinstance(events[-1], GenerationDoneEvent)
+    assert events[-1].stop_reason == "stop"
+    assert completion.call_count == 1
+    assert "stop_reason=stop" in caplog.text

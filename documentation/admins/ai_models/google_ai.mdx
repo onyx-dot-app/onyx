@@ -282,6 +282,14 @@ The GKE steps above apply to credentials supplied automatically to Onyx pods by 
 
 Onyx's **Workload Identity (GKE)** option uses Application Default Credentials under the hood. Google also supports [Workload Identity Federation for workloads outside Google Cloud](https://cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds). That requires a separate setup that makes credentials available to the Onyx API server and workers; it is outside the scope of this GKE walkthrough.
 
+### What happens when Gemini returns an empty response?
+
+Onyx can retry the current model call if Gemini closes the stream before sending
+answer text, reasoning, or an action request. Earlier actions in the chat keep
+their results. If Gemini reports a safety block or an output limit, Onyx shows
+the failure. Check the server logs for the finish reason if the chat still has
+no answer.
+
 ### Can I use a Vertex AI API key instead of a service account?
 
 No. Today, Onyx's Vertex AI provider supports only **Service Account JSON** or **Workload Identity (GKE)** as authentication methods. A standalone Vertex AI API key (Vertex Express Mode) is not accepted.
