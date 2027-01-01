@@ -4,8 +4,8 @@
 # format() arguments
 
 # ruff: noqa: E501, W605 start
-# The summary call and the chunk calls of a document start with the same bytes, so
-# the chunk calls read the provider's cache entry that the summary call wrote.
+# The summary prompt also starts with this text. When the chunk calls send the full
+# document, they read the provider's cache entry that the summary call wrote.
 CONTEXTUAL_RAG_PROMPT1 = """<document>
 {document}
 </document>

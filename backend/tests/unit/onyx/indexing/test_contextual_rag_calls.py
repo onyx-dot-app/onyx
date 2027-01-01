@@ -419,7 +419,10 @@ def test_the_summary_call_caches_the_document_for_the_chunk_calls(
         "chunk. Answer only with the succinct context and nothing else."
         for text in sorted(chunk.content for chunk in chunks)
     ]
-    marked = TextContentPart(text=head, cache_control={"type": "ephemeral"})
+
+    def first_block(text: str) -> TextContentPart:
+        return TextContentPart(text=text, cache_control={"type": "ephemeral"})
+
     firsts = [
         prompt.content[0] if isinstance(prompt.content, list) else None
         for _, prompt in prompts
@@ -427,6 +430,7 @@ def test_the_summary_call_caches_the_document_for_the_chunk_calls(
     if not marks:
         assert firsts == [None] * 4
     elif long_document:
-        assert firsts[0] is None
+        summary_head = first_block(f"<document>\n{info}\n</document>\n")
+        assert firsts == [None, *[summary_head] * 3]
     else:
-        assert firsts == [marked] * 4
+        assert firsts == [first_block(head)] * 4
