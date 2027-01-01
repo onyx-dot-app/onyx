@@ -77,8 +77,8 @@ override (by `model_configuration_id`, else provider name plus model), then
 `Persona.default_model_configuration_id`, then the CHAT default. It then calls
 `db/llm.py:can_user_access_llm_provider`. A missing model or a failed access
 check falls back to the CHAT default with a log warning, not an error. So does
-a model whose `is_enabled` is false, unless it is a router: the router can be
-the Auto model while turned off. The web applies the same rule when it
+a model whose `is_enabled` is false, a router included: the save of a routing
+model turns it on. The web applies the same rule when it
 resolves a saved choice (`lib/hooks.ts:getValidLlmDescriptorForProviders`).
 
 **Access matrix.** `can_user_access_llm_provider` decides who may use a

@@ -282,12 +282,8 @@ def get_llm_for_persona(
             )
 
         # A model that the admin turned off serves no chat, also not one that
-        # chose it before. A router can be the Auto model while turned off.
-        if (
-            model_config is not None
-            and not model_config.is_enabled
-            and not model_config.is_router
-        ):
+        # chose it before.
+        if model_config is not None and not model_config.is_enabled:
             logger.warning(
                 "Model %s on provider %s is turned off. Falling back to default.",
                 model,

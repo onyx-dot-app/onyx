@@ -827,7 +827,7 @@ class TestPolicyFnForwarding:
     def test_turned_off_model_falls_back_to_default(self) -> None:
         persona = MagicMock()
         persona.default_model_configuration_id = 123
-        turned_off = MagicMock(is_enabled=False, is_router=False)
+        turned_off = MagicMock(is_enabled=False, is_router=True)
         with (
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
@@ -848,29 +848,6 @@ class TestPolicyFnForwarding:
             assert llm is mock_default.return_value
             mock_from_provider.assert_not_called()
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
-
-    def test_turned_off_router_still_serves(self) -> None:
-        persona = MagicMock()
-        persona.default_model_configuration_id = 123
-        router = MagicMock(is_enabled=False, is_router=True)
-        with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
-            patch(
-                "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(MagicMock(), "auto", router),
-            ),
-            patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
-            patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
-            patch("onyx.llm.factory.LLMProviderView"),
-            patch("onyx.llm.factory.llm_from_provider") as mock_from_provider,
-        ):
-            llm = get_llm_for_persona(
-                persona=persona,
-                user=MagicMock(),
-                user_defaults=None,
-                policy_fn=_sentinel_policy_fn,
-            )
-            assert llm is mock_from_provider.return_value
 
     def test_get_default_llm_forwards(self) -> None:
         with (

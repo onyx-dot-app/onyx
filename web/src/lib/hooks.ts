@@ -31,7 +31,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { MinimalAgent } from "@/lib/agents/types";
 import {
   LLMProviderDescriptor,
-  ModelConfiguration,
   ModelPaging,
   ReasoningEffortOverride,
 } from "@/lib/languageModels/types";
@@ -273,11 +272,6 @@ export function getDefaultLlmDescriptor(
   return null;
 }
 
-/** The admin offers the model. A router can serve as Auto while turned off. */
-function isOfferedModel(model: ModelConfiguration): boolean {
-  return model.is_enabled || model.is_router === true;
-}
-
 /** The providers hold this model, and the admin turned it off. */
 function isTurnedOffModel(
   llm: LlmDescriptor,
@@ -291,7 +285,7 @@ function isTurnedOffModel(
           (provider.name ?? "") === llm.name &&
           config.name === llm.modelName
     );
-    if (model) return !isOfferedModel(model);
+    if (model) return !model.is_enabled;
   }
   return false;
 }
@@ -311,7 +305,9 @@ export function getValidLlmDescriptorForProviders(
   // saved choice of it resolves to the default.
   const offeredProviders = llmProviders.map((provider) => ({
     ...provider,
-    model_configurations: provider.model_configurations.filter(isOfferedModel),
+    model_configurations: provider.model_configurations.filter(
+      (model) => model.is_enabled
+    ),
   }));
 
   if (modelName) {
