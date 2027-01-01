@@ -25,6 +25,11 @@ function splitOutside(text: string, separator: RegExp): string[] {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
+/** The compound selector that picks the elements. */
+function targetOf(selector: string): string {
+  return splitOutside(selector, /[\s>+~]/).at(-1) ?? "";
+}
+
 /**
  * Whether the browser looks up a compound by class, id or attribute. For
  * `td:is(.a)` it looks up every `td`; for `:is(.a, td)` also.
@@ -41,7 +46,9 @@ function isNamed(compound: string): boolean {
     own += rest ?? "";
   }
   if (own) return /[.#[]/.test(own) || ALLOWED_TAGS.includes(own);
-  return lists.some((list) => splitOutside(list, /,/).every(isNamed));
+  return lists.some((list) =>
+    splitOutside(list, /,/).every((item) => isNamed(targetOf(item)))
+  );
 }
 
 /** The selectors with `:has()` before a target that has no name. */
@@ -49,7 +56,7 @@ function unnamedTargets(css: string): string[] {
   const found: string[] = [];
   postcss.parse(css).walkRules((rule) => {
     for (const selector of rule.selectors) {
-      const target = splitOutside(selector, /[\s>+~]/).at(-1) ?? "";
+      const target = targetOf(selector);
       const before = selector.slice(0, selector.lastIndexOf(target));
       if (before.includes(":has(") && !isNamed(target)) {
         found.push(selector.replace(/\s+/g, " "));
@@ -73,6 +80,8 @@ it("finds a :has() rule whose target has no class, id or attribute", () => {
     ) {}
     .a:has(.b) > :is(.c, td):not(.d) {}
     .a:has(.b) > :is(.c, .d):not(:hover) {}
+    .a:has(.b) :is(.c td, .d) {}
+    .a:has(.b) :is(.c > .d, td .e) {}
     .a:has(.b) > :not(:hover).c:not(:active) {}
     .a:has(.b) > :not(.c) {}
     .a:has(.b) > [data-c]:not(:hover) {}
@@ -88,6 +97,7 @@ it("finds a :has() rule whose target has no class, id or attribute", () => {
     ".a:has(.b) > :is(.c, td)",
     ".a:has(.b) > :is( .c, td )",
     ".a:has(.b) > :is(.c, td):not(.d)",
+    ".a:has(.b) :is(.c td, .d)",
     ".a:has(.b) > :not(.c)",
   ]);
 });
