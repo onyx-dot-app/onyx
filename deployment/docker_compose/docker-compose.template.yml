@@ -638,6 +638,11 @@ services:
   cache:
     image: ${BASE_IMAGE_REGISTRY:-docker.io}/library/redis:7.4-alpine
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "6"
     #!for default
     # DEV: To expose ports, either:
     # 1. Use docker-compose.dev.yml: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait
@@ -687,6 +692,11 @@ services:
       WEED_MASTER_VOLUME_GROWTH_COPY_1: "1"
     volumes:
       - object_store_data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "6"
     # SeaweedFS does not fsync bucket writes by default, so a filer rule turns
     # it on for /buckets/ once the server is up. The healthcheck waits for it.
     entrypoint: ["/bin/sh", "-c"]
@@ -733,6 +743,11 @@ services:
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "6"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 5s
@@ -770,6 +785,11 @@ services:
       #!value prod,no-letsencrypt: - S3_AWS_SECRET_ACCESS_KEY=${S3_AWS_SECRET_ACCESS_KEY:?set a strong value in .env, not minioadmin}
       - S3_AWS_SECRET_ACCESS_KEY=${S3_AWS_SECRET_ACCESS_KEY:-minioadmin}
       - S3_LEGACY_ENDPOINT_URL=${S3_LEGACY_ENDPOINT_URL:-}
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "6"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
