@@ -202,6 +202,7 @@ def test_ee_search_expansion_uses_primary_and_selection_uses_its_own_default(
     if configured:
         with (
             patch.object(process_search_query, "get_session_with_current_tenant"),
+            patch.object(process_search_query, "get_current_tenant_id"),
             patch.object(
                 process_search_query, "check_llm_cost_limit_for_provider"
             ) as cost,

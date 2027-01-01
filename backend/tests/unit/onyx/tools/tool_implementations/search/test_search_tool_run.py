@@ -1292,11 +1292,11 @@ def test_a_failed_selection_model_hands_the_search_to_the_primary_model(
     selection_llm.invoke.assert_called_once()
     assert primary_llm.invoke.call_count == (0 if over_budget else 1)
     used = selection_llm if over_budget else primary_llm
-    assert all(call.kwargs["llm"] is used for call in expand.mock_calls)
-    assert all(
-        call.kwargs["enforce_llm_input_budget"] is over_budget
+    assert expand.call_count == len(picked)
+    assert {
+        call.kwargs["section"].center_chunk.document_id: call.kwargs["llm"]
         for call in expand.mock_calls
-    )
+    } == dict.fromkeys(picked, used)
 
 
 def test_decision_client_is_the_search_selection_decision_client() -> None:

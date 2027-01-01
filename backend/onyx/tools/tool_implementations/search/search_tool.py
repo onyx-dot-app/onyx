@@ -1666,10 +1666,9 @@ class SearchTool(Tool):
 
             def use_primary_llm() -> LLM:
                 """The expansion below does not wait on the failed model again."""
-                nonlocal selection_llm, enforce_selection_input_budget
+                nonlocal selection_llm
                 check_primary_llm_cost()
                 selection_llm = self.llm
-                enforce_selection_input_budget = False
                 return self.llm
 
             # Use LLM to select the most relevant sections for expansion

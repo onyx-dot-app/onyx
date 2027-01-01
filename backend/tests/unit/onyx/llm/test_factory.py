@@ -180,6 +180,19 @@ def test_utility_llm_uses_designated_provider_policy_headers_and_cost_key(
         check_visibility.assert_not_called()
 
 
+@pytest.mark.parametrize("same_model", [True, False])
+def test_search_selection_with_the_callers_model_is_the_caller(
+    same_model: bool,
+) -> None:
+    """Callers compare the instances to know if a second model is in use."""
+    fallback, selected = MagicMock(spec=LLM), MagicMock(spec=LLM)
+    fallback.config.model_configuration_id = 7
+    selected.config.model_configuration_id = 7 if same_model else 8
+    with patch("onyx.llm.factory._role_llm", return_value=selected):
+        result = get_search_selection_llm(fallback=fallback)
+    assert result is (fallback if same_model else selected)
+
+
 def test_search_selection_unset_does_not_use_naming_designation() -> None:
     fallback = MagicMock(spec=LLM)
     with (

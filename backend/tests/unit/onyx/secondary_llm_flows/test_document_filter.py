@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -11,7 +11,7 @@ from onyx.context.search.models import (
 )
 from onyx.llm.exceptions import LLMTimeoutError
 from onyx.llm.interfaces import LLM
-from onyx.llm.models import AssistantMessage, TextContent
+from onyx.llm.models import AssistantMessage, GenerationOptions, TextContent
 from onyx.secondary_llm_flows.document_filter import (
     classify_section_relevance,
     select_sections_for_expansion,
@@ -152,13 +152,24 @@ def test_a_failed_selection_is_tried_once_with_the_retry_llm(
     sections = [_make_section(index) for index in range(3)]
     first = MagicMock(side_effect=[failure])
     second = MagicMock(return_value=_answer("[2]"))
-    retry_llm = MagicMock(return_value=_make_llm(second))
+    primary_llm = _make_llm(second)
 
-    selected, _ = select_sections_for_expansion(
-        sections=sections, user_query="q", llm=_make_llm(first), retry_llm=retry_llm
-    )
+    with patch("onyx.secondary_llm_flows.document_filter.SearchPromptBudget") as budget:
+        budget.return_value.fitting_prefix.side_effect = lambda end, build: (
+            end,
+            build(end),
+        )
+        budget.return_value.options = GenerationOptions()
+        selected, _ = select_sections_for_expansion(
+            sections=sections,
+            user_query="q",
+            llm=_make_llm(first),
+            retry_llm=lambda: primary_llm,
+        )
 
     assert selected == [sections[2]]
+    # The sections must fit the context window of the second model too.
+    budget.assert_called_once_with(primary_llm)
     first.assert_called_once()
     second.assert_called_once()
     # Both calls read the same prompt and together keep to the time of one call.

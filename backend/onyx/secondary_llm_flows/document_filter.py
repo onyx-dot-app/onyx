@@ -296,7 +296,7 @@ def select_sections_for_expansion(
         try:
             selected = select(
                 llm=retry_llm(),
-                enforce_llm_input_budget=False,
+                enforce_llm_input_budget=True,
                 timeout_s=deadline - time.monotonic(),
             )
         except Exception:
