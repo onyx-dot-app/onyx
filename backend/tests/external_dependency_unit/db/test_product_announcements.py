@@ -13,6 +13,7 @@ from onyx.db.notification import (
 )
 from onyx.server.features.notifications.api import get_notifications_api
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, MENTIONED_AGENT_PREFIX
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
@@ -85,8 +86,12 @@ def test_a_later_first_use_does_not_bring_it(
     assert _visit(user, db_session).dismissed
 
 
-def test_an_agent_that_onyx_called_does_not_count(
-    db_session: Session, make_test_user: MakeTestUser
+@pytest.mark.parametrize(
+    ("prefix", "sees_it"),
+    [(MENTIONED_AGENT_PREFIX, True), (DELEGATED_AGENT_PREFIX, False)],
+)
+def test_a_called_agent_counts_only_when_the_user_named_it(
+    db_session: Session, make_test_user: MakeTestUser, prefix: str, sees_it: bool
 ) -> None:
     user = make_test_user("announce_called")
     chat = ChatSession(user_id=user.id, persona_id=DEFAULT_PERSONA_ID)
@@ -100,15 +105,17 @@ def test_an_agent_that_onyx_called_does_not_count(
     )
     db_session.add(answer)
     db_session.flush()
+    agent = _agent(user, db_session)
     db_session.add(
         ChatSession(
             user_id=user.id,
-            persona_id=_agent(user, db_session).id,
+            persona_id=agent.id,
+            agent_type=f"{prefix}{agent.id}",
             spawned_by_message_id=answer.id,
         )
     )
     db_session.commit()
-    assert _visit(user, db_session).dismissed
+    assert _visit(user, db_session).dismissed is not sees_it
 
 
 def test_the_bell_neither_shows_nor_dismisses_it(

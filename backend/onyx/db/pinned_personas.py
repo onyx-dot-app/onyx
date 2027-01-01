@@ -25,6 +25,7 @@ from onyx.db.persona_access import (
     lock_user_agent_choices__no_commit,
     write_persona_preferences__no_commit,
 )
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -42,9 +43,9 @@ def get_pinned_persona_ids(db_session: Session, user_id: UUID) -> list[int]:
 
 
 def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
-    """Whether the user pinned an agent, or started a chat with one other than
-    the built-in Assistant. An agent that a chat called does not count: Onyx can
-    call one by itself."""
+    """Whether the user pinned an agent, started a chat with one other than the
+    built-in Assistant, or named one with `@`. An agent that Onyx called by itself
+    does not count."""
     return bool(
         db_session.scalar(
             select(
@@ -53,7 +54,10 @@ def has_used_or_pinned_agent(db_session: Session, user_id: UUID) -> bool:
                     exists().where(
                         ChatSession.user_id == user_id,
                         ChatSession.onyxbot_flow.is_(False),
-                        ChatSession.spawned_by_message_id.is_(None),
+                        or_(
+                            ChatSession.spawned_by_message_id.is_(None),
+                            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+                        ),
                         ChatSession.persona_id != DEFAULT_PERSONA_ID,
                     ),
                 )
