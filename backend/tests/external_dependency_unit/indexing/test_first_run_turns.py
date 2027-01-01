@@ -182,6 +182,16 @@ def _fetch(attempt: IndexAttempt, worker: _Worker) -> list[int]:
     return connector.pages_read
 
 
+@pytest.fixture(autouse=True)
+def no_model_change() -> Generator[None, None, None]:
+    """A database that only ran the migrations holds a FUTURE model until the API
+    starts."""
+    with patch.object(
+        first_run_turns, "get_secondary_search_settings", return_value=None
+    ):
+        yield
+
+
 @pytest.fixture
 def short_turns() -> Generator[None, None, None]:
     with (
