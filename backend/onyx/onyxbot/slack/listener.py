@@ -165,25 +165,26 @@ _EXCLUDED_SLACK_PAYLOAD_FIELDS = {"text", "blocks"}
 # next pass tries again.
 _SLACK_START_TIMEOUT_SECONDS = 10
 
-# Slack does not accept the app or its tokens. A new try cannot change that, so
-# the bot waits for new tokens. Each other error gets a new try at each pass.
-_REFUSED_SLACK_ERRORS = {
-    "access_denied",
-    "accesslimited",
+# Slack does not accept the tokens. Only new tokens can change that, so the bot
+# waits for them. Each other error gets a new try at each pass: an admin can lift
+# a restriction in Slack or in the network, and the tokens stay the same.
+_REFUSED_TOKEN_ERRORS = (
     "account_inactive",
-    "ekm_access_denied",
-    "enterprise_is_restricted",
-    "forbidden_team",
     "invalid_auth",
     "missing_scope",
-    "no_permission",
     "not_allowed_token_type",
     "not_authed",
-    "team_access_not_granted",
     "token_expired",
     "token_revoked",
-    "two_factor_setup_required",
-}
+)
+
+
+def _is_token_refused(error: Exception) -> bool:
+    if not isinstance(error, SlackApiError):
+        return False
+    # A gateway in front of Slack can answer with JSON of any shape.
+    data = error.response.data
+    return isinstance(data, dict) and data.get("error") in _REFUSED_TOKEN_ERRORS
 
 
 class SlackbotHandler:
@@ -648,13 +649,9 @@ class SlackbotHandler:
                 app_token=slack_bot_tokens.app_token
             )["url"]
         except Exception as e:
-            is_refused = (
-                isinstance(e, SlackApiError)
-                and e.response.get("error") in _REFUSED_SLACK_ERRORS
-            )
             failure = (
                 SlackStartFailure.REFUSED
-                if is_refused
+                if _is_token_refused(e)
                 else SlackStartFailure.UNREACHABLE
             )
             logger.warning(

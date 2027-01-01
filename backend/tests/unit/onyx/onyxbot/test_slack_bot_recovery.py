@@ -146,6 +146,10 @@ def _run_pass(
         (429, _error_body("ratelimited")),
         (200, "<html>maintenance</html>"),
         (200, _error_body("internal_error")),
+        (502, json.dumps({"error": {"code": 502, "message": "Bad Gateway"}})),
+        (502, json.dumps(["bad gateway"])),
+        (200, _error_body("accesslimited")),
+        (200, _error_body("no_permission")),
     ],
     ids=repr,
 )

@@ -33,7 +33,7 @@ class ChannelType(str, Enum):
 class SlackStartFailure(Enum):
     """Why a bot got no socket client."""
 
-    REFUSED = "refused"  # Slack does not accept the app or its tokens
+    REFUSED = "refused"  # Slack does not accept the tokens
     UNREACHABLE = "unreachable"  # Each other error, such as a timeout or HTTP 503
 
 

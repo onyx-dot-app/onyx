@@ -89,8 +89,8 @@ Its neighbours own:
 ## Architecture
 
 ```
-SlackbotHandler, every 60 s: acquire_tenants         one socket client per
-  _manage_clients_per_tenant                         (tenant_id, slack_bot_id)
+SlackbotHandler, 60 s after each pass:               one socket client per
+  acquire_tenants, _manage_clients_per_tenant        (tenant_id, slack_bot_id)
 process_slack_event                                  per event
   acknowledge_message                                ack first, or Slack retries
   _check_tenant_gated                                cloud gating, expired license
@@ -380,9 +380,9 @@ prefix. Deleting the channel config marks that persona deleted.
   ([[#allowlist-gates-and-receives]]). A raise from
   `get_slack_channel_config_for_bot_and_channel` means the default config is
   gone ([[#default-channel-config-required]]). No socket at all after a token
-  change can mean the socket failed to start:
-  `SlackbotHandler._manage_clients_per_tenant` stores the new tokens first, so
-  it does not retry until the tokens change again. Set
+  change can mean the socket failed to start: read the "Failed to start Slack
+  bot" log line. `refused` waits until the tokens change again, `unreachable`
+  gets a new try at the next pass. Set
   `NOTIFY_SLACKBOT_NO_ANSWER` to see answer failures in the thread.
 - `investigate-private-doc-in-answer` **Investigate a private document in a
   channel answer.** Check these paths in
