@@ -34,6 +34,7 @@ from onyx.configs.app_configs import (
     POLL_CONNECTOR_OFFSET,
 )
 from onyx.configs.constants import (
+    CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     DocumentSource,
     NotificationType,
     OnyxCeleryPriority,
@@ -103,6 +104,7 @@ from onyx.db.enums import (
     IndexModelStatus,
 )
 from onyx.db.file_record import retag_staged_files_to_attempt__no_commit
+from onyx.db.first_run_turns import end_turn_for_waiting_first_run
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     create_index_attempt_error,
@@ -172,6 +174,14 @@ logger = setup_logger(propagate=False)
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
 INDEXING_TRACER_NUM_PRINT_ENTRIES = 5
+
+# A first index that runs this long gives its fetch slot to a new connector.
+FIRST_RUN_TURN_SECONDS = 5 * 60
+# An attempt is also NOT_STARTED for some seconds while its process starts.
+FIRST_RUN_MIN_WAIT = timedelta(seconds=30)
+# The next attempt sends each unprocessed batch again. With a longer backlog the new
+# connector would wait behind it in the docprocessing queue anyway.
+FIRST_RUN_TURN_MAX_UNPROCESSED_BATCHES = 100
 
 
 def select_docprocessing_priority(
@@ -1580,6 +1590,16 @@ def connector_document_extraction(
             if backpressure is not None and checkpoint.has_more:
                 backpressure.maybe_pause(raise_if_stopped)
 
+            if (
+                checkpoint.has_more
+                and total_doc_batches_queued > 0
+                and time.monotonic() - start_time >= FIRST_RUN_TURN_SECONDS
+                and isinstance(connector_runner.connector, CheckpointedConnector)
+                and not lister_mode
+                and _end_turn(app, index_attempt_id, batch_num, tenant_id)
+            ):
+                return
+
         elapsed_time = time.monotonic() - start_time
 
         if lister_mode:
@@ -1720,6 +1740,38 @@ def connector_document_extraction(
 
     finally:
         memory_tracer.stop()
+
+
+def _end_turn(
+    app: Celery, index_attempt_id: int, batches_stored: int, tenant_id: str
+) -> bool:
+    """Gives the fetch slot to a new connector that waits for its first run, if there
+    is one. The run is over then, and its next attempt continues at the checkpoint."""
+    # On cloud the tenants share the slots, so the run would wait for other tenants.
+    if MULTI_TENANT:
+        return False
+    with get_session_with_current_tenant() as db_session:
+        if not end_turn_for_waiting_first_run(
+            index_attempt_id,
+            db_session,
+            min_wait=FIRST_RUN_MIN_WAIT,
+            max_unprocessed_batches=FIRST_RUN_TURN_MAX_UNPROCESSED_BATCHES,
+            batches_stored=batches_stored,
+            reason=(
+                "Stopped for now so that a new connector can start. "
+                "This run continues by itself from where it stopped."
+            ),
+        ):
+            return False
+    logger.info("Ended the turn for a new connector: attempt=%s", index_attempt_id)
+    # Queues the next attempt now. Without this the beat does it.
+    app.send_task(
+        OnyxCeleryTask.CHECK_FOR_INDEXING,
+        kwargs={"tenant_id": tenant_id},
+        priority=OnyxCeleryPriority.HIGH,
+        expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
+    )
+    return True
 
 
 def _emit_listing_corpus_count(

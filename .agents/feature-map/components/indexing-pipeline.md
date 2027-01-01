@@ -237,6 +237,16 @@ a hold, a pair's first attempt is created with no task, and each
 With `CONNECTOR_CHECKS_ENABLED` off (the default), nothing is held
 ([[connector-capability-checks]]).
 
+**Turns of first indexes.** The docfetching worker has one slot by default. A first
+index that holds it for `FIRST_RUN_TURN_SECONDS` ends at its next checkpoint when a
+connector that never fetched waits
+(`db/first_run_turns.py:end_turn_for_waiting_first_run`). The attempt becomes
+`INTERRUPTED` and the next one resumes it, as after a deploy. Each new connector ends
+another run's turn at most once, so long runs do not take turns forever. These runs keep
+the slot: refreshes, runs on cloud, runs with many unprocessed batches, runs without a
+refresh interval, and connectors that do not save a checkpoint or that only list
+(the conversion stage).
+
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
 `TabularSection` whose CSV is staged in the file store ([[connectors]]).
 `indexing/chunking/document_chunker.py:DocumentChunker` groups a document's
