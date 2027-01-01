@@ -82,7 +82,7 @@ function PersonRow({ email, name, children }: PersonRowProps) {
         <IconContainer
           size="main-content"
           avatar="user"
-          initials={getUserInitials(null, email)}
+          initials={getUserInitials({ email })}
         />
       )}
       <Section grow={1} alignItems="start" height="auto">
