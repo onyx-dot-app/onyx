@@ -349,6 +349,10 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.get_session_with_current_tenant", Session
     )
     monkeypatch.setattr(
+        "onyx.chat.process_message.get_chat_session_by_id",
+        lambda **_kwargs: chat_session,
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message._load_session",
         lambda *_args: chat_session,
     )
@@ -565,6 +569,7 @@ def test_admission_precedes_model_setup_and_releases_after_setup_failure() -> No
     with (
         patch("onyx.chat.process_message.get_cache_backend", return_value=cache),
         patch("onyx.chat.process_message.get_session_with_current_tenant"),
+        patch("onyx.chat.process_message.get_chat_session_by_id"),
         patch(
             "onyx.chat.process_message._load_session",
             return_value=ChatSession(id=session_id, persona=None),
@@ -600,6 +605,7 @@ def test_busy_session_rejects_before_model_or_history_setup() -> None:
     with (
         patch("onyx.chat.process_message.get_cache_backend", return_value=cache),
         patch("onyx.chat.process_message.get_session_with_current_tenant"),
+        patch("onyx.chat.process_message.get_chat_session_by_id"),
         patch(
             "onyx.chat.process_message._load_session",
             return_value=SimpleNamespace(id=session_id, persona=None),

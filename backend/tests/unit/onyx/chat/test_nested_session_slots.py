@@ -29,6 +29,8 @@ from onyx.db.engine import session_slots, shard_registry, sql_engine
 from onyx.db.engine.session_slots import SessionSlots, get_session_slots
 from onyx.db.engine.shard_registry import ShardRegistry, ShardSpec
 from onyx.db.engine.sql_engine import SqlEngine, nested_session_slot
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
@@ -90,14 +92,10 @@ def _slots_of(engine: Engine) -> SessionSlots:
 def _hold_every_slot(engine: Engine) -> Iterator[Callable[[], None]]:
     """Takes all slots of the engine. Yields what gives one back."""
     slots = _slots_of(engine)
-    held = slots.free
-    for _ in range(held):
-        slots.acquire()
+    held = [slots.acquire() for _ in range(slots.free)]
 
     def give_back() -> None:
-        nonlocal held
-        held -= 1
-        slots.release()
+        slots.release(held.pop())
 
     try:
         yield give_back
@@ -510,3 +508,103 @@ def test_a_waiter_that_fails_with_the_slot_passes_it_on(
             pass
         assert _free_slots(engines["b"]) == 1
     assert _free_slots(engines["b"]) == free
+
+
+@pytest.fixture
+def slot_clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    clock = _Clock()
+    monkeypatch.setattr(session_slots, "time", clock)
+    return clock
+
+
+def test_waiters_replace_lost_slots_and_a_late_return_adds_none(
+    slot_clock: _Clock,
+) -> None:
+    """Lost slots must not stop all turns until a restart. A holder that only
+    hangs, for example on a sign-in service, gives its slot back later."""
+    slots = SessionSlots(3)
+    hanging = [slots.acquire() for _ in range(3)]
+    done = threading.Semaphore(0)
+
+    def turn() -> None:
+        slots.release(slots.acquire())
+        done.release()
+
+    for _ in range(5):
+        threading.Thread(target=turn, daemon=True).start()
+    slot_clock.now += session_slots._LOST_AFTER_S - 1
+    assert not done.acquire(timeout=0.6)
+    slot_clock.now += 2
+    for _ in range(5):
+        assert done.acquire(timeout=5)
+    for slot in hanging:
+        slots.release(slot)
+    assert slots.free == 3
+
+
+def test_a_waiter_replaces_one_lost_slot_while_the_others_move(
+    slot_clock: _Clock,
+) -> None:
+    slots = SessionSlots(2)
+    slots.acquire()
+    slot_clock.now += session_slots._LOST_AFTER_S
+    used = slots.acquire()
+    got: list[threading.Event] = []
+    waiter = threading.Thread(target=lambda: got.append(slots.acquire()), daemon=True)
+    waiter.start()
+    waiter.join(5)
+    assert len(got) == 1
+    # The slot that is in use stays with its holder.
+    assert slots.free == 0
+    slots.release(used)
+    slots.release(got[0])
+    assert slots.free == 2
+
+
+def test_a_second_message_is_refused_while_the_first_one_waits_for_a_slot(
+    engines: dict[str, Engine],
+) -> None:
+    """Without the claim before the wait, both messages get an answer when the
+    second one gets its slot after the first answer."""
+    cache = FakeCache()
+    session_id = uuid4()
+    request = SendMessageRequest(message="hello", chat_session_id=session_id)
+    claimed, prepared = threading.Event(), threading.Event()
+    claim = ChatTurnAdmission.claim
+
+    def record_claim(admission: ChatTurnAdmission, chat_session_id: UUID) -> None:
+        claim(admission, chat_session_id)
+        claimed.set()
+
+    def load(*_args: object) -> None:
+        prepared.set()
+        raise _Opened
+
+    def first_send() -> None:
+        with _as_tenant("a"), pytest.raises(_Opened):
+            process_message.prepare_chat_turn(request, MagicMock(), None)
+
+    with (
+        patch.object(process_message, "get_cache_backend", return_value=cache),
+        patch.object(process_message, "get_session_with_current_tenant"),
+        patch.object(process_message, "get_chat_session_by_id") as read_chat,
+        patch.object(process_message, "_load_session", load),
+        patch.object(ChatTurnAdmission, "claim", record_claim),
+        _hold_every_slot(engines["a"]) as give_back,
+    ):
+        first = threading.Thread(target=first_send, daemon=True)
+        first.start()
+        assert claimed.wait(5)
+        assert not prepared.is_set()
+        with _as_tenant("a"), pytest.raises(OnyxError) as refused:
+            process_message.prepare_chat_turn(request, MagicMock(), None)
+        assert refused.value.error_code is OnyxErrorCode.CONFLICT
+        give_back()
+        first.join(5)
+        assert prepared.is_set()
+        # The failed turn leaves the chat free, and nobody claims the chat of
+        # another person.
+        read_chat.side_effect = ValueError("Invalid Chat Session ID provided")
+        with _as_tenant("a"), pytest.raises(ValueError, match="Invalid Chat Session"):
+            process_message.prepare_chat_turn(request, MagicMock(), None)
+        assert cache.get(ChatTurnAdmission._owner_key(session_id)) is None

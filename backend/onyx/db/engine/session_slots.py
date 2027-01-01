@@ -8,6 +8,7 @@ Slots go to the waiters in the order in which they came.
 """
 
 import threading
+import time
 import weakref
 from collections import deque
 from collections.abc import Callable, Generator
@@ -16,49 +17,82 @@ from typing import Any
 
 from sqlalchemy.engine import Engine
 
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
 _CHECK_INTERVAL_S = 0.25
+# The work in a slot takes much less than this.
+_LOST_AFTER_S = 120.0
 
 
 class SessionSlots:
     """A semaphore that keeps the order of its waiters. The one of `threading`
-    puts a waiter that wakes to run its check behind all others."""
+    puts a waiter that wakes to run its check behind all others.
+
+    Without a limit for a holder, lost slots would stop all turns until a
+    restart. So a waiter takes back a slot that is held for too long. The return
+    of that slot then does nothing."""
 
     def __init__(self, count: int) -> None:
-        self.free = count
+        self._count = count
         self._lock = threading.Lock()
+        # Each slot is the event that its waiter waits for. The oldest is first.
+        self._held: dict[threading.Event, float] = {}
         self._waiters: deque[threading.Event] = deque()
+
+    @property
+    def free(self) -> int:
+        with self._lock:
+            return self._count - len(self._held)
 
     @property
     def waiting(self) -> int:
         with self._lock:
             return len(self._waiters)
 
-    def acquire(self, check: Callable[[], None] | None = None) -> None:
+    def acquire(self, check: Callable[[], None] | None = None) -> threading.Event:
+        """Returns the slot, for `release`."""
+        slot = threading.Event()
         with self._lock:
-            if self.free:
-                self.free -= 1
-                return
-            given = threading.Event()
-            self._waiters.append(given)
+            if len(self._held) < self._count:
+                self._held[slot] = time.monotonic()
+                return slot
+            self._waiters.append(slot)
         try:
-            while not given.wait(None if check is None else _CHECK_INTERVAL_S):
+            while not slot.wait(_CHECK_INTERVAL_S):
                 if check is not None:
                     check()
+                self._take_back_lost_slot()
         except BaseException:
             with self._lock:
-                if given in self._waiters:
-                    self._waiters.remove(given)
+                if slot in self._waiters:
+                    self._waiters.remove(slot)
                     raise
             # The slot came with the error. The next waiter gets it.
-            self.release()
+            self.release(slot)
             raise
+        return slot
 
-    def release(self) -> None:
+    def release(self, slot: threading.Event) -> None:
         with self._lock:
-            if self._waiters:
-                self._waiters.popleft().set()
-            else:
-                self.free += 1
+            if self._held.pop(slot, None) is not None:
+                self._give_to_next_waiter()
+
+    def _give_to_next_waiter(self) -> None:
+        if self._waiters:
+            slot = self._waiters.popleft()
+            self._held[slot] = time.monotonic()
+            slot.set()
+
+    def _take_back_lost_slot(self) -> None:
+        with self._lock:
+            oldest = next(iter(self._held))
+            if time.monotonic() - self._held[oldest] < _LOST_AFTER_S:
+                return
+            del self._held[oldest]
+            self._give_to_next_waiter()
+        logger.error("A DB session slot was held for %s s. Took it back", _LOST_AFTER_S)
 
 
 _slots: weakref.WeakKeyDictionary[Engine, SessionSlots] = weakref.WeakKeyDictionary()
@@ -94,10 +128,10 @@ def session_slot(
     if slots is None:
         yield
         return
-    slots.acquire(check)
+    slot = slots.acquire(check)
     try:
         if check is not None:
             check()
         yield
     finally:
-        slots.release()
+        slots.release(slot)

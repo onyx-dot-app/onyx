@@ -281,6 +281,17 @@ def _load_session(
     return chat_session
 
 
+def _claim_saved_chat(
+    admission: ChatTurnAdmission, chat_session_id: UUID, user: User
+) -> None:
+    with get_session_with_current_tenant() as db_session:
+        # Only the owner of a chat can claim it.
+        get_chat_session_by_id(
+            chat_session_id=chat_session_id, user_id=user.id, db_session=db_session
+        )
+    admission.claim(chat_session_id)
+
+
 def _select_models(
     new_msg_req: SendMessageRequest,
     chat_session: ChatSession,
@@ -493,12 +504,14 @@ def prepare_chat_turn(
             admission.refresh()
 
     try:
-        # A handed-over turn waits with a lease that runs. A fresh claim comes
-        # after the slot.
+        # A saved chat is claimed before the wait for a slot: a second message
+        # in that wait is refused, and a Stop reaches the turn.
+        claimed = handed_admission is not None
+        if new_msg_req.chat_session_id and not claimed and not request_rebuild:
+            _claim_saved_chat(admission, new_msg_req.chat_session_id, user)
+            claimed = True
         with (
-            nested_session_slot(
-                handed_admission.refresh_while_waiting if handed_admission else None
-            ),
+            nested_session_slot(admission.refresh_while_waiting if claimed else None),
             get_session_with_current_tenant() as db_session,
         ):
             chat_session = _load_session(new_msg_req, user, db_session)
@@ -543,7 +556,7 @@ def prepare_chat_turn(
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
             # Reserve the session before model setup or changes to its message tree.
-            if handed_admission is not None:
+            if claimed:
                 admission.check_owner(chat_session.id)
             elif not request_rebuild:
                 admission.claim(chat_session.id)

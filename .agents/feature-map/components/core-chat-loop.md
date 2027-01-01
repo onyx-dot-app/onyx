@@ -344,7 +344,10 @@ termination grace period is much shorter, so it ends running turns first
    `db/engine/sql_engine.py:nested_session_slot` first, or a burst of turns
    takes the whole pool and each turn waits for another until the timeout. Each
    engine has its own slots (`db/engine/session_slots.py`), given in the order
-   of the waiters. A Stop ends the wait of `construct_tools`. A handed-over turn
+   of the waiters. A waiter takes back a slot that is held for more than 120
+   seconds. A Stop ends the wait of `construct_tools`. A message in a saved chat
+   claims the chat before it waits, so the chat refuses a second message in that
+   time. It, a handed-over turn
    and an agent host renew their admission while they wait. A resume that lost its
    admission there writes no end: the response stays suspended for the next
    dispatch (`chat/run_store.py:RETRYABLE_RESUME_ERRORS`). The control thread of a
