@@ -224,6 +224,32 @@ describe("request deadlines", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it("gives the body the full limit after late headers", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    const later = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    jest.mocked(globalThis.fetch).mockImplementationOnce(async (_url, init) => {
+      await later(9_000);
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          await later(9_000);
+          if (init?.signal?.aborted) {
+            controller.error(init.signal.reason);
+            return;
+          }
+          controller.enqueue(new TextEncoder().encode("{}"));
+          controller.close();
+        },
+      });
+      return new Response(body);
+    });
+
+    const loaded = expect(getChatSession("s1")).resolves.toBeDefined();
+    await jest.advanceTimersByTimeAsync(18_000);
+    await loaded;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it("aborts a download that stops in the middle", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
     jest.mocked(globalThis.fetch).mockImplementationOnce((_url, init) => {

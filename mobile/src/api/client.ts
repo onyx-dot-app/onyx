@@ -163,6 +163,7 @@ export async function apiFetch<T>(
     if (res.status === 204) {
       return undefined as T;
     }
+    if (controller) restartTimeout();
     const text = controller
       ? await readText(res, restartTimeout)
       : await res.text();

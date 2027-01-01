@@ -1,4 +1,4 @@
-// The one place that bypasses apiFetch: only expo/fetch exposes a readable response.body on RN.
+// The one place that bypasses apiFetch: it yields each packet when it arrives.
 import { fetch as expoFetch } from "expo/fetch";
 
 import { getBaseUrl } from "@/api/config";

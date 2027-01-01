@@ -104,6 +104,7 @@ only. The app trades the code and its PKCE verifier at
 **Time limits.** `api/client.ts:apiFetch` takes `timeoutMs`, the longest silence: it
 starts again at each part of the body, so a long chat can load on a slow link.
 It reads the parts from the global `fetch`, which Expo replaces with `expo/fetch`.
+Without a readable body, it reads in one step, and the limit counts the full download.
 
 **Streaming.** `api/chat/stream.ts` is the one module that does not use
 `apiFetch`, because it yields each packet when it arrives.
