@@ -1,0 +1,74 @@
+---
+title: "Jira Service Management"
+description: "Access customer requests from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management connector indexes customer requests from one service desk project. Onyx checks the project for new and changed requests on the connector's refresh schedule. The default is every **30** minutes.
+
+For every request, this connector pulls:
+
+- Summary
+- Description
+- Status
+- Comments the connector account can read
+- Request metadata such as the request key, project, and reporter
+
+The connector can index only the requests that its Jira account can access. An API token does not give its owner additional Jira permissions.
+
+Permission sync is not available for Jira Service Management. Everyone who can see the connector's documents in Onyx can see every indexed request.
+
+## Jira Cloud setup
+
+Jira Cloud is hosted by Atlassian. Its site URL usually ends in `atlassian.net`. If your organization manages its Jira deployment, use the [Data Center setup](#jira-data-center-setup).
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account for the connector. Give the account access to the Jira Service Management project you want to index.
+
+### 2. Grant indexing access
+
+The account needs:
+
+- Jira Service Management product access
+- Permission to view the service desk
+- Permission to view the customer requests and comments you want to index
+
+### 3. Create the API token
+
+Create an API token from the connector account. Follow Atlassian's [API token instructions](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx. Grant the token the `read:servicedesk-request` scope, or the granular read scopes for service desks, requests, and comments.
+
+`read:jira-work` is optional. With that scope, Onyx reads each issue's Jira `updated` time and can skip requests that did not change in the poll window. Without it, Onyx still indexes the requests and keeps a request when the update time cannot be read.
+
+## Jira Data Center setup
+
+### 1. Choose a connector account
+
+Use a dedicated Jira account with access to the service desk project.
+
+### 2. Create a personal access token
+
+Create a personal access token from the connector account. Follow Atlassian's [Data Center token instructions](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html). Leave **Account Email** empty in Onyx. Enter the token as the API token.
+
+## Indexing
+
+<Steps>
+  <Step title="Open Connectors">
+    In the Admin Panel, go to **Connectors** and select **Jira Service Management**.
+  </Step>
+  <Step title="Enter the site URL">
+    Enter your Jira site URL, for example `https://example.atlassian.net`. For Data Center, include the context path if the site uses one.
+  </Step>
+  <Step title="Connect an account">
+    Select **New Jira Service Management Account**. For Cloud, enter the account email and API token. For Data Center, leave the email empty and enter the personal access token.
+  </Step>
+  <Step title="Enter the project key">
+    Enter the service desk project key, for example `ITH`. Onyx checks that the account can see that service desk.
+  </Step>
+  <Step title="Create the connector">
+    Choose who can see the indexed requests, then select **Create Connector**.
+  </Step>
+</Steps>

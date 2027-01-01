@@ -63,6 +63,12 @@ from onyx.connectors.google_drive.models import (
 )
 from onyx.connectors.google_utils.shared_constants import GoogleCredentialKind
 from onyx.connectors.jira.models import JiraGroupPage
+from onyx.connectors.jira_service_management.models import (
+    JsmPage,
+    JsmRequest,
+    JsmServiceDesk,
+    JsmStatus,
+)
 from onyx.connectors.microsoft_utils.drive_delta import (
     DriveDeltaFetchResult,
     DriveDeltaPage,
@@ -372,6 +378,28 @@ def _configure_github_user_owner_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_jsm_spy(spy: MagicMock) -> None:
+    """One service desk with one request, so the checks reach comments and status."""
+    desk = JsmServiceDesk.model_validate(
+        {"id": "10", "projectKey": "ITH", "projectName": "IT Help Desk"}
+    )
+    request = {
+        "issueId": "100",
+        "issueKey": "ITH-1",
+        "summary": "Laptop will not boot",
+        "serviceDeskId": "10",
+    }
+    spy.list_service_desks.return_value = [desk]
+    spy.find_service_desk.return_value = desk
+    spy.list_requests.return_value = JsmPage.model_validate(
+        {"values": [request], "isLastPage": True, "limit": 1, "size": 1}
+    )
+    spy.get_request.return_value = JsmRequest.model_validate(request)
+    spy.list_request_comments.return_value = []
+    spy.get_request_status.return_value = JsmStatus(status="Open")
+    spy.get_issue_updated.return_value = "2023-11-14T22:15:00.000+0000"
+
+
 def _configure_youtrack_spy(spy: MagicMock) -> None:
     """One project whose readers come through a group, holding one issue, so
     the checks reach the group listing and the comment read."""
@@ -608,6 +636,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     ],
     DocumentSource.GOOGLE_DRIVE: [_configure_google_drive_spy],
     DocumentSource.JIRA: [_configure_jira_cloud_spy, _configure_jira_server_spy],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [_configure_jsm_spy],
     DocumentSource.SHAREPOINT: [_configure_sharepoint_spy],
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
@@ -639,6 +668,12 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     ],
     DocumentSource.YOUTRACK: [
         {"base_url": "https://example.youtrack.cloud", "projects": ["ABC"]}
+    ],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [
+        {
+            "jira_base_url": "https://example.atlassian.net",
+            "project_key": "ITH",
+        }
     ],
     # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],
