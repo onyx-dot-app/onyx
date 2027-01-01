@@ -6845,30 +6845,41 @@
           "label": "미귀속"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "모든 모델"
-        },
-        "allProviders": {
-          "label": "모든 제공업체"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · 시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
-        "emptyDescription": "시스템 사용량은 {appName}가 특정 사용자를 위해서가 아니라 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
-        "error": {
-          "title": "이 기간의 시스템 사용량을 불러오지 못했습니다."
-        },
-        "title": "시스템 사용량"
+        "description": "{appName}가 백그라운드에서 실행하는 LLM 작업입니다. 이미지 요약, 컨텍스트 RAG 처리 등이 포함됩니다.",
+        "title": "시스템"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "하루 최고 지출",
+          "label": "가장 사용량이 많은 날"
+        },
+        "cacheReads": {
+          "detail": "캐시에서 읽은 토큰",
+          "label": "캐시 읽기"
+        },
+        "cacheWrites": {
+          "detail": "캐시에 기록한 토큰",
+          "label": "캐시 쓰기"
+        },
         "spend": {
+          "detail": "백그라운드 LLM 활동",
           "label": "시스템 비용"
         },
         "tokens": {
-          "label": "총 토큰"
+          "detail": "입력(캐시 읽기 포함) 및 출력",
+          "label": "시스템 토큰"
+        },
+        "topCategory": {
+          "detail": "카테고리별 최고 지출",
+          "label": "최다 카테고리"
+        },
+        "topModel": {
+          "detail": "모델별 최고 지출",
+          "label": "최다 모델"
         },
         "unattributed": {
+          "detail": "기능이 기록되지 않은 사용량",
           "label": "미귀속 비용"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "카테고리"
-          },
-          "input": {
-            "header": "입력"
-          },
-          "output": {
-            "header": "출력"
-          },
-          "spend": {
-            "header": "비용"
-          },
-          "tokens": {
-            "header": "토큰"
           }
-        },
-        "empty": {
-          "description": "현재 필터와 일치하는 시스템 사용량이 없습니다."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · 비용은 기록된 모델 사용량을 기준으로 계산됩니다.",
-        "emptyDescription": "선택한 기간의 사용자별 지출과 token 사용량입니다.",
-        "error": {
-          "title": "이 기간의 사용량을 불러오지 못했습니다."
-        },
-        "title": "사용량 개요"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "기록이 있는 사용자 {count, number}명",
+          "detail": "사용량이 기록된 사용자",
           "label": "활성 사용자"
         },
+        "busiestDay": {
+          "detail": "하루 최고 지출",
+          "label": "가장 사용량이 많은 날"
+        },
+        "cacheReads": {
+          "detail": "캐시에서 읽은 토큰",
+          "label": "캐시 읽기"
+        },
+        "cacheWrites": {
+          "detail": "캐시에 기록한 토큰",
+          "label": "캐시 쓰기"
+        },
+        "topModel": {
+          "detail": "모델별 최고 지출",
+          "label": "최다 모델"
+        },
         "topSpender": {
-          "label": "최다 지출 사용자",
-          "noSpend": "기록된 지출 없음"
+          "detail": "이 기간의 최고 지출",
+          "label": "최다 지출 사용자"
         },
         "totalTokens": {
           "detail": "입력(캐시 읽기 포함) 및 출력",
-          "label": "총 token 수"
+          "label": "사용자 토큰"
         },
         "workspaceSpend": {
           "detail": "목록에 있는 모든 사용자 합계",
-          "label": "워크스페이스 지출"
+          "label": "사용자 지출"
         }
       },
       "users": {
-        "description": "지출이 많은 순으로 정렬됩니다. 목록을 필터링한 다음 사용자를 선택하면 전체 내역을 볼 수 있습니다.",
-        "empty": {
-          "description": "이 기간에 기록된 사용량이 없습니다."
-        },
+        "description": "사용자가 시작하는 LLM 작업입니다. 채팅 메시지, 에이전트 실행 등이 포함됩니다.",
         "title": "사용자"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "사용자"
           }
         },
-        "empty": {
-          "description": "현재 필터와 일치하는 사용 내역이 없습니다."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "모든 플로우"
-          },
-          "allModels": {
-            "label": "모든 모델"
-          }
-        },
         "row": {
           "ariaLabel": "{email}의 사용 내역 보기"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {사용자 #명} other {사용자 #명}}"
-        },
-        "search": {
-          "ariaLabel": "이메일로 사용자 검색",
-          "placeholder": "이메일로 사용자 검색…"
         }
       },
       "playgroundNote": {
