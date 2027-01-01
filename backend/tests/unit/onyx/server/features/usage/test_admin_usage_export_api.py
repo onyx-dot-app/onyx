@@ -68,10 +68,15 @@ def db_session() -> Generator[Session, None, None]:
         )
 
     cast(Table, UserUsage.__table__).create(bind=engine)
-    # Minimal `user` table: the export JOIN only touches id + email.
+    # Minimal `user` table: the export JOIN touches id + email, and the
+    # identity lookup reads the name, nickname and photo columns.
     with engine.begin() as conn:
         conn.execute(
-            text('CREATE TABLE "user" (id CHAR(36) PRIMARY KEY, email VARCHAR)')
+            text(
+                'CREATE TABLE "user" (id CHAR(36) PRIMARY KEY, email VARCHAR, '
+                "personal_name VARCHAR, preferred_name VARCHAR, "
+                "profile_image_file_id VARCHAR)"
+            )
         )
     SessionLocal = sessionmaker(bind=engine)
     session = SessionLocal()

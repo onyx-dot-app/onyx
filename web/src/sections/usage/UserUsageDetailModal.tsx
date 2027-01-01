@@ -7,7 +7,7 @@ import { Section } from "@opal/layouts";
 import type { IconFunctionComponent } from "@opal/types";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import type { UsageExportUser } from "@/lib/usage/userUsage";
+import type { UsageExportUser } from "@onyx-ai/shared/api";
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const MAX_DAILY_COLUMNS = 62;

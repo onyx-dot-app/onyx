@@ -1045,7 +1045,7 @@ def list_all_users_basic_info(
         grantable_by=user if authority is PermissionAuthority.SCOPED else None,
     )
     return [
-        MinimalUserSnapshot(id=u.id, email=u.email)
+        MinimalUserSnapshot.from_user_model(u)
         for u in users
         if u.account_type != AccountType.BOT
         and (include_api_keys or not is_api_key_email_address(u.email))

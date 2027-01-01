@@ -10,7 +10,7 @@ import { formatCalendarDay } from "@/lib/dateUtils";
 import { useUsageExport } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 import { LoadFailed } from "@/lib/common/components";
-import UserAvatar from "@/refresh-components/avatars/UserAvatar";
+import { UserAvatar } from "@/lib/users/components";
 import { topSpend } from "@/lib/usage/utils";
 import UsageStats from "@/sections/usage/UsageStats";
 import UsageTable, { type UsageTableRow } from "@/sections/usage/UsageTable";
@@ -18,11 +18,6 @@ import UserUsageDetailModal from "@/sections/usage/UserUsageDetailModal";
 
 function formatDate(value: string, locale: string): string {
   return formatCalendarDay(value, locale, { withYear: true });
-}
-
-// Declared here so the table's columns stay the same between renders.
-function userAvatar(row: UsageTableRow): IconFunctionComponent {
-  return (props) => <UserAvatar name={null} email={row.id} size={props.size} />;
 }
 
 interface PerUserUsagePanelProps {
@@ -41,6 +36,19 @@ export default function PerUserUsagePanel({
   const detailModal = useCreateModal();
 
   const users = usage?.users ?? [];
+  // Memoized so the table's columns stay the same between renders.
+  const userAvatar = useMemo(() => {
+    const identities = new Map(
+      usage?.users.map((user) => [user.email, user.user ?? user])
+    );
+    return (row: UsageTableRow): IconFunctionComponent =>
+      (props) => (
+        <UserAvatar
+          user={identities.get(row.id) ?? { email: row.id }}
+          size={props.size}
+        />
+      );
+  }, [usage]);
   const rows = useMemo(
     () =>
       usage?.users.map((user) => ({
