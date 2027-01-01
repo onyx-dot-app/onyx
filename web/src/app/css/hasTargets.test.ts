@@ -30,10 +30,18 @@ function splitOutside(text: string, separator: RegExp): string[] {
  * `td:is(.a)` it looks up every `td`; for `:is(.a, td)` also.
  */
 function isNamed(compound: string): boolean {
-  const own = compound.replace(/:[\w-]+\(.*\)/g, "").replace(/:+[\w-]+/g, "");
+  // "&" keeps the part before the first pseudo-class when it is empty.
+  const [element = "", ...pseudos] = splitOutside(`&${compound}`, /:/);
+  let own = element.slice(1);
+  const lists: string[] = [];
+  for (const pseudo of pseudos) {
+    const [, name, list, rest] =
+      /^([\w-]+)(?:\(([^]*)\))?([^]*)$/.exec(pseudo) ?? [];
+    if (list && (name === "is" || name === "where")) lists.push(list);
+    own += rest ?? "";
+  }
   if (own) return /[.#[]/.test(own) || ALLOWED_TAGS.includes(own);
-  const list = /:(?:is|where)\((.*)\)/.exec(compound)?.[1];
-  return list !== undefined && splitOutside(list, /,/).every(isNamed);
+  return lists.some((list) => splitOutside(list, /,/).every(isNamed));
 }
 
 /** The selectors with `:has()` before a target that has no name. */
@@ -59,6 +67,13 @@ it("finds a :has() rule whose target has no class, id or attribute", () => {
     .a:has(.b) > td:is(.c, .d) {}
     .a:has(.b) > :is(.c, .d[data-e="f"]) {}
     .a:has(.b) > :is(.c, td) {}
+    .a:has(.b) > :is(
+      .c,
+      td
+    ) {}
+    .a:has(.b) > :is(.c, td):not(.d) {}
+    .a:has(.b) > :is(.c, .d):not(:hover) {}
+    .a:has(.b) > :not(:hover).c:not(:active) {}
     .a:has(.b) > :not(.c) {}
     .a:has(.b) > [data-c]:not(:hover) {}
     .a:has(.b) > .c > svg {}
@@ -71,6 +86,8 @@ it("finds a :has() rule whose target has no class, id or attribute", () => {
     ".a:has(.b) > td",
     ".a:has(.b) > td:is(.c, .d)",
     ".a:has(.b) > :is(.c, td)",
+    ".a:has(.b) > :is( .c, td )",
+    ".a:has(.b) > :is(.c, td):not(.d)",
     ".a:has(.b) > :not(.c)",
   ]);
 });
