@@ -121,7 +121,10 @@ class TestWindowQuery:
         db_session.execute(
             update(IndexAttempt)
             .where(IndexAttempt.id == long_run)
-            .values(time_finished=get_db_current_time(db_session) - timedelta(days=1))
+            .values(
+                status=IndexingStatus.INTERRUPTED,
+                time_finished=get_db_current_time(db_session) - timedelta(days=1),
+            )
         )
         db_session.commit()
         for _ in range(NUM_RECENT_INDEX_ATTEMPTS_TO_KEEP):
