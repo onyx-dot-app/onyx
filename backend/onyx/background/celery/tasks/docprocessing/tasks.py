@@ -1834,6 +1834,14 @@ def docprocessing_task(
     ``is_backfill`` selects the backfill batch storage. It defaults to False
     for the same reason.
     """
+    # An attempt that was stopped leaves its tasks in the queue, and the next attempt
+    # sends a task of its own for each batch.
+    if _attempt_ended(index_attempt_id):
+        task_logger.info(
+            f"Skipped a batch of an ended attempt: attempt={index_attempt_id} batch_num={batch_num}"
+        )
+        return
+
     heartbeat_thread, stop_event = start_heartbeat(index_attempt_id)
     try:
         # Cannot use the TaskSingleton approach here because the worker is multithreaded
@@ -1849,6 +1857,19 @@ def docprocessing_task(
     finally:
         stop_heartbeat(heartbeat_thread, stop_event)  # Stop heartbeat before exiting
         INDEX_ATTEMPT_INFO_CONTEXTVAR.reset(token)
+
+
+def _attempt_ended(index_attempt_id: int) -> bool:
+    try:
+        with get_session_with_current_tenant() as db_session:
+            attempt = get_index_attempt(db_session, index_attempt_id)
+            return attempt is not None and attempt.status.is_terminal()
+    except Exception:
+        # The processing checks the status again and handles its own errors.
+        task_logger.exception(
+            f"Could not read the status of attempt {index_attempt_id}"
+        )
+        return False
 
 
 def _check_chunk_usage_limit(tenant_id: str) -> None:
