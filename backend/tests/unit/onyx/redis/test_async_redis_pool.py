@@ -5,12 +5,12 @@ import ssl
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import anyio
 import pytest
 from redis import asyncio as aioredis
-from redis.asyncio.connection import SSLConnection
+from redis.asyncio.connection import AbstractConnection, SSLConnection
 from redis.asyncio.sentinel import SentinelManagedConnection
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -32,29 +32,40 @@ def _settings(**overrides: Any) -> Iterator[None]:
         yield
 
 
+class _Commands:
+    """The commands that hold a connection."""
+
+    def __init__(self) -> None:
+        self.running = 0
+        self.peak = 0
+        self.all_in_use = asyncio.Event()
+
+
 @contextmanager
-def _slow_redis(reply: asyncio.Event) -> Iterator[asyncio.Event]:
-    """Connections that need no server. A command ends when `reply` is set. Yields
-    an event that is set when all connections are in use."""
-    all_in_use = asyncio.Event()
-    running = 0
+def _slow_redis(reply: asyncio.Event) -> Iterator[_Commands]:
+    """Connections that need no server. A command ends when `reply` is set."""
+    commands = _Commands()
 
     async def no_connect(_pool: object, _connection: object) -> None:
         return None
 
     async def answer(*_args: object, **_kwargs: object) -> bytes:
-        nonlocal running
-        running += 1
-        if running == _CONNECTIONS:
-            all_in_use.set()
-        await reply.wait()
+        commands.running += 1
+        commands.peak = max(commands.peak, commands.running)
+        if commands.running == _CONNECTIONS:
+            commands.all_in_use.set()
+        try:
+            await reply.wait()
+        finally:
+            commands.running -= 1
         return b"value"
 
     with (
         patch.object(aioredis.ConnectionPool, "ensure_connection", no_connect),
-        patch.object(aioredis.Redis, "_send_command_parse_response", answer),
+        patch.object(AbstractConnection, "send_command", AsyncMock()),
+        patch.object(aioredis.Redis, "parse_response", answer),
     ):
-        yield all_in_use
+        yield commands
 
 
 async def _get(client: aioredis.Redis) -> bytes:
@@ -78,15 +89,13 @@ def test_a_burst_above_the_limit_waits_and_succeeds(
     async def run() -> None:
         client = build_client()
         reply = asyncio.Event()
-        with _slow_redis(reply) as all_in_use:
+        with _slow_redis(reply) as commands:
             calls = [asyncio.create_task(_get(client)) for _ in range(20)]
-            await all_in_use.wait()
-            in_use = client.connection_pool._in_use_connections
-            assert len(in_use) == _CONNECTIONS
+            await commands.all_in_use.wait()
             assert not any(call.done() for call in calls)
             reply.set()
             assert await asyncio.gather(*calls) == [b"value"] * 20
-            assert not in_use
+            assert commands.peak == _CONNECTIONS
 
     asyncio.run(run())
 
@@ -98,9 +107,9 @@ def test_the_wait_for_a_connection_has_a_limit(
         with patch.object(redis_pool, "_ASYNC_POOL_WAIT_SECONDS", 0.05):
             client = build_client()
         reply = asyncio.Event()
-        with _slow_redis(reply) as all_in_use:
+        with _slow_redis(reply) as commands:
             holders = [asyncio.create_task(_get(client)) for _ in range(_CONNECTIONS)]
-            await all_in_use.wait()
+            await commands.all_in_use.wait()
             with pytest.raises(RedisConnectionError, match="No connection available"):
                 await _get(client)
             reply.set()
@@ -115,14 +124,15 @@ def test_cancelled_requests_give_their_connections_back(
     async def run() -> None:
         client = build_client()
         reply = asyncio.Event()
-        with _slow_redis(reply):
+        with _slow_redis(reply) as commands:
             # An anyio scope, as in Starlette: it cancels at each await again.
-            with anyio.move_on_after(0.05):
-                async with anyio.create_task_group() as group:
-                    for _ in range(20):
-                        group.start_soon(_get, client)
-            assert not client.connection_pool._in_use_connections
+            async with anyio.create_task_group() as group:
+                for _ in range(20):
+                    group.start_soon(_get, client)
+                await commands.all_in_use.wait()
+                group.cancel_scope.cancel()
             reply.set()
+            # Without the connections back, these wait until the limit and fail.
             assert await asyncio.gather(*[_get(client) for _ in range(20)])
 
     asyncio.run(run())
