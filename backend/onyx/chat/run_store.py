@@ -578,6 +578,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._coordinator: AgentCoordinator | None = None
         self._build_agent: Callable[[ExecutionCheckpoint, int], Agent] | None = None
         self._pending_dispatch = False
+        self._releasing_children = 0
         # Runs that wait on other runs park after a storage read, so the
         # control poll checks them at the inbox poll interval.
         self._next_park_poll = 0.0
@@ -1503,7 +1504,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     @property
     def has_owned_work(self) -> bool:
         with self._lock:
-            return bool(self._leases) or self._pending_dispatch
+            return (
+                bool(self._leases)
+                or self._pending_dispatch
+                or self._releasing_children > 0
+            )
 
     def save(self, run: Run) -> None:
         response_id = int(run.id)
@@ -1566,20 +1571,29 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     session.commit()
             except Exception:
                 logger.exception("Could not end tool requests that ended")
+        on_child_released = self._on_child_released if is_child else None
         try:
-            with _ownership_lock(self.cache, response_id):
-                if self._owner(response_id) == owned.lease.owner:
-                    self.cache.delete(_owner_key(response_id))
+            try:
+                with _ownership_lock(self.cache, response_id):
+                    if self._owner(response_id) == owned.lease.owner:
+                        self.cache.delete(_owner_key(response_id))
+            finally:
+                # Owned work stays visible until the dispatch it needs is pending
+                # and any child-release callback has started its follow-up work.
+                with self._lock:
+                    if on_child_released is not None:
+                        self._releasing_children += 1
+                    self._leases.pop(response_id, None)
+                    self._owned.pop(response_id, None)
+                    if is_child:
+                        self._pending_dispatch = True
+                        self._next_input_poll = 0.0
+            if on_child_released is not None:
+                on_child_released()
         finally:
-            # Owned work stays visible until the dispatch it needs is pending.
-            with self._lock:
-                self._leases.pop(response_id, None)
-                self._owned.pop(response_id, None)
-                if is_child:
-                    self._pending_dispatch = True
-                    self._next_input_poll = 0.0
-        if is_child and self._on_child_released is not None:
-            self._on_child_released()
+            if on_child_released is not None:
+                with self._lock:
+                    self._releasing_children -= 1
 
     def _refresh_owner(self, response_id: int, owner: ResponseOwner) -> None:
         if not self.control_cache.renew_if_value(

@@ -585,3 +585,88 @@ def test_delegated_parked_program_resumes_only_on_its_tool_family(
                 ),
             )
         ]
+
+
+def test_child_release_keeps_owned_work_visible_during_callback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`has_owned_work` stays True until `on_child_released` returns, even if
+    the control thread clears `_pending_dispatch` while the callback runs."""
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    cache.get.return_value = None
+    observed_during_callback: list[bool] = []
+
+    def on_child_released() -> None:
+        store._dispatch_messages()
+        observed_during_callback.append(store.has_owned_work)
+
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        on_child_released=on_child_released,
+    )
+    store._coordinator = MagicMock()
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=store.chat_session_id, message_ids=[1]),
+        selected_response_id=1,
+    )
+    monkeypatch.setattr(store, "_read_inbox", lambda: (inbox, True))
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "interrupt_ownerless_responses", lambda *_: False)
+    monkeypatch.setattr(run_store, "session_ancestors", lambda *_: {})
+    monkeypatch.setattr(run_store, "delegated_owners", lambda *_: {})
+    monkeypatch.setattr(run_store, "ownerless_response_ids", lambda *_: [])
+
+    child_lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    child_run = MagicMock(spec=Run)
+    child_run.status = RunStatus.COMPLETE
+    store._leases[2] = child_lease
+    store._owned[2] = _OwnedRun(child_run, child_lease)
+
+    store.release("2")
+
+    assert observed_during_callback == [True]
+    assert store.has_owned_work is False
+
+
+def test_child_release_clears_owned_work_when_callback_raises() -> None:
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    cache.get.return_value = None
+
+    def failing_callback() -> None:
+        raise RuntimeError("dispatch failed")
+
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        on_child_released=failing_callback,
+    )
+    child_lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    child_run = MagicMock(spec=Run)
+    child_run.status = RunStatus.COMPLETE
+    store._leases[2] = child_lease
+    store._owned[2] = _OwnedRun(child_run, child_lease)
+
+    with pytest.raises(RuntimeError, match="dispatch failed"):
+        store.release("2")
+
+    store._pending_dispatch = False
+    assert store.has_owned_work is False
