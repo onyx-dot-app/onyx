@@ -281,6 +281,21 @@ def get_llm_for_persona(
                 f"Model '{model}' is not configured on this provider.",
             )
 
+        # A model that the admin turned off serves no chat, also not one that
+        # chose it before.
+        if model_config is not None and not model_config.is_enabled:
+            logger.warning(
+                "Model %s on provider %s is turned off. Falling back to default.",
+                model,
+                provider_model.name,
+            )
+            return get_default_llm(
+                temperature=temperature_override,
+                additional_headers=additional_headers,
+                policy_fn=policy_fn,
+                user_defaults=user_defaults,
+            )
+
         llm_provider = _chat_provider_view(db_session, provider_model, model_config)
 
     return llm_from_provider(

@@ -36,8 +36,9 @@ restricting a provider to groups needs EE.
   in. A short network failure before the first token retries without notice.
   A failure after the first token ends the answer where it stopped.
 - **When a user's choice is not allowed** (a provider restricted to other
-  groups or other agents, or a deleted model), the chat silently uses the
-  workspace default. The user sees no error.
+  groups or other agents, a deleted model, or a model that the admin turned
+  off), the chat silently uses the workspace default. The user sees no error.
+  A chat that chose the model before shows and uses the default too.
 - **An admin who deletes a provider** clears it from every agent and personal
   default that used it. Those chats fall back to the workspace default.
 
@@ -75,7 +76,10 @@ model. `llm/factory.py:get_llm_for_persona` picks the model in this order: the
 override (by `model_configuration_id`, else provider name plus model), then
 `Persona.default_model_configuration_id`, then the CHAT default. It then calls
 `db/llm.py:can_user_access_llm_provider`. A missing model or a failed access
-check falls back to the CHAT default with a log warning, not an error.
+check falls back to the CHAT default with a log warning, not an error. So does
+a model whose `is_enabled` is false, a router included: the save of a routing
+model turns it on. The web applies the same rule when it
+resolves a saved choice (`lib/hooks.ts:getValidLlmDescriptorForProviders`).
 
 **Access matrix.** `can_user_access_llm_provider` decides who may use a
 provider. MANAGE_LLMS bypasses the group check, never the agent check.
