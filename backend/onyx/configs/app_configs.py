@@ -789,7 +789,7 @@ try:
 except ValueError:
     POSTGRES_POOL_RECYCLE = POSTGRES_POOL_RECYCLE_DEFAULT
 
-# TCP keepalive settings for the sync psycopg2 engine.
+# TCP keepalive settings for the sync and async engines.
 #
 # When PgBouncer (or any intermediary — NLB, NAT, firewall) silently closes
 # an idle TCP connection that's still parked in the SQLAlchemy pool,
@@ -803,17 +803,26 @@ except ValueError:
 #
 # Defaults are tuned so the first probe fires well under typical
 # intermediary idle timeouts (PgBouncer `server_idle_timeout` 600s, AWS
-# NLB idle 350s). Set `POSTGRES_TCP_KEEPALIVES=false` to opt out.
+# NLB idle 350s). Set `POSTGRES_TCP_KEEPALIVES=false` to opt out of these
+# settings and of the two timeouts below.
 POSTGRES_TCP_KEEPALIVES = (
     os.environ.get("POSTGRES_TCP_KEEPALIVES", "true").lower() == "true"
 )
-POSTGRES_TCP_KEEPALIVES_IDLE = int(os.environ.get("POSTGRES_TCP_KEEPALIVES_IDLE") or 30)
+POSTGRES_TCP_KEEPALIVES_IDLE = int(os.environ.get("POSTGRES_TCP_KEEPALIVES_IDLE") or 10)
 POSTGRES_TCP_KEEPALIVES_INTERVAL = int(
-    os.environ.get("POSTGRES_TCP_KEEPALIVES_INTERVAL") or 10
+    os.environ.get("POSTGRES_TCP_KEEPALIVES_INTERVAL") or 5
 )
 POSTGRES_TCP_KEEPALIVES_COUNT = int(
     os.environ.get("POSTGRES_TCP_KEEPALIVES_COUNT") or 5
 )
+# Keepalives do not run while sent data waits for an acknowledgement. Without this
+# limit, Linux retransmits for about 16 minutes to a host that is gone.
+#
+# Linux also uses this limit in place of the keepalive count: after this much
+# silence, one lost probe closes the connection. Keep the idle time and some
+# intervals below it, or one lost packet ends a long query.
+POSTGRES_TCP_USER_TIMEOUT_MS = 30_000
+POSTGRES_CONNECT_TIMEOUT_SECONDS = 10
 
 USE_IAM_AUTH = os.getenv("USE_IAM_AUTH", "False").lower() == "true"
 

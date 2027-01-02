@@ -17,6 +17,7 @@ from onyx.configs.app_configs import (
     DB_READONLY_USER,
     LOG_POSTGRES_CONN_COUNTS,
     LOG_POSTGRES_LATENCY,
+    POSTGRES_CONNECT_TIMEOUT_SECONDS,
     POSTGRES_DB,
     POSTGRES_HOST,
     POSTGRES_PASSWORD,
@@ -27,6 +28,7 @@ from onyx.configs.app_configs import (
     POSTGRES_TCP_KEEPALIVES_COUNT,
     POSTGRES_TCP_KEEPALIVES_IDLE,
     POSTGRES_TCP_KEEPALIVES_INTERVAL,
+    POSTGRES_TCP_USER_TIMEOUT_MS,
     POSTGRES_USE_NULL_POOL,
     POSTGRES_USER,
 )
@@ -72,7 +74,7 @@ USE_IAM_AUTH = os.getenv("USE_IAM_AUTH", "False").lower() == "true"
 
 
 def psycopg2_keepalive_connect_args() -> dict[str, int]:
-    """libpq client-side TCP keepalive parameters for the sync engine.
+    """libpq parameters that find a dead server, for the sync engine.
 
     Returns an empty dict when keepalives are disabled. See the docstring
     on `POSTGRES_TCP_KEEPALIVES` in `app_configs.py` for the motivation.
@@ -84,6 +86,8 @@ def psycopg2_keepalive_connect_args() -> dict[str, int]:
         "keepalives_idle": POSTGRES_TCP_KEEPALIVES_IDLE,
         "keepalives_interval": POSTGRES_TCP_KEEPALIVES_INTERVAL,
         "keepalives_count": POSTGRES_TCP_KEEPALIVES_COUNT,
+        "tcp_user_timeout": POSTGRES_TCP_USER_TIMEOUT_MS,
+        "connect_timeout": POSTGRES_CONNECT_TIMEOUT_SECONDS,
     }
 
 
@@ -256,8 +260,8 @@ class SqlEngine:
             # (e.g. minutes of embedding + vector-db writes between
             # docprocessing batches) lets the pooler reap the server-side
             # connection and the next SELECT fails mid-flight.
-            # Only relevant for the sync psycopg2 engine; asyncpg doesn't
-            # accept libpq-style keepalive params.
+            # Only for the sync psycopg2 engine; async_sql_engine sets the
+            # same options on the asyncpg socket.
             if db_api == SYNC_DB_API:
                 merged_connect_args = _merge_psycopg2_connect_args(extra_engine_kwargs)
                 if merged_connect_args is not None:

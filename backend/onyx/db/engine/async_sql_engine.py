@@ -1,17 +1,26 @@
 import asyncio
+import socket
+import sys
 import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import asyncpg
 from sqlalchemy import event, pool
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from onyx.configs.app_configs import (
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
+    POSTGRES_CONNECT_TIMEOUT_SECONDS,
     POSTGRES_POOL_PRE_PING,
     POSTGRES_POOL_RECYCLE,
+    POSTGRES_TCP_KEEPALIVES,
+    POSTGRES_TCP_KEEPALIVES_COUNT,
+    POSTGRES_TCP_KEEPALIVES_IDLE,
+    POSTGRES_TCP_KEEPALIVES_INTERVAL,
+    POSTGRES_TCP_USER_TIMEOUT_MS,
     POSTGRES_USE_NULL_POOL,
 )
 from onyx.db.engine.iam_auth import make_provide_iam_token_async
@@ -52,6 +61,38 @@ async_engine_hooks: EngineCreationHooks[AsyncEngine] = EngineCreationHooks(
 )
 
 
+def _set_keepalive_options(sock: socket.socket) -> None:
+    """Set the options that libpq takes from `psycopg2_keepalive_connect_args`."""
+    # macOS does not have these options. A Unix socket has no TCP options.
+    if sys.platform != "linux" or sock.family == socket.AF_UNIX:
+        return
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for option, value in (
+        (socket.TCP_KEEPIDLE, POSTGRES_TCP_KEEPALIVES_IDLE),
+        (socket.TCP_KEEPINTVL, POSTGRES_TCP_KEEPALIVES_INTERVAL),
+        (socket.TCP_KEEPCNT, POSTGRES_TCP_KEEPALIVES_COUNT),
+        (socket.TCP_USER_TIMEOUT, POSTGRES_TCP_USER_TIMEOUT_MS),
+    ):
+        sock.setsockopt(socket.IPPROTO_TCP, option, value)
+
+
+class KeepaliveConnection(asyncpg.Connection):
+    """asyncpg has no argument for socket options, but it gives the transport to
+    its `connection_class`."""
+
+    __slots__ = ()
+
+    def __init__(
+        self,
+        protocol: Any,
+        transport: asyncio.BaseTransport,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(protocol, transport, *args, **kwargs)
+        _set_keepalive_options(transport.get_extra_info("socket"))
+
+
 def _build_async_engine(spec: ShardSpec) -> AsyncEngine:
     app_name = shard_app_name(SqlEngine.get_app_name(), "async", spec.name)
 
@@ -76,6 +117,10 @@ def _build_async_engine(spec: ShardSpec) -> AsyncEngine:
     # `prepared statement does not exist` errors under poolers and on
     # cold async connects.
     connect_args["statement_cache_size"] = 0
+
+    if POSTGRES_TCP_KEEPALIVES:
+        connect_args["timeout"] = POSTGRES_CONNECT_TIMEOUT_SECONDS
+        connect_args["connection_class"] = KeepaliveConnection
 
     engine_kwargs = {
         "connect_args": connect_args,
