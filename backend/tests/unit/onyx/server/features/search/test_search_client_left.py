@@ -134,8 +134,10 @@ def test_a_search_makes_no_more_model_calls_after_its_client_left(
         return ToolResult(content="")
 
     search_tool.search.side_effect = search
-    status, body = asyncio.run(_search(client_leaves=left))
+    with patch.object(api, "emit_audit_event") as emit_audit_event:
+        status, body = asyncio.run(_search(client_leaves=left))
 
+    emit_audit_event.assert_not_called()
     assert calls == ["first"]
     assert status == 499
     assert body["error_code"] == "CLIENT_CLOSED_REQUEST"

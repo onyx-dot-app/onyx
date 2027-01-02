@@ -67,8 +67,10 @@ async def client_left_signal(
         # FastAPI has read the body, so the next message is the disconnect.
         while (await request.receive())["type"] != "http.disconnect":
             pass
-        # Callbacks close provider connections, which can block.
-        await asyncio.to_thread(signal.cancel)
+        # The mark does not wait for a thread. Callbacks close provider
+        # connections, which can block.
+        run_callbacks = signal.begin_cancel()
+        await asyncio.to_thread(run_callbacks)
 
     watcher = asyncio.create_task(watch())
     try:
