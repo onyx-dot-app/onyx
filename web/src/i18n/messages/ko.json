@@ -16368,7 +16368,8 @@
         "title": "역할",
         "other": {
           "placeholder": "직무를 입력하세요",
-          "title": "내 업무"
+          "title": "내 업무",
+          "description": "직무를 직접 설명해 주세요."
         }
       },
       "photo": {

@@ -16368,7 +16368,8 @@
         "title": "役割",
         "other": {
           "placeholder": "役割を入力",
-          "title": "あなたの仕事"
+          "title": "あなたの仕事",
+          "description": "あなたの役割を自分の言葉で説明してください。"
         }
       },
       "photo": {

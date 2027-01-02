@@ -52,10 +52,7 @@ export class SettingsAccountPage {
       name: "Role",
       exact: true,
     });
-    this.otherWorkRoleInput = page.getByRole("textbox", {
-      name: "Your Work",
-      exact: true,
-    });
+    this.otherWorkRoleInput = page.getByRole("textbox", { name: /^Your Work/ });
   }
 
   /**

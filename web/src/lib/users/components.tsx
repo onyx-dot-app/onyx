@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Fold,
   IconContainer,
   InputSingleSelect,
   InputTypeIn,
 } from "@opal/components";
-import { InputHorizontal, toast } from "@opal/layouts";
+import { InputHorizontal, Section, toast } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { DEFAULT_AVATAR_SIZE_PX } from "@/lib/constants";
@@ -163,58 +164,64 @@ export function ProfileFields() {
           }
         />
       </InputHorizontal>
-      <InputHorizontal
-        title={t("profile.workRole.title")}
-        description={t("profile.workRole.description")}
-        center
-        withLabel
-        fillInput
-        responsive
-      >
-        <InputSingleSelect
-          value={
-            isOtherRole
-              ? OTHER_WORK_ROLE
-              : WORK_ROLE_VALUES.has(personalizationValues.role)
-                ? personalizationValues.role
-                : ""
-          }
-          onValueChange={handleWorkRoleChange}
-          placeholder={t("profile.workRole.placeholder")}
-          aria-label={t("profile.workRole.title")}
-          options={[
-            ...WORK_ROLE_OPTIONS.map((option) => ({
-              value: option.value,
-              title: tProfile(`workRole.${option.labelKey}.label`),
-            })),
-            {
-              value: OTHER_WORK_ROLE,
-              title: tProfile("workRole.other.label"),
-            },
-          ]}
-        />
-      </InputHorizontal>
-      {isOtherRole && (
+      {/* One item of the card: the closed fold adds no gap under Role. */}
+      <Section gap={0} alignItems="stretch" height="fit">
         <InputHorizontal
-          title={t("profile.workRole.other.title")}
+          title={t("profile.workRole.title")}
+          description={t("profile.workRole.description")}
           center
           withLabel
           fillInput
           responsive
         >
-          <BlurSaveTextField
-            placeholder={t("profile.workRole.other.placeholder")}
-            value={personalizationValues.role}
-            savedValue={savedRole}
-            onChange={(value) => updatePersonalizationField("role", value)}
-            onSave={() =>
-              void handleSavePersonalization({
-                role: personalizationValues.role,
-              })
+          <InputSingleSelect
+            value={
+              isOtherRole
+                ? OTHER_WORK_ROLE
+                : WORK_ROLE_VALUES.has(personalizationValues.role)
+                  ? personalizationValues.role
+                  : ""
             }
+            onValueChange={handleWorkRoleChange}
+            placeholder={t("profile.workRole.placeholder")}
+            aria-label={t("profile.workRole.title")}
+            options={[
+              ...WORK_ROLE_OPTIONS.map((option) => ({
+                value: option.value,
+                title: tProfile(`workRole.${option.labelKey}.label`),
+              })),
+              {
+                value: OTHER_WORK_ROLE,
+                title: tProfile("workRole.other.label"),
+              },
+            ]}
           />
         </InputHorizontal>
-      )}
+        <Fold open={isOtherRole}>
+          <Section padding={[4, 0, 0, 0]} alignItems="stretch" height="fit">
+            <InputHorizontal
+              title={t("profile.workRole.other.title")}
+              description={t("profile.workRole.other.description")}
+              center
+              withLabel
+              fillInput
+              responsive
+            >
+              <BlurSaveTextField
+                placeholder={t("profile.workRole.other.placeholder")}
+                value={personalizationValues.role}
+                savedValue={savedRole}
+                onChange={(value) => updatePersonalizationField("role", value)}
+                onSave={() =>
+                  void handleSavePersonalization({
+                    role: personalizationValues.role,
+                  })
+                }
+              />
+            </InputHorizontal>
+          </Section>
+        </Fold>
+      </Section>
     </>
   );
 }

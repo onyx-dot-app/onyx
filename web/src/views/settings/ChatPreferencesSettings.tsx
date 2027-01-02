@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Content, InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   CharacterCount,
+  Fold,
   InputSingleSelect,
   InputSlider,
   InputSwitch,
@@ -287,32 +288,44 @@ export default function ChatPreferencesSettings() {
                 }}
               />
             </InputHorizontal>
-            <InputHorizontal
-              title={t("memory.updateMemories.title")}
-              description={t("memory.updateMemories.description", {
-                appName: settings.appName,
-              })}
-              withLabel
-            >
-              <InputSwitch
-                checked={personalizationValues.enable_memory_tool}
-                onCheckedChange={(checked) => {
-                  toggleEnableMemoryTool(checked);
-                  void handleSavePersonalization({
-                    enable_memory_tool: checked,
-                  });
-                }}
-              />
-            </InputHorizontal>
+            {/* One item of the card: the closed fold adds no gap under
+                the switch. */}
+            <Section gap={0} alignItems="stretch" height="fit">
+              <InputHorizontal
+                title={t("memory.updateMemories.title")}
+                description={t("memory.updateMemories.description", {
+                  appName: settings.appName,
+                })}
+                withLabel
+              >
+                <InputSwitch
+                  checked={personalizationValues.enable_memory_tool}
+                  onCheckedChange={(checked) => {
+                    toggleEnableMemoryTool(checked);
+                    void handleSavePersonalization({
+                      enable_memory_tool: checked,
+                    });
+                  }}
+                />
+              </InputHorizontal>
+              <Fold
+                open={
+                  personalizationValues.use_memories ||
+                  personalizationValues.enable_memory_tool ||
+                  personalizationValues.memories.length > 0
+                }
+              >
+                <Section
+                  padding={[4, 0, 0, 0]}
+                  alignItems="stretch"
+                  height="fit"
+                >
+                  <Memories memories={personalizationValues.memories} />
+                </Section>
+              </Fold>
+            </Section>
           </>
         )}
-
-        {memoryEnabled &&
-          (personalizationValues.use_memories ||
-            personalizationValues.enable_memory_tool ||
-            personalizationValues.memories.length > 0) && (
-            <Memories memories={personalizationValues.memories} />
-          )}
       </SettingsSection>
 
       <SettingsSection title={t("interactions.title")}>
