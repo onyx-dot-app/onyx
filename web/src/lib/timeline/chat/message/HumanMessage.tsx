@@ -400,11 +400,8 @@ const HumanMessage = React.memo(function HumanMessage({
           align="end"
           timeSent={timeSent}
           id={actionsId}
-          // The bubble's fill makes the space under it look smaller than under
-          // a reply's bare text, so this band moves down 0.25rem. A translate
-          // leaves the layout, so messages stay 4rem apart. The last icon ends
-          // on the chat flow rail, where a step's fold chevron does.
-          className="me-2 translate-y-1"
+          // The band's inset puts the last icon on the chat flow rail, where a
+          // step's fold chevron ends.
         >
           {canSwitch && (
             <MessageSwitcher

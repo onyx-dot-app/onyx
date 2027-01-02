@@ -52,11 +52,23 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
   return turns;
 }
 
-/** Messages sit 4rem apart, within a turn and between turns: each message's
- * toolbar band (2rem, `MESSAGE_ACTION_SIZING`) plus the 2rem gap after it. A
- * message without a toolbar keeps an empty band of the same height. */
-export const MESSAGE_TOOLBAR_SLOT = "h-8 shrink-0";
+/** The end of one message is 2rem above the start of the next, within a turn
+ * and between turns. A message ends with its toolbar band: the lead above
+ * the toolbar (`MESSAGE_TOOLBAR_LEAD`) and the 2rem toolbar
+ * (`MESSAGE_ACTION_SIZING`). The band takes its room whether the toolbar
+ * shows or not, and nothing is drawn outside it: no margin and no translate.
+ * A reply without a toolbar keeps an empty band of the same height. */
+export const MESSAGE_TOOLBAR_SLOT = "h-[2.625rem] shrink-0";
 
-/** Both message toolbars: a 2rem band (`MESSAGE_TOOLBAR_SLOT`) of Opal's
- * md controls. */
+/** The room between a message's content and its toolbar, and the toolbar's
+ * inset from the message's edge, by side: a reply or a notice (start), the
+ * user's message (end). Padding, in logical classes. The fill of the user's
+ * bubble makes the space under it look smaller than under a reply's bare
+ * text, so its lead is not zero. */
+export const MESSAGE_TOOLBAR_LEAD = {
+  start: "ps-2 pt-2.5",
+  end: "pe-2 pt-1",
+} as const;
+
+/** Both message toolbars: 2rem of Opal's md controls. */
 export const MESSAGE_ACTION_SIZING = "chat-message-actions h-8 shrink-0";

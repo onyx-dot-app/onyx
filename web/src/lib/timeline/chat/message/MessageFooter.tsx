@@ -7,7 +7,7 @@ import { Text, Hoverable } from "@opal/components";
 import { messageTime } from "@opal/time";
 import { richNodes } from "@opal/utils";
 import { cn } from "@opal/utils";
-import { MESSAGE_ACTION_SIZING } from "@/lib/chat/layout";
+import { MESSAGE_ACTION_SIZING, MESSAGE_TOOLBAR_LEAD } from "@/lib/chat/layout";
 
 /** A message's time, the same for every message: the clock time, and the
  *  date for a message before today, with the full date in a tooltip. */
@@ -85,12 +85,9 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      {/* Under a reply or a notice the band keeps 0.5rem from the line's
-          start, with a logical class: Section's padding is physical. It also
-          shows 0.625rem lower, inside the gap to the next message. A
-          translate leaves the layout, so the band takes 2rem and messages
-          stay 4rem apart, as under the user's message. */}
-      <div className={cn("w-fit", align === "start" && "ps-2 translate-y-2.5")}>
+      {/* The band: the lead above the toolbar and its inset are padding, so
+          the band takes its room and ends where the toolbar is drawn. */}
+      <div className={cn("w-fit", MESSAGE_TOOLBAR_LEAD[align])}>
         <Section
           flexDirection="row"
           justifyContent={align}
