@@ -129,16 +129,31 @@ def _is_duplicate_delivery(index_attempt_id: int) -> bool:
     worker reserves it. A reserved task that waits past the broker's
     visibility_timeout is delivered again, so two workers can hold it.
     """
-    try:
-        with get_session_with_current_tenant() as db_session:
-            attempt = get_index_attempt(db_session, index_attempt_id)
-            return attempt is not None and attempt.status != IndexingStatus.NOT_STARTED
-    except Exception:
-        # The spawned process checks again under the row lock.
-        task_logger.exception(
-            "Could not check for a duplicate delivery: attempt=%s", index_attempt_id
-        )
-        return False
+    while True:
+        try:
+            with get_session_with_current_tenant() as db_session:
+                attempt = get_index_attempt(db_session, index_attempt_id)
+                return (
+                    attempt is not None and attempt.status != IndexingStatus.NOT_STARTED
+                )
+        except OperationalError as e:
+            # Without an answer this delivery could fail the attempt that another
+            # one still runs, so it does not start while the database is away.
+            if is_worker_shutting_down():
+                return False
+            task_logger.warning(
+                "Database error, trying again to check for a duplicate delivery: "
+                "attempt=%s error=%s",
+                index_attempt_id,
+                e.orig,
+            )
+            sleep(5)
+        except Exception:
+            # The spawned process checks again under the row lock.
+            task_logger.exception(
+                "Could not check for a duplicate delivery: attempt=%s", index_attempt_id
+            )
+            return False
 
 
 def docfetching_task(

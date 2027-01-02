@@ -101,10 +101,18 @@ def _reload(db_session: Session, attempt: IndexAttempt) -> IndexAttempt:
 
 
 def _run_watchdog(
-    attempt: IndexAttempt, job: MagicMock, monkeypatch: pytest.MonkeyPatch
+    attempt: IndexAttempt,
+    job: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    on_submit: Callable[[], None] = lambda: None,
 ) -> None:
     client = MagicMock()
-    client.submit.return_value = job
+
+    def submit(*_args: object) -> MagicMock:
+        on_submit()
+        return job
+
+    client.submit.side_effect = submit
     monkeypatch.setattr(docfetching_tasks, "SimpleJobClient", lambda: client)
     docfetching_proxy_task.run(
         index_attempt_id=attempt.id,  # ty: ignore[invalid-argument-type]
@@ -205,10 +213,28 @@ def test_the_watchdog_fails_an_attempt_that_started_without_the_database(
     """No heartbeat limit covers an attempt that is still NOT_STARTED."""
     attempt = _add_attempt(db_session, cc_pair, IndexingStatus.NOT_STARTED)
     job = _failed_job()
-    database.go_away()
 
     with pytest.raises(RuntimeError, match="connection refused"):
-        _run_watchdog(attempt, job, monkeypatch)
+        _run_watchdog(attempt, job, monkeypatch, on_submit=database.go_away)
 
     job.terminate_and_wait.assert_called_once()
     assert _reload(db_session, attempt).status == IndexingStatus.FAILED
+
+
+def test_a_second_delivery_in_an_outage_keeps_the_running_attempt(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    database: _Database,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempt = _add_attempt(db_session, cc_pair, IndexingStatus.IN_PROGRESS)
+    submitted = MagicMock()
+    database.go_away()
+
+    _run_watchdog(attempt, _failed_job(), monkeypatch, on_submit=submitted)
+
+    submitted.assert_not_called()
+    assert database.refused == _FAILED_CONNECTIONS
+    kept = _reload(db_session, attempt)
+    assert kept.status == IndexingStatus.IN_PROGRESS
+    assert kept.error_msg is None
