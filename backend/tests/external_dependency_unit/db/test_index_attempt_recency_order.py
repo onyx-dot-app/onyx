@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt import (
-    get_last_attempt_for_cc_pair,
     get_recent_attempts_for_cc_pair,
     get_recent_completed_attempts_for_cc_pair,
 )
@@ -80,19 +79,6 @@ def _make_newest_and_touched_older(
     db_session.refresh(older)
     assert older.time_updated > newest.time_updated
     return newest, older
-
-
-def test_last_attempt_ignores_a_later_time_updated(
-    db_session: Session, cc_pair: ConnectorCredentialPair
-) -> None:
-    newest, _ = _make_newest_and_touched_older(db_session, cc_pair)
-
-    result = get_last_attempt_for_cc_pair(
-        cc_pair.id, newest.search_settings_id, db_session
-    )
-
-    assert result is not None
-    assert result.id == newest.id
 
 
 @pytest.mark.parametrize(

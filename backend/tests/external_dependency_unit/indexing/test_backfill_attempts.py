@@ -36,7 +36,6 @@ from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
 from onyx.db.index_attempt import (
     cc_pair_has_dispatched_index_attempts,
-    get_last_attempt_for_cc_pair,
     get_recent_attempts_for_cc_pair,
 )
 from onyx.db.indexing_coordination import CoordinationStatus, IndexingCoordination
@@ -229,10 +228,6 @@ def test_backfill_stays_out_of_cursor_status_and_hold(
         )
         == _NORMAL_END.timestamp()
     )
-    last_attempt = get_last_attempt_for_cc_pair(
-        cc_pair.id, search_settings.id, db_session
-    )
-    assert last_attempt is not None and last_attempt.id == normal.id
     # repeated-error detection ignores the failed backfill; deletion sees it
     assert [
         a.id

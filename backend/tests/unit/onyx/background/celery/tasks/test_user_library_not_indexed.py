@@ -38,11 +38,9 @@ def _search_settings(status: IndexModelStatus) -> MagicMock:
 
 @pytest.mark.parametrize("status", [IndexModelStatus.PRESENT, IndexModelStatus.FUTURE])
 @patch(f"{_UTILS}.DISABLE_INDEX_UPDATE_ON_SWAP", False)
-@patch(f"{_UTILS}._failed_streak", return_value=[])
-@patch(f"{_UTILS}.get_last_attempt_for_cc_pair", return_value=None)
+@patch(f"{_UTILS}.get_recent_attempts_for_cc_pair", return_value=[])
 def test_user_library_pair_is_never_scheduled(
-    _last_attempt: MagicMock,
-    _failed_streak: MagicMock,
+    _recent_attempts: MagicMock,
     status: IndexModelStatus,
 ) -> None:
     search_settings = _search_settings(status)
