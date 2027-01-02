@@ -310,16 +310,19 @@ describe("question card", () => {
 
     handler("@input")({ target: { value: "Both" } });
     expect(submitDisabled()).toBe(false);
-    const enter = (isComposing: boolean) =>
+    const enter = (isComposing: boolean, keyCode: number) =>
       handler("@keydown")({
         key: "Enter",
         isComposing,
+        keyCode,
         preventDefault: () => {},
         stopPropagation: () => {},
       });
-    enter(true);
+    enter(true, 13);
+    // Safari, when an input method confirms text
+    enter(false, 229);
     expect(submitted).toEqual([]);
-    enter(false);
+    enter(false, 13);
     expect(submitted).toEqual([request]);
     submitted.length = 0;
     handler("@click")();

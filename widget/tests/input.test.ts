@@ -27,9 +27,9 @@ describe("message input", () => {
   });
 
   it.each([
-    ["Chrome and Firefox", { isComposing: true, keyCode: 229 }],
-    ["Safari", { isComposing: false, keyCode: 229 }],
-  ])("does not send while an input method converts text in %s", (_, init) => {
+    ["isComposing", { isComposing: true, keyCode: 13 }],
+    ["key code 229, as in Safari", { isComposing: false, keyCode: 229 }],
+  ])("does not send while an input method converts text: %s", (_, init) => {
     const { event, sendMessage } = pressEnter(init);
 
     expect(sendMessage).not.toHaveBeenCalled();
