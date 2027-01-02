@@ -34,6 +34,8 @@ def _build_group_member_email_map(
     group_member_emails: dict[str, set[str]] = {}
     failed_before = len(failures)
     listed_user_count: int = 0
+    users_without_email = 0
+    users_without_groups = 0
     for user in source_operations.list_users(
         variant=user_list_variant(source_operations)
     ):
@@ -67,7 +69,7 @@ def _build_group_member_email_map(
             if user.type == "app":
                 logger.warning(msg)
             else:
-                emit_background_error(msg, cc_pair_id=cc_pair_id)
+                users_without_email += 1
                 logger.error(msg)
             continue
 
@@ -92,13 +94,21 @@ def _build_group_member_email_map(
             group_member_emails.setdefault(group_id, set()).add(email)
 
         if not all_users_groups:
-            msg = f"No groups found for user with email: {email}"
-            emit_background_error(msg, cc_pair_id=cc_pair_id)
-            logger.error(msg)
+            users_without_groups += 1
+            logger.error("No groups found for user with email: %s", email)
         else:
             logger.debug(
                 "Found groups %s for user with email %s", all_users_groups, email
             )
+
+    if users_without_email or users_without_groups:
+        # One row for each sync: these users are often the same at each sync.
+        emit_background_error(
+            f"Confluence group sync listed {listed_user_count} users: "
+            f"{users_without_email} without an email, "
+            f"{users_without_groups} without a group. The log names them.",
+            cc_pair_id=cc_pair_id,
+        )
 
     failed_users = len(failures) - failed_before
     if cap_failures and failed_users > MAX_FAILED_ENTITY_FRACTION * listed_user_count:

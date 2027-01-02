@@ -195,6 +195,43 @@ def test_failed_server_email_lookup_is_reported() -> None:
         )
 
 
+def test_users_without_an_email_or_a_group_write_one_background_error() -> None:
+    hidden_emails = [
+        ConfluenceUser(
+            user_id=f"hidden-{i}",
+            username=None,
+            display_name=f"Hidden {i}",
+            email=None,
+            type="known",
+        )
+        for i in range(3)
+    ]
+    app = hidden_emails[0].model_copy(update={"user_id": "bot", "type": "app"})
+    source_operations = MagicMock()
+    source_operations.list_users.return_value = [
+        *hidden_emails,
+        app,
+        _user("alice"),
+        _user("bob"),
+        _user("carol"),
+    ]
+    source_operations.list_user_groups.side_effect = lambda user_id: (
+        [{"name": "engineering"}] if user_id == "alice" else []
+    )
+
+    with patch.object(group_sync, "emit_background_error") as emit:
+        group_member_emails = group_sync._build_group_member_email_map(
+            source_operations, cc_pair_id=7, failures=[]
+        )
+
+    assert group_member_emails == {"engineering": {"alice@a.com"}}
+    emit.assert_called_once_with(
+        "Confluence group sync listed 7 users: 3 without an email, "
+        "2 without a group. The log names them.",
+        cc_pair_id=7,
+    )
+
+
 def test_onyx_users_fallback_recovers_users_the_listing_could_not_read() -> None:
     """With the Onyx-users fallback on, failed email lookups for most listed
     users are reported but do not fail the sync before the fallback reads them."""
