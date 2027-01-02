@@ -49,6 +49,7 @@ import {
   deleteHostedPageAsAdmin,
   fetchHostedPagesAsAdmin,
   handOverHostedPageAsAdmin,
+  hostedPagePath,
   hostedPageShareKey,
   hostedPageShareName,
   removeHostedPageShareAsAdmin,
@@ -316,11 +317,13 @@ function HandOverModal({ page, onClose, onHandOver }: HandOverModalProps) {
 }
 
 /** The settings for hosted pages, and every hosted page of the workspace,
- * for an admin, who can remove a share of a page, hand a page to a new owner
- * and delete a page. The list also shows while the setting is off. */
+ * for an admin, who can open a page, remove a share of it, hand it to a new
+ * owner and delete it. The list also shows while the setting is off. */
 export default function HostedPagesPage() {
   const t = useTranslations("admin.hostedPages");
   const tList = useTranslations("admin.chatPreferences.hostedPages.manage");
+  const navigation = useNavigation();
+  const pagesOpen = useSettings().hosted_pages_enabled ?? false;
   const locale = useLocale();
   const format = useFormatter();
   const adminRouteTitle = useAdminRouteTitle();
@@ -569,6 +572,14 @@ export default function HostedPagesPage() {
                   getRowId={(row) => row.artifact_id}
                   columns={columns}
                   pageSize={PAGE_SIZE}
+                  onRowClick={(row) =>
+                    navigation.go(hostedPagePath(row.artifact_id))
+                  }
+                  // The server opens no artifact while artifacts are off.
+                  canClickRow={() => pagesOpen}
+                  getRowLabel={(row) =>
+                    t("table.openRow.label", { name: publishedFileLabel(row) })
+                  }
                   emptyState={
                     <IllustrationContent
                       illustration={SvgNoResult}

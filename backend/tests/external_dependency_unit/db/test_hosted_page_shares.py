@@ -22,6 +22,7 @@ from onyx.db.hosted_page import (
     get_hosted_page_role,
     notify_page_owner__no_commit,
     set_page_group_share__no_commit,
+    user_can_edit_hosted_page,
 )
 from onyx.db.models import (
     ChatArtifact,
@@ -50,7 +51,9 @@ from onyx.server.query_and_chat.chat_backend import (
     host_chat_artifact_as_page,
     list_hosted_page_shares,
     list_hosted_pages_as_admin,
+    list_pinned_pages,
     list_shared_hosted_pages,
+    pin_hosted_page,
     record_hosted_page_open,
     remove_hosted_page_group_share,
     remove_hosted_page_group_share_as_admin,
@@ -71,6 +74,7 @@ from onyx.server.query_and_chat.models import (
 from onyx.server.settings.models import Tier
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.utils.audit import events_for
 
 pytestmark = pytest.mark.usefixtures("tenant_context", "initialize_file_store")
 
@@ -781,6 +785,75 @@ def test_the_shared_pages_list_has_each_page_with_the_highest_role(
         )
         is OnyxErrorCode.FEATURE_DISABLED
     )
+
+
+def test_a_full_admin_reads_every_page_as_a_viewer(
+    db_session: Session,
+    owner: User,
+    viewer: User,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = make_test_user("page_reading_admin", is_admin=True)
+    page = _page(db_session, owner)
+    assert _open(page, viewer) is OnyxErrorCode.NOT_FOUND
+
+    opened = _open(page, admin)
+    assert isinstance(opened, HostedPageView)
+    assert (opened.role, opened.owner_email, opened.chat_id) == (
+        HostedPageRole.VIEWER,
+        owner.email,
+        None,
+    )
+    # The admin's look at the page is no use of it.
+    assert _report_open(db_session, page, admin) is None
+    db_session.expire_all()
+    assert db_session.get_one(HostedPage, page).last_opened_at is None
+    assert opened.admin_read and not opened.has_shares
+    # The admin right reads the page. It is no role of the page.
+    assert _role(db_session, page, admin) is None
+    assert not user_can_edit_hosted_page(db_session, page, admin)
+
+    # The admin's pin of the page shows, and a user's pin of a page that the
+    # user cannot open does not.
+    pin_hosted_page(page, user=admin, db_session=db_session)
+    hosted_page.pin_hosted_page__no_commit(db_session, page, viewer.id)
+    db_session.commit()
+    assert [
+        pin.artifact_id for pin in list_pinned_pages(user=admin, db_session=db_session)
+    ] == [page]
+    assert list_pinned_pages(user=viewer, db_session=db_session) == []
+
+    # A share of the admin's own comes first.
+    assert _share(db_session, page, owner, admin.id, HostedPageRole.EDITOR) is None
+    shared = _open(page, admin)
+    assert isinstance(shared, HostedPageView)
+    assert (shared.role, shared.admin_read) == (HostedPageRole.EDITOR, False)
+
+    # No admin read of an unknown id, and none while published artifacts are off.
+    assert _open(uuid4(), admin) is OnyxErrorCode.NOT_FOUND
+    monkeypatch.setattr(hosted_page, "load_hosted_pages_enabled", lambda: False)
+    assert _open(page, admin) is OnyxErrorCode.FEATURE_DISABLED
+
+
+@pytest.mark.usefixtures("audit_stream")
+def test_an_admins_read_of_another_users_page_is_an_audit_event(
+    db_session: Session,
+    owner: User,
+    make_test_user: MakeTestUser,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    admin = make_test_user("page_audited_admin", is_admin=True)
+    page = _page(db_session, owner)
+
+    assert isinstance(_open(page, owner), HostedPageView)
+    assert isinstance(_open(page, admin), HostedPageView)
+    # An open page reads itself again: one event stands for its reads.
+    assert isinstance(_open(page, admin), HostedPageView)
+
+    [event] = events_for(caplog, "hosted_page.admin_open")
+    assert (event["outcome"], event["resource_id"]) == ("success", str(page))
+    assert event["extra"] == {"name": "Report", "owner_email": owner.email}
 
 
 @pytest.mark.usefixtures("enterprise")

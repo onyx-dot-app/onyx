@@ -936,21 +936,24 @@ def is_hosted_page_pinned(
 
 
 def list_pinned_hosted_pages(
-    db_session: Session, user_id: UUID
+    db_session: Session, user_id: UUID, *, opens_every_page: bool
 ) -> list[PinnedHostedPage]:
-    """The hosted pages that the user pinned and can open now
-    (`_user_can_open`), earliest pin first. A pin of a page that the user
-    lost access to stays, and shows again when the access comes back."""
-    rows = db_session.execute(
+    """The hosted pages that the user pinned and can open now, earliest pin
+    first. With `opens_every_page`, that is each pinned page. A pin of a page
+    that the user lost access to stays, and shows again when access returns."""
+    pinned = (
         select_hosted_pages()
         .add_columns(User__PinnedHostedPage.created_at.label("pinned_at"))
         .join(
             User__PinnedHostedPage,
             User__PinnedHostedPage.artifact_id == ChatArtifact.id,
         )
-        .where(User__PinnedHostedPage.user_id == user_id, _user_can_open(user_id))
+        .where(User__PinnedHostedPage.user_id == user_id)
         .order_by(User__PinnedHostedPage.created_at, ChatArtifact.id)
     )
+    if not opens_every_page:
+        pinned = pinned.where(_user_can_open(user_id))
+    rows = db_session.execute(pinned)
     return [
         PinnedHostedPage(
             artifact_id=row.id,

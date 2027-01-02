@@ -1375,7 +1375,7 @@
       },
       "hostedPages": {
         "title": "Artefatos",
-        "description": "Permite que os usuários publiquem um arquivo HTML de um chat como um artefato com link próprio. Um artefato executa seus scripts. Só o proprietário e as pessoas com quem ele o compartilha podem abri-lo.",
+        "description": "Permite que os usuários publiquem um arquivo HTML de um chat como um artefato com link próprio. Um artefato executa seus scripts. O proprietário, as pessoas com quem ele o compartilha e os administradores podem abri-lo.",
         "retention": {
           "title": "Manter artefatos não usados por",
           "description": "O Onyx exclui um artefato publicado, com o arquivo, quando ninguém o abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
@@ -1397,7 +1397,7 @@
     },
     "hostedPages": {
       "page": {
-        "description": "Todos os artefatos publicados do espaço de trabalho. Um administrador não pode abrir o artefato de outro usuário.",
+        "description": "Todos os artefatos publicados do espaço de trabalho. Selecione um artefato para abri-lo.",
         "error": {
           "description": "Não foi possível carregar os artefatos."
         }
@@ -1430,6 +1430,9 @@
           "lastOpened": {
             "header": "Última abertura"
           }
+        },
+        "openRow": {
+          "label": "Abrir {name}"
         },
         "neverOpened": "Nunca",
         "notShared": "Não compartilhado",
@@ -13986,6 +13989,9 @@
       },
       "sharedBy": {
         "label": "Compartilhado por {owner} · {role}"
+      },
+      "adminView": {
+        "label": "Pertence a {owner} · Visualização de administrador"
       },
       "updatedOn": {
         "label": "Atualizado em {date}"

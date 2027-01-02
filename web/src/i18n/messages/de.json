@@ -1375,7 +1375,7 @@
       },
       "hostedPages": {
         "title": "Artefakte",
-        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Artefakt mit eigenem Link zu veröffentlichen. Ein Artefakt führt seine Skripte aus. Nur sein Eigentümer und die Personen, mit denen er es teilt, können es öffnen.",
+        "description": "Erlauben Sie Benutzern, eine HTML-Datei aus einem Chat als Artefakt mit eigenem Link zu veröffentlichen. Ein Artefakt führt seine Skripte aus. Sein Eigentümer, die Personen, mit denen er es teilt, und Admins können es öffnen.",
         "retention": {
           "title": "Ungenutzte Artefakte aufbewahren für",
           "description": "Onyx löscht ein veröffentlichtes Artefakt mit seiner Datei, wenn es so lange niemand öffnet. Der Eigentümer erhält eine Woche vorher eine Benachrichtigung.",
@@ -1397,7 +1397,7 @@
     },
     "hostedPages": {
       "page": {
-        "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs. Ein Admin kann das Artefakt eines anderen Benutzers nicht öffnen.",
+        "description": "Alle veröffentlichten Artefakte des Arbeitsbereichs. Wählen Sie ein Artefakt aus, um es zu öffnen.",
         "error": {
           "description": "Die Artefakte konnten nicht geladen werden."
         }
@@ -1430,6 +1430,9 @@
           "lastOpened": {
             "header": "Zuletzt geöffnet"
           }
+        },
+        "openRow": {
+          "label": "{name} öffnen"
         },
         "neverOpened": "Nie",
         "notShared": "Nicht geteilt",
@@ -13986,6 +13989,9 @@
       },
       "sharedBy": {
         "label": "Geteilt von {owner} · {role}"
+      },
+      "adminView": {
+        "label": "Eigentum von {owner} · Admin-Ansicht"
       },
       "updatedOn": {
         "label": "Aktualisiert am {date}"

@@ -1375,7 +1375,7 @@
       },
       "hostedPages": {
         "title": "Artifacts",
-        "description": "Let users publish an HTML file from a chat as an artifact with its own link. An artifact runs its scripts. Only its owner and the people that the owner shares it with can open it.",
+        "description": "Let users publish an HTML file from a chat as an artifact with its own link. An artifact runs its scripts. Its owner, the people that the owner shares it with, and admins can open it.",
         "retention": {
           "title": "Keep Unused Artifacts For",
           "description": "Onyx deletes a published artifact, with its file, when nobody opens it for this long. The owner gets a notification a week before.",
@@ -1397,7 +1397,7 @@
     },
     "hostedPages": {
       "page": {
-        "description": "Every published artifact in the workspace. An admin cannot open an artifact of another user.",
+        "description": "Every published artifact in the workspace. Select an artifact to open it.",
         "error": {
           "description": "Could not load the artifacts."
         }
@@ -1430,6 +1430,9 @@
           "lastOpened": {
             "header": "Last Opened"
           }
+        },
+        "openRow": {
+          "label": "Open {name}"
         },
         "neverOpened": "Never",
         "notShared": "Not shared",
@@ -13986,6 +13989,9 @@
       },
       "sharedBy": {
         "label": "Shared by {owner} · {role}"
+      },
+      "adminView": {
+        "label": "Owned by {owner} · Admin view"
       },
       "updatedOn": {
         "label": "Updated {date}"

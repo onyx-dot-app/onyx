@@ -65,7 +65,7 @@ def test_the_list_has_the_users_pins_of_pages_they_can_open() -> None:
         ),
     ]
 
-    pages = list_pinned_hosted_pages(db_session, _USER.id)
+    pages = list_pinned_hosted_pages(db_session, _USER.id, opens_every_page=False)
 
     assert pages == [
         PinnedHostedPage(
@@ -87,6 +87,19 @@ def test_the_list_has_the_users_pins_of_pages_they_can_open() -> None:
     assert sql.endswith(
         "ORDER BY user__pinned_hosted_page.created_at, chat_artifact.id"
     )
+
+
+@pytest.mark.usefixtures("hosted_pages_on")
+def test_the_list_of_a_user_who_opens_every_page_has_each_pin() -> None:
+    db_session = MagicMock()
+    db_session.execute.return_value = []
+
+    list_pinned_hosted_pages(db_session, _USER.id, opens_every_page=True)
+
+    sql = _sql(_executed(db_session))
+    assert "user__pinned_hosted_page.user_id = " in sql
+    assert "FROM hosted_page__user" not in sql
+    assert "chat_session.deleted IS false" in sql
 
 
 def test_a_second_pin_changes_nothing() -> None:

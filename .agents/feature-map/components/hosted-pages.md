@@ -26,7 +26,7 @@ below is the code word for publish.
 - **A reader** opens the link after a sign-in. Onyx shows the page's name
   above the frame, with Refresh, the time of the shown version, Comments and
   a menu. A user with no share sees the same not-available state as for no
-  page. A viewer reads the comments, a commenter also writes and resolves
+  page, except a full admin, who reads every page as a viewer. A viewer reads the comments, a commenter also writes and resolves
   them, and an editor also publishes a version from a chat of their own and
   changes the saved data. A role that the owner changes, and a newer
   version, reach an open page when its reader comes back to the tab.
@@ -50,8 +50,8 @@ below is the code word for publish.
   panel: the switch for published artifacts and the switch for data requests,
   both on until an admin turns them off, and the retention period. The admin
   lists the pages of every user, removes a share, deletes a page and hands a
-  page to a new owner, also while published artifacts are off. An admin opens a
-  page of another user only through a share.
+  page to a new owner, also while published artifacts are off. A row of the
+  list opens its page: a full admin reads every page as a viewer.
 - **Operators.** A deployment without background workers (Onyx Lite) opens
   pages and runs the retention, and it runs no automation. A chat without the
   sandbox tools gets no page tools. Community Edition shares with users only
@@ -159,8 +159,8 @@ the message reads the panel's hosted state again
 (`web/src/lib/hostedPages/hooks.ts:useRefreshHostedPages`).
 `GET /chat/pages/{artifact_id}`
 (`get_hosted_page`) gives the newest version's HTML, the owner's email and
-the reader's role to the owner and to a user that the page is shared with,
-with `Cache-Control: private, no-store`, and checks the size again. Only the
+the reader's role to the owner, to a user that the page is shared with and to
+a full admin, with `Cache-Control: private, no-store`, and checks the size again. Only the
 owner gets the chat's id, because the id alone opens a chat that is shared by
 link.
 `GET /chat/artifacts/{artifact_id}/page`
@@ -186,8 +186,8 @@ the comment routes) read the role on each call ([[#page-reader-check]]). The own
 shares under `/chat/pages/{artifact_id}/shares`: `GET`
 (`list_hosted_page_shares`) lists the users by email and the groups by name,
 never a group's members, and `PUT` and `DELETE` on `.../users/{user_id}` and
-`.../groups/{group_id}` set and remove one share. There, a user that the page
-is shared with gets `INSUFFICIENT_PERMISSIONS`. The Enterprise function
+`.../groups/{group_id}` set and remove one share. There, any other reader of
+the page gets `INSUFFICIENT_PERMISSIONS`. The Enterprise function
 `backend/ee/onyx/db/hosted_page.py:set_page_group_share__no_commit` writes a
 group share. It refuses below the Enterprise tier and for a default group.
 It also refuses a group that the group picker
@@ -302,8 +302,8 @@ run a page, in the page's own view and in a chat's file tab
 `server/query_and_chat/chat_backend.py:record_hosted_page_open`), and the
 server records it at most once an hour
 (`backend/onyx/db/hosted_page.py:record_page_open__no_commit`). A read of the page is not
-an open. An open by a user that the page is shared with counts as one, and
-the warning goes to the owner only. The task
+an open. An open by a user that the page is shared with counts as one, an
+admin read counts as none, and the warning goes to the owner only. The task
 `background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`
 starts a warning week for each page that nobody opened for the retention
 period less a week, and notifies the page's owner
@@ -357,7 +357,23 @@ user's email or the group's name. The list names the first share of each
 page and counts the others, a group by its name, and their menu removes one
 after a confirmation.
 These routes need full admin access and answer while published artifacts are off.
-An admin opens a page of another user only through a share.
+A full admin with no role of a page reads it as a viewer
+(`server/query_and_chat/chat_backend.py:_page_for_reader`,
+`HostedPageForReader.admin_read`): every route of a reader answers, so the
+admin sees the file, the comments and the saved data, runs the data requests
+on the admin's own login, and pins or duplicates the page. The right is no
+role of the page (`backend/onyx/db/hosted_page.py:get_hosted_page_role` gives
+None), so the admin's own lists, search and agent tools do not have the
+page, except the admin's pins
+(`list_pinned_hosted_pages` with `opens_every_page`). `_page_for_reader`
+emits `hosted_page.admin_open` with the page's name and owner for such a
+read on every route of a reader, one event for each admin and page in the
+dedup window. The admin's look is no open: `record_hosted_page_open`
+records nothing for it, so it does not keep an unused page. The view names
+the owner and says that it is an admin's view
+(`HostedPageView.admin_read`). A row of the
+admin's list (`views/admin/HostedPagesPage.tsx`) opens its page while
+published artifacts are on.
 
 A published artifact has saved data: a store of named JSON values in
 `hosted_page_data`, keyed on the `hosted_page` row and not on a version, so a
@@ -368,8 +384,8 @@ and `GET`, `PUT` and `DELETE /chat/pages/{artifact_id}/data/{name}` read,
 write and delete one value (`server/query_and_chat/chat_backend.py:list_hosted_page_data`,
 `get_hosted_page_data`, `write_hosted_page_data`, `delete_hosted_page_data`).
 Each route resolves the page through one helper. The reads use
-`_page_for_reader`, the share check of every reader route, so the owner and
-a user with a share read, and a user with no role gets `NOT_FOUND`. The
+`_page_for_reader`, the share check of every reader route, so the owner, a
+user with a share and a full admin read, and any other user gets `NOT_FOUND`. The
 changes use `_page_for_writer`, which adds
 `backend/onyx/db/hosted_page.py:user_can_edit_hosted_page`: a user who can open a page
 but not edit it gets `INSUFFICIENT_PERMISSIONS` from a change. A write names the revision that its writer read, null for a
@@ -609,9 +625,9 @@ A page runs a request with
 `POST /chat/pages/{artifact_id}/requests/{name}/run`
 (`server/query_and_chat/chat_backend.py:run_hosted_page_request`) and the
 version that it shows. The route resolves the page for the caller once with
-`_page_for_reader`, as the other routes of a reader do: the owner and every
-user that the page is shared with run its requests, and a user with no role
-gets the 404 of no page. `integrations/page_requests.py:run_page_request`
+`_page_for_reader`, as the other routes of a reader do: the owner, every
+user that the page is shared with and a full admin run its requests, and any
+other user gets the 404 of no page. `integrations/page_requests.py:run_page_request`
 takes the caller: the rule, the approval, the credentials and the call are
 that user's. Only a request of the newest version runs. The rule and the
 approval check run before
@@ -682,7 +698,8 @@ menu. Delete asks first because it removes the shares and deletes the comments. 
 page and its second row use `background-tint-00`, which the frame gets as
 `--color-background`. Share reads Shared while the page's
 `has_shares` is true, and a change in the dialog reads the page again. Any other reader gets the owner's
-email and their own role in the second row and no link to the chat, whatever `chat_id` the server
+email and their own role in the second row, or "Owned by" with the owner's email and "Admin view" in an
+admin read (`admin_read`), and no link to the chat, whatever `chat_id` the server
 sends, because a share of a page is no share of its chat. The bar and the
 menu name no publisher: the owner's version history names the publisher of
 each version. An `EDITOR` gets Edit in a new chat in the menu: a link to a new chat whose
@@ -863,7 +880,8 @@ page's code cannot draw or answer it.
    the call names `version`: a share opens the artifact as it is at the time
    of the read, and an earlier version can hold what the owner removed before
    the share. A user with no
-   share gets the same 404 as for no page, so a link cannot probe.
+   share gets the same 404 as for no page, so a link cannot probe. A full
+   admin is the one user who reads a page with no share, as a viewer.
 2. `page-comments-outside-frame` **The comments of a published artifact never reach
    the page's frame.** The comment routes serve the Onyx page, which shows
    the comments beside the frame. The page's code is not trusted. It runs
@@ -1015,5 +1033,5 @@ page's code cannot draw or answer it.
 - `web/src/sections/hosted-pages/`, `web/src/lib/hostedPages/` and
   `web/src/lib/widgets/` hold the Jest tests of the view, the data calls and
   the bridge.
-- By hand: open a page as a user with no share and as a viewer, and check
+- By hand: open a page as a user with no share who is no admin and as a viewer, and check
   that the first gets the not-available state and the second cannot write.

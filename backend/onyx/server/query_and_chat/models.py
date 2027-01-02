@@ -742,8 +742,8 @@ class HostedPageState(BaseModel):
 
 
 class HostedPageView(BaseModel):
-    """The newest version of a hosted page, for its owner and for a user
-    that it is shared with (GET /chat/pages/{artifact_id})."""
+    """The newest version of a hosted page, for a user who can open it
+    (GET /chat/pages/{artifact_id})."""
 
     artifact_id: UUID
     # The chat that owns the file, where its owner asks for changes. None for
@@ -761,10 +761,12 @@ class HostedPageView(BaseModel):
     owner_email: str
     # What the user who reads the page may do with it.
     role: HostedPageRole
-    # Whether anyone but the owner can open the page.
+    # Whether a share lets anyone but the owner open the page.
     has_shares: bool
     # Whether the user who reads the page pinned it to their sidebar.
     pinned: bool
+    # The user has no role of their own and reads the page as a full admin.
+    admin_read: bool = False
 
 
 class HostedPageForReader(BaseModel):
@@ -774,6 +776,8 @@ class HostedPageForReader(BaseModel):
     file: PublishedFileView
     owner_id: UUID
     role: HostedPageRole
+    # The user has no role of their own and reads the page as a full admin.
+    admin_read: bool
 
 
 class HostedPageShareRequest(BaseModel):

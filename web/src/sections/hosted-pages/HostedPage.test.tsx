@@ -44,6 +44,7 @@ const PAGE: HostedPageView = {
   role: "OWNER",
   has_shares: false,
   pinned: false,
+  admin_read: false,
 };
 const UNAVAILABLE = "This artifact is not available";
 const SHARES = `/api/chat/pages/${ARTIFACT_ID}/shares`;
@@ -818,6 +819,17 @@ describe("HostedPage", () => {
       bar().getByRole("button", { name: "Artifact options" })
     ).toBeEnabled();
     expect(go).not.toHaveBeenCalled();
+  });
+
+  test("an admin with no share sees whose artifact it is, and that the view is an admin's", async () => {
+    await renderPage(
+      json({ ...PAGE, role: "VIEWER", chat_id: null, admin_read: true })
+    );
+    expect(
+      bar().getByText("Owned by ana@example.com · Admin view")
+    ).toBeVisible();
+    expect(bar().queryByText(/Shared by/)).toBeNull();
+    expect(bar().queryByRole("button", { name: "Share" })).toBeNull();
   });
 
   // The server gives a reader no chat. An older server still names it.

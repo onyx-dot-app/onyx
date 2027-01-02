@@ -105,6 +105,7 @@ class AuditAction(str, Enum):
     HOSTED_PAGE_DELETE = "hosted_page.delete"
     HOSTED_PAGE_SHARE_REMOVE = "hosted_page.share_remove"
     HOSTED_PAGE_HAND_OVER = "hosted_page.hand_over"
+    HOSTED_PAGE_ADMIN_OPEN = "hosted_page.admin_open"
     # Exports fire when the file is downloaded, which is when data leaves Onyx.
     EXPORT_QUERY_HISTORY = "export.query_history"
     EXPORT_USAGE_REPORT = "export.usage_report"

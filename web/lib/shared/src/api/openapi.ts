@@ -953,9 +953,9 @@ export interface paths {
         put?: never;
         /**
          * Record Hosted Page Open
-         * @description Records that the user opened a hosted page, their own or one that is
-         *     shared with them, which keeps the page from the delete of unused pages.
-         *     The web app calls it when it runs the page.
+         * @description Records that the user opened a hosted page that the user has a role
+         *     of, which keeps the page from the delete of unused pages. The web app
+         *     calls it when it runs the page.
          */
         post: operations["record_hosted_page_open"];
         delete?: never;
@@ -994,10 +994,9 @@ export interface paths {
         };
         /**
          * Get Hosted Page
-         * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with, or the earlier `version` that the page keeps,
-         *     for its owner only. No cache keeps it, so a page that stops being hosted
-         *     or shared stops being served.
+         * @description The newest version of a hosted page, for a user who can open it, or
+         *     the earlier `version` that the page keeps, for its owner only. No cache
+         *     keeps it, so a page that stops being hosted or shared stops being served.
          */
         get: operations["get_hosted_page"];
         put?: never;
@@ -20181,8 +20180,8 @@ export interface components {
         };
         /**
          * HostedPageView
-         * @description The newest version of a hosted page, for its owner and for a user
-         *     that it is shared with (GET /chat/pages/{artifact_id}).
+         * @description The newest version of a hosted page, for a user who can open it
+         *     (GET /chat/pages/{artifact_id}).
          */
         HostedPageView: {
             /**
@@ -20214,6 +20213,11 @@ export interface components {
             has_shares: boolean;
             /** Pinned */
             pinned: boolean;
+            /**
+             * Admin Read
+             * @default false
+             */
+            admin_read: boolean;
         };
         /** IdReturn */
         IdReturn: {

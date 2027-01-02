@@ -1375,7 +1375,7 @@
       },
       "hostedPages": {
         "title": "Artefacts",
-        "description": "Autorisez les utilisateurs à publier un fichier HTML d'un chat en tant qu'artefact avec son propre lien. Un artefact exécute ses scripts. Seuls son propriétaire et les personnes avec qui il le partage peuvent l'ouvrir.",
+        "description": "Autorisez les utilisateurs à publier un fichier HTML d'un chat en tant qu'artefact avec son propre lien. Un artefact exécute ses scripts. Son propriétaire, les personnes avec qui il le partage et les administrateurs peuvent l'ouvrir.",
         "retention": {
           "title": "Conserver les artefacts inutilisés pendant",
           "description": "Onyx supprime un artefact publié, avec son fichier, quand personne ne l'ouvre pendant cette durée. Le propriétaire reçoit une notification une semaine avant.",
@@ -1397,7 +1397,7 @@
     },
     "hostedPages": {
       "page": {
-        "description": "Tous les artefacts publiés de l'espace de travail. Un administrateur ne peut pas ouvrir l'artefact d'un autre utilisateur.",
+        "description": "Tous les artefacts publiés de l'espace de travail. Sélectionnez un artefact pour l'ouvrir.",
         "error": {
           "description": "Impossible de charger les artefacts."
         }
@@ -1430,6 +1430,9 @@
           "lastOpened": {
             "header": "Dernière ouverture"
           }
+        },
+        "openRow": {
+          "label": "Ouvrir {name}"
         },
         "neverOpened": "Jamais",
         "notShared": "Non partagé",
@@ -13986,6 +13989,9 @@
       },
       "sharedBy": {
         "label": "Partagé par {owner} · {role}"
+      },
+      "adminView": {
+        "label": "Appartient à {owner} · Vue administrateur"
       },
       "updatedOn": {
         "label": "Mis à jour le {date}"
