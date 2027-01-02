@@ -16368,7 +16368,8 @@
         "title": "Role",
         "other": {
           "placeholder": "Enter your role",
-          "title": "Your Work"
+          "title": "Your Work",
+          "description": "Describe your role in your own words."
         }
       },
       "photo": {
