@@ -2,7 +2,7 @@
 
 import { useNavigation } from "@opal/navigation";
 import { useTranslations } from "next-intl";
-import type { UserGroup } from "@/lib/types";
+import type { UserGroupSummary } from "@/lib/types";
 import { SvgChevronRight, SvgUser, SvgUserManage, SvgUsers } from "@opal/icons";
 import { ContentAction, toast } from "@opal/layouts";
 import { Button, SelectCard } from "@opal/components";
@@ -18,7 +18,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { can } from "@/lib/permissions/resource-actions";
 
 interface GroupCardProps {
-  group: UserGroup;
+  group: UserGroupSummary;
 }
 
 function GroupCard({ group }: GroupCardProps) {
