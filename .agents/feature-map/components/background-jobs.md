@@ -199,7 +199,8 @@ sets the pair's stop signal. After the stop timeout it resets the prune and
 cancels the open doc and group sync attempts. Then it
 queues cleanup for up to `DOCUMENT_INDEX_SYNC_MAX_TASKS` documents per pass,
 in tasks of `DOCUMENT_CLEANUP_BATCH_SIZE` documents. When a pass drains,
-`monitor_connector_deletion_taskset` queues the next one. It fails the deletion
+`monitor_connector_deletion_taskset` queues the next one. The last task of a pass
+asks for the check (`background/celery/check_requests.py:request_check`). The monitor fails the deletion
 when a pass does not lower the linked count. The fence and the sync record
 count documents, not tasks.
 A File connector owns the uploads that its `file_locations` lists, so

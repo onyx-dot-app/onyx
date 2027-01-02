@@ -66,10 +66,10 @@ from onyx.auth.scoped_permissions import (
     get_visible_user_group_ids,
     manages_group,
 )
-from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
+from onyx.background.celery.check_requests import request_check
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import PUBLIC_API_TAGS, OnyxCeleryPriority, OnyxCeleryTask
+from onyx.configs.constants import PUBLIC_API_TAGS, OnyxCeleryTask
 from onyx.db.connector_credential_pair import CCPairAccessLevel
 from onyx.db.document_set import (
     get_document_sets_by_ids,
@@ -105,6 +105,13 @@ _ACCESS_LEVEL_TO_GIVE_ROLE: dict[ConnectorManageRole, CCPairAccessLevel] = {
     ConnectorManageRole.EDITOR: CCPairAccessLevel.EDIT,
     ConnectorManageRole.OPERATOR: CCPairAccessLevel.OPERATE,
 }
+
+
+def _request_group_sync(tenant_id: str) -> None:
+    """The group stays locked, and its documents keep their old access, until the
+    metadata sync check has handled the change."""
+    if not DISABLE_VECTOR_DB:
+        request_check(client_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id)
 
 
 @router.get("/admin/user-group")
@@ -344,6 +351,7 @@ def create_user_group(
     user_group: UserGroupCreate,
     user: User = Depends(require_permission(Permission.MANAGE_USER_GROUPS)),
     db_session: Session = Depends(get_session),
+    tenant_id: str = Depends(get_current_tenant_id),
 ) -> UserGroup:
     try:
         db_user_group = insert_user_group(db_session, user_group)
@@ -366,6 +374,7 @@ def create_user_group(
             "cc_pair_ids": list(user_group.cc_pair_ids),
         },
     )
+    _request_group_sync(tenant_id)
 
     return UserGroup.from_model(
         db_user_group,
@@ -380,6 +389,7 @@ def rename_user_group_endpoint(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
+    tenant_id: str = Depends(get_current_tenant_id),
 ) -> UserGroup:
     # GATE 2: rename's DB fn takes no user and re-reads nothing, so gate here.
     assert_manages_group(user, db_session, group_id=rename_request.id)
@@ -402,6 +412,7 @@ def rename_user_group_endpoint(
             resource_id=rename_request.id,
             extra={"previous_name": previous_name, "new_name": rename_request.name},
         )
+        _request_group_sync(tenant_id)
         return UserGroup.from_model(
             renamed,
             mask_credential_prefix=get_security_settings().mask_credential_prefix,
@@ -451,6 +462,7 @@ def patch_user_group(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
+    tenant_id: str = Depends(get_current_tenant_id),
 ) -> UserGroup:
     try:
         db_user_group = update_user_group(
@@ -461,6 +473,8 @@ def patch_user_group(
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    if not db_user_group.is_up_to_date:
+        _request_group_sync(tenant_id)
     return UserGroup.from_model(
         db_user_group,
         mask_credential_prefix=get_security_settings().mask_credential_prefix,
@@ -475,6 +489,7 @@ def set_user_group_data_access_cc_pairs_endpoint(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
+    tenant_id: str = Depends(get_current_tenant_id),
 ) -> UserGroupDataAccessCCPairs:
     """Sets the private and restricted connectors whose documents the group's
     members may read."""
@@ -487,6 +502,7 @@ def set_user_group_data_access_cc_pairs_endpoint(
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    _request_group_sync(tenant_id)
     return UserGroupDataAccessCCPairs(cc_pair_ids=sorted(cc_pair_ids))
 
 
@@ -600,6 +616,7 @@ def delete_user_group(
     user_group_id: int,
     user: User = Depends(require_permission(Permission.MANAGE_USER_GROUPS)),
     db_session: Session = Depends(get_session),
+    tenant_id: str = Depends(get_current_tenant_id),
 ) -> None:
     assert_group_config_is_editable(db_session, user_group_id, "delete")
     assert_group_membership_survives_deletion(db_session, user_group_id)
@@ -634,6 +651,8 @@ def delete_user_group(
         user_group = fetch_user_group(db_session, user_group_id)
         if user_group:
             db_delete_user_group(db_session, user_group)
+    else:
+        _request_group_sync(tenant_id)
 
 
 @router.patch("/admin/user-group/{user_group_id}/agents")
@@ -784,13 +803,8 @@ def update_group_document_sets(
 
     db_session.commit()
 
-    if changed and not DISABLE_VECTOR_DB:
-        client_app.send_task(
-            OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
-            kwargs={"tenant_id": tenant_id},
-            priority=OnyxCeleryPriority.HIGH,
-            expires=BEAT_EXPIRES_DEFAULT,
-        )
+    if changed:
+        _request_group_sync(tenant_id)
 
 
 @router.put("/admin/user-group/{user_group_id}/manager")

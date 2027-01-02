@@ -1301,6 +1301,38 @@ def create_index_attempt_error(
     return new_error.id
 
 
+def create_batch_errors__no_commit(
+    db_session: Session,
+    index_attempt_id: int,
+    connector_credential_pair_id: int,
+    failures: Sequence[ConnectorFailure],
+) -> None:
+    """Files the failures of one docprocessing batch, for the transaction that also
+    counts the batch. As in ``create_index_attempt_error``, a failed document's older
+    unresolved errors on the pair close with this run.
+
+    The locks go in document id order, because another batch or run can fail the same
+    documents and holds its locks until its own commit."""
+    if not failures:
+        return
+    document_ids = sorted(
+        {
+            failure.failed_document.document_id
+            for failure in failures
+            if failure.failed_document
+        }
+    )
+    for document_id in document_ids:
+        _lock_document_errors(db_session, connector_credential_pair_id, document_id)
+    resolve_index_attempt_errors_for_documents__no_commit(
+        db_session, connector_credential_pair_id, document_ids, index_attempt_id
+    )
+    db_session.add_all(
+        _index_attempt_error(index_attempt_id, connector_credential_pair_id, failure)
+        for failure in failures
+    )
+
+
 def create_index_attempt_errors__no_commit(
     db_session: Session,
     index_attempt: IndexAttempt,

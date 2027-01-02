@@ -15,6 +15,10 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
     celery_get_queued_task_ids,
 )
+from onyx.background.celery.check_requests import (
+    clear_check_request,
+    repeat_check_if_requested,
+)
 from onyx.background.celery.tasks.shared.prune_records import (
     reset_prune_and_cancel_sync_record,
 )
@@ -188,6 +192,8 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
         return None
 
     try:
+        clear_check_request(OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION, tenant_id)
+
         lock_beat.reacquire()
         if not r.exists(OnyxRedisSignals.BLOCK_VALIDATE_CONNECTOR_DELETION_FENCES):
             # clear fences that don't have associated celery tasks in progress
@@ -294,6 +300,10 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
     finally:
         if lock_beat.owned():
             lock_beat.release()
+
+    repeat_check_if_requested(
+        self.app, OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION, tenant_id
+    )
 
     return True
 

@@ -9,10 +9,10 @@ from onyx.auth.permissions import (
 from onyx.auth.scoped_permissions import (
     assert_within_scope,
 )
-from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
+from onyx.background.celery.check_requests import request_check
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryTask
+from onyx.configs.constants import OnyxCeleryTask
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     get_connector_credential_pairs_for_user,
@@ -121,12 +121,7 @@ def create_document_set(
     )
 
     if not DISABLE_VECTOR_DB:
-        client_app.send_task(
-            OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
-            kwargs={"tenant_id": tenant_id},
-            priority=OnyxCeleryPriority.HIGH,
-            expires=BEAT_EXPIRES_DEFAULT,
-        )
+        request_check(client_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id)
 
     return document_set_db_model.id
 
@@ -251,12 +246,7 @@ def patch_document_set(
     )
 
     if not DISABLE_VECTOR_DB:
-        client_app.send_task(
-            OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
-            kwargs={"tenant_id": tenant_id},
-            priority=OnyxCeleryPriority.HIGH,
-            expires=BEAT_EXPIRES_DEFAULT,
-        )
+        request_check(client_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id)
 
 
 @router.delete("/admin/document-set/{document_set_id}")
@@ -302,12 +292,7 @@ def delete_document_set(
         db_session.refresh(document_set)
         db_delete_document_set(document_set, db_session)
     else:
-        client_app.send_task(
-            OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK,
-            kwargs={"tenant_id": tenant_id},
-            priority=OnyxCeleryPriority.HIGH,
-            expires=BEAT_EXPIRES_DEFAULT,
-        )
+        request_check(client_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id)
 
 
 @router.get("/admin/document-set/{document_set_id}")

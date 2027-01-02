@@ -18,6 +18,11 @@ from onyx.background.celery.celery_redis import (
     celery_get_queued_task_ids,
     celery_get_unacked_task_ids,
 )
+from onyx.background.celery.check_requests import (
+    clear_check_request,
+    repeat_check_if_requested,
+    request_indexing_check_if_all_batches_done,
+)
 from onyx.background.celery.memory_monitoring import emit_process_memory
 from onyx.background.celery.tasks.beat_schedule import CLOUD_BEAT_MULTIPLIER_DEFAULT
 from onyx.background.celery.tasks.docfetching.task_creation_utils import (
@@ -114,7 +119,7 @@ from onyx.db.enums import (
 from onyx.db.hierarchy import remove_unfilled_stub_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     cc_pair_has_dispatched_index_attempts,
-    create_index_attempt_error,
+    create_batch_errors__no_commit,
     get_active_index_attempts,
     get_active_index_attempts_without_task,
     get_in_progress_index_attempts_with_task,
@@ -1336,6 +1341,7 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
     try:
         locked = True
+        clear_check_request(OnyxCeleryTask.CHECK_FOR_INDEXING, tenant_id)
 
         if not redis_client.exists(OnyxRedisSignals.BLOCK_BUILD_FENCE_LOOKUP_TABLE):
             for key_bytes in redis_client_replica.scan_iter(
@@ -1579,6 +1585,8 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 )
                 redis_lock_dump(lock_beat, redis_client)
 
+    repeat_check_if_requested(self.app, OnyxCeleryTask.CHECK_FOR_INDEXING, tenant_id)
+
     time_elapsed = time.monotonic() - time_start
     task_logger.info(
         f"check_for_indexing finished: "
@@ -1813,7 +1821,7 @@ def _check_failure_threshold(
     acks_late=False,
 )
 def docprocessing_task(
-    self: Task,  # noqa: ARG001
+    self: Task,
     index_attempt_id: int,
     cc_pair_id: int,
     tenant_id: str,
@@ -1845,6 +1853,10 @@ def docprocessing_task(
             batch_num,
             enqueue_time_ms,
             is_backfill=is_backfill,
+        )
+        # After the batch records its failures: they decide the status of the run.
+        request_indexing_check_if_all_batches_done(
+            self.app, index_attempt_id, tenant_id
         )
     finally:
         stop_heartbeat(heartbeat_thread, stop_event)  # Stop heartbeat before exiting
@@ -1962,6 +1974,22 @@ def _record_docprocessing_failure_persistent(
         )
 
 
+def _delete_counted_batch(
+    storage: DocumentBatchStorage, batch_num: int, index_attempt_id: int
+) -> None:
+    """An error is only logged, because the batch is already counted. The attempt's
+    cleanup removes a batch that stays."""
+    try:
+        storage.delete_batch_by_num(batch_num)
+    except Exception:
+        task_logger.warning(
+            "Could not delete the counted batch %s of attempt %s",
+            batch_num,
+            index_attempt_id,
+            exc_info=True,
+        )
+
+
 def _docprocessing_task(
     index_attempt_id: int,
     cc_pair_id: int,
@@ -2026,6 +2054,8 @@ def _docprocessing_task(
     # Hoisted so the except block can safely reference it under
     # PERSISTENT_INDEXING when the failure happens mid-try.
     documents: list[Document] | None = None
+    # Set when the count of this batch is committed, for the except block too.
+    counted_in_storage: DocumentBatchStorage | None = None
 
     try:
         # Inside the try so a failed first-use import still marks the attempt failed.
@@ -2078,15 +2108,7 @@ def _docprocessing_task(
                     new_docs_indexed=0,
                     total_chunks=0,
                 )
-            try:
-                storage.delete_batch_by_num(batch_num)
-            except Exception:
-                task_logger.warning(
-                    "Could not delete the empty batch %s of attempt %s",
-                    batch_num,
-                    index_attempt_id,
-                    exc_info=True,
-                )
+            _delete_counted_batch(storage, batch_num, index_attempt_id)
             return
         if not documents:
             task_logger.error(f"No documents found for batch {batch_num}")
@@ -2255,6 +2277,14 @@ def _docprocessing_task(
 
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
+                # One transaction with the count. The check that ends the run and the
+                # failure threshold read both, and must not see one without the other.
+                create_batch_errors__no_commit(
+                    db_session,
+                    index_attempt_id,
+                    cc_pair_id,
+                    index_pipeline_result.failures,
+                )
                 IndexingCoordination.update_batch_completion_and_docs(
                     db_session=db_session,
                     index_attempt_id=index_attempt_id,
@@ -2262,6 +2292,7 @@ def _docprocessing_task(
                     new_docs_indexed=index_pipeline_result.new_docs,
                     total_chunks=index_pipeline_result.total_chunks,
                 )
+                counted_in_storage = storage
 
             failed_document_ids = {
                 failure.failed_document.document_id
@@ -2282,14 +2313,6 @@ def _docprocessing_task(
         # Post-coordination tail; whatever isn't timed falls into BATCH_UNACCOUNTED.
         _finalization_start = time.monotonic()
         if index_pipeline_result.failures:
-            with get_session_with_current_tenant() as db_session:
-                for failure in index_pipeline_result.failures:
-                    create_index_attempt_error(
-                        index_attempt_id,
-                        cc_pair_id,
-                        failure,
-                        db_session,
-                    )
             # Use database state instead of FileStore for failure checking
             with get_session_with_current_tenant() as db_session:
                 coordination_status = IndexingCoordination.get_coordination_status(
@@ -2365,6 +2388,12 @@ def _docprocessing_task(
 
         if not PERSISTENT_INDEXING:
             raise
+
+        if counted_in_storage is not None:
+            # The documents are indexed and their errors are stored. A second count
+            # could end the run while another batch still works.
+            _delete_counted_batch(counted_in_storage, batch_num, index_attempt_id)
+            return
 
         _record_docprocessing_failure_persistent(
             exc=e,

@@ -8,6 +8,7 @@ from typing import Any, cast
 from celery import (
     Task,
     bootsteps,
+    current_app,
 )
 from celery.app import trace
 from celery.exceptions import WorkerShutdown
@@ -30,12 +31,17 @@ from onyx.background.celery.celery_utils import (
     celery_is_worker_primary,
     make_probe_path,
 )
+from onyx.background.celery.check_requests import request_check
 from onyx.background.celery.tasks.vespa.document_sync import (
     DOCUMENT_SYNC_PREFIX,
     DOCUMENT_SYNC_TASKSET_KEY,
 )
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import ONYX_CLOUD_CELERY_TASK_PREFIX, OnyxRedisLocks
+from onyx.configs.constants import (
+    ONYX_CLOUD_CELERY_TASK_PREFIX,
+    OnyxCeleryTask,
+    OnyxRedisLocks,
+)
 from onyx.db.engine.sql_engine import get_sqlalchemy_engine
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
@@ -212,7 +218,8 @@ def on_task_postrun(
 
 
 def _remove_from_taskset(task_id: str, tenant_id: str) -> None:
-    """Drop a finished or revoked task from the taskset its id prefix names."""
+    """Drop a finished or revoked task from the taskset its id prefix names. The last
+    task of a sync or a deletion asks for the check that finishes it."""
     r = get_redis_client(tenant_id=tenant_id)
 
     # NOTE: we want to remove the `Redis*` classes, prefer to just have functions to
@@ -227,6 +234,10 @@ def _remove_from_taskset(task_id: str, tenant_id: str) -> None:
         if document_set_id is not None:
             rds = RedisDocumentSet(tenant_id, int(document_set_id))
             r.srem(rds.taskset_key, task_id)
+            if not r.exists(rds.taskset_key):
+                request_check(
+                    current_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id
+                )
         return
 
     if task_id.startswith(RedisUserGroup.PREFIX):
@@ -234,12 +245,21 @@ def _remove_from_taskset(task_id: str, tenant_id: str) -> None:
         if usergroup_id is not None:
             rug = RedisUserGroup(tenant_id, int(usergroup_id))
             r.srem(rug.taskset_key, task_id)
+            if not r.exists(rug.taskset_key):
+                request_check(
+                    current_app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id
+                )
         return
 
     if task_id.startswith(RedisConnectorDelete.PREFIX):
         cc_pair_id = RedisConnector.get_id_from_task_id(task_id)
         if cc_pair_id is not None:
             RedisConnectorDelete.remove_from_taskset(int(cc_pair_id), task_id, r)
+            taskset_key = RedisConnector(tenant_id, int(cc_pair_id)).delete.taskset_key
+            if not r.exists(taskset_key):
+                request_check(
+                    current_app, OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION, tenant_id
+                )
         return
 
     if task_id.startswith(RedisConnectorPrune.SUBTASK_PREFIX):

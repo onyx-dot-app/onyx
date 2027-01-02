@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import get_access_for_document
 from onyx.background.celery.apps.app_base import task_logger
+from onyx.background.celery.check_requests import (
+    clear_check_request,
+    repeat_check_if_requested,
+)
 from onyx.background.celery.tasks.shared.tasks import (
     LIGHT_SOFT_TIME_LIMIT,
     LIGHT_TIME_LIMIT,
@@ -113,6 +117,8 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
         return None
 
     try:
+        clear_check_request(OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id)
+
         # 1/3: KICKOFF
         with get_session_with_current_tenant() as db_session:
             try_generate_stale_document_sync_tasks(
@@ -217,6 +223,10 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
                 f"check_for_vespa_sync_task - Lock not owned on completion: tenant={tenant_id}"
             )
             redis_lock_dump(lock_beat, r)
+
+    repeat_check_if_requested(
+        self.app, OnyxCeleryTask.CHECK_FOR_VESPA_SYNC_TASK, tenant_id
+    )
 
     time_elapsed = time.monotonic() - time_start
     task_logger.debug(f"check_for_vespa_sync_task finished: elapsed={time_elapsed:.2f}")
