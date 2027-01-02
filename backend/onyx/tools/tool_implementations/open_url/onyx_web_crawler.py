@@ -21,8 +21,10 @@ from onyx.tools.tool_implementations.open_url.models import (
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.playwright_fetch import (
+    CLOUDFLARE_MITIGATED_HEADER,
     RenderedPage,
     fetch_rendered_html,
+    is_bot_challenge,
     looks_like_cloudflare_challenge,
 )
 from onyx.utils.url import (
@@ -48,11 +50,6 @@ DEFAULT_USER_AGENT = "OnyxWebCrawler/1.0 (+https://www.onyx.app)"
 DEFAULT_MAX_PDF_SIZE_BYTES = OPEN_URL_MAX_PDF_SIZE_BYTES
 DEFAULT_MAX_HTML_SIZE_BYTES = OPEN_URL_MAX_HTML_SIZE_BYTES
 DEFAULT_MAX_WORKERS = 5
-
-# Headers that, when present on a 4xx response, signal that the upstream
-# is a Cloudflare-style bot challenge (vs. a real auth/not-found error)
-# and that retrying via a headless browser is likely to succeed.
-_CLOUDFLARE_HEADER_NAMES = ("cf-ray", "cf-mitigated")
 
 
 # Failure-reason strings surfaced to the LLM. Centralized so we don't drift
@@ -102,49 +99,28 @@ _BODY_READ_FAILURE_REASONS: dict[BodyReadFailure, str] = {
 }
 
 
-def _has_cloudflare_signals(response: requests.Response) -> bool:
-    """True iff the response carries actual Cloudflare-specific markers.
-
-    Strict on purpose — only used to choose between the CF-specific failure
-    reason (which tells admins to configure Firecrawl) vs. the generic 403
-    failure reason (which points at auth / access). A bare 403 with no
-    `cf-ray` / `cf-mitigated` / `Server: cloudflare` headers is treated
-    as "not Cloudflare" here.
-    """
+def _is_from_cloudflare(response: requests.Response) -> bool:
+    """Did Cloudflare serve this response? True for ordinary pages and errors of
+    a proxied site too, so this alone is no evidence of a challenge."""
     headers = response.headers
-    if any(name in headers for name in _CLOUDFLARE_HEADER_NAMES):
-        return True
-    server = headers.get("Server", "").lower()
-    return server.startswith("cloudflare")
-
-
-def _should_try_playwright_fallback(response: requests.Response) -> bool:
-    """True if a Playwright render is plausibly worth attempting.
-
-    Broader than `_has_cloudflare_signals` — any 403 is cheap insurance to
-    retry through a real browser (some sites serve JS-protected interstitials
-    without CF headers). Real 401/404/410/5xx errors fall through unchanged.
-    """
-    return response.status_code >= 300 and (
-        response.status_code == 403 or _has_cloudflare_signals(response)
+    return (
+        "cf-ray" in headers
+        or CLOUDFLARE_MITIGATED_HEADER in headers
+        or headers.get("Server", "").lower().startswith("cloudflare")
     )
 
 
-def _failure_reason_for_status(
-    response: requests.Response, has_cf_signals: bool
-) -> str:
+def _failure_reason_for_status(response: requests.Response, challenged: bool) -> str:
     """Pick the LLM-facing failure reason for a 4xx/5xx upstream response.
 
-    Only labels failures as Cloudflare when the response actually carries
-    CF-specific headers — bare 403s without those headers are far more
-    often auth walls or access-restricted resources, and labelling them
-    "Cloudflare" sends the LLM and the admin chasing the wrong fix.
+    A bare 403 is far more often an auth wall or an access-restricted resource.
+    Labelling it "Cloudflare" sends the LLM and the admin chasing the wrong fix.
     """
-    if has_cf_signals:
+    if not challenged:
+        return FailureReason.http_status(response.status_code)
+    if _is_from_cloudflare(response):
         return FailureReason.CLOUDFLARE_CHALLENGE
-    if response.status_code == 403:
-        return FailureReason.HTTP_403_BLOCKED
-    return FailureReason.http_status(response.status_code)
+    return FailureReason.HTTP_403_BLOCKED
 
 
 def _parse_html_to_web_content(url: str, html: str) -> WebContent:
@@ -181,10 +157,9 @@ class OnyxWebCrawler(WebContentProvider):
     Acts as the default content provider when no external crawler (e.g. Firecrawl) is
     configured.
 
-    On a Cloudflare/bot-challenge response (canonical entry point: HTTP 403,
-    or any response carrying a `cf-ray` / `cf-mitigated` header), falls back
-    to a one-shot headless-browser fetch via `playwright_fetch`. Controlled
-    by the `OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED` flag.
+    On a bot-challenge response (see `is_bot_challenge`), falls back to a
+    one-shot headless-browser fetch via `playwright_fetch`. Controlled by the
+    `OPEN_URL_PLAYWRIGHT_FALLBACK_ENABLED` flag.
     """
 
     def __init__(
@@ -299,23 +274,19 @@ class OnyxWebCrawler(WebContentProvider):
             #     is cheap insurance — some sites serve JS interstitials
             #     without CF-specific headers)
             #   - what failure reason to surface when nothing works (strict;
-            #     only claim "Cloudflare" when we have actual CF evidence,
+            #     only claim "Cloudflare" for a challenge with CF evidence,
             #     either headers or a CF body returned by the render. A bare
             #     403 from e.g. a private GitHub repo or expired presigned
             #     S3 URL gets the generic-403 reason instead).
-            has_cf_signals = _has_cloudflare_signals(response)
-            try_fallback = (
-                self._playwright_fallback_enabled
-                and _should_try_playwright_fallback(response)
+            challenged = is_bot_challenge(
+                response.status_code, response.headers.get(CLOUDFLARE_MITIGATED_HEADER)
             )
 
-            if try_fallback:
+            if challenged and self._playwright_fallback_enabled:
                 logger.info(
-                    "Onyx crawler got %s for %s; retrying via Playwright "
-                    "(cf_signals=%s)",
+                    "Onyx crawler got %s for %s; retrying via Playwright",
                     response.status_code,
                     url,
-                    has_cf_signals,
                 )
                 fallback = self._fetch_via_playwright(url)
                 if fallback is not None:
@@ -325,9 +296,7 @@ class OnyxWebCrawler(WebContentProvider):
                     return fallback
 
             logger.warning("Onyx crawler received %s for %s", response.status_code, url)
-            return _failed_result(
-                url, _failure_reason_for_status(response, has_cf_signals)
-            )
+            return _failed_result(url, _failure_reason_for_status(response, challenged))
 
         content_type = response.headers.get("Content-Type", "")
         try:

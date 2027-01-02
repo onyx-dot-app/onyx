@@ -27,29 +27,22 @@ class TestOnyxWebCrawler:
         # The API filters out docs with no title/content, so unreachable domains return no results
         assert data["results"] == []
 
-    def test_handles_404_page(self, admin_user: DATestUser) -> None:
-        """Test that the crawler surfaces a 404 page's body to the LLM.
+    def test_404_page_returns_no_result(self, admin_user: DATestUser) -> None:
+        """A 404 is a failed fetch on every site, whatever its error page says.
 
-        Some "soft 404" pages (like example.com's, which returns HTTP 404 but
-        still serves the standard Example Domain HTML body) carry useful
-        signal. We deliberately surface the parsed content so the LLM can see
-        what the URL actually returned, rather than silently dropping it.
+        example.com is behind Cloudflare. Its headers must not turn the error
+        page into content.
         """
-        url = "https://example.com/this-page-does-not-exist-12345"
         response = client.post(
             f"{API_SERVER_URL}/web-search/open-urls",
-            json={"urls": [url]},
+            json={"urls": ["https://example.com/this-page-does-not-exist-12345"]},
             headers=admin_user.headers,
         )
         assert response.status_code == 200, response.text
         data = response.json()
 
         assert data["provider_type"] == WebContentProviderType.ONYX_WEB_CRAWLER.value
-        assert len(data["results"]) == 1
-
-        result = data["results"][0]
-        assert result["unique_identifier_to_strip_away"] == url
-        assert result["content"].strip(), "Expected non-empty content for soft-404 page"
+        assert data["results"] == []
 
     def test_https_url_with_path(self, admin_user: DATestUser) -> None:
         """Test that the crawler handles HTTPS URLs with paths correctly."""

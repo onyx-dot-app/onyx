@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -12,6 +12,7 @@ from onyx.connectors.web.config import WEB_CONNECTOR_VALID_SETTINGS
 from onyx.connectors.web.connector import WebConnector
 
 BASE_URL = "http://example.com"
+CLOUDFLARE_HEADERS = {"cf-ray": "abc123-LAX", "server": "cloudflare"}
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +53,7 @@ def _make_playwright_context_mock(url_to_html: dict[str, str]) -> MagicMock:
             page.url = url
             response = MagicMock()
             response.status = 200
-            response.header_value.return_value = None  # no cf-ray
+            response.header_value.return_value = None
             return response
 
         def _content(_expression: str, _limit: int) -> str:
@@ -75,14 +76,14 @@ def _make_playwright_mock() -> MagicMock:
 
 
 def _make_page_mock(
-    html: str, cf_ray: str | None = None, status: int = 200
+    html: str, headers: dict[str, str] | None = None, status: int = 200
 ) -> MagicMock:
-    """Return a Playwright page mock with configurable status and CF header."""
+    """Return a Playwright page mock with configurable status and headers."""
     page = MagicMock()
     page.url = BASE_URL + "/"
     response = MagicMock()
     response.status = status
-    response.header_value.side_effect = lambda h: cf_ray if h == "cf-ray" else None
+    response.header_value.side_effect = (headers or {}).get
     page.goto.return_value = response
     page.evaluate.return_value = html
     return page
@@ -182,13 +183,26 @@ def test_slim_discovers_links_recursively(
 @patch("onyx.connectors.web.connector.check_internet_connection")
 @patch("onyx.connectors.web.connector.ssrf_safe_get")
 @patch("onyx.connectors.web.connector.start_playwright")
-def test_normal_200_skips_5s_wait(
+@pytest.mark.parametrize(
+    ("slim", "headers", "waits"),
+    [
+        (True, {}, []),
+        (False, {}, []),
+        (False, CLOUDFLARE_HEADERS, [call(250)]),
+        (True, CLOUDFLARE_HEADERS, [call(5000)]),
+    ],
+)
+def test_5s_wait_on_normal_200(
     mock_start_playwright: MagicMock,
     mock_fetch: MagicMock,
     _mock_check: MagicMock,
+    slim: bool,
+    headers: dict[str, str],
+    waits: list[Any],
 ) -> None:
-    """Normal 200 responses without bot-detection signals skip the 5s render wait."""
-    page = _make_page_mock(SINGLE_PAGE_HTML, cf_ray=None, status=200)
+    """Cloudflare sends cf-ray on ordinary pages too. Only a prune gives
+    them the full wait."""
+    page = _make_page_mock(SINGLE_PAGE_HTML, headers)
     context = MagicMock()
     context.new_page.return_value = page
     mock_start_playwright.return_value = (_make_playwright_mock(), context)
@@ -201,21 +215,21 @@ def test_normal_200_skips_5s_wait(
         web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.SINGLE.value,
     )
 
-    list(connector.retrieve_all_slim_docs())
+    list(connector.load_from_state(slim=slim))
 
-    page.wait_for_timeout.assert_not_called()
+    assert page.wait_for_timeout.call_args_list == waits
 
 
 @patch("onyx.connectors.web.connector.check_internet_connection")
 @patch("onyx.connectors.web.connector.ssrf_safe_get")
 @patch("onyx.connectors.web.connector.start_playwright")
-def test_cloudflare_applies_5s_wait(
+def test_cloudflare_challenge_applies_5s_wait(
     mock_start_playwright: MagicMock,
     mock_fetch: MagicMock,
     _mock_check: MagicMock,
 ) -> None:
-    """Pages with a cf-ray header trigger the 5s wait before networkidle."""
-    page = _make_page_mock(SINGLE_PAGE_HTML, cf_ray="abc123-LAX")
+    """A Cloudflare challenge page triggers the 5s wait before networkidle."""
+    page = _make_page_mock(SINGLE_PAGE_HTML, {"cf-mitigated": "challenge"})
     context = MagicMock()
     context.new_page.return_value = page
     mock_start_playwright.return_value = (_make_playwright_mock(), context)
@@ -244,7 +258,7 @@ def test_403_applies_5s_wait(
     _mock_time: MagicMock,
 ) -> None:
     """A 403 response triggers the 5s wait (common bot-detection challenge entry point)."""
-    page = _make_page_mock(SINGLE_PAGE_HTML, cf_ray=None, status=403)
+    page = _make_page_mock(SINGLE_PAGE_HTML, status=403)
     context = MagicMock()
     context.new_page.return_value = page
     mock_start_playwright.return_value = (_make_playwright_mock(), context)

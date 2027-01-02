@@ -225,13 +225,19 @@ def playwright_session(
                 logger.debug("Failed to stop Playwright", exc_info=True)
 
 
-def _looks_like_bot_challenge(status: int, cf_ray_header: str | None) -> bool:
-    """Heuristic: did this response look like a Cloudflare/Imperva challenge?
+CLOUDFLARE_MITIGATED_HEADER = "cf-mitigated"
 
-    We trigger the post-navigation grace period when *either* signal is
-    present so JS challenges have time to resolve before we read the DOM.
+
+def is_bot_challenge(status: int, cf_mitigated: str | None) -> bool:
+    """Can a real browser get past this response by running its JavaScript?
+
+    Cloudflare sets `cf-mitigated: challenge` on every challenge page. `cf-ray`
+    and `Server: cloudflare` are no evidence: Cloudflare sends them on ordinary
+    pages and errors too. Other vendors have no common header, but most of them
+    challenge with a 403.
+    https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
     """
-    return cf_ray_header is not None or status == 403
+    return status == 403 or cf_mitigated == "challenge"
 
 
 # Strings that appear in Cloudflare challenge HTML bodies (Managed Challenge,
@@ -752,10 +758,11 @@ def _render_page(
                 wait_until="commit",
             )
 
-            cf_ray = response.header_value("cf-ray") if response else None
             status = response.status if response else None
 
-            if status is not None and _looks_like_bot_challenge(status, cf_ray):
+            if response is not None and is_bot_challenge(
+                response.status, response.header_value(CLOUDFLARE_MITIGATED_HEADER)
+            ):
                 page.wait_for_timeout(bot_challenge_grace_ms)
 
             try:

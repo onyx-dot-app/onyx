@@ -1,14 +1,15 @@
 """Tests for OnyxWebCrawler's Playwright fallback on Cloudflare/bot challenges.
 
 The fallback is triggered when the fast `requests` path returns a response
-that looks like a Cloudflare challenge (HTTP 403, or any 4xx with `cf-ray`
-/ `cf-mitigated` headers, or `Server: cloudflare`). On hit, we try a
-one-shot headless render and re-parse.
+that looks like a bot challenge (HTTP 403, or `cf-mitigated: challenge`). On
+hit, we try a one-shot headless render and re-parse.
 """
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 import onyx.tools.tool_implementations.open_url.onyx_web_crawler as crawler_module
 from onyx.tools.tool_implementations.open_url.onyx_web_crawler import (
@@ -76,42 +77,11 @@ def test_403_triggers_playwright_fallback(
 
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
-def test_4xx_with_cf_ray_triggers_playwright_fallback(
-    mock_get: MagicMock, mock_render: MagicMock
-) -> None:
-    mock_get.return_value = _mock_response(
-        status_code=429, headers={"cf-ray": "9f4994882a46eb36-SJC"}
-    )
-    mock_render.return_value = _ok_rendered()
-
-    result = OnyxWebCrawler()._fetch_url("https://example.com/")
-
-    mock_render.assert_called_once()
-    assert result.scrape_successful
-
-
-@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
-@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
 def test_4xx_with_cf_mitigated_triggers_playwright_fallback(
     mock_get: MagicMock, mock_render: MagicMock
 ) -> None:
     mock_get.return_value = _mock_response(
         status_code=503, headers={"cf-mitigated": "challenge"}
-    )
-    mock_render.return_value = _ok_rendered()
-
-    OnyxWebCrawler()._fetch_url("https://example.com/")
-
-    mock_render.assert_called_once()
-
-
-@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
-@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
-def test_4xx_with_server_cloudflare_triggers_playwright_fallback(
-    mock_get: MagicMock, mock_render: MagicMock
-) -> None:
-    mock_get.return_value = _mock_response(
-        status_code=503, headers={"Server": "cloudflare"}
     )
     mock_render.return_value = _ok_rendered()
 
@@ -151,6 +121,26 @@ def test_404_without_cloudflare_signals_skips_playwright_fallback(
 
     mock_render.assert_not_called()
     assert not result.scrape_successful
+
+
+@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
+@patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
+@pytest.mark.parametrize("status_code", [401, 404, 410, 429, 500, 503])
+def test_ordinary_error_behind_cloudflare_skips_playwright_fallback(
+    mock_get: MagicMock, mock_render: MagicMock, status_code: int
+) -> None:
+    """Cloudflare sends `cf-ray` on every response, so a dead link behind it is
+    still a dead link. The model must get the status, not the error page."""
+    mock_get.return_value = _mock_response(
+        status_code=status_code,
+        headers={"cf-ray": "9f4994882a46eb36-SJC", "Server": "cloudflare"},
+    )
+
+    result = OnyxWebCrawler()._fetch_url("https://example.com/missing")
+
+    mock_render.assert_not_called()
+    assert not result.scrape_successful
+    assert result.failure_reason == FailureReason.http_status(status_code)
 
 
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
