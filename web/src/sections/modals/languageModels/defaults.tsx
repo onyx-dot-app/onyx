@@ -104,6 +104,32 @@ export function useCurrentDefaults(): CurrentDefault[] {
   ]);
 }
 
+// Unset, each of these runs on the chat default ("Chat Default" in its select).
+const CHAT_DEFAULT_FOLLOWERS: DefaultRole[] = [
+  "chat_naming",
+  "search_selection",
+  "memory_dreaming",
+];
+
+/**
+ * The roles a provider serves, for its "Default X" tags: the defaults it
+ * holds, and on the chat default's provider also each role that is left on
+ * Chat Default.
+ */
+export function useProviderDefaultRoles(providerId: number): DefaultRole[] {
+  const currentDefaults = useCurrentDefaults();
+  return useMemo(() => {
+    const holdsChat = currentDefaults.some(
+      (current) => current.role === "chat" && current.providerId === providerId
+    );
+    return ROLE_ORDER.filter((role) => {
+      const current = currentDefaults.find((held) => held.role === role);
+      if (current) return current.providerId === providerId;
+      return holdsChat && CHAT_DEFAULT_FOLLOWERS.includes(role);
+    });
+  }, [currentDefaults, providerId]);
+}
+
 /** Whether a model can hold `role`'s default. */
 function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   if (!model.is_enabled || model.id == null) return false;

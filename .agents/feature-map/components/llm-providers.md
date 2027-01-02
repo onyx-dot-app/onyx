@@ -20,6 +20,10 @@ restricting a provider to groups needs EE.
   naming and search selection models, the default image model and,
   optionally, a router model for Auto mode. They set the image captioning
   (vision) model on Index Settings.
+  Each provider card on AI Providers has a "Default X" tag per role it serves
+  (`sections/modals/languageModels/defaults.tsx:useProviderDefaultRoles`): the
+  defaults it holds, and on the chat default's provider also chat naming,
+  search selection and memory while they are left on Chat Default.
   When they create a provider or change its key, the page runs a test call
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.

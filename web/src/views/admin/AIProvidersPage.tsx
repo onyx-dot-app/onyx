@@ -56,6 +56,7 @@ import {
   buildDefaultChanges,
   choicesComplete,
   useCurrentDefaults,
+  useProviderDefaultRoles,
   useDefaultCandidates,
   type DefaultChoices,
 } from "@/sections/modals/languageModels/defaults";
@@ -139,10 +140,9 @@ function ExistingProviderCard({
   const affectedDefaults = useCurrentDefaults().filter(
     (current) => current.providerId === provider.id
   );
-  // The defaults this provider holds, as the Models section's rows show them.
-  const roleBadges = useDefaultRoleBadges(
-    affectedDefaults.map((current) => current.role)
-  );
+  // The tags also name a role that is left on Chat Default. Such a role moves
+  // with the chat default, so it is not one of `affectedDefaults`.
+  const roleBadges = useDefaultRoleBadges(useProviderDefaultRoles(provider.id));
   const { candidates: defaultCandidates, ready: candidatesReady } =
     useDefaultCandidates({ exclude: provider.id });
   const [defaultChoices, setDefaultChoices] = useState<DefaultChoices>({});
