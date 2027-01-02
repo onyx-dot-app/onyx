@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "Não é possível remover todos os arquivos de um conector. Exclua o conector se for isso que você quer.",
           "filesUpdated": "Arquivos atualizados com sucesso! O índice de documentos está sendo atualizado em segundo plano. Os novos arquivos estão sendo indexados e os arquivos removidos serão retirados dos resultados de pesquisa.",
-          "updateFailed": "Falha ao atualizar os arquivos"
+          "updateFailed": "Falha ao atualizar os arquivos",
+          "partlyUpdated": "{added, number} de {total, number} arquivos foram adicionados. Os demais continuam na lista, então você pode salvar novamente. {detail}"
         },
         "units": "{count, plural, one {arquivo} other {arquivos}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "Alguns arquivos não foram enviados. {details}"
+        },
+        "interrupted": {
+          "toast": "{failed, number} de {total, number} arquivos não foram enviados. Envie esses arquivos novamente."
         }
       }
     },

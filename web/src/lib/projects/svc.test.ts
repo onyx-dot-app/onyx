@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { waitFor } from "@testing-library/react";
 import { isUploadCancelled, uploadFiles } from "@/lib/projects/svc";
 
 class FakeXhr extends EventTarget {
@@ -111,4 +112,82 @@ test("an abort signal cancels the request", async () => {
   expect(lastXhr().aborted).toBe(true);
   const error = await result.catch((e: unknown) => e);
   expect(isUploadCancelled(error)).toBe(true);
+});
+
+describe("more files than one request takes", () => {
+  const files = Array.from(
+    { length: 1001 },
+    (_, i) => new File(["x"], `${i}.txt`)
+  );
+  const tempIds = files.map((_, i) => `temp_${i}`);
+
+  async function firstRequestSaved(): Promise<FakeXhr> {
+    const first = lastXhr();
+    expect(first.body?.getAll("files")).toHaveLength(1000);
+    expect(JSON.parse(String(first.body?.get("temp_ids")))).toEqual(
+      tempIds.slice(0, 1000)
+    );
+    first.progress(100, 100);
+    first.respond(200, { user_files: [{ id: "a" }], rejected_files: [] });
+    await waitFor(() => expect(lastXhr()).not.toBe(first));
+    return lastXhr();
+  }
+
+  test("sends them in requests, one after the other, with one progress", async () => {
+    const onProgress = jest.fn();
+    const result = uploadFiles(files, 3, tempIds, null, { onProgress });
+
+    const second = await firstRequestSaved();
+    expect(onProgress).toHaveBeenLastCalledWith(1000 / 1001);
+    expect(second.body?.getAll("files")).toHaveLength(1);
+    expect(second.body?.get("temp_ids")).toBe(JSON.stringify(["temp_1000"]));
+    expect(second.body?.get("project_id")).toBe("3");
+    second.progress(100, 100);
+    expect(onProgress).toHaveBeenLastCalledWith(1);
+    second.respond(200, { user_files: [{ id: "b" }], rejected_files: [] });
+
+    await expect(result).resolves.toEqual({
+      user_files: [{ id: "a" }, { id: "b" }],
+      rejected_files: [],
+    });
+  });
+
+  test("keeps the saved files when a later request fails", async () => {
+    const result = uploadFiles(files, 3, tempIds);
+    (await firstRequestSaved()).respond(500, { detail: "no" });
+
+    await expect(result).resolves.toEqual({
+      user_files: [{ id: "a" }],
+      rejected_files: [],
+      interrupted: true,
+    });
+  });
+
+  test("an abort waits for the IDs of a sent request, then stops", async () => {
+    const controller = new AbortController();
+    const result = uploadFiles(files, 3, tempIds, null, {
+      signal: controller.signal,
+    });
+    const first = lastXhr();
+    first.upload.dispatchEvent(new Event("load"));
+    controller.abort();
+    expect(first.aborted).toBe(false);
+    first.respond(200, { user_files: [{ id: "a" }], rejected_files: [] });
+
+    await expect(result).resolves.toEqual({
+      user_files: [{ id: "a" }],
+      rejected_files: [],
+      interrupted: true,
+    });
+    expect(lastXhr()).toBe(first);
+  });
+
+  test("sends no more requests when the first one fails", async () => {
+    const result = uploadFiles(files, 3, tempIds);
+    const first = lastXhr();
+    first.respond(500, { detail: "no" });
+
+    await expect(result).rejects.toThrow("Upload files failed (Status: 500)");
+    expect(lastXhr()).toBe(first);
+  });
 });

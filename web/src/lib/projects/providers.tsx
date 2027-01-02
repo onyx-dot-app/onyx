@@ -526,6 +526,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             projectToUploadFilesMapRef.current.set(projectId, []);
           }
           const rejected_files = uploaded.rejected_files || [];
+          const failedTempIds = tempIds.filter(
+            (tempId) =>
+              !tempIdToUploadedFileMap.has(tempId) &&
+              !cancelledTempIds.has(tempId)
+          );
 
           if (rejected_files.length > 0) {
             const uniqueReasons = new Set(
@@ -538,16 +543,21 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
                 details: detailsParts.join(" | "),
               })
             );
-
-            const failedTempIds = tempIds.filter(
-              (tempId) =>
-                !tempIdToUploadedFileMap.has(tempId) &&
-                !cancelledTempIds.has(tempId)
+          }
+          if (uploaded.interrupted && failedTempIds.length > 0) {
+            toast.error(
+              t("projects.uploads.interrupted.toast", {
+                failed: failedTempIds.length,
+                total: tempIds.length,
+              })
             );
+          }
+          if (
+            (rejected_files.length > 0 || uploaded.interrupted) &&
+            failedTempIds.length > 0
+          ) {
             removeOptimisticFilesByTempIds(new Set(failedTempIds), projectId);
-            if (failedTempIds.length > 0) {
-              onFailure?.(failedTempIds);
-            }
+            onFailure?.(failedTempIds);
           }
           if (uploadedFiles.length > 0) {
             setTrackedUploadIds((prev) => {

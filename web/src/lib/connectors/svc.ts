@@ -9,6 +9,7 @@ import {
   parseErrorDetail,
   type ErrorResponseBody,
 } from "@/lib/fetcher";
+import { groupConnectorFiles } from "@/lib/uploadGroups";
 
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import type { FileConfig, GoogleSitesConfig } from "@/lib/connectors/types";
@@ -139,25 +140,29 @@ export const submitFiles = async (
   /** The manage groups with their roles; given, it replaces `groups`. */
   manageAccess?: ManageAccessEntry[]
 ): Promise<CreatedConnector> => {
-  const formData = new FormData();
+  let filePaths: string[] = [];
+  let fileNames: string[] = [];
+  let zipMetadataFileId: string | null = null;
+  for (const group of groupConnectorFiles(selectedFiles)) {
+    const formData = new FormData();
+    group.forEach((file) => {
+      formData.append("files", file);
+    });
 
-  selectedFiles.forEach((file) => {
-    formData.append("files", file);
-  });
-
-  const response = await fetch("/api/manage/admin/connector/file/upload", {
-    method: "POST",
-    body: formData,
-  });
-  const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
-    await response.json();
-  if (!response.ok) {
-    throw requestError("Unable to upload files", response, responseJson);
+    const response = await fetch("/api/manage/admin/connector/file/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const responseJson: Partial<FileUploadResponse> & ErrorResponseBody =
+      await response.json();
+    if (!response.ok) {
+      throw requestError("Unable to upload files", response, responseJson);
+    }
+    // A zip can hold more files than `push(...)` takes as arguments.
+    filePaths = filePaths.concat(responseJson.file_paths ?? []);
+    fileNames = fileNames.concat(responseJson.file_names ?? []);
+    zipMetadataFileId ??= responseJson.zip_metadata_file_id ?? null;
   }
-
-  const filePaths = responseJson.file_paths as string[];
-  const fileNames = responseJson.file_names as string[];
-  const zipMetadataFileId = responseJson.zip_metadata_file_id as string | null;
 
   const connector = await createConnector<FileConfig>({
     name: "FileConnector-" + Date.now(),

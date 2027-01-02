@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "コネクターからすべてのファイルを削除することはできません。必要な場合はコネクター自体を削除してください。",
           "filesUpdated": "ファイルを更新しました。ドキュメントインデックスはバックグラウンドで更新されています。新しいファイルはインデックス作成中で、削除したファイルは検索結果から除外されます。",
-          "updateFailed": "ファイルの更新に失敗しました"
+          "updateFailed": "ファイルの更新に失敗しました",
+          "partlyUpdated": "{total, number} 件中 {added, number} 件のファイルを追加しました。残りのファイルは一覧に残っているため、もう一度保存できます。{detail}"
         },
         "units": "{count, plural, other {件のファイル}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "一部のファイルはアップロードされませんでした。{details}"
+        },
+        "interrupted": {
+          "toast": "{total, number} 件中 {failed, number} 件のファイルがアップロードされませんでした。これらのファイルをもう一度アップロードしてください。"
         }
       }
     },

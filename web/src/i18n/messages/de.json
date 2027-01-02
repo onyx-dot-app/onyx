@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "Es können nicht alle Dateien aus einem Konnektor entfernt werden. Löschen Sie den Konnektor, wenn Sie das möchten.",
           "filesUpdated": "Dateien erfolgreich aktualisiert! Der Dokumentenindex wird im Hintergrund aktualisiert. Neue Dateien werden indexiert und entfernte Dateien werden aus den Suchergebnissen bereinigt.",
-          "updateFailed": "Die Dateien konnten nicht aktualisiert werden"
+          "updateFailed": "Die Dateien konnten nicht aktualisiert werden",
+          "partlyUpdated": "{added, number} von {total, number} Dateien wurden hinzugefügt. Die übrigen Dateien stehen noch in der Liste, sodass Sie erneut speichern können. {detail}"
         },
         "units": "{count, plural, one {Datei} other {Dateien}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "Einige Dateien wurden nicht hochgeladen. {details}"
+        },
+        "interrupted": {
+          "toast": "{failed, number} von {total, number} Dateien wurden nicht hochgeladen. Laden Sie diese Dateien erneut hoch."
         }
       }
     },

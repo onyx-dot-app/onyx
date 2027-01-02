@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "커넥터에서 모든 파일을 제거할 수는 없습니다. 필요하면 커넥터를 삭제하세요.",
           "filesUpdated": "파일을 업데이트했습니다! 문서 인덱스는 백그라운드에서 업데이트됩니다. 새 파일은 인덱싱되고 제거된 파일은 검색 결과에서 삭제됩니다.",
-          "updateFailed": "파일을 업데이트하지 못했습니다"
+          "updateFailed": "파일을 업데이트하지 못했습니다",
+          "partlyUpdated": "파일 {total, number}개 중 {added, number}개를 추가했습니다. 나머지 파일은 목록에 남아 있으므로 다시 저장할 수 있습니다. {detail}"
         },
         "units": "{count, plural, other {파일}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "일부 파일이 업로드되지 않았습니다. {details}"
+        },
+        "interrupted": {
+          "toast": "파일 {total, number}개 중 {failed, number}개가 업로드되지 않았습니다. 해당 파일을 다시 업로드하세요."
         }
       }
     },

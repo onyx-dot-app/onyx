@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "无法移除连接器中的所有文件。如需如此，请删除该连接器。",
           "filesUpdated": "文件更新成功！文档索引正在后台更新。新文件正在建立索引，已移除的文件将从搜索结果中清理。",
-          "updateFailed": "更新文件失败"
+          "updateFailed": "更新文件失败",
+          "partlyUpdated": "已添加 {total, number} 个文件中的 {added, number} 个。其余文件仍在列表中，您可以再次保存。{detail}"
         },
         "units": "{count, plural, other {个文件}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "部分文件未上传。{details}"
+        },
+        "interrupted": {
+          "toast": "{total, number} 个文件中有 {failed, number} 个未上传。请重新上传这些文件。"
         }
       }
     },

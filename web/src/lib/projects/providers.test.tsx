@@ -286,6 +286,39 @@ describe("ProjectsContext beginUpload with files of one name", () => {
     );
   });
 
+  it("keeps the saved files and counts the others when an upload stops", async () => {
+    const { result } = renderHook(() => useProjectsContext(), { wrapper });
+    const onFailure = jest.fn();
+    mockUploadFiles.mockImplementation(
+      async (_files: File[], _projectId: unknown, tempIds: string[]) => ({
+        user_files: [serverFile("server-first", tempIds[0])],
+        rejected_files: [],
+        interrupted: true,
+      })
+    );
+
+    let optimisticFiles: ProjectFile[] = [];
+    await act(async () => {
+      optimisticFiles = await result.current.beginUpload(
+        ["one", "two", "three"].map((text) => new File([text], "notes.txt")),
+        null,
+        undefined,
+        onFailure
+      );
+    });
+
+    const tempIds = optimisticFiles.map((f) => f.temp_id);
+    await waitFor(() =>
+      expect(onFailure).toHaveBeenCalledWith(tempIds.slice(1))
+    );
+    expect(result.current.allRecentFiles.map((f) => f.id)).toEqual([
+      "server-first",
+    ]);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "2 of 3 files were not uploaded. Upload these files again."
+    );
+  });
+
   it("fails only the file that the server rejected", async () => {
     const { result } = renderHook(() => useProjectsContext(), { wrapper });
     const first = new File(["one"], "notes.txt", { type: "text/plain" });
@@ -629,7 +662,7 @@ describe("ProjectsContext beginUpload cancel", () => {
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
-    expect(uploadOptions.signal?.aborted).toBe(false);
+    expect(uploadOptions.signal?.aborted).toBe(true);
     await act(async () => {
       finishUpload({
         user_files: [
@@ -707,7 +740,7 @@ describe("ProjectsContext beginUpload cancel", () => {
     act(() => uploadOptions.onProgress?.(1));
     act(() => cancelUpload(tempId));
 
-    expect(uploadOptions.signal?.aborted).toBe(false);
+    expect(uploadOptions.signal?.aborted).toBe(true);
     await act(async () => {
       finishUpload({
         user_files: [

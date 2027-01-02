@@ -1574,7 +1574,8 @@
         "toasts": {
           "cannotRemoveAllFiles": "Cannot remove all files from a connector. Delete the connector if this is desired.",
           "filesUpdated": "Files updated successfully! Document index is being updated in the background. New files are being indexed and removed files will be pruned from the search results.",
-          "updateFailed": "Failed to update files"
+          "updateFailed": "Failed to update files",
+          "partlyUpdated": "Added {added, number} of {total, number} files. The other files are still in the list, so you can save again. {detail}"
         },
         "units": "{count, plural, one {file} other {files}}"
       },
@@ -13817,6 +13818,9 @@
         },
         "rejected": {
           "toast": "Some files were not uploaded. {details}"
+        },
+        "interrupted": {
+          "toast": "{failed, number} of {total, number} files were not uploaded. Upload these files again."
         }
       }
     },
