@@ -309,10 +309,9 @@ def handle_regular_answer(
         role=user_message.role,
     )
 
-    channel_name, _ = get_channel_name_from_id(
-        client=client,
-        channel_id=channel,
-    )
+    channel_name = message_info.channel_name
+    if channel_name is None:
+        channel_name, _ = get_channel_name_from_id(client=client, channel_id=channel)
 
     # NOTE: only the message history will contain the person asking. This is likely
     # fine since the most common use case for this info is when referring to a user

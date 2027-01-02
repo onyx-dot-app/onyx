@@ -35,6 +35,8 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import SLACK_CHANNEL_ID
 from shared_configs.contextvars import get_current_tenant_id
 
+logger = setup_logger()
+
 _SEAT_LIMIT_TEXT = (
     "We weren't able to respond because your organization "
     "has reached its user seat limit. Please contact your "
@@ -154,6 +156,37 @@ def _resolve_allowlist_user_ids(
     return resolved, missing
 
 
+def is_ignored_by_channel_config(
+    channel_conf: ChannelConfig,
+    *,
+    bypass_filters: bool,
+    is_bot_dm: bool,
+    is_thread_follow_up: bool,
+) -> bool:
+    # Only default config can be disabled.
+    # If channel config is disabled, bot should not respond to this message (including DMs)
+    if channel_conf.get("disabled"):
+        logger.info("Skipping message: OnyxBot is disabled for this channel")
+        return True
+
+    if is_thread_follow_up:
+        if channel_conf.get("require_tag_in_threads") or channel_conf.get(
+            "is_ephemeral"
+        ):
+            logger.info(
+                "Skipping message: thread follow-ups need a tag in this channel"
+            )
+            return True
+        return False
+
+    # If bot should only respond to tags and is not tagged nor in a DM, skip message
+    if channel_conf.get("respond_tag_only") and not bypass_filters and not is_bot_dm:
+        logger.info("Skipping message: OnyxBot only responds to tags in this channel")
+        return True
+
+    return False
+
+
 def handle_message(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
@@ -176,7 +209,6 @@ def handle_message(
     sender_id = message_info.sender_id
     bypass_filters = message_info.bypass_filters
     is_slash_command = message_info.is_slash_command
-    is_bot_dm = message_info.is_bot_dm
 
     channel_conf: ChannelConfig | None = (
         slack_channel_config.channel_config
@@ -184,15 +216,12 @@ def handle_message(
         else None
     )
 
-    if (
-        message_info.is_thread_follow_up
-        and channel_conf is not None
-        and (
-            channel_conf.get("require_tag_in_threads")
-            or channel_conf.get("is_ephemeral")
-        )
+    if channel_conf is not None and is_ignored_by_channel_config(
+        channel_conf,
+        bypass_filters=bypass_filters,
+        is_bot_dm=message_info.is_bot_dm,
+        is_thread_follow_up=message_info.is_thread_follow_up,
     ):
-        logger.info("Skipping message: thread follow-ups need a tag in this channel")
         return False
     skip_question_filters = bypass_filters or message_info.is_thread_follow_up
 
@@ -226,8 +255,6 @@ def handle_message(
         )
         return False
 
-    respond_tag_only = False
-
     if channel_conf:
         if not skip_question_filters and "answer_filters" in channel_conf:
             if (
@@ -243,19 +270,6 @@ def handle_message(
             "Found slack bot config for channel. Validity checks enabled: %s",
             channel_conf.get("answer_filters", "NA"),
         )
-
-        respond_tag_only = channel_conf.get("respond_tag_only") or False
-
-    # Only default config can be disabled.
-    # If channel config is disabled, bot should not respond to this message (including DMs)
-    if slack_channel_config.channel_config.get("disabled"):
-        logger.info("Skipping message: OnyxBot is disabled for this channel")
-        return False
-
-    # If bot should only respond to tags and is not tagged nor in a DM, skip message
-    if respond_tag_only and not skip_question_filters and not is_bot_dm:
-        logger.info("Skipping message: OnyxBot only responds to tags in this channel")
-        return False
 
     send_to: list[str] | None = allowed_user_ids
 

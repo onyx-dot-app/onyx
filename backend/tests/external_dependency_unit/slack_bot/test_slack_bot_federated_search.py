@@ -39,7 +39,6 @@ from onyx.db.models import (
 from onyx.db.tools import get_builtin_tool
 from onyx.llm.constants import LlmProviderNames
 from onyx.onyxbot.slack.listener import process_message
-from onyx.onyxbot.slack.models import ChannelType
 from onyx.tools.built_in_tools import SearchTool
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.conftest import create_test_user
@@ -305,7 +304,6 @@ class TestSlackBotFederatedSearch:
         patches = [
             patch("slack_sdk.WebClient.search_messages"),
             patch("onyx.context.search.federated.slack_search.query_slack"),
-            patch("onyx.onyxbot.slack.listener.get_channel_type_from_id"),
             patch("onyx.context.search.utils.get_query_embeddings"),
             # Isolate from Connector rows left in the shared DB by earlier tests
             # so auto-detected source scope cannot exclude federated Slack search.
@@ -321,9 +319,7 @@ class TestSlackBotFederatedSearch:
 
         self._setup_query_slack_mock(started_patches[1], channel_name)
 
-        self._setup_channel_type_mock(started_patches[2], channel_name)
-
-        self._setup_embedding_mock(started_patches[3])
+        self._setup_embedding_mock(started_patches[2])
 
         return patches, started_patches
 
@@ -403,30 +399,6 @@ class TestSlackBotFederatedSearch:
             return SlackQueryResult(messages=[], filtered_channels=[])
 
         mock_query_slack.side_effect = mock_query_slack_capture_params
-
-    def _setup_channel_type_mock(
-        self,
-        mock_get_channel_type_from_id: Mock,
-        channel_name: str,  # noqa: ARG002
-    ) -> None:
-        """Setup get_channel_type_from_id mock to return correct channel types"""
-
-        def mock_channel_type_response(
-            web_client: Mock,  # noqa: ARG001
-            channel_id: str,
-        ) -> ChannelType:
-            if channel_id == "C1234567890":  # general - public
-                return ChannelType.PUBLIC_CHANNEL
-            elif channel_id == "C1111111111":  # support - public
-                return ChannelType.PUBLIC_CHANNEL
-            elif channel_id == "C9999999999":  # dev-team - private
-                return ChannelType.PRIVATE_CHANNEL
-            elif channel_id == "D1234567890":  # DM
-                return ChannelType.IM
-            else:
-                return ChannelType.PUBLIC_CHANNEL  # default
-
-        mock_get_channel_type_from_id.side_effect = mock_channel_type_response
 
     def _setup_llm_provider(self, db_session: Session, api_key: str) -> None:
         """Create a default LLM provider in the database for testing with real API key"""

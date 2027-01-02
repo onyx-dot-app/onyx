@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Callable
 from contextvars import Token
+from functools import partial
 from threading import Event
 from types import FrameType
 from typing import Any, Dict, cast
@@ -39,7 +40,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.engine.tenant_utils import get_all_tenant_ids
-from onyx.db.models import SlackBot
+from onyx.db.models import SlackBot, SlackChannelConfig
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.slack_bot import fetch_slack_bot_or_none, fetch_slack_bots
 from onyx.key_value_store.interface import KvKeyNotFoundError
@@ -84,6 +85,7 @@ from onyx.onyxbot.slack.handlers.handle_buttons import (
 )
 from onyx.onyxbot.slack.handlers.handle_message import (
     handle_message,
+    is_ignored_by_channel_config,
     remove_scheduled_feedback_reminder,
     schedule_feedback_reminder,
 )
@@ -106,10 +108,11 @@ from onyx.onyxbot.slack.utils import (
     decompose_action_id,
     fetch_user_semantic_id_from_id,
     get_channel_from_id,
-    get_channel_name_from_id,
-    get_channel_type_from_id,
+    get_channel_type,
     get_onyx_bot_auth_ids,
     read_slack_thread,
+    recall_channel_name,
+    remember_channel_name,
     remove_onyx_bot_tag,
     respond_in_thread_or_channel,
 )
@@ -746,6 +749,56 @@ def sanitize_slack_payload(payload: dict) -> dict:
     return sanitized
 
 
+def _channel_config(
+    client: TenantSocketModeClient, channel_name: str | None
+) -> SlackChannelConfig:
+    with get_session_with_current_tenant() as db_session:
+        return get_slack_channel_config_for_bot_and_channel(
+            db_session=db_session,
+            slack_bot_id=client.slack_bot_id,
+            channel_name=channel_name,
+        )
+
+
+def _recalled_channel_config(
+    client: TenantSocketModeClient, channel_id: str
+) -> SlackChannelConfig | None:
+    """The config without a Slack call, or None when the name is not known. It may
+    only drop a message that starts no turn in a thread: before an answer, read
+    `_current_channel_config`."""
+    name = recall_channel_name(client.slack_bot_id, channel_id)
+    return _channel_config(client, name) if name else None
+
+
+def _current_channel_config(
+    client: TenantSocketModeClient, channel_id: str
+) -> tuple[dict[str, Any], SlackChannelConfig]:
+    channel = get_channel_from_id(client.web_client, channel_id)
+    name = channel.get("name")
+    remember_channel_name(client.slack_bot_id, channel_id, name)
+    return channel, _channel_config(client, name)
+
+
+def _is_untagged_bot_post(event: dict[str, Any], bot_user_id: str | None) -> bool:
+    is_bot_post = bool(
+        event.get("bot_profile") or event.get("subtype") == "bot_message"
+    )
+    text = event.get("text") or ""
+    return is_bot_post and (not bot_user_id or bot_user_id not in text)
+
+
+def _is_thread_follow_up(event: dict[str, Any]) -> bool:
+    """An untagged reply in a thread. `prefilter_requests` keeps it only where the
+    bot already answers, so an old channel name must never drop it."""
+    thread_ts = event.get("thread_ts")
+    return (
+        event.get("type") == "message"
+        and event.get("channel_type") != "im"
+        and thread_ts is not None
+        and thread_ts != event.get("ts")
+    )
+
+
 def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -> bool:
     """True to keep going, False to ignore this Slack request"""
 
@@ -861,29 +914,6 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
                 # Let the tag flow handle this case, don't reply twice
                 return False
 
-        is_bot_message = bool(
-            event.get("bot_profile") or event.get("subtype") == "bot_message"
-        )
-        if is_bot_message:
-            channel_name, _ = get_channel_name_from_id(
-                client=client.web_client, channel_id=channel
-            )
-            with get_session_with_current_tenant() as db_session:
-                slack_channel_config = get_slack_channel_config_for_bot_and_channel(
-                    db_session=db_session,
-                    slack_bot_id=client.slack_bot_id,
-                    channel_name=channel_name,
-                )
-
-            if (not bot_token_user_id or bot_token_user_id not in msg) and (
-                not slack_channel_config
-                or not slack_channel_config.channel_config.get("respond_to_bots")
-            ):
-                channel_specific_logger.info(
-                    "Ignoring message from bot since respond_to_bots is disabled"
-                )
-                return False
-
         # Ignore things like channel_join, channel_leave, etc.
         # NOTE: "file_share" is just a message with a file attachment, so we
         # should not ignore it
@@ -915,6 +945,21 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
         if not msg and not (SLACKBOT_V2_ENABLED and event.get("files")):
             channel_specific_logger.error("Unable to process empty message")
             return False
+
+        if _is_untagged_bot_post(event, bot_token_user_id):
+            # `process_message` checks an old name again before an answer.
+            config = (
+                None
+                if _is_thread_follow_up(event)
+                else _recalled_channel_config(client, channel)
+            )
+            if config is None:
+                _, config = _current_channel_config(client, channel)
+            if not config.channel_config.get("respond_to_bots"):
+                channel_specific_logger.info(
+                    "Ignoring message from bot since respond_to_bots is disabled"
+                )
+                return False
 
     if req.type == "slash_commands":
         channel = req.payload.get("channel_id")
@@ -978,7 +1023,9 @@ def process_feedback(req: SocketModeRequest, client: TenantSocketModeClient) -> 
 
 
 def build_request_details(
-    req: SocketModeRequest, client: TenantSocketModeClient
+    req: SocketModeRequest,
+    client: TenantSocketModeClient,
+    channel_info: dict[str, Any],
 ) -> SlackMessageInfo:
     tagged: bool = False
 
@@ -1019,7 +1066,7 @@ def build_request_details(
 
         # Build Slack context for federated search
         # Get proper channel type from Slack API instead of relying on event.channel_type
-        channel_type = get_channel_type_from_id(client.web_client, channel)
+        channel_type = get_channel_type(channel_info)
 
         slack_context = SlackContext(
             channel_type=channel_type,
@@ -1064,6 +1111,7 @@ def build_request_details(
         return SlackMessageInfo(
             thread_messages=thread_messages,
             channel_to_respond=channel,
+            channel_name=channel_info.get("name"),
             msg_to_respond=cast(str, message_ts or thread_ts),
             thread_to_respond=cast(str, thread_ts or message_ts),
             sender_id=sender_id,
@@ -1091,7 +1139,7 @@ def build_request_details(
         )
         email = expert_info.email if expert_info else None
 
-        channel_type = get_channel_type_from_id(client.web_client, channel)
+        channel_type = get_channel_type(channel_info)
 
         slack_context = SlackContext(
             channel_type=channel_type,
@@ -1110,6 +1158,7 @@ def build_request_details(
         return SlackMessageInfo(
             thread_messages=[single_msg],
             channel_to_respond=channel,
+            channel_name=channel_info.get("name"),
             msg_to_respond=None,
             thread_to_respond=None,
             sender_id=sender,
@@ -1160,6 +1209,7 @@ def build_request_details(
         return SlackMessageInfo(
             thread_messages=[*earlier, selected],
             channel_to_respond=channel,
+            channel_name=channel_info.get("name"),
             msg_to_respond=message_ts,
             thread_to_respond=thread_ts or message_ts,
             sender_id=sender,
@@ -1168,7 +1218,7 @@ def build_request_details(
             is_slash_command=False,
             is_bot_dm=req.payload["channel"]["name"] == "directmessage",
             slack_context=SlackContext(
-                channel_type=get_channel_type_from_id(client.web_client, channel),
+                channel_type=get_channel_type(channel_info),
                 channel_id=channel,
                 user_id=sender,
                 message_ts=message_ts,
@@ -1229,18 +1279,39 @@ def process_message(
         )
         return
 
-    details = build_request_details(req, client)
-    channel = details.channel_to_respond
-    channel_name, is_dm = get_channel_name_from_id(
-        client=client.web_client, channel_id=channel
+    channel = cast(str, _extract_channel_from_request(req))
+    event = req.payload.get("event", {})
+    is_follow_up = _is_thread_follow_up(event)
+    is_tagged = req.type != "events_api" or event.get("type") == "app_mention"
+    is_ignored = partial(
+        is_ignored_by_channel_config,
+        bypass_filters=is_tagged,
+        is_bot_dm=event.get("channel_type") == "im",
+        is_thread_follow_up=is_follow_up,
     )
-
-    with get_session_with_current_tenant() as db_session:
-        slack_channel_config = get_slack_channel_config_for_bot_and_channel(
-            db_session=db_session,
-            slack_bot_id=client.slack_bot_id,
-            channel_name=channel_name,
+    is_untagged_bot_post = False
+    if event:
+        bot_user_id, _ = get_onyx_bot_auth_ids(
+            tenant_id, client.slack_bot_id, client.web_client
         )
+        is_untagged_bot_post = _is_untagged_bot_post(event, bot_user_id)
+
+    # Most channel messages are not for the bot. Slack allows about 50
+    # `conversations.info` calls per minute, so drop them without a call.
+    if event.get("type") == "message" and not is_follow_up:
+        recalled = _recalled_channel_config(client, channel)
+        if recalled and is_ignored(recalled.channel_config):
+            return
+
+    channel_info, slack_channel_config = _current_channel_config(client, channel)
+    if is_ignored(slack_channel_config.channel_config):
+        return
+    if is_untagged_bot_post and not slack_channel_config.channel_config.get(
+        "respond_to_bots"
+    ):
+        return
+
+    details = build_request_details(req, client, channel_info)
 
     follow_up = bool(
         slack_channel_config.channel_config
