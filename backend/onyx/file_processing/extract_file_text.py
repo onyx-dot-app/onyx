@@ -1,3 +1,4 @@
+import codecs
 import csv
 import gc
 import io
@@ -126,7 +127,9 @@ def detect_encoding(file: IO[bytes]) -> str:
     """Detect the character encoding of a binary file.
 
     Tries UTF-8 first — if the bytes decode cleanly, they are definitively UTF-8
-    (UTF-8 is self-validating). Falls back to chardet only when UTF-8 fails, since
+    (UTF-8 is self-validating). A UTF-8 byte order mark is reported as
+    utf-8-sig, so decoding drops it instead of keeping it as the first
+    character. Falls back to chardet only when UTF-8 fails, since
     chardet can misidentify valid UTF-8 text (e.g. Cyrillic) as a legacy encoding
     like windows-1251, producing mojibake. Defaults to utf-8 if chardet gives up.
 
@@ -136,7 +139,7 @@ def detect_encoding(file: IO[bytes]) -> str:
     file.seek(0)
     try:
         raw_data.decode("utf-8")
-        return "utf-8"
+        return "utf-8-sig" if raw_data.startswith(codecs.BOM_UTF8) else "utf-8"
     except UnicodeDecodeError:
         # utf-8 failed — bytes are genuinely non-UTF-8, let chardet guess
         encoding = chardet.detect(raw_data)["encoding"] or "utf-8"
@@ -221,14 +224,10 @@ def read_text_file(
     metadata = {}
     file_content_raw = ""
     for ind, line in enumerate(file):
-        try:
-            line = line.decode(encoding) if isinstance(line, bytes) else line
-        except UnicodeDecodeError:
-            line = (
-                line.decode(encoding, errors=errors)
-                if isinstance(line, bytes)
-                else line
-            )
+        if isinstance(line, bytes):
+            line = line.decode(encoding, errors=errors)
+            if ind == 0 and codecs.lookup(encoding).name == "utf-8-sig":
+                encoding = "utf-8"
 
         # optionally parse metadata in the first line
         if ind == 0 and not ignore_onyx_metadata:
