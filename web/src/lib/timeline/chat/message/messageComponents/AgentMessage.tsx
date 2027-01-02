@@ -618,7 +618,7 @@ const AgentMessage = React.memo(function AgentMessage({
           <MessageCard
             variant="warning"
             outerPadding={1}
-            innerPadding={1}
+            innerPadding={2}
             icon={SvgClock}
             title={t("agentMessage.timedOut.text")}
           />
@@ -633,7 +633,7 @@ const AgentMessage = React.memo(function AgentMessage({
           <MessageCard
             variant="warning"
             outerPadding={1}
-            innerPadding={1}
+            innerPadding={2}
             icon={SvgHourglass}
             title={t("agentMessage.approvalExpired.text")}
           />

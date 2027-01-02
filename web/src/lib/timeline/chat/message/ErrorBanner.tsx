@@ -300,7 +300,7 @@ export function ErrorCard({
       <MessageCard
         variant="error"
         outerPadding={1}
-        innerPadding={1}
+        innerPadding={2}
         icon={getErrorIcon(errorCode)}
         title={title}
         description={description}
