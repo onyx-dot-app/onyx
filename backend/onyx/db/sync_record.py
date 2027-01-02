@@ -1,5 +1,5 @@
-from sqlalchemy import and_, delete, desc, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, and_, delete, desc, func, select, update
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import SyncStatus, SyncType
 from onyx.db.models import SyncRecord
@@ -168,6 +168,21 @@ def update_sync_record_status(
         sync_record.sync_end_time = func.now()
 
     db_session.commit()
+
+
+def has_running_sync_record(
+    entity_id: InstrumentedAttribute[int], sync_type: SyncType
+) -> ColumnElement[bool]:
+    """A filter for the rows whose ``entity_id`` has a sync record in progress."""
+    return (
+        select(SyncRecord.id)
+        .where(
+            SyncRecord.entity_id == entity_id,
+            SyncRecord.sync_type == sync_type,
+            SyncRecord.sync_status == SyncStatus.IN_PROGRESS,
+        )
+        .exists()
+    )
 
 
 def cleanup_sync_records(
