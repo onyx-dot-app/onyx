@@ -109,14 +109,19 @@ export default function MultiModelSelector({
   // Mirror the data source used by `ModelSelectorContent` so the selector is
   // disabled precisely when the dropdown would render "No models found".
   const { llmProviders, isLoading } = useLanguageModelsForCurrentAgent();
-  const noModelsToSelect = useMemo(
-    () => !isLoading && buildLlmOptions(llmProviders).length === 0,
-    [isLoading, llmProviders]
+  const modelCount = useMemo(
+    () => buildLlmOptions(llmProviders).length,
+    [llmProviders]
   );
+  const noModelsToSelect = !isLoading && modelCount === 0;
 
   const isMultiModel = selectedModels.length > 1;
+  // No add button when each model is selected already: with one model, a
+  // multi-model chat is not possible.
   const canAdd: boolean =
-    multiModelAllowed && selectedModels.length < MAX_MODELS;
+    multiModelAllowed &&
+    selectedModels.length < MAX_MODELS &&
+    selectedModels.length < modelCount;
 
   // Container-level tooltip carries only the disabled reason. The add button
   // labels itself, so an enabled row shows no tooltip outside the button.
