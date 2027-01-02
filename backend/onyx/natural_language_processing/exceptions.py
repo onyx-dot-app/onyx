@@ -4,6 +4,14 @@ class ModelServerRateLimitError(Exception):
     """
 
 
+class ModelServerBusyError(ModelServerRateLimitError):
+    """
+    Raised when the model server answers 503 to a caller that can wait: it has as
+    many open requests as `indexCapability.limitConcurrency` of the Helm chart
+    allows, or it is not ready.
+    """
+
+
 class EmbeddingRequestFailedError(Exception):
     """
     Raised when a provider client already retried a request on its own and

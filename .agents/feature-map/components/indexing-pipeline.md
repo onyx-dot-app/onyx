@@ -490,6 +490,15 @@ the error type on purpose in auth code.
   provider 429 makes the worker thread wait, so it takes no new task.
   Self-hosted waits up to hours. Cloud workers are shared by all tenants, so
   cloud backs off for about a minute and then fails the batch.
+- **A 503 of the indexing model server also blocks a connector run.** The Helm
+  chart starts it with `--limit-concurrency`
+  (`indexCapability.limitConcurrency`), so it answers 503 at 10 open
+  connections. The batch tries again every 5 seconds, with the same time limit
+  as a provider 429. A caller without a stop signal (an upload, a published
+  file, the ingestion API, a targeted reindex, the reindex port) does not wait:
+  it fails after 3 tries. Do not remove the chart limit: it bounds the memory.
+  32 parallel batches of the longest texts use more than 5 GB, and the pod limit
+  is 6Gi.
 - **LLM enrichment respects the global spend limit.** When the global token
   budget is spent, documents that need contextual RAG or an image summary
   become per-document failures. They are not indexed without enrichment.

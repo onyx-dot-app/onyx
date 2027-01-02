@@ -1,4 +1,5 @@
 import asyncio
+import random
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from typing import TypeVar
@@ -15,8 +16,12 @@ from onyx.natural_language_processing.embedding_rate_limit import (
     EmbeddingWaitTotals,
     wait_sleeps,
 )
+from onyx.natural_language_processing.exceptions import ModelServerBusyError
 
 _T = TypeVar("_T")
+
+# About the time of a few batches, so a place that frees does not stay empty.
+_MODEL_SERVER_BUSY_RETRY_SECONDS = 5.0
 
 
 class EmbeddingRetryBackoff(BaseModel):
@@ -67,7 +72,7 @@ class EmbeddingRequestPolicy(BaseModel):
                 start = time.monotonic()
                 try:
                     for sleep_seconds in self._throttle_sleeps(
-                        throttle_attempt, started_at
+                        e, throttle_attempt, started_at
                     ):
                         time.sleep(sleep_seconds)
                 finally:
@@ -98,7 +103,7 @@ class EmbeddingRequestPolicy(BaseModel):
                 start = time.monotonic()
                 try:
                     for sleep_seconds in self._throttle_sleeps(
-                        throttle_attempt, started_at
+                        e, throttle_attempt, started_at
                     ):
                         await asyncio.sleep(sleep_seconds)
                 finally:
@@ -125,7 +130,17 @@ class EmbeddingRequestPolicy(BaseModel):
         finally:
             self._add_rate_limit_wait(time.monotonic() - start)
 
-    def _throttle_sleeps(self, attempt: int, started_at: float) -> Iterator[float]:
+    def _throttle_sleeps(
+        self, error: Exception, attempt: int, started_at: float
+    ) -> Iterator[float]:
+        if isinstance(error, ModelServerBusyError):
+            return wait_sleeps(
+                "The embedding model server is busy or not ready (HTTP 503)",
+                attempt,
+                started_at,
+                self.should_stop,
+                retry_seconds=_MODEL_SERVER_BUSY_RETRY_SECONDS + random.uniform(-1, 1),
+            )
         return wait_sleeps(
             "The embedding provider rate-limited the request",
             attempt,

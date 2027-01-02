@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from litellm.exceptions import RateLimitError
 from tenacity import wait_none
 
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
 from onyx.natural_language_processing.embedding_rate_limit import EmbeddingRateLimiter
@@ -503,6 +504,8 @@ async def test_cloud_embedding_retries_on_vertex_429() -> None:
 
 
 _SEARCH_NLP_MODULE = "onyx.natural_language_processing.search_nlp_models"
+_POLICY_MODULE = "onyx.natural_language_processing.embedding_request_policy"
+_RATE_LIMIT_MODULE = "onyx.natural_language_processing.embedding_rate_limit"
 
 
 def _text_for_idx(i: int) -> str:
@@ -822,6 +825,113 @@ def test_passage_model_server_requests_wait_for_the_rate_limit() -> None:
     assert post.call_count == 2
     assert limiter.acquire.call_count == 2
     assert limiter.acquire.call_args.args[0] is callback.should_stop
+
+
+def test_passage_requests_wait_while_the_model_server_is_busy() -> None:
+    """The indexing model server answers 503 above its connection limit. The
+    batch waits for a free place, however often the server refuses it."""
+    callback = MagicMock()
+    callback.should_stop.return_value = False
+    model = _make_local_embedding_model()
+    model.callback = callback
+    busy = MagicMock(status_code=503, text="Service Unavailable")
+    ok = MagicMock(status_code=200)
+    ok.json.return_value = {"embeddings": [[1.0]]}
+
+    with (
+        patch(f"{_SEARCH_NLP_MODULE}.load_embedding_rate_limiter", return_value=None),
+        patch(
+            "onyx.natural_language_processing.embedding_request_policy.wait_sleeps",
+            return_value=iter([]),
+        ) as wait,
+        patch(
+            f"{_SEARCH_NLP_MODULE}.requests.post", side_effect=[*[busy] * 10, ok]
+        ) as post,
+    ):
+        result = model.encode(texts=["text_0"], text_type=EmbedTextType.PASSAGE)
+
+    assert result == [[1.0]]
+    assert post.call_count == 11
+    assert wait.call_count == 10
+    for call in wait.call_args_list:
+        assert call.args[3] is callback.should_stop
+        assert 4 <= call.kwargs["retry_seconds"] <= 6
+
+
+class _FakeClock:
+    """Stands in for the time module: a sleep only moves the clock."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_upload_on_a_lasting_503_fails_after_the_error_retries() -> None:
+    """An upload has no stop signal, so a long wait would hold its worker."""
+    model = _make_local_embedding_model()
+    unavailable = requests.Response()
+    unavailable.status_code = 503
+    unavailable._content = b"no pod is ready"
+    clock = _FakeClock()
+
+    with (
+        patch(f"{_SEARCH_NLP_MODULE}.load_embedding_rate_limiter", return_value=None),
+        patch("tenacity.nap.time", clock),
+        patch(f"{_POLICY_MODULE}.time", clock),
+        patch(f"{_RATE_LIMIT_MODULE}.time", clock),
+        patch(f"{_SEARCH_NLP_MODULE}.requests.post", return_value=unavailable) as post,
+        pytest.raises(httpx.HTTPError, match="no pod is ready") as error,
+    ):
+        model.encode(texts=["text_0"], text_type=EmbedTextType.PASSAGE)
+
+    assert post.call_count == 3
+    assert clock.now - 1000.0 < 60
+    # The cause carries the status, so a caller can tell that it may pass.
+    assert isinstance(error.value.__cause__, requests.HTTPError)
+    assert error.value.__cause__.response is unavailable
+
+
+def test_connector_run_on_a_lasting_503_waits_until_its_stop_signal() -> None:
+    clock = _FakeClock()
+    callback = MagicMock()
+    callback.should_stop.side_effect = lambda: clock.now >= 1000.0 + 30 * 60
+    model = _make_local_embedding_model()
+    model.callback = callback
+    unavailable = MagicMock(status_code=503, text="no pod is ready")
+
+    with (
+        patch(f"{_SEARCH_NLP_MODULE}.load_embedding_rate_limiter", return_value=None),
+        patch(f"{_POLICY_MODULE}.time", clock),
+        patch(f"{_RATE_LIMIT_MODULE}.time", clock),
+        patch(f"{_RATE_LIMIT_MODULE}._MAX_TOTAL_WAIT_SECONDS", 6 * 60 * 60),
+        patch(f"{_SEARCH_NLP_MODULE}.requests.post", return_value=unavailable) as post,
+        pytest.raises(ConnectorStopSignal),
+    ):
+        model.encode(texts=["text_0"], text_type=EmbedTextType.PASSAGE)
+
+    # One request about every 5 seconds, and no sleep past the signal.
+    assert 300 <= post.call_count <= 450
+    assert 30 * 60 <= clock.now - 1000.0 <= 30 * 60 + 5
+
+
+def test_query_embeddings_do_not_wait_for_a_busy_model_server() -> None:
+    model = _make_local_embedding_model()
+    busy = MagicMock(status_code=503, text="Service Unavailable")
+    busy.raise_for_status.side_effect = requests.HTTPError("503", response=busy)
+    busy.json.side_effect = ValueError("not JSON")
+
+    with (
+        patch(f"{_SEARCH_NLP_MODULE}.requests.post", return_value=busy) as post,
+        pytest.raises(httpx.HTTPError, match="Service Unavailable"),
+    ):
+        model.encode(texts=["text_0"], text_type=EmbedTextType.QUERY)
+
+    assert post.call_count == 1
 
 
 def test_query_embeddings_never_wait_for_the_rate_limit() -> None:
