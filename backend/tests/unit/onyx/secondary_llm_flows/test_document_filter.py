@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock
 
 from onyx.configs.chat_configs import SECONDARY_LLM_FLOW_TIMEOUT_S
@@ -16,18 +17,22 @@ from onyx.secondary_llm_flows.document_filter import (
 )
 
 
-def _make_section(index: int = 1) -> InferenceSection:
+def _make_section(
+    index: int = 1,
+    content: str | None = None,
+    metadata: dict[str, str] | None = None,
+) -> InferenceSection:
     chunk = InferenceChunk(
         document_id=f"doc-{index}",
         chunk_id=0,
-        content=f"section {index}",
+        content=content if content is not None else f"section {index}",
         source_type=DocumentSource.MOCK_CONNECTOR,
         semantic_identifier=f"sem-doc-{index}",
         title=f"doc-{index}",
         boost=1,
         score=0.5,
         hidden=False,
-        metadata={},
+        metadata=metadata or {},
         match_highlights=[],
         doc_summary="",
         chunk_context="",
@@ -128,3 +133,32 @@ def test_select_sections_for_expansion_passes_timeout_on_success() -> None:
         invoke.call_args.kwargs["context"].total_timeout_s
         == SECONDARY_LLM_FLOW_TIMEOUT_S
     )
+
+
+def test_select_sections_for_expansion_keeps_non_ascii_unescaped() -> None:
+    """Non-Latin candidates must reach the selection prompt as plain text.
+
+    json.dumps defaults to ensure_ascii=True, turning every non-ASCII
+    character into a \\uXXXX escape. That inflates the prompt (and the
+    SearchPromptBudget token count over it) by an order of magnitude for
+    Arabic/Chinese/etc. text, so only a handful of retrieved sections fit
+    the selection budget.
+    """
+    arabic = "قانون العمل والعمال في المملكة العربية السعودية"
+    section = _make_section(content=arabic, metadata={"author": "中文作者"})
+    invoke = MagicMock(
+        return_value=AssistantMessage(content=[TextContent(text="[0]")])
+    )
+    llm = _make_llm(invoke)
+
+    selected, _doc_ids = select_sections_for_expansion(
+        sections=[section], user_query="q", llm=llm, max_sections=10
+    )
+
+    assert selected == [section]
+    prompt = str(invoke.call_args.args[0].messages[0].content)
+    assert arabic in prompt
+    assert "中文作者" in prompt
+    assert "\\u0642" not in prompt
+    documents = json.loads(prompt.split("```", 2)[1])
+    assert documents[0]["content"] == arabic
