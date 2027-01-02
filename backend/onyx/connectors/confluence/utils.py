@@ -17,7 +17,10 @@ from onyx.configs.app_configs import (
     REQUEST_TIMEOUT_SECONDS,
 )
 from onyx.configs.constants import FileOrigin
-from onyx.connectors.outbound_http import connector_http_session
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    is_silent_source_error,
+)
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_processing.file_types import OnyxMimeTypes, is_indexable_file_type
 from onyx.file_processing.html_utils import format_document_soup
@@ -152,6 +155,9 @@ def process_attachment(
     except SSRFException:
         raise
     except Exception as e:
+        # The caller records a failure for it. An error result skips it for good.
+        if is_silent_source_error(e):
+            raise
         return AttachmentProcessingResult(
             text=None, file_name=None, error=f"Failed to process attachment: {e}"
         )

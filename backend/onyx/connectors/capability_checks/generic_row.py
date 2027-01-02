@@ -6,8 +6,6 @@ report show the same row.
 Import-light, like the recorder: no registry, runner or factory imports.
 """
 
-from collections.abc import Iterator
-
 import requests
 
 from onyx.connectors.exceptions import (
@@ -20,6 +18,7 @@ from onyx.connectors.exceptions import (
     UnexpectedValidationError,
     UnreachableValidationError,
     ValidationError,
+    exception_chain,
 )
 from onyx.connectors.models import CheckRowText
 from onyx.utils.url import HostnameResolutionError, SSRFException
@@ -96,25 +95,12 @@ _UNEXPECTED_ROW = CheckRowText(
 )
 
 
-def _exception_chain(error: BaseException) -> Iterator[BaseException]:
-    """``error`` and the exceptions behind it. The chain follows the cause,
-    else the context the traceback would show, and stops at a cycle."""
-    seen: set[int] = set()
-    current: BaseException | None = error
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        yield current
-        current = current.__cause__ or (
-            None if current.__suppress_context__ else current.__context__
-        )
-
-
 def http_response_in_chain(
     error: BaseException,
 ) -> SourceApiError | requests.Response | None:
     """The first source error with response data, or HTTP response, in the
     chain."""
-    for current in _exception_chain(error):
+    for current in exception_chain(error):
         # A source error without response data can wrap the HTTP error.
         if isinstance(current, SourceApiError) and (
             current.status_code is not None or current.url is not None or current.body
@@ -131,7 +117,7 @@ def ssrf_refusal_in_chain(error: BaseException) -> bool:
     return any(
         isinstance(current, SSRFException)
         and not isinstance(current, HostnameResolutionError)
-        for current in _exception_chain(error)
+        for current in exception_chain(error)
     )
 
 

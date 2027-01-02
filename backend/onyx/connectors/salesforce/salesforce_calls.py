@@ -21,6 +21,7 @@ from simple_salesforce.format import format_soql
 
 from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rate_limit_builder
 from onyx.connectors.interfaces import SecondsSinceUnixEpoch
+from onyx.connectors.outbound_http import is_silent_source_error
 from onyx.connectors.salesforce.models import (
     SalesforceChildFields,
     SalesforceChildQueryPlan,
@@ -324,6 +325,8 @@ def _object_type_has_api_data(
         raise
 
     except Exception as e:
+        if is_silent_source_error(e):
+            raise
         if "OPERATION_TOO_LARGE" not in str(e):
             logger.warning("Object type %s doesn't support query: %s", sf_type, e)
             return False
@@ -382,6 +385,8 @@ def _bulk_retrieve_from_salesforce(
             os.rename(original_file_path, new_file_path)
             all_download_paths.append(new_file_path)
     except Exception as e:
+        if is_silent_source_error(e):
+            raise
         logger.error(
             "Failed to download salesforce csv for object type %s: %s", sf_type, e
         )

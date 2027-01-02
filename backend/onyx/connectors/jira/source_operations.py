@@ -10,7 +10,7 @@ an error response, so callers never handle ``jira`` SDK exceptions.
 
 Capability checks call operations with ``fast=True``: a separate client with a
 request timeout and no retries, so a slow or unreachable Jira cannot hold a
-check. Indexing and permission sync use the default client: no timeout, the
+check. Indexing and permission sync use the default client: a long timeout, the
 SDK's retries, and retries of server errors.
 """
 
@@ -34,7 +34,10 @@ from onyx.connectors.exceptions import SourceApiError
 from onyx.connectors.jira.config import JiraCredentialBinding
 from onyx.connectors.jira.models import JiraGroupPage, JiraIssueIdPage
 from onyx.connectors.jira.utils import JIRA_CLOUD_API_VERSION, JIRA_SERVER_API_VERSION
-from onyx.connectors.outbound_http import connector_http_session
+from onyx.connectors.outbound_http import (
+    SILENT_SOURCE_TIMEOUT_SECONDS,
+    connector_http_session,
+)
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -53,8 +56,7 @@ _JIRA_BULK_FETCH_LIMIT = 100
 _GROUP_PICKER_MAX_RESULTS = 9999
 # Connect and read timeout of each request of the ``fast=True`` client.
 _FAST_TIMEOUT_SECONDS = 10
-# The SDK's defaults, which indexing keeps: no timeout, 3 retries.
-_INDEXING_TIMEOUT_SECONDS: int | None = None
+# The SDK's default, which indexing keeps.
 _INDEXING_MAX_RETRIES = 3
 
 
@@ -264,9 +266,7 @@ class JiraSourceOperations(SourceOperations):
         }
         # The SDK retries a connection error, 429 and 503 with sleeps of up to
         # a minute; the fast client raises at once.
-        timeout: int | None = (
-            _FAST_TIMEOUT_SECONDS if fast else _INDEXING_TIMEOUT_SECONDS
-        )
+        timeout: int = _FAST_TIMEOUT_SECONDS if fast else SILENT_SOURCE_TIMEOUT_SECONDS
         max_retries: int = 0 if fast else _INDEXING_MAX_RETRIES
         auth: dict[str, Any] = (
             {"basic_auth": (credentials[JIRA_USER_EMAIL_KEY], api_token)}

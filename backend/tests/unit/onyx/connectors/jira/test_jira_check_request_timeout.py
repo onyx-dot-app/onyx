@@ -1,7 +1,7 @@
 """The Jira checks' request timeout: checks call the gateway with
 ``fast=True``, whose client times out each request and does not retry, and a
 timeout gives the timed-out row. The default client that indexing uses keeps
-the SDK's defaults (no timeout, 3 retries)."""
+the SDK's 3 retries and has the long timeout of a silent source."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -25,6 +25,7 @@ from onyx.connectors.jira.source_operations import (
     JiraSourceOperations,
     JiraTimeoutError,
 )
+from onyx.connectors.outbound_http import SILENT_SOURCE_TIMEOUT_SECONDS
 
 _SITE_URL = "https://example.atlassian.net"
 _MYSELF_URL = f"{_SITE_URL}/rest/api/3/myself"
@@ -93,12 +94,12 @@ def test_the_fast_client_times_out_requests_and_does_not_retry() -> None:
     assert kwargs["max_retries"] == 0
 
 
-def test_the_indexing_client_keeps_the_sdk_defaults() -> None:
+def test_the_indexing_client_has_the_long_timeout_and_the_sdk_retries() -> None:
     with patch.object(jira_source_operations, "JIRA") as jira_class:
         _real_gateway().get_myself()
 
     kwargs: Mapping[str, Any] = jira_class.call_args.kwargs
-    assert kwargs["timeout"] is None
+    assert kwargs["timeout"] == SILENT_SOURCE_TIMEOUT_SECONDS
     assert kwargs["max_retries"] == 3
 
 

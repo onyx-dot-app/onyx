@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import requests
 from pyairtable import Api as AirtableApi
+from pyairtable import retry_strategy
 from pyairtable.api.types import RecordDict
 from pyairtable.models.schema import TableSchema
 
@@ -31,6 +32,10 @@ from onyx.connectors.models import (
     ImageSection,
     SlimDocument,
     TextSection,
+)
+from onyx.connectors.outbound_http import (
+    SilentSourceTimeoutAdapter,
+    is_silent_source_error,
 )
 from onyx.file_processing.extract_file_text import extract_file_text, get_file_ext
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
@@ -154,7 +159,12 @@ class AirtableConnector(LoadConnector, SlimConnector):
         )
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
-        self._airtable_client = AirtableApi(credentials["airtable_access_token"])
+        client = AirtableApi(credentials["airtable_access_token"])
+        # pyairtable 3.0.1 accepts a timeout but does not use it.
+        client.session.mount(
+            "https://", SilentSourceTimeoutAdapter(max_retries=retry_strategy())
+        )
+        self._airtable_client = client
         return None
 
     @property
@@ -650,8 +660,8 @@ class AirtableConnector(LoadConnector, SlimConnector):
             try:
                 base = self.airtable_client.base(base_id)
                 tables = base.tables()
-            except Exception:
-                if fail_on_error:
+            except Exception as e:
+                if fail_on_error or is_silent_source_error(e):
                     raise
                 logger.exception(
                     "Failed to list tables for base '%s' (%s), skipping.",
@@ -669,8 +679,8 @@ class AirtableConnector(LoadConnector, SlimConnector):
                         table_name_or_id=table.id,
                         base_name=base_name,
                     )
-                except Exception:
-                    if fail_on_error:
+                except Exception as e:
+                    if fail_on_error or is_silent_source_error(e):
                         raise
                     logger.exception(
                         "Failed to index table '%s' (%s) in base '%s' (%s), skipping.",

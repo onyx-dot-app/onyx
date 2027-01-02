@@ -20,6 +20,7 @@ from onyx.connectors.models import (
     HierarchyNode,
     TextSection,
 )
+from onyx.connectors.outbound_http import SILENT_SOURCE_TIMEOUT_SECONDS
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.logger import setup_logger
 
@@ -69,7 +70,9 @@ class GuruConnector(LoadConnector, PollConnector):
 
         current_url = GURU_QUERY_ENDPOINT  # This is how they handle pagination, a different url will be provided
         while True:
-            response = session.get(current_url, params=params)
+            response = session.get(
+                current_url, params=params, timeout=SILENT_SOURCE_TIMEOUT_SECONDS
+            )
             response.raise_for_status()
 
             if response.status_code == 204:
