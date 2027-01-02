@@ -89,7 +89,7 @@ class GroupedRowStore(Generic[Row]):
             unfolded += 1
             if unfolded >= GROUP_FOLD_ROWS:
                 rows, unfolded = self._keep(rows), 0
-        if rows:
+        if current is not None:
             groups.append(self._keep(rows))
         return groups
 
