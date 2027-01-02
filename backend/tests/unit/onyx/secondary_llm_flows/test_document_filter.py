@@ -1,4 +1,6 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from onyx.configs.chat_configs import SECONDARY_LLM_FLOW_TIMEOUT_S
 from onyx.configs.constants import DocumentSource
@@ -9,10 +11,11 @@ from onyx.context.search.models import (
 )
 from onyx.llm.exceptions import LLMTimeoutError
 from onyx.llm.interfaces import LLM
-from onyx.llm.models import AssistantMessage, TextContent
+from onyx.llm.models import AssistantMessage, GenerationOptions, TextContent
 from onyx.secondary_llm_flows.document_filter import (
     classify_section_relevance,
     select_sections_for_expansion,
+    uses_another_model,
 )
 
 
@@ -128,3 +131,108 @@ def test_select_sections_for_expansion_passes_timeout_on_success() -> None:
         invoke.call_args.kwargs["context"].total_timeout_s
         == SECONDARY_LLM_FLOW_TIMEOUT_S
     )
+
+
+def _answer(text: str) -> AssistantMessage:
+    return AssistantMessage(content=[TextContent(text=text)])
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        RuntimeError("429, 529 or 404"),
+        LLMTimeoutError("timed out"),
+        _answer(""),
+        _answer("I cannot help with this request."),
+        _answer("[99]"),
+    ],
+)
+def test_a_failed_selection_is_tried_once_with_the_retry_llm(
+    failure: Exception | AssistantMessage,
+) -> None:
+    sections = [_make_section(index) for index in range(3)]
+    first = MagicMock(side_effect=[failure])
+    second = MagicMock(return_value=_answer("[2]"))
+    primary_llm = _make_llm(second)
+
+    with patch("onyx.secondary_llm_flows.document_filter.SearchPromptBudget") as budget:
+        budget.return_value.fitting_prefix.side_effect = lambda end, build: (
+            end,
+            build(end),
+        )
+        budget.return_value.options = GenerationOptions()
+        selected, _ = select_sections_for_expansion(
+            sections=sections,
+            user_query="q",
+            llm=_make_llm(first),
+            retry_llm=lambda: primary_llm,
+        )
+
+    assert selected == [sections[2]]
+    # The sections must fit the context window of the second model too.
+    budget.assert_called_once_with(primary_llm)
+    first.assert_called_once()
+    second.assert_called_once()
+    # Both calls read the same prompt and together keep to the time of one call.
+    assert first.call_args.args[0].messages[0].text == (
+        second.call_args.args[0].messages[0].text
+    )
+    timeouts = [
+        call.call_args.kwargs["context"].total_timeout_s for call in (first, second)
+    ]
+    assert timeouts[0] == SECONDARY_LLM_FLOW_TIMEOUT_S / 2
+    assert timeouts[1] <= SECONDARY_LLM_FLOW_TIMEOUT_S
+
+
+def test_a_usable_selection_is_not_tried_again() -> None:
+    sections = [_make_section(index) for index in range(3)]
+    retry_llm = MagicMock()
+    selected, _ = select_sections_for_expansion(
+        sections=sections,
+        user_query="q",
+        llm=_make_llm(MagicMock(return_value=_answer("[1]"))),
+        retry_llm=retry_llm,
+    )
+    assert selected == [sections[1]]
+    retry_llm.assert_not_called()
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_the_first_sections_are_selected_when_the_retry_fails_too(
+    refused: bool,
+) -> None:
+    sections = [_make_section(index) for index in range(3)]
+    second = MagicMock(side_effect=RuntimeError("down"))
+    retry_llm = MagicMock(
+        side_effect=RuntimeError("over budget") if refused else [_make_llm(second)]
+    )
+    with patch("onyx.secondary_llm_flows.document_filter.SearchPromptBudget") as budget:
+        budget.return_value.fitting_prefix.side_effect = lambda end, build: (
+            end,
+            build(end),
+        )
+        budget.return_value.options = GenerationOptions()
+        selected, _ = select_sections_for_expansion(
+            sections=sections,
+            user_query="q",
+            llm=_make_llm(MagicMock(side_effect=RuntimeError("down"))),
+            max_sections=2,
+            retry_llm=retry_llm,
+        )
+    assert selected == sections[:2]
+    retry_llm.assert_called_once_with()
+    assert second.call_count == (0 if refused else 1)
+
+
+@pytest.mark.parametrize(
+    ("same_client", "model_id", "another"),
+    [(True, 1, False), (False, 1, False), (False, 2, True)],
+)
+def test_two_clients_of_one_saved_model_are_the_same_model(
+    same_client: bool, model_id: int, another: bool
+) -> None:
+    primary_llm, other = _make_llm(MagicMock()), _make_llm(MagicMock())
+    primary_llm.config.model_configuration_id = 1
+    other.config.model_configuration_id = model_id
+    llm = primary_llm if same_client else other
+    assert uses_another_model(llm, primary_llm) is another

@@ -1,4 +1,5 @@
 from collections.abc import Callable, Generator
+from functools import partial
 
 from ee.onyx.db.search import create_search_query
 from ee.onyx.secondary_llm_flows.query_expansion import expand_keywords
@@ -47,7 +48,11 @@ from onyx.secondary_llm_flows.decision_rerank_expansion import (
     MAX_DECISION_QUESTIONS,
     rank_sections_listwise,
 )
-from onyx.secondary_llm_flows.document_filter import select_sections_for_expansion
+from onyx.secondary_llm_flows.document_filter import (
+    select_sections_for_expansion,
+    uses_another_model,
+)
+from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion,
 )
@@ -63,6 +68,7 @@ from onyx.utils.fleet_query_telemetry import QueryMode, telemetry_query
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -126,6 +132,18 @@ def _select_with_decision_model(
     # A stable sort keeps retrieval order among equal probabilities.
     ranked = sorted(zip(pool, scores, strict=True), key=lambda item: -item[1])
     return [section for section, _ in ranked[:TARGET_NUM_SECTIONS_FOR_LLM_SELECTION]]
+
+
+def _within_cost_limit(llm: LLM) -> LLM:
+    with get_session_with_current_tenant() as db_session:
+        check_llm_cost_limit_for_provider(
+            db_session=db_session,
+            tenant_id=get_current_tenant_id(),
+            llm_provider_api_key=llm.config.api_key,
+            provider=llm.config.model_provider,
+            custom_config=llm.config.custom_config,
+        )
+    return llm
 
 
 @telemetry_query(mode=QueryMode.SEARCH)
@@ -321,6 +339,11 @@ def stream_search_query(
                     max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
                     try_to_fill_to_max=True,
                     enforce_llm_input_budget=selection_llm is not primary_llm,
+                    retry_llm=(
+                        partial(_within_cost_limit, primary_llm)
+                        if uses_another_model(selection_llm, primary_llm)
+                        else None
+                    ),
                 )
             # Extract unique document IDs from selected sections (may be empty)
             llm_selected_doc_ids = list(

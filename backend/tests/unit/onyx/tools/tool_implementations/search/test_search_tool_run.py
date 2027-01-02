@@ -35,12 +35,14 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
+    GenerationOptions,
     TextContent,
     ToolCall,
     ToolResult,
     ToolResultMessage,
     UserMessage,
 )
+from onyx.secondary_llm_flows.document_filter import select_sections_for_expansion
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.search.constants import (
     ANALYZED_QUERY_MAX_CHARS,
@@ -1135,6 +1137,7 @@ def _run_selection(
     expand_effect: Callable[..., InferenceSection] = lambda **kwargs: kwargs["section"],
     published: list[tuple[ToolProgress, str]] | None = None,
     before_teardown: Callable[[], None] | None = None,
+    select_effect: Callable[..., Any] | None = None,
 ) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
     """Run a search that reaches selection; returns the mocks for LLM selection,
     expansion, overlap merging and search-doc conversion. `before_teardown`
@@ -1150,6 +1153,7 @@ def _run_selection(
         patch(
             f"{MODULE}.select_sections_for_expansion",
             return_value=(sections[:2], None),
+            side_effect=select_effect,
         ) as select,
         patch(
             f"{MODULE}.expand_section_with_context", side_effect=expand_effect
@@ -1240,6 +1244,61 @@ def test_decision_rerank_failure_falls_back_to_llm_selection() -> None:
         if call.kwargs["decision_client"] is None
     }
     assert llm_expanded == {"doc-0", "doc-1"}
+
+
+@pytest.mark.parametrize("over_budget", [False, True])
+def test_a_failed_selection_model_hands_the_search_to_the_primary_model(
+    over_budget: bool,
+) -> None:
+    """The primary model selects, and the expansion does not wait on the failed
+    model again. Without budget for it, the first sections are kept."""
+    selection_llm, primary_llm = MagicMock(), MagicMock()
+    selection_llm.invoke.side_effect = RuntimeError("model not found")
+    primary_llm.invoke.return_value = AssistantMessage(
+        content=[TextContent(text="[3]")]
+    )
+    tool = _make_tool(
+        selection_llm_factory=MagicMock(return_value=selection_llm),
+        primary_llm_cost_checked=False,
+    )
+    tool.llm = primary_llm
+    sections = [_section(f"doc-{index}") for index in range(5)]
+    with (
+        patch(f"{MODULE}.check_llm_cost_limit_for_provider") as cost,
+        patch("onyx.secondary_llm_flows.document_filter.SearchPromptBudget") as budget,
+    ):
+        cost.side_effect = (
+            OnyxError(OnyxErrorCode.RATE_LIMITED, "over budget")
+            if over_budget
+            else None
+        )
+        budget.return_value.fitting_prefix.side_effect = lambda end, build: (
+            end,
+            build(end),
+        )
+        budget.return_value.options = GenerationOptions()
+        _, expand, merge, _ = _run_selection(
+            tool,
+            sections,
+            MagicMock(),
+            None,
+            select_effect=select_sections_for_expansion,
+        )
+
+    picked = [s.center_chunk.document_id for s in merge.call_args.args[0]]
+    assert picked == (
+        [f"doc-{index}" for index in range(5)] if over_budget else ["doc-3"]
+    )
+    selection_llm.invoke.assert_called_once()
+    assert primary_llm.invoke.call_count == (0 if over_budget else 1)
+    used = selection_llm if over_budget else primary_llm
+    assert expand.call_count == len(picked)
+    assert {
+        call.kwargs["section"].center_chunk.document_id: call.kwargs["llm"]
+        for call in expand.mock_calls
+    } == dict.fromkeys(picked, used)
+    # The chat model's window can be the smaller one.
+    assert all(call.kwargs["enforce_llm_input_budget"] for call in expand.mock_calls)
 
 
 def test_decision_client_is_the_search_selection_decision_client() -> None:

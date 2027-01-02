@@ -84,7 +84,7 @@ SearchTool._run -> SearchTool.search
        + at most one _run_slack_search lane              [[federated-search]]
   -> weighted_reciprocal_rank_fusion -> merge_individual_chunks (num_hits cap)
   -> _trim_sections_by_tokens
-     -> select_sections_for_expansion (one LLM call)
+     -> select_sections_for_expansion (one LLM call, a second one if it fails)
   -> expand_section_with_context per section (parallel)
   -> merge_overlapping_sections -> convert_inference_sections_to_llm_string
 ```
@@ -153,8 +153,12 @@ which has no request policy. A chat model as the default uses LLM selection.
 query processing use the agent's primary model. LLM selection and relevance
 classification use `selection_llm`, which resolves lazily from the
 SEARCH_SELECTION default after retrieval returns sections. If that fails or
-is unset, it uses the primary model. Chat checks the primary provider's cost
-limit at turn start (`chat/process_message.py`). The tool checks it itself,
+is unset, it uses the primary model. When the selection call fails or gives no
+usable answer, the primary model gets one try if its cost limit allows it, in
+the rest of the same time limit, and then also classifies (`retry_llm` of
+`backend/onyx/secondary_llm_flows/document_filter.py:select_sections_for_expansion`).
+Without that try, or when it fails too, the first sections stay. Chat checks the
+primary provider's cost limit at turn start (`chat/process_message.py`). The tool checks it itself,
 once per call, only when a `/search` caller skipped that check
 (`primary_llm_cost_checked`). The Slack lane shares that check, and a failure
 skips only that lane. When a separate selection

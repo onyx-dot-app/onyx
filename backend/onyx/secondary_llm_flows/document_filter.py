@@ -1,5 +1,8 @@
 import json
 import re
+import time
+from collections.abc import Callable
+from functools import partial
 
 from onyx.configs.chat_configs import SECONDARY_LLM_FLOW_TIMEOUT_S
 from onyx.context.search.models import (
@@ -242,6 +245,15 @@ def _parse_section_ids(llm_response: str) -> tuple[list[str], set[str]]:
     return section_ids, sections_with_exclamation
 
 
+def uses_another_model(llm: LLM, primary_llm: LLM) -> bool:
+    """Two clients can run the same saved model; a retry with it gains nothing."""
+    return (
+        llm is not primary_llm
+        and llm.config.model_configuration_id
+        != primary_llm.config.model_configuration_id
+    )
+
+
 def select_sections_for_expansion(
     sections: list[InferenceSection],
     user_query: str,
@@ -250,6 +262,7 @@ def select_sections_for_expansion(
     max_chunks_per_section: int | None = MAX_CHUNKS_FOR_RELEVANCE,
     try_to_fill_to_max: bool = False,
     enforce_llm_input_budget: bool = False,
+    retry_llm: Callable[[], LLM] | None = None,
 ) -> tuple[list[InferenceSection], list[str] | None]:
     """Use LLM to select the most relevant document sections for expansion.
 
@@ -259,10 +272,13 @@ def select_sections_for_expansion(
         llm: LLM instance to use for selection
         max_sections: Maximum number of sections to select (default: 10)
         max_chunks_per_section: Maximum chunks to consider per section (default: MAX_CHUNKS_FOR_RELEVANCE)
+        retry_llm: Gives the LLM that gets one try after `llm` fails. It can
+            raise to refuse the try. Both tries share the time of one.
 
     Returns:
         A tuple of:
-        - Filtered list of InferenceSection objects selected by the LLM
+        - Filtered list of InferenceSection objects selected by the LLM, or the
+          first `max_sections` when no LLM gave a usable answer
         - List of document IDs for sections marked with "!" by the LLM, or None if none.
           Note: The "!" marker support exists in parsing but is not currently used because
           the prompt does not instruct the LLM to use it.
@@ -270,6 +286,45 @@ def select_sections_for_expansion(
     if not sections:
         return [], None
 
+    select = partial(
+        _select_with_llm,
+        sections,
+        user_query,
+        max_sections=max_sections,
+        max_chunks_per_section=max_chunks_per_section,
+        try_to_fill_to_max=try_to_fill_to_max,
+    )
+    deadline = time.monotonic() + SECONDARY_LLM_FLOW_TIMEOUT_S
+    selected = select(
+        llm=llm,
+        enforce_llm_input_budget=enforce_llm_input_budget,
+        # A stalled model leaves half of the time to the retry.
+        timeout_s=SECONDARY_LLM_FLOW_TIMEOUT_S / (2 if retry_llm else 1),
+    )
+    if selected is None and retry_llm is not None:
+        try:
+            selected = select(
+                llm=retry_llm(),
+                enforce_llm_input_budget=True,
+                timeout_s=deadline - time.monotonic(),
+            )
+        except Exception:
+            logger.warning("Document selection was not tried again", exc_info=True)
+    return selected or (sections[:max_sections], None)
+
+
+def _select_with_llm(
+    sections: list[InferenceSection],
+    user_query: str,
+    *,
+    llm: LLM,
+    max_sections: int,
+    max_chunks_per_section: int | None,
+    try_to_fill_to_max: bool,
+    enforce_llm_input_budget: bool,
+    timeout_s: float,
+) -> tuple[list[InferenceSection], list[str] | None] | None:
+    """One selection call; None when it fails or its answer names no section."""
     section_map: dict[str, InferenceSection] = {}
     sections_dict: list[dict[str, str | int | list[str]]] = []
 
@@ -378,7 +433,7 @@ def select_sections_for_expansion(
                     break
             else:
                 logger.warning("Search selection prompt exceeds its input budget")
-                return sections[:max_sections], None
+                return None
     else:
         request = build_request(sections_dict)
 
@@ -386,17 +441,15 @@ def select_sections_for_expansion(
         response = llm.invoke(
             request,
             context=GenerationContext(
-                total_timeout_s=SECONDARY_LLM_FLOW_TIMEOUT_S,
+                total_timeout_s=timeout_s,
                 flow=LLMFlow.SELECT_SECTIONS_FOR_EXPANSION,
             ),
         )
         llm_response = response.text
 
         if not llm_response:
-            logger.warning(
-                "LLM returned empty response for document selection, returning first max_sections"
-            )
-            return sections[:max_sections], None
+            logger.warning("LLM returned empty response for document selection")
+            return None
 
         section_ids, sections_with_exclamation = _parse_section_ids(llm_response)
 
@@ -404,7 +457,7 @@ def select_sections_for_expansion(
             logger.warning(
                 "Could not parse section IDs from LLM response: %s", llm_response
             )
-            return sections[:max_sections], None
+            return None
 
         # Filter sections based on LLM selection
         # Skip out-of-range IDs and don't count them toward max_sections
@@ -442,10 +495,8 @@ def select_sections_for_expansion(
                 break
 
         if not selected_sections:
-            logger.warning(
-                "No valid sections selected from LLM response, returning first max_sections"
-            )
-            return sections[:max_sections], None
+            logger.warning("No valid sections selected from LLM response")
+            return None
 
         selected_document_ids = [
             section.center_chunk.document_id for section in selected_sections
@@ -464,4 +515,4 @@ def select_sections_for_expansion(
 
     except Exception as e:
         logger.error("Error calling LLM for document selection: %s", e)
-        return sections[:max_sections], None
+        return None
