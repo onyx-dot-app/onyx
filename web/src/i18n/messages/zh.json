@@ -12500,11 +12500,6 @@
           "text": "其他模型仍可使用。"
         }
       },
-      "resubmit": {
-        "regenerateButton": {
-          "label": "重试"
-        }
-      },
       "text": {
         "thinkingPlaceholder": {
           "text": "思考中..."

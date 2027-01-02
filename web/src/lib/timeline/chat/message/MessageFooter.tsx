@@ -81,42 +81,39 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      <Section
-        flexDirection="row"
-        justifyContent={align}
-        alignItems="center"
-        width="fit"
-        height="fit"
-        // The time keeps 0.5rem from the actions before it and the items after
-        // it; the actions sit closer together in their own group.
-        gap={2}
-        id={id}
-        data-testid={testId}
-        // Every toolbar but the user's punches in by 0.5rem, at the line's
-        // start in either direction: Section's padding is physical.
-        className={cn(
-          MESSAGE_ACTION_SIZING,
-          // Under a reply the band sits 0.625rem lower, inside the gap to
-          // the next message, which stays 4rem.
-          align === "start" && "ms-2 mt-2.5 -mb-2.5",
-          className
-        )}
-      >
-        {align === "end" && time}
-        {children && (
-          <Section
-            flexDirection="row"
-            alignItems="center"
-            width="fit"
-            height="fit"
-            gap={0.5}
-          >
-            {children}
-          </Section>
-        )}
-        {trailing}
-        {align === "start" && time}
-      </Section>
+      {/* Under a reply or a notice the band keeps 0.5rem from the line's
+          start and 0.625rem from the content above it. The classes are
+          logical; Section's padding is physical. */}
+      <div className={cn("w-fit", align === "start" && "ps-2 pt-2.5")}>
+        <Section
+          flexDirection="row"
+          justifyContent={align}
+          alignItems="center"
+          width="fit"
+          height="fit"
+          // The time keeps 0.5rem from the actions before it and the items after
+          // it; the actions sit closer together in their own group.
+          gap={2}
+          id={id}
+          data-testid={testId}
+          className={cn(MESSAGE_ACTION_SIZING, className)}
+        >
+          {align === "end" && time}
+          {children && (
+            <Section
+              flexDirection="row"
+              alignItems="center"
+              width="fit"
+              height="fit"
+              gap={0.5}
+            >
+              {children}
+            </Section>
+          )}
+          {trailing}
+          {align === "start" && time}
+        </Section>
+      </div>
     </Hoverable.Item>
   );
 }

@@ -1104,9 +1104,10 @@ export class ChatPage {
     const failedRow = this.messageRows.nth(row);
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
-    await expect(
-      failedRow.getByRole("button", { name: "Retry", exact: true })
-    ).toHaveCount(canRegenerate ? 1 : 0);
+    // The failed answer has partial text, so Regenerate is in its toolbar.
+    await expect(failedRow.getByTestId("AgentMessage/regenerate")).toHaveCount(
+      canRegenerate ? 1 : 0
+    );
   }
 
   async expectRowText(row: number, text: string): Promise<void> {

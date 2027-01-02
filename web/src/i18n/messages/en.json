@@ -12500,11 +12500,6 @@
           "text": "Other models are still available."
         }
       },
-      "resubmit": {
-        "regenerateButton": {
-          "label": "Retry"
-        }
-      },
       "text": {
         "thinkingPlaceholder": {
           "text": "Thinking..."

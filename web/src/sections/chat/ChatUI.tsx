@@ -16,7 +16,10 @@ import type { MessageTreeState } from "@/app/app/services/messageTree";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
+import {
+  ErrorBanner,
+  type ErrorCardProps,
+} from "@/lib/timeline/chat/message/ErrorBanner";
 import type { MinimalAgent } from "@/lib/agents/types";
 import AnswerAgentLabel, {
   withLoadableImage,
@@ -82,6 +85,19 @@ const SAVED_ROW_NEIGHBORS = 4;
 // Stable fallbacks to avoid changing prop identities on each render
 const EMPTY_DOCS: OnyxDocument[] = [];
 const EMPTY_CHILDREN_IDS: number[] = [];
+
+/** The error of a response that failed after some of it showed. */
+function failureOf(message: Message): ErrorCardProps | undefined {
+  if (message.type !== "error" || message.packets.length === 0) {
+    return undefined;
+  }
+  return {
+    error: message.errorMessage ?? "",
+    errorCode: message.errorCode ?? undefined,
+    details: message.errorDetails ?? undefined,
+    stackTrace: message.stackTrace,
+  };
+}
 
 function setScrollTop(root: HTMLElement, top: number) {
   root.scrollTop = top;
@@ -542,20 +558,20 @@ const ChatUI = React.memo(function ChatUI({
               }
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
-              // A failed response keeps its toolbar under its text; the error
-              // follows the toolbar.
               // A response that its agents' results continue has no toolbar.
               timeSent={
                 continued || pendingFooter ? undefined : message.timeSent
               }
               hideFooter={replaying || continued || pendingFooter}
-              followedByNotice={message.type === "error"}
+              // A response that failed after some of it showed ends with the
+              // error's card, before its toolbar.
+              failure={failureOf(message)}
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
               contextCompacted={message.contextCompacted}
             />
           )}
-          {message.type === "error" && (
+          {message.type === "error" && message.packets.length === 0 && (
             <ErrorBanner
               resubmit={canResubmitError ? onResubmit : undefined}
               error={message.errorMessage ?? ""}
@@ -563,11 +579,7 @@ const ChatUI = React.memo(function ChatUI({
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
               stackTrace={message.stackTrace}
-              // With response text above, that text's toolbar has the time.
-              timeSent={
-                message.packets.length > 0 ? undefined : message.timeSent
-              }
-              hideFooter={message.packets.length > 0}
+              timeSent={message.timeSent}
               alwaysShowFooter={i === messages.length - 1}
             />
           )}

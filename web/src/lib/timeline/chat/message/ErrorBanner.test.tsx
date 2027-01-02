@@ -1,5 +1,8 @@
 import { act, render, screen } from "@tests/setup/test-utils";
-import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
+import {
+  ErrorBanner,
+  ErrorCard,
+} from "@/lib/timeline/chat/message/ErrorBanner";
 import { RATE_LIMITED_ERROR_CODE } from "@/app/app/types";
 import type { SalesHandoff } from "@/lib/playground-sales/types";
 import {
@@ -123,19 +126,40 @@ describe("error banner copy button", () => {
     expect(copyButton()).toBeInTheDocument();
   });
 
-  test("under response text, only an error with a stack trace keeps its copy button", () => {
-    const { unmount } = render(
-      <ErrorBanner error="The model did not answer." hideFooter />
-    );
+  test("the card alone, as under response text, keeps the copy button of a stack trace", () => {
+    const { unmount } = render(<ErrorCard error="The model did not answer." />);
     expect(copyButton()).toBeNull();
     unmount();
-    render(
-      <ErrorBanner
-        error="The model did not answer."
-        stackTrace="at a"
-        hideFooter
-      />
-    );
+    render(<ErrorCard error="The model did not answer." stackTrace="at a" />);
     expect(copyButton()).toBeInTheDocument();
+  });
+});
+
+describe("error banner toolbar", () => {
+  const regenerate = () => screen.queryByTestId("chat-error-banner/regenerate");
+
+  test("a retryable error has Regenerate in its toolbar and no Retry button", () => {
+    const resubmit = jest.fn();
+    render(
+      <ErrorBanner error="The model did not answer." resubmit={resubmit} />
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    regenerate()?.click();
+    expect(resubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["an error that cannot be sent again", {}],
+    [
+      "an error marked not retryable",
+      { resubmit: jest.fn(), isRetryable: false },
+    ],
+    [
+      "a usage limit",
+      { resubmit: jest.fn(), errorCode: RATE_LIMITED_ERROR_CODE },
+    ],
+  ])("%s has no Regenerate", (_name, props) => {
+    render(<ErrorBanner error="The model did not answer." {...props} />);
+    expect(regenerate()).toBeNull();
   });
 });

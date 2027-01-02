@@ -61,11 +61,16 @@ import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor
 import { useRefreshHostedPages } from "@/lib/hostedPages/hooks";
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
+import {
+  ErrorCard,
+  NoticeCard,
+  type ErrorCardProps,
+} from "@/lib/timeline/chat/message/ErrorBanner";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { Button, MessageCard, Text, Hoverable } from "@opal/components";
+import { Button, Text, Hoverable } from "@opal/components";
 import { SvgClock, SvgHourglass, SvgRefreshCw } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";
@@ -118,9 +123,9 @@ export interface AgentMessageProps {
   hideFooter?: boolean;
   /** Show the footer at all times, not only on hover (the latest answer). */
   alwaysShowFooter?: boolean;
-  /** Followed by a notice, such as an error, that brings its own toolbar:
-   *  no empty toolbar band is kept under this message. */
-  followedByNotice?: boolean;
+  /** The error that ended this response after some of it showed. Its card is
+   *  the last item of the response, before the toolbar. */
+  failure?: ErrorCardProps;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
   /** The saved response says that the chat summarized its older messages
@@ -174,7 +179,10 @@ function arePropsEqual(
     prev.processingDurationSeconds === next.processingDurationSeconds &&
     prev.timeSent === next.timeSent &&
     prev.hideFooter === next.hideFooter &&
-    prev.followedByNotice === next.followedByNotice &&
+    prev.failure?.error === next.failure?.error &&
+    prev.failure?.errorCode === next.failure?.errorCode &&
+    prev.failure?.details === next.failure?.details &&
+    prev.failure?.stackTrace === next.failure?.stackTrace &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS &&
     prev.contextCompacted === next.contextCompacted
@@ -198,7 +206,7 @@ const AgentMessage = React.memo(function AgentMessage({
   processingDurationSeconds,
   timeSent,
   hideFooter,
-  followedByNotice = false,
+  failure,
   alwaysShowFooter,
   disableTTS,
   contextCompacted: savedContextCompacted = false,
@@ -609,10 +617,8 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "timed-out",
         node: (
-          <MessageCard
+          <NoticeCard
             variant="warning"
-            outerPadding={1}
-            innerPadding={1}
             icon={SvgClock}
             title={t("agentMessage.timedOut.text")}
           />
@@ -624,14 +630,19 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "approval-expired",
         node: (
-          <MessageCard
+          <NoticeCard
             variant="warning"
-            outerPadding={1}
-            innerPadding={1}
             icon={SvgHourglass}
             title={t("agentMessage.approvalExpired.text")}
           />
         ),
+      });
+    }
+    if (failure) {
+      lines.push({
+        kind: "notice",
+        key: "failure",
+        node: <ErrorCard {...failure} />,
       });
     }
     return lines;
@@ -1201,7 +1212,7 @@ const AgentMessage = React.memo(function AgentMessage({
               })}
             />
             {footer ||
-              (!followedByNotice && (!hideFooter || timeSent) && (
+              ((!hideFooter || timeSent) && (
                 <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
               ))}
             {/* At the end of the response, live and after a reload: the

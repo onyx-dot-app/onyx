@@ -12500,11 +12500,6 @@
           "text": "다른 모델은 계속 사용할 수 있습니다."
         }
       },
-      "resubmit": {
-        "regenerateButton": {
-          "label": "다시 시도"
-        }
-      },
       "text": {
         "thinkingPlaceholder": {
           "text": "생각 중..."

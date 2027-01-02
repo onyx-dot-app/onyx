@@ -369,7 +369,7 @@ test.each([
   ["a retryable failure", {}, true],
   ["a rate-limited failure", { errorCode: "RATE_LIMITED" }, false],
 ])(
-  "the partial text of %s offers Regenerate as Retry does",
+  "the partial text of %s offers Regenerate only when it can be sent again",
   async (_name, error, offered) => {
     act(() =>
       useChatSessionStore.getState().updateSessionData("session", {
