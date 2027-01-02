@@ -5,6 +5,7 @@ import {
   SvgAzure,
   SvgBitbucket,
   SvgBox,
+  SvgCalculatorLib,
   SvgClickUp,
   SvgCloudflare,
   SvgCoda,
@@ -143,6 +144,11 @@ const BRANDS: readonly Brand[] = [
   },
   { icon: SvgAzure, hosts: ["azure.com"], names: ["azure"] },
   { icon: SvgAWS, hosts: ["amazonaws.com"], names: ["aws"] },
+  {
+    icon: SvgCalculatorLib,
+    hosts: ["calculatorlib.com"],
+    names: ["calculatorlib"],
+  },
 ];
 
 interface LogoSource {
