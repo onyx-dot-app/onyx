@@ -32,6 +32,7 @@ class WebSearchProviderType(str, Enum):
     TAVILY = "tavily"
     FIRECRAWL = "firecrawl"
     PARALLEL = "parallel"
+    CONTEXT_DEV = "context_dev"
 
 
 class WebContentProviderType(str, Enum):

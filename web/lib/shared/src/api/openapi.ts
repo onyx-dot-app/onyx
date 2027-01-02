@@ -30786,7 +30786,7 @@ export interface components {
          * WebSearchProviderType
          * @enum {string}
          */
-        WebSearchProviderType: "google_pse" | "serper" | "exa" | "searxng" | "brave" | "tavily" | "firecrawl" | "parallel";
+        WebSearchProviderType: "google_pse" | "serper" | "exa" | "searxng" | "brave" | "tavily" | "firecrawl" | "parallel" | "context_dev";
         /** WebSearchProviderUpsertRequest */
         WebSearchProviderUpsertRequest: {
             /**
