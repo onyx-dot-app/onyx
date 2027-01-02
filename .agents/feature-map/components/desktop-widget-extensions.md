@@ -378,9 +378,7 @@ panel picks up the new session when the user returns.
    `extensions/chrome/src/pages/panel.js:handleMessage` accepts a message only
    from the window of its own iframe and from `getIframeOrigin()`.
    `extensions/chrome/src/pages/onyx_home.js` checks `getOnyxOrigin`. Neither
-   falls back to `"*"`. The new-tab messages `PREFERENCES_UPDATED` and
-   `LOAD_NEW_PAGE` have no sender in the web app, so the origin check is their
-   only guard. A failed check must reject the message.
+   falls back to `"*"`. A failed check must reject the message.
 12. `widget-send-waits-for-idle` **The end of the stream does not enable
     Send.** `widget/src/widget.ts:OnyxChatWidget.sendMessage` polls
     `widget/src/services/api-service.ts:ApiService.waitForSessionIdle` before a
