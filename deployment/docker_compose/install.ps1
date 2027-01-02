@@ -64,7 +64,7 @@ function Test-Interactive {
 function Prompt-OrDefault {
     param([string]$PromptText, [string]$DefaultValue)
     if (-not (Test-Interactive)) { return $DefaultValue }
-    $reply = Read-Host $PromptText
+    $reply = if ($PromptText) { Read-Host $PromptText } else { Read-Host }
     if ([string]::IsNullOrWhiteSpace($reply)) { return $DefaultValue }
     return $reply
 }
