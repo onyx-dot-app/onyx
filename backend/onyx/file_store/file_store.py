@@ -7,6 +7,7 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from functools import partial, reduce
 from io import BytesIO
@@ -94,6 +95,30 @@ def content_byte_size(file_content: object) -> int | None:
     return None
 
 
+class RecordSlotClosedError(Exception):
+    """Another save that shares the slot failed while it held it."""
+
+
+class RecordSlot:
+    """Lets saves that run side by side use the database one at a time. When
+    one of them fails there, the ones that still wait give up."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._closed = False
+
+    @contextmanager
+    def hold(self) -> Iterator[None]:
+        with self._lock:
+            if self._closed:
+                raise RecordSlotClosedError("Another file of this upload failed")
+            try:
+                yield
+            except BaseException:
+                self._closed = True
+                raise
+
+
 def record_uploaded_object(
     *,
     file_id: str,
@@ -105,6 +130,7 @@ def record_uploaded_object(
     bucket_name: str,
     object_key: str,
     db_session: Session | None,
+    record_slot: RecordSlot | None = None,
     delete_object: Callable[[], None],
 ) -> None:
     """Writes and commits the record of an object that save_file uploaded.
@@ -114,38 +140,54 @@ def record_uploaded_object(
     that sanitizes to the same key. A failed write or commit rolls back the
     caller's `db_session`, and the cleanup lookup runs on it."""
     try:
-        with get_session_with_current_tenant_if_none(db_session) as session:
-            upsert_filerecord(
-                file_id=file_id,
-                display_name=display_name or file_id,
-                file_origin=file_origin,
-                file_type=file_type,
-                bucket_name=bucket_name,
-                object_key=object_key,
-                db_session=session,
-                file_metadata=file_metadata,
-                file_size=file_size,
-            )
-            session.commit()
-    except Exception:
+        with record_slot.hold() if record_slot else nullcontext():
+            try:
+                with get_session_with_current_tenant_if_none(db_session) as session:
+                    upsert_filerecord(
+                        file_id=file_id,
+                        display_name=display_name or file_id,
+                        file_origin=file_origin,
+                        file_type=file_type,
+                        bucket_name=bucket_name,
+                        object_key=object_key,
+                        db_session=session,
+                        file_metadata=file_metadata,
+                        file_size=file_size,
+                    )
+                    session.commit()
+            except Exception:
+                try:
+                    # The caller's session can stay bound to its connection after the
+                    # rollback, so the lookup reuses it instead of waiting on the pool.
+                    if db_session is not None:
+                        db_session.rollback()
+                    with get_session_with_current_tenant_if_none(
+                        db_session
+                    ) as cleanup_session:
+                        referenced = get_object_keys_with_records(
+                            bucket_name, [object_key], cleanup_session
+                        )
+                    if not referenced:
+                        delete_object()
+                except Exception:
+                    logger.warning(
+                        "Failed to delete orphaned object %s/%s after the record "
+                        "write for file %s failed",
+                        bucket_name,
+                        object_key,
+                        file_id,
+                        exc_info=True,
+                    )
+                raise
+    except RecordSlotClosedError:
+        # No record was written, so nothing can point at the object.
         try:
-            # The caller's session can stay bound to its connection after the
-            # rollback, so the lookup reuses it instead of waiting on the pool.
-            if db_session is not None:
-                db_session.rollback()
-            with get_session_with_current_tenant_if_none(db_session) as cleanup_session:
-                referenced = get_object_keys_with_records(
-                    bucket_name, [object_key], cleanup_session
-                )
-            if not referenced:
-                delete_object()
+            delete_object()
         except Exception:
             logger.warning(
-                "Failed to delete orphaned object %s/%s after the record "
-                "write for file %s failed",
+                "Failed to delete object %s/%s of an upload that failed",
                 bucket_name,
                 object_key,
-                file_id,
                 exc_info=True,
             )
         raise
@@ -405,6 +447,7 @@ class FileStore(ABC):
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
         db_session: Session | None = None,
+        record_slot: RecordSlot | None = None,
     ) -> str:
         """
         Save a file to the blob store
@@ -421,6 +464,8 @@ class FileStore(ABC):
                       it exactly once, after the record is written, so a
                       `before_commit` hook on it runs in the record's
                       transaction. If not provided, a new session is used.
+        - record_slot: Shared by saves that run side by side, so that they
+                       use one database connection at a time.
 
         Returns:
             The unique ID of the file that was saved.
@@ -973,6 +1018,7 @@ class S3BackedFileStore(PresignableFileStore):
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
         db_session: Session | None = None,
+        record_slot: RecordSlot | None = None,
     ) -> str:
         if file_id is None:
             file_id = str(uuid.uuid4())
@@ -1026,6 +1072,7 @@ class S3BackedFileStore(PresignableFileStore):
             bucket_name=bucket_name,
             object_key=s3_key,
             db_session=db_session,
+            record_slot=record_slot,
             delete_object=delete_upload,
         )
 

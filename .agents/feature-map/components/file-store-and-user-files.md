@@ -108,6 +108,13 @@ points at that object, then raises the original error. The S3 store also
 deletes the copy in the legacy MinIO store ([[#minio-dual-store]]). The Postgres
 store writes its large object in the record's transaction.
 
+**The files of one upload are stored side by side.**
+`server/documents/upload_saves.py:run_upload_saves` runs the saves on the
+request thread and on 8 helper threads that the process shares. The saves of
+one upload share a `RecordSlot`, so they use one database connection at a
+time. Files above 8 MB stay on the request thread, one at a time. The entries
+of a zip are stored one after the other.
+
 `upsert_filerecord` also stamps a blob saved during a `USAGE_ONLY` incognito
 turn with its session id (`CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR`, set by
 `chat/execution.py:start_chat_turn`). The incognito cleanup finds blobs only

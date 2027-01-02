@@ -40,6 +40,7 @@ from onyx.file_store.file_store import (
     TRANSIENT_STORAGE_STATUS,
     PresignableFileStore,
     PresignedUrlsNotSupportedError,
+    RecordSlot,
     content_byte_size,
     presign_expiry,
     record_uploaded_object,
@@ -260,6 +261,7 @@ class AzureBlobBackedFileStore(PresignableFileStore):
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
         db_session: Session | None = None,
+        record_slot: RecordSlot | None = None,
     ) -> str:
         from azure.storage.blob import ContentSettings
 
@@ -296,6 +298,7 @@ class AzureBlobBackedFileStore(PresignableFileStore):
             bucket_name=self._container_name,
             object_key=object_key,
             db_session=db_session,
+            record_slot=record_slot,
             delete_object=blob_client.delete_blob,
         )
 
