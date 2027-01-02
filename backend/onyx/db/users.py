@@ -1,5 +1,5 @@
 import datetime
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
@@ -396,6 +396,45 @@ def get_all_users(
             )
         )
     return db_session.scalars(stmt).unique().all()
+
+
+class UserIdentityRow(BaseModel):
+    """The columns that show a user to other users."""
+
+    id: UUID
+    email: str
+    personal_name: str | None
+    preferred_name: str | None
+    profile_image_file_id: str | None
+
+
+def get_user_identities_by_email(
+    db_session: Session, emails: Collection[str]
+) -> dict[str, UserIdentityRow]:
+    """The identity columns of the users with these emails, by email, without
+    loading users. An email with no user has no entry."""
+    if not emails:
+        return {}
+    columns = User.__table__.c
+    rows = db_session.execute(
+        select(
+            columns.id,
+            columns.email,
+            columns.personal_name,
+            columns.preferred_name,
+            columns.profile_image_file_id,
+        ).where(columns.email.in_(emails))
+    ).all()
+    return {
+        row.email: UserIdentityRow(
+            id=row.id,
+            email=row.email,
+            personal_name=row.personal_name,
+            preferred_name=row.preferred_name,
+            profile_image_file_id=row.profile_image_file_id,
+        )
+        for row in rows
+    }
 
 
 def get_all_user_emails(

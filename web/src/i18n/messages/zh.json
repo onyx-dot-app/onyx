@@ -6845,30 +6845,41 @@
           "label": "未归属"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "所有模型"
-        },
-        "allProviders": {
-          "label": "所有提供商"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · 系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "emptyDescription": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "error": {
-          "title": "无法加载此期间的系统用量。"
-        },
-        "title": "系统用量"
+        "description": "{appName} 在后台运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
+        "title": "系统"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "单日支出最高",
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
         "spend": {
+          "detail": "后台 LLM 活动",
           "label": "系统支出"
         },
         "tokens": {
-          "label": "总 Token 数"
+          "detail": "输入(包括缓存读取)和输出",
+          "label": "系统 Token 数"
+        },
+        "topCategory": {
+          "detail": "按类别支出最高",
+          "label": "最高类别"
+        },
+        "topModel": {
+          "detail": "按模型支出最高",
+          "label": "最高模型"
         },
         "unattributed": {
+          "detail": "未记录功能的用量",
           "label": "未归属支出"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "类别"
-          },
-          "input": {
-            "header": "输入"
-          },
-          "output": {
-            "header": "输出"
-          },
-          "spend": {
-            "header": "支出"
-          },
-          "tokens": {
-            "header": "Token"
           }
-        },
-        "empty": {
-          "description": "没有符合当前筛选条件的系统用量。"
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · 费用根据记录的模型用量计算。",
-        "emptyDescription": "所选期间内每位用户的支出和 token 用量。",
-        "error": {
-          "title": "加载此期间的用量失败。"
-        },
-        "title": "用量概览"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} 位用户有记录",
+          "detail": "有用量记录的用户",
           "label": "活跃用户"
         },
+        "busiestDay": {
+          "detail": "单日支出最高",
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
+        "topModel": {
+          "detail": "按模型支出最高",
+          "label": "最高模型"
+        },
         "topSpender": {
-          "label": "支出最高的用户",
-          "noSpend": "未记录支出"
+          "detail": "此期间支出最高",
+          "label": "支出最高的用户"
         },
         "totalTokens": {
           "detail": "输入（含缓存读取）和输出",
-          "label": "token 总数"
+          "label": "用户 Token 数"
         },
         "workspaceSpend": {
           "detail": "所有列出用户的合计",
-          "label": "工作区支出"
+          "label": "用户支出"
         }
       },
       "users": {
-        "description": "按支出从高到低排序。请先筛选列表，再选择用户查看完整明细。",
-        "empty": {
-          "description": "此期间没有用量记录。"
-        },
+        "description": "由用户发起的 LLM 活动。例如聊天消息和智能体运行。",
         "title": "用户"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "用户"
           }
         },
-        "empty": {
-          "description": "没有符合当前筛选条件的用量。"
-        },
-        "filters": {
-          "allFlows": {
-            "label": "所有流程"
-          },
-          "allModels": {
-            "label": "所有模型"
-          }
-        },
         "row": {
           "ariaLabel": "查看 {email} 的用量详情"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# 位用户} other {# 位用户}}"
-        },
-        "search": {
-          "ariaLabel": "按邮箱搜索用户",
-          "placeholder": "按邮箱搜索用户…"
         }
       },
       "playgroundNote": {

@@ -24,7 +24,7 @@ const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 // WCAG AA for body text.
 const MIN_TEXT_CONTRAST = 4.5;
-// WCAG AA for graphics such as the logo.
+// WCAG AA for graphics such as a filled button.
 const MIN_GRAPHIC_CONTRAST = 3;
 // Chat text is text-04, the text color at 75% opacity. The lowest setting keeps
 // it at WCAG AAA as painted.
@@ -291,7 +291,7 @@ function primaryFills(start: Rgb, page: Rgb, text: Rgb) {
   return { ...best, fills: fillsOf(best.primary) };
 }
 
-// Primary moves toward the text color until the logo stands out on the page.
+// Primary moves toward the text color until a fill stands out on the page.
 // Selection runs from the page with a faint accent tint (00) to the link (05).
 function accentVars(accent: Rgb, page: Rgb, text: Rgb) {
   const { primary, fills, foreground } = primaryFills(
