@@ -6,22 +6,16 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import torch
 import uvicorn
 from fastapi import FastAPI
 from prometheus_fastapi_instrumentator import Instrumentator
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
-from transformers import logging as transformer_logging
 
 from model_server.ca_certs import configure_trusted_ca_bundle
 from model_server.encoders import router as encoders_router
 from model_server.management_endpoints import router as management_router
-from model_server.utils import (
-    get_cgroup_cpu_limit,
-    get_gpu_type,
-    resolve_torch_num_threads,
-)
+from model_server.utils import get_gpu_type
 from onyx import __version__
 from onyx.utils.logger import setup_logger, setup_uvicorn_logger
 from onyx.utils.middleware import (
@@ -40,8 +34,6 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 HF_CACHE_PATH = Path(".cache/huggingface")
 TEMP_HF_CACHE_PATH = Path(".cache/temp_huggingface")
-
-transformer_logging.set_verbosity_error()
 
 logger = setup_logger()
 
@@ -99,23 +91,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             "Error moving contents of temp_huggingface to huggingface cache: %s. This is not a critical error and the model server will continue to run.",
             e,
         )
-
-    # torch sizes its intra-op thread pool from the host core count and ignores
-    # the container's CPU request and quota.
-    torch_default_threads = torch.get_num_threads()
-    cpu_limit = get_cgroup_cpu_limit()
-    num_threads, num_threads_source = resolve_torch_num_threads(
-        torch_default_threads, cpu_limit
-    )
-    torch.set_num_threads(num_threads)
-    logger.notice(
-        "Torch Threads: %s (source: %s, torch default: %s, OMP_NUM_THREADS: %s, cgroup cpu limit: %s)",
-        torch.get_num_threads(),
-        num_threads_source,
-        torch_default_threads,
-        os.environ.get("OMP_NUM_THREADS"),
-        cpu_limit,
-    )
 
     yield
 

@@ -12,16 +12,15 @@ re-implementation of the remote model: 1 - cosine < 2e-7.
 
 from typing import TYPE_CHECKING, cast
 
-import torch
-
 if TYPE_CHECKING:
+    import torch
     from sentence_transformers import SentenceTransformer
 
 VOYAGE_NANO_PROJECTION_FILE = "model.safetensors"
 _PROJECTION_WEIGHT_KEY = "linear.weight"
 
 
-def read_projection_weight(safetensors_path: str) -> torch.Tensor:
+def read_projection_weight(safetensors_path: str) -> "torch.Tensor":
     """Read the bias-free projection weight, shape [out_dim, hidden_dim]."""
     from safetensors import safe_open
 
@@ -30,7 +29,7 @@ def read_projection_weight(safetensors_path: str) -> torch.Tensor:
 
 
 def add_bidirectional_projection(
-    model: "SentenceTransformer", projection_weight: torch.Tensor
+    model: "SentenceTransformer", projection_weight: "torch.Tensor"
 ) -> "SentenceTransformer":
     """Return voyage-4-nano with bidirectional attention and the 2048-dim projection.
 

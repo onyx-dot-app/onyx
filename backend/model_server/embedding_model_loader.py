@@ -13,7 +13,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import numpy as np
-import torch
 
 from model_server.voyage_nano import (
     VOYAGE_NANO_PROJECTION_FILE,
@@ -106,6 +105,8 @@ def _load_local_first(
 def _registry_model_kwargs() -> dict[str, Any]:
     """The new checkpoints are bf16, which is 8-10x slower than float32 on CPU,
     so CPU-only hosts load float32. CUDA and MPS keep the checkpoint dtype."""
+    import torch
+
     if torch.cuda.is_available() or torch.backends.mps.is_available():
         return {}
     return {"dtype": torch.float32}
