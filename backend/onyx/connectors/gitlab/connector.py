@@ -261,6 +261,7 @@ class GitlabConnector(LoadConnector, PollConnector):
 
             for mr_batch in _batch_gitlab_objects(merge_requests, self.batch_size):
                 mr_doc_batch: list[Document | HierarchyNode] = []
+                reached_start = False
                 for mr in mr_batch:
                     mr.updated_at = datetime.strptime(
                         mr.updated_at, "%Y-%m-%dT%H:%M:%S.%f%z"
@@ -268,15 +269,26 @@ class GitlabConnector(LoadConnector, PollConnector):
                     if start is not None and mr.updated_at < start.replace(
                         tzinfo=pytz.UTC
                     ):
-                        yield mr_doc_batch
-                        return
+                        reached_start = True
+                        break
                     if end is not None and mr.updated_at > end.replace(tzinfo=pytz.UTC):
                         continue
                     mr_doc_batch.append(_convert_merge_request_to_document(mr))
-                yield mr_doc_batch
+                if mr_doc_batch:
+                    yield mr_doc_batch
+                if reached_start:
+                    break
 
         if self.include_issues:
-            issues = project.issues.list(state=self.state_filter, iterator=True)
+            if start is None:
+                issues = project.issues.list(state=self.state_filter, iterator=True)
+            else:
+                issues = project.issues.list(
+                    state=self.state_filter,
+                    order_by="updated_at",
+                    sort="desc",
+                    iterator=True,
+                )
 
             for issue_batch in _batch_gitlab_objects(issues, self.batch_size):
                 issue_doc_batch: list[Document | HierarchyNode] = []
