@@ -8,6 +8,11 @@ from onyx.context.search.models import (
     InferenceChunk,
     InferenceSection,
 )
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+)
 from onyx.llm.decisions.models import (
     DecisionRequest,
     DecisionResponse,
@@ -152,3 +157,17 @@ def test_expansion_refusal_raises_so_the_caller_falls_back() -> None:
             section_above_text="above",
             section_below_text="below",
         )
+
+
+def test_a_cancelled_search_sends_no_decision_request() -> None:
+    client = _client(PredicateAnswer(name="s0", probability=0.2))
+    signal = CancellationSignal()
+    signal.cancel()
+
+    with cancellation_scope(signal):
+        with pytest.raises(AgentCancelled):
+            rank_sections_listwise([_section(0)], "query", client)
+        with pytest.raises(AgentCancelled):
+            decide_context_expansion("Doc 0", "content", "query", client, None, None)
+
+    client.decide.assert_not_called()

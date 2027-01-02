@@ -6,6 +6,7 @@ not comparable, so all candidates go into one request.
 """
 
 from onyx.context.search.models import ContextExpansionType, InferenceSection
+from onyx.llm.cancellation import check_cancelled
 from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.decisions.models import (
     DecisionQuestion,
@@ -81,6 +82,7 @@ def rank_sections_listwise(
         )
         for index in range(len(sections))
     ]
+    check_cancelled()
     response = client.decide(
         DecisionRequest(input="\n\n".join(blocks), questions=questions),
         flow=LLMFlow.SEARCH_SECTION_RERANK,
@@ -117,6 +119,7 @@ def decide_context_expansion(
             section_below_text or "N/A",
         ]
     )
+    check_cancelled()
     response = client.decide(
         DecisionRequest(input=request_input, questions=[_expansion_question()]),
         flow=LLMFlow.SEARCH_CONTEXT_EXPANSION_DECISION,
