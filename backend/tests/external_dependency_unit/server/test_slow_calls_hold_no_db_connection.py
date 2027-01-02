@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
@@ -38,9 +39,12 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.server import usage_limits
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.skill.api import plugin_router
+from onyx.server.features.web_search import api as web_search_api
 from onyx.server.query_and_chat import chat_backend
 from onyx.skills.ingest import delete_bundle_blob
+from onyx.tools.tool_implementations.web_search.models import WebSearchResult
 from shared_configs.contextvars import CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR
+from shared_configs.enums import WebSearchProviderType
 from tests.common.craft.skill_table_isolation import (
     restore_skill_tables,
     snapshot_skill_tables,
@@ -203,6 +207,45 @@ def test_search_flow_classification_holds_no_connection_during_llm_call(
     assert response.status_code == 200
     assert response.json() == {"is_search_flow": True}
     assert during == [0]
+
+
+def test_web_search_holds_no_connection_during_provider_calls(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("web_search_connection")
+    held = _connection_counter(db_session)
+    during: dict[str, list[int]] = defaultdict(list)
+
+    def read_search_provider(session: Session) -> tuple[Any, Any]:
+        session.execute(text("SELECT 1"))
+        return SimpleNamespace(provider_type=WebSearchProviderType.EXA), provider
+
+    def read_content_provider(session: Session) -> tuple[None, Any]:
+        session.execute(text("SELECT 1"))
+        return None, provider
+
+    def search(_query: str) -> list[WebSearchResult]:
+        during["search"].append(held())
+        return [WebSearchResult(title="Page", link="https://example.com", snippet="a")]
+
+    def contents(_urls: Any) -> list[Any]:
+        during["contents"].append(held())
+        return []
+
+    provider = MagicMock()
+    provider.search.side_effect = search
+    provider.contents.side_effect = contents
+    with patch.multiple(
+        web_search_api,
+        _get_active_search_provider=read_search_provider,
+        _get_active_content_provider=read_content_provider,
+    ):
+        response = _client(web_search_api.router, user).post(
+            "/web-search/search", json={"queries": ["connection query"]}
+        )
+
+    assert response.status_code == 200, response.text
+    assert during == {"search": [0], "contents": [0]}
 
 
 def test_chat_file_download_holds_no_connection_during_file_read(

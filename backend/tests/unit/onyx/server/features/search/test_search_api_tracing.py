@@ -6,6 +6,7 @@ span raised by the search pipeline becomes a ``NoOpSpan`` and nothing reaches
 Braintrust or Langfuse.
 """
 
+import asyncio
 import json
 from collections.abc import Generator
 from typing import Any
@@ -75,9 +76,11 @@ def search_dependencies() -> Generator[MagicMock, None, None]:
 
 
 def _run_search(user: MagicMock, persona_id: int | None = None) -> Any:
-    return search(
-        request=SearchRequest(query=_QUERY, persona_id=persona_id),
-        user=user,
+    return asyncio.run(
+        search(
+            request=SearchRequest(query=_QUERY, persona_id=persona_id),
+            user=user,
+        )
     )
 
 
