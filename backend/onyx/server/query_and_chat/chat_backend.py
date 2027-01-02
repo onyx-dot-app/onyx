@@ -308,6 +308,7 @@ from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
+from onyx.server.file_response import OpenFileResponse
 from onyx.server.middleware.rate_limiting import get_feedback_rate_limiters
 from onyx.server.query_and_chat.acp_stream import ChatAcpTranslator
 from onyx.server.query_and_chat.chat_utils import (
@@ -2661,7 +2662,7 @@ def _chat_file_response(
             )
         audit_download()
         # The link is written once, so the ETag names one PDF.
-        return StreamingResponse(
+        return OpenFileResponse(
             stored,
             media_type=media_type,
             headers=cache_headers,
@@ -2679,7 +2680,7 @@ def _chat_file_response(
 
     file_io = file_store.read_file(file_id, mode="b")
     audit_download()
-    return StreamingResponse(file_io, media_type=media_type, headers=cache_headers)
+    return OpenFileResponse(file_io, media_type=media_type, headers=cache_headers)
 
 
 @router.post("/file/{file_id:path}/preview", tags=PUBLIC_API_TAGS)
@@ -2704,7 +2705,7 @@ def make_chat_file_preview(
     media_type, security_headers = _chat_file_preview_disposition(
         file_record.display_name or file_record.file_id
     )
-    return StreamingResponse(
+    return OpenFileResponse(
         convert_chat_file_preview_pdf(file_record),
         media_type=media_type,
         headers={

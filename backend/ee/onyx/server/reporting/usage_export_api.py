@@ -1,9 +1,7 @@
-from collections.abc import Generator
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Response
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -37,8 +35,8 @@ from onyx.db.models import User
 from onyx.db.tasks import fail_task_with_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.constants import STANDARD_CHUNK_SIZE
 from onyx.file_store.serving import build_content_disposition
+from onyx.server.file_response import OpenFileResponse
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -181,15 +179,8 @@ def read_usage_report(
         resource_id=report_name,
     )
 
-    def iterfile() -> Generator[bytes, None, None]:
-        while True:
-            chunk = file.read(STANDARD_CHUNK_SIZE)
-            if not chunk:
-                break
-            yield chunk
-
-    return StreamingResponse(
-        content=iterfile(),
+    return OpenFileResponse(
+        file,
         media_type=USAGE_REPORT_MEDIA_TYPE,
         headers={
             "Content-Disposition": build_content_disposition(
