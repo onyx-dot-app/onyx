@@ -742,6 +742,79 @@ class TestOpenSearchClient:
         with pytest.raises(OpenSearchIndexError, match="does not match"):
             test_client.bulk_index_documents(documents=docs, tenant_state=tenant_state)
 
+    def test_bulk_index_splits_a_large_batch_by_size(
+        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A small AWS managed domain refuses a request above 10 MiB."""
+        # Precondition.
+        _patch_global_tenant_state(monkeypatch, False)
+        tenant_state = TenantState(tenant_id=POSTGRES_DEFAULT_SCHEMA, multitenant=False)
+        test_client.create_index(
+            mappings=DocumentSchema.get_document_schema(
+                vector_dimension=128, multitenant=tenant_state.multitenant
+            ),
+            settings=DocumentSchema.get_index_settings_based_on_environment(),
+        )
+        access = DocumentAccess.build(
+            user_emails=[],
+            user_groups=[],
+            external_user_emails=[
+                f"reader{i}@{'long-domain' * 5}.com" for i in range(5_000)
+            ],
+            external_user_group_ids=[],
+            is_public=False,
+        )
+
+        def make_chunks(content: str, count: int) -> list[DocumentChunk]:
+            return [
+                _create_test_document_chunk(
+                    document_id="shared-with-many",
+                    chunk_index=i,
+                    content=content,
+                    tenant_state=tenant_state,
+                    document_access=access,
+                )
+                for i in range(count)
+            ]
+
+        def count_by_content(content: str) -> int:
+            test_client.refresh_index()
+            return test_client.count_by_query(
+                {"query": {"match": {CONTENT_FIELD_NAME: content}}}
+            )
+
+        chunks = make_chunks("original", 40)
+        # The last request of the split batch has the chunk that exists.
+        test_client.bulk_index_documents(chunks[-1:], tenant_state)
+        request_sizes: list[int] = []
+        send_bulk = test_client._client.bulk
+
+        def record_bulk(body: str, **kwargs: Any) -> Any:
+            request_sizes.append(len(body.encode()))
+            return send_bulk(body=body, **kwargs)
+
+        monkeypatch.setattr(test_client._client, "bulk", record_bulk)
+
+        # Under test and postcondition.
+        with pytest.raises(BulkIndexError):
+            test_client.bulk_index_documents(chunks, tenant_state)
+        assert count_by_content("original") == 40
+
+        # Create-only adds the absent chunks and keeps the others.
+        test_client.bulk_index_documents(
+            make_chunks("ported", 60), tenant_state, use_create_only=True
+        )
+        assert count_by_content("original") == 40
+        assert count_by_content("ported") == 20
+
+        test_client.bulk_index_documents(
+            make_chunks("rewritten", 60), tenant_state, update_if_exists=True
+        )
+        assert count_by_content("rewritten") == 60
+
+        assert sum(request_sizes) > 4 * 10 * 1024 * 1024
+        assert max(request_sizes) < 10 * 1024 * 1024
+
     def test_port_create_only_yields_to_forward_write(
         self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:

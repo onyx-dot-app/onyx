@@ -262,6 +262,9 @@ _PIT_SCAN_PAGE_SIZE = 1000
 # A scan that returns content vectors carries ~20 KB of JSON per chunk at 1024
 # dimensions, so it reads smaller pages to bound worker memory.
 _PIT_SCAN_PAGE_SIZE_WITH_VECTORS = 200
+# Size of one bulk index request. Small AWS managed instance types refuse a
+# request above 10 MiB with a 413.
+_BULK_INDEX_MAX_BYTES = 5 * 1024 * 1024
 # Ids per mget request, so the body stays under the cluster's http.max_content_length.
 _MGET_BATCH_SIZE = 500
 # Primary shard count per index name. The count is fixed when an index is
@@ -1516,6 +1519,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             successes, errors = bulk(
                 self._client,
                 data,
+                max_chunk_bytes=_BULK_INDEX_MAX_BYTES,
                 max_retries=3,
                 raise_on_error=False,
                 raise_on_exception=True,
@@ -1528,6 +1532,7 @@ class OpenSearchIndexClient(OpenSearchClient):
                 successes, _ = bulk(
                     self._client,
                     data,
+                    max_chunk_bytes=_BULK_INDEX_MAX_BYTES,
                     max_retries=3,
                     raise_on_error=True,
                     raise_on_exception=True,
