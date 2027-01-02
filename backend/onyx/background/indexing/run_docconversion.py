@@ -82,6 +82,10 @@ logger = setup_logger()
 # The window keeps each attempt's queue short, so a task waits only when the
 # workers are down. The stalled-chain check sends a dropped batch again.
 DOCCONVERSION_TASK_EXPIRES_SECONDS = 4 * 60 * 60
+# The first batches of a run go ahead of the batches that other runs queued. A
+# big run keeps a full window in the queue, and a small run would wait for all
+# of it. The number is small, so a run can delay the others only for a short time.
+FIRST_BATCHES_AT_HIGH_PRIORITY = 8
 # How long a worker process keeps the connector of an attempt. A build loads
 # the credential and signs in, so one build for each task is too many.
 _CONNECTOR_CACHE_SECONDS = 10 * 60
@@ -331,7 +335,11 @@ def send_docconversion_batch(
         OnyxCeleryTask.DOCCONVERSION_TASK,
         kwargs=kwargs,
         queue=OnyxCeleryQueues.DOCCONVERSION,
-        priority=OnyxCeleryPriority.MEDIUM,
+        priority=(
+            OnyxCeleryPriority.HIGH
+            if batch_num < FIRST_BATCHES_AT_HIGH_PRIORITY
+            else OnyxCeleryPriority.MEDIUM
+        ),
         expires=DOCCONVERSION_TASK_EXPIRES_SECONDS,
     )
 
