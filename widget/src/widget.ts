@@ -639,6 +639,10 @@ export class OnyxChatWidget extends LitElement {
     if (e.key !== "Escape") {
       e.stopPropagation();
     }
+    // Japanese, Chinese and Korean input methods use Enter to confirm the typed
+    // characters. Safari sends that Enter with `isComposing` already false, but
+    // still with key code 229.
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       this.sendMessage();
