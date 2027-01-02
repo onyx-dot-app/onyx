@@ -131,39 +131,49 @@ export function isNotFoundError(error: unknown): boolean {
   return error instanceof FetchError && error.status === 404;
 }
 
+type OnErrorRetry = NonNullable<import("swr").SWRConfiguration["onErrorRetry"]>;
+
 /**
- * SWR `onErrorRetry` callback that suppresses automatic retries for
- * auth or tier-gated errors (401/402/403). Pass this to any SWR hook whose
+ * An SWR `onErrorRetry` callback that waits `delayMs(retryCount)` before each
+ * retry, and suppresses automatic retries for auth or tier-gated errors
+ * (401/402/403).
+ */
+export function retryUnlessAuthError(
+  delayMs: (retryCount: number) => number
+): OnErrorRetry {
+  return (error, _key, config, revalidate, { retryCount }) => {
+    if (isAuthStatusError(error)) return;
+    if (
+      config.errorRetryCount !== undefined &&
+      retryCount >= config.errorRetryCount
+    )
+      return;
+    setTimeout(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        revalidate({ retryCount });
+        return;
+      }
+      // Hidden at retry time: defer until the tab is visible again, so hidden
+      // tabs stay quiet without permanently dropping the retry chain (which
+      // would strand consumers that disable revalidateOnFocus).
+      const retryOnVisible = () => {
+        if (document.hidden) return;
+        document.removeEventListener("visibilitychange", retryOnVisible);
+        revalidate({ retryCount });
+      };
+      document.addEventListener("visibilitychange", retryOnVisible);
+    }, delayMs(retryCount));
+  };
+}
+
+/**
+ * The default retry, with exponential backoff. Pass this to any SWR hook whose
  * endpoint requires auth or a specific tier so that unauthenticated /
  * under-tier pages don't spam the backend with retries.
  */
-export const skipRetryOnAuthError: NonNullable<
-  import("swr").SWRConfiguration["onErrorRetry"]
-> = (error, _key, _config, revalidate, { retryCount }) => {
-  if (isAuthStatusError(error)) return;
-  // For non-auth errors, retry with exponential backoff
-  if (
-    _config.errorRetryCount !== undefined &&
-    retryCount >= _config.errorRetryCount
-  )
-    return;
-  const delay = Math.min(2000 * 2 ** retryCount, 30000);
-  setTimeout(() => {
-    if (typeof document === "undefined" || !document.hidden) {
-      revalidate({ retryCount });
-      return;
-    }
-    // Hidden at retry time: defer until the tab is visible again, so hidden
-    // tabs stay quiet without permanently dropping the retry chain (which
-    // would strand consumers that disable revalidateOnFocus).
-    const retryOnVisible = () => {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", retryOnVisible);
-      revalidate({ retryCount });
-    };
-    document.addEventListener("visibilitychange", retryOnVisible);
-  }, delay);
-};
+export const skipRetryOnAuthError = retryUnlessAuthError((retryCount) =>
+  Math.min(2000 * 2 ** retryCount, 30000)
+);
 
 async function parseFetcherResponse<T>(res: Response): Promise<T> {
   if (res.status === 403) {
