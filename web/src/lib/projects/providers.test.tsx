@@ -492,6 +492,98 @@ describe("ProjectsContext attached file status polling", () => {
       ])
     );
   });
+
+  describe("timing", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      mockGetUserFileStatuses.mockReset();
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    async function advance(ms: number) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    async function attach(files: ProjectFile[]) {
+      const { result } = renderHook(() => useProjectsContext(), { wrapper });
+      await act(async () => {
+        result.current.setCurrentMessageFiles(files);
+      });
+      return result;
+    }
+
+    function readyAfter(readyAtMs: Record<string, number>) {
+      const start = Date.now();
+      mockGetUserFileStatuses.mockImplementation(async (ids: string[]) =>
+        ids.map((id) =>
+          Date.now() - start >= readyAtMs[id]!
+            ? completedStatuses([id])[0]
+            : makePendingFile(id)
+        )
+      );
+    }
+
+    it("shows a file that is ready after 1.5 seconds at 2 seconds", async () => {
+      readyAfter({ "file-1": 1_500 });
+      const result = await attach([makePendingFile("file-1")]);
+
+      await advance(1_900);
+      expect(result.current.currentMessageFiles[0]?.status).toBe(
+        UserFileStatus.INDEXING
+      );
+      await advance(100);
+      expect(result.current.currentMessageFiles[0]?.status).toBe(
+        UserFileStatus.COMPLETED
+      );
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(3);
+
+      await advance(60_000);
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(3);
+    });
+
+    it("sends no more requests for a long upload than one every 3 seconds", async () => {
+      readyAfter({ "file-1": Infinity });
+      await attach([makePendingFile("file-1")]);
+
+      await advance(6_000);
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(7);
+      await advance(54_000);
+      expect(mockGetUserFileStatuses.mock.calls.length).toBeLessThanOrEqual(21);
+    });
+
+    it("does not start the fast phase again when one of the files is ready", async () => {
+      readyAfter({ "file-1": 9_000, "file-2": Infinity });
+      await attach([makePendingFile("file-1"), makePendingFile("file-2")]);
+
+      // Requests at 0 to 6 s, and at 9 s, which finishes the first file.
+      await advance(9_000);
+      const calls = mockGetUserFileStatuses.mock.calls.length;
+      await advance(2_900);
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(calls);
+      expect(mockGetUserFileStatuses).toHaveBeenLastCalledWith(["file-2"]);
+    });
+
+    it("waits for a slow answer before it plans the next request", async () => {
+      let answer: (value: ProjectFile[]) => void = () => {};
+      mockGetUserFileStatuses.mockImplementation(
+        () =>
+          new Promise<ProjectFile[]>((resolve) => {
+            answer = resolve;
+          })
+      );
+      await attach([makePendingFile("file-1")]);
+
+      await advance(4_000);
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(1);
+      await act(async () => answer([makePendingFile("file-1")]));
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(1);
+      await advance(1_000);
+      expect(mockGetUserFileStatuses).toHaveBeenCalledTimes(2);
+    });
+  });
 });
 
 describe("ProjectsContext beginUpload cancel", () => {

@@ -42,7 +42,7 @@ import {
   unlinkFileFromProject as svcUnlinkFileFromProject,
   linkFileToProject as svcLinkFileToProject,
 } from "@/lib/projects/svc";
-import { isFilePending } from "@/lib/projects/utils";
+import { fileStatusPollDelayMs, isFilePending } from "@/lib/projects/utils";
 import { trackUpload } from "@/lib/projects/uploadProgress";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -180,7 +180,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       []
     );
   const currentMessageFilesRef = useRef<ProjectFile[]>([]);
-  const pollIntervalRef = useRef<number | null>(null);
+  // The files of the last poll run, and when the newest of them was added.
+  const polledUploadsRef = useRef({ ids: new Set<string>(), since: 0 });
   const isPollingRef = useRef<boolean>(false);
   const pollAgainRef = useRef<boolean>(false);
   // Cancelled uploads still being unlinked and deleted. The status poll does
@@ -722,7 +723,12 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
   // Targeted polling for tracked uploaded files only
   useEffect(() => {
-    const shouldPoll = trackedUploadIds.size > 0;
+    const previousIds = polledUploadsRef.current.ids;
+    polledUploadsRef.current.ids = trackedUploadIds;
+    if (trackedUploadIds.size === 0) return;
+    if (Array.from(trackedUploadIds).some((id) => !previousIds.has(id))) {
+      polledUploadsRef.current.since = Date.now();
+    }
 
     const poll = async () => {
       if (isPollingRef.current) {
@@ -880,21 +886,25 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       }
     };
 
-    if (shouldPoll && pollIntervalRef.current === null) {
-      poll();
-      pollIntervalRef.current = window.setInterval(poll, 3000);
-    }
-
-    if (!shouldPoll && pollIntervalRef.current !== null) {
-      window.clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
-    }
+    let stopped = false;
+    let timer: number | undefined;
+    const pollThenWait = async () => {
+      try {
+        await poll();
+      } finally {
+        if (!stopped) {
+          timer = window.setTimeout(
+            pollThenWait,
+            fileStatusPollDelayMs(Date.now() - polledUploadsRef.current.since)
+          );
+        }
+      }
+    };
+    void pollThenWait();
 
     return () => {
-      if (pollIntervalRef.current !== null) {
-        window.clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
+      stopped = true;
+      window.clearTimeout(timer);
     };
   }, [
     trackedUploadIds,
