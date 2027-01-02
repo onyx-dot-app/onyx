@@ -18,12 +18,14 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import UserFile
 from onyx.db.notification import create_notification
+from onyx.db.search_settings import get_search_settings_without_write
 from onyx.db.user_file import (
     fetch_chunk_counts_for_user_files,
     fetch_persona_ids_for_user_files,
     fetch_user_files_with_assistant_files,
     fetch_user_project_ids_for_user_files,
     lock_user_file_statuses,
+    raise_user_file_chunk_counts__no_commit,
 )
 from onyx.file_store.utils import store_user_file_plaintext
 from onyx.indexing.document_write_lock import document_write_lock
@@ -76,8 +78,9 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
     connector_id: int | None = None
     credential_id: int | None = None
 
-    def __init__(self, tenant_id: str):
+    def __init__(self, tenant_id: str, written_search_settings_id: int):
         self.tenant_id = tenant_id
+        self.written_search_settings_id = written_search_settings_id
 
     def prepare(
         self,
@@ -175,6 +178,13 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                 user_file_ids=updatable_ids,
                 db_session=db_session,
             )
+        )
+
+        # Before the write and under its lock: a stop or a metadata sync after the write
+        # must not leave chunks that no update reaches. For a write into the current
+        # index, post_index stores the exact count.
+        raise_user_file_chunk_counts__no_commit(
+            db_session, doc_id_to_new_chunk_cnt, set_unknown=False
         )
 
         # Token counts need the LLM tokenizer, so after_index_write fills them
@@ -281,7 +291,17 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             raise TypeError("User file indexing requires a UserFileChunkEnricher")
         if index_to_secondary:
             # Secondary (reindex-port) write: chunks are written; the PRESENT pass owns the
-            # terminal side-effects (status/chunk_count/plaintext/notifications) — leave them.
+            # terminal side-effects (status/plaintext/notifications) — leave them. An old
+            # file without a chunk count gets one, so that metadata updates reach it.
+            raise_user_file_chunk_counts__no_commit(
+                db_session,
+                {
+                    user_file_id: chunk_count
+                    for user_file_id, chunk_count in enrichment.doc_id_to_new_chunk_cnt.items()
+                    if user_file_id not in failed_document_ids
+                },
+                set_unknown=True,
+            )
             return
         # A failed write left the old chunks in place, so the file is not
         # complete. Marking it so would also tell its owner it is ready, and
@@ -292,8 +312,16 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             if doc.id not in failed_document_ids
         ]
         user_files = fetch_user_files_with_assistant_files(db_session, indexed_ids)
+        # In the commit that completes the file, so that a worker that stops before the
+        # other write leaves a flag. The project sync then writes the file.
+        needs_other_write = bool(
+            get_search_settings_without_write(
+                db_session, self.written_search_settings_id
+            )
+        )
         for user_file in user_files:
             user_file.status = UserFileStatus.COMPLETED
+            user_file.secondary_reconcile_pending = needs_other_write
             user_file.last_project_sync_at = datetime.datetime.now(
                 datetime.timezone.utc
             )

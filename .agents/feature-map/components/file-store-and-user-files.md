@@ -82,8 +82,12 @@ process_user_file_impl                      user_file_processing/tasks.py
   incognito or DISABLE_VECTOR_DB -> _process_user_file_without_vector_db (plaintext, no chunks)
   else -> _process_user_file_with_indexing  run_indexing_pipeline + UserFileIndexingAdapter
   -> COMPLETED, or FAILED on error
+     another index needs the file too (a reindex target, or PRESENT after a swap during the write):
+     the same commit sets secondary_reconcile_pending
+  _write_new_file_to_other_indexes          writes it there and clears the flag
 link, unlink, share change -> needs_project_sync / needs_persona_sync
-  project_sync_user_file_impl               rewrites project_ids, persona_ids and ACL on chunks
+  project_sync_user_file_impl               rewrites project_ids, persona_ids and ACL on chunks;
+                                            a flagged file that an index lacks is indexed again
 DELETE /user/projects/file/{id} -> DELETING -> delete_user_file_impl
   index delete -> preview + blob + plaintext delete -> row delete
 ```
@@ -400,6 +404,9 @@ own id, so `/chat/file/{preview id}` is a 404.
    Link, unlink and agent audience changes set `needs_project_sync` or
    `needs_persona_sync`. `background/celery/tasks/user_file_processing/tasks.py:project_sync_user_file_impl` rewrites
    `project_ids`, `persona_ids` and the ACL in place, with no new embedding.
+   Only a file that an index lacks is embedded again: a target of a running
+   reindex, or PRESENT for a file with `secondary_reconcile_pending`. The flag
+   stays until each index has the file.
    The beat task picks up only `COMPLETED` files. A file linked during
    processing gets its ids from the indexing adapter
    (`db/user_file.py:fetch_user_project_ids_for_user_files`). With a vector

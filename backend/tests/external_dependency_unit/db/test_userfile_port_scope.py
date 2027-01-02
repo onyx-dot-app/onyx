@@ -33,7 +33,6 @@ from onyx.db.user_file import (
     filter_existing_user_file_ids,
     get_max_user_file_id_for_user,
     get_user_file_ids_for_user_batch,
-    mark_user_file_reconcile_pending,
     user_file_port_scope_active,
 )
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
@@ -268,7 +267,8 @@ def test_secondary_pending_flag_round_trip(
     uf = _make_user_file(db_session, port_user.id)
     baseline = count_user_files_reconcile_pending(db_session)
 
-    mark_user_file_reconcile_pending(db_session, uf.id)
+    uf.secondary_reconcile_pending = True
+    db_session.commit()
     db_session.expire_all()
     marked = db_session.get(UserFile, uf.id)
     assert marked is not None and marked.secondary_reconcile_pending is True

@@ -36,6 +36,7 @@ from onyx.background.celery.tasks.user_file_processing.tasks import (
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona, Persona__UserFile, User, UserFile
 from onyx.db.persona import upsert_persona
+from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.interfaces import (
     MetadataUpdateRequest,
     SecondaryIndexDocumentMissingError,
@@ -243,6 +244,7 @@ _PATCH_DISABLE_VDB = (
     "onyx.background.celery.tasks.user_file_processing.tasks.DISABLE_VECTOR_DB"
 )
 _PATCH_ACTIVE_SECONDARY = "onyx.background.celery.tasks.user_file_processing.tasks.active_secondary_port_target"
+_PATCH_OTHER_SETTINGS = "onyx.background.celery.tasks.user_file_processing.tasks.get_search_settings_without_write"
 _PATCH_SUPPLY = "onyx.background.celery.tasks.user_file_processing.tasks._supply_user_file_to_secondary"
 _PATCH_INDEX_SECONDARY = "onyx.background.celery.tasks.user_file_processing.tasks._index_user_file_to_secondary"
 _PATCH_LOAD_DOCS = (
@@ -700,7 +702,9 @@ class TestSecondaryDeferAndDrain:
             )
 
             supply.assert_called_once_with(
-                str(uf.id), POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                str(uf.id),
+                POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                include_present=False,
             )
             db_session.refresh(uf)
             assert uf.secondary_reconcile_pending is False
@@ -727,7 +731,9 @@ class TestDualWriteFallbackHelper:
                 patch(_PATCH_INDEX_SECONDARY, index_secondary),
             ):
                 result = _supply_user_file_to_secondary(
-                    str(uf.id), POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                    str(uf.id),
+                    POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                    include_present=False,
                 )
             assert result is False
             index_secondary.assert_not_called()
@@ -752,7 +758,9 @@ class TestDualWriteFallbackHelper:
                 patch(_PATCH_INDEX_SECONDARY, index_secondary),
             ):
                 result = _supply_user_file_to_secondary(
-                    str(uf.id), POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                    str(uf.id),
+                    POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                    include_present=False,
                 )
             assert result is True
             index_secondary.assert_called_once()
@@ -776,7 +784,9 @@ class TestDualWriteFallbackHelper:
                 patch(_PATCH_INDEX_SECONDARY, side_effect=RuntimeError("future down")),
             ):
                 result = _supply_user_file_to_secondary(
-                    str(uf.id), POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                    str(uf.id),
+                    POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                    include_present=False,
                 )
             assert result is False
         finally:
@@ -797,7 +807,10 @@ def _run_index_pass(uf_id: str, port_target: Any, index_secondary: MagicMock) ->
         patch(_PATCH_EMBEDDER),
         patch(_PATCH_GET_INDEX, return_value=MagicMock()),
         patch(_PATCH_RUN_PIPELINE, return_value=present_result),
-        patch(_PATCH_ACTIVE_SECONDARY, return_value=port_target),
+        patch(
+            _PATCH_OTHER_SETTINGS,
+            return_value=[port_target] if port_target is not None else [],
+        ),
         patch(_PATCH_INDEX_SECONDARY, index_secondary),
     ):
         _process_user_file_with_indexing(
@@ -852,10 +865,12 @@ class TestIndexTimeDualWrite:
         db_session: Session,
         tenant_context: None,  # noqa: ARG002
     ) -> None:
-        """H1: a FUTURE-pass failure flags the file for the drain and must NOT flip live
-        status — the PRESENT write already succeeded."""
+        """H1: a FUTURE-pass failure keeps the flag that the PRESENT commit set, for the
+        drain, and must NOT flip live status — the PRESENT write already succeeded."""
         user = create_test_user(db_session, "idx_fail")
         uf = _create_completed_user_file(db_session, user)
+        uf.secondary_reconcile_pending = True
+        db_session.commit()
         try:
             index_secondary = MagicMock(side_effect=RuntimeError("future down"))
             _run_index_pass(
@@ -911,7 +926,8 @@ class TestSecondaryPassSkipsTerminalSideEffects:
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
             adapter = UserFileIndexingAdapter(
-                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                written_search_settings_id=get_current_search_settings(db_session).id,
             )
             adapter.post_index(
                 context=MagicMock(),
@@ -968,7 +984,8 @@ class TestSecondaryPassSkipsTerminalSideEffects:
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
             adapter = UserFileIndexingAdapter(
-                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+                tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                written_search_settings_id=get_current_search_settings(db_session).id,
             )
             adapter.post_index(
                 context=MagicMock(updatable_docs=[MagicMock(id=str(uf.id))]),
