@@ -309,6 +309,7 @@ class MockLLM(LitellmLLM, MockLLMController):
         total_timeout_s: float = LLM_INVOKE_TIMEOUT_S,
         operation: ProviderOperation | None = None,
         manage_tool_strictness: bool = False,
+        sdk_max_retries: int | None = None,
     ) -> ModelResponse:
         raise NotImplementedError("We only care about streaming atm")
 

@@ -1194,6 +1194,7 @@ class LitellmLLM(LLM):
         manage_tool_strictness: bool = False,
         env_injection_enabled: bool | None = None,
         deadline: float | None = None,
+        sdk_max_retries: int | None = None,
     ) -> "LiteLLMModelResponse | CustomStreamWrapper":
         # Lazy loading to avoid memory bloat for non-inference flows
         from litellm.exceptions import BadRequestError
@@ -1604,6 +1605,15 @@ class LitellmLLM(LLM):
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
+        # A provider that does not know the argument can refuse the request. LiteLLM
+        # takes it for Azure but does not list it.
+        if sdk_max_retries is not None:
+            provider = self._custom_llm_provider or self._model_provider
+            supported = litellm.get_supported_openai_params(
+                model=self.config.model_name, custom_llm_provider=provider
+            )
+            if provider == LlmProviderNames.AZURE or "max_retries" in (supported or []):
+                passthrough_kwargs["max_retries"] = sdk_max_retries
 
         if drops_mismatched_thinking:
             passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
@@ -2048,6 +2058,7 @@ class LitellmLLM(LLM):
         total_timeout_s: float = LLM_INVOKE_TIMEOUT_S,
         operation: ProviderOperation | None = None,
         manage_tool_strictness: bool = False,
+        sdk_max_retries: int | None = None,
     ) -> ModelResponse:
         """One complete provider response within ``total_timeout_s``.
 
@@ -2140,6 +2151,7 @@ class LitellmLLM(LLM):
                     manage_tool_strictness=manage_tool_strictness,
                     env_injection_enabled=env_injection_enabled,
                     deadline=deadline,
+                    sdk_max_retries=sdk_max_retries,
                 )
             if use_stream:
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
@@ -2463,6 +2475,7 @@ class LitellmLLM(LLM):
                     max_tokens=request.options.max_tokens,
                     reasoning_effort=request.options.reasoning_effort,
                     user_identity=context.user_identity,
+                    sdk_max_retries=context.sdk_max_retries,
                 )
                 record_llm_response(span, response)
                 # A completed response survives its deadline, but explicit Stop wins.
