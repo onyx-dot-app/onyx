@@ -206,6 +206,10 @@ so they never miss an attempt that is being created.
 
 **Liveness and outside stops.** `background/celery/tasks/docprocessing/heartbeat.py:start_heartbeat`
 runs a thread in both phases that increments `IndexAttempt.heartbeat_counter`.
+It also counts while a connector waits for its source, so the docfetching thread
+fails an attempt whose connector yielded nothing for
+`DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS`
+(`background/indexing/source_wait.py:seconds_waiting_for_source`).
 `background/celery/tasks/docprocessing/tasks.py:validate_active_indexing_attempts`
 fails an attempt whose counter did not move for `HEARTBEAT_TIMEOUT_SECONDS`;
 after fetch ends, it waits instead while batches are only queued

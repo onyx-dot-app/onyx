@@ -2,6 +2,7 @@ import multiprocessing
 import os
 import time
 import traceback
+from functools import partial
 from time import sleep
 
 import psutil
@@ -36,10 +37,14 @@ from onyx.background.indexing.run_docfetching import (
     mark_attempt_failed_unless_terminal,
     run_docfetching_entrypoint,
 )
+from onyx.background.indexing.source_wait import (
+    seconds_waiting_for_source,
+    source_wait_started,
+)
 from onyx.configs.app_configs import INDEXING_WORKER_MEMORY_LIMIT_MB
 from onyx.configs.constants import (
-    CELERY_INDEXING_WATCHDOG_CONNECTOR_TIMEOUT,
     CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS,
+    DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS,
     OnyxCeleryTask,
 )
 from onyx.connectors.exceptions import ConnectorValidationError
@@ -139,6 +144,22 @@ def _is_duplicate_delivery(index_attempt_id: int) -> bool:
         return False
 
 
+def _fail_attempt_of_silent_source(index_attempt_id: int) -> None:
+    """The watchdog stops this process, which frees its worker thread, when it
+    sees that the attempt has failed."""
+    if seconds_waiting_for_source() < DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS:
+        return
+    hours = DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS // 3600
+    with get_session_with_current_tenant() as db_session:
+        mark_attempt_failed(
+            index_attempt_id,
+            db_session,
+            f"The source gave no data for {hours} hours, so this run was stopped. "
+            "Check that Onyx can reach the source, then run the sync again.",
+            unless_terminal=True,
+        )
+
+
 def docfetching_task(
     app: Celery,
     index_attempt_id: int,
@@ -156,7 +177,11 @@ def docfetching_task(
     This will cause the primary worker to abort the indexing attempt and clean up.
     """
 
-    heartbeat_thread, stop_event = start_heartbeat(index_attempt_id)
+    source_wait_started()
+    heartbeat_thread, stop_event = start_heartbeat(
+        index_attempt_id,
+        on_beat=partial(_fail_attempt_of_silent_source, index_attempt_id),
+    )
     # One-shot allocation-site report if memory nears the watchdog limit
     memory_observer = start_memory_observer(index_attempt_id)
     try:
@@ -419,8 +444,8 @@ def docfetching_proxy_task(
     Misc:
     - most inter-process communication is handled in postgres, some is still in redis and we're trying to remove it
     - Heartbeat spawned in docfetching and docprocessing is how check_for_indexing monitors liveliness
-    - progress based liveliness check: if nothing is done in 3-6 hours, mark the attempt as failed
-    - TODO: task level timeouts (i.e. a connector stuck in an infinite loop)
+    - The docfetching heartbeat goes on while a connector waits for its source, so the same thread
+      fails an attempt whose source gave nothing for DOCFETCHING_SOURCE_WAIT_LIMIT_SECONDS
 
 
     Comments below are from the old version and some may no longer be valid.
@@ -840,23 +865,6 @@ def docfetching_proxy_task(
                     "Indexing watchdog - transient exception marking index attempt as canceled"
                 )
             )
-    elif result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_ACTIVITY_TIMEOUT:
-        try:
-            with get_session_with_current_tenant() as db_session:
-                mark_attempt_failed(
-                    index_attempt_id,
-                    db_session,
-                    "Indexing watchdog - activity timeout exceeded: "
-                    f"attempt={index_attempt_id} "
-                    f"timeout={CELERY_INDEXING_WATCHDOG_CONNECTOR_TIMEOUT}s",
-                )
-        except Exception:
-            logger.exception(
-                log_builder.build(
-                    "Indexing watchdog - transient exception marking index attempt as failed"
-                )
-            )
-        job.terminate_and_wait(CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS)
     elif (
         result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_ATTEMPT_FINALIZED
     ):
