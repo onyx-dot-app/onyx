@@ -16,7 +16,7 @@ services:
       - MOCK_MCP_VENDOR_PUBLIC_URL=${MOCK_MCP_VENDOR_URL:-http://host.docker.internal:8096}
     command: >
       /bin/sh -c "
-      python backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py ${MOCK_MCP_VENDOR_PORT:-8096}
+      exec python backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py ${MOCK_MCP_VENDOR_PORT:-8096}
       "
     ports:
       - "${MOCK_MCP_VENDOR_PORT:-8096}:${MOCK_MCP_VENDOR_PORT:-8096}"

@@ -52,4 +52,5 @@ if [ ! -f /etc/nginx/conf.d/webhook.conf.inc ]; then
   echo "# Empty file - webhook.conf.inc is missing" > /etc/nginx/conf.d/webhook.conf.inc
 fi
 
-while :; do sleep 6h & wait; nginx -s reload; done & nginx -g "daemon off;"
+while :; do sleep 6h & wait; nginx -s reload; done &
+exec nginx -g "daemon off;"

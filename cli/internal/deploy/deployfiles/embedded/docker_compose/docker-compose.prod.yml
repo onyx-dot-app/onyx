@@ -18,7 +18,7 @@ services:
     command: >
       /bin/sh -c "alembic upgrade head &&
       echo \"Starting Onyx Api Server\" &&
-      uvicorn onyx.main:app --host 0.0.0.0 --port 8080"
+      exec uvicorn onyx.main:app --host 0.0.0.0 --port 8080"
     env_file:
       - path: .env
         required: false
@@ -102,7 +102,7 @@ services:
       if [ -f /etc/ssl/certs/custom-ca.crt ]; then
         update-ca-certificates;
       fi &&
-      /app/scripts/supervisord_entrypoint.sh"
+      exec /app/scripts/supervisord_entrypoint.sh"
     env_file:
       - path: .env
         required: false
@@ -476,7 +476,7 @@ services:
       && cp -a /nginx-templates/. /etc/nginx/conf.d/
       && sed 's/\r$//' /etc/nginx/conf.d/run-nginx.sh > /tmp/run-nginx.sh
       && chmod +x /tmp/run-nginx.sh
-      && /tmp/run-nginx.sh app.conf.template.prod"
+      && exec /tmp/run-nginx.sh app.conf.template.prod"
     healthcheck:
       test:
         [

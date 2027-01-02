@@ -1,3 +1,5 @@
+import atexit
+import gc
 import logging
 import re
 import sys
@@ -981,6 +983,10 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 # app is exportable
 set_is_ee_if_available()
 app = fetch_versioned_implementation(module="onyx.main", attribute="get_application")
+
+# At exit, Python collects the whole heap one last time. That takes seconds, and the
+# port is already closed. Frozen objects are skipped.
+atexit.register(gc.freeze)
 
 
 if __name__ == "__main__":

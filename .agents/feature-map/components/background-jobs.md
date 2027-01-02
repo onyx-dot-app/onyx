@@ -422,7 +422,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
 - `add-worker` **A worker.** Copy the light worker: its app, versioned app and
   config modules (the config reads `CELERY_WORKER_QUEUES[OnyxCeleryWorker.<NAME>]`),
   an `OnyxCeleryWorker` member named after the versioned app, a
-  `CELERY_WORKER_QUEUES` entry, a supervisord program, and a Helm template with
+  `CELERY_WORKER_QUEUES` entry, a supervisord program in `[group:onyx]` (one
+  group, so a stop signals all programs at once), and a Helm template with
   `-Q`. Update the worker table in the backend AGENTS file. Then add the worker
   to each list of workers, or it is missing from dev, EE and monitoring:
   `.vscode/launch.json` (the normal and k8s configs, and each compound that

@@ -334,7 +334,7 @@ jobs:
         working-directory: deployment/docker_compose
         run: |
           set -uo pipefail
-          programs="celery_beat celery_worker_primary celery_worker_light"
+          programs="onyx:celery_beat onyx:celery_worker_primary onyx:celery_worker_light"
           # -c is required. supervisorctl only searches <exec>/etc, ./etc,
           # /etc/supervisord.conf and /etc/supervisor/supervisord.conf, and the
           # image puts the file in /etc/supervisor/conf.d/ -- so without this it
