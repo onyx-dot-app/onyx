@@ -65,8 +65,31 @@ test("a streaming block keeps its growing last line plain", async () => {
   expect(codeLines[1]?.querySelector("span[style]")).not.toBeNull();
   expect(codeLines).toHaveLength(2);
   expect(container.querySelector("pre code")?.lastChild?.textContent).toBe(
-    "\nconst x"
+    "const x"
   );
+});
+
+test("each line with a line after it is a block, and the text stays the same", async () => {
+  const code = "const a = 1;\n\n/* a comment\nthat ends */\nconst x";
+  const { container, rerender } = render(
+    <CodeBlockBody code={code} language="ts" streaming />
+  );
+  const source = () => container.querySelector(".answer-code-source code");
+  const displays = () =>
+    Array.from(source()?.children ?? [], (line) =>
+      line.classList.contains("block")
+    );
+  await waitFor(() => expect(displays()).toEqual([true, true, true, true]));
+  expect(source()?.textContent).toBe(code);
+
+  const firstToken = source()?.firstChild?.firstChild;
+  rerender(<CodeBlockBody code={code} language="ts" />);
+  await waitFor(() =>
+    expect(displays()).toEqual([true, true, true, true, false])
+  );
+  expect(source()?.textContent).toBe(code);
+  // The nodes stay, so a selection in them stays.
+  expect(source()?.firstChild?.firstChild).toBe(firstToken);
 });
 
 test("code that grows while streaming ends highlighted like finished code", async () => {

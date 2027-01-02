@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@opal/utils";
-import { Fragment, useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, CodePanel, DiagramPanel } from "@opal/components";
 import { SvgCode, SvgTextWrap } from "@opal/icons";
@@ -88,15 +88,23 @@ export function CodeBlockBody({
     streaming
   );
   const html = highlight?.lines;
+  const highlightedLength = highlight?.source.length ?? 0;
+  const hasPlainEnd = highlightedLength < shownCode.length;
+  // Each line that has a line after it is a block. In one inline flow, the
+  // browser lays out the whole code again for each streamed line.
   const highlighted = useMemo(
     () =>
-      html?.map((line, index) => (
-        <Fragment key={index}>
-          {index > 0 && "\n"}
-          <span dangerouslySetInnerHTML={{ __html: line }} />
-        </Fragment>
-      )),
-    [html]
+      html?.map((line, index) => {
+        const last = index === html.length - 1 && !hasPlainEnd;
+        return (
+          <span
+            key={index}
+            className={last ? undefined : "block"}
+            dangerouslySetInnerHTML={{ __html: last ? line : `${line}\n` }}
+          />
+        );
+      }),
+    [html, hasPlainEnd]
   );
   const wrapLabel = wrap ? t("unwrapLabel") : t("wrapLabel");
   // Code in the answer reads at the main UI size; in a run step it stays small.
@@ -144,7 +152,7 @@ export function CodeBlockBody({
           >
             <code>
               {highlighted ?? shownCode}
-              {highlight && shownCode.slice(highlight.source.length)}
+              {highlight && shownCode.slice(highlightedLength + 1)}
             </code>
           </pre>
           {inRunStep && <CodePanel.Copy copyText={code} />}
