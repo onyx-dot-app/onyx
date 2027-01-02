@@ -16,10 +16,12 @@
   web, code, images, custom tools) for several steps, and then streams an answer
   with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 100) the model must answer without tools.
 - **One message at a time.** While a turn runs, the session is busy. The client
-  waits until the session is idle before it sends again. The backend refuses a
-  second streaming send on the same session with a `StreamingError` packet whose
-  `error_code` is `CONFLICT`, not with an HTTP status. A `stream=false` send
-  fails with "Message ID is required" ([[#session-admission]]).
+  waits until the session is idle before it sends again. The send route refuses
+  a second send on the same session with HTTP 409 and the `error_code`
+  `CONFLICT`. Two sends at the same moment can both pass that check. The turn
+  then refuses one of them: a streaming send gets a `StreamingError` packet with
+  the same `error_code`, and a `stream=false` send fails with "Message ID is
+  required" ([[#session-admission]]).
   The separate pending-message API accepts text during a turn. `send` targets
   the current response's next model step; without a target it goes to the
   selected response. A `send` that arrives while a turn prepares has no
