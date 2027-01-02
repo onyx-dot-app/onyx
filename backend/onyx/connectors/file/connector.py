@@ -287,6 +287,10 @@ def _process_file(
                 "Failed to process embedded image %s in %s: %s", idx, file_name, e
             )
 
+    # The indexer takes the link for a title-only result from the first section.
+    if link and not sections:
+        sections.append(TextSection(link=link, text=""))
+
     return [
         Document(
             id=doc_id,
