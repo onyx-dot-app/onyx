@@ -11056,8 +11056,8 @@
           "title": "Conversation Starters"
         },
         "defaultModel": {
-          "description": "This model will be used by {appName} by default in your chats.",
-          "title": "Default Model"
+          "description": "Used for new sessions by default. Applies only to this agent.",
+          "title": "Chat Model"
         },
         "knowledgeCutoff": {
           "description": "Documents with a last-updated date prior to this will be ignored.",
@@ -16171,8 +16171,8 @@
         "title": "Default Browser"
       },
       "defaultModel": {
-        "description": "This model will be used by {appName} by default in your chats.",
-        "title": "Default Model"
+        "description": "Used for new sessions by default. Applies only to you.",
+        "title": "Chat Model"
       },
       "defaultReasoningLevel": {
         "description": "Starting reasoning level for your new chats. Admin settings on a model always apply, and any single chat can override this in its model settings.",
