@@ -74,6 +74,7 @@ def test_only_a_streamed_root_agent_shows_command_approvals(
     setup.new_msg_req.stream = stream
     setup.new_msg_req.origin = origin
     with patch("onyx.chat.agent.ChatFeature") as chat_feature:
+        chat_feature.return_value.llm.config.max_input_tokens = 200_000
         build_chat_agent(
             MagicMock(),
             None,

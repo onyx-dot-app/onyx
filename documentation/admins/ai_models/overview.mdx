@@ -152,6 +152,7 @@ Every provider dialog has a **Models** section. Use it to control what users see
 - Changes in the dialog save together when you click **Update**. **Cancel** discards them.
 - Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**. Set the defaults on the **Default Models** page.
 - Tags under each model show what it can do: **Chat**, **Vision** (accepts images), **Decision** (runs decision tasks) and **Image** (generates images).
+- The list shows each model's context size when Onyx knows it. Use a chat model with a context window of 32,000 tokens or more. When the context window is too small for all of the built-in tools (less than about 16,000 tokens for the default agent), Onyx leaves out some of them, such as subagents, skills and memory. The tools that an agent's author selected stay.
 - **Model Settings** on a model row lets you rename it, set the default and maximum reasoning level, and set the default temperature. Reasoning models always run at temperature 1.
 
 ## Workspace model settings

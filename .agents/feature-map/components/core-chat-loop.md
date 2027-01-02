@@ -351,7 +351,11 @@ termination grace period is much shorter, so it ends running turns first
    packets. Feature state that a later step needs lives on the agent, such as
    `ChatFeature.search_context` and its citation mapping, and is captured in
    `ChatFeatureState` for restoration. `ChatFeatureState.code_mode` keeps the
-   mode, so a restored run keeps code mode on or off; the tool names and
+   mode, so a restored run keeps code mode on or off, except that a model
+   whose context is too small for the code mode tools continues the run
+   without them (`chat/agent.py:fit_chat_feature`,
+   [[context-assembly#fixed-parts-must-fit]]). A parked program's call then
+   ends with the result for a removed tool. The tool names and
    arguments come from the active model's tool family
    (`LLMConfig.tool_family`). All tools in one step read the same
    `ChatFeature._tool_context`; citation and search state advance only in
@@ -364,7 +368,9 @@ termination grace period is much shorter, so it ends running turns first
    resumed turn and the other models run neither. When the model ends its
    turn, `ChatFeature._stop_hooks_continue` runs the root's Stop hooks; a
    block continues the turn with `STOP_HOOK_INPUT` as an agent input, up to
-   the step limit. Restored roots and subagents have no `plugin_hooks`.
+   the step limit. These hooks run in `ChatFeature.sandbox_turn`, the turn's
+   sandbox, also when a small model is not offered the sandbox tools.
+   Restored roots and subagents have no `plugin_hooks`.
 6. `persist-once-per-model` **One final outcome per model.** A new way to end a
    response must resolve `ChatResponsePersistence.outcome` through `save`,
    `save_failure`, `report_save_failure`, `report_worker_failure` or

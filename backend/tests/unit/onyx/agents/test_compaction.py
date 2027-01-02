@@ -1727,6 +1727,22 @@ def test_truncation_preserves_the_user_task_before_an_agent_result() -> None:
     assert size == input_limit
 
 
+def test_a_message_that_does_not_fit_fails_with_a_clear_error() -> None:
+    model = ContextModel()
+    run = Agent(
+        model, generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE)
+    ).start(
+        background=False, max_steps=1, messages=[UserMessage(content="word " * 5000)]
+    )
+    with pytest.raises(RunFailed) as raised:
+        run.result()
+    assert not model.generations
+    error = raised.value.failure.llm_error
+    assert error is not None
+    assert error.error_code == "CONTEXT_TOO_LONG"
+    assert not error.is_retryable
+
+
 def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() -> None:
     model = ContextModel()
     version_id = uuid4()

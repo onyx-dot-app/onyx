@@ -35,7 +35,8 @@ description or schema), the provider reads the whole prompt again. A change to t
   `tests/unit/onyx/tools/test_tool_classes.py` gives each one with its reason. Every other tool
   is an IMMEDIATE or DEFERRED code mode function (`CodeModeExposure`).
 - The DIRECT tools and the IMMEDIATE set depend only on what is fixed for a chat: the agent
-  and its tool configuration, the model family, the chat's user and whether that user is
+  and its tool configuration, the model family and context size (`fit_chat_feature` in
+  `onyx/chat/agent.py`), the chat's user and whether that user is
   signed in, and the deployment's settings. Each tool's `code_mode_exposure` is a class
   attribute.
 - These exceptions are accepted, because the user changes them on purpose: the chat's tool

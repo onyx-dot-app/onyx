@@ -53,7 +53,8 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.skills.models import ChatSkill
+from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, CodeModeExposure, ToolContext
@@ -72,6 +73,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tools.tool_implementations.subagents.subagent_tools import AgentType
 from tests.unit.onyx.agents.fakes import (
     EchoTool,
     FakeModelClient,
@@ -483,14 +485,16 @@ def test_restored_chat_keeps_the_saved_code_mode(
 
 
 @pytest.mark.parametrize(
-    ("saved", "active"),
+    ("saved", "active", "max_input_tokens"),
     [
-        (ToolFamily.OPENAI, ToolFamily.CLAUDE),
-        (ToolFamily.CLAUDE, ToolFamily.OPENAI),
+        (ToolFamily.OPENAI, ToolFamily.CLAUDE, 32_000),
+        (ToolFamily.CLAUDE, ToolFamily.OPENAI, 32_000),
+        # A model whose context is too small for the code mode tools.
+        (ToolFamily.CLAUDE, ToolFamily.OPENAI, 4096),
     ],
 )
 def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
-    saved: ToolFamily, active: ToolFamily
+    saved: ToolFamily, active: ToolFamily, max_input_tokens: int
 ) -> None:
     """A run continues on the active model's tool shapes. The parked program's
     call, whose tool that shape does not have, says that its calls may have
@@ -552,7 +556,7 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
         ),
         persona=None,
         user_memory_context=None,
-        llm=FakeModelClient(first, saved),
+        llm=FakeModelClient(first, saved, max_input_tokens=32_000),
         question_tool=partial(question, 1),
     )
     original = feature.agent(AgentState(), agent_id="parked-agent")
@@ -571,7 +575,7 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     rebuilt = restore_chat_agent(
         checkpoint,
         0,
-        llm=FakeModelClient(second, active),
+        llm=FakeModelClient(second, active, max_input_tokens=max_input_tokens),
         tools=[FakeTool("send", send)],
         user_identity=None,
         subagent_factory=lambda _depth: pytest.fail("No agent tools"),
@@ -579,11 +583,15 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     )
     rebuilt_feature = rebuilt.feature
     assert isinstance(rebuilt_feature, ChatFeature)
-    assert {tool.name for tool in rebuilt_feature.application_tools} == {
-        active_shape.run_name,
-        active_shape.wait_name,
-        QUESTION_SHAPES[active].name,
-    }
+    assert {tool.name for tool in rebuilt_feature.application_tools} == (
+        {"send"}
+        if max_input_tokens == 4096
+        else {
+            active_shape.run_name,
+            active_shape.wait_name,
+            QUESTION_SHAPES[active].name,
+        }
+    )
     resumed = rebuilt.resume(
         checkpoint.run_state,
         answers=[
@@ -714,6 +722,44 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("agent_tools", [True, False])
+def test_a_restored_root_lists_agents_only_when_it_can_start_them(
+    agent_tools: bool,
+) -> None:
+    llm = ScriptedLLM([Delta(content="done")])
+    original = _chat_feature(
+        llm,
+        create_subagent=(lambda: _chat_feature(llm).agent(AgentState()))
+        if agent_tools
+        else None,
+    )
+    handbook = AgentType(
+        AgentDefinition(
+            address=f"{DELEGATED_AGENT_PREFIX}5",
+            name="agent-5",
+            description="Answers questions about the handbook.",
+            prompt="Do the task.",
+        ),
+        lambda: pytest.fail("No agent starts"),
+    )
+    restored: list[ChatFeature] = []
+    restore_chat_agent(
+        _suspended(
+            original.agent(AgentState()),
+            original.capture_state().model_dump(mode="json"),
+        ),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _: lambda: pytest.fail("No agent starts"),
+        agent_types=lambda _: [handbook],
+        on_root_restored=restored.append,
+    )
+    [feature] = restored
+    assert (feature.delegated_agents_reminder is not None) == agent_tools
 
 
 @pytest.mark.parametrize("had_them", [True, False])
