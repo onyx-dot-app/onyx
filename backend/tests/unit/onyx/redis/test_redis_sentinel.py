@@ -5,7 +5,10 @@ from contextlib import contextmanager
 from typing import cast
 from unittest.mock import patch
 
+from celery.app.backends import by_url
+
 import onyx.redis.redis_pool as redis_pool
+from onyx.background.celery.backends import NoSubscribeSentinelBackend
 
 _SENTINELS = [("s1", 26379), ("s2", 26379)]
 
@@ -146,8 +149,9 @@ def test_celery_uses_sentinel_urls_and_master_name() -> None:
         assert celery_base.broker_url == (
             "sentinel://s1:26379/15;sentinel://s2:26379/15"
         )
-        assert celery_base.result_backend == (
-            "sentinel://s1:26379/14;sentinel://s2:26379/14"
+        assert by_url(celery_base.result_backend) == (
+            NoSubscribeSentinelBackend,
+            "sentinel://s1:26379/14;sentinel://s2:26379/14",
         )
         assert celery_base.broker_transport_options["master_name"] == "mymaster"
         assert celery_base.result_backend_transport_options["master_name"] == "mymaster"
@@ -222,7 +226,6 @@ def test_sentinel_urls_keep_the_configured_redis_db() -> None:
     on the last node only sent the broker, the result backend, and the app
     itself all into db 0."""
     from celery import Celery
-    from celery.backends.redis import SentinelBackend
     from kombu import Connection
 
     env = {
@@ -245,7 +248,8 @@ def test_sentinel_urls_keep_the_configured_redis_db() -> None:
         )
         assert broker.virtual_host == str(app_configs.REDIS_DB_NUMBER_CELERY)
 
-        backend = SentinelBackend(app=app, url=app.conf["result_backend"])
+        backend = app.backend
+        assert isinstance(backend, NoSubscribeSentinelBackend)
         connparams = cast(dict, backend.connparams)  # ty: ignore[unresolved-attribute]
         assert connparams["db"] == app_configs.REDIS_DB_NUMBER_CELERY_RESULT_BACKEND
         # master auth still rides the URL, and every node is discovered

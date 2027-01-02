@@ -167,11 +167,17 @@ task_acks_late = True
 # It's possible we don't even need celery's result backend, in which case all of the optimization below
 # might be irrelevant
 result_backend_transport_options: dict = {}
+# Celery reads the class before the "+" and gives it the URL after it. Without ":"
+# and "_" the whole value is a valid URL, so Celery can hide the password in it.
+_RESULT_BACKENDS = "onyx.background.celery.backends"
 if USE_SENTINEL:
-    result_backend = _sentinel_url(REDIS_DB_NUMBER_CELERY_RESULT_BACKEND)
+    result_backend = (
+        f"{_RESULT_BACKENDS}.NoSubscribeSentinelBackend+"
+        f"{_sentinel_url(REDIS_DB_NUMBER_CELERY_RESULT_BACKEND)}"
+    )
     result_backend_transport_options = _SENTINEL_TRANSPORT_OPTIONS
 else:
-    result_backend = f"{REDIS_SCHEME}://{CELERY_PASSWORD_PART}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB_NUMBER_CELERY_RESULT_BACKEND}{SSL_QUERY_PARAMS}"
+    result_backend = f"{_RESULT_BACKENDS}.NoSubscribeRedisBackend+{REDIS_SCHEME}://{CELERY_PASSWORD_PART}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB_NUMBER_CELERY_RESULT_BACKEND}{SSL_QUERY_PARAMS}"
 result_expires = CELERY_RESULT_EXPIRES  # 86400 seconds is the default
 # endregion
 

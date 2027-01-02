@@ -7,6 +7,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import pytest
+from celery.app.backends import by_url
 
 import onyx.redis.redis_pool as redis_pool
 
@@ -120,7 +121,10 @@ def test_celery_broker_and_result_urls_include_client_cert(tmp_path: Path) -> No
         # can't corrupt the query string.
         enc_cert = quote(str(cert), safe="")
         enc_key = quote(str(key), safe="")
-        for url in (celery_base.broker_url, celery_base.result_backend):
+        _, result_backend_url = cast(
+            tuple[type, str], by_url(celery_base.result_backend)
+        )
+        for url in (celery_base.broker_url, result_backend_url):
             assert url.startswith("rediss://")
             assert "ssl_check_hostname=true" in url
             assert f"ssl_certfile={enc_cert}" in url
@@ -130,7 +134,6 @@ def test_celery_broker_and_result_urls_include_client_cert(tmp_path: Path) -> No
 def test_celery_urls_parse_disabled_hostname_check_as_bool() -> None:
     """Kombu and Celery must pass false to redis-py as a Boolean value."""
     from celery import Celery
-    from celery.backends.redis import RedisBackend
     from kombu import Connection
 
     with patch.dict(os.environ, {}, clear=False):
@@ -147,12 +150,28 @@ def test_celery_urls_parse_disabled_hostname_check_as_bool() -> None:
         broker_ssl = cast(dict, broker.ssl)
         assert broker_ssl["ssl_check_hostname"] is False
 
-        backend = RedisBackend(
-            app=Celery("test-redis-hostname-verification"),
-            url=celery_base.result_backend,
+        app = Celery(
+            "test-redis-hostname-verification", backend=celery_base.result_backend
         )
+        backend = app.backend
         connparams = cast(dict, backend.connparams)  # ty: ignore[unresolved-attribute]
         assert connparams["ssl_check_hostname"] is False
+
+
+def test_celery_settings_dump_hides_the_result_backend_password() -> None:
+    from celery import Celery
+
+    with patch.dict(os.environ, {"REDIS_PASSWORD": "datapw"}, clear=False):
+        _clear_redis_tls_env()
+        import onyx.background.celery.configs.base as celery_base
+        import onyx.configs.app_configs as app_configs
+
+        importlib.reload(app_configs)
+        importlib.reload(celery_base)
+        app = Celery("test-redis-password", backend=celery_base.result_backend)
+        assert "datapw" in celery_base.result_backend
+        assert "datapw" not in app.conf.humanize(with_defaults=False)
+        assert "datapw" not in app.backend.as_uri()
 
 
 def test_certfile_without_keyfile_raises(tmp_path: Path) -> None:
