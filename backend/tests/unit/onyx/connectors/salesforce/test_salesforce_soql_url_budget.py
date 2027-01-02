@@ -46,7 +46,9 @@ def _child(
 
 def _client() -> OnyxSalesforce:
     # __init__ logs in, and the methods under test only need safe_query
-    return OnyxSalesforce.__new__(OnyxSalesforce)
+    client = OnyxSalesforce.__new__(OnyxSalesforce)
+    client._descriptions = {}
+    return client
 
 
 def _fake_record_result(query: str) -> dict[str, Any]:
@@ -321,11 +323,13 @@ class TestGetChildObjectsById:
 class TestGetChildFieldsByType:
     def test_one_describe_splits_queryable_and_sortable(self) -> None:
         description = {
+            "queryable": True,
+            "childRelationships": [],
             "fields": [
                 {"name": ID_FIELD, "type": "id", "sortable": True},
                 {"name": CREATED_FIELD, "type": "datetime", "sortable": False},
                 {"name": "Body", "type": "base64", "sortable": False},
-            ]
+            ],
         }
         with patch.object(
             OnyxSalesforce, "describe_type", return_value=description
