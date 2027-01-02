@@ -768,12 +768,13 @@ class TimeoutThread(threading.Thread, Generic[R]):
         self.func = func
         self.args = args
         self.kwargs = kwargs
-        self.exception: Exception | None = None
+        self.exception: BaseException | None = None
 
     def run(self) -> None:
         try:
             self.result = self.func(*self.args, **self.kwargs)
-        except Exception as e:
+        # A cancellation is a BaseException, and the waiting caller must see it.
+        except BaseException as e:
             self.exception = e
 
     def end(self) -> None:
