@@ -341,7 +341,7 @@
   "GET /persona/labels": "basic",
   "GET /persona/states": "basic",
   "GET /persona/{persona_id}": "current_limited_user",
-  "GET /persona/{persona_id}/avatar": "basic",
+  "GET /persona/{persona_id}/avatar": "basic +anonymous",
   "GET /personal-index/templates": "basic",
   "GET /plugins": "basic",
   "GET /plugins/agents/{persona_id}": "basic",
