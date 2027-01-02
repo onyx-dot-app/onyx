@@ -561,6 +561,14 @@ _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.VERTEX_AI,
 }
 
+# Providers whose LiteLLM route takes `thinking` as an allowed param. LiteLLM
+# sends other routes, such as litellm_proxy, through the OpenAI SDK, which
+# raises on the unknown argument before it sends the request.
+_ALLOWED_THINKING_PARAM_PROVIDERS = _THINKING_BLOCK_PROVIDERS | {
+    LlmProviderNames.OPENROUTER,
+    AZURE_AI_PROVIDER_NAME,
+}
+
 # The Claude platforms whose Messages API takes `eager_input_streaming` on a
 # tool of a model that supports it: the Claude API, Bedrock, Vertex AI and
 # Azure AI Foundry. Gateways that serve the Messages API are left out.
@@ -1584,7 +1592,10 @@ class LitellmLLM(LLM):
             allowed_openai_params.append("tool_choice")
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
                 allowed_openai_params.append("reasoning_effort")
-        if "thinking" in optional_kwargs:
+        if "thinking" in optional_kwargs and (
+            self._model_provider in _ALLOWED_THINKING_PARAM_PROVIDERS
+            or self._anthropic_messages_route
+        ):
             # Thinking support follows the model's identity. LiteLLM checks the
             # routed name, and drops thinking for an aliased deployment.
             allowed_openai_params.append("thinking")
