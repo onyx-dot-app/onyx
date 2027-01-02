@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -110,11 +111,12 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 	if err != nil {
 		return latest, fmt.Errorf("cannot read the Git directory of %s: %w", row.Root, err)
 	}
-	for _, name := range []string{"HEAD", "index", filepath.Join("logs", "HEAD")} {
+	for _, name := range []string{"HEAD", "index"} {
 		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
 			later(info.ModTime())
 		}
 	}
+	later(lastReflogEntry(filepath.Join(gitDir, "logs", "HEAD")))
 	cmd := exec.Command("git", "ls-files", "-z", "--modified", "--others", "--exclude-standard")
 	cmd.Dir = row.Root
 	out, err := cmd.Output()
@@ -135,6 +137,34 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 		}
 	}
 	return latest, nil
+}
+
+// lastReflogEntry returns the time in the last entry of a reflog, or zero when
+// it has no entry. The file time is not a sign of work: `git gc`, which a
+// `git fetch` can start, rewrites the reflog of every worktree. When the last
+// entry cannot be read, the file time is used, so that a stack in use is not
+// stopped by mistake.
+func lastReflogEntry(path string) time.Time {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() == 0 {
+		return time.Time{}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return info.ModTime()
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	// An entry is "<old> <new> <name> <email> <unix seconds> <zone>\t<message>".
+	entry, _, _ := strings.Cut(lines[len(lines)-1], "\t")
+	fields := strings.Fields(entry)
+	if len(fields) < 2 {
+		return info.ModTime()
+	}
+	seconds, err := strconv.ParseInt(fields[len(fields)-2], 10, 64)
+	if err != nil {
+		return info.ModTime()
+	}
+	return time.Unix(seconds, 0)
 }
 
 // Idle reports whether row is a running isolated stack in an existing
