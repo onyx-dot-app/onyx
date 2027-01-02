@@ -7,6 +7,8 @@ from collections.abc import Collection, Iterator, Sequence
 from html import unescape
 from typing import Any
 
+from pydantic import ValidationError
+
 from onyx.llm.models import ToolCall, ToolDefinition
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -14,6 +16,7 @@ from onyx.utils.text_processing import iter_json_objects_with_spans
 
 logger = setup_logger()
 
+_JSON_CALL_START_RE = re.compile(r'\{\s*"(?:name|function|arguments|parameters)"\s*:')
 _XML_INVOKE_OPEN_RE = re.compile(r"<invoke\b", re.IGNORECASE)
 _XML_INVOKE_CLOSE_RE = re.compile(r"</invoke>", re.IGNORECASE)
 _XML_PARAMETER_OPEN_RE = re.compile(r"<parameter\b", re.IGNORECASE)
@@ -160,7 +163,9 @@ def extract_tool_calls_from_response_text(
 
     matched_tool_calls: list[tuple[str, dict[str, Any]]] = []
     matched_end = -1
-    for start, end, json_obj in iter_json_objects_with_spans(response_text):
+    for start, end, json_obj in iter_json_objects_with_spans(
+        response_text, preferred_start=_JSON_CALL_START_RE
+    ):
         # The matched call owns its nested objects; separate calls retain identity.
         if start < matched_end:
             continue
@@ -181,10 +186,16 @@ def extract_tool_calls_from_response_text(
             tool_name_to_def=tool_name_to_def,
         )
 
-    return [
-        ToolCall(id=f"extracted_{uuid.uuid4().hex[:8]}", name=name, arguments=args)
-        for name, args in matched_tool_calls
-    ]
+    calls: list[ToolCall] = []
+    for name, args in matched_tool_calls:
+        try:
+            call = ToolCall(
+                id=f"extracted_{uuid.uuid4().hex[:8]}", name=name, arguments=args
+            )
+        except ValidationError:
+            continue
+        calls.append(call)
+    return calls
 
 
 def _extract_xml_tool_calls_from_response_text(
@@ -291,6 +302,8 @@ def _resolve_tool_arguments(obj: dict[str, Any]) -> dict[str, Any] | None:
             arguments = json.loads(arguments)
         except json.JSONDecodeError:
             arguments = {}
+        except (ValueError, RecursionError):
+            return None
     if isinstance(arguments, dict):
         return arguments
     return None

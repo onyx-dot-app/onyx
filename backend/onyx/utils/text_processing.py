@@ -114,52 +114,84 @@ def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
 
 
-_BRACE_RE = re.compile(r"[{}]")
 _WHITESPACE_RE = re.compile(r"\s*")
+_JSON_OBJECT_START_RE = re.compile(r'\{\s*["}]')
 _CODE_FENCE = "```"
-# Each top-level brace span may decode candidates totalling this multiple of
-# its own length. Deep nesting stays linear, and one deep object cannot use up
-# the work that later, separate objects need.
-_JSON_DECODE_BUDGET_PER_CHAR = 16
+_JSON_DECODE_BUDGET_PER_DIRECTION = 8
 
 
 def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
-    """Return (start, end) spans of balanced braces, ordered by start, in one pass."""
-    spans: list[tuple[int, int]] = []
-    open_positions: list[int] = []
-    for match in _BRACE_RE.finditer(text):
-        if match.group() == "{":
-            open_positions.append(match.start())
-        elif open_positions:
-            spans.append((open_positions.pop(), match.end()))
-    spans.sort()
-    return spans
+    """Match braces at equal quote parity, independent of quotes in preceding prose."""
+    ends: dict[int, int] = {}
+    stacks: tuple[list[int], list[int]] = ([], [])
+    parity = 0
+    escaped = False
+    for position, char in enumerate(text):
+        if char == "\\":
+            escaped = not escaped
+            continue
+        if char == '"' and not escaped:
+            parity ^= 1
+        elif char == "{":
+            stacks[parity].append(position)
+            ends[position] = 0
+        elif char == "}" and stacks[parity]:
+            ends[stacks[parity].pop()] = position + 1
+        escaped = False
+
+    return [
+        (start, end)
+        for start, end in ends.items()
+        if end and _JSON_OBJECT_START_RE.match(text, start)
+    ]
 
 
 def iter_json_objects_with_spans(
     text: str,
+    *,
+    preferred_start: re.Pattern[str] | None = None,
 ) -> Iterator[tuple[int, int, dict[str, Any]]]:
     """Yield decoded objects with source bounds, including nested candidates.
 
-    Each balanced '{...}' substring (counting braces only) is validated as JSON.
-    Runs in time linear in the text length.
+    Reserve work for inner objects before decoding in source order. A caller
+    can dedicate one pass to non-overlapping candidates with a known prefix.
     """
+    spans = _balanced_brace_spans(text)
+    reserved: set[int] = set()
+    reverse_budget = _JSON_DECODE_BUDGET_PER_DIRECTION
+    if preferred_start is not None:
+        reverse_budget -= 1
+        preferred_end = 0
+        for start, end in spans:
+            if start >= preferred_end and preferred_start.match(text, start, end):
+                reserved.add(start)
+                preferred_end = end
+
+    next_start = len(text)
+    budget = 0
+    for start, end in reversed(spans):
+        budget += reverse_budget * (min(end, next_start) - start)
+        next_start = start
+        if start not in reserved and end - start <= budget:
+            reserved.add(start)
+            budget -= end - start
+
     group_end = -1
     budget = 0
-
-    for start, end in _balanced_brace_spans(text):
+    for start, end in spans:
         if start >= group_end:
-            # A new top-level span: it always gets a decode.
+            budget = 0
+            group_end = start
+        if end > group_end:
+            budget += _JSON_DECODE_BUDGET_PER_DIRECTION * (end - group_end)
             group_end = end
-            budget = _JSON_DECODE_BUDGET_PER_CHAR * (end - start)
-        elif budget <= 0:
-            continue
-        # A candidate costs its length: the slice copy plus a decode (and any
-        # error position lookup) bounded by the slice.
-        budget -= end - start
+        if start not in reserved:
+            if end - start > budget:
+                continue
+            budget -= end - start
         try:
             parsed = json.loads(text[start:end])
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):
             continue
         if isinstance(parsed, dict):
             yield start, end, parsed
