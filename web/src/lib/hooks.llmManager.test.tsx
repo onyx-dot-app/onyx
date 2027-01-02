@@ -4,6 +4,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import {
+  updateLlmOverrideForChatSession,
   updateReasoningEffortForChatSession,
   updateTemperatureOverrideForChatSession,
 } from "@/app/app/services/lib";
@@ -20,6 +21,7 @@ jest.mock("@/lib/languageModels/hooks", () => {
   return { useLanguageModels: empty, useLanguageModelsForAgent: empty };
 });
 jest.mock("@/app/app/services/lib", () => ({
+  updateLlmOverrideForChatSession: jest.fn(),
   updateReasoningEffortForChatSession: jest.fn(),
   updateTemperatureOverrideForChatSession: jest.fn(),
 }));
@@ -50,6 +52,7 @@ interface HookProps {
 describe("useLlmManager override persistence", () => {
   beforeEach(() => {
     const ok = { ok: true, status: 200 } as Response;
+    jest.mocked(updateLlmOverrideForChatSession).mockResolvedValue(ok);
     jest.mocked(updateReasoningEffortForChatSession).mockResolvedValue(ok);
     jest.mocked(updateTemperatureOverrideForChatSession).mockResolvedValue(ok);
   });
@@ -200,5 +203,36 @@ describe("useLlmManager override persistence", () => {
     expect(result.current.temperature).toBe(1.3);
     expect(result.current.hasTemperatureOverride).toBe(true);
     expect(result.current.reasoningEffort).toBe("high");
+  });
+
+  test("a model picked in a chat does not follow the user to a new session", async () => {
+    const picked = { name: "Provider", provider: "openai", modelName: "m2" };
+    const { result, rerender } = renderHook(
+      ({ session }: HookProps) => useLlmManager(session),
+      { initialProps: { session: makeSession("session-1", null) } as HookProps }
+    );
+    act(() => result.current.updateCurrentLlm(picked));
+    expect(result.current.currentLlm.modelName).toBe("m2");
+
+    // The save goes through the queue of override writes.
+    await waitFor(() =>
+      expect(updateLlmOverrideForChatSession).toHaveBeenCalledWith(
+        "session-1",
+        expect.stringContaining("m2")
+      )
+    );
+
+    rerender({ session: undefined });
+    expect(result.current.currentLlm.modelName).toBe("");
+    expect(updateLlmOverrideForChatSession).toHaveBeenCalledTimes(1);
+
+    // The chat keeps its pick, also before the chat list loads again.
+    rerender({ session: makeSession("session-1", null) });
+    expect(result.current.currentLlm.modelName).toBe("m2");
+    rerender({ session: undefined });
+
+    act(() => result.current.updateCurrentLlm(picked));
+    rerender({ session: makeSession("session-2", null) });
+    expect(result.current.currentLlm.modelName).toBe("");
   });
 });
