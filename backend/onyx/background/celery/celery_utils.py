@@ -239,7 +239,12 @@ def extract_ids_from_runnable_connector(
             batch_result = _extract_from_batch(doc_list)
             batch_ids = batch_result.raw_id_to_parent
             batch_nodes = batch_result.hierarchy_nodes
-            doc_batch_processing_func(batch_ids)
+            if batch_ids:
+                # An empty batch is a heartbeat frame (e.g. the directory
+                # connector's slim preflight): it carries no document ids, so
+                # it must not consume the document-retrieval budget. The stop
+                # check and the progress callback still run for it.
+                doc_batch_processing_func(batch_ids)
             all_raw_id_to_parent.update(batch_ids)
             all_hierarchy_nodes.extend(batch_nodes)
             all_id_to_created_at.update(batch_result.id_to_created_at)

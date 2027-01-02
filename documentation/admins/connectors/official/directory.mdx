@@ -1,0 +1,81 @@
+---
+title: "Directory"
+description: "Index files from a folder mounted on the Onyx server"
+---
+
+## How it works
+
+The Directory connector indexes files from a folder on the Onyx server filesystem. You place the files on the server, and Onyx reads them directly. No external service or account is involved.
+
+The connector supports these file types:
+
+- Text: `.txt`, `.md`, `.mdx`, `.conf`, `.log`, `.json`, `.csv`, `.tsv`, `.xml`, `.yml`, `.yaml`, `.sql`
+- Documents: `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.xlsm`, `.eml`, `.epub`, `.html`
+- Images: `.png`, `.jpg`, `.jpeg`, `.webp`
+
+Onyx uses the file name as the document title and keeps the path relative to the root directory as metadata. Onyx does not follow symbolic links. Empty files, hidden files and folders (by default), and files above the size limit are skipped.
+
+After the first run, Onyx checks the folder for new and changed files every 30 minutes by default. You can change **Refresh Every** on the connector. Onyx compares the modification time and the change time of each file. A file that changes while Onyx reads it is indexed on the next run. When a file is deleted from the folder, Onyx removes its document on the next check. If a check finds fewer files than `minimum_prune_files` (default `1`), Onyx skips the removal and keeps the existing documents.
+
+Permission sync does not apply to the Directory connector. Everyone who can see the connector's documents in Onyx can see every indexed file.
+
+## Before you begin
+
+- The folder must exist on the Onyx server and be readable by the Onyx backend process. In a Docker deployment, mount the folder into the Onyx container at the same path that you enter in Onyx.
+- The path must be inside a folder that is listed in `DIRECTORY_CONNECTOR_ALLOWED_ROOTS`. Set this environment variable on the Onyx backend before you create the connector. Separate multiple paths with `:`.
+
+Example backend environment value:
+
+```text
+DIRECTORY_CONNECTOR_ALLOWED_ROOTS=/data/documents:/srv/handbook
+```
+
+If `DIRECTORY_CONNECTOR_ALLOWED_ROOTS` is empty, connector validation fails.
+
+## Setting up
+
+### Authorization
+
+The Directory connector needs no credentials. Any admin who can manage connectors can create it.
+
+### Indexing
+
+<Steps>
+  <Step title="Create the connector">
+    In the Onyx admin panel, go to **Connectors** and select **Directory**.
+  </Step>
+  <Step title="Set the root directory">
+    Enter **Root directory** as an absolute path, for example `/data/documents`. Keep **Include subdirectories** checked to also index files in subfolders of the root directory.
+  </Step>
+  <Step title="Choose document access">
+    Under **Document Access**, select who can see the indexed files. **Specific Groups** is available on the Business and Enterprise plans and on Onyx Cloud. Then click **Create Connector**.
+  </Step>
+</Steps>
+
+## Options
+
+Set these options in the connector form:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| **Include subdirectories** | On | Also index files in subfolders of the root directory. |
+| **File extensions** | All supported types | Index only files with these extensions. Leave empty to index all supported types. Onyx rejects extensions that it does not support. |
+| **Include patterns** | None | Regular expressions on the relative path. Onyx indexes only matching files. |
+| **Exclude patterns** | None | Regular expressions on the relative path. Onyx skips matching files. |
+| **Exclude hidden files** | On | Skip files and folders with a name that starts with a dot. |
+| **Max file size (MB)** | `512` | Skip files larger than this value. Set `0` for no limit. |
+| **Max directories per batch** | `1000` | Maximum number of directories that Onyx scans in one batch. Set `0` for no limit. The highest value is `100000`. |
+
+The connector configuration also accepts these fields:
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `link_base_url` | None | Base URL for document links. Onyx appends the relative path of each file. |
+| `minimum_prune_files` | `1` | Minimum number of files a check must find before Onyx removes documents of deleted files. |
+| `poll_overlap_seconds` | `5` | Seconds before the previous check that Onyx includes again in the next check. |
+
+## Troubleshooting
+
+- **The configured directory is outside DIRECTORY_CONNECTOR_ALLOWED_ROOTS.** The root directory is not below a path in `DIRECTORY_CONNECTOR_ALLOWED_ROOTS`. Add the parent folder to the variable and restart the Onyx backend.
+- **Directory source is unavailable** or **Directory source cannot be read**. The path does not exist on the Onyx server, or the Onyx process cannot read it. Check the mount, the path, and the permissions.
+- **No documents appear.** Onyx skips files with an unsupported extension, hidden files and folders, symbolic links, empty files, and files above the size limit. Check the option values.
