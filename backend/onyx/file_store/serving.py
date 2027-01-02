@@ -10,6 +10,7 @@ import re
 from urllib.parse import quote
 
 from onyx.file_processing.file_types import (
+    OFFICE_MIME_TYPES_BY_EXTENSION,
     PRESENTATION_MIME_TYPE,
     SPREADSHEET_MACRO_MIME_TYPE,
     SPREADSHEET_MIME_TYPE,
@@ -54,7 +55,11 @@ _NON_ASCII_CHARS = re.compile(r"[^\x20-\x7e]")
 _FILENAME_EXTENSION = re.compile(r"\.[^./\\\s]+$")
 # Fixed extensions for media types that `mimetypes` lacks or maps
 # differently with each system's mime.types (audio/ogg can become .oga).
-_AUDIO_EXTENSIONS: dict[str, str] = {
+_FIXED_EXTENSIONS: dict[str, str] = {
+    **{
+        mime_type: extension
+        for extension, mime_type in OFFICE_MIME_TYPES_BY_EXTENSION.items()
+    },
     "audio/wav": ".wav",
     "audio/ogg": ".ogg",
     "audio/mp4": ".m4a",
@@ -67,7 +72,7 @@ _AUDIO_EXTENSIONS: dict[str, str] = {
 # cache their responses mix this into the ETag, so bump it whenever the headers
 # or the allowlist change: that is the only way to make clients drop entries
 # cached under the old policy.
-RESPONSE_POLICY_VERSION: str = "v4"
+RESPONSE_POLICY_VERSION: str = "v5"
 
 
 def resolve_inline_disposition(
@@ -134,7 +139,7 @@ def ensure_filename_extension(filename: str, media_type: str) -> str:
     bare_media_type = media_type.split(";")[0].strip().lower()
     if bare_media_type == ATTACHMENT_MEDIA_TYPE:
         return filename
-    extension = _AUDIO_EXTENSIONS.get(bare_media_type) or mimetypes.guess_extension(
+    extension = _FIXED_EXTENSIONS.get(bare_media_type) or mimetypes.guess_extension(
         bare_media_type
     )
     return f"{filename}{extension}" if extension else filename

@@ -4,9 +4,15 @@ Endpoints that serve stored bytes from the app origin share one decision: may
 this MIME type render inline, and what does it take to keep it inert? These
 tests pin that decision and the knobs the other call sites need."""
 
+import mimetypes
+
 import pytest
 
-from onyx.file_processing.file_types import SPREADSHEET_MACRO_MIME_TYPE
+from onyx.file_processing.file_types import (
+    SPREADSHEET_MACRO_MIME_TYPE,
+    SPREADSHEET_MIME_TYPE,
+    WORD_PROCESSING_MIME_TYPE,
+)
 from onyx.file_store.serving import (
     ATTACHMENT_SAFE_MIME_TYPES,
     INLINE_SAFE_IMAGE_MIME_TYPES,
@@ -184,4 +190,28 @@ def test_content_disposition_names_an_empty_filename() -> None:
 def test_ensure_filename_extension(
     filename: str, media_type: str, expected: str
 ) -> None:
+    assert ensure_filename_extension(filename, media_type) == expected
+
+
+@pytest.mark.parametrize(
+    "filename, media_type, expected",
+    [
+        ("Deck", PPTX_MIME_TYPE, "Deck.pptx"),
+        ("Data", SPREADSHEET_MIME_TYPE, "Data.xlsx"),
+        ("Macros", SPREADSHEET_MACRO_MIME_TYPE, "Macros.xlsm"),
+        ("Memo", WORD_PROCESSING_MIME_TYPE, "Memo.docx"),
+        ("Deck", PPTX_MIME_TYPE.upper() + "; charset=binary", "Deck.pptx"),
+        ("Memo.DOCX", WORD_PROCESSING_MIME_TYPE, "Memo.DOCX"),
+        ("Audio", "audio/ogg; codecs=opus", "Audio.ogg"),
+        ("Report", "application/pdf", "Report.pdf"),
+        ("Blob", "application/octet-stream", "Blob"),
+    ],
+)
+def test_ensure_filename_extension_without_system_mime_types(
+    monkeypatch: pytest.MonkeyPatch, filename: str, media_type: str, expected: str
+) -> None:
+    # Like the server image, this database has only Python's built-in mappings.
+    builtin_types = mimetypes.MimeTypes(filenames=())
+    monkeypatch.setattr(mimetypes, "guess_extension", builtin_types.guess_extension)
+
     assert ensure_filename_extension(filename, media_type) == expected

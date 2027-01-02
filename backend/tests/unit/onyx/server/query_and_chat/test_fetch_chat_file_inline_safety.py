@@ -6,6 +6,7 @@ stored-XSS primitive unless the type is inert. These tests pin the allowlist, th
 attachment fallback, and the security headers on every response the endpoint can
 return."""
 
+import mimetypes
 from io import BytesIO
 from types import SimpleNamespace
 from typing import Literal, cast
@@ -223,6 +224,29 @@ def test_generated_office_file_downloads_with_its_extension(
     assert response.headers["content-disposition"] == (
         "attachment; filename=\"Q3 _Deck_.pptx\"; filename*=UTF-8''Q3%20_Deck_.pptx"
     )
+
+
+@pytest.mark.parametrize("if_none_match", [None, f'"{FILE_ID}-v4"'])
+def test_generated_office_download_without_system_mime_types(
+    monkeypatch: pytest.MonkeyPatch, if_none_match: str | None
+) -> None:
+    builtin_types = mimetypes.MimeTypes(filenames=())
+    monkeypatch.setattr(mimetypes, "guess_extension", builtin_types.guess_extension)
+    pptx_type = (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    )
+    _setup(monkeypatch, pptx_type, display_name='Q3 "Deck"')
+
+    response = _call(if_none_match=if_none_match)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == pptx_type
+    assert response.headers["content-disposition"] == (
+        "attachment; filename=\"Q3 _Deck_.pptx\"; filename*=UTF-8''Q3%20_Deck_.pptx"
+    )
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["content-security-policy"] == "sandbox"
+    assert response.headers["etag"] != f'"{FILE_ID}-v4"'
 
 
 def test_file_without_display_name_is_named_after_its_id(
