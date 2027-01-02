@@ -1,4 +1,4 @@
-import { act, render, screen } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import {
   ErrorBanner,
   ErrorCard,
@@ -138,13 +138,14 @@ describe("error banner copy button", () => {
 describe("error banner toolbar", () => {
   const regenerate = () => screen.queryByTestId("chat-error-banner/regenerate");
 
-  test("a retryable error has Regenerate in its toolbar and no Retry button", () => {
+  test("a retryable error has Regenerate in its toolbar and no Retry button", async () => {
+    const user = setupUser();
     const resubmit = jest.fn();
     render(
       <ErrorBanner error="The model did not answer." resubmit={resubmit} />
     );
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    regenerate()?.click();
+    await user.click(screen.getByTestId("chat-error-banner/regenerate"));
     expect(resubmit).toHaveBeenCalledTimes(1);
   });
 
