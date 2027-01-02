@@ -52,6 +52,9 @@ class IndexingWatchdogTerminalStatus(str, Enum):
 
     TERMINATED_BY_WORKER_SHUTDOWN = "terminated_by_worker_shutdown"
 
+    # the fork server that the worker starts its processes from died
+    TERMINATED_BY_FORK_SERVER_LOSS = "terminated_by_fork_server_loss"
+
     # NOTE: this may actually be the same as SIGKILL, but parsed differently by python
     # consolidate once we know more
     OUT_OF_MEMORY = "out_of_memory"

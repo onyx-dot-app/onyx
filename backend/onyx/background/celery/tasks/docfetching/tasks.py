@@ -15,6 +15,7 @@ from onyx.background.celery.memory_monitoring import (
 )
 from onyx.background.celery.tasks.docfetching.worker_shutdown import (
     is_worker_shutting_down,
+    wait_for_worker_shutdown,
 )
 from onyx.background.celery.tasks.docprocessing.heartbeat import (
     start_heartbeat,
@@ -63,6 +64,9 @@ from onyx.utils.variable_functionality import global_version
 from shared_configs.configs import SENTRY_CELERY_TRACES_SAMPLE_RATE, SENTRY_DSN
 
 logger = setup_logger()
+
+WATCHDOG_POLL_SECONDS = 5.0
+SHUTDOWN_SIGNAL_GRACE_SECONDS = 2.0
 
 
 def _verify_indexing_attempt(
@@ -357,6 +361,20 @@ def process_job_result(
         ):
             return result
 
+        # The connector did not fail, so the attempt must not count as a failure.
+        if job.lost_fork_server():
+            result.status = (
+                IndexingWatchdogTerminalStatus.TERMINATED_BY_FORK_SERVER_LOSS
+            )
+            with get_session_with_current_tenant() as db_session:
+                mark_attempt_interrupted(
+                    index_attempt_id,
+                    db_session,
+                    "The indexing worker lost the process that runs its attempts. "
+                    "The next run resumes from the last checkpoint.",
+                )
+            return result
+
         job_level_exception = job.exception()
         result.exception_str = f"Docfetching returned exit code {result.exit_code} with exception: {job_level_exception}"
 
@@ -552,9 +570,13 @@ def docfetching_proxy_task(
             )
 
         while True:
-            sleep(5)
+            job.wait(timeout=WATCHDOG_POLL_SECONDS)
 
-            time.monotonic()
+            # supervisord sends SIGTERM to the process group, so the subprocess can
+            # end before this worker's handler sets the shutdown flag. Without the
+            # wait, a deploy marks the attempt failed instead of interrupted.
+            if job.status == "error":
+                wait_for_worker_shutdown(SHUTDOWN_SIGNAL_GRACE_SECONDS)
 
             # Worker shutting down (SIGTERM). Mark the attempt INTERRUPTED before
             # terminating so the subprocess can't write a competing status, then

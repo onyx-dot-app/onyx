@@ -15,5 +15,9 @@ def signal_worker_shutting_down() -> None:
     _worker_shutting_down.set()
 
 
+def wait_for_worker_shutdown(timeout: float) -> bool:
+    return _worker_shutting_down.wait(timeout)
+
+
 def is_worker_shutting_down() -> bool:
     return _worker_shutting_down.is_set()

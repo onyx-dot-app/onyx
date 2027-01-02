@@ -183,7 +183,8 @@ A 422 makes the same call enroll again at once without the field.
    `background/indexing/job_client.py:_initializer` does.
 5. `flush-before-os-exit` **Flush before `os._exit`.** A spawned docfetching
    process ends with `os._exit`, which skips the normal flush, so
-   `background/celery/tasks/docfetching/tasks.py` calls
+   `background/celery/tasks/docfetching/tasks.py` and
+   `background/indexing/job_client.py:_exit_if_orphaned` call
    `utils/fleet_telemetry.py:stop_telemetry` with
    `flush_timeout=EXIT_FLUSH_SECONDS` first. Keep that call
    before any new `os._exit`, or the last counters of the attempt are lost.
