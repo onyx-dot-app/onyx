@@ -9,6 +9,7 @@ import redis
 from fastapi import Request
 from redis import asyncio as aioredis
 from redis.asyncio.sentinel import Sentinel as AsyncSentinel
+from redis.asyncio.sentinel import SentinelConnectionPool as AsyncSentinelPool
 from redis.backoff import ExponentialBackoff
 from redis.client import Redis
 from redis.exceptions import BusyLoadingError
@@ -433,6 +434,15 @@ def get_raw_redis_replica_client() -> Redis:
 _async_redis_connections: dict["asyncio.AbstractEventLoop", aioredis.Redis] = {}
 _async_redis_init_lock = threading.Lock()
 
+# How long a command waits for a free connection when all are in use. A burst of
+# requests needs far less. While Redis does not answer, each request waits this
+# much longer for its error, so keep it short.
+_ASYNC_POOL_WAIT_SECONDS = 5
+
+
+class _BlockingAsyncSentinelPool(AsyncSentinelPool, aioredis.BlockingConnectionPool):
+    """A Sentinel pool that waits for a free connection. redis-py has none."""
+
 
 def _build_async_sentinel_connection() -> aioredis.Redis:
     """Async Redis for the current master of REDIS_SENTINEL_MASTER_NAME, via
@@ -445,8 +455,10 @@ def _build_async_sentinel_connection() -> aioredis.Redis:
     )
     return sentinel.master_for(
         REDIS_SENTINEL_MASTER_NAME,
+        connection_pool_class=_BlockingAsyncSentinelPool,
         db=REDIS_DB_NUMBER,
         max_connections=REDIS_POOL_MAX_CONNECTIONS,
+        timeout=_ASYNC_POOL_WAIT_SECONDS,
     )
 
 
@@ -482,7 +494,17 @@ def _build_async_redis_connection() -> aioredis.Redis:
             connection_kwargs["ssl_certfile"] = REDIS_SSL_CERTFILE
             connection_kwargs["ssl_keyfile"] = REDIS_SSL_KEYFILE
 
-    return aioredis.Redis(**connection_kwargs)
+    # The default pool raises when all connections are in use. Only the Redis
+    # constructor knows how to turn these arguments into pool arguments, so take
+    # them from its pool, which has opened no connection yet.
+    default_pool = aioredis.Redis(**connection_kwargs).connection_pool
+    pool_kwargs: dict[str, Any] = {
+        **default_pool.connection_kwargs,
+        "connection_class": default_pool.connection_class,
+        "max_connections": REDIS_POOL_MAX_CONNECTIONS,
+        "timeout": _ASYNC_POOL_WAIT_SECONDS,
+    }
+    return aioredis.Redis.from_pool(aioredis.BlockingConnectionPool(**pool_kwargs))
 
 
 async def get_async_redis_connection() -> aioredis.Redis:
