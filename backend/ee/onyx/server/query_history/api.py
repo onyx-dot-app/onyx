@@ -58,7 +58,6 @@ from onyx.utils.audit import (
     emit_audit_event,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.threadpool_concurrency import parallel_yield
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -78,13 +77,6 @@ def ensure_query_history_is_enabled(
             "Query history has been disabled by the administrator.",
         )
     return query_history_type
-
-
-def yield_snapshot_from_chat_session(
-    chat_session: ChatSession,
-    db_session: Session,
-) -> Generator[ChatSessionSnapshot | None]:
-    yield snapshot_from_chat_session(chat_session=chat_session, db_session=db_session)
 
 
 def fetch_and_process_chat_session_history(
@@ -108,17 +100,14 @@ def fetch_and_process_chat_session_history(
         if not paged_chat_sessions:
             break
 
-        paged_snapshots = parallel_yield(
-            [
-                yield_snapshot_from_chat_session(
-                    db_session=db_session,
-                    chat_session=chat_session,
-                )
-                for chat_session in paged_chat_sessions
-            ]
-        )
-
-        for snapshot in paged_snapshots:
+        for chat_session in paged_chat_sessions:
+            # A chat without a message has no row in the export. Its snapshot
+            # would write a root message to the chat.
+            if not chat_session.messages:
+                continue
+            snapshot = snapshot_from_chat_session(
+                chat_session=chat_session, db_session=db_session
+            )
             if snapshot:
                 yield snapshot
 
