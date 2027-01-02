@@ -268,6 +268,13 @@ keeps the artifacts of other users that are shared with the user, whose
 documents name only their owner
 ([[hosted-pages#shared-page-search-and-read-only]]).
 
+**Image copies for models.** `file_store/model_images.py:model_image` stores
+the reduced JPEG of a large attached image under `MODEL_IMAGE_PREFIXES` +
+`file_id` (`FileOrigin.MODEL_IMAGE_COPY`). `process_user_file_impl` makes the
+standard copy of a new upload, and the first request that needs a copy makes a
+missing one ([[context-assembly]]). No route serves a copy. The user file delete
+and the hard chat delete remove the copies with the file.
+
 **Serving.** `server/query_and_chat/chat_backend.py:fetch_chat_file` resolves
 the id, calls `backend/onyx/access/access.py:user_can_access_chat_file`, and
 streams the blob. It sends `Content-Disposition: attachment` unless

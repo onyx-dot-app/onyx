@@ -103,7 +103,8 @@ Do not link or embed the generated image(s). Continue the task if needed; otherw
 # Wrapped in <system-reminder> tags by prepare_model_messages when
 # the per-request image cap drops images from the outgoing request.
 IMAGE_DROP_REMINDER = """
-{dropped_count} earlier image(s) attached to this conversation were omitted to fit the model's per-request image limit.
+{dropped_count} image(s) attached to this conversation were omitted to fit the model's per-request image limits. \
+If the user asks about an image that you cannot see, tell the user this, and that a new chat with fewer images shows it to you.
 """.strip()
 
 
@@ -158,6 +159,20 @@ This tool call completed but the results are no longer accessible.
 NON_VISION_IMAGE_MARKER = (
     "[attached image — file_id: {file_id} — not shown: the current model does "
     "not support image input]"
+)
+
+# Before an attached image that goes out as a reduced copy. Without it, a model
+# invents the small text that it cannot read, instead of saying so.
+REDUCED_IMAGE_LABEL = (
+    "[attached image — file_id: {file_id} — reduced {reduction}, and you may see "
+    "it smaller still. Small text in it may be unreadable. Do not guess text or "
+    "numbers that you cannot read clearly: say that you cannot read them, and ask "
+    "for a crop of that part.]"
+)
+# In place of an attached image that no model can take.
+UNUSABLE_IMAGE_MARKER = (
+    "[attached image — file_id: {file_id} — not shown: {problem}. Tell the user, "
+    "and ask for a smaller or a new copy of the image.]"
 )
 
 # In place of the text of a user message that has none, such as files sent

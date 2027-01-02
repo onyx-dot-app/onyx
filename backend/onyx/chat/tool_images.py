@@ -106,6 +106,23 @@ def capped_positions(counts: Sequence[int]) -> set[tuple[int, int]]:
     return set(positions[left_out:])
 
 
+def shown_positions(
+    images: Sequence[Sequence[ToolImage]], max_bytes: int
+) -> set[tuple[int, int]]:
+    """The positions of `capped_positions` that also fit `max_bytes`. The oldest
+    images leave in the same groups. When less than one group fits, they leave
+    in smaller groups, so that the newest image stays when it fits."""
+    shown = sorted(capped_positions([len(group) for group in images]))
+    sizes = [
+        len(_prepare(images[group][image].file_id).url or "") for group, image in shown
+    ]
+    for step in (MCP_IMAGE_EVICTION_STEP, 2, 1):
+        for start in range(0, len(shown), step):
+            if sum(sizes[start:]) <= max_bytes:
+                return set(shown[start:])
+    return set()
+
+
 class ToolImageParts(BaseModel):
     """The content that shows the images of one tool result or one step, and
     its token estimate."""
@@ -132,8 +149,8 @@ def tool_image_parts(
             _prepare(image.file_id)
             if keep and supports_images
             else _Prepared(
-                reason=f"Onyx sends at most {MAX_MCP_IMAGES_PER_REQUEST} tool "
-                "images in one request, and this image is one of the oldest"
+                reason="only the newest tool images go into one request, and "
+                "this image is an older one"
                 if supports_images
                 else NOT_SUPPORTED
             )

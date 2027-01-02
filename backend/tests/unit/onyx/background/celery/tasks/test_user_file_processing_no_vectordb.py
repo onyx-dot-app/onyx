@@ -391,7 +391,8 @@ class TestDeleteImplNoVectorDb:
             redis_locking=False,
         )
 
-        assert file_store.delete_file.call_count == 2
+        # The file, its text, and its two image copies for models.
+        assert file_store.delete_file.call_count == 4
         session.delete.assert_called_once_with(uf)
         session.commit.assert_called_once()
 

@@ -1,4 +1,5 @@
 import base64
+import math
 from io import BytesIO
 
 from PIL import Image, ImageOps
@@ -31,6 +32,11 @@ logger = setup_logger()
 # 5 MB, so anything larger than this is shrunk before it is sent.
 RESIZE_ABOVE_BYTES = 3 * 1024 * 1024
 _RESIZED_MAX_DIMENSION_PX = 1024
+_WHITE = (255, 255, 255)
+_DARK = (32, 32, 32)
+# An image is light when nearly none of its visible pixels is darker than this.
+_LIGHT_FROM = 160
+_MAX_DARK_SHARE = 0.005
 
 
 class UnsupportedImageFormatError(ValueError):
@@ -186,28 +192,68 @@ def _resize_image_if_needed(image_data: bytes) -> bytes:
     return downscaled_jpeg(image_data, _RESIZED_MAX_DIMENSION_PX)
 
 
-def downscaled_jpeg(image_data: bytes, max_side_px: int) -> bytes:
-    """The image as a JPEG of at most `max_side_px` per side."""
+def downscaled_jpeg(
+    image_data: bytes,
+    max_side_px: int,
+    max_pixels: int | None = None,
+    comment: str = "",
+) -> bytes:
+    """The image as a JPEG of at most `max_side_px` per side and `max_pixels`
+    in all, with `comment` in its header."""
     with Image.open(BytesIO(image_data)) as img:
+        size = fitted_size(img.size, max_side_px, max_pixels)
         # A JPEG is decoded at a reduced scale, so a large photo never loads at
         # full size. Other formats ignore this.
-        img.draft(img.mode, (max_side_px, max_side_px))
+        img.draft(img.mode, size)
         # The saved JPEG drops the EXIF orientation tag, so the rotation is
         # applied to the pixels first.
         ImageOps.exif_transpose(img, in_place=True)
-        img.thumbnail((max_side_px, max_side_px), Image.Resampling.LANCZOS)
+        # Pillow resizes palette and 1-bit images without smoothing, which
+        # breaks small text, so they get their colours first.
+        image = (
+            _to_jpeg_compatible(img)
+            if img.mode in ("P", "PA", "1") or img.mode.startswith("I;16")
+            else img
+        )
+        image.thumbnail((max(size), max(size)), Image.Resampling.LANCZOS)
         output = BytesIO()
-        _to_jpeg_compatible(img).save(output, format="JPEG", quality=85)
+        _to_jpeg_compatible(image).save(
+            output, format="JPEG", quality=85, comment=comment
+        )
         return output.getvalue()
+
+
+def fitted_size(
+    size: tuple[int, int], max_side_px: int, max_pixels: int | None
+) -> tuple[int, int]:
+    """`size`, scaled down to at most `max_side_px` per side and `max_pixels`."""
+    width, height = size
+    scale = min(
+        1.0,
+        max_side_px / max(size),
+        math.sqrt(max_pixels / (width * height)) if max_pixels else 1.0,
+    )
+    return max(1, int(width * scale)), max(1, int(height * scale))
 
 
 def _to_jpeg_compatible(img: Image.Image) -> Image.Image:
     """JPEG stores only RGB or greyscale, so transparent and palette images are
-    flattened onto white. An RGB or greyscale PNG can still mark one colour as
-    transparent, so that is flattened too."""
+    flattened onto white, or onto a dark colour when what they show is light:
+    white text on a transparent background would disappear. An RGB or greyscale
+    PNG can still mark one colour as transparent, so that is flattened too."""
     if img.mode in ("RGB", "L") and "transparency" not in img.info:
         return img
+    if img.mode.startswith("I;16"):
+        # A plain conversion clips a 16-bit greyscale image to white.
+        transparent = img.info.get("transparency")
+        img = img.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        if transparent is None:
+            return img
+        img.info["transparency"] = transparent // 256
     rgba = img.convert("RGBA")
-    flattened = Image.new("RGB", rgba.size, (255, 255, 255))
-    flattened.paste(rgba, mask=rgba.getchannel("A"))
+    alpha = rgba.getchannel("A")
+    shown = rgba.convert("L").histogram(mask=alpha)
+    light = sum(shown[:_LIGHT_FROM]) < sum(shown) * _MAX_DARK_SHARE
+    flattened = Image.new("RGB", rgba.size, _DARK if light else _WHITE)
+    flattened.paste(rgba, mask=alpha)
     return flattened

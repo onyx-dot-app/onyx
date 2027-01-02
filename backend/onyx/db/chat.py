@@ -104,12 +104,13 @@ from onyx.file_processing.file_types import PDF_MIME_TYPE
 from onyx.file_store.constants import (
     AGENT_CHECKPOINT_FILE_PREFIX,
     ARTIFACT_TEXT_FILE_PREFIX,
+    MODEL_IMAGE_PREFIXES,
 )
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
-from onyx.file_store.models import FileDescriptor
+from onyx.file_store.models import ChatFileType, FileDescriptor
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.indexing.models import ChatArtifactIndexInput
 from onyx.llm.models import GenerationRequestParams, TextContent, ThinkingContent
@@ -711,6 +712,12 @@ def delete_messages_and_files_from_chat_session(
             for file_info in files or []
             if not file_info.get("user_file_id")
         ]
+        image_file_ids = {
+            file_info["id"]
+            for _, files in batch
+            for file_info in files or []
+            if file_info["type"] == ChatFileType.IMAGE
+        }
         # This chat's artifacts are gone, so a file that is still a version
         # or thumbnail belongs to another chat's artifact, which a replace
         # from this chat versioned; that chat's delete deletes it.
@@ -731,6 +738,11 @@ def delete_messages_and_files_from_chat_session(
         for file_id in file_ids:
             if file_id not in kept:
                 file_store.delete_file(file_id=file_id, error_on_missing=False)
+                if file_id in image_file_ids:
+                    for prefix in MODEL_IMAGE_PREFIXES:
+                        file_store.delete_file(
+                            file_id=f"{prefix}{file_id}", error_on_missing=False
+                        )
 
     # The media files of tool results (an MCP result's images, audio and
     # blobs) are in no message: their saved tool calls list them.

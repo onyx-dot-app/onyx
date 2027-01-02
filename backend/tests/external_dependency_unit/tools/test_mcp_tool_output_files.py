@@ -857,7 +857,7 @@ def test_a_request_leaves_out_the_oldest_images_in_groups_on_any_provider(
     for call_id in ("c1", "c2"):
         oldest = _in_result(prompt, call_id)
         assert _colors(oldest) == []
-        assert "at most 2 tool images" in _texts(oldest)[0]
+        assert "this image is an older one" in _texts(oldest)[0]
     assert _colors(_in_result(prompt, "c3")) == ["red"]
 
 

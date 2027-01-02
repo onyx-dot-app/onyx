@@ -219,9 +219,9 @@ def test_cache_trace_uses_prepared_image_decisions(
     capability = MagicMock(
         return_value=not supports_images if use_client_capability else supports_images
     )
-    selector = MagicMock(wraps=prompt_formatting._select_recent_image_indices)
+    selector = MagicMock(wraps=prompt_formatting._select_request_images)
     monkeypatch.setattr(prompt_formatting, "model_supports_image_input", capability)
-    monkeypatch.setattr(prompt_formatting, "_select_recent_image_indices", selector)
+    monkeypatch.setattr(prompt_formatting, "_select_request_images", selector)
     monkeypatch.setattr(
         prompt_formatting, "get_image_type_from_bytes", lambda _: "image/png"
     )
