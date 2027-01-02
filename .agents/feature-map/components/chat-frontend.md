@@ -822,14 +822,14 @@
   and `dil` fences in a WebView. Nested fences and open Mermaid fences stay in Markdown; an open `dil`
   fence shows `Drawing` while the answer streams. If a
   diagram or a card fails to render, the app shows its source.
-- **A user sees a visual that the model drew.** A `show_widget` call has
+- **A user sees a visual in a saved chat.** Models no longer draw these: they write answer cards. A saved `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
   (`ProcessorState.placedOutputs`), between the text before and after it.
   `sections/chat/WidgetCard.tsx` draws it on the page background at the
-  column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. A card
-  that first renders while the arguments stream (`tool_call_argument_delta`
-  with `tool_type: "show_widget"`) mounts at once with an empty live document
+  column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. This server
+  sends only finished calls. An older server, which the mobile app can use, streams the arguments
+  (`tool_call_argument_delta` with `tool_type: "show_widget"`), and such a card mounts at once with an empty live document
   and posts `render` messages: `web/lib/shared/src/widgets/document.ts:partialWidgetMarkup`
   (no scripts, no unclosed last tag), and the full code once
   `show_widget_start` has `complete: true`. The bridge morphs the body with
@@ -842,10 +842,10 @@
   and starts the bridge before it writes the visual's code. The runtime
   installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
   `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
-  classes against the guide. A published artifact's frame adds `PAGE_STYLE` of the
+  classes against the `artifact` skill's guide, and `lib/widgets/savedVisuals.test.ts` those that saved visuals use. A published artifact's frame adds `PAGE_STYLE` of the
   same file, the page look that the `artifact` skill teaches, and there
   the bridge runs `role="tab"` buttons and sets the page's chart defaults.
-  A chat visual gets neither. After each render the bridge lays out diagrams: it centers node
+  A saved visual gets neither. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and

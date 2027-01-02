@@ -31,8 +31,6 @@ class ToolRank(IntEnum):
     LIST_FILES = auto()
     POSTGRES_QUERY = auto()
     IMAGE_GENERATION = auto()
-    WIDGET_GUIDE = auto()
-    SHOW_WIDGET = auto()
     # The Claude family's memory functions, in the order of its trained shape.
     MEMORY_LIST = auto()
     MEMORY_READ = auto()

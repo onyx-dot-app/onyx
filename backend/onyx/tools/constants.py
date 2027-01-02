@@ -59,10 +59,10 @@ AUTOMATIONS_CREATE_TOOL_NAME = "automations_create"
 AUTOMATIONS_UPDATE_TOOL_NAME = "automations_update"
 AUTOMATIONS_PEEK_TOOL_NAME = "automations_peek"
 AUTOMATIONS_RUN_NOW_TOOL_NAME = "automations_run_now"
+# Tools that Onyx no longer offers. Saved chats hold their calls: a visual,
+# and the guide that a model of each family read before it drew one.
 SHOW_WIDGET_TOOL_NAME = "show_widget"
-# The widget guide's names (widgets/shapes.py WIDGET_SHAPES).
-READ_ME_TOOL_NAME = "read_me"
-READ_WIDGET_GUIDE_TOOL_NAME = "read_widget_guide"
+WIDGET_GUIDE_TOOL_NAMES = frozenset({"read_me", "read_widget_guide"})
 
 INTERNAL_SEARCH_TOOL_NAME = "internal_search"
 WEB_SEARCH_TOOL_NAME = "web_search"

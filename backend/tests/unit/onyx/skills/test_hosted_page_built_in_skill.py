@@ -19,12 +19,12 @@ from onyx.integrations.page_requests import (
     PageRequestSpec,
 )
 from onyx.skills.built_in import BUILT_IN_SKILLS, HOSTED_PAGE_SKILL_ID
+from onyx.tools.constants import SHOW_WIDGET_TOOL_NAME, WIDGET_GUIDE_TOOL_NAMES
 from onyx.tools.tool_implementations.code_mode.stubs import MAX_TOOL_ARGUMENT_BYTES
-from onyx.tools.tool_implementations.widgets.models import WIDGET_MODULES
-from onyx.tools.tool_implementations.widgets.widget_tools import WIDGET_GUIDANCE
 
 _SKILL = BUILT_IN_SKILLS[HOSTED_PAGE_SKILL_ID]
 _SKILL_MD = (_SKILL.source_dir / "SKILL.md").read_text(encoding="utf-8")
+_GUIDE = _SKILL.source_dir / "guide"
 _CHECKER = (_SKILL.source_dir / "scripts" / "check_page.js").read_text(encoding="utf-8")
 _TEMPLATE = (_SKILL.source_dir / "template.html").read_text(encoding="utf-8")
 
@@ -72,19 +72,23 @@ def test_the_data_request_rules_in_the_skill_are_the_tools() -> None:
         assert f"`{argument}`" in _SKILL_MD, argument
 
 
-def test_the_guide_modules_in_the_skill_exist() -> None:
+def test_the_skill_names_each_guide_file() -> None:
     step = next(
         line for line in _SKILL_MD.splitlines() if "Read the design guide" in line
     )
-    named = re.findall(r"`(\w+)` (?:only )?for ", step)
-    assert named
-    assert set(named) <= set(WIDGET_MODULES)
+    named = re.findall(r"([\w]+\.md)`", step)
+    assert sorted(named) == sorted(path.name for path in _GUIDE.iterdir())
+
+
+def test_the_skill_and_its_guides_name_no_removed_tool() -> None:
+    texts = [_SKILL_MD, *(path.read_text("utf-8") for path in _GUIDE.iterdir())]
+    for name in (SHOW_WIDGET_TOOL_NAME, *WIDGET_GUIDE_TOOL_NAMES):
+        assert not [text for text in texts if name in text], name
 
 
 def test_the_libraries_in_the_skill_are_the_guides() -> None:
-    guide = set(
-        re.findall(r'src="(/widget-libs/[\w.-]+\.js)"', WIDGET_GUIDANCE["core"])
-    )
+    core = (_GUIDE / "core.md").read_text(encoding="utf-8")
+    guide = set(re.findall(r'src="(/widget-libs/[\w.-]+\.js)"', core))
     assert guide
     assert set(re.findall(r"`(/widget-libs/[\w.-]+\.js)`", _SKILL_MD)) == guide
     assert set(re.findall(r'"(/widget-libs/[\w.-]+\.js)"', _CHECKER)) == guide

@@ -54,8 +54,6 @@ class _FamilyTools(BaseModel):
 
     code_mode: list[str]
     built_ins: list[str]
-    # An Onyx chat session gets the visuals tools, direct in code mode too.
-    visuals: list[str]
     # The memory functions; in code mode they are functions of programs, and
     # a deferred one is not listed.
     memory: list[str]
@@ -78,7 +76,6 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
-        visuals=["read_widget_guide", "show_widget"],
         memory=["bio"],
         deferred_memory=[],
         skills=["skills_list", "skills_read"],
@@ -110,7 +107,6 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
-        visuals=["read_me", "show_widget"],
         memory=[
             "memory_list",
             "memory_read",
@@ -231,7 +227,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
-                *family.visuals,
                 *family.memory,
                 *family.deferred_memory,
                 *family.past_chats,
@@ -247,7 +242,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
-            *family.visuals,
             *family.agents,
             family.question,
         ]

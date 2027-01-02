@@ -103,7 +103,12 @@ from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.skills.naming import MENTIONED_AGENT_PREFIX, mentioned_persona_id
-from onyx.tools.constants import ASK_MENTIONED_AGENT_TOOL_NAME, END_TURN_TOOL_NAME
+from onyx.tools.constants import (
+    ASK_MENTIONED_AGENT_TOOL_NAME,
+    END_TURN_TOOL_NAME,
+    SHOW_WIDGET_TOOL_NAME,
+    WIDGET_GUIDE_TOOL_NAMES,
+)
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -190,7 +195,6 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     WaitAgentTool,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
-from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.logger import setup_logger
 from onyx.utils.text_processing import shorten
@@ -225,7 +229,6 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     QUESTION_TOOL_NAMES,
     SCHEDULE_CREATE_TOOL_NAMES,
     SCHEDULE_FIND_TOOL_NAMES,
-    WIDGET_GUIDE_TOOL_NAMES,
 )
 
 
@@ -657,6 +660,16 @@ class ChatFeature(AgentFeature):
         to call instead: a program function from a program, the agent's own
         name for another tool family's tool, or this shape's code mode
         operation."""
+        # A chat can hold calls of the removed widget tools, which the model
+        # then repeats.
+        if self.renders_diagrams and name in (
+            SHOW_WIDGET_TOOL_NAME,
+            *WIDGET_GUIDE_TOOL_NAMES,
+        ):
+            return OTHER_OPERATION_MESSAGE.format(
+                name=name,
+                use="Write the visual in your reply, as a ```dil answer card.",
+            )
         own = self._own_names.get(name)
         if self._code_tool is not None:
             hint = self._code_tool.inner_call_hint(name, own)

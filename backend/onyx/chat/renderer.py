@@ -56,6 +56,7 @@ from onyx.tools.constants import (
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
     SKILL_WRITE_TOOL_NAME,
+    WIDGET_GUIDE_TOOL_NAMES,
     WRITE_STDIN_TOOL_NAME,
 )
 from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
@@ -146,11 +147,6 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
-from onyx.tools.tool_implementations.widgets.models import (
-    ShowWidgetArguments,
-    WidgetGuideArguments,
-)
-from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
 
@@ -183,7 +179,7 @@ SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
 # Tools whose string arguments stream to the browser as appended text while
 # the model writes them.
-TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
+TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
 # The generic tool step shows each string argument up to this length, so a
 # long argument (a file's content, a visual's code) does not fill the step.
 MAX_DISPLAYED_ARGUMENT_CHARS = 2_000
@@ -854,6 +850,10 @@ class ToolRenderer:
         # The call's run ended before the call recorded a result. Set before
         # the start packets, so a stopped visual replays as its stop showed it.
         self.ended_without_result = False
+        # `complete` runs, so the call's result, if it has one, is known.
+        self._ended = False
+        # The call has an error result.
+        self._refused = False
 
     def consume(
         self,
@@ -946,10 +946,13 @@ class ToolRenderer:
         )
 
     def start(self) -> list[packets.Packet]:
-        if self._started:
+        name = self.call.name
+        # Only a visual of a saved chat has a result without an error, so a
+        # visual waits for its result.
+        waits = name == SHOW_WIDGET_TOOL_NAME and not self._ended
+        if self._started or waits:
             return []
         self._started = True
-        name = self.call.name
         args = tool_arguments_for_display(self.call)
         objects: list[packets.PacketObj]
         try:
@@ -1102,24 +1105,22 @@ class ToolRenderer:
         elif name == ImageGenerationTool.NAME:
             objects = [packets.ImageGenerationToolStart()]
         elif name in WIDGET_GUIDE_TOOL_NAMES:
-            guide = parse_tool_arguments(WidgetGuideArguments, args)
-            objects = [packets.WidgetGuideStart(modules=list(guide.modules))]
-        elif name == SHOW_WIDGET_TOOL_NAME:
-            # A complete call shows only valid arguments, so a visual that
-            # the tool refused does not mount; a call whose run stopped
-            # before its result shows its code as stopped.
-            complete = self.call.arguments_complete and not self.ended_without_result
-            if complete:
-                widget = parse_tool_arguments(ShowWidgetArguments, args)
-                title, widget_code = widget.title, widget.widget_code
-            else:
-                title = _OPTIONAL_STRING.validate_python(args.get("title")) or ""
-                widget_code = (
-                    _OPTIONAL_STRING.validate_python(args.get("widget_code")) or ""
+            objects = [
+                packets.WidgetGuideStart(
+                    modules=_STRINGS.validate_python(args.get("modules") or [])
                 )
+            ]
+        elif name == SHOW_WIDGET_TOOL_NAME and not self._refused:
             objects = [
                 packets.ShowWidgetStart(
-                    title=title, widget_code=widget_code, complete=complete
+                    title=_OPTIONAL_STRING.validate_python(args.get("title")) or "",
+                    widget_code=_OPTIONAL_STRING.validate_python(
+                        args.get("widget_code")
+                    )
+                    or "",
+                    # A call that stopped before its result shows as stopped.
+                    complete=self.call.arguments_complete
+                    and not self.ended_without_result,
                 )
             ]
         elif name == RESEARCH_AGENT_TOOL_NAME:
@@ -1433,6 +1434,8 @@ class ToolRenderer:
         """
         if self._finished:
             return []
+        self._ended = True
+        self._refused = result is not None and result.is_error
         if result is None:
             self.ended_without_result = True
         output = self.start()

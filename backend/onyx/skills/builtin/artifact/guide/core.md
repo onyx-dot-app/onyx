@@ -1,35 +1,4 @@
-# Drawing visuals with show_widget
-
-`show_widget` puts one visual in the answer: a diagram, a chart, a small tool, a form or a picture. Onyx draws it in a sandboxed frame between the paragraphs of your reply, at the full width of the text column, on the chat background.
-
-## The call
-
-- `widget_code` that is one `<svg>` root element is an SVG drawing. It fills the column width and scales with it.
-- Any other code is an HTML fragment: the content of a page body, with its own `<style>` and `<script>` elements. Onyx supplies the page around it: the doctype, the head, the fonts, the theme and the base styles. Start the code with your first content element.
-- `title` is a snake_case ID that starts with a letter and has at most 64 characters. Make it specific: `checkout_request_flow`, `q3_revenue_by_region`.
-- The code is at most 64 KB.
-- **Content is markup:** every card, row, tile, node, option, label and value the reader reads. A script draws geometry without text of its own: pattern cells, particles, marks, sparkline paths. For a layout algorithm (treemap, force), write the title, label line and data first.
-- **Plan before the first tag.** List the parts, their rows and columns, and compute their positions and sizes. Every element that you stream is final: the reader watches it arrive. To change the layout, call `show_widget` again with a new title.
-- Write code without comments.
-
-## Visuals in the answer
-
-For one visual:
-
-1. Write the sentence that introduces the visual.
-2. Call `show_widget`.
-3. Continue the reply: what the visual shows, and the takeaway.
-
-When the reply has several visuals, one sentence may introduce them; write about each after the calls. Promise only the visuals that you draw: when the reply says "two diagrams", it has two calls. For a complex subject, several small visuals read better than one dense one.
-
-When a visual that you drew has a problem (a wrong value, an overlap, a script error), call `show_widget` again with the complete corrected code and a new specific title, such as `checkout_flow_with_retries`. Say in one short sentence that the new version replaces the one above.
-
-The visual itself is:
-
-- **Native.** The visual looks like part of Onyx: the interface font, the theme colors, 1px hairlines and the 12px radius. A reader sees one answer.
-- **Flat.** Solid fills, hairline borders and spacing give structure. Depth comes from a surface one step above the background.
-- **Compact.** The visual shows the essential parts at a glance. Detail goes in the reply, or one click away through `sendPrompt`.
-- **Text in the reply, visual in the tool.** Introductions, explanations, caveats and the takeaway go in your reply text around the call. The visual holds only the visual: shapes, labels, values and controls. A heading inside a visual is a card title, a form question or a part of a mockup.
+# Onyx design guide
 
 ## Helper classes
 
@@ -80,25 +49,6 @@ A tone works in HTML and SVG. `class="tone-3"` on an element gives it and its ch
 | A form | `card` of `question` sections, `options` of `option` tiles, `actions` |
 
 **Why custom styles break the look.** Every base rule has the lowest priority, so any rule of yours wins. A rule for `button`, `.card`, `table` or `input` replaces the Onyx look of those elements. Style your own class names, and use the classes above for the parts that they cover.
-
-## Streaming
-
-The frame shows the code while you write it:
-
-- Elements appear as their markup arrives, with a short fade. A tag that is not complete yet waits.
-- Scripts run once, after the code is complete, in document order. A `<script src>` loads before the next script runs.
-- Inline `on…` attributes start to work when the code is complete.
-- In SVG, an edge between named nodes appears when both nodes exist.
-
-Write the code in this order:
-
-1. **`<style>`, short.** Only the rules that the base styles do not give. About 20 rules or fewer.
-2. **Static markup.** Every card, row, tile, node, option, label and value as its own element, with its final text. The visual then has its full shape while it streams.
-3. **`<script>` last.** Library tags first, then your code. Scripts attach handlers, draw geometry and set up steppers.
-
-While the visual streams, native controls already respond: radios, checkboxes, sliders, selects and `<details>`. CSS state such as `:checked` and `:has()` works too. Script behavior starts when the code is complete.
-
-Content that a script reveals later is invisible while the visual streams, so write content as visible markup. A stepper script hides the extra panels after the code completes. The one exception is state panels in a mockup (the other tabs, a closed menu): they may start with the `hidden` attribute.
 
 ## Layout and size
 
@@ -152,7 +102,7 @@ Onyx sets these CSS variables on `:root` and updates them live when the user swi
 - Every color comes from a variable or a tone class, so the visual reads in both modes. For a custom color, write `light-dark(<light value>, <dark value>)`: the frame sets `color-scheme`, so the right value applies in each mode.
 - Mix tints from the variables: `color-mix(in srgb, var(--color-accent) 14%, transparent)`.
 - Text on an accent fill takes `--color-on-accent`. Text on a tone fill takes `--tone-text`.
-- **Dark mode test.** Before you call, picture the background as near black, then as near white. Every text, line and fill must still read in both.
+- **Dark mode test.** Picture the background as near black, then as near white. Every text, line and fill must still read in both.
 - CSS and SVG update by themselves when the mode changes, and Chart.js charts redraw. A canvas that you draw yourself redraws in `window.onyx.onThemeChange(callback)`. `window.onyx.theme` gives `{ mode, variables }` now.
 - A canvas accepts the same colors as CSS: variables, `color-mix()`, `light-dark()`, and tone variables when the canvas sits in a `tone-N` element, such as `ctx.fillStyle = "var(--color-series-1)"`. The frame resolves them where the canvas sits, for the current mode. A canvas font takes the family name: `` ctx.font = `500 13px ${onyx.theme.variables["--font-sans"]}` ``.
 
@@ -198,13 +148,9 @@ The Tabler outline icon font loads when the visual first uses its classes: `<i c
 - A text input has a `maxlength` of about 200, and a `textarea` about 1,000. One message holds at most three textareas, so it always stays under the 4,000-character limit.
 - Write text that the user typed or pasted with `textContent`, so it shows as text.
 
-## Talking to the chat
+## Links
 
-- `sendPrompt(text)` sends `text` to the chat as the user's next message. Use it for a step that needs you: "Explain the retry step in more detail", "Redraw this for 2025". Do local work in the script: filter, sort, toggle and recalculate.
-- Call it directly in a click or key handler: each user action sends one message. The text is plain text of up to 4,000 characters; a longer message is dropped. It states every value that it refers to, so the chat history reads well on its own.
-- After a send, change the button text to "Sent" and disable it.
-- A link `<a href="https://…">` asks the user to confirm in the chat, then opens. `openLink(url)` does the same from a click handler. Web links (http and https) open this way.
-- `window.onyx.sendPrompt` and `window.onyx.openLink` are the same functions.
+A link `<a href="https://…">` asks the user to confirm, then opens. `openLink(url)` does the same from a click handler. Web links (http and https) open this way.
 
 ## Environment
 
@@ -224,24 +170,3 @@ The Tabler outline icon font loads when the visual first uses its classes: `<i c
 - Controls are native elements with visible labels. A region that updates from controls has `aria-live="polite"`.
 - Meaning comes from a label, an icon, a shape or a dash pattern together with color.
 - Motion follows the user's reduced-motion setting, from the system or from Onyx. The frame then holds CSS transitions and animations at their end state. A script animation checks `onyx.theme.reducedMotion` at the start and again in `onyx.onThemeChange`, because the user can change the setting while the visual shows.
-
-## When nothing fits
-
-Pick the closest module and adapt it. Then:
-
-- For explanatory content, use an open layout on the background: steps, tiles or a small diagram, with the explanation in your reply.
-- For a bounded object (a record, a receipt, a plan), use one `card` that holds the whole object.
-- For numbers, use stat tiles, a chart or a table in a `card`.
-- When a markdown table, a list or a mermaid block in the reply says it as well, write that in place of a visual. Use `show_widget` when the visual makes the answer clearer than text.
-
-## Checklist before each call
-
-1. The positions are planned; every streamed element is final.
-2. The visual holds no explanatory prose; the reply introduces it and says what it shows.
-3. Order: `<style>`, markup, `<script>`. Every text the reader reads is markup.
-4. Every color is a variable, a tone or `light-dark()`. The dark mode test passes.
-5. Text is 12px or larger, in sentence case, in the base scale; no custom rules for base elements.
-6. Every number on screen is rounded and formatted, and comes from real data or is labeled as an estimate.
-7. The layout wraps at 340px and stays under 1600px high.
-8. SVG: `role="img"`, `<title>`, `<desc>`. Canvas: `role="img"` and `aria-label`.
-9. Library tags are the exact `/widget-libs/` tags and come before the scripts that use them.
