@@ -237,6 +237,20 @@ a hold, a pair's first attempt is created with no task, and each
 With `CONNECTOR_CHECKS_ENABLED` off (the default), nothing is held
 ([[connector-capability-checks]]).
 
+**Turns of first indexes.** The docfetching worker has one slot in Compose and two in
+the Helm chart. On a self-hosted deployment, a first index that runs for
+`FIRST_RUN_TURN_SECONDS` ends at a checkpoint when a connector that never fetched waits
+(`db/first_run_turns.py:end_turn_for_waiting_first_run` holds the conditions). It stops
+fetching until each of its batches is processed, so the next attempt sends none again.
+The attempt becomes `INTERRUPTED` and the next one resumes it, as after a deploy. A
+waiting connector ends the turn of the same running index at most once, so long runs do
+not take turns forever. The stopped run waits for the whole first fetch of the new
+connector, also when that one hangs. A run whose next attempt would not start at once
+keeps the slot, for example a refresh, or a first index during a model change. So does a connector
+without checkpoints and one that only lists (the conversion stage). The hourly
+cleanup deletes a checkpoint 7 days after `IndexAttempt.end_time`, so a run that waits
+longer than that starts from zero.
+
 **Tabular content.** A connector turns a CSV or a workbook sheet into a
 `TabularSection` whose CSV is staged in the file store ([[connectors]]).
 `indexing/chunking/document_chunker.py:DocumentChunker` groups a document's
@@ -497,6 +511,10 @@ the error type on purpose in auth code.
 
 ## Known issues
 
+- **The error count of a resumed run starts at zero.** Errors stay on the attempt that
+  recorded them. When an `INTERRUPTED` attempt had a failed document and the next one
+  has none, the last run shows success and the connector row counts no open error. The
+  error is still on the interrupted run. This is so after a deploy and after a turn.
 - **Index-time LLM steps skip the provider cost limit.** Contextual RAG
   (`llm/factory.py:get_llm_for_contextual_rag`) and image summarization
   (`llm/factory.py:get_default_llm_with_vision`) do not call

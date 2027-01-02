@@ -109,6 +109,29 @@ class TestWindowQuery:
         assert sorted(result) == sorted(old_ids)
         assert all(isinstance(i, int) for i in result)
 
+    def test_attempt_that_ended_lately_stays_as_long_as_its_checkpoint(
+        self,
+        db_session: Session,
+        cc_pair: ConnectorCredentialPair,
+    ) -> None:
+        """The checkpoint cleanup needs the row, and it counts from the end too."""
+        long_run = _make_attempt(
+            db_session, cc_pair.id, days_old=NUM_DAYS_TO_KEEP_INDEX_ATTEMPTS + 5
+        )
+        db_session.execute(
+            update(IndexAttempt)
+            .where(IndexAttempt.id == long_run)
+            .values(
+                status=IndexingStatus.INTERRUPTED,
+                time_finished=get_db_current_time(db_session) - timedelta(days=1),
+            )
+        )
+        db_session.commit()
+        for _ in range(NUM_RECENT_INDEX_ATTEMPTS_TO_KEEP):
+            _make_attempt(db_session, cc_pair.id, days_old=0.5)
+
+        assert get_old_index_attempt_ids(db_session) == []
+
     def test_old_within_keep_count_not_returned(
         self,
         db_session: Session,

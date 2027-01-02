@@ -34,6 +34,7 @@ from onyx.configs.app_configs import (
     POLL_CONNECTOR_OFFSET,
 )
 from onyx.configs.constants import (
+    CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     DocumentSource,
     NotificationType,
     OnyxCeleryPriority,
@@ -103,6 +104,7 @@ from onyx.db.enums import (
     IndexModelStatus,
 )
 from onyx.db.file_record import retag_staged_files_to_attempt__no_commit
+from onyx.db.first_run_turns import TurnState, end_turn_for_waiting_first_run
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.index_attempt import (
     create_index_attempt_error,
@@ -172,6 +174,17 @@ logger = setup_logger(propagate=False)
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
 INDEXING_TRACER_NUM_PRINT_ENTRIES = 5
+
+# A first index that runs this long gives its fetch slot to a new connector.
+FIRST_RUN_TURN_SECONDS = 5 * 60
+# An attempt is also NOT_STARTED for some seconds while its process starts.
+FIRST_RUN_MIN_WAIT = timedelta(seconds=30)
+# The turn ends only when each batch is processed, so the run stops fetching for up to
+# this time. A longer backlog does not fit, and the new connector would wait behind it
+# in the docprocessing queue anyway.
+FIRST_RUN_TURN_DRAIN_SECONDS = 2 * 60
+FIRST_RUN_TURN_DRAIN_POLL_SECONDS = 1
+FIRST_RUN_TURN_MAX_UNPROCESSED_BATCHES = 100
 
 
 def select_docprocessing_priority(
@@ -1319,6 +1332,8 @@ def connector_document_extraction(
         else None
     )
     search_settings_status = index_attempt.search_settings.status
+    turn_seconds = FIRST_RUN_TURN_SECONDS
+    turn_end = start_time + turn_seconds
 
     def raise_if_stopped() -> None:
         if callback and callback.should_stop():
@@ -1580,6 +1595,23 @@ def connector_document_extraction(
             if backpressure is not None and checkpoint.has_more:
                 backpressure.maybe_pause(raise_if_stopped)
 
+            if (
+                checkpoint.has_more
+                and total_doc_batches_queued > 0
+                and time.monotonic() >= turn_end
+                and isinstance(connector_runner.connector, CheckpointedConnector)
+                and not lister_mode
+            ):
+                turn = _try_ending_turn(
+                    app, index_attempt_id, batch_num, tenant_id, raise_if_stopped
+                )
+                if turn == TurnState.ENDED:
+                    return
+                if turn == TurnState.WAITS_FOR_BATCHES:
+                    # A batch that never completes must not stop the fetch each turn.
+                    turn_seconds *= 2
+                    turn_end = time.monotonic() + turn_seconds
+
         elapsed_time = time.monotonic() - start_time
 
         if lister_mode:
@@ -1720,6 +1752,49 @@ def connector_document_extraction(
 
     finally:
         memory_tracer.stop()
+
+
+def _try_ending_turn(
+    app: Celery,
+    index_attempt_id: int,
+    batches_stored: int,
+    tenant_id: str,
+    raise_if_stopped: Callable[[], None],
+) -> TurnState:
+    """Gives the fetch slot to a new connector that waits for its first run, if there
+    is one. When the turn ended, the run is over and its next attempt continues at the
+    checkpoint. WAITS_FOR_BATCHES means that the batches took too long."""
+    # On cloud the tenants share the slots, so the run would wait for other tenants.
+    if MULTI_TENANT:
+        return TurnState.KEEPS_SLOT
+    deadline = time.monotonic() + FIRST_RUN_TURN_DRAIN_SECONDS
+    while True:
+        with get_session_with_current_tenant() as db_session:
+            state = end_turn_for_waiting_first_run(
+                index_attempt_id,
+                db_session,
+                min_wait=FIRST_RUN_MIN_WAIT,
+                max_unprocessed_batches=FIRST_RUN_TURN_MAX_UNPROCESSED_BATCHES,
+                batches_stored=batches_stored,
+                reason=(
+                    "Stopped for now so that a new connector can start. "
+                    "This run continues by itself from where it stopped."
+                ),
+            )
+        if state != TurnState.WAITS_FOR_BATCHES or time.monotonic() >= deadline:
+            break
+        time.sleep(FIRST_RUN_TURN_DRAIN_POLL_SECONDS)
+        raise_if_stopped()
+    if state == TurnState.ENDED:
+        logger.info("Ended the turn for a new connector: attempt=%s", index_attempt_id)
+        # Queues the next attempt now. Without this the beat does it.
+        app.send_task(
+            OnyxCeleryTask.CHECK_FOR_INDEXING,
+            kwargs={"tenant_id": tenant_id},
+            priority=OnyxCeleryPriority.HIGH,
+            expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
+        )
+    return state
 
 
 def _emit_listing_corpus_count(
