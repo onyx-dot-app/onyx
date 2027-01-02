@@ -3,12 +3,20 @@ resolution, the per-provider client cache (keying, config-rotation bust),
 per-provider client construction, and OAuth state/CSRF validation. No DB, no
 network, no live IdP."""
 
+import asyncio
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
-from fastapi import Response
+from fastapi import FastAPI, Response
+from httpx_oauth.clients.google import GoogleOAuth2
 from httpx_oauth.exceptions import GetIdEmailError
 from sqlalchemy.orm import Session
 
@@ -737,3 +745,76 @@ async def test_callback_without_the_test_mark_logs_in(
     )
 
     login.assert_awaited_once()
+
+
+# Which sign-in a session or a fetch belongs to. Threads and tasks inherit it.
+_SIGN_IN: ContextVar[int] = ContextVar("sign_in", default=0)
+
+
+class _SignInRush:
+    """Fakes for the database and the identity provider that record whether the
+    sign-in that fetches holds a session, and whether one opens on the event loop."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.holders: set[int] = set()
+        self.sessions_on_event_loop = 0
+        self.fetches_with_a_session: list[bool] = []
+        oidc_multi._CLIENT_CACHE.clear()
+        monkeypatch.setattr(oidc_multi, "get_session_with_current_tenant", self.session)
+        monkeypatch.setattr(
+            oidc_multi, "fetch_sso_provider_by_name", lambda **_kwargs: _provider(id=1)
+        )
+        monkeypatch.setattr(oidc_multi, "_build_client", self.build_client)
+        monkeypatch.setattr(oidc_multi, "USER_AUTH_SECRET", _TEST_SECRET)
+
+    @contextmanager
+    def session(self) -> Iterator[Session]:
+        if threading.current_thread() is threading.main_thread():
+            self.sessions_on_event_loop += 1
+        self.holders.add(_SIGN_IN.get())
+        try:
+            yield _DB
+        finally:
+            self.holders.discard(_SIGN_IN.get())
+
+    def build_client(self, provider: SSOProvider, _config: dict[str, Any]) -> Any:
+        time.sleep(0.05)  # test-flakes: allow the provider answers slowly
+        self.fetches_with_a_session.append(_SIGN_IN.get() in self.holders)
+        return GoogleOAuth2("cid", "secret", name=provider.name)
+
+
+async def _authorize(client: httpx.AsyncClient, number: int) -> int:
+    _SIGN_IN.set(number)
+    return (await client.get("/auth/oidc/okta/authorize")).status_code
+
+
+@pytest.mark.asyncio
+async def test_sign_in_rush_holds_no_session_during_the_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rush = _SignInRush(monkeypatch)
+    app = FastAPI()
+    app.include_router(oidc_multi.router)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://onyx"
+    ) as client:
+        statuses = await asyncio.gather(*[_authorize(client, n) for n in range(20)])
+
+    assert statuses == [200] * 20
+    assert rush.fetches_with_a_session
+    assert not any(rush.fetches_with_a_session)
+    assert rush.sessions_on_event_loop == 0
+    oidc_multi._CLIENT_CACHE.clear()
+
+
+@pytest.mark.asyncio
+async def test_callback_flow_holds_no_session_during_the_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rush = _SignInRush(monkeypatch)
+    flow = await oidc_multi._load_callback_flow("okta")
+    assert (flow.provider_id, flow.allowed_email_domains) == (1, ["companya.com"])
+    assert flow.enforce_verified_domain is True
+    assert rush.fetches_with_a_session == [False]
+    assert rush.sessions_on_event_loop == 0
+    oidc_multi._CLIENT_CACHE.clear()

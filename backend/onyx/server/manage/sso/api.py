@@ -421,7 +421,9 @@ async def start_sso_provider_sign_in_test(
             OnyxErrorCode.INVALID_INPUT,
             "Turn the SSO provider on before testing its sign-in.",
         )
-    return await sign_in_test_authorize_response(db_session, provider.name, request)
+    # Gives the connection back before the call to the provider.
+    db_session.close()
+    return await sign_in_test_authorize_response(provider, request)
 
 
 @admin_router.get("/sign-in-locks")
