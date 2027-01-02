@@ -136,6 +136,9 @@ spec:
             # as little as one volume of free disk.
             - name: WEED_MASTER_VOLUME_GROWTH_COPY_1
               value: "1"
+            # The metadata log also takes one volume, not two.
+            - name: WEED_FILER_OPTIONS_METALOG_VOLUMEGROWTHCOUNT
+              value: "1"
           ports:
             - name: s3
               containerPort: {{ $s3Port }}

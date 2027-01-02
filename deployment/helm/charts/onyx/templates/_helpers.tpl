@@ -1245,7 +1245,7 @@ so the templates must not depend on values.yaml for these keys.
 {{- define "onyx.objectStore.values" -}}
 {{- $minioPersistence := .Values.minio.persistence | default dict -}}
 {{- $defaults := dict
-  "image" (dict "repository" "chrislusf/seaweedfs" "tag" "4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882" "pullPolicy" "IfNotPresent")
+  "image" (dict "repository" "chrislusf/seaweedfs" "tag" "4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168" "pullPolicy" "IfNotPresent")
   "service" (dict "port" 8333)
   "persistence" (dict "size" (dig "size" "30Gi" $minioPersistence) "storageClass" (dig "storageClass" "" $minioPersistence) "annotations" dict)
   "resources" (dict "requests" (dict "cpu" "100m" "memory" "256Mi") "limits" (dict "memory" "2Gi"))

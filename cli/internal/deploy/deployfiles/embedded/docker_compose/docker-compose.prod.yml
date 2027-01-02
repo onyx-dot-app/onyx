@@ -519,7 +519,7 @@ services:
   object-store:
     # SeaweedFS behind an S3 API. Only the S3 gateway listens beyond loopback,
     # because the filer, master and volume HTTP APIs take no credentials.
-    image: ${BASE_IMAGE_REGISTRY:-docker.io}/chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
+    image: ${BASE_IMAGE_REGISTRY:-docker.io}/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
     restart: unless-stopped
     environment:
       # SeaweedFS makes this pair its admin identity.
@@ -530,6 +530,8 @@ services:
       # A bucket grows one volume at a time, not seven, so it can write with as
       # little as one volume of free disk.
       WEED_MASTER_VOLUME_GROWTH_COPY_1: "1"
+      # The metadata log also takes one volume, not two.
+      WEED_FILER_OPTIONS_METALOG_VOLUMEGROWTHCOUNT: "1"
     volumes:
       - object_store_data:/data
     # SeaweedFS does not fsync bucket writes by default, so a filer rule turns
