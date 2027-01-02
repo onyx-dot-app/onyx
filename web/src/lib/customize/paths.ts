@@ -1,4 +1,9 @@
-export const CUSTOMIZE_TABS = ["skills", "integrations", "plugins"] as const;
+export const CUSTOMIZE_TABS = [
+  "agents",
+  "skills",
+  "integrations",
+  "plugins",
+] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
@@ -8,6 +13,67 @@ export function customizeTabHref(
   tab: CustomizeTab
 ): `/app/customize/${CustomizeTab}` {
   return `${CUSTOMIZE_PATH}/${tab}`;
+}
+
+export function agentHref(agentId: number): `/app/customize/agents/${string}` {
+  return `/app/customize/agents/${agentId}`;
+}
+
+/** An agent's page under the agents list of a panel. */
+export function agentPageHref(
+  agentId: number,
+  panel: CustomizePanel
+): `/admin/agents/${number}` | `/app/customize/agents/${string}` {
+  return panel === "admin" ? `/admin/agents/${agentId}` : agentHref(agentId);
+}
+
+/** The create page of a panel's agents list. */
+export function newAgentHref(
+  panel: CustomizePanel
+): "/admin/agents/new" | "/app/customize/agents/new" {
+  return panel === "admin" ? "/admin/agents/new" : "/app/customize/agents/new";
+}
+
+/** An agent's page under the agents list of a panel, on one of its tabs. */
+export function agentPageTabHref(
+  agentId: number,
+  panel: CustomizePanel,
+  tab: AgentPageTab
+):
+  | ReturnType<typeof agentPageHref>
+  | `${ReturnType<typeof agentPageHref>}?tab=${AgentPageTab}` {
+  const path = agentPageHref(agentId, panel);
+  return tab === "overview" ? path : `${path}?tab=${tab}`;
+}
+
+/** An agent's page in edit mode, on a tab. */
+export function agentEditHref(
+  agentId: number,
+  panel: CustomizePanel,
+  tab: AgentPageTab = "overview"
+): `${ReturnType<typeof agentPageHref>}?tab=${AgentPageTab}&edit=1` {
+  return `${agentPageHref(agentId, panel)}?tab=${tab}&edit=1`;
+}
+
+/** The tabs of an agent's page that edit mode changes. */
+export const AGENT_EDITABLE_TABS = [
+  "overview",
+  "instructions",
+  "knowledge",
+  "tools",
+  "settings",
+] as const;
+
+export type AgentEditableTab = (typeof AGENT_EDITABLE_TABS)[number];
+
+export type AgentPageTab = AgentEditableTab | "activity";
+
+export function parseAgentPageTab(value: string | null): AgentPageTab {
+  return (
+    [...AGENT_EDITABLE_TABS, "activity" as const].find(
+      (tab) => tab === value
+    ) ?? "overview"
+  );
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {

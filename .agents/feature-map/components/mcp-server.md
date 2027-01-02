@@ -261,11 +261,6 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 
 ## Known issues
 
-- `backend/tests/integration/tests/mcp/` is excluded from the PR integration
-  job (`.github/workflows/pr-integration-tests.yml`). Run it by hand against a
-  stack with an MCP server.
-  `backend/tests/integration/tests/mcp/test_mcp_server_auth.py` sends MCP URLs through
-  the in-process API client and fails when run that way.
 - A shared code change (`SearchTool`, `Permission`, `/search`) does not start
   this process in most local flows. Run the MCP integration tests to catch a
   regression here.
@@ -325,8 +320,10 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
 ## Verification
 
 - Unit: `backend/tests/unit/onyx/mcp_server/`.
-- Integration: `backend/tests/integration/tests/mcp/`. The MCP server tests
-  open a real MCP session, and one checks [[#acl-from-search-route]].
+- Integration: `backend/tests/integration/tests/mcp/`, in the PR integration
+  job. The `onyx_mcp_server` fixture starts this process on top of the test
+  session's API server. The MCP server tests open a real MCP session, and one
+  checks [[#acl-from-search-route]].
 - `.github/workflows/mcp-compatibility.yml` checks real nginx routing and real
   Claude Code and Codex OAuth sign-in on each PR and daily. A weekly job starts
   an isolated Compose stack and checks discovery and the auth challenge.

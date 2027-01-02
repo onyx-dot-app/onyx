@@ -30,7 +30,7 @@ from ee.onyx.external_permissions.zendesk.access import (
 )
 from ee.onyx.external_permissions.zendesk.connector import zendesk_connector
 from onyx.configs.app_configs import PERMISSION_SYNC_TIMEOUT
-from onyx.connectors.zendesk.access import read_brand_members
+from onyx.connectors.zendesk.access import email_in_domains, read_brand_members
 from onyx.connectors.zendesk.config import ZendeskContentType
 from onyx.connectors.zendesk.connector import ZendeskConnector
 from onyx.connectors.zendesk.models import (
@@ -96,39 +96,59 @@ def zendesk_groups(
     group_members: dict[int, set[int]] = _memberships(
         ops.iterate_group_memberships(), deadline, "group memberships"
     )
+    domains: frozenset[str] | None = connector.permission_email_domains
     if connector.content_type == ZendeskContentType.ARTICLES:
+        users: list[ZendeskUser] = _users(
+            ops.iterate_users(), deadline, "users", domains
+        )
+        organization_members: dict[int, set[int]] = _memberships(
+            ops.iterate_organization_memberships(),
+            deadline,
+            "organization memberships",
+            user_ids={user.id for user in users},
+        )
         yield from _article_groups(
             account,
-            _users(ops.iterate_users(), deadline, "users"),
+            users,
             custom_roles,
-            _memberships(
-                ops.iterate_organization_memberships(),
-                deadline,
-                "organization memberships",
-            ),
+            organization_members,
             group_members,
-            _organizations(ops, deadline),
+            _organizations(
+                ops,
+                deadline,
+                organization_ids=set().union(*organization_members.values()),
+            ),
             ops.list_user_segments(),
         )
         return
     staff: list[ZendeskUser] = _users(
-        ops.iterate_users(staff_only=True), deadline, "users"
+        ops.iterate_users(staff_only=True), deadline, "users", domains
     )
     yield from _ticket_groups(
         ops, account, staff, custom_roles, group_members, deadline
     )
     if connector.grant_end_users:
-        yield from _shared_organization_groups(ops, account, deadline)
+        yield from _shared_organization_groups(ops, account, deadline, domains)
 
 
 def _users(
-    pages: Iterable[list[ZendeskUser]], deadline: _Deadline, step: str
+    pages: Iterable[list[ZendeskUser]],
+    deadline: _Deadline,
+    step: str,
+    domains: frozenset[str] | None,
 ) -> list[ZendeskUser]:
-    """Users who can sign in and have an email."""
+    """Users who can sign in and have an email in one of the domains. The
+    limit counts only these users, so an account with many users outside the
+    domains still syncs."""
     users: list[ZendeskUser] = []
     for page in pages:
         deadline.check(step)
-        users.extend(user for user in page if user.grantable_email is not None)
+        users.extend(
+            user
+            for user in page
+            if (email := user.grantable_email) is not None
+            and email_in_domains(email, domains)
+        )
         _check_size(len(users), step)
     return users
 
@@ -144,27 +164,40 @@ def _check_size(count: int, step: str) -> None:
 
 
 def _organizations(
-    ops: ZendeskSourceOperations, deadline: _Deadline
+    ops: ZendeskSourceOperations,
+    deadline: _Deadline,
+    organization_ids: set[int] | None = None,
 ) -> list[ZendeskOrganization]:
+    """Every organization, or only those in `organization_ids`."""
     organizations: list[ZendeskOrganization] = []
     for page in ops.iterate_organizations():
         deadline.check("organizations")
-        organizations.extend(page)
+        organizations.extend(
+            organization
+            for organization in page
+            if organization_ids is None or organization.id in organization_ids
+        )
         _check_size(len(organizations), "organizations")
     return organizations
 
 
 def _memberships(
-    pages: Iterable[list[ZendeskMembership]], deadline: _Deadline, step: str
+    pages: Iterable[list[ZendeskMembership]],
+    deadline: _Deadline,
+    step: str,
+    user_ids: set[int] | None = None,
 ) -> dict[int, set[int]]:
-    """Each user's containers (groups or organizations)."""
+    """Each user's containers (groups or organizations), for every user or
+    only those in `user_ids`. The limit counts the memberships kept."""
     containers: dict[int, set[int]] = defaultdict(set)
     count: int = 0
     for page in pages:
         deadline.check(step)
         for membership in page:
+            if user_ids is not None and membership.user_id not in user_ids:
+                continue
             containers[membership.user_id].add(membership.container_id)
-        count += len(page)
+            count += 1
         _check_size(count, step)
     return containers
 
@@ -357,7 +390,10 @@ def _ticket_groups(
 
 
 def _shared_organization_groups(
-    ops: ZendeskSourceOperations, account: str, deadline: _Deadline
+    ops: ZendeskSourceOperations,
+    account: str,
+    deadline: _Deadline,
+    domains: frozenset[str] | None,
 ) -> Generator[ExternalUserGroup, None, None]:
     """The end users of each organization that shares its tickets. The doc
     sync names these groups only with grant_end_users."""
@@ -368,6 +404,7 @@ def _shared_organization_groups(
             ops.iterate_organization_users(organization_id=organization.id),
             deadline,
             "organization users",
+            domains,
         )
         yield ExternalUserGroup(
             id=org_end_users_group_id(account, organization.id),

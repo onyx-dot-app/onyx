@@ -210,7 +210,7 @@ class TestModelConfigurationViewReasoningFallback:
         """No REASONING flow but the cost map knows the model → True (the fix);
         vendor-prefixed IDs like this don't match the substring heuristic."""
         mc = _make_model_config(
-            name="anthropic/claude-sonnet-4-5",
+            name="anthropic/claude-sonnet-4-6",
             display_name="Claude Sonnet 4.5",
             flow_types=[LLMModelFlowType.CHAT],
         )
@@ -691,7 +691,7 @@ def test_round_tripped_context_window_of_an_aliased_deployment_is_not_pinned() -
     it as the same default, not pin it."""
     echoed = ModelConfigurationView.from_model(
         _make_model_config(
-            name="my-opus", max_input_tokens=None, base_model="claude-opus-4-1"
+            name="my-opus", max_input_tokens=None, base_model="claude-opus-4-8"
         ),
         LlmProviderNames.AZURE,
     ).max_input_tokens
@@ -701,7 +701,7 @@ def test_round_tripped_context_window_of_an_aliased_deployment_is_not_pinned() -
             provider=LlmProviderNames.AZURE,
             deployment_name=None,
             model_name="my-opus",
-            base_model="claude-opus-4-1",
+            base_model="claude-opus-4-8",
             max_input_tokens=echoed,
             existing_max_input_tokens=None,
         )
@@ -714,14 +714,14 @@ def test_aliased_claude_deployment_takes_its_base_model_identity() -> None:
         name="my-sonnet",
         display_name=None,
         max_input_tokens=None,
-        base_model="claude-sonnet-4-5",
+        base_model="claude-sonnet-4-6",
     )
 
     view = ModelConfigurationView.from_model(mc, LlmProviderNames.AZURE)
 
-    assert view.base_model == "claude-sonnet-4-5"
+    assert view.base_model == "claude-sonnet-4-6"
     assert view.max_input_tokens == get_max_input_tokens(
-        model_name="claude-sonnet-4-5", model_provider=LlmProviderNames.ANTHROPIC
+        model_name="claude-sonnet-4-6", model_provider=LlmProviderNames.ANTHROPIC
     )
     assert view.supports_reasoning is True
     assert view.supports_image_input is True
@@ -733,7 +733,7 @@ def test_aliased_claude_deployment_takes_its_base_model_identity() -> None:
 def test_view_marks_a_catalog_model_on_a_custom_provider() -> None:
     """A custom provider row whose type and name the catalog knows takes its
     capabilities from the catalog, so the view says so."""
-    mc = _make_model_config(name="claude-sonnet-4-5", display_name=None)
+    mc = _make_model_config(name="claude-sonnet-4-6", display_name=None)
 
     view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
 

@@ -76,7 +76,6 @@ import {
 } from "@/lib/chat/browser/chromeChoice";
 import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
-import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
   useChatSessionStore,
   useCurrentMessageTree,
@@ -143,6 +142,7 @@ interface UseChatControllerProps {
   llmManager: LlmManager;
   /** Owned by the surface, so the input bar and this read the same one. */
   toolConfiguration: ToolConfigurationHandle;
+  /** The agent that answers, and the agent a new chat is created with. */
   activeAgent: MinimalAgent | undefined;
   availableAgents: MinimalAgent[];
   existingChatSessionId: string | null;
@@ -163,6 +163,7 @@ export default function useChatController({
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
   const tDev = useTranslations("devMode");
+  const tAgentMention = useTranslations("chat.agentMention");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -171,7 +172,6 @@ export default function useChatController({
   const searchParams = useSearchParams();
   const navigation = useNavigation();
   const { refreshChatSessions, addPendingChatSession } = useChatSessions();
-  const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
   const { fetchProjects, setCurrentMessageFiles, beginUpload } =
     useProjectsContext();
   const { incognitoEnabledRef, incognitoSessionId, incognitoSessionIdRef } =
@@ -423,18 +423,6 @@ export default function useChatController({
       let currentMessageTreeLocal =
         currentMessageTree || new Map<number, Message>();
       const currentHistory = getLatestMessageChain(currentMessageTreeLocal);
-
-      // Auto-pin the agent to sidebar when sending a message if not already pinned
-      if (activeAgent) {
-        const isAlreadyPinned = pinnedAgents.some(
-          (agent) => agent.id === activeAgent.id
-        );
-        if (!isAlreadyPinned) {
-          togglePinnedAgent(activeAgent, true).catch((err) => {
-            console.error("Failed to auto-pin agent:", err);
-          });
-        }
-      }
 
       // The side panel's window and tab when the user sent, not after the
       // awaits below. A panel that has not reported yet takes its first
@@ -759,7 +747,10 @@ export default function useChatController({
           messageToResend
         );
         // The chips show at once; the server's record replaces them.
-        initialUserNode = { ...result.initialUserNode, mentions };
+        initialUserNode = {
+          ...result.initialUserNode,
+          mentions,
+        };
         initialAgentNode = result.initialAgentNode;
 
         // In multi-model mode, create N assistant placeholder nodes (one per model).
@@ -1480,7 +1471,11 @@ export default function useChatController({
           // Surface FIFO errors (e.g. 429 before any packets arrive) so the
           // catch block replaces the thinking placeholder with an error message.
           if (stack.error) {
-            throw new Error(stack.error);
+            throw new Error(
+              stack.agentRejection
+                ? tAgentMention(stack.agentRejection)
+                : stack.error
+            );
           }
           streamSucceeded = true;
         }
@@ -1628,8 +1623,6 @@ export default function useChatController({
       toolConfiguration,
       // Keep tool preference-derived values fresh
       fetchProjects,
-      pinnedAgents,
-      togglePinnedAgent,
     ]
   );
 

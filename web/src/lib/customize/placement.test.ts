@@ -1,3 +1,4 @@
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import {
   needsYouFirst,
   placeItem,
@@ -13,7 +14,9 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
-import { integrations, skills } from "@/lib/dev/catalogExamples";
+import { agents, integrations, skills } from "@/lib/dev/catalogExamples";
+import type { MinimalAgent } from "@/lib/agents/types";
+import { makeAgent } from "@tests/setup/agentTestUtils";
 
 const MARKETPLACE = {
   id: "acme",
@@ -391,7 +394,10 @@ describe("local examples", () => {
   test("seeded skills, plugins and integrations each get a valid place", () => {
     const places = [
       ...skills.map((skill) =>
-        placeItem({ kind: skill.kind === "plugin" ? "plugin" : "skill", skill })
+        placeItem({
+          kind: skill.kind === "plugin" ? "plugin" : "skill",
+          skill,
+        })
       ),
       ...integrations.map((integration) =>
         placeItem({ kind: "integration", integration })
@@ -412,5 +418,135 @@ describe("local examples", () => {
       primary: "reconnect",
       notes: [{ kind: "signInExpired" }],
     });
+  });
+});
+
+describe("agents", () => {
+  const base = makeAgent();
+  type UserState = AgentUserState | undefined;
+  const place = (over: Partial<MinimalAgent>, mine: boolean, s: UserState) =>
+    placeItem({ kind: "agent", agent: { ...base, ...over }, mine, state: s });
+  const state = (
+    installation_policy: AgentUserState["installation_policy"],
+    active: boolean
+  ): AgentUserState => ({
+    persona_id: base.id,
+    installation_policy,
+    active,
+    can_toggle: installation_policy !== "REQUIRED",
+  });
+
+  test.each<[string, Partial<MinimalAgent>, boolean, UserState, object]>([
+    [
+      "an added agent of the user's is in Your agents, active, with Disable",
+      { owner: own, is_public: false },
+      true,
+      state("AVAILABLE", true),
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "you" },
+        notes: [],
+        primary: null,
+        removable: true,
+      },
+    ],
+    [
+      "an own agent that is off stays in Your agents, Off, with Enable",
+      { owner: own, is_public: true },
+      true,
+      state("AVAILABLE", false),
+      {
+        section: "yours",
+        active: false,
+        notes: [{ kind: "shared" }, { kind: "off" }],
+        primary: "enable",
+        removable: false,
+      },
+    ],
+    [
+      "a colleague's agent that is not added is From your organization, with Enable",
+      { owner: colleague },
+      false,
+      state("AVAILABLE", false),
+      {
+        notes: [],
+        section: "organization",
+        source: { kind: "sharedBy", name: colleague.email },
+        primary: "enable",
+      },
+    ],
+    [
+      "an agent whose owner the API hides is the organization's",
+      { owner: { ...colleague, email: "" } },
+      false,
+      state("AVAILABLE", false),
+      { section: "organization", source: { kind: "organization" } },
+    ],
+    [
+      "a Required agent is in Your agents and cannot be disabled",
+      { owner_group: { id: 3, name: "Support" } },
+      false,
+      state("REQUIRED", true),
+      { section: "yours", notes: [{ kind: "required" }], removable: false },
+    ],
+    [
+      "an On by default agent the user turned off goes back to its section",
+      {},
+      false,
+      state("DEFAULT", false),
+      { section: "onyx", source: { kind: "onyx" }, primary: "enable" },
+    ],
+    [
+      "an added agent from Onyx moves to Your agents and keeps its source",
+      {},
+      false,
+      state("AVAILABLE", true),
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "onyx" },
+        primary: null,
+      },
+    ],
+  ])("%s", (_name, over, mine, userState, expected) => {
+    expect(place(over, mine, userState)).toMatchObject(expected);
+  });
+
+  test("an agent the user cannot add is hidden", () => {
+    expect(place({ owner: colleague }, false, undefined)).toBeNull();
+  });
+
+  test("an own agent shared with users or groups notes that it is shared", () => {
+    const notes = (over: Partial<MinimalAgent>) =>
+      place(over, true, state("AVAILABLE", true))?.notes ?? [];
+    expect(notes({ is_public: false, is_shared: true })).toContainEqual({
+      kind: "shared",
+    });
+    expect(notes({ is_public: false, is_shared: false })).not.toContainEqual({
+      kind: "shared",
+    });
+    expect(notes({ is_public: false, is_shared: null })).not.toContainEqual({
+      kind: "shared",
+    });
+  });
+
+  test("a guest sees each agent in its From section, with no action or note", () => {
+    const guestPlace = (over: Partial<MinimalAgent>) =>
+      placeItem({
+        kind: "agent",
+        agent: { ...base, ...over },
+        mine: false,
+        state: undefined,
+        guest: true,
+      });
+    const none = { active: false, notes: [], primary: null, removable: false };
+    expect(guestPlace({ owner: colleague })).toEqual({
+      ...none,
+      section: "organization",
+      needsYou: false,
+      source: { kind: "sharedBy", name: colleague.email },
+    });
+    expect(guestPlace({})).toMatchObject({ ...none, section: "onyx" });
   });
 });

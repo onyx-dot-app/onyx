@@ -24,9 +24,15 @@ import {
   OutputTileFrame,
 } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
+import {
+  useIsHostedPage,
+  usePageData,
+  useRecordHostedPageOpen,
+} from "@/lib/hostedPages/hooks";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { PageDataContext } from "@/sections/chat/WidgetCard";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import {
   FilePreviewBody,
@@ -220,11 +226,15 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
   );
 });
 
-interface PublishedFilePreviewProps {
+interface PublishedFilePreviewContentProps {
   file: Pick<PublishedFile, "file_id" | "name" | "title">;
+  runsAsPage: boolean | null;
 }
 
-function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
+function PublishedFilePreviewContent({
+  file,
+  runsAsPage,
+}: PublishedFilePreviewContentProps) {
   const t = useTranslations("chat.publishedFiles");
   const preview = useChatFilePreview(file.file_id, file.name);
 
@@ -241,9 +251,22 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
       alignItems="stretch"
       className="outline-none"
     >
-      <FilePreviewBody preview={preview} fileName={file.name} />
+      <FilePreviewBody
+        preview={preview}
+        fileName={file.name}
+        runsAsPage={runsAsPage}
+      />
     </Section>
   );
+}
+
+interface PublishedFilePreviewProps {
+  file: PublishedFilePreviewContentProps["file"];
+  // The artifact that the file is the newest version of, when the user can
+  // host it as a page: a hosted page runs in the preview
+  pageArtifactId?: string | null;
+  // The version of that artifact that the file is, for its data requests.
+  pageVersion?: number | null;
 }
 
 /**
@@ -256,10 +279,18 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
  */
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,
+  pageArtifactId = null,
+  pageVersion = null,
 }: PublishedFilePreviewProps) {
+  // Read outside the preview's own cache, so hosting the file updates it.
+  const runsAsPage = useIsHostedPage(pageArtifactId);
+  useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
+  const pageData = usePageData(runsAsPage ? pageArtifactId : null, pageVersion);
   return (
-    <FilePreviewScope key={file.file_id}>
-      <PublishedFilePreviewContent file={file} />
-    </FilePreviewScope>
+    <PageDataContext.Provider value={pageData}>
+      <FilePreviewScope key={file.file_id}>
+        <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
+      </FilePreviewScope>
+    </PageDataContext.Provider>
   );
 });

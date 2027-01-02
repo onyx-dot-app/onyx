@@ -19,6 +19,7 @@ the [Content README](../../layouts/content/README.md#colours)). `titleColor` ove
 | `color`   | `StatusColor`                   | `"default"`    | Status color                   |
 | `titleColor` | `Exclude<TextColor, "inherit">` | per `color` | Overrides the label colour, as on `Content` |
 | `size`    | `4 \| 5 \| 6`                      | `4`            | Height on the Tailwind scale   |
+| `variant` | `"filled" \| "ghost"`              | `"filled"`     | `"ghost"` omits the resting fill background |
 | `tooltip` | `string \| RichStr`                | —              | Shown on every hover. Replaces the full-title tooltip, so a cut title shows only this |
 
 ### `color`

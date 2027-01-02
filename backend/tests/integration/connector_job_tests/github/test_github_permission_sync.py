@@ -70,6 +70,7 @@ def test_github_private_repo_permission_sync(
         CCPairManager.sync(
             cc_pair=github_cc_pair,
             user_performing_action=admin_user,
+            timeout=900,
         )
 
         # Use a longer timeout for GitHub permission sync operations
@@ -182,6 +183,7 @@ def test_github_public_repo_permission_sync(
     CCPairManager.sync(
         cc_pair=github_cc_pair,
         user_performing_action=admin_user,
+        timeout=900,
     )
 
     CCPairManager.wait_for_sync(
@@ -284,6 +286,7 @@ def test_github_internal_repo_permission_sync(
     CCPairManager.sync(
         cc_pair=github_cc_pair,
         user_performing_action=admin_user,
+        timeout=900,
     )
 
     # Wait for sync to complete with group sync

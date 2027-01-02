@@ -15,6 +15,8 @@ export type OpalStrings = {
   loadingPage: string;
   /** The Cancel action `SettingsLayouts.Header` renders when `cancel` is set. */
   settingsHeaderCancel: string;
+  /** The Cancel button of `ConfirmationModalLayout`, unless `cancelLabel` is set. */
+  confirmationModalCancel: string;
   /** `SettingsLayouts.Body`'s error state: a title from the page name, and the description used when the page gives none. */
   settingsBodyErrorTitle: (page: string) => string;
   /** `ErrorState`'s description when the caller gives none. */
@@ -113,11 +115,36 @@ export type OpalStrings = {
   selectAnItemToContinue: string;
   singleItemSelected: string;
   selectedItemCount: (count: number) => string;
-  image: string;
+  /** CharacterCount's text, e.g. "(12/500 characters)". */
+  characterCount: (count: number, limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text reaches the limit. */
+  characterCountLimitReached: (limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text is over the limit. */
+  characterCountOver: (limit: number) => string;
+  /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
+  /** The text of the button on the image. */
+  imageEditButton: string;
+  imageReplace: string;
   imageRemove: string;
-  imageDropRejected: string;
+  /** The name of InputImage's menu. */
+  imageOptions: string;
+  /** InputImage's toasts: a wrong file type, a file over 10 MB, an image that does not load, a crop that does not save. */
+  imageInvalidType: string;
+  imageTooLarge: string;
+  imageLoadFailed: string;
+  imageSaveFailed: string;
+  /** InputImage's crop dialog. */
+  imageCropTitle: string;
+  imageCropDescription: string;
+  imageCropArea: string;
+  imageZoom: string;
+  imageZoomIn: string;
+  imageZoomOut: string;
+  imageCropReset: string;
+  imageCropCancel: string;
+  imageCropSave: string;
   /** InputColor's swatch button, which opens the color picker. */
   colorPick: string;
   comboBoxOpen: string;
@@ -174,6 +201,7 @@ export const defaultOpalStrings: OpalStrings = {
   loading: "Loading",
   loadingPage: "Loading …",
   settingsHeaderCancel: "Cancel",
+  confirmationModalCancel: "Cancel",
   settingsBodyErrorTitle: (page: string) => `${page} failed to load`,
   errorStateDescription: "Something went wrong. Try again in a moment.",
   copy: "Copy",
@@ -256,11 +284,31 @@ export const defaultOpalStrings: OpalStrings = {
   singleItemSelected: "Item selected",
   selectedItemCount: (count) =>
     `${count} item${count !== 1 ? "s" : ""} selected`,
-  image: "Image",
+  characterCount: (count, limit) => `(${count}/${limit} characters)`,
+  characterCountLimitReached: (limit) =>
+    `The limit of ${limit} characters is reached.`,
+  characterCountOver: (limit) =>
+    `The text is over the limit of ${limit} characters.`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
+  imageEditButton: "Edit",
+  imageReplace: "Replace image",
   imageRemove: "Remove image",
-  imageDropRejected: "File rejected",
+  imageOptions: "Image options",
+  imageInvalidType: "Choose a PNG, JPEG, or WebP image.",
+  imageTooLarge: "Choose an image of 10 MB or less.",
+  imageLoadFailed: "Could not open the image. Try again.",
+  imageSaveFailed: "Could not save the image. Try again.",
+  imageCropTitle: "Crop image",
+  imageCropDescription:
+    "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
+  imageCropArea: "Crop area",
+  imageZoom: "Zoom",
+  imageZoomIn: "Zoom in",
+  imageZoomOut: "Zoom out",
+  imageCropReset: "Reset",
+  imageCropCancel: "Cancel",
+  imageCropSave: "Save",
   colorPick: "Pick a color",
   comboBoxOpen: "Open dropdown",
   comboBoxClose: "Close dropdown",

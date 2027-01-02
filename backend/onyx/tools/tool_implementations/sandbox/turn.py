@@ -72,7 +72,7 @@ class SandboxTurn:
         self._tenant_id = tenant_id
         self._user_id = user_id
         self._chat_session_id = chat_session_id
-        self.vm_chat_files = vm_chat_files
+        self.vm_chat_files = list(vm_chat_files)
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
         self._lock = threading.Lock()
@@ -155,12 +155,15 @@ class SandboxTurn:
         if first and self._copy_vm_chat_files:
             try:
                 target = self.copy_target()
-                self.file_copies = TurnFileCopies(
-                    target.ref,
-                    target.sandbox,
-                    self.vm_chat_files,
-                    generation=target.generation,
-                )
+                # Under the lock, so a file that `add_vm_chat_files` adds
+                # meanwhile is in the copy.
+                with self._lock:
+                    self.file_copies = TurnFileCopies(
+                        target.ref,
+                        target.sandbox,
+                        self.vm_chat_files,
+                        generation=target.generation,
+                    )
             except Exception:
                 logger.exception(
                     "sandbox_file_copies_start_failed sandbox=%s session=%s",
@@ -168,6 +171,23 @@ class SandboxTurn:
                     ref.session_id,
                 )
         return ref
+
+    def add_vm_chat_files(self, files: Sequence[VmChatFile]) -> None:
+        """Add chat files during the turn, such as the files of an agent that
+        Onyx calls. The turn copies them as it copies the others; callers
+        must authorize every `file_id`."""
+        with self._lock:
+            held = {file.path for file in self.vm_chat_files}
+            self.vm_chat_files.extend(file for file in files if file.path not in held)
+            copies = self.file_copies
+        if copies is not None:
+            try:
+                copies.add(files)
+            except Exception:
+                logger.exception(
+                    "sandbox_file_copies_add_failed session=%s",
+                    self._chat_session_id,
+                )
 
     def read_vm_file(self, path: str, max_bytes: int) -> bytes:
         return self.sandbox.read_file(self.start_call(), path, max_bytes=max_bytes)

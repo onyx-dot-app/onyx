@@ -1083,18 +1083,26 @@ visualTest(
         }))
       )
       .toEqual({ scrolls: true, overflow: "auto" });
-    // The table view of twelve months shows at least ten of them.
-    await visual.frame.getByRole("button", { name: "Table" }).click();
+    // The table view of twelve months takes the chart's box and scrolls in
+    // it, so the card keeps its height.
+    const card = visual.frameText(".card");
+    const cardHeight = () =>
+      card.evaluate((element) => element.getBoundingClientRect().height);
+    const chartHeight = await cardHeight();
+    await visual.showTable();
     await expect
       .poll(() =>
         visual.frameText(".onyx-chart-table").evaluate((view) => {
-          const bottom = view.getBoundingClientRect().bottom;
-          return Array.from(view.querySelectorAll("tbody tr")).filter(
-            (row) => row.getBoundingClientRect().bottom <= bottom + 1
-          ).length;
+          const box = view.parentElement!.getBoundingClientRect();
+          const own = view.getBoundingClientRect();
+          return {
+            fills: own.top === box.top && own.height === box.height,
+            scrolls: view.scrollHeight > view.clientHeight,
+          };
         })
       )
-      .toBeGreaterThanOrEqual(10);
+      .toEqual({ fills: true, scrolls: true });
+    await expect.poll(cardHeight).toBe(chartHeight);
   }
 );
 

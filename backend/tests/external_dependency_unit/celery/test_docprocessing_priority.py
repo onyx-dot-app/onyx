@@ -16,13 +16,10 @@ from sqlalchemy.orm import Session
 
 from onyx.background.indexing.run_docfetching import connector_document_extraction
 from onyx.configs.constants import (
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryQueues,
 )
-from onyx.connectors.models import InputType
 from onyx.db.enums import (
-    AccessType,
     ConnectorCredentialPairStatus,
     IndexingStatus,
     IndexModelStatus,
@@ -35,77 +32,12 @@ from onyx.db.models import (
     SearchSettings,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-
-
-def _create_test_connector(db_session: Session, name: str) -> Connector:
-    """Create a test connector with all required fields."""
-    connector = Connector(
-        name=name,
-        source=DocumentSource.FILE,
-        input_type=InputType.LOAD_STATE,
-        connector_specific_config={},
-        refresh_freq=3600,
-    )
-    db_session.add(connector)
-    db_session.commit()
-    db_session.refresh(connector)
-    return connector
-
-
-def _create_test_credential(db_session: Session) -> Credential:
-    """Create a test credential with all required fields."""
-    credential = Credential(
-        name=f"test_credential_{uuid4().hex[:8]}",
-        source=DocumentSource.FILE,
-        credential_json={},
-        admin_public=True,
-    )
-    db_session.add(credential)
-    db_session.commit()
-    db_session.refresh(credential)
-    return credential
-
-
-def _create_test_cc_pair(
-    db_session: Session,
-    connector: Connector,
-    credential: Credential,
-    status: ConnectorCredentialPairStatus,
-    name: str,
-    last_successful_index_time: datetime | None = None,
-) -> ConnectorCredentialPair:
-    """Create a connector credential pair with the specified status."""
-    cc_pair = ConnectorCredentialPair(
-        name=name,
-        connector_id=connector.id,
-        credential_id=credential.id,
-        status=status,
-        access_type=AccessType.PUBLIC,
-        last_successful_index_time=last_successful_index_time,
-    )
-    db_session.add(cc_pair)
-    db_session.commit()
-    db_session.refresh(cc_pair)
-    return cc_pair
-
-
-def _create_test_search_settings(
-    db_session: Session, index_name: str
-) -> SearchSettings:
-    """Create test search settings with all required fields."""
-    search_settings = SearchSettings(
-        model_name="test-model",
-        model_dim=768,
-        normalize=True,
-        query_prefix="",
-        passage_prefix="",
-        status=IndexModelStatus.PRESENT,
-        index_name=index_name,
-    )
-    db_session.add(search_settings)
-    db_session.commit()
-    db_session.refresh(search_settings)
-    return search_settings
+from tests.external_dependency_unit.celery.db_helpers import (
+    create_test_cc_pair,
+    create_test_connector,
+    create_test_credential,
+    create_test_search_settings,
+)
 
 
 def _create_test_index_attempt(
@@ -199,11 +131,11 @@ class TestDocprocessingPriorityInDocumentExtraction:
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_docproc_{has_successful_index}_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
@@ -211,7 +143,7 @@ class TestDocprocessingPriorityInDocumentExtraction:
             name=f"test_cc_pair_docproc_{has_successful_index}_{unique_suffix}",
             last_successful_index_time=last_successful_index_time,
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_docproc_{unique_suffix}"
         )
         index_attempt = _create_test_index_attempt(
@@ -351,11 +283,9 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
     first batches at MEDIUM. Once the re-check sees the reindex finalizing, every
     later batch goes out HIGH, and the attempt stops re-checking."""
     unique_suffix = uuid4().hex[:8]
-    connector = _create_test_connector(
-        db_session, f"test_connector_fin_{unique_suffix}"
-    )
-    credential = _create_test_credential(db_session)
-    cc_pair = _create_test_cc_pair(
+    connector = create_test_connector(db_session, f"test_connector_fin_{unique_suffix}")
+    credential = create_test_credential(db_session)
+    cc_pair = create_test_cc_pair(
         db_session,
         connector,
         credential,
@@ -363,7 +293,7 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
         name=f"test_cc_pair_fin_{unique_suffix}",
         last_successful_index_time=datetime.now(timezone.utc),
     )
-    search_settings = _create_test_search_settings(
+    search_settings = create_test_search_settings(
         db_session, f"test_index_fin_{unique_suffix}"
     )
     # FUTURE, so the attempt is not the primary one

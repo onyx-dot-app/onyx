@@ -23,13 +23,13 @@ def test_catalog_capabilities_reports_known_and_unknown_models() -> None:
     owns, and the catalog's image input value for them."""
     results = fetch_catalog_capabilities(
         provider_type=LlmProviderNames.ANTHROPIC,
-        model_names=["claude-sonnet-4-5", "my-private-finetune"],
+        model_names=["claude-sonnet-4-6", "my-private-finetune"],
         _=MagicMock(),
     )
 
     assert [result.model_dump() for result in results] == [
         {
-            "model_name": "claude-sonnet-4-5",
+            "model_name": "claude-sonnet-4-6",
             "capabilities_from_catalog": True,
             "supports_image_input": True,
         },

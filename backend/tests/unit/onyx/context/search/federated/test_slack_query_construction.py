@@ -2,7 +2,7 @@ from unittest.mock import MagicMock
 
 from onyx.context.search.federated.slack_search_utils import (
     build_channel_query_filter,
-    matches_exclude_pattern,
+    matches_channel_pattern,
 )
 from onyx.onyxbot.slack.models import ChannelType
 
@@ -12,50 +12,50 @@ class TestChannelPatternMatching:
 
     def test_exact_match(self) -> None:
         """Test exact channel name match"""
-        assert matches_exclude_pattern("customer-support", ["customer-support"]) is True
-        assert matches_exclude_pattern("engineering", ["customer-support"]) is False
+        assert matches_channel_pattern("customer-support", ["customer-support"]) is True
+        assert matches_channel_pattern("engineering", ["customer-support"]) is False
 
     def test_glob_pattern_star(self) -> None:
         """Test glob patterns with * wildcard"""
-        assert matches_exclude_pattern("customer-X", ["customer*"]) is True
-        assert matches_exclude_pattern("customer-support", ["customer*"]) is True
-        assert matches_exclude_pattern("engineering", ["customer*"]) is False
+        assert matches_channel_pattern("customer-X", ["customer*"]) is True
+        assert matches_channel_pattern("customer-support", ["customer*"]) is True
+        assert matches_channel_pattern("engineering", ["customer*"]) is False
 
-        assert matches_exclude_pattern("test-env", ["*-env"]) is True
-        assert matches_exclude_pattern("prod-env", ["*-env"]) is True
-        assert matches_exclude_pattern("test-staging", ["*-env"]) is False
+        assert matches_channel_pattern("test-env", ["*-env"]) is True
+        assert matches_channel_pattern("prod-env", ["*-env"]) is True
+        assert matches_channel_pattern("test-staging", ["*-env"]) is False
 
-        assert matches_exclude_pattern("customer-test-env", ["customer*env"]) is True
-        assert matches_exclude_pattern("customer-prod-env", ["customer*env"]) is True
-        assert matches_exclude_pattern("customer-test", ["customer*env"]) is False
+        assert matches_channel_pattern("customer-test-env", ["customer*env"]) is True
+        assert matches_channel_pattern("customer-prod-env", ["customer*env"]) is True
+        assert matches_channel_pattern("customer-test", ["customer*env"]) is False
 
     def test_multiple_patterns(self) -> None:
         """Test matching against multiple patterns"""
         patterns = ["test-*", "dev-*", "customer*"]
 
-        assert matches_exclude_pattern("test-env", patterns) is True
-        assert matches_exclude_pattern("dev-env", patterns) is True
-        assert matches_exclude_pattern("customer-X", patterns) is True
-        assert matches_exclude_pattern("prod-env", patterns) is False
+        assert matches_channel_pattern("test-env", patterns) is True
+        assert matches_channel_pattern("dev-env", patterns) is True
+        assert matches_channel_pattern("customer-X", patterns) is True
+        assert matches_channel_pattern("prod-env", patterns) is False
 
     def test_hash_prefix_normalization(self) -> None:
         """Test that # prefix is handled correctly"""
-        assert matches_exclude_pattern("customer-X", ["#customer*"]) is True
+        assert matches_channel_pattern("customer-X", ["#customer*"]) is True
 
-        assert matches_exclude_pattern("#customer-X", ["customer*"]) is True
+        assert matches_channel_pattern("#customer-X", ["customer*"]) is True
 
-        assert matches_exclude_pattern("#customer-X", ["#customer*"]) is True
+        assert matches_channel_pattern("#customer-X", ["#customer*"]) is True
 
     def test_case_insensitive(self) -> None:
         """Test that matching is case insensitive"""
-        assert matches_exclude_pattern("Customer-Support", ["customer*"]) is True
-        assert matches_exclude_pattern("CUSTOMER-X", ["customer*"]) is True
-        assert matches_exclude_pattern("customer-x", ["CUSTOMER*"]) is True
+        assert matches_channel_pattern("Customer-Support", ["customer*"]) is True
+        assert matches_channel_pattern("CUSTOMER-X", ["customer*"]) is True
+        assert matches_channel_pattern("customer-x", ["CUSTOMER*"]) is True
 
     def test_whitespace_handling(self) -> None:
         """Test that whitespace is trimmed"""
-        assert matches_exclude_pattern(" customer-X ", ["customer*"]) is True
-        assert matches_exclude_pattern("customer-X", [" customer* "]) is True
+        assert matches_channel_pattern(" customer-X ", ["customer*"]) is True
+        assert matches_channel_pattern("customer-X", [" customer* "]) is True
 
 
 class TestChannelQueryFilterBuilding:
@@ -122,18 +122,6 @@ class TestChannelQueryFilterBuilding:
         assert "in:#general" not in filter_str
         assert "in:#support" not in filter_str
 
-    def test_empty_channels_list(self) -> None:
-        """Test with empty channels list"""
-        entities = {"search_all_channels": False, "channels": []}
-
-        # Should raise ValidationError during entity parsing, but if it gets through
-        # should return empty string
-        try:
-            filter_str = build_channel_query_filter(entities)
-            assert filter_str == ""
-        except Exception:
-            pass
-
     def test_channel_name_normalization(self) -> None:
         """Test that channel names are normalized (# removed)"""
         entities = {
@@ -148,7 +136,7 @@ class TestChannelQueryFilterBuilding:
 
     def test_invalid_entities(self) -> None:
         """Test with invalid entities"""
-        entities = {"invalid_field": "value"}
+        entities = {"search_all_channels": False, "channels": ["general", ""]}
 
         filter_str = build_channel_query_filter(entities)
 

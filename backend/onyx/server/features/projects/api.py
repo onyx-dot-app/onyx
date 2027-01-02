@@ -30,7 +30,6 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, UserFileStatus
 from onyx.db.incognito import mark_incognito_user_files_deleting
 from onyx.db.models import User
-from onyx.db.persona import get_personas_by_ids
 from onyx.db.projects import (
     check_project_ownership,
     create_user_project__no_commit,
@@ -449,7 +448,6 @@ def upsert_project_instructions(
 class ProjectPayload(BaseModel):
     project: UserProjectSnapshot
     files: list[UserFileSnapshot] | None = None
-    persona_id_to_is_featured: dict[int, bool] | None = None
 
 
 @router.get("/{project_id}/details", tags=PUBLIC_API_TAGS)
@@ -460,20 +458,7 @@ def get_project_details(
 ) -> ProjectPayload:
     project = get_project(project_id, user, db_session)
     files = get_files_in_project(project_id, user, db_session)
-    persona_ids = [
-        session.persona_id
-        for session in project.chat_sessions
-        if session.persona_id is not None
-    ]
-    personas = get_personas_by_ids(persona_ids, db_session)
-    persona_id_to_is_featured = {
-        persona.id: persona.is_featured for persona in personas
-    }
-    return ProjectPayload(
-        project=project,
-        files=files,
-        persona_id_to_is_featured=persona_id_to_is_featured,
-    )
+    return ProjectPayload(project=project, files=files)
 
 
 class UpdateProjectRequest(BaseModel):

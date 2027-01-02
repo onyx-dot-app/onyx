@@ -31,6 +31,7 @@ from onyx.server.features.suggested_questions.models import (
     QuestionKind,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
 
@@ -89,6 +90,13 @@ def choose_documents(
             exclude_ids=exclude_ids,
             censored_sources=censored_sources,
         )
+        # The personal index re-check (EE): a question shows text of its
+        # document, so a document whose grant needs a check at the source
+        # (the person's user pair) is used only when the source grants it.
+        rechecked = fetch_ee_implementation_or_noop(
+            "onyx.personal_index.recheck.run", "recheck_document_ids", set(granted)
+        )(person, granted, None, db_session=db_session)
+        granted = [document_id for document_id in granted if document_id in rechecked]
         # Uploads only fill the bucket when connector documents fall short.
         missing = SQ_PRIVATE_DOCS_PER_USER - len(granted)
         uploads = (

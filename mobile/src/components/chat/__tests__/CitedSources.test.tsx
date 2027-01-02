@@ -13,6 +13,10 @@ import {
   CitedSourcesSheet,
 } from "@/components/chat/CitedSources";
 
+// The link handler reads the server address, whose module loads native storage.
+jest.mock("@/api/config", () => ({
+  getInstanceUrl: () => "https://chat.example",
+}));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

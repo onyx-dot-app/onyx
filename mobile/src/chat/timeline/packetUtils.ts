@@ -1,10 +1,4 @@
-import {
-  MessageDelta,
-  MessageStart,
-  Packet,
-  PacketType,
-  StreamingCitation,
-} from "@/chat/streamingModels";
+import { Packet, PacketType } from "@/chat/streamingModels";
 
 export function isToolPacket(
   packet: Packet,
@@ -61,81 +55,4 @@ export function isActualToolCallPacket(packet: Packet): boolean {
 
 export function isDisplayPacket(packet: Packet): boolean {
   return packet.obj.type === PacketType.MESSAGE_START;
-}
-
-export function isSearchToolPacket(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.SEARCH_TOOL_START ||
-    packet.obj.type === PacketType.SEARCH_TOOL_QUERIES_DELTA ||
-    packet.obj.type === PacketType.SEARCH_TOOL_FILTER_DELTA ||
-    packet.obj.type === PacketType.SEARCH_TOOL_DOCUMENTS_DELTA
-  );
-}
-
-export function groupPacketsByTurnIndex(
-  packets: Packet[],
-): { turn_index: number; tab_index: number; packets: Packet[] }[] {
-  const groups = packets.reduce(
-    (
-      acc: Map<
-        string,
-        { turn_index: number; tab_index: number; packets: Packet[] }
-      >,
-      packet,
-    ) => {
-      const turn_index = packet.placement.turn_index;
-      const tab_index = packet.placement.tab_index ?? 0;
-      const key = `${turn_index}-${tab_index}`;
-      if (!acc.has(key)) {
-        acc.set(key, { turn_index, tab_index, packets: [] });
-      }
-      acc.get(key)!.packets.push(packet);
-      return acc;
-    },
-    new Map(),
-  );
-
-  return Array.from(groups.values()).sort((a, b) => {
-    if (a.turn_index !== b.turn_index) {
-      return a.turn_index - b.turn_index;
-    }
-    return a.tab_index - b.tab_index;
-  });
-}
-
-export function getTextContent(packets: Packet[]): string {
-  return packets
-    .map((packet) => {
-      if (
-        packet.obj.type === PacketType.MESSAGE_START ||
-        packet.obj.type === PacketType.MESSAGE_DELTA
-      ) {
-        return (packet.obj as MessageStart | MessageDelta).content || "";
-      }
-      return "";
-    })
-    .join("");
-}
-
-export function getCitations(packets: Packet[]): StreamingCitation[] {
-  const citations: StreamingCitation[] = [];
-  const seenDocIds = new Set<string>();
-
-  packets.forEach((packet) => {
-    if (packet.obj.type === PacketType.CITATION_INFO) {
-      const citationInfo = packet.obj as {
-        citation_number: number;
-        document_id: string;
-      };
-      if (!seenDocIds.has(citationInfo.document_id)) {
-        seenDocIds.add(citationInfo.document_id);
-        citations.push({
-          citation_num: citationInfo.citation_number,
-          document_id: citationInfo.document_id,
-        });
-      }
-    }
-  });
-
-  return citations;
 }

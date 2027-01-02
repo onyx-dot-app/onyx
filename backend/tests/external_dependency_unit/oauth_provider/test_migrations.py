@@ -306,7 +306,7 @@ def test_client_storage_uses_configured_schema(
         redirect_uris=["http://localhost:3000/callback"],
         token_endpoint_auth_method="none",
     )
-    oauth_provider.register_oauth_provider_client(client)
+    oauth_provider.register_oauth_provider_client(client, source=None)
     assert client.client_id is not None
     assert oauth_provider.get_oauth_provider_client(client.client_id) == client
     with migration_database.connect() as connection:

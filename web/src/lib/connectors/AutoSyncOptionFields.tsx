@@ -37,4 +37,5 @@ export const autoSyncConfigBySource: Record<
   egnyte: {},
   zendesk: {},
   smb: {},
+  dealcloud: {},
 };

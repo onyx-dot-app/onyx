@@ -48,7 +48,10 @@ Group or user restriction needs EE.
   header, the arrow of the sorted column always shown; ascending, descending,
   then the default order), the actions header has the sorting menu, and Name
   resizes against Access. Neither the sort nor the widths are saved. Integrations are deleted with
-  Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
+  Delete. The bulk "…" menu has Access (Restricted (`off`), Available,
+  Required) for an organization-wide action manager, one
+  `PUT .../availability` per selected integration with no group or user
+  change, off while a selected integration needs setup, and Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
@@ -166,26 +169,28 @@ Group or user restriction needs EE.
   section has no Save, Cancel or unsaved guard, the stored access is empty
   (Available for a global manager, Off for a scoped one), and Required, for
   everyone and for each group, is off while one organization account signs
-  in after Add. It holds the access for everyone (a disabled select unless
-  `access_scope.can_set_company_access`), Groups and Users. Both are one
-  `IntegrationAccessFields:AccessList`: a label, a slot one pill row tall
-  that holds opal `Tag`s or the empty text, and an `AddPeoplePicker` below.
-  A group pill reads "Sales · Available" and opens a `Dropdown` picker of
-  Restricted, Available and Required; its remove button drops the setting.
-  The groups that `access_scope.group_ids` allows, from
+  in after Add. It uses the share dialogs' layout (`SharePeoplePicker`,
+  `ShareScopeCards`, `ShareLevelField`, `ShareAccessTable` in
+  `web/src/sections/modals/`), in Google Drive's order: one add field for
+  groups and users; one row for each group setting (a menu of Restricted,
+  Available and Required, and Remove Access, which drops the setting) and
+  each user grant (Remove Access only); then General access, the access for
+  everyone as two scope cards (`ShareScopeCards`: Only those invited is Off;
+  with Anyone in your organization, a `ShareLevelField` "For everyone" picks
+  Available or Required; read-only unless
+  `access_scope.can_set_company_access`). The groups that
+  `access_scope.group_ids` allows, from
   `GET /manage/user-groups/minimal?manageable_for=manage:actions` (none
-  without EE, which hides Groups), can be added. A user pill
-  is the email, for each stored or staged grant (`AddPeoplePicker`, from
+  without EE), can be added; users come from
   `GET /users?manageable_for=manage:actions`: a scoped manager gets itself
-  and the members of the groups it manages; shown only while the access for
-  everyone or a group is Restricted, or a grant is stored or staged). A
-  scoped manager sees the group pills and user grants outside its scope
+  and the members of the groups it manages. A scoped manager sees the group
+  rows and user grants outside its scope
   read-only, with no remove or menu, and Save keeps them. Save sends
   `PUT /admin/integrations/{id}/availability` `{state, group_settings,
   added_user_ids, removed_user_ids}` in one write, with only this admin's
   own changes (`state` only when Everyone changed). A user who can see the
   integration but cannot manage it gets the section read-only: the same group
-  and user pills, with no Save and no user or group fetch. While the setup is not done (any `setup_reason`), the server refuses a
+  and user rows, with no Save and no user or group fetch. While the setup is not done (any `setup_reason`), the server refuses a
   change that gives more access than the saved access
   (`integrations/service.py:set_availability__no_commit`), and the section
   mirrors it with one pure check of the whole draft with each edit
@@ -193,9 +198,9 @@ Group or user restriction needs EE.
   prop of `IntegrationAccessFields`): an Everyone or group choice that makes the
   draft give more access (a group with no setting of its own has the stored
   Everyone setting before and the draft one after) is off with a tooltip, a group
-  remove that would do so has no remove button, a new group starts Restricted
-  when Available would, and a user with no saved grant is off in the user picker
-  (`AddPeoplePicker` `userBlockedReason`). The detail page `/admin/integrations/[id]` edits
+  remove that would do so has no Remove Access, a new group starts Restricted
+  when Available would, and a user with no saved grant is off in the add field
+  (`SharePeoplePicker` `userBlockedReason`). The detail page `/admin/integrations/[id]` edits
   the name in place in the page title (`CustomizePanel` `onTitleSave`, the
   opal `SettingsLayouts.Header` trail title through `Content` `onTitleSave`:
   Save or Enter saves, Cancel, Esc or a click away cancels, and the error of
@@ -279,9 +284,12 @@ Group or user restriction needs EE.
   If sign-in fails or is cancelled, the tools stay off.
 - **A member** opens Customize from the rail. It links directly to Skills
   (`/app/customize/skills`) or returns to the last page in Customize.
-  `/app/customize` still redirects to Skills. `/app/plugins`, `/app/plugins/[id]`
+  `/app/customize` redirects to Agents. `/app/plugins`, `/app/plugins/[id]`
   and `/craft/v1/plugins` keep their query on redirect in `web/next.config.js`.
-  Each tab (Skills, Integrations and Plugins) has a loading boundary so Next can
+  Customize has one catalog tab for each
+  `web/src/lib/customize/paths.ts:CUSTOMIZE_TABS` entry, and only Agents for
+  an anonymous user (`web/src/lib/customize/hooks.ts:useAgentsOnlyCustomize`)
+  ([[agents-personas]]). Each tab has a loading boundary so Next can
   prefetch the layout that renders the list and its loader.
   The sidebar is navigation only: one link per tab
   (`sections/customize/CustomizeSidebarContent.tsx`). After Skills or Plugins loads, the sidebar
@@ -298,8 +306,9 @@ Group or user restriction needs EE.
   (from the page's `marketplaces` prop, the company's first), each with Show all to that
   marketplace's own page (`&marketplace=<id>`); an unknown id shows a
   not-found page. One pure function,
-  `lib/customize/placement.ts:placeItem`, places a skill, plugin or
-  integration from the API's fields (section, active, source, states, the one
+  `lib/customize/placement.ts:placeItem`, places a skill, plugin,
+  integration or agent ([[agents-personas#install-setting-not-access]]) from the
+  API's fields (section, active, source, states, the one
   action and whether the user can disable it), and the catalog writes each
   row line under the heading the row shows under
   (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
@@ -374,7 +383,7 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizePanel.tsx:CreatePageChrome`). The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
-  as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
+  as a subpage: `web/src/app/app/customize/(personal)/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
   `CustomizeDetailLayout` draws in `CustomizePanel` under the trail Plugins
@@ -450,9 +459,11 @@ Group or user restriction needs EE.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
-  Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`: Share,
-  Enable for me, Disable for me, Delete with a confirm that lists the
-  plugins, all through `POST /plugins/bulk`), with plugin copy
+  Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`:
+  Installation for an organization-wide plugin manager, the same submenu as
+  a row's (`lib/skills/hooks.tsx:useInstallationMenuItem`), Share, and
+  Delete with a confirm that lists the plugins, all through
+  `POST /plugins/bulk`), with plugin copy
   (`plugins.bulk`). Share takes the row menu's rule (`canShareSkill`: never
   a personal marketplace's plugin), and **Everyone** needs
   `canChangeOrganizationAccess` for every selected row (never a synced one).
@@ -467,7 +478,7 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:pluginHref`, `pluginsHref`, `marketplacesHref`). A plugin holds custom skills only; there is no
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
-  `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
+  `app/app/customize/(personal)/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns in three sections
   (`sections/customize/CustomizeList.tsx:CustomizeCatalog`), each placed by
   `lib/customize/placement.ts:placeItem`. Your integrations holds what works
@@ -864,7 +875,8 @@ every action. The tab has no Save button and no unsaved changes. An MCP server w
 actions yet shows "Connect your account to see its actions." with Connect my
 account (`lib/integrations/hooks.tsx:useMyAccountConnection`; the page header's primary toggle reads its `account`). The admin page header has the trash, Test connection and that toggle, with no gear, and Needs setup as the badge beside the title.
 
-**Member flow.** `web/src/sections/customize/` (the three tabs, in the
+**Member flow.** `web/src/sections/customize/` (the Skills, Integrations
+and Plugins tabs, beside Agents, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
 read only member endpoints: the user's skills
 (`GET /plugins`, as the Skills page) and `GET /integrations`.
@@ -1059,7 +1071,10 @@ chat load that started before a save was confirmed does not replace the saved
 copy. `flushToolOptions` resolves when the chat's save loop ends, so a caller
 can wait for the saved choice. A send that creates a chat hands its
 configuration to that chat's composer, which saves it. Session storage keeps
-only the configuration of a chat that does not exist yet.
+the configuration of a chat that does not exist yet, until that chat reads it.
+The approval mode is the chat's for every agent, also for the agents that
+a message names with `@`, and a send that creates a chat with an explicitly
+chosen agent saves the chosen mode on the new chat.
 
 ---
 

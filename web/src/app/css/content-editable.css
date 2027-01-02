@@ -26,6 +26,11 @@
   user-select: none;
 }
 
+/* A skill tile that `setSkillTileWarning` marks. */
+.rich-input-tile[data-tile-warning] {
+  border-color: var(--status-warning-02);
+}
+
 .rich-input-tile-selected,
 .rich-input-tile-in-selection {
   box-shadow: inset 0 0 0 1.5px var(--action-selection-02);
@@ -33,6 +38,15 @@
 
 .rich-input-tile-icon {
   flex-shrink: 0;
+}
+
+[data-agent-avatar],
+.rich-input-tile-avatar {
+  display: inline-flex;
+}
+
+[data-agent-avatar]:has(> .rich-input-tile-avatar) > svg {
+  display: none;
 }
 
 .rich-input-tile-icon,
@@ -138,6 +152,33 @@
   color: var(--text-03);
 }
 
+/* A `{{name}}` token that the prompt fills in (`decorateMarks`): the name
+ * in blue over a dotted line, the braces dim. One that the prompt does not
+ * fill in is red over a wavy line. After the dim marks above, whose color it
+ * replaces in a link destination. */
+[data-md~="placeholder"] {
+  color: var(--theme-blue-05);
+  text-decoration: underline dotted var(--text-03);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+[data-md~="placeholder"][data-md~="unknown"] {
+  color: var(--status-error-05);
+  text-decoration: underline wavy var(--status-error-05);
+  text-decoration-thickness: 1px;
+}
+
+[data-md~="placeholder"][data-md~="edge"],
+[data-md~="placeholder"][data-md~="empty"] {
+  color: var(--text-03);
+}
+
+/* The token under the pointer (`PromptInput`), braces included. */
+[data-md~="placeholder"][data-placeholder-hover] {
+  background: var(--background-tint-02);
+}
+
 /*
  * A task box shows as a check box, which React draws over it (`TaskBoxes`).
  * The check box is not in the text: an element there puts a line break in
@@ -211,4 +252,20 @@
 .rich-input-tile-host::selection,
 .rich-input-tile-host *::selection {
   background: transparent;
+}
+
+/* A mention chip in a sent message shows its whole name, and is cut only at
+   the line's width. Badges cap their titles at 10rem in unlayered CSS, which
+   beats this layer unless the declaration is important. */
+.sent-mention-chip {
+  max-width: 100%;
+}
+
+.sent-mention-chip .opal-badge {
+  max-width: 100%;
+  flex-shrink: 1;
+}
+
+.sent-mention-chip .opal-badge [data-opal-content-title] {
+  max-width: 100% !important;
 }

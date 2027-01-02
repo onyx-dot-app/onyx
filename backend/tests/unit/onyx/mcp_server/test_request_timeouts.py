@@ -18,7 +18,7 @@ import onyx.mcp_server.tools.common as common_module
 from onyx.mcp_server.tools.common import post_model
 from onyx.mcp_server.utils import get_http_client, shutdown_http_client
 
-_RESPONSE_DELAY_S = 2.0
+_RESPONSE_DELAY_S = 0.5
 
 
 class _EmptyBody(BaseModel):
@@ -60,7 +60,7 @@ async def test_tool_call_times_out_at_configured_value(
     slow_server_url: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(common_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(common_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 0.25)
     with pytest.raises(httpx.ReadTimeout):
         await post_model(slow_server_url, _EmptyBody(), _TOKEN)
 

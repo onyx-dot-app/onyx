@@ -31,7 +31,7 @@ export function QueryControllerProvider({
 }: QueryControllerProviderProps) {
   const t = useTranslations("admin.search");
   const appPosition = useAppPosition();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
@@ -49,9 +49,9 @@ export function QueryControllerProvider({
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
-    searchAvailableRef.current = businessTier && searchUiEnabled;
+    searchAvailableRef.current = enterpriseTier && searchUiEnabled;
     let mode: AppMode = "chat";
-    if (businessTier && searchUiEnabled && persistedMode) {
+    if (enterpriseTier && searchUiEnabled && persistedMode) {
       const lower = persistedMode.toLowerCase();
       mode = (["auto", "search", "chat"] as const).includes(lower as AppMode)
         ? (lower as AppMode)
@@ -61,11 +61,11 @@ export function QueryControllerProvider({
     setState((prev) =>
       prev.phase === "idle" ? { phase: "idle", appMode: mode } : prev
     );
-  }, [businessTier, searchUiEnabled, persistedMode]);
+  }, [enterpriseTier, searchUiEnabled, persistedMode]);
 
   const setAppMode = useCallback(
     (mode: AppMode) => {
-      if (!businessTier || !searchUiEnabled || state.phase !== "idle") return;
+      if (!enterpriseTier || !searchUiEnabled || state.phase !== "idle") return;
       appModeRef.current = mode;
       // Re-check inside the updater: a phase transition queued in the same
       // batch must not be rolled back to idle.
@@ -73,7 +73,7 @@ export function QueryControllerProvider({
         prev.phase === "idle" ? { phase: "idle", appMode: mode } : prev
       );
     },
-    [businessTier, searchUiEnabled, state.phase]
+    [enterpriseTier, searchUiEnabled, state.phase]
   );
 
   const [query, setQuery] = useState<string | null>(null);
@@ -205,7 +205,7 @@ export function QueryControllerProvider({
       // 5. The caller needs chat
       if (
         chatOnly ||
-        !businessTier ||
+        !enterpriseTier ||
         !searchUiEnabled ||
         !appPosition.isNewSession() ||
         currentAppMode === "chat"
@@ -252,7 +252,7 @@ export function QueryControllerProvider({
       appPosition,
       performClassification,
       performSearch,
-      businessTier,
+      enterpriseTier,
       searchUiEnabled,
     ]
   );

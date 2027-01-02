@@ -1,5 +1,4 @@
 import {
-  fireEvent,
   render,
   screen,
   setupUser,
@@ -463,17 +462,20 @@ describe("admin SkillsPage", () => {
     expect(screen.queryByText("No custom skills yet")).not.toBeInTheDocument();
   });
 
-  it("shows a built-in by its shown name, and finds it by that name", async () => {
-    skillsData.builtins = [{ ...builtinSkill(), name: "pptx" }];
-    render(<SkillsPage />);
-    expect(
-      screen.getByRole("row", { name: "Open Presentations" })
-    ).toBeVisible();
-    await setupUser().type(screen.getByRole("searchbox"), "Presentations");
-    expect(
-      screen.getByRole("row", { name: "Open Presentations" })
-    ).toBeVisible();
-  });
+  it.each([
+    ["pptx", "Presentations"],
+    ["artifact", "Published artifacts"],
+  ])(
+    "shows the %s built-in by its shown name, and finds it by that name",
+    async (name, shown) => {
+      skillsData.builtins = [{ ...builtinSkill(), name }];
+      render(<SkillsPage />);
+      const row = { name: `Open ${shown}` };
+      expect(screen.getByRole("row", row)).toBeVisible();
+      await setupUser().type(screen.getByRole("searchbox"), shown);
+      expect(screen.getByRole("row", row)).toBeVisible();
+    }
+  );
 
   it("shows the empty state with no skill at all", () => {
     skillsData.builtins = [];
@@ -527,9 +529,8 @@ describe("admin SkillsPage", () => {
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
-    fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+    await user.click(
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(

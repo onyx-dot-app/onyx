@@ -13,9 +13,9 @@ import {
   Divider,
   MessageCard,
   Text,
+  Hoverable,
 } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { Hoverable } from "@opal/core";
 import { cn } from "@opal/utils";
 import {
   getErrorIcon,

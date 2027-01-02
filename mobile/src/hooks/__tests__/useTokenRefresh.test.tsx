@@ -40,9 +40,11 @@ beforeEach(() => {
         AppState.currentState = status;
         (listener as (status: AppStateStatus) => void)(status);
       };
-      return { remove: jest.fn() } as unknown as ReturnType<
-        typeof AppState.addEventListener
-      >;
+      return {
+        remove: () => {
+          emitAppState = () => {};
+        },
+      } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
 });
 
@@ -138,6 +140,7 @@ describe("useTokenRefresh", () => {
     unmount();
     act(() => {
       jest.advanceTimersByTime(REFRESH_INTERVAL_MS * 2);
+      emitAppState("active");
     });
 
     expect(mockRefreshToken).not.toHaveBeenCalled();

@@ -90,7 +90,7 @@ describe("LLMPopover helpers", () => {
         name: "Bedrock Provider",
         provider: "bedrock",
         providerDisplayName: "Amazon Bedrock",
-        modelName: "claude-3-5-sonnet",
+        modelName: "claude-sonnet-4-6",
         displayName: "Claude 3.5 Sonnet",
         vendor: "Anthropic",
       },

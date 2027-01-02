@@ -19,9 +19,6 @@ jest.mock("@/lib/settings/hooks", () => ({
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ permissions: [] }),
 }));
-jest.mock("@/hooks/useCloudSubscription", () => ({
-  useCloudSubscription: () => false,
-}));
 // The playground notice renders as Opal markdown. Under Jest, react-markdown's
 // default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
@@ -66,15 +63,15 @@ describe("LLMGatewaySection", () => {
     } as unknown as ReturnType<typeof useLanguageModels>);
   });
 
-  it("renders the Gateway for the Business minimum tier", () => {
+  it("renders the Gateway for the Enterprise minimum tier", () => {
     render(<LLMGatewaySection />);
 
-    expect(mockUseTierAtLeast).toHaveBeenCalledWith(Tier.BUSINESS);
+    expect(mockUseTierAtLeast).toHaveBeenCalledWith(Tier.ENTERPRISE);
     expect(screen.getByText("Gateway URL")).toBeInTheDocument();
     expect(screen.getByText(/1 model is available/)).toBeInTheDocument();
   });
 
-  it("renders nothing below Business", () => {
+  it("renders nothing below Enterprise", () => {
     mockUseTierAtLeast.mockReturnValue(false);
 
     const { container } = render(<LLMGatewaySection />);

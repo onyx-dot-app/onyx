@@ -30,7 +30,8 @@ document does not repeat it.
 - **Foreground children.** A tool can start a child through
   `ToolInvocation.agents.spawn_agent`, return a `ChildRunWait` and set
   `result_from_children` instead of blocking. The parent run then suspends
-  until the child ends. No product tool does this ([[#wire-module]]).
+  until the child ends. `AskMentionedAgentTool` does this for each agent that
+  a question names with `@` ([[#wire-module]]).
 - **Independent children.** Chat agents and their children expose controls from
   `tools/tool_implementations/subagents/subagent_tools.py` to spawn, list, message, and interrupt children. Incognito chats have no child agents: they omit these controls. Children survive
   the root response. A subagent must incorporate the results of children it spawns before
@@ -60,6 +61,32 @@ document does not repeat it.
   suspended run saves the address in its `ChatFeatureState`. Both restore
   paths rebuild the agent from the definition that the code ships now
   (`skills/built_in.py:built_in_agent_definition`).
+- **Delegated agents.** An Onyx root turn outside a project also offers, as
+  type `agent:<persona id>`, the agents that turn on `allow_delegation` and
+  that are active for the user (`chat/delegation.py`,
+  `db/persona_access.py:get_active_persona_ids_for_user`). A reminder lists
+  them, with each name and description capped and framed as data. The list
+  fits `DELEGATED_AGENTS_TOKEN_BUDGET`; a last line counts the agents left
+  out. Only the root gets the
+  `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
+  agent again on each start, restore and inbox start, and builds the child's
+  turn setup, model and tools from that agent, on the root's sandbox turn.
+  The child's `ChatConnections` (`agent_id`) load an integration that the
+  user connects during the task by that agent's links and access, on start
+  and on restore. The child's connector directory (`ConnectorTurn.agent_id`)
+  also uses that agent's links, and its connect cards save the agent in
+  `ConnectTarget.agent_id`. A Connect answer to such a card checks that the
+  user can still use the agent and that the agent links the integration;
+  the chat's tool options do not apply.
+  The builder adds the agent's files to that turn
+  (`SandboxTurn.add_vm_chat_files`, in attachments/agents/<persona id>/), and
+  the child's session file list names them. The copy of the first turn
+  after the agent's run finished (not running, not suspended) deletes them.
+  The run store gates the child's tools too. The agent's own children use
+  its resources: `db/chat_subagents.py:delegated_owners` finds the owner of
+  a restored agent. A failed check raises `DelegatedAgentUnavailableError`,
+  whose message ends the queued or resumed run, so Onyx receives it as the
+  child's result.
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with
@@ -115,7 +142,8 @@ prompt holds and the compaction prompt text.
 
 ```
 Agent (history, checkpoint, tools, feature, on_drained)
-  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step,
+  feature.bind() -> RunHooks (the feature's tools; prepare_step / after_step /
+       accepts_empty_answer,
        before_tool_call / prepare_tool_result / after_tool_call /
        on_finish / on_suspend hooks; capture_state)
   start() -> Run (one request, step budget, own cancellation signal,
@@ -227,7 +255,10 @@ Agent (history, checkpoint, tools, feature, on_drained)
 | `AgentFeature` | `ChatFeature`. It builds its agent with `agent()`; `bind()` gives each run its `RunHooks`, and the run calls `RunHooks.capture_state` at each suspension. `chat/restoration.py:restore_chat_agent` rebuilds it for `ChatRunStore.resume`, and `Agent.resume` calls `restore_state` before the run starts. A checkpoint whose feature state is not `ChatFeatureState`, such as a parked run of the retired deep research agents, raises `CheckpointVersionError`. The resume then saves the response as failed with `RESUME_UPDATED_MESSAGE` (`chat/run_store.py:resume_failure`). |
 | `AgentTool` | `tools/interface.py:Tool.bind`. |
 
-**Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
+**Live paths.** One product tool returns `ChildRunWait`: the root's
+`ask_mentioned_agent` (`tools/tool_implementations/subagents/mention_tools.py`)
+waits on a foreground child per agent that the question names
+([[core-chat-loop#mentioned-agents]]).
 Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates each call that a run tool's
 `AgentTool.approval_tool` names (read per call, so a code mode function that
@@ -250,12 +281,14 @@ the saved answers), the leaf first
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A code mode program's
 call waits in a saved `NestedInputWait`
 ([[mcp-and-custom-tools#program-call-waits-in-cell]]). No product code calls
-`Run.suspend`. Only a user Stop calls `Run.submit`:
-`ChatRunStore.reject_waiting_inputs` gives each live run that the Stop
-cancels its saved rejections and question cancellations, then cancels it,
-under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
+`Run.suspend`. On a user Stop,
+`ChatRunStore.reject_waiting_inputs` cancels each live run with its saved
+rejections and question cancellations (`Run.cancel(answers=...)`). The run
+records them and marks itself cancelled under its execution lock, and runs
+the cancellation callbacks after it releases the lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
-rebuilds it with the current request's tools and settings. It rebuilds chat
+rebuilds it with the current request's tools and settings, or a delegated
+agent's own ones (see Delegated agents under Callers). It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
 research response, and for a child whose agent type the code no longer
 ships. A suspended run of such a child ends with the message that Onyx was
@@ -412,7 +445,7 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   `backend/onyx/agents/README.md`. For a run against a fake model and fake tools,
   copy `backend/tests/unit/onyx/agents/fakes.py`. For real LiteLLM requests to a
   mock HTTP provider, copy
-  `backend/tests/external_dependency_unit/llm/test_agent_runtime_http.py`.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py`.
 - `measure-runtime-cost` **Measure the runtime's cost under load.** Run
   `backend/scripts/benchmark_agent_runtime.py` before and after a change to the
   runtime, chat hooks or event delivery. It runs concurrent long chats on the
@@ -420,8 +453,8 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   latency, peak memory, garbage collection time and what stays alive.
 - `new-feature` **Build a new feature on the runtime.** Start from
   [[#run-by-hand]], then settle these:
-  - For a foreground child inside chat, no product feature is an example. The
-    package README shows the tool.
+  - For a foreground child inside chat, `AskMentionedAgentTool`
+    (`tools/tool_implementations/subagents/mention_tools.py`) is the example.
     Return `ChildRunWait` and set `result_from_children`. The chat adapters then
     save and own the child for one run. Incognito chats have no children. To
     rerun it, add a `restoration_config` and a branch in
@@ -457,10 +490,11 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
 - Unit: `backend/tests/unit/onyx/agents/` covers lifecycle, child coordination,
   compaction, checkpoints, restoration and execution records with fake models
   and tools. `backend/tests/unit/onyx/chat/` covers the chat agent and adapters.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py` runs the runtime
+  through real LiteLLM requests to a mock HTTP provider.
 - External dependency: `backend/tests/external_dependency_unit/chat/test_run_store.py`
   covers ownership, handoff and resume against the real cache and database.
   `backend/tests/external_dependency_unit/db/` covers response storage and
-  checkpoint rows. `backend/tests/external_dependency_unit/llm/` runs the runtime
-  through real LiteLLM requests to a mock HTTP provider, and
+  checkpoint rows.
   `backend/tests/external_dependency_unit/llm/test_agent_compaction.py` calls a
   real provider.

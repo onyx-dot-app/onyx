@@ -1,5 +1,7 @@
 "use client";
 
+// The contained list is the strip of `InputChoice`.
+import "@opal/components/inputs/input-choice/styles.css";
 import "@opal/components/tabs/styles.css";
 import React, { useRef, useState, useEffect, useMemo } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
@@ -17,7 +19,7 @@ import SvgChevronLeft from "@opal/icons/chevron-left";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import { Tooltip, Button, type TooltipSide } from "@opal/components";
 import { Content } from "@opal/layouts";
-import { Interactive } from "@opal/core";
+import { Surface } from "@opal/core";
 import { IconLoader } from "@opal/loaders/icon-loader/components";
 import {
   TabsContext,
@@ -185,7 +187,11 @@ function TabsList({
   // which only change their text colour. Underline has none.
   const surface = variant !== "underline" && (
     <div
-      className="opal-tabs-surface"
+      className={
+        variant === "contained"
+          ? "opal-tabs-surface opal-input-choice-surface"
+          : "opal-tabs-surface"
+      }
       data-variant={variant}
       {...indicatorState}
       style={{
@@ -204,7 +210,11 @@ function TabsList({
       ref={mergeRefs(listRef, ref)}
       data-variant={variant}
       data-focus-ring={keyboardFocus || undefined}
-      className="opal-tabs-list"
+      className={
+        variant === "contained"
+          ? "opal-tabs-list opal-input-choice"
+          : "opal-tabs-list"
+      }
       style={
         variant === "contained"
           ? {
@@ -429,11 +439,11 @@ function TabsTrigger({
     </>
   );
 
-  // An Interactive surface: hover, pressed and disabled text colours come
+  // A `Surface`: hover, pressed and disabled text colours come
   // from the default tertiary styles (styles.css drops their backgrounds).
   // The selected tab holds the hover state.
   const trigger = (
-    <Interactive.Stateless
+    <Surface
       variant="default"
       prominence="tertiary"
       type="button"
@@ -471,7 +481,7 @@ function TabsTrigger({
           inner
         )}
       </TabsPrimitive.Trigger>
-    </Interactive.Stateless>
+    </Surface>
   );
 
   // Disabled buttons don't emit pointer events so tooltips won't fire.

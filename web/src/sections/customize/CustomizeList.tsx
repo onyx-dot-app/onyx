@@ -11,9 +11,9 @@ import {
   SelectCard,
   Tag,
   Text,
+  Hoverable,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import { Hoverable } from "@opal/core";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgArrowRight } from "@opal/icons";
 import {
@@ -130,10 +130,12 @@ export interface CatalogCard {
   badgeTooltip?: string;
   /** The item's page, the setup page of a catalog entry, or the admin page
    * of an integration that waits for setup: the name links to it, and a click anywhere on the card opens
-   * it. An app that the user has not added has no page. */
+   * it. An app that the user has not added has no page. A guest's agent
+   * card opens a chat, as a guest cannot open an agent's page. */
   href?:
     | `/app/customize/${CustomizeTab}/${string}`
-    | `/admin/${"integrations" | "plugins"}/${string}`;
+    | `/admin/${"integrations" | "plugins"}/${string}`
+    | `/app?agentId=${number}`;
   /** The control at the card's end, such as `RowControl`. */
   control?: ReactNode;
 }

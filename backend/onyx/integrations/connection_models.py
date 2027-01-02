@@ -7,7 +7,7 @@ import datetime
 import hashlib
 import re
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
@@ -31,6 +31,7 @@ from onyx.server.features.mcp.models import (
     merge_mcp_headers,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -449,6 +450,11 @@ class IntegrationOAuthAttemptPayload(BaseModel):
     code_verifier: PKCECodeVerifier | None = None
     return_path: SafeOAuthReturnPath | None = None
     mcp: IntegrationMCPAttempt | None = None
+    # The personal index template that the sign-in connects on success.
+    personal_index_connector_id: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # Asked for with the integration's scopes. A token answer without
+    # ``scope`` grants what was asked for (RFC 6749 section 5.1).
+    extra_scopes: Annotated[list[str] | None, OMITTED_WHEN_NONE] = None
 
 
 class IntegrationOAuthCallbackResult(BaseModel):

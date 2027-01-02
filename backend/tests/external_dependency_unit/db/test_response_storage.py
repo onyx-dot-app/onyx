@@ -176,6 +176,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.session_loading import (
     load_session_tools,
@@ -2514,7 +2515,7 @@ def test_compaction_saves_only_new_output_on_selected_ancestry(
     assert history.messages[0].id == checkpoint.covered_through_message_id
     compacted = working_messages(history.messages, history.checkpoint)
     if summary:
-        assert compacted[0].text == f"Conversation summary:\n{summary}"
+        assert compacted[0].text == CONVERSATION_SUMMARY.format(summary=summary)
         assert compacted[1:] == history.messages[1:]
     else:
         assert compacted == history.messages[1:]

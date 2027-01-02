@@ -21,6 +21,8 @@ It renders open, so mount it inside the `Provider` from `useCreateModal`. When `
 | `hideCancel`  | `boolean`               | `false`        | Hides the Cancel button (leaves only `submit`)                |
 | `onClose`     | `() => void`            | —              | Closes the modal; it must close the owner itself. `undefined` blocks closing; omitted, the owner closes it |
 | `twoTone`     | `boolean`               | `true`         | Gray body background separating it from the header and footer |
+| `padding`     | `Spacing`               | `4`            | The body's padding. Set `2` with `gap={0}` for a body built from the input layouts (`InputPadder`, a borderless `Card`) |
+| `gap`         | `Spacing`               | `4`            | The space between the body's children                         |
 
 ## Usage
 

@@ -133,8 +133,10 @@ def drop_schema(tenant_id: str) -> None:
 
 def get_current_alembic_version(tenant_id: str) -> str:
     """Get the current Alembic version for a tenant."""
+    if not validate_tenant_id(tenant_id):
+        raise ValueError(f"Invalid tenant_id format: {tenant_id}")
+
     from alembic.runtime.migration import MigrationContext
-    from sqlalchemy import text
 
     engine = get_engine_for_tenant(tenant_id)
 

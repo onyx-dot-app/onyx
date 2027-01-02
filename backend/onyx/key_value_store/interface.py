@@ -1,4 +1,5 @@
 import abc
+from collections.abc import Callable
 from typing import cast
 
 from onyx.utils.special_types import JSON_ro
@@ -30,6 +31,13 @@ class KeyValueStore:
 
     @abc.abstractmethod
     def load(self, key: str, refresh_cache: bool = False) -> JSON_ro:
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def update(self, key: str, change: Callable[[JSON_ro | None], JSON_ro]) -> JSON_ro:
+        """Store ``change(value)`` and return it. ``value`` is None when the key
+        is missing. No other write of the key comes between the read and the
+        write, so use this and not ``load`` then ``store`` to edit a value."""
         raise NotImplementedError
 
     @abc.abstractmethod

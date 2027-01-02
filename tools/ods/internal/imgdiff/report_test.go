@@ -5,7 +5,6 @@ import (
 	"html"
 	"image"
 	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,61 +114,6 @@ func TestGenerateReport_reportsFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := GenerateReport(tt.results, tt.outputPath)
-			if err == nil || !strings.HasPrefix(err.Error(), tt.want) {
-				t.Fatalf("expected %q, got %v", tt.want, err)
-			}
-		})
-	}
-}
-
-func TestSaveDiffImage_writesAPNG(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
-	magenta := color.RGBA{R: 255, B: 255, A: 255}
-	img.Set(2, 1, magenta)
-	path := filepath.Join(t.TempDir(), "diffs", "page.png")
-
-	if err := SaveDiffImage(img, path); err != nil {
-		t.Fatalf("SaveDiffImage failed: %v", err)
-	}
-
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	decoded, err := png.Decode(f)
-	if err != nil {
-		t.Fatalf("saved file is not a PNG: %v", err)
-	}
-	if decoded.Bounds() != img.Bounds() {
-		t.Fatalf("expected bounds %v, got %v", img.Bounds(), decoded.Bounds())
-	}
-	if got := color.RGBAModel.Convert(decoded.At(2, 1)); got != magenta {
-		t.Fatalf("expected %v at (2,1), got %v", magenta, got)
-	}
-}
-
-func TestSaveDiffImage_reportsFailures(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, "file")
-	if err := os.WriteFile(file, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	valid := image.NewRGBA(image.Rect(0, 0, 1, 1))
-
-	tests := []struct {
-		name string
-		img  image.Image
-		path string
-		want string
-	}{
-		{"parent is a file", valid, filepath.Join(file, "diff.png"), "failed to create directory"},
-		{"path is a directory", valid, dir, "failed to create file"},
-		{"empty image", image.NewRGBA(image.Rect(0, 0, 0, 0)), filepath.Join(dir, "empty.png"), "failed to encode PNG"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := SaveDiffImage(tt.img, tt.path)
 			if err == nil || !strings.HasPrefix(err.Error(), tt.want) {
 				t.Fatalf("expected %q, got %v", tt.want, err)
 			}

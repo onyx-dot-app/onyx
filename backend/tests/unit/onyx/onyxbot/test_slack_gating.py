@@ -60,6 +60,7 @@ def _ee_side_effect(
 def _make_message_info(email: str = "user@test.com") -> MagicMock:
     """Create a mock SlackMessageInfo for handle_message tests."""
     info = MagicMock()
+    info.is_thread_follow_up = False
     info.channel_to_respond = "C123"
     info.thread_messages = [MagicMock(message="test?")]
     info.sender_id = "U123"

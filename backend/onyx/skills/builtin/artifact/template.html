@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pipeline review</title>
+<style>
+  .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  @media (max-width: 560px) {
+    .wide-only { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <h1>Pipeline review</h1>
+      <p>Open deals as of <b id="as-of"></b>, against <b id="prior"></b> open at the end of Q3. Illustrative values.</p>
+    </div>
+    <label class="field">
+      <span class="label">Region</span>
+      <select id="region">
+        <option value="all">All regions</option>
+        <option value="Americas">Americas</option>
+        <option value="EMEA">EMEA</option>
+        <option value="APAC">APAC</option>
+      </select>
+    </label>
+  </header>
+
+  <div role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">Overview</button>
+    <button type="button" role="tab" id="tab-deals" aria-controls="deal-list">Deals</button>
+  </div>
+
+  <section role="tabpanel" id="overview" aria-labelledby="tab-overview">
+    <div class="grid" role="group" aria-label="Key numbers" aria-live="polite">
+      <div class="tile"><span class="label">Open pipeline</span><span class="stat" id="stat-open"></span><span class="label" id="delta-open"></span></div>
+      <div class="tile"><span class="label">Deals</span><span class="stat"><span id="stat-deals"></span><small>open</small></span><span class="label">in the selected region</span></div>
+      <div class="tile"><span class="label">Average deal</span><span class="stat" id="stat-average"></span><span class="label">open pipeline per deal</span></div>
+      <div class="tile"><span class="label">Late stage share</span><span class="stat" id="stat-late"></span><span class="label">proposal and negotiation</span></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>Pipeline by stage</h3>
+        <div class="label">Open deals, USD thousands</div>
+        <div class="chart"><canvas id="by-stage" role="img" aria-label="Open pipeline by stage"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>New pipeline by week</h3>
+        <div class="label">Last 8 weeks against the weekly target, USD thousands</div>
+        <div class="legend">
+          <span><i class="swatch tone-1"></i>New pipeline</span>
+          <span><i class="swatch dashed"></i>Target</span>
+        </div>
+        <div class="chart"><canvas id="by-week" role="img" aria-label="New pipeline by week"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="deal-list" aria-labelledby="tab-deals" hidden>
+    <div class="card">
+      <h3>Largest open deals</h3>
+      <div class="label">Sorted by amount, USD thousands</div>
+      <table id="deal-table">
+        <thead><tr><th></th><th>Account</th><th class="wide-only">Region</th><th>Stage</th><th class="num">Amount</th></tr></thead>
+        <tbody id="deals"></tbody>
+      </table>
+      <p class="label" id="no-deals" hidden>No open deals in this region.</p>
+    </div>
+  </section>
+</main>
+
+<script type="application/json" id="data">
+{
+  "asOf": "2026-11-28",
+  "stages": ["Discovery", "Qualified", "Proposal", "Negotiation"],
+  "weeks": ["Oct 6", "Oct 13", "Oct 20", "Oct 27", "Nov 3", "Nov 10", "Nov 17", "Nov 24"],
+  "newByWeek": {
+    "Americas": [140, 120, 190, 170, 230, 200, 250, 280],
+    "EMEA": [100, 90, 140, 130, 170, 160, 180, 200],
+    "APAC": [70, 70, 90, 90, 110, 110, 130, 140]
+  },
+  "weeklyTarget": { "Americas": 220, "EMEA": 160, "APAC": 100 },
+  "priorQuarterOpen": { "Americas": 1010, "EMEA": 790, "APAC": 610 },
+  "deals": [
+    { "account": "Northwind Traders", "region": "Americas", "stage": "Negotiation", "owner": "A. Rivera", "amount": 420 },
+    { "account": "Contoso Health", "region": "EMEA", "stage": "Proposal", "owner": "M. Okafor", "amount": 365 },
+    { "account": "Fabrikam Logistics", "region": "Americas", "stage": "Qualified", "owner": "A. Rivera", "amount": 310 },
+    { "account": "Tailspin Retail", "region": "APAC", "stage": "Proposal", "owner": "K. Tanaka", "amount": 295 },
+    { "account": "Litware Energy", "region": "EMEA", "stage": "Discovery", "owner": "S. Lindqvist", "amount": 260 },
+    { "account": "Adatum Bank", "region": "Americas", "stage": "Proposal", "owner": "J. Chen", "amount": 240 },
+    { "account": "Wingtip Media", "region": "APAC", "stage": "Qualified", "owner": "K. Tanaka", "amount": 215 },
+    { "account": "Proseware Labs", "region": "EMEA", "stage": "Negotiation", "owner": "M. Okafor", "amount": 190 },
+    { "account": "Lucerne Publishing", "region": "Americas", "stage": "Discovery", "owner": "J. Chen", "amount": 150 },
+    { "account": "Trey Research", "region": "APAC", "stage": "Discovery", "owner": "P. Nair", "amount": 120 }
+  ]
+}
+</script>
+<script src="/widget-libs/chart.js"></script>
+<script>
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const regions = Object.keys(data.newByWeek);
+  const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const usd = (thousands) => dollars.format(thousands) + "k";
+  const sum = (values) => values.reduce((total, value) => total + value, 0);
+  const STAGE_PILL = { Discovery: "pill dashed", Qualified: "pill quiet", Proposal: "pill", Negotiation: "pill" };
+  const moneyAxis = { y: { beginAtZero: true, ticks: { callback: (value) => usd(value) } } };
+  const noLegend = { legend: { display: false } };
+
+  document.getElementById("as-of").textContent = new Date(data.asOf + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+  onyx.applyChartTheme(Chart);
+  const byStage = new Chart(document.getElementById("by-stage"), {
+    type: "bar",
+    data: { labels: data.stages, datasets: [{ label: "Open pipeline", data: [] }] },
+    options: { plugins: noLegend, scales: moneyAxis },
+  });
+  const byWeek = new Chart(document.getElementById("by-week"), {
+    type: "line",
+    data: {
+      labels: data.weeks,
+      datasets: [
+        { label: "New pipeline", data: [] },
+        { label: "Target", data: [], borderColor: "var(--color-text-muted)", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 },
+      ],
+    },
+    options: { plugins: noLegend, scales: moneyAxis },
+  });
+
+  function cell(row, text, className) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (className) td.className = className;
+    row.append(td);
+    return td;
+  }
+
+  function child(parent, tag, text, className) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className) element.className = className;
+    parent.append(element);
+  }
+
+  function render(region) {
+    const shown = region === "all" ? regions : [region];
+    const deals = data.deals
+      .filter((deal) => shown.includes(deal.region))
+      .sort((a, b) => b.amount - a.amount);
+    const open = sum(deals.map((deal) => deal.amount));
+    const late = sum(
+      deals
+        .filter((deal) => deal.stage === "Proposal" || deal.stage === "Negotiation")
+        .map((deal) => deal.amount)
+    );
+    const prior = sum(shown.map((name) => data.priorQuarterOpen[name]));
+    const change = ((open - prior) / prior) * 100;
+
+    document.getElementById("prior").textContent = usd(prior);
+    const openStat = document.getElementById("stat-open");
+    openStat.textContent = usd(open);
+    openStat.style.color = change < 0 ? "var(--color-caution)" : "";
+    document.getElementById("delta-open").textContent = (change >= 0 ? "+" : "") + change.toFixed(1) + "% against Q3";
+    document.getElementById("stat-deals").textContent = String(deals.length);
+    document.getElementById("stat-average").textContent = deals.length ? usd(open / deals.length) : "–";
+    document.getElementById("stat-late").textContent = open ? Math.round((late / open) * 100) + "%" : "–";
+
+    const byStageValues = data.stages.map((stage) =>
+      sum(deals.filter((deal) => deal.stage === stage).map((deal) => deal.amount))
+    );
+    byStage.data.datasets[0].data = byStageValues;
+    byStage.update();
+    byStage.canvas.setAttribute(
+      "aria-label",
+      "Open pipeline by stage: " + data.stages.map((stage, index) => stage + " " + usd(byStageValues[index])).join(", ")
+    );
+    const byWeekValues = data.weeks.map((week, index) =>
+      sum(shown.map((name) => data.newByWeek[name][index]))
+    );
+    const target = sum(shown.map((name) => data.weeklyTarget[name]));
+    byWeek.data.datasets[0].data = byWeekValues;
+    byWeek.data.datasets[1].data = data.weeks.map(() => target);
+    byWeek.data.datasets[1].endLabel = "Target " + usd(target);
+    byWeek.update();
+    byWeek.canvas.setAttribute(
+      "aria-label",
+      "New pipeline by week: " + usd(byWeekValues[0]) + " in the week of " + data.weeks[0] + ", " + usd(byWeekValues.at(-1)) + " in the week of " + data.weeks.at(-1) + ", against a target of " + usd(target)
+    );
+
+    document.getElementById("deals").replaceChildren(
+      ...deals.map((deal, index) => {
+        const row = document.createElement("tr");
+        cell(row, String(index + 1), "label");
+        const account = cell(row, deal.account);
+        child(account, "small", deal.owner);
+        cell(row, deal.region, "wide-only");
+        child(cell(row, ""), "span", deal.stage, STAGE_PILL[deal.stage]);
+        cell(row, usd(deal.amount), "num");
+        return row;
+      })
+    );
+    document.getElementById("deal-table").hidden = deals.length === 0;
+    document.getElementById("no-deals").hidden = deals.length > 0;
+  }
+
+  const region = document.getElementById("region");
+  region.addEventListener("input", () => render(region.value));
+  render(region.value);
+</script>
+</body>
+</html>

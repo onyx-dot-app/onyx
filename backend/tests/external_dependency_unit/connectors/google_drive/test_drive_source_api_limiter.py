@@ -15,6 +15,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.google_drive import parallel_listing, source_operations
 from onyx.connectors.google_drive.quota import DriveQuotaApi
 from onyx.connectors.google_drive.source_operations import GoogleDriveHttpError
+from onyx.connectors.google_utils import google_utils
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.source_api_limiter import (
     RedisSourceApiLimiter,
@@ -100,6 +101,11 @@ def test_the_limiter_keeps_the_listing_under_the_quota(
     own_mock_drive: MockDrive, tenant_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(parallel_listing, "LISTING_PAGE_SIZE", 10)
+    # Match the 429 retry wait to the shortened 2s mock quota window: the
+    # production 3s buffer + 3s jitter sleeps across 2-3.5 windows and scatters
+    # workers enough for the unlimited run to dip below 10 refusals.
+    monkeypatch.setattr(google_utils, "_RATE_LIMIT_BUFFER_SECONDS", 1.0)
+    monkeypatch.setattr(google_utils, "_RATE_LIMIT_JITTER_SECONDS", 0.5)
     own_mock_drive.set_corpus(_CORPUS)
     expected = own_mock_drive.content_file_ids()
     own_mock_drive.patch_config(

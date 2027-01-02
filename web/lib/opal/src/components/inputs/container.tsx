@@ -10,7 +10,7 @@ import type {
 } from "@opal/types";
 import { cn } from "@opal/utils";
 
-/** An input's height, on the `Interactive.Container` size scale: `"lg"` is
+/** An input's height, on the `Container` size scale: `"lg"` is
  * the 36px field; `"md"` is a 28px line with `secondary-body` text and a
  * 12px icon at the line's start, for a field that stands in for a section
  * label. */

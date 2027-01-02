@@ -45,8 +45,8 @@ interface DocumentAccessFieldProps {
 /**
  * Who can read the connector's documents: synced from the source, specific
  * groups (private, with a group picker), or everyone (public). Below the
- * Business tier every connector is public: the field still shows, locked on
- * Everyone, with the Business plan tag.
+ * Enterprise tier every connector is public: the field still shows, locked on
+ * Everyone, with the Enterprise plan tag.
  */
 export default function DocumentAccessField({
   connector,
@@ -65,9 +65,9 @@ export default function DocumentAccessField({
   );
 
   // Private requires User Groups, Auto Sync requires permission-sync —
-  // both are Business+ features.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
-  const showAutoSync = businessTier && isValidAutoSyncSource(connector);
+  // both are Enterprise features.
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const showAutoSync = enterpriseTier && isValidAutoSyncSource(connector);
   const groupRestrictionsEnabled = useConnectorGroupRestrictionsEnabled();
 
   const selectedAuthMethod = currentCredential?.credential_json?.[
@@ -85,13 +85,13 @@ export default function DocumentAccessField({
   // Public. Mirrors the option-availability rules below.
   const defaultAccess: AccessType = showAutoSync
     ? "sync"
-    : businessTier || isScopedManager
+    : enterpriseTier || isScopedManager
       ? "private"
       : "public";
 
-  // Auto Sync, Specific Groups and Only Me need Business; Everyone is on every
-  // tier.
-  const businessOptions = useMemo(() => {
+  // Auto Sync, Specific Groups and Only Me need Enterprise. Everyone is on
+  // every tier.
+  const enterpriseOptions = useMemo(() => {
     const built: SelectOption[] = [];
     if (isValidAutoSyncSource(connector)) {
       built.push({
@@ -137,21 +137,21 @@ export default function DocumentAccessField({
           ],
     [isScopedManager, t]
   );
-  // What can be picked: below Business, only Everyone, which is the value.
+  // What can be picked: below Enterprise, only Everyone, which is the value.
   const options = useMemo(
     () =>
-      businessTier
-        ? [...everyTierOptions, ...businessOptions]
+      enterpriseTier
+        ? [...everyTierOptions, ...enterpriseOptions]
         : everyTierOptions,
-    [businessTier, businessOptions, everyTierOptions]
+    [enterpriseTier, enterpriseOptions, everyTierOptions]
   );
   // What the list shows: every option in one order, Sync first as in the
-  // mock. Below Business they all sit locked under an upgrade link, Everyone
+  // mock. Below Enterprise they all sit locked under an upgrade link, Everyone
   // selected.
-  const lockForBusiness = useTierLockedOptions(Tier.BUSINESS);
+  const lockForEnterprise = useTierLockedOptions(Tier.ENTERPRISE);
   const listedOptions = useMemo(
-    () => lockForBusiness([...businessOptions, ...everyTierOptions]),
-    [everyTierOptions, businessOptions, lockForBusiness]
+    () => lockForEnterprise([...enterpriseOptions, ...everyTierOptions]),
+    [everyTierOptions, enterpriseOptions, lockForEnterprise]
   );
 
   // Sync is the default wherever it is offered and enabled, until the user
@@ -165,7 +165,7 @@ export default function DocumentAccessField({
   }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
   useEffect(() => {
-    if (!businessTier || !options.length) return;
+    if (!enterpriseTier || !options.length) return;
     if (
       options.some(
         (option) => option.value === accessType.value && !option.disabled
@@ -178,7 +178,7 @@ export default function DocumentAccessField({
       ) ?? options.find((option) => !option.disabled);
     if (fallback) accessTypeHelpers.setValue(fallback.value as AccessType);
   }, [
-    businessTier,
+    enterpriseTier,
     options,
     defaultAccess,
     accessType.value,
@@ -191,7 +191,7 @@ export default function DocumentAccessField({
         withLabel="access_type"
         title={t("title")}
         description={t("description")}
-        tag={businessTier ? undefined : plans[Tier.BUSINESS].tag}
+        tag={enterpriseTier ? undefined : plans[Tier.ENTERPRISE].tag}
         disabled={disabled}
         fillInput
         center

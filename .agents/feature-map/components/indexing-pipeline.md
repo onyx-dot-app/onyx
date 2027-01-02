@@ -146,6 +146,12 @@ modified time and size, and a content hash), except in a run from the
 beginning and a run for a FUTURE index. The stored modified time marks the
 version in the index: `post_index` writes it only for a confirmed write. A
 reindex swap clears the hash, so the lister keeps such a document.
+A personal index user pair (`role = USER`, `pair_uses_match_any_gate`) also
+drops a document that any pair of the same connector (the template) indexed
+at that version and has a chunk count.
+Under the document write locks it matches again and adds its own row
+(`add_pair_rows_for_unchanged__no_commit`), which marks the document for the
+metadata sync. Busy locks keep the stubs, so the documents are downloaded.
 `stubs_listed` and `stubs_skipped` on the attempt count both, and the failure
 ratio counts every listed document.
 `background/indexing/conversion_recovery.py:check_conversion_chain` runs in
@@ -318,6 +324,10 @@ the error type on purpose in auth code.
    redelivers a batch that runs past the visibility timeout, and the duplicate
    completion ends the attempt early. A lost batch is safe: its file stays in
    storage for the next attempt.
+   Celery acks when a thread starts the task, so a docfetching task that a full
+   worker reserved can still be redelivered. Only the delivery that moves the
+   attempt out of `NOT_STARTED` runs it; any other one exits and leaves the
+   attempt's status alone.
 6. `batch-completion-row-lock` **Batch completion takes only the attempt row
    lock.** `db/indexing_coordination.py:IndexingCoordination.update_batch_completion_and_docs`,
    called from `background/celery/tasks/docprocessing/tasks.py:_docprocessing_task`,

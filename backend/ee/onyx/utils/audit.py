@@ -74,6 +74,7 @@ _OCSF_CLASS_BY_ACTION: dict[AuditAction, OCSFEventClass] = {
     AuditAction.USER_DELETE: OCSFEventClass.ACCOUNT_CHANGE,
     AuditAction.USER_DEACTIVATE: OCSFEventClass.ACCOUNT_CHANGE,
     AuditAction.USER_REACTIVATE: OCSFEventClass.ACCOUNT_CHANGE,
+    AuditAction.USER_SIGN_IN_METHOD_REMOVE: OCSFEventClass.ACCOUNT_CHANGE,
     AuditAction.USER_ROLE_CHANGE: OCSFEventClass.USER_ACCESS_MANAGEMENT,
     AuditAction.USER_CRAFT_ACCESS_CHANGE: OCSFEventClass.USER_ACCESS_MANAGEMENT,
     AuditAction.USER_GROUP_CHANGE: OCSFEventClass.GROUP_MANAGEMENT,
@@ -116,8 +117,13 @@ _OCSF_CLASS_BY_ACTION: dict[AuditAction, OCSFEventClass] = {
     AuditAction.DOCUMENT_SET_CREATE: OCSFEventClass.API_ACTIVITY,
     AuditAction.DOCUMENT_SET_UPDATE: OCSFEventClass.API_ACTIVITY,
     AuditAction.DOCUMENT_SET_DELETE: OCSFEventClass.API_ACTIVITY,
+    AuditAction.HOSTED_PAGE_DELETE: OCSFEventClass.API_ACTIVITY,
+    AuditAction.HOSTED_PAGE_SHARE_REMOVE: OCSFEventClass.API_ACTIVITY,
+    AuditAction.HOSTED_PAGE_HAND_OVER: OCSFEventClass.API_ACTIVITY,
     AuditAction.EXPORT_QUERY_HISTORY: OCSFEventClass.API_ACTIVITY,
     AuditAction.EXPORT_USAGE_REPORT: OCSFEventClass.API_ACTIVITY,
+    AuditAction.USAGE_REPORT_DELETE: OCSFEventClass.API_ACTIVITY,
+    AuditAction.USAGE_REPORT_CANCEL: OCSFEventClass.API_ACTIVITY,
     AuditAction.EXPORT_LOGS: OCSFEventClass.API_ACTIVITY,
     AuditAction.OAUTH_CLIENT_REGISTER: OCSFEventClass.API_ACTIVITY,
     AuditAction.OAUTH_GRANT_CREATE: OCSFEventClass.USER_ACCESS_MANAGEMENT,
@@ -151,6 +157,7 @@ _CATEGORY_BY_ACTION: dict[AuditAction, AuditEventCategory] = {
     AuditAction.USER_DELETE: _C.USER_AND_GROUP_MANAGEMENT,
     AuditAction.USER_DEACTIVATE: _C.USER_AND_GROUP_MANAGEMENT,
     AuditAction.USER_REACTIVATE: _C.USER_AND_GROUP_MANAGEMENT,
+    AuditAction.USER_SIGN_IN_METHOD_REMOVE: _C.USER_AND_GROUP_MANAGEMENT,
     AuditAction.USER_ROLE_CHANGE: _C.USER_AND_GROUP_MANAGEMENT,
     AuditAction.USER_CRAFT_ACCESS_CHANGE: _C.USER_AND_GROUP_MANAGEMENT,
     AuditAction.USER_GROUP_CHANGE: _C.USER_AND_GROUP_MANAGEMENT,
@@ -192,10 +199,15 @@ _CATEGORY_BY_ACTION: dict[AuditAction, AuditEventCategory] = {
     AuditAction.DOCUMENT_SET_CREATE: _C.CONFIGURATION,
     AuditAction.DOCUMENT_SET_UPDATE: _C.CONFIGURATION,
     AuditAction.DOCUMENT_SET_DELETE: _C.CONFIGURATION,
+    AuditAction.HOSTED_PAGE_DELETE: _C.CONFIGURATION,
+    AuditAction.HOSTED_PAGE_SHARE_REMOVE: _C.CONFIGURATION,
+    AuditAction.HOSTED_PAGE_HAND_OVER: _C.CONFIGURATION,
     AuditAction.OAUTH_CLIENT_REGISTER: _C.CONFIGURATION,
     AuditAction.CREDENTIAL_ACCESS: _C.CREDENTIAL_ACCESS,
     AuditAction.EXPORT_QUERY_HISTORY: _C.DATA_EXPORT,
     AuditAction.EXPORT_USAGE_REPORT: _C.DATA_EXPORT,
+    AuditAction.USAGE_REPORT_DELETE: _C.DATA_EXPORT,
+    AuditAction.USAGE_REPORT_CANCEL: _C.DATA_EXPORT,
     AuditAction.EXPORT_LOGS: _C.DATA_EXPORT,
     AuditAction.CHAT_MESSAGE_SEND: _C.CHAT,
     AuditAction.SEARCH_QUERY: _C.SEARCH,
@@ -296,9 +308,7 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
     """``True`` when the tenant's license tier includes the audit stream
     (Enterprise). An exception from the tier lookup emits (fails open), and
     that answer is cached too, so a process that cannot resolve the tier warns
-    once per window, not once per event. ``get_tier`` handles its own cache
-    errors with a fallback tier (Business on multi-tenant), which this uses
-    as given."""
+    once per window, not once per event."""
     if MULTI_TENANT and tenant_id is None:
         return False
     key = tenant_id or ""
@@ -311,7 +321,7 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
         from onyx.server.settings.models import Tier
         from onyx.server.settings.tier_order import tier_at_least
 
-        enabled = tier_at_least(get_tier(tenant_id), Tier.ENTERPRISE)
+        enabled = tier_at_least(get_tier(), Tier.ENTERPRISE)
     except Exception:
         _internal_logger.warning(
             "Audit tier lookup failed; emitting events for this tenant",

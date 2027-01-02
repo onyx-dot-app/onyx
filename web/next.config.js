@@ -141,6 +141,21 @@ const nextConfig = {
         destination: "/app/automations/:path*",
         permanent: false,
       },
+      {
+        source: "/app/agents",
+        destination: "/app/customize/agents",
+        permanent: false,
+      },
+      {
+        source: "/app/agents/create",
+        destination: "/app/customize/agents/new",
+        permanent: false,
+      },
+      {
+        source: "/app/agents/edit/:id(\\d+)",
+        destination: "/app/customize/agents/:id?tab=overview&edit=1",
+        permanent: false,
+      },
       // A shared chat opens in the chat's page. Share links sent before the
       // change keep working; the query (a file link's artifact) carries over.
       {
@@ -183,13 +198,54 @@ const nextConfig = {
       // hardcoded URLs that still reference the old /assistants paths.
       // TODO: Remove these redirects in v4.0 — https://linear.app/onyx-app/issue/ENG-3771
       {
+        source: "/admin/security",
+        destination: "/admin/security-and-hardening",
+        permanent: true,
+      },
+      {
         source: "/admin/assistants",
         destination: "/admin/agents",
         permanent: true,
       },
       {
+        source: "/admin/performance/usage",
+        destination: "/admin/usage-and-analytics",
+        permanent: true,
+      },
+      {
+        source: "/ee/admin/performance/usage",
+        destination: "/ee/admin/usage-and-analytics",
+        permanent: true,
+      },
+      {
+        source: "/admin/performance/query-history/:path*",
+        destination: "/admin/query-history/:path*",
+        permanent: true,
+      },
+      {
+        source: "/ee/admin/performance/query-history/:path*",
+        destination: "/ee/admin/query-history/:path*",
+        permanent: true,
+      },
+      {
+        source: "/admin/performance/analytics",
+        destination: "/admin/usage-and-analytics?tab=analytics",
+        permanent: true,
+      },
+      {
+        source: "/ee/admin/performance/analytics",
+        destination: "/ee/admin/usage-and-analytics?tab=analytics",
+        permanent: true,
+      },
+      {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
+        permanent: false,
+      },
+      // Sandbox status moved into Service Status.
+      {
+        source: "/admin/sandbox",
+        destination: "/admin/service-status",
         permanent: false,
       },
       {
@@ -515,6 +571,13 @@ module.exports = (phase) => {
                 destination: `${
                   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090"
                 }/.well-known/oauth-protected-resource/:path*`,
+              },
+              // A deployment's reverse proxy sends /scim to the API server.
+              {
+                source: "/scim/:path*",
+                destination: `${
+                  process.env.INTERNAL_URL || "http://localhost:8080"
+                }/scim/:path*`,
               },
               ...(await nextConfig.rewrites()),
             ];

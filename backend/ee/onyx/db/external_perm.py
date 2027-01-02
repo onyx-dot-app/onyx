@@ -1,24 +1,30 @@
 from collections.abc import Collection, Mapping, Sequence
+from itertools import chain
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
-    and_,
+    any_,
+    cast,
     delete,
-    func,
+    literal_column,
     or_,
     select,
-    tuple_,
-    union,
-    update,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
+from sqlalchemy.types import UserDefinedType
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
-from onyx.db.document import later_last_modified
+from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
+from onyx.db.document import (
+    mark_documents_for_sync__no_commit,
+    stream_document_columns_for_connector_credential_pair,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -91,10 +97,12 @@ def delete_public_external_group_for_cc_pair__no_commit(
     )
 
 
-# Each statement writes or deletes at most this many rows, so that it stays far
-# under a statement_timeout on the role.
+# Each statement writes or deletes at most this many rows, and each fetch of a
+# server-side cursor reads at most this many, so that it stays far under a
+# statement_timeout on the role.
 _UPSERT_BATCH_SIZE = 5000
 _DELETE_BATCH_SIZE = 5000
+_READ_BATCH_SIZE = 5000
 
 
 def _mark_group_documents_for_sync__no_commit(
@@ -107,28 +115,30 @@ def _mark_group_documents_for_sync__no_commit(
     and a document permission sync sees no change when only the group changed."""
     if not external_group_ids:
         return
-    cc_pair_document_ids = (
-        select(DocumentByConnectorCredentialPair.id)
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
+    cc_pair = get_connector_credential_pair_from_id(db_session, cc_pair_id)
+    if cc_pair is None:
+        return
+    # Two rules keep the planner on ix_document_external_user_group_ids, and not
+    # on a read of every document. One group per lookup, because for many groups
+    # it expects many matches. And the pair's ids as values, because a join with
+    # connector_credential_pair, which is often too small to have statistics,
+    # makes it expect that the pair has almost no documents.
+    for external_group_id in external_group_ids:
+        mark_documents_for_sync__no_commit(
+            db_session,
+            select(Document.id)
+            .join(
+                DocumentByConnectorCredentialPair,
+                DocumentByConnectorCredentialPair.id == Document.id,
+            )
+            .where(
+                DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
                 DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
+                == cc_pair.credential_id,
+                Document.chunk_count.is_not(None),
+                Document.external_user_group_ids.overlap([external_group_id]),
             ),
         )
-        .where(ConnectorCredentialPair.id == cc_pair_id)
-    )
-    db_session.execute(
-        update(Document)
-        .where(
-            Document.id.in_(cc_pair_document_ids),
-            Document.chunk_count.is_not(None),
-            Document.external_user_group_ids.overlap(list(external_group_ids)),
-        )
-        .values(last_modified=later_last_modified())
-    )
 
 
 def upsert_external_groups(
@@ -250,16 +260,54 @@ def upsert_external_groups(
 
 def _unconfirmed(
     model: type[User__ExternalUserGroupId] | type[PublicExternalUserGroup],
-    cc_pair_id: int,
     attempt_id: int,
-) -> ColumnElement[bool]:
-    return and_(
-        model.cc_pair_id == cc_pair_id,
-        or_(
-            model.last_seen_attempt_id.is_(None),
-            model.last_seen_attempt_id < attempt_id,
-        ),
+) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    """The two kinds of rows that attempt_id did not confirm. Use one per
+    statement: each is a range of the (cc_pair_id, last_seen_attempt_id) index,
+    but Postgres can read every row of the cc-pair for an OR of them."""
+    return (
+        model.last_seen_attempt_id.is_(None),
+        model.last_seen_attempt_id < attempt_id,
     )
+
+
+class _TID(UserDefinedType[str]):
+    """The type of ctid, the physical address of a row version."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:  # noqa: ARG002
+        return "tid"
+
+
+def _delete_user_group_batch__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    condition: ColumnElement[bool],
+) -> int:
+    """Deletes up to _DELETE_BATCH_SIZE of the cc-pair's rows that match the
+    condition, and returns how many.
+
+    The select and the delete are two statements for two reasons. A delete with
+    the select as a subquery can run it again for each row of the cc-pair, when
+    the table statistics are older than the sync's own writes. And the row
+    locks keep each ctid valid until the delete: a row that a concurrent email
+    merge rewrites is read again, not skipped."""
+    ctid = literal_column("ctid", _TID)
+    batch = db_session.scalars(
+        select(ctid)
+        .select_from(User__ExternalUserGroupId)
+        .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id, condition)
+        .limit(_DELETE_BATCH_SIZE)
+        .with_for_update()
+    ).all()
+    if batch:
+        db_session.execute(
+            delete(User__ExternalUserGroupId)
+            .where(ctid == any_(cast(batch, ARRAY(_TID))))
+            .execution_options(synchronize_session=False)
+        )
+    return len(batch)
 
 
 def remove_unconfirmed_external_groups(
@@ -271,36 +319,23 @@ def remove_unconfirmed_external_groups(
     after the attempt read every group: a row it did not confirm is then a
     membership the source no longer has. Commits after each batch, and deletes
     only while the attempt is IN_PROGRESS."""
-    while True:
-        lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
-        batch = (
-            select(
-                User__ExternalUserGroupId.user_id,
-                User__ExternalUserGroupId.external_user_group_id,
+    for condition in _unconfirmed(User__ExternalUserGroupId, attempt_id):
+        deleted = _DELETE_BATCH_SIZE
+        while deleted == _DELETE_BATCH_SIZE:
+            lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
+            deleted = _delete_user_group_batch__no_commit(
+                db_session, cc_pair_id, condition
             )
-            .where(_unconfirmed(User__ExternalUserGroupId, cc_pair_id, attempt_id))
-            .limit(_DELETE_BATCH_SIZE)
-        )
-        deleted_user_ids = db_session.scalars(
-            delete(User__ExternalUserGroupId)
-            .where(
-                User__ExternalUserGroupId.cc_pair_id == cc_pair_id,
-                tuple_(
-                    User__ExternalUserGroupId.user_id,
-                    User__ExternalUserGroupId.external_user_group_id,
-                ).in_(batch),
-            )
-            .returning(User__ExternalUserGroupId.user_id)
-        ).all()
-        db_session.commit()
-        if len(deleted_user_ids) < _DELETE_BATCH_SIZE:
-            break
+            db_session.commit()
 
     # One row per public group, so one statement is small enough.
     lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
     no_longer_public_group_ids = db_session.scalars(
         delete(PublicExternalUserGroup)
-        .where(_unconfirmed(PublicExternalUserGroup, cc_pair_id, attempt_id))
+        .where(
+            PublicExternalUserGroup.cc_pair_id == cc_pair_id,
+            or_(*_unconfirmed(PublicExternalUserGroup, attempt_id)),
+        )
         .returning(PublicExternalUserGroup.external_user_group_id)
     ).all()
     _mark_group_documents_for_sync__no_commit(
@@ -353,19 +388,16 @@ def fetch_referenced_external_group_ids_for_cc_pair(
 ) -> set[str]:
     """The stored group ids that start with ``group_id_prefix`` and that a
     document or hierarchy node of the cc-pair grants access to."""
-    document_group_ids = (
-        select(func.unnest(Document.external_user_group_ids).label("group_id"))
-        .join(
-            DocumentByConnectorCredentialPair,
-            DocumentByConnectorCredentialPair.id == Document.id,
-        )
-        .where(
-            DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
-            DocumentByConnectorCredentialPair.credential_id == cc_pair.credential_id,
-        )
+    # The prefix and the duplicates are handled here, not in SQL: a fetch would
+    # then read many rows to return few.
+    document_rows = stream_document_columns_for_connector_credential_pair(
+        db_session,
+        cc_pair.connector_id,
+        cc_pair.credential_id,
+        select(Document.external_user_group_ids),
     )
-    node_group_ids = (
-        select(func.unnest(HierarchyNode.external_user_group_ids).label("group_id"))
+    node_rows = db_session.execute(
+        select(HierarchyNode.external_user_group_ids)
         .join(
             HierarchyNodeByConnectorCredentialPair,
             HierarchyNodeByConnectorCredentialPair.hierarchy_node_id
@@ -376,12 +408,11 @@ def fetch_referenced_external_group_ids_for_cc_pair(
             HierarchyNodeByConnectorCredentialPair.credential_id
             == cc_pair.credential_id,
         )
+        .execution_options(yield_per=_READ_BATCH_SIZE)
     )
-    referenced = union(document_group_ids, node_group_ids).subquery()
-    return set(
-        db_session.scalars(
-            select(referenced.c.group_id).where(
-                referenced.c.group_id.startswith(group_id_prefix, autoescape=True)
-            )
-        ).all()
-    )
+    return {
+        group_id
+        for (group_ids,) in chain(document_rows, node_rows)
+        for group_id in group_ids or []
+        if group_id.startswith(group_id_prefix)
+    }

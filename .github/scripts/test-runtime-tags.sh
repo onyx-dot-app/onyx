@@ -14,7 +14,15 @@ docker() {
           local build=123-1
           if [[ "$scenario" == legacy ]]; then echo '{}'; return; fi
           if [[ "$scenario" == mixed && "$4" == *-container ]]; then build=123-2; fi
-          printf '{"config":{"Labels":{"app.onyx.sandbox-build":"%s"}}}\n' "$build"
+          local config='{"config":{"Labels":{"app.onyx.sandbox-build":"%s"}}}' arm64_build="$build"
+          if [[ "$scenario" == mixed_platform ]]; then arm64_build=123-2; fi
+          if [[ "$4" == *-container ]]; then
+            # shellcheck disable=SC2059 # The format holds the JSON shape.
+            printf "{\"linux/amd64\":$config,\"linux/arm64\":$config}\n" "$build" "$arm64_build"
+          else
+            # shellcheck disable=SC2059
+            printf "$config\n" "$build"
+          fi
           ;;
         *)
           if [[ "$scenario" == missing && "$4" == *:v1-container ]] ||
@@ -41,7 +49,7 @@ docker() {
 sleep() { :; }
 export -f docker sleep
 
-for scenario in missing_app app_failure mixed legacy missing failure success; do
+for scenario in missing_app app_failure mixed mixed_platform legacy missing failure success; do
   export scenario
   : > "$writes"
   status=0
@@ -84,21 +92,23 @@ done
 
 # Only audited digests can enter the tag plan, even for a test registry
 # whose host has a port. A failed second write restores both prior digests.
-export runtime container
+export runtime container arm64
 runtime="sha256:$(printf '%064d' 1)"
 container="sha256:$(printf '%064d' 2)"
+arm64="sha256:$(printf '%064d' 3)"
 repo=registry.example.org:5000/cache/runtime
 tag=$repo:test
 : > "$writes"
 for bad in "" "latest" "sha256:short" "$container"; do
-  if bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$bad" "$container" "$tag"; then exit 1; fi
+  if bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$bad" "$container" "$arm64" "$tag"; then exit 1; fi
+  if bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$runtime" "$container" "$bad" "$tag"; then exit 1; fi
   [[ ! -s "$writes" ]] || exit 1
 done
 export scenario=ecr
 status=0
-bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$runtime" "$container" "$tag" || status=$?
+bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$runtime" "$container" "$arm64" "$tag" || status=$?
 [[ $status != 0 && $(wc -l < "$writes") -eq 6 ]] || exit 1
-grep -Fqx "buildx imagetools create --prefer-index=false -t $tag-container $repo@$container" "$writes"
+grep -Fqx "buildx imagetools create --prefer-index=false -t $tag-container $repo@$container $repo@$arm64" "$writes"
 grep -Fqx "buildx imagetools create --prefer-index=false -t $tag $repo@$runtime" "$writes"
 for suffix in -container ""; do
   grep -Fqx "buildx imagetools create --prefer-index=false -t $tag$suffix $repo@sha256:test$suffix" "$writes"

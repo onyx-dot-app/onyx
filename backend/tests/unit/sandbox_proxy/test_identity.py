@@ -102,7 +102,7 @@ def test_with_session_then_without_session_round_trips() -> None:
     )
     session_id = uuid4()
 
-    assert sandbox.with_session(session_id, uuid4()).without_session() == sandbox
+    assert sandbox.with_session(session_id, uuid4(), 0).without_session() == sandbox
 
 
 @pytest.mark.parametrize(

@@ -46,6 +46,7 @@ from onyx.server.query_and_chat.chat_backend import (
 )
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
+    MessageOrigin,
     QuestionAnswersResponse,
     SendMessageRequest,
 )
@@ -138,6 +139,7 @@ class QuestionTurns:
         *,
         models: list[LLMOverride] | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> list[PacketObj]:
         """Send a message; returns the turn's packets."""
         monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
@@ -146,7 +148,9 @@ class QuestionTurns:
             "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
         )
         request = SendMessageRequest(
-            message="Email the team", chat_session_id=self.chat_session_id
+            message="Email the team",
+            chat_session_id=self.chat_session_id,
+            origin=origin,
         )
         return [
             packet.obj
@@ -254,6 +258,32 @@ def test_only_single_model_interactive_turns_offer_the_question_tool(
     assert asker.offered() == (
         approval_mode == ApprovalMode.INTERACTIVE and not multi_model
     )
+
+
+@pytest.mark.parametrize(
+    ("origin", "thread", "offered"),
+    [
+        (MessageOrigin.SLACKBOT, "1.0", True),
+        (MessageOrigin.SLACKBOT, None, False),
+        (MessageOrigin.DISCORDBOT, None, False),
+    ],
+    ids=["slack-thread", "slack-slash-command", "discord"],
+)
+def test_of_the_bots_only_slack_threads_offer_the_question_tool(
+    turns: QuestionTurns,
+    monkeypatch: pytest.MonkeyPatch,
+    origin: MessageOrigin,
+    thread: str | None,
+    offered: bool,
+) -> None:
+    """A question can take a reply, which needs a thread. Discord has no way to
+    answer."""
+    with get_session_with_current_tenant() as session:
+        session.get_one(ChatSession, turns.chat_session_id).slack_thread_id = thread
+        session.commit()
+    asker = Asker(calls=0)
+    turns.start(monkeypatch, asker, origin=origin)
+    assert asker.offered() is offered
 
 
 def test_a_card_answer_must_answer_each_question_with_its_options(

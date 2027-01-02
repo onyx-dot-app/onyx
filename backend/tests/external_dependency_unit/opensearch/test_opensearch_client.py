@@ -2074,8 +2074,12 @@ class TestOpenSearchClient:
             assert current_score < previous_score
             previous_score = current_score
 
+    @pytest.mark.parametrize("bulk", [False, True])
     def test_delete_by_query_multitenant_isolation(
-        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+        self,
+        test_client: OpenSearchIndexClient,
+        monkeypatch: pytest.MonkeyPatch,
+        bulk: bool,
     ) -> None:
         """
         Tests delete_by_query respects tenant boundaries in multi-tenant mode.
@@ -2117,9 +2121,14 @@ class TestOpenSearchClient:
         test_client.refresh_index()
 
         # Build deletion query for tenant-x only.
-        query_body = DocumentQuery.delete_from_document_id_query(
-            document_id="doc",
-            tenant_state=tenant_x,
+        query_body = (
+            DocumentQuery.delete_from_document_ids_query(
+                document_ids=["doc"], tenant_state=tenant_x
+            )
+            if bulk
+            else DocumentQuery.delete_from_document_id_query(
+                document_id="doc", tenant_state=tenant_x
+            )
         )
 
         # Under test.
@@ -2167,6 +2176,55 @@ class TestOpenSearchClient:
             for chunk in tenant_y_chunks
         }
         assert set(remaining_y_ids) == expected_y_ids
+
+    def test_set_cc_pair_ids_multitenant_isolation(
+        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Tests that the cc_pair_ids update respects tenant boundaries."""
+        # Precondition.
+        _patch_global_tenant_state(monkeypatch, True)
+        tenant_x = TenantState(tenant_id="tenant-x", multitenant=True)
+        tenant_y = TenantState(tenant_id="tenant-y", multitenant=True)
+        test_client.create_index(
+            mappings=DocumentSchema.get_document_schema(
+                vector_dimension=128, multitenant=True
+            ),
+            settings=DocumentSchema.get_index_settings_based_on_environment(),
+        )
+        chunks = {
+            tenant.tenant_id: _create_test_document_chunk(
+                document_id="doc", content="Shared doc ID", tenant_state=tenant
+            )
+            for tenant in (tenant_x, tenant_y)
+        }
+        for chunk in chunks.values():
+            test_client.index_document(document=chunk, tenant_state=chunk.tenant_id)
+        test_client.refresh_index()
+
+        # Under test.
+        num_updated = test_client.update_by_query(
+            DocumentQuery.set_cc_pair_ids_query(
+                doc_id_to_cc_pair_ids={"doc": [7]}, tenant_state=tenant_x
+            )
+        )
+
+        # Postcondition.
+        assert num_updated == 1
+        cc_pair_ids = {
+            tenant.tenant_id: test_client.get_document(
+                get_opensearch_doc_chunk_id(
+                    tenant_state=tenant,
+                    document_id="doc",
+                    chunk_index=0,
+                    max_chunk_size=chunks[tenant.tenant_id].max_chunk_size,
+                )
+            ).cc_pair_ids
+            for tenant in (tenant_x, tenant_y)
+        }
+        assert cc_pair_ids == {
+            "tenant-x": [7],
+            "tenant-y": chunks["tenant-y"].cc_pair_ids,
+        }
 
     def test_delete_by_query_nonexistent_document(
         self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch

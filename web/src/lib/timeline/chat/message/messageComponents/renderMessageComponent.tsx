@@ -39,6 +39,10 @@ import {
 } from "@/lib/timeline/chat/renderers/skill/SkillToolRenderer";
 import { ExecToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/ExecToolRenderer";
 import { ApplyPatchToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/ApplyPatchToolRenderer";
+import {
+  HostPageToolRenderer,
+  isHostPageToolPacket,
+} from "@/lib/timeline/chat/renderers/sandbox/HostPageToolRenderer";
 import { PublishFilesToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer";
 import {
   BrowserToolRenderer,
@@ -227,6 +231,9 @@ export function findRenderer(
   if (packets.some(isSkillToolPacket)) {
     return SkillToolRenderer;
   }
+  if (packets.some(isHostPageToolPacket)) {
+    return HostPageToolRenderer;
+  }
   if (packets.some(isBrowserToolPacket)) {
     return BrowserToolRenderer;
   }
@@ -302,6 +309,8 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [PostgresToolRenderer, "query"],
     [ApplyPatchToolRenderer, "edit"],
     [PublishFilesToolRenderer, "publish"],
+    // Hosting a page is the last part of publishing it.
+    [HostPageToolRenderer, "publish"],
     [FileReaderToolRenderer, "file"],
     [AgentToolRenderer, "agent"],
     [AgentGroupRenderer, "agent"],

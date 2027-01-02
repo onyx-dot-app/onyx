@@ -16,7 +16,6 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   ConfiguredEmbeddingProvider,
   EmbeddingModelResponse,
-  LLMContextualCost,
   SavedSearchSettings,
   VectorQuantizationSupport,
 } from "@/lib/searchSettings/types";
@@ -75,17 +74,6 @@ export function useCurrentEmbeddingModel({
     SWR_KEYS.currentSearchSettings,
     errorHandlingFetcher,
     { refreshInterval: pollIntervalMs }
-  );
-}
-
-/**
- * Fetch LLM models available for contextual RAG, including per-model token
- * cost.
- */
-export function useLLMContextualCosts() {
-  return useSWR<LLMContextualCost[]>(
-    SWR_KEYS.llmContextualCost,
-    errorHandlingFetcher
   );
 }
 

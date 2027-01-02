@@ -13,11 +13,17 @@ from collections.abc import Generator
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
+from onyx.auth.invited_users import add_invited_users, get_invited_users
 from onyx.cache.interface import CacheBackend
 from onyx.cache.postgres_backend import PostgresCacheBackend
+from onyx.configs.constants import KV_USER_STORE_KEY
 from onyx.db.engine.sql_engine import get_session_with_tenant
+from onyx.db.kv_store import (
+    lock_kv_store_row__no_commit,
+    upsert_kv_store_row__no_commit,
+)
 from onyx.db.models import CacheStore, KVStore
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.key_value_store.store import REDIS_KEY_PREFIX, PgRedisKVStore
@@ -148,3 +154,74 @@ def test_first_writes_of_a_key_from_two_sessions_both_succeed(
         wait_on_background(second_write)
 
     assert kv_store.load("race", refresh_cache=True) == "second"
+
+
+@pytest.mark.parametrize("stored", [None, ["kept"]])
+def test_an_update_that_meets_another_update_keeps_both_changes(
+    kv_store: PgRedisKVStore, stored: list[str] | None
+) -> None:
+    """Without the lock, the second update reads the list before the first one
+    commits, and its write drops the change of the first."""
+    if stored is not None:
+        kv_store.store("list", stored)
+    before = stored or []
+    with get_session_with_tenant(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+    ) as first_update:
+        lock_kv_store_row__no_commit(first_update, "list")
+
+        second_update = run_in_background(
+            kv_store.update, "list", lambda value: [*(value or []), "second"]
+        )
+        wait_for_lock_waiter(first_update)
+        upsert_kv_store_row__no_commit(first_update, "list", [*before, "first"])
+        first_update.commit()
+        wait_on_background(second_update)
+
+    assert kv_store.load("list", refresh_cache=True) == [*before, "first", "second"]
+
+
+def test_an_update_holds_no_connection_while_it_clears_the_cache(
+    pg_cache: PostgresCacheBackend,
+) -> None:
+    """The Postgres cache takes a connection of its own. An update that holds one
+    meanwhile can wait for a pool that its own request emptied."""
+    cache = MagicMock(spec=CacheBackend, wraps=pg_cache)
+    kv = PgRedisKVStore(cache=cache)
+    kv.store("list", ["old"])
+    seen: list[object] = []
+
+    def delete_key(key: str) -> None:
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as other:
+            # Raises when the update still holds the row lock.
+            seen.append(
+                other.scalar(
+                    select(KVStore.value)
+                    .where(KVStore.key == "list")
+                    .with_for_update(nowait=True)
+                )
+            )
+        pg_cache.delete(key)
+
+    cache.delete.side_effect = delete_key
+
+    kv.update("list", lambda _value: ["new"])
+
+    assert seen == [["new"]]
+    assert kv.load("list") == ["new"]
+
+
+def test_an_invitation_is_read_past_a_stale_cache(
+    kv_store: PgRedisKVStore,
+    pg_cache: PostgresCacheBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("onyx.auth.invited_users.get_kv_store", lambda: kv_store)
+    add_invited_users(["alice@example.com", "bob@example.com"])
+    pg_cache.set(
+        REDIS_KEY_PREFIX + KV_USER_STORE_KEY, json.dumps(["alice@example.com"])
+    )
+
+    assert get_invited_users() == ["alice@example.com", "bob@example.com"]

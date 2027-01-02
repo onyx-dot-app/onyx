@@ -69,6 +69,7 @@ export enum ValidSources {
   Braintrust = "braintrust",
   Lumapps = "lumapps",
   YouTrack = "youtrack",
+  DealCloud = "dealcloud",
   AzureDatalake = "azure_datalake",
   Smb = "smb",
   Canvas = "canvas",
@@ -111,6 +112,7 @@ export const validAutoSyncSources = [
   ValidSources.Egnyte,
   ValidSources.Zendesk,
   ValidSources.Smb,
+  ValidSources.DealCloud,
 ] as const;
 
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];

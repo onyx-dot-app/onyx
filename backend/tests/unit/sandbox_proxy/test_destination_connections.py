@@ -460,7 +460,9 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 usable, "load_usable_integration_ids", lambda *_args: usable_ids(1)
             )
             monkeypatch.setattr(
-                request_evaluator, "chat_session_integrations", lambda *_: None
+                request_evaluator,
+                "chat_session_integrations",
+                lambda *_args, **_kwargs: None,
             )
             monkeypatch.setattr(
                 request_evaluator,
@@ -497,7 +499,9 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
                 f"{session_id}.{command_id.hex}.secret:x".encode()
             ).decode()
             commands = FakeCache()
-            approval_cache.register_command(command_id, session_id, "secret", commands)
+            approval_cache.register_command(
+                command_id, session_id, "secret", 0, commands
+            )
 
             monkeypatch.setattr(gate, "get_session_with_tenant", MagicMock())
             monkeypatch.setattr(

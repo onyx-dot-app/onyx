@@ -35,6 +35,7 @@ function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
     id: "task",
     name: "Digest",
     prompt: "Summarize",
+    mentions: [],
     rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY;UNTIL=20260105T090000",
     timezone: "UTC",
     cron_expression: null,
@@ -106,6 +107,65 @@ it("shows Completed and offers Duplicate but no Pause or Resume for a completed 
       "/app/automations/new?duplicate=task"
     )
   );
+});
+
+it("says that the automation is paused because its page is gone, and offers no run or resume", async () => {
+  const user = setupUser();
+  mockSearchParams = new URLSearchParams("tab=overview");
+  mockTask = {
+    ...task("PAUSED"),
+    page: { artifact_id: "page-1", name: null, available: false },
+  };
+  render(<ScheduledTaskPage taskId="task" />);
+
+  expect(screen.getByText("Paused: artifact is gone")).toBeVisible();
+  expect(screen.queryByText("Paused")).not.toBeInTheDocument();
+  expect(screen.getByText("No longer available")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Run once" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(
+    await screen.findByRole("menuitem", { name: "Resume" })
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+it("shows a completed automation as completed when its page is gone", () => {
+  mockSearchParams = new URLSearchParams("tab=overview");
+  mockTask = {
+    ...task("COMPLETED"),
+    page: { artifact_id: "page-1", name: null, available: false },
+  };
+  render(<ScheduledTaskPage taskId="task" />);
+
+  expect(screen.getByText("Completed")).toBeVisible();
+  expect(
+    screen.queryByText("Paused: artifact is gone")
+  ).not.toBeInTheDocument();
+  expect(screen.getByText("No longer available")).toBeVisible();
+});
+
+it("links to the page that the automation refreshes", () => {
+  mockSearchParams = new URLSearchParams("tab=overview");
+  mockTask = {
+    ...task("ACTIVE"),
+    page: { artifact_id: "page-1", name: "Pipeline review", available: true },
+  };
+  render(<ScheduledTaskPage taskId="task" />);
+
+  expect(screen.getByRole("link", { name: /Pipeline review/ })).toHaveAttribute(
+    "href",
+    "/artifacts/page-1"
+  );
+  expect(screen.queryByText(/page is gone/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run once" })).toBeEnabled();
+});
+
+it("shows no page for an automation that names none", () => {
+  mockSearchParams = new URLSearchParams("tab=overview");
+  mockTask = task("ACTIVE");
+  render(<ScheduledTaskPage taskId="task" />);
+
+  expect(screen.getByText("Last Run")).toBeVisible();
+  expect(screen.queryByText("Artifact")).not.toBeInTheDocument();
 });
 
 it("has the gear, the trash and Run once, with Pause in the menu at the end", () => {

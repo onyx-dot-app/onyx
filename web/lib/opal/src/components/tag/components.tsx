@@ -10,7 +10,7 @@ import type {
 import { Button, Tooltip } from "@opal/components";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
-import { Disabled, Interactive } from "@opal/core";
+import { Surface, Disabled } from "@opal/core";
 import { SvgX } from "@opal/icons";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
@@ -93,7 +93,7 @@ function isClickableTag(props: TagProps): props is TagButtonProps {
 const TAG_REMOVE_ATTR = "data-opal-tag-remove";
 
 /**
- * A gray, md, `Interactive` pill: a chip-field value, a filter toggle or a
+ * A gray, md, `Surface` pill: a chip-field value, a filter toggle or a
  * popover trigger. For a coloured label, use `Badge`.
  */
 function Tag(props: TagProps) {
@@ -175,10 +175,12 @@ function Tag(props: TagProps) {
     if (removable) {
       return (
         <Tooltip tooltip={tooltip} side="top">
-          <Interactive.Stateless
+          <Surface
             variant="default"
             prominence="secondary"
             interaction={interaction}
+            // The buttons inside the tag own its clicks.
+            passive={false}
           >
             <div
               className="opal-tag"
@@ -197,7 +199,7 @@ function Tag(props: TagProps) {
               </button>
               {removeButton}
             </div>
-          </Interactive.Stateless>
+          </Surface>
         </Tooltip>
       );
     }
@@ -215,7 +217,7 @@ function Tag(props: TagProps) {
     );
     chip =
       pressed !== undefined ? (
-        <Interactive.Stateful
+        <Surface
           variant="select-filter"
           state={pressed === true || pressed === "true" ? "selected" : "empty"}
           interaction={interaction}
@@ -223,9 +225,9 @@ function Tag(props: TagProps) {
           onClick={onClick}
         >
           {button}
-        </Interactive.Stateful>
+        </Surface>
       ) : (
-        <Interactive.Stateless
+        <Surface
           variant="default"
           prominence="secondary"
           interaction={interaction}
@@ -233,12 +235,12 @@ function Tag(props: TagProps) {
           onClick={onClick}
         >
           {button}
-        </Interactive.Stateless>
+        </Surface>
       );
   } else {
     const { ref: divRef } = props;
     chip = (
-      <Interactive.Stateless
+      <Surface
         variant="default"
         prominence="secondary"
         // A static chip keeps the look without the hover.
@@ -253,7 +255,7 @@ function Tag(props: TagProps) {
         >
           {content}
         </div>
-      </Interactive.Stateless>
+      </Surface>
     );
   }
 

@@ -1035,5 +1035,40 @@
     "question": "Write a draft.",
     "answer": "",
     "stop": "user_cancelled"
+  },
+  {
+    "name": "Named agent, no own answer",
+    "question": "@Reviewer check the launch totals.",
+    "steps": [
+      [
+        {
+          "type": "custom_tool_start",
+          "tool_name": "ask_mentioned_agent",
+          "display_name": "Ask agent"
+        },
+        {
+          "type": "custom_tool_args",
+          "tool_name": "ask_mentioned_agent",
+          "tool_args": {
+            "agent_id": 1
+          }
+        },
+        {
+          "type": "custom_tool_delta",
+          "tool_name": "ask_mentioned_agent",
+          "response_type": "text",
+          "data": "The totals add up."
+        },
+        {
+          "type": "section_end"
+        }
+      ],
+      [
+        {
+          "type": "quiet_end"
+        }
+      ]
+    ],
+    "answer": ""
   }
 ]

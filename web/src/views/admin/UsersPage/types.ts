@@ -10,6 +10,7 @@ export interface FullUserSnapshot {
   is_active: boolean;
   password_configured: boolean;
   personal_name: string | null;
+  preferred_name?: string | null;
   /** Null when the user has no profile photo. */
   profile_image_file_id: string | null;
   created_at: string;
@@ -29,6 +30,7 @@ export interface UserRow {
   is_active: boolean;
   is_scim_synced: boolean;
   personal_name: string | null;
+  preferred_name?: string | null;
   profile_image_file_id: string | null;
   created_at: string | null;
   updated_at: string | null;

@@ -674,7 +674,7 @@ def test_manager_cannot_delete_managed_cc_pair_via_status(env: _ScopedEnv) -> No
     resp = call_endpoint(
         "PUT", path, {"status": "DELETING"}, env.manager.headers, env.manager.cookies
     )
-    assert resp.status_code != 200, resp.text
+    assert resp.status_code == 400, resp.text
     assert _cc_pair_status(cc_pair.id) != "DELETING"
 
 
@@ -689,7 +689,7 @@ def test_status_route_rejects_deleting_even_for_admin(env: _ScopedEnv) -> None:
     resp = call_endpoint(
         "PUT", path, {"status": "DELETING"}, env.admin.headers, env.admin.cookies
     )
-    assert resp.status_code != 200, resp.text
+    assert resp.status_code == 400, resp.text
     assert _cc_pair_status(cc_pair.id) != "DELETING"
 
 

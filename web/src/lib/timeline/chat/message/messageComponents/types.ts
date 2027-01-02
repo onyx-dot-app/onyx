@@ -1,6 +1,6 @@
 import { JSX } from "react";
 import type { NestedCall } from "@/lib/timeline/chat/packetHelpers";
-import { MinimalAgent } from "@/lib/agents/types";
+import type { AnswerAgent } from "@/lib/agents/types";
 import { Packet, StopReason } from "@/app/app/services/streamingModels";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import { ProjectFile } from "@/lib/projects/types";
@@ -25,7 +25,7 @@ export type TimelineLayout = "timeline" | "content";
 export interface FullChatState {
   /** A local preview cannot control the session, audio or integrations. */
   isReplay?: boolean;
-  agent: MinimalAgent;
+  agent: AnswerAgent;
   docs?: OnyxDocument[] | null;
   userFiles?: ProjectFile[];
   citations?: CitationMap;

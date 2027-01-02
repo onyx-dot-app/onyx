@@ -192,7 +192,7 @@ def test_resolve_decision_model_requires_chat_capability(supports_chat: bool) ->
 
 
 def test_resolve_model_preserves_slashes_after_provider_id() -> None:
-    model = _model("anthropic/claude-3.5-sonnet")
+    model = _model("anthropic/claude-sonnet-4.6")
     provider = _provider(23, "openrouter", [model])
     db_session = cast(Session, MagicMock(spec=Session))
     user = cast(User, MagicMock(spec=User))
@@ -204,7 +204,7 @@ def test_resolve_model_preserves_slashes_after_provider_id() -> None:
         resolved_provider, resolved_model = gateway_api.resolve_gateway_model(
             db_session,
             user,
-            "23/anthropic/claude-3.5-sonnet",
+            "23/anthropic/claude-sonnet-4.6",
         )
 
     assert resolved_provider is provider
@@ -214,7 +214,7 @@ def test_resolve_model_preserves_slashes_after_provider_id() -> None:
 
 @pytest.mark.parametrize(
     "requested_model",
-    ["claude-3.5-sonnet", "not-an-id/claude-3.5-sonnet", "23/hidden"],
+    ["claude-sonnet-4.6", "not-an-id/claude-sonnet-4.6", "23/hidden"],
 )
 def test_resolve_model_rejects_malformed_or_hidden_models(
     requested_model: str,

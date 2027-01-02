@@ -3,7 +3,16 @@ import type { Route } from "next";
 import "@opal/core/interactive/shared.css";
 import React from "react";
 import { cn } from "@opal/utils";
-import type { ButtonType, Rounding, WithoutStyles } from "@opal/types";
+import type {
+  BorderVariants,
+  ButtonType,
+  Rounding,
+  WithoutStyles,
+} from "@opal/types";
+import {
+  borderAttributes,
+  type BorderColor,
+} from "@opal/core/interactive/border/components";
 import {
   containerSizeVariants,
   roundingToRem,
@@ -14,13 +23,11 @@ import {
 } from "@opal/shared";
 
 /**
- * Props for {@link InteractiveContainer}.
+ * Props for {@link Container}.
  *
  * Extends standard `<div>` attributes (minus `className` and `style`).
  */
-interface InteractiveContainerProps extends WithoutStyles<
-  React.HTMLAttributes<HTMLDivElement>
-> {
+type ContainerProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   /**
    * Ref forwarded to the underlying element.
    */
@@ -40,11 +47,14 @@ interface InteractiveContainerProps extends WithoutStyles<
   form?: string;
 
   /**
-   * When `true`, applies a 1px border using the theme's border color.
+   * The line of the container's border.
    *
-   * @default false
+   * @default "none"
    */
-  border?: boolean;
+  border?: BorderVariants;
+
+  /** The colour of the border. Unset, the surface gives the colour. */
+  borderColor?: BorderColor;
 
   /**
    * Corner radius, on the same scale as `Spacing`: `N` is `N / 4` rem, so
@@ -76,27 +86,27 @@ interface InteractiveContainerProps extends WithoutStyles<
    * @default "center"
    */
   justifyContent?: "center" | "start";
-}
+};
 
 /**
- * Structural container for use inside `Interactive.Stateless` or
- * `Interactive.Stateful`.
+ * Structural container for use inside a `Surface`.
  *
  * Provides a `<div>` with design-system-controlled border, padding, rounding,
  * and height. When nested under a Radix Slot-based parent, correctly extracts
  * and merges injected `className` and `style` values.
  */
-function InteractiveContainer({
+function Container({
   ref,
   type,
   form,
-  border,
+  border = "none",
+  borderColor,
   rounding = 3,
   size = "lg",
   width = "fit",
   justifyContent = "center",
   ...props
-}: InteractiveContainerProps) {
+}: ContainerProps) {
   const {
     className: slotClassName,
     style: slotStyle,
@@ -124,7 +134,7 @@ function InteractiveContainer({
       typeof width === "number" ? "shrink-0" : widthVariants[width],
       slotClassName
     ),
-    "data-border": border ? ("true" as const) : undefined,
+    ...(border !== "none" && borderAttributes(border, borderColor)),
     // Radius is written straight in rather than looked up as a class, so the
     // step can come from a runtime value. A Slot-injected radius still wins.
     style: {
@@ -184,4 +194,4 @@ function InteractiveContainer({
   return <div ref={ref as React.Ref<HTMLDivElement>} {...sharedProps} />;
 }
 
-export { InteractiveContainer, type InteractiveContainerProps };
+export { Container, type ContainerProps };

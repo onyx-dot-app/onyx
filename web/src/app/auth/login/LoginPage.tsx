@@ -7,8 +7,7 @@ import CloudSSOSignIn from "@/app/auth/login/CloudSSOSignIn";
 import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import ProviderSignInButton from "@/app/auth/login/ProviderSignInButton";
 import { SignInButton, EmailPasswordForm } from "@/lib/auth/components";
-import { shouldAutoStartSso } from "@/lib/auth/utils";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
+import { shouldAutoStartSso, showsForgotPassword } from "@/lib/auth/utils";
 import { useSendAuthRequiredMessage } from "@/lib/extension/hooks";
 import { Button, MessageCard } from "@opal/components";
 import { AuthLayouts } from "@opal/layouts";
@@ -74,7 +73,7 @@ export default function LoginPage({
                 shouldVerify={true}
                 nextUrl={effectiveNextUrl}
               />
-              {NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED && (
+              {showsForgotPassword(authTypeMetadata) && (
                 <Button {...navigation.linkTo("/auth/forgot-password")}>
                   {t("login.resetPasswordButton.label")}
                 </Button>

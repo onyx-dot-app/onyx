@@ -33,7 +33,7 @@ different shard settings on AWS-managed OpenSearch.
 - **The cluster resource health check** reads disk, JVM heap and vector memory
   every 5 minutes for fleet telemetry. Admins see cluster issues on the Service
   Status page and as notifications (below), not as a separate banner or popup.
-- **A full admin on a self-hosted Business or Enterprise deployment** reads the
+- **A full admin on a self-hosted Enterprise deployment** reads the
   cluster status (`GET /admin/service-status/opensearch`, EE): cluster health,
   each data node's disk, heap and vector memory against its file cache, the
   current and reindex indexes, and the issues with their severity. The result is
@@ -47,16 +47,19 @@ different shard settings on AWS-managed OpenSearch.
   current minute reports its elapsed seconds, so its rate is not understated.
   A third route (`/admin/service-status/workers`) reads the Celery workers
   for the same page ([[background-jobs]]).
-  The admin **Service Status** page (Usage section, hidden on Cloud) shows
+  The admin **Service Status** page (Monitoring section, hidden on Cloud) shows
   both: a cluster card, the search rate with failed searches, the search
   latency (one faint dot per listed search in its minute's column, the p10 to
   p90 band, and the p90 line, green until both ends of a segment pass the
   threshold; hovering a minute shows its p90 and p10),
   each data node's disk and vector memory, the indexes, and an issues panel.
+  Below them it shows the workers and the chat sandbox status
+  ([[craft-sandboxes]]). When the first cluster read fails, an error card
+  replaces the cluster part, and the workers and the sandbox stay.
   An admin can dismiss a warning in their browser until it changes; critical
   issues stay. Every 5 minutes the OpenSearch monitoring task also sends each
   critical issue to every active full admin as an ERROR notification (bell and
-  banner) that links to the page (EE, Business tier). Red health and a missing
+  banner) that links to the page (EE, Enterprise tier). Red health and a missing
   index notify at once; unanswered nodes, critical disk, critical vector memory
   and an unreachable cluster need two checks in a row. A cleared issue's
   notifications are dismissed, and a returning one notifies again.
@@ -111,7 +114,8 @@ search pipeline normalizes and combines their scores, not application code
 (`get_normalization_pipeline_name_and_config`). Every retrieval query compiles
 its filters in one place, `DocumentQuery._get_search_filters`: ACL, the cc-pair
 access filter, sources, tags, document sets, projects, personas, time ranges,
-hierarchy nodes and tenant. `document_index/opensearch/README.md` explains why
+hierarchy nodes, excluded document ids (the personal index exclusion set)
+and tenant. `document_index/opensearch/README.md` explains why
 time decay and boosts cannot be applied inside the hybrid query.
 
 **The metadata sync.** A chunk stores a copy of its document's ACL, document

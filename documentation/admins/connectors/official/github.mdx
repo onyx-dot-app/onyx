@@ -23,7 +23,7 @@ You pick any combination of three content types:
 You need:
 
 - A GitHub personal access token, either fine-grained or classic. Onyx authenticates only with a token; GitHub App and OAuth sign-in are not supported.
-- For [permission sync](#permission-sync), the Business or Enterprise plan, or Onyx Cloud.
+- For [permission sync](#permission-sync), Onyx Cloud or Enterprise Edition.
 
 ## Create the token
 
@@ -90,7 +90,7 @@ Pick the expiration deliberately: when the token expires or is revoked, indexing
   <Step title="Choose document access">
     Under **Document Access**, pick **Everyone in Your Organization**, **Specific Groups**, or **Sync with GitHub**. **Sync with GitHub** mirrors each user's own GitHub access; see [Permission sync](#permission-sync).
 
-    **Specific Groups** and **Sync with GitHub** are available on the Business and Enterprise plans and on Onyx Cloud. See [Document Access Controls](/admins/connectors/overview#document-access-controls) for details.
+    **Specific Groups** and **Sync with GitHub** are available on Onyx Cloud and Enterprise Edition. See [Document Access Controls](/admins/connectors/overview#document-access-controls) for details.
   </Step>
   <Step title="Set the branch (optional)">
     **Branch** sets the branch documents are read from, such as `gh-pages`; blank means each repository's default branch. It only affects indexing when **Include Documents** is on, though with a single repository Onyx still checks at setup that the branch exists. After changing it on an existing connector, select **Manage Index -> Full Re-index** on the connector's page to pick up the new branch.
@@ -132,7 +132,7 @@ To set a public email in GitHub, open **Settings -> Emails**, clear **Keep my em
 - GitHub teams are not synced as Onyx groups. Team members still get access to private repositories through the collaborator list.
 
 <Note>
-  Permission sync is available on the Business and Enterprise plans and on Onyx Cloud. On the Community Edition, **Sync with GitHub** is locked, and connectors are visible to everyone.
+  Permission sync is available on Onyx Cloud and Enterprise Edition. On the Community Edition, **Sync with GitHub** is locked, and connectors are visible to everyone.
 </Note>
 
 ## Troubleshooting

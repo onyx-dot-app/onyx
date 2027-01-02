@@ -12,7 +12,7 @@ import (
 func TestAgentsTableStripsControlSequences(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"id":7,"name":"Help\u001b]52;c;cm0gLXJm\u0007Desk","description":"a\u001b[2Jb\u0007\n99\tFake\tRow","is_listed":true}]`))
+		_, _ = w.Write([]byte(`[{"id":7,"name":"Help\u001b]52;c;cm0gLXJm\u0007Desk","description":"a\u001b[2Jb\u0007\n99\tFake\tRow"}]`))
 	}))
 	defer srv.Close()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

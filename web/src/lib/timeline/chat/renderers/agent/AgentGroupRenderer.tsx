@@ -15,7 +15,7 @@ import {
   type SubagentBucket,
 } from "@/lib/chat/subagents";
 import { useSpawnedSubagents } from "@/lib/chat/hooks";
-import type { ChatSubagent } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import { agentToolCalls } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import {

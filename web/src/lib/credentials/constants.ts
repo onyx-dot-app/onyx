@@ -4,7 +4,6 @@ import type {
   CredentialDisplayName,
   CredentialFieldOptions,
   CredentialFormVariant,
-  CredentialJsonOf,
   CredentialMethodDescription,
   CredentialMethodLabel,
   CredentialSelectOption,
@@ -488,6 +487,15 @@ export const CREDENTIAL_SPECS = {
     brandName: "Linear",
     fields: { linear_api_key: secret("apiToken") },
   }),
+  dealcloud: defineCredentialSpec({
+    brandName: "DealCloud",
+    fields: {
+      dealcloud_client_id: text("clientId"),
+      dealcloud_api_key: secret("apiKey", {
+        hint: { key: "dealcloudApiKey" },
+      }),
+    },
+  }),
   hubspot: defineCredentialSpec({
     brandName: "HubSpot",
     fields: { hubspot_access_token: secret("apiToken") },
@@ -770,8 +778,3 @@ export const CREDENTIAL_SPECS = {
     },
   }),
 } as const satisfies Record<ValidSources, CredentialSpec | null>;
-
-/** The `credential_json` of one source, read from its spec. */
-export type SourceCredentialJson<
-  TSource extends keyof typeof CREDENTIAL_SPECS,
-> = CredentialJsonOf<(typeof CREDENTIAL_SPECS)[TSource]>;

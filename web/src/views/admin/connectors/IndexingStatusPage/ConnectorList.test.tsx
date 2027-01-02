@@ -69,7 +69,6 @@ const SUPPORT = row(3, "Support inbox", ValidSources.Gmail);
 
 const STATUS_COUNTS = {
   indexing: 2,
-  syncing: 7,
   failed: 1,
   deleting: 0,
   scheduled: 3,
@@ -162,21 +161,18 @@ describe("ConnectorList", () => {
     const counts = pills.map((pill) =>
       Number((pill.textContent ?? "").replace(/[^\d]/g, ""))
     );
-    expect(counts).toEqual([9, 1, 3, 5, 4]);
+    expect(counts).toEqual([2, 1, 3, 5, 4]);
   });
 
-  it("D-98: one running pill counts indexing plus syncing and names both counts", async () => {
+  it("D-98: shows the indexing pill with its count", async () => {
     renderList();
     await loaded();
 
     const running = screen.getByRole("button", {
-      name: "2 indexing, 7 syncing",
+      name: "2 connectors indexing",
     });
-    expect(running).toHaveTextContent(/^9$/);
+    expect(running).toHaveTextContent(/^2$/);
     expect(running).toHaveAttribute("aria-pressed", "false");
-    expect(
-      screen.queryByRole("button", { name: /connectors? (indexing|syncing)$/ })
-    ).not.toBeInTheDocument();
   });
 
   it("AC-5: draws one divider per source on the page with the full count from source_counts", async () => {

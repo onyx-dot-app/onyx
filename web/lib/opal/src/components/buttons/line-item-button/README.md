@@ -2,13 +2,13 @@
 
 **Import:** `import { LineItemButton, type LineItemButtonProps } from "@opal/components";`
 
-A composite component that wraps `Interactive.Stateful > Interactive.Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
+A composite component that wraps `Surface > Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
 
 ## Architecture
 
 ```
-Interactive.Stateful         <- selectVariant, state, interaction, onClick, href, ref
-  └─ Interactive.Container   <- width, rounding
+Surface         <- selectVariant, state, interaction, onClick, href, ref
+  └─ Container   <- width, rounding
        └─ ContentAction      <- padding
             ├─ Content       <- icon, title, description, font, ...
             └─ rightChildren
@@ -23,22 +23,22 @@ keyboard handling, where a second button would mean double tab stops and double 
 `padding` is forwarded to the inner `ContentAction`, on top of the row's own `p-1.5` inset.
 
 It is not an open `Spacing`: the prop is inherited from `ContentActionProps`, which narrows it to
-`0 | 0.5 | 1 | 2` — the four paddings `Interactive.Container` applies at its size presets, so that a
+`0 | 0.5 | 1 | 2` — the four paddings `Container` applies at its size presets, so that a
 row's label lines up with an adjacent button. A step outside that set is a type error.
 
 ## Props
 
-### Interactive surface
+### Surface
 
 | Prop             | Type                               | Default          | Description                                                                                                                                                                                                                            |
 | ---------------- | ---------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectVariant`  | `"select-light" \| "select-heavy"` | `"select-light"` | Interactive select variant                                                                                                                                                                                                             |
-| `state`          | `InteractiveStatefulState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
-| `interaction`    | `InteractiveStatefulInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
+| `selectVariant`  | `"select-light" \| "select-heavy"` | `"select-light"` | `Surface` select variant                                                                                                                                                                                                             |
+| `state`          | `SurfaceState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
+| `interaction`    | `SurfaceInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
 | `onClick`        | `MouseEventHandler<HTMLElement>`   | —                | Click handler                                                                                                                                                                                                                          |
 | `href`           | `string`                           | —                | Renders an anchor instead of a div                                                                                                                                                                                                     |
 | `target`         | `string`                           | —                | Anchor target (e.g. `"_blank"`)                                                                                                                                                                                                        |
-| `group`          | `string`                           | —                | Interactive group key                                                                                                                                                                                                                  |
+| `group`          | `string`                           | —                | `Surface` group key                                                                                                                                                                                                                  |
 | `ref`            | `React.Ref<HTMLElement>`           | —                | Forwarded ref                                                                                                                                                                                                                          |
 | `disabled`       | `boolean`                          | `false`          | Disabled colors; suppresses the row's own click only — nested `rightChildren` stay clickable                                                                                                                                           |
 | `presentational` | `boolean`                          | `false`          | Render as plain markup (`role="presentation"`, no tab stop, no Enter/Space) for rows nested inside another interactive primitive — e.g. a Radix `Select.Item`. The palette stays: drive it with `state` / `interaction` from the owner |
@@ -119,7 +119,7 @@ import { Badge, LineItemButton } from "@opal/components";
   selectVariant="select-heavy"
   state={isSelected ? "selected" : "empty"}
   onClick={handleClick}
-  title="claude-opus-4"
+  title="claude-opus-5-6"
   rightChildren={<Badge title="Default" color="info" />}
 />
 ```

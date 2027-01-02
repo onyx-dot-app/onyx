@@ -1,7 +1,9 @@
 """Tests for `setup_document_index`, the startup check that the document index
 exists and matches the expected schema."""
 
+import time
 from collections.abc import Iterator
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -12,7 +14,11 @@ from onyx.setup import setup_document_index
 
 @pytest.fixture(autouse=True)
 def _no_sleep() -> Iterator[MagicMock]:
-    with patch("onyx.setup.time.sleep") as sleep:
+    sleep = MagicMock()
+    with patch(
+        "onyx.setup.time",
+        SimpleNamespace(sleep=sleep, monotonic=time.monotonic),
+    ):
         yield sleep
 
 

@@ -432,7 +432,7 @@ def test_llm_from_provider_resolves_policy_headers_for_the_winning_provider() ->
             LlmProviderNames.AZURE,
             "my-sonnet",
             None,
-            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
             LlmProviderNames.ANTHROPIC,
         ),
         # The model behind the deployment wins over its name.
@@ -450,7 +450,7 @@ def test_llm_from_provider_resolves_policy_headers_for_the_winning_provider() ->
             LlmProviderNames.AZURE,
             "my-sonnet",
             "gpt-6-sol",
-            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
             LlmProviderNames.AZURE,
         ),
         (
@@ -542,7 +542,7 @@ def test_aliased_claude_deployment_on_azure_calls_foundry_anthropic_api() -> Non
         api_base="https://my-resource.services.ai.azure.com/",
         api_version="v1",
         max_input_tokens=128_000,
-        base_model="claude-sonnet-4-5",
+        base_model="claude-sonnet-4-6",
     )
 
     with (
@@ -598,7 +598,7 @@ def test_aliased_claude_deployment_context_window_comes_from_its_base_model() ->
     provider.model_configurations = [
         ModelConfigurationView(
             name="my-opus",
-            base_model="claude-opus-4-1",
+            base_model="claude-opus-4-8",
             is_enabled=True,
             max_input_tokens=None,
             supports_image_input=False,
@@ -608,7 +608,7 @@ def test_aliased_claude_deployment_context_window_comes_from_its_base_model() ->
     assert get_max_input_tokens_from_llm_provider(
         llm_provider=provider, model_name="my-opus"
     ) == get_max_input_tokens(
-        model_name="claude-opus-4-1", model_provider=LlmProviderNames.ANTHROPIC
+        model_name="claude-opus-4-8", model_provider=LlmProviderNames.ANTHROPIC
     )
 
 
@@ -691,7 +691,7 @@ def test_claude_deployment_named_for_its_model_keeps_its_request(
         ("claude-opus-4-7", ReasoningEffort.LOW, None),
         ("claude-opus-4-7", ReasoningEffort.AUTO, _JSON_FORMAT),
         ("claude-opus-4-7", ReasoningEffort.OFF, None),
-        ("claude-sonnet-4-5", ReasoningEffort.HIGH, _JSON_FORMAT),
+        ("claude-sonnet-4-6", ReasoningEffort.HIGH, _JSON_FORMAT),
     ],
 )
 def test_aliased_claude_deployment_sends_its_base_models_request(

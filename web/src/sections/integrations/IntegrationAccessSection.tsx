@@ -3,9 +3,7 @@
 import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Tag } from "@opal/components";
 import { toast } from "@opal/layouts";
-import { SvgUser } from "@opal/icons";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
 import { Permission } from "@/lib/types";
@@ -28,7 +26,6 @@ import DetailSection from "@/sections/customize/DetailSection";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import { useRefreshIntegration } from "@/lib/integrations/hooks";
-import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
 import type { SignInDraft } from "@/sections/integrations/signIn";
 import { fetchErrorDetail } from "@/lib/fetcher";
 
@@ -348,72 +345,36 @@ export default function IntegrationAccessSection({
           onEdit: editGroup,
         }}
         users={{
-          // Stored and staged grants keep the list, so an edit never hides
-          // itself.
-          hasGrants:
-            stored.user_grants.length > 0 || draft.stagedUsers.length > 0,
-          items: listedUsers.map((user) => (
-            <Tag
-              key={user.id}
-              icon={SvgUser}
-              title={user.email}
-              truncate
-              disabled={disabled}
-              onRemove={
-                !readOnly &&
-                (user.staged ||
-                  scope.group_ids === null ||
-                  grantableUserIds.has(user.id))
-                  ? () =>
-                      user.staged
-                        ? removeStagedUser(user.id)
-                        : setDraft({
-                            ...draft,
-                            removedUserIds: new Set(draft.removedUserIds).add(
-                              user.id
-                            ),
-                          })
-                  : undefined
-              }
-            />
-          )),
-          picker: !readOnly && (
-            <AddPeoplePicker
-              disabled={disabled}
-              existingUserIds={new Set()}
-              existingGroupIds={new Set()}
-              users={(allUsers ?? []).filter(
-                (candidate) =>
-                  !users.some((user) => user.user_id === candidate.id)
-              )}
-              groups={[]}
-              placeholder={t("users.add")}
-              showStaged={false}
-              stagedUsers={draft.stagedUsers}
-              stagedGroups={[]}
-              onAddUser={(user) =>
-                setDraft({
+          rows: listedUsers.map((user) => ({
+            id: user.id,
+            email: user.email,
+            removable:
+              !readOnly &&
+              (user.staged ||
+                scope.group_ids === null ||
+                grantableUserIds.has(user.id)),
+          })),
+          candidates: readOnly ? undefined : (allUsers ?? []),
+          onAdd: (user) =>
+            setDraft({
+              ...draft,
+              stagedUsers: [...draft.stagedUsers, user],
+            }),
+          onRemove: (userId) =>
+            listedUsers.find((user) => user.id === userId)?.staged
+              ? removeStagedUser(userId)
+              : setDraft({
                   ...draft,
-                  stagedUsers: [...draft.stagedUsers, user],
-                })
-              }
-              onRemoveUser={removeStagedUser}
-              // A new grant gives the integration to more people.
-              userBlockedReason={(userId) =>
-                widensAccess(stored, {
-                  ...draft,
-                  stagedUsers: [
-                    ...draft.stagedUsers,
-                    { id: userId, email: "" },
-                  ],
-                })
-                  ? t("needsSetup")
-                  : undefined
-              }
-              onAddGroup={() => undefined}
-              onRemoveGroup={() => undefined}
-            />
-          ),
+                  removedUserIds: new Set(draft.removedUserIds).add(userId),
+                }),
+          // A new grant gives the integration to more people.
+          blockedReason: (userId) =>
+            widensAccess(stored, {
+              ...draft,
+              stagedUsers: [...draft.stagedUsers, { id: userId, email: "" }],
+            })
+              ? t("needsSetup")
+              : undefined,
         }}
       />
       {!create && (

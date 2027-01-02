@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from onyx.access.access import censor_chunks_for_user
+from onyx.connectors.personal_index.models import RecheckAnswers
 from onyx.context.search.models import (
     BaseFilters,
     ChunkIndexRequest,
@@ -12,6 +13,7 @@ from onyx.context.search.models import (
     InferenceChunk,
     InferenceSection,
     PersonaSearchInfo,
+    RecheckNotice,
     TimeRange,
     UserAccessFilters,
 )
@@ -28,6 +30,7 @@ from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.utils.logger import setup_logger
 from onyx.utils.timing import log_function_time
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -127,6 +130,11 @@ def _build_index_filters(
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
         forced_document_set=forced_document_set,
+        excluded_document_ids=fetch_ee_implementation_or_noop(
+            "onyx.personal_index.recheck.filters",
+            "get_excluded_document_ids_for_search",
+            None,
+        )(user),
     )
 
     return final_filters
@@ -259,6 +267,12 @@ def search_pipeline(
     # Search UI only: the operator-forced document-set scope
     # (get_forced_document_set_names). Chat and other callers leave this None.
     forced_document_set: list[str] | None = None,
+    # Personal index: collects a notice per connector whose chunks the
+    # re-check left out.
+    recheck_notices: list[RecheckNotice] | None = None,
+    # Personal index: the re-check answers that the parallel queries of the
+    # request share.
+    recheck_answers: RecheckAnswers | None = None,
 ) -> list[InferenceChunk]:
     persona_document_sets: list[str] | None = (
         persona_search_info.document_set_names if persona_search_info else None
@@ -309,4 +323,6 @@ def search_pipeline(
         prefetched_federated_retrieval_infos=prefetched_federated_retrieval_infos,
     )
 
-    return censor_chunks_for_user(retrieved_chunks, user)
+    return censor_chunks_for_user(
+        retrieved_chunks, user, recheck_notices, recheck_answers
+    )

@@ -88,41 +88,9 @@
   --answer-code-surface: var(--background-neutral-01);
 }
 
-.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
-  background: var(--answer-code-surface);
-}
-
-.dark
-  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
-  > .opal-code-panel-header {
-  background: var(--background-neutral-02);
-}
-
-.answer-mermaid {
-  position: relative;
-}
-
-.answer-mermaid-scroll {
-  padding: 1rem;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-03) transparent;
-}
-
-/* A wide diagram scrolls sideways: its end edge fades out, as a wide
-   table's does. */
-.answer-mermaid[data-overflows]::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 2rem;
-  pointer-events: none;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--answer-code-surface)
-  );
+/* The well takes the surface that the diagram is drawn on. */
+.opal-diagram-panel-view {
+  --opal-diagram-panel-surface: var(--answer-code-surface);
 }
 
 .answer-mermaid-svg {
@@ -151,12 +119,6 @@
   position: absolute;
   inset: 0;
   cursor: zoom-in;
-}
-
-.answer-mermaid-pending {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* The large view shares the panel's surface, which the diagram's colours
@@ -581,6 +543,42 @@ pre[class*="language-"] {
   inset-block-start: 0;
   inset-inline: 0;
   height: 120px;
+}
+
+/* A hosted page fills its view, with its notices under it. */
+.answer-widget[data-page] {
+  background: var(--background-tint-00);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.answer-widget[data-page] > .answer-widget-frame {
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* A page's loader covers its frame until the page shows. */
+.answer-widget-page-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* What stands in for a page that stopped, in the frame's place. */
+.answer-widget-page-stopped {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 0;
+}
+/* The view clips a ring outside the page. */
+.answer-widget[data-page]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

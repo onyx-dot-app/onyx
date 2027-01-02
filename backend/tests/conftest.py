@@ -53,6 +53,25 @@ def enable_ee() -> Generator[None, None, None]:
 
 
 @pytest.fixture()
+def community_edition() -> Generator[None, None, None]:
+    """Run a single test as the Community build, which has no EE code."""
+    from onyx.utils.variable_functionality import (
+        fetch_versioned_implementation,
+        global_version,
+    )
+
+    was_ee = global_version.is_ee_version()
+    global_version.unset_ee()
+    fetch_versioned_implementation.cache_clear()
+    try:
+        yield
+    finally:
+        if was_ee:
+            global_version.set_ee()
+        fetch_versioned_implementation.cache_clear()
+
+
+@pytest.fixture()
 def enterprise_audit(
     enable_ee: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
@@ -65,7 +84,7 @@ def enterprise_audit(
     from ee.onyx.utils import tier
     from onyx.server.settings.models import Tier
 
-    monkeypatch.setattr(tier, "get_tier", lambda tenant_id=None: Tier.ENTERPRISE)  # noqa: ARG005
+    monkeypatch.setattr(tier, "get_tier", lambda: Tier.ENTERPRISE)
     monkeypatch.setattr(ee_audit, "record_event", lambda *_args: None)
     monkeypatch.setattr(ee_credential_audit, "record_event", lambda *_args: None)
     ee_audit._tier_cache.clear()

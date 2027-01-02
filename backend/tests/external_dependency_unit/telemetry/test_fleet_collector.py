@@ -351,6 +351,7 @@ def _add_document_link(
                 first_link="",
             )
         ],
+        keep_existing_parent=False,
     )
     upsert_document_by_connector_credential_pair(
         db_session, connector_id, credential_id, [doc_id]

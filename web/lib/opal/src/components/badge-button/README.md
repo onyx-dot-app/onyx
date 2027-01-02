@@ -2,7 +2,7 @@
 
 **Import:** `import { BadgeButton, type BadgeButtonProps } from "@opal/components";`
 
-A [`Badge`](../badge/README.md) made clickable by an `Interactive` wrapper. With `onClick` alone it is a button, named by its `tooltip`, which is also its hover text. With `pressed` it is a filter toggle (`aria-pressed`): the pressed badge shows its title in its own colour, since the badge covers the selected surface behind it. The focus ring follows the pill's corners. The badge itself stays static, so for a label that does nothing on click use `Badge`, and for a gray or removable pill use [`Tag`](../tag/README.md).
+A [`Badge`](../badge/README.md) made clickable by a `Surface`. With `onClick` alone it is a button, named by its `tooltip`, which is also its hover text. With `pressed` it is a filter toggle (`aria-pressed`): the pressed badge shows its title in its own colour, since the badge covers the selected surface behind it. The focus ring follows the pill's corners. The badge itself stays static, so for a label that does nothing on click use `Badge`, and for a gray or removable pill use [`Tag`](../tag/README.md).
 
 ## Props
 

@@ -1,32 +1,15 @@
-"""Per-tenant tier resolution.
+"""Tier resolution.
 
-Cloud: Redis HGET → CP lazy-refresh on miss → BUSINESS fallback.
-Self-hosted: license_payload.customer_tier (legacy licenses lacking the
-field default to ENTERPRISE).
-
-Trial state never changes the resolved tier: a trialing tenant gets exactly
-the feature set it will hold when the trial expires. Both writers of the
-cache entry (the CP tier push and the lazy refresh) carry `trial_end` so the
-cached shape stays uniform. Resolution never reads it.
+Every paid deployment is ENTERPRISE, whichever `customer_tier` the control
+plane or the license carries. Every cloud tenant is ENTERPRISE, in a trial
+or not. Self-hosted is ENTERPRISE while it holds a license that is not gated.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
-
-import requests
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
 from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
-from ee.onyx.server.license.models import CustomerTier
-from ee.onyx.server.tenants.billing import fetch_billing_information
-from ee.onyx.server.tenants.models import BillingInformation, SubscriptionStatusResponse
-from ee.onyx.server.tenants.tier_management import (
-    get_cached_tier,
-    has_recent_tenant_tier_miss,
-    mark_tenant_tier_miss,
-    update_tenant_tier,
-)
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType
@@ -35,21 +18,9 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus, Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
-
-
-_CUSTOMER_TIER_TO_TIER: dict[CustomerTier, Tier] = {
-    CustomerTier.BUSINESS: Tier.BUSINESS,
-    CustomerTier.ENTERPRISE: Tier.ENTERPRISE,
-}
-
-
-def _cloud_tier(customer_tier: CustomerTier) -> Tier:
-    # Use the BUSINESS floor for an unknown cloud tier.
-    return _CUSTOMER_TIER_TO_TIER.get(customer_tier, Tier.BUSINESS)
 
 
 def tier_from_license_metadata(metadata: object | None) -> Tier:
@@ -64,11 +35,7 @@ def tier_from_license_metadata(metadata: object | None) -> Tier:
     status = getattr(metadata, "status", None)  # ods: ignore[getattr]
     if status == ApplicationStatus.GATED_ACCESS:
         return Tier.COMMUNITY
-    customer_tier = getattr(metadata, "customer_tier", None)  # ods: ignore[getattr]
-    if not isinstance(customer_tier, CustomerTier):
-        # None (legacy license) or unrecognized -> ENTERPRISE for back-compat.
-        return Tier.ENTERPRISE
-    return _CUSTOMER_TIER_TO_TIER[customer_tier]
+    return Tier.ENTERPRISE
 
 
 def _self_hosted_tier() -> Tier:
@@ -95,130 +62,59 @@ def _self_hosted_tier() -> Tier:
     return tier_from_license_metadata(metadata)
 
 
-def _extract_billing_state(
-    billing: BillingInformation | SubscriptionStatusResponse,
-) -> tuple[CustomerTier, datetime | None] | None:
-    customer_tier = getattr(billing, "customer_tier", None)  # ods: ignore[getattr]
-    if customer_tier is None:
-        return None
-    trial_end = getattr(billing, "trial_end", None)  # ods: ignore[getattr]
-    if not isinstance(trial_end, datetime):
-        trial_end = None
-    elif trial_end.tzinfo is None or trial_end.tzinfo.utcoffset(trial_end) is None:
-        logger.warning("CP returned naive trial_end; dropping: %r", trial_end)
-        trial_end = None
-    return customer_tier, trial_end
+def get_tier() -> Tier:
+    # Every cloud tenant is ENTERPRISE, trial or paid, so cloud needs no lookup.
+    if MULTI_TENANT:
+        return Tier.ENTERPRISE
+    return _self_hosted_tier()
 
 
-def _lazy_refresh_from_cp(
-    tenant_id: str,
-) -> tuple[CustomerTier, datetime | None] | None:
-    billing = fetch_billing_information(tenant_id)
-    state = _extract_billing_state(billing)
-    if state is None and not (
-        isinstance(billing, SubscriptionStatusResponse) and not billing.subscribed
-    ):
-        raise ValueError("Control-plane response has no customer tier")
-    return state
-
-
-def get_tier(tenant_id: str | None = None) -> Tier:
-    if not MULTI_TENANT:
-        return _self_hosted_tier()
-
-    tid = tenant_id or get_current_tenant_id()
-
-    if tid == POSTGRES_DEFAULT_SCHEMA:
-        return Tier.BUSINESS
-
-    try:
-        cached = get_cached_tier(tid)
-        recent_miss = cached is None and has_recent_tenant_tier_miss(tid)
-    except CACHE_TRANSIENT_ERRORS as e:
-        # Don't try CP either — likely a wider outage; keep failures cheap.
-        logger.warning(
-            "Tier Redis read failed for tenant %s; falling back to BUSINESS: %s",
-            tid,
-            e,
-        )
-        return Tier.BUSINESS
-
-    if cached is not None:
-        return _cloud_tier(cached.customer_tier)
-
-    if recent_miss:
-        return Tier.BUSINESS
-
-    try:
-        fresh = _lazy_refresh_from_cp(tid)
-    except (requests.RequestException, ValueError, TypeError) as e:
-        logger.warning("Tier lazy-refresh failed for tenant %s: %s", tid, e)
-        return Tier.BUSINESS
-    if fresh is not None:
-        fresh_tier, fresh_trial_end = fresh
-        try:
-            update_tenant_tier(tid, fresh_tier, fresh_trial_end)
-        except CACHE_TRANSIENT_ERRORS as e:
-            logger.warning(
-                "Tier Redis write failed for tenant %s after CP refresh: %s",
-                tid,
-                e,
-            )
-        return _cloud_tier(fresh_tier)
-
-    try:
-        mark_tenant_tier_miss(tid)
-    except CACHE_TRANSIENT_ERRORS as e:
-        logger.warning("Tier miss marker write failed for tenant %s: %s", tid, e)
-    return Tier.BUSINESS
-
-
-def require_business_tier_for_sync_access(access_type: AccessType) -> None:
-    """Raise FEATURE_NOT_AVAILABLE if SYNC access is requested below BUSINESS.
+def require_enterprise_tier_for_sync_access(access_type: AccessType) -> None:
+    """Raise FEATURE_NOT_AVAILABLE if SYNC access is requested below ENTERPRISE.
 
     Auto-permission-sync requires connector-side permission tracking, which
-    is a Business+ feature. Failing at create/edit time means cc-pairs with
+    is an Enterprise feature. Failing at create/edit time means cc-pairs with
     SYNC access only exist on tenants that can actually run the sync —
     instead of letting the row land and silently never sync.
     """
     if not access_type.is_perm_synced():
         return
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Auto-sync access requires the Business or Enterprise plan.",
+            "Auto-sync access requires the Enterprise plan.",
         )
 
 
-def require_business_tier_for_personal_access(access_type: AccessType) -> None:
+def require_enterprise_tier_for_personal_access(access_type: AccessType) -> None:
     """Raise FEATURE_NOT_AVAILABLE if PERSONAL access is requested below
-    BUSINESS. Owner-only connectors are a Business+ feature."""
+    ENTERPRISE. Owner-only connectors are an Enterprise feature."""
     if access_type != AccessType.PERSONAL:
         return
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Owner-only access requires the Business or Enterprise plan.",
+            "Owner-only access requires the Enterprise plan.",
         )
 
 
-def require_business_tier_for_connector_group_restrictions() -> None:
+def require_enterprise_tier_for_connector_group_restrictions() -> None:
     """Gate turning on data-access group restrictions for perm-synced
-    connectors. Groups and perm sync are Business+, so the setting would be
-    inert below that."""
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    connectors. Groups and perm sync are Enterprise features, so the setting
+    would be inert below that."""
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
             "Group restrictions on permission-synced connectors require the "
-            "Business or Enterprise plan.",
+            "Enterprise plan.",
         )
 
 
-def require_business_tier_for_multi_sso() -> None:
-    """Gate a second simultaneously enabled SSO provider to Business or
-    above. A single enabled provider works at every tier."""
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+def require_enterprise_tier_for_multi_sso() -> None:
+    """Gate a second simultaneously enabled SSO provider to Enterprise. A
+    single enabled provider works at every tier."""
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Multiple enabled SSO providers require the Business or Enterprise plan.",
+            "Multiple enabled SSO providers require the Enterprise plan.",
         )

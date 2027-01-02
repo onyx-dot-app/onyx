@@ -1,11 +1,18 @@
 import { createContext } from "react";
 import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import {
+  PAGE_DATA_MAX_QUEUED,
+  PageDataContext,
   WidgetCard,
   WidgetSendContext,
   WIDGET_ALIVE_TIMEOUT_MS,
   WIDGET_READY_TIMEOUT_MS,
 } from "@/sections/chat/WidgetCard";
+import type {
+  PageAnswer,
+  PageDataHandler,
+  PageDataOutcome,
+} from "@/lib/hostedPages/data";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
 
 const MockTheme = createContext("light");
@@ -50,16 +57,27 @@ function renderCard({
   state = "complete",
   theme = "light",
   send = jest.fn<Promise<boolean>, [string]>(async () => true),
+  page = false,
+  pageData = null,
 }: {
   code?: string;
   state?: WidgetState;
   theme?: string;
   send?: Send | null;
+  page?: boolean;
+  pageData?: PageDataHandler | null;
 } = {}) {
   const ui = (props: { code: string; state: WidgetState; theme: string }) => (
     <MockTheme.Provider value={props.theme}>
       <WidgetSendContext.Provider value={send}>
-        <WidgetCard title="sales_chart" code={props.code} state={props.state} />
+        <PageDataContext.Provider value={pageData}>
+          <WidgetCard
+            title="sales_chart"
+            code={props.code}
+            state={props.state}
+            page={page}
+          />
+        </PageDataContext.Provider>
       </WidgetSendContext.Provider>
     </MockTheme.Provider>
   );
@@ -76,9 +94,12 @@ function frame(): HTMLIFrameElement | null {
   return document.querySelector("iframe");
 }
 
-/** The secret that the frame's document gave its bridge. */
+/** The secret that the frame's document gave its bridge. A page's wrapper
+ * holds that document as a script string, with its quotes escaped. */
 function secret(): string {
-  return /"secret":"([0-9a-f]+)"/.exec(frame()!.getAttribute("srcdoc")!)![1]!;
+  return /"secret\\?":\\?"([0-9a-f]+)/.exec(
+    frame()!.getAttribute("srcdoc")!
+  )![1]!;
 }
 
 /** A message from the visual's bridge, with the frame's secret. */
@@ -512,5 +533,398 @@ describe("a message from the visual", () => {
     expect(screen.queryByTestId("widget-link")).toBeNull();
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
+  });
+});
+
+describe("a hosted page", () => {
+  const PAGE = "<!DOCTYPE html><title>Sales</title><h1>Sales</h1>";
+
+  test("mounts at once, in a wrapper that it cannot navigate out of", () => {
+    nearOnObserve = false;
+    renderCard({ code: PAGE, page: true });
+    const srcDoc = frame()!.getAttribute("srcdoc")!;
+    expect(frame()).toHaveAttribute("sandbox", "allow-scripts");
+    expect(srcDoc).toContain("frame-src 'none'");
+    // The page's document is a string in the wrapper's script.
+    expect(srcDoc).toContain("frame.srcdoc = page");
+    expect(srcDoc).toContain("h1>Sales");
+    expect(srcDoc).not.toContain("<h1>Sales</h1>");
+  });
+
+  test("fills its view, and sends no chat message", () => {
+    const send = jest.fn<Promise<boolean>, [string]>(async () => true);
+    renderCard({ code: PAGE, page: true, send });
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "size", height: 320 });
+    expect(frame()!.style.height).toBe("");
+    sendFromVisual("Tell me more");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test("a theme change loads the page again in the new theme", () => {
+    const { rerenderWith } = renderCard({ code: PAGE, page: true });
+    const first = secret();
+    expect(frame()!.getAttribute("srcdoc")).toContain("color-scheme:light");
+    fromBridge({ type: "ready" });
+
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(secret()).not.toBe(first);
+    expect(frame()!.getAttribute("srcdoc")).toContain("color-scheme:dark");
+    expect(frame()).not.toHaveAttribute("data-ready");
+    fromBridge({ type: "ready" });
+    expect(frame()).toHaveAttribute("data-ready");
+  });
+
+  test("a page that loads again drops the old page's error and gets a second try", () => {
+    const { rerenderWith } = renderCard({ code: PAGE, page: true });
+    // The first document loads on its second try, then has an error.
+    advance(WIDGET_READY_TIMEOUT_MS);
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "error" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This artifact has an error"
+    );
+
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(screen.queryByText("This artifact has an error")).toBeNull();
+    advance(WIDGET_READY_TIMEOUT_MS);
+    expect(frame()).not.toBeNull();
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("shows a loader until the page's document is ready", () => {
+    renderCard({ code: PAGE, page: true });
+    expect(screen.getByRole("status")).toHaveAccessibleName(/loading/i);
+    fromBridge({ type: "ready" });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("a page that leaves says so, and Reload page loads it again", () => {
+    renderCard({ code: PAGE, page: true });
+    const first = secret();
+    fromBridge({ type: "ready" });
+    fromBridge({ type: "leaving" });
+    expect(frame()).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This artifact stopped working"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload artifact" }));
+    expect(secret()).not.toBe(first);
+    expect(screen.queryByText("This artifact stopped working")).toBeNull();
+    fromBridge({ type: "ready" });
+    expect(frame()).toHaveAttribute("data-ready");
+  });
+
+  test("a link opens only after the user confirms it", () => {
+    const open = jest.spyOn(window, "open").mockImplementation(() => null);
+    renderCard({ code: PAGE, page: true });
+    userActive = true;
+    act(() => frame()!.focus());
+    fromBridge({ type: "link", url: "https://example.com/docs" });
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open link" }));
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com/docs",
+      "_blank",
+      "noopener,noreferrer"
+    );
+    open.mockRestore();
+  });
+});
+
+describe("a hosted page's saved data", () => {
+  const PAGE = "<!DOCTYPE html><title>Tasks</title><h1>Tasks</h1>";
+  const READ = { type: "getData", id: 7, name: "tasks" } as const;
+  const WRITE = {
+    type: "setData",
+    id: 8,
+    name: "tasks",
+    json: "[]",
+    revision: null,
+  } as const;
+  const FOUND: PageDataOutcome = {
+    ok: true,
+    result: { value: ["a"], revision: 3, updatedAt: "2026-12-29" },
+  };
+
+  /** The answers that the page's own frame got: the one frame of its
+   * wrapper, which a test document does not make. */
+  function answers(): jest.Mock {
+    const answered = jest.fn();
+    Object.defineProperty(frame()!.contentWindow, 0, {
+      configurable: true,
+      value: { postMessage: answered },
+    });
+    return answered;
+  }
+
+  const settle = () => act(async () => {});
+  /** The signal of a frame that is on the page. */
+  const OPEN = expect.objectContaining({ aborted: false });
+
+  test("answers a read with the request's id, to the page's own frame", async () => {
+    const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
+      async () => FOUND
+    );
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    // A read needs no user action.
+    fromBridge(READ);
+    await settle();
+    expect(pageData.mock.calls).toEqual([[READ, OPEN]]);
+    expect(answered.mock.calls).toEqual([
+      [{ type: "data", id: 7, ...FOUND }, "*"],
+    ]);
+  });
+
+  test("a write needs the user in the frame, and keeps the focus there", async () => {
+    const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(async () => ({
+      ok: true,
+      result: { revision: 1, updatedAt: "2026-12-29" },
+    }));
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    const refusal = [
+      {
+        type: "data",
+        id: expect.any(Number),
+        ok: false,
+        error: {
+          code: "no_user_action",
+          message:
+            "An artifact can change its saved data only after a click or a key press.",
+        },
+      },
+      "*",
+    ];
+
+    // No focus and no user action
+    fromBridge(WRITE);
+    fromBridge({ type: "deleteData", id: 9, name: "tasks", revision: 1 });
+    // The page's script takes the focus, with no user action
+    act(() => frame()!.focus());
+    fromBridge(WRITE);
+    // A user action outside the frame
+    userActive = true;
+    act(() => screen.getByTestId("widget-card").focus());
+    fromBridge(WRITE);
+    await settle();
+    expect(pageData).not.toHaveBeenCalled();
+    expect(answered.mock.calls).toEqual([refusal, refusal, refusal, refusal]);
+    expect(answered.mock.calls[1]![0].id).toBe(9);
+
+    act(() => frame()!.focus());
+    fromBridge(WRITE);
+    await settle();
+    expect(pageData.mock.calls).toEqual([[WRITE, OPEN]]);
+    expect(answered).toHaveBeenLastCalledWith(
+      {
+        type: "data",
+        id: 8,
+        ok: true,
+        result: { revision: 1, updatedAt: "2026-12-29" },
+      },
+      "*"
+    );
+    expect(document.activeElement).toBe(frame());
+  });
+
+  test("runs the requests one at a time, in the page's order", async () => {
+    const finish: Array<(outcome: PageDataOutcome) => void> = [];
+    const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    fromBridge(READ);
+    fromBridge({ type: "listData", id: 10 });
+    await settle();
+    expect(pageData).toHaveBeenCalledTimes(1);
+
+    finish[0]!(FOUND);
+    await settle();
+    expect(answered.mock.calls).toEqual([
+      [{ type: "data", id: 7, ...FOUND }, "*"],
+    ]);
+    expect(pageData).toHaveBeenLastCalledWith(
+      { type: "listData", id: 10 },
+      OPEN
+    );
+    finish[1]!({ ok: true, result: [] });
+    await settle();
+    expect(answered).toHaveBeenLastCalledWith(
+      { type: "data", id: 10, ok: true, result: [] },
+      "*"
+    );
+  });
+
+  test("a call of a data request needs no user action and waits its turn in the same queue", async () => {
+    const CALL = { type: "runRequest", id: 11, name: "open_issues" } as const;
+    const RESULT = {
+      ok: true,
+      result: { result: [1], fetchedAt: "2026-12-29" },
+    } as const;
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    fromBridge(READ);
+    fromBridge(CALL);
+    // What the request does is not the page's to say.
+    fromBridge({ ...CALL, id: 12, version: 1 });
+    fromBridge({ ...CALL, id: 13, name: "../data/tasks" });
+    await settle();
+    expect(pageData.mock.calls).toEqual([[READ, OPEN]]);
+
+    finish[0]!(FOUND);
+    await settle();
+    expect(pageData.mock.calls).toEqual([
+      [READ, OPEN],
+      [CALL, OPEN],
+    ]);
+    finish[1]!(RESULT);
+    await settle();
+    expect(answered.mock.calls).toEqual([
+      [{ type: "data", id: 7, ...FOUND }, "*"],
+      [{ type: "data", id: 11, ...RESULT }, "*"],
+    ]);
+  });
+
+  test("refuses the requests past its queue, and answers when a request throws", async () => {
+    const finish: Array<(outcome: PageDataOutcome) => void> = [];
+    const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    for (let id = 0; id <= PAGE_DATA_MAX_QUEUED; id++)
+      fromBridge({ type: "listData", id });
+    await settle();
+    expect(pageData).toHaveBeenCalledTimes(1);
+    expect(answered.mock.calls).toEqual([
+      [
+        {
+          type: "data",
+          id: PAGE_DATA_MAX_QUEUED,
+          ok: false,
+          error: {
+            code: "too_many",
+            message: "This artifact asked for its data too many times at once.",
+          },
+        },
+        "*",
+      ],
+    ]);
+
+    // A request takes a free place again.
+    pageData.mockRejectedValueOnce(new Error("The handler broke"));
+    finish[0]!({ ok: true, result: [] });
+    await settle();
+    expect(answered).toHaveBeenLastCalledWith(
+      {
+        type: "data",
+        id: 1,
+        ok: false,
+        error: {
+          code: "unavailable",
+          message: "The data is not available now.",
+        },
+      },
+      "*"
+    );
+    answered.mockClear();
+    fromBridge({ type: "listData", id: 500 });
+    expect(answered).not.toHaveBeenCalled();
+    expect(pageData).toHaveBeenCalledTimes(3);
+  });
+
+  test("a call's answer and the calls behind it end with the document that made them", async () => {
+    const CALL = { type: "runRequest", id: 3, name: "open_issues" } as const;
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object, AbortSignal]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    const { rerenderWith } = renderCard({ code: PAGE, page: true, pageData });
+    const oldFrame = frame()!;
+    const toOld = answers();
+    fromBridge({ type: "ready" });
+    fromBridge(CALL);
+    fromBridge({ ...CALL, id: 4 });
+    await settle();
+    const gone = pageData.mock.calls[0]![1];
+    expect(gone.aborted).toBe(false);
+
+    // The theme change loads a new document, which counts its ids again.
+    rerenderWith({ theme: "dark" });
+    advance(50);
+    expect(frame()).not.toBe(oldFrame);
+    expect(gone.aborted).toBe(true);
+    const toNew = answers();
+    fromBridge({ ...READ, id: 3 });
+
+    finish[0]!({ ok: true, result: { result: [1], fetchedAt: "2026-12-29" } });
+    await settle();
+    // The old document's second call does not run. The new one's does.
+    expect(pageData.mock.calls.map(([message]) => message)).toEqual([
+      CALL,
+      { type: "getData", id: 3, name: "tasks" },
+    ]);
+    finish[1]!(FOUND);
+    await settle();
+    expect(toOld).not.toHaveBeenCalled();
+    expect(toNew.mock.calls).toEqual([
+      [{ type: "data", id: 3, ...FOUND }, "*"],
+    ]);
+  });
+
+  test("a page that goes away ends its call and runs none of those that wait", async () => {
+    const finish: Array<(outcome: PageAnswer) => void> = [];
+    const pageData = jest.fn<Promise<PageAnswer>, [object, AbortSignal]>(
+      () => new Promise((resolve) => finish.push(resolve))
+    );
+    const { unmount } = renderCard({ code: PAGE, page: true, pageData });
+    const answered = answers();
+    for (let id = 1; id <= 3; id++)
+      fromBridge({ type: "runRequest", id, name: "open_issues" });
+    await settle();
+
+    unmount();
+    expect(pageData.mock.calls[0]![1].aborted).toBe(true);
+    finish[0]!({ ok: false, error: { code: "unavailable", message: "Gone." } });
+    await settle();
+    expect(pageData).toHaveBeenCalledTimes(1);
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  test("a visual has no saved data and no data requests", async () => {
+    const pageData = jest.fn<Promise<PageDataOutcome>, [object]>(
+      async () => FOUND
+    );
+    renderCard({ code: HTML, pageData });
+    const toVisual = jest.spyOn(frame()!.contentWindow!, "postMessage");
+    const answered = answers();
+    userActive = true;
+    act(() => frame()!.focus());
+    fromBridge(READ);
+    fromBridge(WRITE);
+    fromBridge({ type: "runRequest", id: 9, name: "open_issues" });
+    await settle();
+    expect(pageData).not.toHaveBeenCalled();
+    expect(answered).not.toHaveBeenCalled();
+    expect(toVisual).not.toHaveBeenCalled();
+  });
+
+  test("a page whose view gives no saved data gets no answer", async () => {
+    renderCard({ code: PAGE, page: true });
+    const answered = answers();
+    fromBridge(READ);
+    await settle();
+    expect(answered).not.toHaveBeenCalled();
   });
 });

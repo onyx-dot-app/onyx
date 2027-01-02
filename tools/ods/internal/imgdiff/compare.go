@@ -240,25 +240,6 @@ func CompareDirectories(baselineDir, currentDir string, threshold float64) ([]Re
 	return results, nil
 }
 
-// SaveDiffImage writes a diff overlay image to the specified path as PNG.
-func SaveDiffImage(img image.Image, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return fmt.Errorf("failed to create directory: %w", err)
-	}
-
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-
-	if err := png.Encode(f, img); err != nil {
-		return fmt.Errorf("failed to encode PNG: %w", err)
-	}
-
-	return nil
-}
-
 func decodePNG(path string) (image.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {

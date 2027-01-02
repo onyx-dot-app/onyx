@@ -16,3 +16,25 @@ export function getDatesList(startDate: Date, endDate = new Date()): string[] {
 
   return datesList;
 }
+
+export interface TopSpend {
+  key: string;
+  costCents: number;
+}
+
+/** The key with the highest total spend, or null when nothing was spent. */
+export function topSpend<TRecord extends { cost_cents: number }>(
+  records: TRecord[],
+  keyOf: (record: TRecord) => string
+): TopSpend | null {
+  const spend = new Map<string, number>();
+  for (const record of records) {
+    const key = keyOf(record);
+    spend.set(key, (spend.get(key) ?? 0) + record.cost_cents);
+  }
+  let top: TopSpend | null = null;
+  for (const [key, costCents] of spend) {
+    if (costCents > (top?.costCents ?? 0)) top = { key, costCents };
+  }
+  return top;
+}

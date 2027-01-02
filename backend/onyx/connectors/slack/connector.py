@@ -171,10 +171,32 @@ def get_channels(
     return channels
 
 
+def list_token_teams(
+    slack_client: SlackSourceOperations,
+    *,
+    limit: int | None = None,
+    fast: bool = False,
+) -> Generator[SlackTeamsPage, None, None]:
+    """The Grid workspaces that the bot token reaches, as ``auth.teams.list``
+    pages. Only an install on the whole org gets its workspaces from
+    ``auth.teams.list``, which lists none for an app installed to one workspace
+    of the org. Such a token reaches only its own workspace, which ``auth.test``
+    names."""
+    auth = slack_client.check_auth(fast=fast)
+    if auth.enterprise_id and not auth.is_enterprise_install:
+        if auth.team_id:
+            yield SlackTeamsPage(
+                ok=True, teams=[{"id": auth.team_id, "name": auth.team}]
+            )
+        return
+    yield from slack_client.list_teams(limit=limit, fast=fast)
+
+
 def list_grid_team_ids(slack_client: SlackSourceOperations) -> list[str]:
-    """Return Grid org team IDs via ``auth.teams.list`` (needs ``team:read``)."""
+    """Return the Grid team IDs that the bot token reaches (needs ``team:read``
+    on an org-wide install)."""
     team_ids: list[str] = []
-    for result in slack_client.list_teams():
+    for result in list_token_teams(slack_client):
         for team in result.teams:
             team_id = team.get("id")
             if team_id:
@@ -189,12 +211,12 @@ _TEAM_LOOKUP_PAGE_LIMIT = 5
 def first_grid_team_id(
     slack_client: SlackSourceOperations, fast: bool = False
 ) -> str | None:
-    """The first workspace of a Grid org from ``auth.teams.list``. A page can
+    """The first workspace that the bot token reaches in a Grid org. A page can
     be empty and still point to a next page, so this follows the cursor, up to
     ``_TEAM_LOOKUP_PAGE_LIMIT`` pages. None when Slack lists no workspace.
     Raises ``InconclusiveValidationError`` when the page bound stops the lookup
     before Slack's last page."""
-    pages = slack_client.list_teams(limit=100, fast=fast)
+    pages = list_token_teams(slack_client, limit=100, fast=fast)
     page: SlackTeamsPage | None = None
     for page in itertools.islice(pages, _TEAM_LOOKUP_PAGE_LIMIT):
         for team in page.teams:

@@ -46,6 +46,11 @@ function SearchField({ search }: SearchFieldProps) {
       placeholder={placeholder}
       aria-label={placeholder}
       onChange={(event) => onChange(event.target.value)}
+      // The rows filter as the user types, so Enter does nothing. In a form,
+      // such as an editor, it would otherwise submit the form.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
     />
   );
 }

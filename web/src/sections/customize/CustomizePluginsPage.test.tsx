@@ -1338,9 +1338,11 @@ describe("admin page", () => {
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Edit sharing" }));
+    // Read-only: the scope shows as text, not as a menu button.
+    expect(await screen.findByLabelText("Who can access")).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: "Who can access" })
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Who can access" })
+    ).not.toBeInTheDocument();
   });
 });
 

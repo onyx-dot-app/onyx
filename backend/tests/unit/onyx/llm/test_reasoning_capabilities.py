@@ -15,6 +15,7 @@ from onyx.llm.model_capabilities import (
     parse_gemini_version,
     parse_glm_version,
     parse_openai_gpt_version,
+    qwen_highest_effort_is_xhigh,
     resolve_reasoning_param_style,
     supported_reasoning_efforts,
 )
@@ -480,6 +481,21 @@ def test_openrouter_glm_with_mandatory_reasoning_hides_off(
         LlmProviderNames.OPENROUTER, [model_name], None
     )
     assert (ReasoningEffort.OFF in efforts) is offers_off
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("Qwen/Qwen3.8-Flash-Next-FP8", True),
+        ("qwen-3.8-27b", True),
+        ("Qwen/Qwen3.6-27B", False),
+        ("Qwen/Qwen3-8B", False),
+        ("qwen3-coder:30b", False),
+        ("z-ai/glm-5.3", False),
+    ],
+)
+def test_qwen_highest_effort_is_xhigh(model_name: str, expected: bool) -> None:
+    assert qwen_highest_effort_is_xhigh(model_name) is expected
 
 
 def test_model_identity_taken_from_any_name() -> None:

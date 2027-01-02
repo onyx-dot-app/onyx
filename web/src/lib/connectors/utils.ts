@@ -23,10 +23,7 @@ import {
   FileTypeCategory,
   OneDriveScope,
 } from "@/lib/connectors/types";
-import type {
-  ConnectionConfiguration,
-  GmailConfig,
-} from "@/lib/connectors/types";
+import type { ConnectionConfiguration } from "@/lib/connectors/types";
 
 export function isLoadState(connector_name: string): boolean {
   // TODO: centralize connector metadata like this somewhere instead of hardcoding it here
@@ -454,27 +451,6 @@ export function buildCCPairInfoUrl(ccPairId: string | number) {
   return SWR_KEYS.ccPair(ccPairId);
 }
 
-export function getTooltipMessage(
-  isInvalid: boolean,
-  isDeleting: boolean,
-  isIndexing: boolean,
-  isDisabled: boolean
-): string | undefined {
-  if (isInvalid) {
-    return "Connector is in an invalid state. Please update the credentials or configuration before re-indexing.";
-  }
-  if (isDeleting) {
-    return "Cannot index while connector is deleting";
-  }
-  if (isIndexing) {
-    return "Indexing is already in progress";
-  }
-  if (isDisabled) {
-    return "Connector must be re-enabled before indexing";
-  }
-  return undefined;
-}
-
 /**
  * Returns true if the status is not currently active (i.e. paused or invalid), but not deleting
  */
@@ -486,9 +462,6 @@ export function statusIsNotCurrentlyActive(
     status === ConnectorCredentialPairStatus.INVALID
   );
 }
-
-export const gmailConnectorNameBuilder = (values: GmailConfig) =>
-  "GmailConnector";
 
 function fillSourceMetadata(
   partialMetadata: PartialSourceMetadata,

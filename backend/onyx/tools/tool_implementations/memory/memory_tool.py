@@ -420,6 +420,7 @@ class MemoryTool(Tool):
 
 
 class MemoryListTool(MemoryTool):
+    read_only = True
     rank = ToolRank.MEMORY_LIST
     STEP_COMMAND = "list"
     NAME = "memory_list"
@@ -488,6 +489,7 @@ class MemoryListTool(MemoryTool):
 
 
 class MemoryReadTool(MemoryTool):
+    read_only = True
     rank = ToolRank.MEMORY_READ
     STEP_COMMAND = "read"
     NAME = "memory_read"

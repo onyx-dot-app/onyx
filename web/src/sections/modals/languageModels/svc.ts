@@ -6,7 +6,7 @@ import {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { toast } from "@opal/layouts";
 import isEqual from "lodash/isEqual";
-import { parseAzureTargetUri } from "@/lib/azureTargetUri";
+import type { ModelConfigurationUpsertRequest } from "@onyx-ai/shared/api";
 import {
   track,
   AnalyticsEvent,
@@ -19,6 +19,7 @@ import {
   ImageModelChange,
   LlmModalsTranslator,
   TestApiKeyResult,
+  modelConfigurationRequest,
 } from "@/sections/modals/languageModels/utils";
 
 /** The staged image model changes, and each fetched image model with a
@@ -99,59 +100,6 @@ const submitLlmTestRequest = async (
   }
 };
 
-export const testApiKeyHelper = async (
-  t: LlmModalsTranslator,
-  providerName: string,
-  formValues: Record<string, unknown>,
-  apiKey?: string,
-  modelName?: string,
-  customConfigOverride?: Record<string, unknown>
-): Promise<TestApiKeyResult> => {
-  let finalApiBase = formValues?.api_base;
-  let finalApiVersion = formValues?.api_version;
-  let finalDeploymentName = formValues?.deployment_name;
-
-  if (providerName === "azure" && formValues?.target_uri) {
-    try {
-      const { url, apiVersion, deploymentName } = parseAzureTargetUri(
-        formValues.target_uri as string
-      );
-      finalApiBase = url.origin;
-      finalApiVersion = apiVersion;
-      finalDeploymentName = deploymentName || "";
-    } catch {
-      // leave defaults so validation can surface errors upstream
-    }
-  }
-
-  const payload = {
-    api_key: apiKey ?? formValues?.api_key,
-    api_base: finalApiBase,
-    api_version: finalApiVersion,
-    deployment_name: finalDeploymentName,
-    provider: providerName,
-    api_key_changed: true,
-    custom_config_changed: true,
-    custom_config: {
-      ...(formValues?.custom_config as Record<string, unknown> | undefined),
-      ...customConfigOverride,
-    },
-    model: modelName ?? (formValues?.test_model_name as string) ?? "",
-  };
-
-  return await submitLlmTestRequest(payload, t("toasts.testApiKeyFailed"));
-};
-
-export const testCustomProvider = async (
-  t: LlmModalsTranslator,
-  formValues: Record<string, unknown>
-): Promise<TestApiKeyResult> => {
-  return await submitLlmTestRequest(
-    { ...formValues },
-    t("toasts.testCustomProviderFailed")
-  );
-};
-
 /** What a provider save tests and saves with, before the endpoint adds its
  *  own fields. Undefined fields are left out of the request. */
 export interface ProviderConnectionRequest {
@@ -163,7 +111,7 @@ export interface ProviderConnectionRequest {
   api_secret?: string;
   api_secret_changed?: boolean;
   api_base: string | undefined;
-  model_configurations: ModelConfiguration[];
+  model_configurations: ModelConfigurationUpsertRequest[];
 }
 
 /**
@@ -330,6 +278,9 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     }),
     custom_config_changed: customConfigChanged,
   };
+  const modelConfigurations = values.model_configurations.map(
+    modelConfigurationRequest
+  );
   const connection: ProviderConnectionRequest = {
     provider: providerName,
     id: existingLlmProvider?.id,
@@ -341,7 +292,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
       api_secret_changed: apiSecretForRequest !== undefined,
     }),
     api_base: normalizedApiBase,
-    model_configurations: values.model_configurations,
+    model_configurations: modelConfigurations,
   };
 
   // Skip test on updates where api_key is absent (credentials not changing)
@@ -402,6 +353,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
             {
               provider: providerName,
               ...finalValues,
+              model_configurations: modelConfigurations,
               model: effectiveTestModelName,
               base_model:
                 values.model_configurations.find(
@@ -442,6 +394,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
             body: JSON.stringify({
               provider: providerName,
               ...finalValues,
+              model_configurations: modelConfigurations,
               id: existingLlmProvider?.id,
               default_changes: defaultChanges ?? {},
               chat_default_candidate: chatDefaultCandidate,

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, InputColor } from "@opal/components";
+import { Button, InputColor, InputSlider } from "@opal/components";
 import { useDebouncedValue } from "@opal/hooks";
 import { InputHorizontal } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
@@ -20,7 +20,6 @@ import {
   mergeThemeColors,
   themeColorsOf,
 } from "@/lib/settings/themeColors";
-import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import SettingsSection from "@/views/settings/SettingsSection";
 
 const SAVE_DELAY_MS = 500;
@@ -164,7 +163,7 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
         center
         fillInput
       >
-        <PaneSlider
+        <InputSlider
           value={draft.contrast ?? workspace.contrast ?? DEFAULT_CONTRAST}
           min={MIN_CONTRAST}
           max={MAX_CONTRAST}

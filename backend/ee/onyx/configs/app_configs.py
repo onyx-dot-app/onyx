@@ -1,7 +1,7 @@
 import json
 import os
 
-from onyx.configs.app_configs import _int_env
+from onyx.configs.app_configs import _float_env_or_default, _int_env
 
 #####
 # Auto Permission Sync
@@ -111,8 +111,6 @@ SLACK_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("SLACK_PERMISSION_DOC_SYNC_FREQUENCY") or 5 * 60
 )
 
-NUM_PERMISSION_WORKERS = int(os.environ.get("NUM_PERMISSION_WORKERS") or 2)
-
 
 #####
 # Teams
@@ -173,6 +171,14 @@ LINEAR_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 LINEAR_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("LINEAR_PERMISSION_DOC_SYNC_FREQUENCY") or 60 * 60
 )
+
+#####
+# DealCloud
+#####
+
+# In seconds. A doc sync lists every entry id in scope, and a group sync reads
+# every user group.
+DEALCLOUD_PERMISSION_SYNC_FREQUENCY = 30 * 60
 
 #####
 # YouTrack
@@ -333,4 +339,14 @@ LOG_EXPORT_KUBERNETES_MAX_BYTES_PER_STREAM = int(
 )
 LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES = int(
     os.environ.get("LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES") or 500 * 1024 * 1024
+)
+
+#####
+# Personal index
+#####
+# Seconds a search waits for the source to confirm access to documents whose
+# only grant is the user's own user pair. The chunks of a check that does not
+# answer in time are left out with a notice.
+PERSONAL_INDEX_RECHECK_BUDGET_S = _float_env_or_default(
+    "PERSONAL_INDEX_RECHECK_BUDGET_S", 1.5
 )

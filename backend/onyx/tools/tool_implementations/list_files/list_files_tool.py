@@ -39,6 +39,7 @@ def _sort_key(file: SessionFile) -> tuple[int, str, str]:
 
 
 class ListFilesTool(Tool):
+    read_only = True
     id = None
     rank = ToolRank.LIST_FILES
     name = LIST_FILES_TOOL_NAME

@@ -9,7 +9,6 @@ import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { Settings } from "@/lib/settings/types";
 import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
-import { Tier } from "@/lib/tiers/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 
 export type { FeatureFlags } from "@/lib/admin-routes";
@@ -29,6 +28,7 @@ export type AdminNavItemId =
   | "agents"
   | "integrations"
   | "plugins"
+  | "artifacts"
   | "indexingStatus"
   | "connectors"
   | "documentSets"
@@ -46,12 +46,10 @@ export type AdminNavItemId =
   | "ssoProviders"
   | "usage"
   | "spendingLimits"
-  | "analytics"
   | "queryHistory"
   | "tracing"
   | "exportLogs"
   | "serviceStatus"
-  | "sandboxStatus"
   | "upgradePlan";
 
 /**
@@ -60,6 +58,7 @@ export type AdminNavItemId =
  */
 export type AdminNavSectionId =
   | "agentsAndPlugins"
+  | "appsAndArtifacts"
   | "documentsAndKnowledge"
   | "channels"
   | "permissions"
@@ -84,6 +83,7 @@ export const NAV_ITEM_IDS: Record<
   AGENTS: "agents",
   INTEGRATIONS: "integrations",
   PLUGINS: "plugins",
+  ARTIFACTS: "artifacts",
   INDEXING_STATUS: "indexingStatus",
   CONNECTORS: "connectors",
   DOCUMENT_SETS: "documentSets",
@@ -105,11 +105,9 @@ export const NAV_ITEM_IDS: Record<
   SSO_PROVIDERS: "ssoProviders",
   USAGE: "usage",
   SPENDING_LIMITS: "spendingLimits",
-  WORKSPACE_ANALYTICS: "analytics",
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
-  SANDBOX_STATUS: "sandboxStatus",
   SERVICE_STATUS: "serviceStatus",
   STANDARD_ANSWERS: null,
   DOCUMENTS: null,
@@ -164,11 +162,12 @@ const NAV_SECTION_IDS: readonly (readonly [
   id: AdminNavSectionId,
 ])[] = [
   ["Agents & Plugins", "agentsAndPlugins"],
+  ["Apps and Artifacts", "appsAndArtifacts"],
   ["Documents & Knowledge", "documentsAndKnowledge"],
   ["Channels", "channels"],
   ["Permissions", "permissions"],
   ["Organization", "organization"],
-  ["Usage", "usage"],
+  ["Monitoring", "usage"],
 ];
 
 /** `null` for the unlabeled (default) section. */
@@ -184,7 +183,6 @@ export interface SidebarItemEntry {
   link: string;
   error?: boolean;
   disabled?: boolean;
-  requiredTier?: Tier | null;
   beta?: boolean;
   /** The page's feature key when the playground restricts it. The page stays reachable. */
   restrictedFeatureKey?: PlaygroundRestrictedFeature;
@@ -230,7 +228,6 @@ export function buildItems(
       link: route.path,
       sectionId: sectionIdFor(route.section),
       disabled,
-      requiredTier: route.requiredTier,
       beta: route.beta,
       restrictedFeatureKey,
     };

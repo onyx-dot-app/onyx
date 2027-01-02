@@ -32,6 +32,7 @@ A chat turn: assemble context, run the agent loop with tools, stream packets, sa
 | [chat-preferences](components/chat-preferences.md) | Per-user preferences that reach the prompt (profile, language, memories), plus the workspace `Settings` store that the admin Chat Preferences page and other admin pages edit. |
 | [projects](components/projects.md) | A named set of files and instructions that one user keeps across chat sessions. This component owns the project row, its links to files and sessions, and the per-turn choice between inline files and retrieval. |
 | [file-store-and-user-files](components/file-store-and-user-files.md) | Files that users give Onyx directly (chat attachments, project files and agent files) and the files that tools generate. This component owns the blob store, the `UserFile` lifecycle from upload to deletion, text extraction and token counts, user-file indexing, and the route that serves a file back. |
+| [hosted-pages](components/hosted-pages.md) | A user publishes an HTML file of a chat as an artifact with a permanent link (`/artifacts/{artifact_id}`), where its scripts run in an isolated frame and its owner shares it with users and groups as viewer, commenter or editor. This component owns the page record, its shares, comments, versions kept, saved data and data requests, the retention of unused pages, the admin list with hand-over, the agent's page tools and the web view. |
 | [chat-frontend](components/chat-frontend.md) | The web chat at `/app`: it sends a turn, reads the packet stream, keeps each session's message tree in a client store, and renders timeline steps and the answer. It also drives the actions that change the saved conversation, and owns the development proxy that forwards `/api` to the backend. |
 
 ## Search and retrieval
@@ -71,7 +72,7 @@ What an admin or a user configures to change how chat behaves.
 
 | Component | Summary |
 |---|---|
-| [agents-personas](components/agents-personas.md) | Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, pins and the default assistant. |
+| [agents-personas](components/agents-personas.md) | Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, which agents are on for each user, pins and the default assistant. |
 | [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and API apps (OpenAPI and GraphQL), and the rules that decide whether a plugin is on in Default Chat. |
 | [mcp-and-custom-tools](components/mcp-and-custom-tools.md) | Onyx as an MCP client to servers that an admin connects, and the OpenAPI custom tools that an admin describes with a schema: how they become `Tool` rows, how their credentials are stored and resolved, and how one call succeeds or fails. |
 | [standard-answers](components/standard-answers.md) | Admin-written canned answers that the Slack bot posts in place of an LLM answer when a message matches a keyword set or a regex. The match runs before retrieval, so the answer text never passes a document ACL. |

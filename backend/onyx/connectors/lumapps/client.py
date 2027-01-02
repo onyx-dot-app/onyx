@@ -207,11 +207,6 @@ class OnyxLumApps:
     def list_content(self, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", f"{LEGACY_PREFIX}/content/list", json_body=body)
 
-    def get_content(self, uid: str, lang: str) -> dict[str, Any]:
-        return self._request(
-            "GET", f"{LEGACY_PREFIX}/content/get", params={"uid": uid, "lang": lang}
-        )
-
     def get_metadata(self, uid: str, lang: str) -> dict[str, Any]:
         return self._request(
             "GET", f"{LEGACY_PREFIX}/metadata/get", params={"uid": uid, "lang": lang}

@@ -38,8 +38,10 @@
   the page's rows under a foldable divider per source. The divider counts the
   source's matching pairs on every page (`source_counts`), and rows keep the
   API's rank order. A row shows the access line, the status tag, the open-error
-  count, and its documents. The count adds the pair's open prune and check runs
-  to the latest run's open errors. A click focuses the latest run in the fleet's
+  count, and its documents. The count adds the pair's open prune, check, doc
+  permission sync, and group sync runs (including shared-source group sync runs
+  on perm-synced siblings) to the latest run's open errors. A click focuses the
+  latest run in the fleet's
   Activities panel when it has open errors, else opens the pair's history.
   Manage and Pause
   stay disabled without operate. One row expands at a time and lists six runs,
@@ -302,6 +304,24 @@ status page reads the same builders across every pair the caller can read
     never pick the source by searching the callback URL for `gmail`. The
     redirect back to the add page carries the validated
     `connector_return_to_<connector>` cookie as `return_to` and clears it.
+15. `personal-index-template` **A personal index template is a connector with
+    `pairing_mode = PER_USER` and many user pairs (Enterprise).** Full admins
+    manage it through `/manage/admin/personal-index/templates`
+    (`ee/onyx/server/personal_index/admin_api.py`,
+    `ee/onyx/personal_index/templates.py`). One edit plan applies to every live
+    user pair (`connectors/edit_plan/template.py`). Three ordinary routes
+    refuse a template: the connector update (`PATCH
+    /admin/connector/{connector_id}`), each route that pairs a credential to a
+    connector, and the credential swap. The cc-pair routes act on one user
+    pair, as on any pair. The connector delete route removes a template only
+    when it has no pairs. A template delete sets every user pair to DELETING.
+    A document set can name a template; the set then holds the pairs of every
+    user who connects it.
+    Create, and an edit that changes the config, build the template's
+    connector with the config and the integration, with no source call
+    (`connectors/personal_index/build.py:check_template_config`). A connector
+    that refuses the pair (for example, an instance URL that is not the host
+    of the integration's OAuth URLs) refuses the template.
 
 **Who may act on a pair.** The levels come from
 `get_connector_credential_pair_from_id_for_user`; [[access-control]] owns how a

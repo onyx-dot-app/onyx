@@ -23,7 +23,7 @@ For self-hosted deployments:
 
 1. No license (never subscribed):
    - Allow community features (basic connectors, search, chat).
-   - Per-feature gating (Business/Enterprise paths) is delegated to
+   - Per-feature gating (Enterprise paths) is delegated to
      `tier_gate` — see PATH_PREFIX_MIN_TIER. This middleware does
      not block EE-only paths itself.
 
@@ -180,7 +180,7 @@ def license_enforcement_middleware(
                         )
             else:
                 # No license in cache OR database = never subscribed.
-                # Per-feature gating (which paths require Business / Enterprise)
+                # Per-feature gating (which paths require Enterprise)
                 # is the responsibility of the tier_gate middleware. Here we
                 # just keep the request flowing — community-tier paths remain
                 # accessible.
