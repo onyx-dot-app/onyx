@@ -20,7 +20,10 @@ from ee.onyx.server.reporting.usage_export_models import (
     UserSkeleton,
 )
 from ee.onyx.server.reporting.usage_report_branding import load_report_branding
-from ee.onyx.server.reporting.usage_report_data import build_usage_report_data
+from ee.onyx.server.reporting.usage_report_data import (
+    UsageReportTotals,
+    build_usage_report_data,
+)
 from ee.onyx.server.reporting.usage_report_pdf import render_usage_report_pdf
 from onyx.configs.constants import FileOrigin
 from onyx.db.system_usage import SystemUsageExportRow, iter_system_usage_export
@@ -154,6 +157,7 @@ def generate_usage_breakdown_report(
     file_store: FileStore,
     report_id: str,
     rows: Iterable[UsageExportRow],
+    totals: UsageReportTotals,
 ) -> str:
     file_name = f"{report_id}_usage_by_user"
 
@@ -177,6 +181,7 @@ def generate_usage_breakdown_report(
             ]
         )
         for row in rows:
+            totals.add_user_row(row)
             # User-controlled strings: formula-injection guard.
             csvwriter.writerow(
                 [
@@ -209,6 +214,7 @@ def generate_system_usage_report(
     file_store: FileStore,
     report_id: str,
     rows: Iterable[SystemUsageExportRow],
+    totals: UsageReportTotals,
 ) -> str:
     file_name = f"{report_id}_usage_by_system"
 
@@ -231,6 +237,7 @@ def generate_system_usage_report(
             ]
         )
         for row in rows:
+            totals.add_system_row(row)
             csvwriter.writerow(
                 [
                     row.attribution.value,
@@ -260,8 +267,7 @@ def generate_usage_report_pdf(
     file_store: FileStore,
     report_id: str,
     period: tuple[datetime, datetime] | None,
-    rows: list[UsageExportRow],
-    system_rows: list[SystemUsageExportRow],
+    totals: UsageReportTotals,
 ) -> str:
     """Render the review pack PDF and store it. Returns the file id."""
     file_name = f"{report_id}_review_pack"
@@ -269,9 +275,7 @@ def generate_usage_report_pdf(
     # The queried bounds are half-open; only a given period gets the extra day.
     display_start, display_end = period or _normalize_period(None)
 
-    data = build_usage_report_data(
-        db_session, rows, display_start, display_end, system_rows
-    )
+    data = build_usage_report_data(db_session, totals, display_start, display_end)
     branding = load_report_branding(file_store)
     pdf_bytes = render_usage_report_pdf(data, branding)
 
@@ -306,17 +310,20 @@ def create_new_usage_report(
         _stop_if_job_ended(db_session, task_id)
 
         query_start, query_end = normalized_period
-        # The CSV and PDF must use the same rows so their totals reconcile.
-        usage_rows = list(iter_usage_export(db_session, query_start, query_end))
-        system_usage_rows = list(
-            iter_system_usage_export(db_session, query_start, query_end)
-        )
+        # The CSV writers fill the totals, so the PDF agrees with the CSV files.
+        totals = UsageReportTotals()
         usage_breakdown_file_id = generate_usage_breakdown_report(
-            file_store, report_id, usage_rows
+            file_store,
+            report_id,
+            iter_usage_export(db_session, query_start, query_end),
+            totals,
         )
         intermediate_file_ids.append(usage_breakdown_file_id)
         system_usage_file_id = generate_system_usage_report(
-            file_store, report_id, system_usage_rows
+            file_store,
+            report_id,
+            iter_system_usage_export(db_session, query_start, query_end),
+            totals,
         )
         intermediate_file_ids.append(system_usage_file_id)
 
@@ -329,8 +336,7 @@ def create_new_usage_report(
                 file_store,
                 report_id,
                 period,
-                usage_rows,
-                system_usage_rows,
+                totals,
             )
         except Exception:
             logger.exception("Failed to render usage report PDF; continuing without it")

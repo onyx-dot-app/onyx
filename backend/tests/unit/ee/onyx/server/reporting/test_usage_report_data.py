@@ -12,6 +12,7 @@ from ee.onyx.server.reporting.usage_report_branding import ReportBranding
 from ee.onyx.server.reporting.usage_report_data import (
     TOP_USER_LIMIT,
     UsageReportData,
+    UsageReportTotals,
     build_usage_report_data,
 )
 from ee.onyx.server.reporting.usage_report_pdf import (
@@ -91,15 +92,19 @@ def _build(
     users: list[User],
     system_rows: list[SystemUsageExportRow] | None = None,
 ) -> UsageReportData:
+    totals = UsageReportTotals()
+    for row in rows:
+        totals.add_user_row(row)
+    for system_row in system_rows or []:
+        totals.add_system_row(system_row)
     with patch(
         "ee.onyx.server.reporting.usage_report_data.get_all_users", return_value=users
     ):
         return build_usage_report_data(
             db_session=MagicMock(),
-            rows=rows,
+            totals=totals,
             period_start=PERIOD_START,
             period_end=PERIOD_END,
-            system_rows=system_rows or [],
         )
 
 

@@ -2,10 +2,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BinaryExpression, ColumnElement, asc, desc, distinct
+from sqlalchemy import ColumnElement, asc, desc, distinct
 from sqlalchemy.orm import Session, contains_eager, joinedload
 from sqlalchemy.sql import case, func, select
-from sqlalchemy.sql.expression import UnaryExpression, literal
+from sqlalchemy.sql.expression import literal
 
 from onyx.configs.constants import QUERY_HISTORY_TASK_NAME_PREFIX, QAFeedbackType
 from onyx.db.chat import (
@@ -151,57 +151,6 @@ def fetch_persisting_chat_session_by_id(
     if chat_session is None:
         raise ValueError(f"Chat session with id '{chat_session_id}' does not exist.")
     return chat_session
-
-
-def fetch_chat_sessions_eagerly_by_time(
-    start: datetime,
-    end: datetime,
-    db_session: Session,
-    limit: int | None = 500,
-    initial_time: datetime | None = None,
-) -> list[ChatSession]:
-    """Sorted by oldest to newest, then by message id"""
-
-    asc_time_order: UnaryExpression = asc(ChatSession.time_created)
-    message_order: UnaryExpression = asc(ChatMessage.id)
-
-    filters: list[ColumnElement | BinaryExpression] = [
-        ChatSession.time_created.between(start, end),
-    ]
-
-    if initial_time:
-        filters.append(ChatSession.time_created > initial_time)
-
-    subquery = (
-        db_session.query(ChatSession.id, ChatSession.time_created)
-        .filter(*filters)
-        .order_by(asc_time_order)
-        .limit(limit)
-        .subquery()
-    )
-
-    query = (
-        db_session.query(ChatSession)
-        .join(subquery, ChatSession.id == subquery.c.id)
-        .outerjoin(
-            ChatMessage,
-            (ChatSession.id == ChatMessage.chat_session_id)
-            & visible_chat_messages_filter(),
-        )
-        .options(
-            joinedload(ChatSession.user).options(*SKIP_USER_PERMISSIONS),
-            joinedload(ChatSession.persona),
-            contains_eager(ChatSession.messages).joinedload(
-                ChatMessage.chat_message_feedbacks
-            ),
-            contains_eager(ChatSession.messages).selectinload(ChatMessage.search_docs),
-        )
-        .order_by(asc_time_order, message_order)
-    )
-
-    chat_sessions = query.all()
-
-    return chat_sessions
 
 
 def get_all_query_history_export_tasks(

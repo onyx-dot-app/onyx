@@ -6,10 +6,9 @@ from typing import IO, Optional
 from fastapi_users_db_sqlalchemy import UUID_ID
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from ee.onyx.db.license import acquire_advisory_xact_lock, advisory_lock_id
-from ee.onyx.db.query_history import fetch_chat_sessions_eagerly_by_time
 from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
     ChatMessageSkeleton,
@@ -20,7 +19,7 @@ from ee.onyx.server.reporting.usage_export_models import (
     UsageReportRequest,
 )
 from onyx.configs.constants import FileOrigin, MessageType, OnyxCeleryTask
-from onyx.db.models import ChatMessage, UsageReport, User
+from onyx.db.models import ChatMessage, ChatSession, Persona, UsageReport, User
 from onyx.db.tasks import (
     delete_open_task,
     get_all_tasks_with_prefix,
@@ -46,78 +45,66 @@ def get_empty_chat_messages_entries__paginated(
 
     Only messages of type USER are returned
     """
-    chat_sessions = fetch_chat_sessions_eagerly_by_time(
-        start=period[0],
-        end=period[1],
-        db_session=db_session,
-        limit=limit,
-        initial_time=initial_time,
+    page = (
+        select(ChatSession.id)
+        .where(ChatSession.time_created.between(period[0], period[1]))
+        .order_by(ChatSession.time_created)
+        .limit(limit)
     )
+    if initial_time:
+        page = page.where(ChatSession.time_created > initial_time)
 
-    message_skeletons: list[ChatMessageSkeleton] = []
-    for chat_session in chat_sessions:
-        flow_type = FlowType.SLACK if chat_session.onyxbot_flow else FlowType.CHAT
-
-        # Group assistant messages by their parent (user) message id. A user
-        # message can have multiple assistant children in multi-model branches
-        # (e.g. "compare models") — we emit one row per branch so every model
-        # invocation is represented in the report.
-        assistant_children_by_parent: dict[int, list[ChatMessage]] = {}
-        for message in chat_session.messages:
-            if (
-                message.message_type == MessageType.ASSISTANT
-                and message.parent_message_id is not None
-            ):
-                assistant_children_by_parent.setdefault(
-                    message.parent_message_id, []
-                ).append(message)
-
-        for message in chat_session.messages:
-            # Only count user messages
-            if message.message_type != MessageType.USER:
-                continue
-
-            user_email = chat_session.user.email if chat_session.user else None
-
-            assistant_name = None
-            if chat_session.persona:
-                assistant_name = chat_session.persona.name
-
-            children = sorted(
-                assistant_children_by_parent.get(message.id, []),
-                key=lambda c: c.id,
-            )
-            # Emit one row per assistant child so multi-model branches each
-            # contribute their own model. If there is no assistant reply
-            # (orphan / errored / still streaming), still emit a row with
-            # llm_model=None so the user prompt is not dropped.
-            paired_assistants: list[ChatMessage | None] = (
-                list(children) if children else [None]
-            )
-
-            for paired_assistant in paired_assistants:
-                llm_model = (
-                    paired_assistant.model_display_name if paired_assistant else None
-                )
-                message_skeletons.append(
-                    ChatMessageSkeleton(
-                        message_id=message.id,
-                        chat_session_id=chat_session.id,
-                        user_id=(
-                            str(chat_session.user_id) if chat_session.user_id else None
-                        ),
-                        flow_type=flow_type,
-                        time_sent=message.time_sent,
-                        assistant_name=assistant_name,
-                        user_email=user_email,
-                        number_of_tokens=message.token_count,
-                        llm_model=llm_model,
-                    )
-                )
-    if len(chat_sessions) == 0:
+    question = aliased(ChatMessage)
+    answer = aliased(ChatMessage)
+    # An outer join keeps a chat without a question, whose time still moves the
+    # page forward. Each answer to a question is one row, so every model that
+    # ran is in the report. A question without an answer is one row too.
+    rows = db_session.execute(
+        select(
+            ChatSession.id.label("chat_session_id"),
+            ChatSession.time_created,
+            ChatSession.user_id,
+            ChatSession.onyxbot_flow,
+            User.email.label("user_email"),  # ty: ignore[unresolved-attribute]
+            Persona.name.label("assistant_name"),
+            question.id.label("message_id"),
+            question.time_sent,
+            question.token_count,
+            answer.model_display_name.label("llm_model"),
+        )
+        .outerjoin(User, ChatSession.user_id == User.id)
+        .outerjoin(Persona, ChatSession.persona_id == Persona.id)
+        .outerjoin(
+            question,
+            (question.chat_session_id == ChatSession.id)
+            & (question.message_type == MessageType.USER),
+        )
+        .outerjoin(
+            answer,
+            (answer.parent_message_id == question.id)
+            & (answer.message_type == MessageType.ASSISTANT),
+        )
+        .where(ChatSession.id.in_(page))
+        .order_by(ChatSession.time_created, ChatSession.id, question.id, answer.id)
+    ).all()
+    if not rows:
         return None, []
 
-    return chat_sessions[-1].time_created, message_skeletons
+    return rows[-1].time_created, [
+        ChatMessageSkeleton(
+            message_id=row.message_id,
+            chat_session_id=row.chat_session_id,
+            user_id=str(row.user_id) if row.user_id else None,
+            flow_type=FlowType.SLACK if row.onyxbot_flow else FlowType.CHAT,
+            time_sent=row.time_sent,
+            assistant_name=row.assistant_name,
+            user_email=row.user_email,
+            number_of_tokens=row.token_count,
+            llm_model=row.llm_model,
+        )
+        for row in rows
+        if row.message_id is not None
+    ]
 
 
 def get_all_empty_chat_message_entries(
