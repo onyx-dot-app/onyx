@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
-from onyx.chat.context_snapshot import StepContext, change_reminders
+from onyx.chat.context_snapshot import StepContext, change_reminders, prefix_files
 from onyx.chat.models import (
     ChatPrompt,
     ChatReminderContext,
@@ -915,7 +915,6 @@ def prepare_prompt(
     search_passage_cache: SearchPassageCache,
     user_info_prompt: SystemMessage | None = None,
     context: StepContext | None = None,
-    session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
     subagent_type_instructions: str | None = None,
@@ -935,7 +934,8 @@ def prepare_prompt(
 
     `context` is the step's chat context (chat/context_snapshot.py): the
     skills catalog and the deferred namespaces of its base snapshot follow
-    the user information, and a reminder tells of each later change."""
+    the user information, its files follow the instructions, and a reminder
+    tells of each later change."""
     replay = (
         step_replay
         if step_replay is not None and len(messages) == step_replay.history_length
@@ -1013,9 +1013,10 @@ def prepare_prompt(
         result.append(custom_agent_prompt.model_copy())
     if subagent_type_instructions is not None:
         result.append(SystemMessage(content=subagent_type_instructions))
-    if session_files_message is not None:
-        # After the instructions, so a new file leaves their cache prefix intact.
-        result.append(session_files_message.model_copy())
+    if context is not None and (files := prefix_files(messages, context)):
+        # After the instructions, so another list leaves their cache prefix
+        # intact. A user message, because it is data.
+        result.append(UserMessage(content=files))
     if context_files and (context_files.file_texts or context_files.image_files):
         result.append(
             _create_context_files_message(context_files, context_file_citations)
