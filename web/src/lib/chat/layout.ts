@@ -56,18 +56,24 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
  * A message is a body and a toolbar. The body is what the message shows
  * above its toolbar: the answer, a notice card, the user's bubble. The body
  * of one message ends 2rem above the body of the next, within a turn and
- * between turns. The toolbar is 2rem (`MESSAGE_ACTION_SIZING`) and takes no
- * room: it is drawn in that 2rem, so a toolbar that shows or hides moves
- * nothing. The agents' answers inside a turn do not follow this rule yet.
- *
- * The toolbar's band: no height, and the toolbar's inset from the message's
- * edge as padding, in logical classes, by side: a reply or a notice (start),
- * the user's message (end).
+ * between turns: the toolbar directly under the body (1.75rem, the height of
+ * its buttons), then `MESSAGE_GAP` (0.25rem). The toolbar is in the flow and
+ * keeps its room whether it shows or not. A message with no toolbar that
+ * another message follows keeps `MESSAGE_TOOLBAR_SLOT`. The agents' answers
+ * inside a turn do not follow this rule yet.
  */
+export const MESSAGE_GAP = 1;
+
+/** The room of a toolbar that is not drawn. */
+export const MESSAGE_TOOLBAR_SLOT = "h-7 shrink-0";
+
+/** The toolbar's inset from the message's edge, as padding in logical
+ * classes, by side: a reply or a notice (start), the user's message (end). */
 export const MESSAGE_TOOLBAR_BAND = {
-  start: "h-0 w-fit ps-2",
-  end: "h-0 w-fit pe-2",
+  start: "w-fit ps-2",
+  end: "w-fit pe-2",
 } as const;
 
-/** Both message toolbars: 2rem of Opal's md controls. */
-export const MESSAGE_ACTION_SIZING = "chat-message-actions h-8 shrink-0";
+/** Both message toolbars: a row of Opal's md controls, as tall as they are.
+ * The minimum holds the row open when it has only the time. */
+export const MESSAGE_ACTION_SIZING = "chat-message-actions min-h-7 shrink-0";

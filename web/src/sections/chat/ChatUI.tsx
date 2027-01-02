@@ -62,7 +62,12 @@ import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollCo
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { Presence } from "@opal/components";
-import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
+import {
+  CHAT_COLUMN_WIDTH,
+  MESSAGE_GAP,
+  MESSAGE_TOOLBAR_SLOT,
+  groupChatTurns,
+} from "@/lib/chat/layout";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 import { useIsSharedChat } from "@/lib/chat/hooks";
@@ -402,7 +407,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-8 w-full"
+          className="flex flex-col gap-1 w-full"
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -432,7 +437,7 @@ const ChatUI = React.memo(function ChatUI({
           </div>
 
           {multiModelResponses && agentLabels && (
-            <div className={cn("w-full self-center -mbe-6", msgWidth)}>
+            <div className={cn("w-full self-center mbe-1", msgWidth)}>
               <AnswerAgentLabel agent={answeringAgent} />
             </div>
           )}
@@ -464,13 +469,13 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "agent_results") {
       // The follow-up continues the turn, as T3 Code shows it: the hidden
       // question takes no room, but keeps its row for the scroll anchor.
-      // `-mb-8` takes back the turn's gap after this empty row, so the
+      // `-mb-1` takes back the turn's gap after this empty row, so the
       // follow-up sits one gap below the answer, not two.
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center -mb-8", msgWidth)}
+          className={cn("w-full self-center -mb-1", msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -571,6 +576,9 @@ const ChatUI = React.memo(function ChatUI({
               contextCompacted={message.contextCompacted}
             />
           )}
+          {/* The agents' results follow: this response has no toolbar, and
+              keeps the room of one. */}
+          {continued && <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />}
           {message.type === "error" && message.packets.length === 0 && (
             <ErrorBanner
               resubmit={canResubmitError ? onResubmit : undefined}
@@ -642,7 +650,7 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-8">
+      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-1">
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {
@@ -661,7 +669,7 @@ const ChatUI = React.memo(function ChatUI({
               data-chat-turn
               justifyContent="start"
               height="fit"
-              gap={8}
+              gap={MESSAGE_GAP}
               className={cn(
                 latest &&
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"

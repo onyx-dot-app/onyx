@@ -85,8 +85,7 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      {/* The band has no height: the toolbar is drawn in the 2rem between
-          this message's body and the next. */}
+      {/* In the flow, directly under the body. */}
       <div className={MESSAGE_TOOLBAR_BAND[align]}>
         <Section
           flexDirection="row"

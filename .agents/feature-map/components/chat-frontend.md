@@ -943,10 +943,12 @@
   toolbar, for a failure that showed no text. The error, usage-limit,
   time-limit and expired-approval cards are each an Opal `MessageCard`. A message is a body (what it shows above its toolbar) and a
   toolbar. The body of one message ends 2rem above the body of the next
-  (`lib/chat/layout.ts`). The toolbar (`MessageFooter`) is 2rem and takes no
-  room: its band has no height, so it is drawn in that 2rem, and a toolbar
-  that shows or hides moves nothing. The agents' answers inside a turn do not
-  follow this rule yet. In a multi-model turn, only the failed panel shows the error. In a
+  (`lib/chat/layout.ts`): the toolbar (`MessageFooter`) directly under the
+  body, 1.75rem by the height of its buttons, then `MESSAGE_GAP` (0.25rem).
+  The toolbar is in the flow and keeps its room whether it shows or not; a
+  response that the agents' results continue has no toolbar and keeps
+  `MESSAGE_TOOLBAR_SLOT`. The agents' answers inside a turn do not follow
+  this rule yet. In a multi-model turn, only the failed panel shows the error. In a
   single-model send, a usage limit shows a banner with the reset time and no
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
