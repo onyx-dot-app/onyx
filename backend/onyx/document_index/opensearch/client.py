@@ -253,6 +253,8 @@ _SEARCH_CONTEXT_MISSING_ERROR_TYPE = "search_context_missing"
 # Rejection by an index/cluster block, e.g. the read_only_allow_delete block
 # OpenSearch applies when disk usage crosses the flood-stage watermark.
 _CLUSTER_BLOCK_ERROR_TYPE = "cluster_block_exception"
+# Rejection of a new index while the cluster setting cluster.blocks.create_index is on.
+_INDEX_CREATION_BLOCK_ERROR_TYPE = "index_create_block_exception"
 # Rejections of a query whose analyzed text exceeds indices.query.bool.max_clause_count.
 # The type appears only in a nested cause, under HTTP 400 or 500.
 _CLAUSE_LIMIT_ERROR_TYPES = frozenset({"too_many_clauses", "too_many_nested_clauses"})
@@ -305,6 +307,19 @@ class OpenSearchIndexWriteBlockedError(Exception):
     a managed service applies under storage or heap pressure). The index is
     still fully readable — callers that can serve degraded may catch this.
     Never raised for a missing index or a blocked index creation."""
+
+
+class OpenSearchIndexCreationBlockedError(Exception):
+    """The cluster accepts no new index. Its answer does not give the reason."""
+
+    def __init__(self, index_name: str) -> None:
+        super().__init__(
+            f"OpenSearch does not accept the new index {index_name}. The usual cause "
+            "is a full disk: by default, OpenSearch blocks new indexes when the disk of "
+            "each node is more than 90% full. Free disk space or use a larger disk. A "
+            "managed service can also do this when its memory is short. If the block "
+            "stays, check the cluster setting cluster.blocks.create_index."
+        )
 
 
 class SummarizedBulkIndexError(BulkIndexError):
@@ -1037,6 +1052,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             settings: The settings for the index to create.
 
         Raises:
+            OpenSearchIndexCreationBlockedError: The cluster accepts no new index.
             Exception: There was an error creating the index.
         """
         body: dict[str, Any] = {
@@ -1045,7 +1061,12 @@ class OpenSearchIndexClient(OpenSearchClient):
         }
         logger.debug("Creating index %s.", self._index_name)
         _NUMBER_OF_SHARDS_BY_INDEX.pop(self._index_name, None)
-        response = self._client.indices.create(index=self._index_name, body=body)
+        try:
+            response = self._client.indices.create(index=self._index_name, body=body)
+        except TransportError as e:
+            if e.error == _INDEX_CREATION_BLOCK_ERROR_TYPE:
+                raise OpenSearchIndexCreationBlockedError(self._index_name) from e
+            raise
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to create index {self._index_name}.")
         response_index = response.get("index", "")

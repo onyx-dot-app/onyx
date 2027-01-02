@@ -46,6 +46,7 @@ from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
 from onyx.document_index.opensearch.client import (
     OpenSearchClient,
+    OpenSearchIndexCreationBlockedError,
     OpenSearchIndexWriteBlockedError,
     wait_for_opensearch_with_timeout,
 )
@@ -261,7 +262,8 @@ def setup_document_index(
     """Sets up the input document index.
 
     Returns False if the setup does not succeed within num_attempts, otherwise
-    returns True.
+    returns True. Raises OpenSearchIndexCreationBlockedError if the cluster still
+    accepts no new index at the last attempt, because that message names the fix.
     """
     # Document index startup is a bit slow, so give it a few seconds.
     WAIT_SECONDS = 5
@@ -297,6 +299,11 @@ def setup_document_index(
                 e,
             )
             return True
+        except OpenSearchIndexCreationBlockedError as e:
+            if x + 1 == num_attempts:
+                raise
+            logger.error("%s Retrying in %s seconds.", e, WAIT_SECONDS)
+            time.sleep(WAIT_SECONDS)
         except Exception:
             logger.exception(
                 "Document index %s setup did not succeed. The relevant service may not be ready yet. Retrying in %s seconds.",
