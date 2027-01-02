@@ -1,22 +1,24 @@
 """Runs and errors an admin marked resolved. A resolution only moves a run out
 of the open failures and errors; the run keeps its status."""
 
+from collections import defaultdict
 from collections.abc import Collection
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
+    Integer,
     and_,
+    any_,
     exists,
     func,
     literal,
     or_,
     select,
-    tuple_,
     update,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from onyx.configs.constants import NotificationType
@@ -312,14 +314,26 @@ def get_resolution_times(
     reopened ones."""
     if not runs:
         return {}
+    ids_by_kind: defaultdict[CCPairRunKind, list[int]] = defaultdict(list)
+    for kind, run_id in runs:
+        ids_by_kind[kind].append(run_id)
     rows = db_session.execute(
         select(
             CCPairRunResolution.run_kind,
             CCPairRunResolution.attempt_id,
             CCPairRunResolution.resolved_at,
         ).where(
-            tuple_(CCPairRunResolution.run_kind, CCPairRunResolution.attempt_id).in_(
-                [(kind.value, run_id) for kind, run_id in runs]
+            # One array per kind. Postgres nests one OR per item of a list of
+            # (kind, id) pairs, and about 8,000 runs then exceed its stack.
+            or_(
+                *(
+                    and_(
+                        CCPairRunResolution.run_kind == kind.value,
+                        CCPairRunResolution.attempt_id
+                        == any_(literal(ids, ARRAY(Integer))),
+                    )
+                    for kind, ids in ids_by_kind.items()
+                )
             ),
             ~_reopened_after_resolution(),
         )
