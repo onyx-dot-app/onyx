@@ -601,9 +601,9 @@ services:
       && cp -a /nginx-templates/. /etc/nginx/conf.d/
       && sed 's/\r$//' /etc/nginx/conf.d/run-nginx.sh > /tmp/run-nginx.sh
       && chmod +x /tmp/run-nginx.sh
-      #!value prod: && /tmp/run-nginx.sh app.conf.template.prod"
-      #!value no-letsencrypt: && /tmp/run-nginx.sh app.conf.template.no-letsencrypt"
-      && /tmp/run-nginx.sh app.conf.template"
+      #!value prod: && exec /tmp/run-nginx.sh app.conf.template.prod"
+      #!value no-letsencrypt: && exec /tmp/run-nginx.sh app.conf.template.no-letsencrypt"
+      && exec /tmp/run-nginx.sh app.conf.template"
     healthcheck:
       test:
         [

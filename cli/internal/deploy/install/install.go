@@ -1266,8 +1266,9 @@ const proxyService = "nginx"
 // its config, and the generated config sets no `resolver`. `up` replaces
 // api_server with a container on a new address but leaves the proxy running,
 // so nginx keeps sending traffic to the address the old container had and
-// answers 502. The proxy's own config reload runs every six hours, so a
-// deployment can serve 502s long after an otherwise clean upgrade.
+// answers 502. Current releases watch the addresses in run-nginx.sh. This
+// reload covers a proxy container from an earlier release, whose own config
+// reload runs every six hours.
 //
 // Best effort: `up` has already succeeded by this point, so a proxy that will
 // not reload is reported and the upgrade still counts as done.
