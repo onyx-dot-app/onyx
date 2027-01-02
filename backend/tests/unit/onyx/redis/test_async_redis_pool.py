@@ -131,9 +131,12 @@ def test_cancelled_requests_give_their_connections_back(
                     group.start_soon(_get, client)
                 await commands.all_in_use.wait()
                 group.cancel_scope.cancel()
+            # Commands that hold all connections again show that none is lost.
+            commands.all_in_use.clear()
+            calls = [asyncio.create_task(_get(client)) for _ in range(20)]
+            await asyncio.wait_for(commands.all_in_use.wait(), timeout=2)
             reply.set()
-            # Without the connections back, these wait until the limit and fail.
-            assert await asyncio.gather(*[_get(client) for _ in range(20)])
+            assert await asyncio.gather(*calls) == [b"value"] * 20
 
     asyncio.run(run())
 
