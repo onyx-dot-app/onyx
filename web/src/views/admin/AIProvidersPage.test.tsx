@@ -195,6 +195,15 @@ describe("AIProvidersPage", () => {
     expect(await screen.findByTestId("azure-edit")).toHaveTextContent("2");
   });
 
+  test("the chat default's provider has the tag of each role left on Chat Default", async () => {
+    render(<AIProvidersPage />);
+    // Memory is unset, so it runs on the chat default (provider 7).
+    expect(await screen.findByText("Default Memory")).toBeInTheDocument();
+    // A role with its own model has one tag, on that model's provider.
+    expect(screen.getAllByText("Default Chat Naming")).toHaveLength(1);
+    expect(screen.getAllByText("Default Search Decision")).toHaveLength(1);
+  });
+
   test("TypeSafe does not prevent the first chat provider becoming default", async () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
