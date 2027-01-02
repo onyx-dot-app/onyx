@@ -25,8 +25,16 @@ from onyx.auth.users import (
     current_limited_user,
     scope_exempt,
 )
+from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
+from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
-from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
+from onyx.configs.constants import (
+    PUBLIC_API_TAGS,
+    FileOrigin,
+    MilestoneRecordType,
+    OnyxCeleryPriority,
+    OnyxCeleryTask,
+)
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
@@ -176,6 +184,23 @@ def _emit_persona_event(
     )
 
 
+def _request_user_file_sync() -> None:
+    """Send the check that writes changed agent links and access of user files to the
+    index. Without it, an agent does not find its files until the next beat."""
+    if DISABLE_VECTOR_DB:
+        return
+    try:
+        client_app.send_task(
+            OnyxCeleryTask.CHECK_FOR_USER_FILE_PROJECT_SYNC,
+            kwargs={"tenant_id": get_current_tenant_id()},
+            priority=OnyxCeleryPriority.HIGH,
+            expires=BEAT_EXPIRES_DEFAULT,
+        )
+    except Exception:
+        # The change is committed, and beat sends the same check.
+        logger.exception("Could not request the user file sync")
+
+
 def _validate_user_knowledge_enabled(
     persona_upsert_request: PersonaUpsertRequest, action: str
 ) -> None:
@@ -286,6 +311,7 @@ def patch_user_persona_public_status(
     except ValueError as e:
         logger.exception("Failed to update persona public status")
         raise OnyxError(OnyxErrorCode.UNAUTHORIZED, str(e))
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,
         user,
@@ -551,6 +577,7 @@ def undelete_persona(
         user=user,
         db_session=db_session,
     )
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,
         user,
@@ -608,6 +635,7 @@ def create_persona(
         user=user,
         db_session=db_session,
     )
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_CREATE,
         user,
@@ -757,6 +785,7 @@ def _save_persona(
     # The persona's default model is baked into the cached LLM provider listing
     # (see onyx/server/manage/llm/provider_cache.py), so edits must drop it.
     invalidate_provider_listing_cache()
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,
         user,
@@ -892,6 +921,7 @@ def share_persona(
     except ValueError as e:
         logger.exception("Failed to share persona")
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,
         user,
@@ -932,6 +962,7 @@ def transfer_persona_ownership_endpoint(
     except (ValueError, NotImplementedError) as e:
         logger.exception("Failed to transfer persona ownership")
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    _request_user_file_sync()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,
         user,
@@ -958,6 +989,7 @@ def leave_persona_shares(
     except ValueError as e:
         logger.exception("Failed to remove user from persona shares")
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
+    _request_user_file_sync()
 
 
 @basic_router.delete("/{persona_id}", tags=PUBLIC_API_TAGS)
@@ -1011,6 +1043,7 @@ def delete_persona(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "You can only delete agents you created.",
         ) from e
+    _request_user_file_sync()
     _emit_persona_event(AuditAction.PERSONA_DELETE, user, persona_id)
 
 

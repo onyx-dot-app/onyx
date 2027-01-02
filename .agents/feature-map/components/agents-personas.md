@@ -308,7 +308,8 @@ agents. `get_personas_by_ids` applies no access filter.
 the agent's audience in its index ACL. Each write that changes the audience
 (share, publish, transfer, leave, delete, restore, file attach) sets
 `UserFile.needs_persona_sync`, with one gap (see Known issues). A background task then rewrites the chunk
-metadata ([[file-store-and-user-files]]).
+metadata ([[file-store-and-user-files]]). The agent routes send the check that
+finds these files, so an agent does not wait for the beat to find its own files.
 
 **Which agents are on.** `backend/onyx/db/persona_access.py` applies the
 plugin rule to agents with the helpers of `backend/onyx/db/plugin_access.py`.
