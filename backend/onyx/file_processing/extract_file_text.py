@@ -52,7 +52,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.process_isolation import IsolatedProcessError, run_in_isolated_process
 
 if TYPE_CHECKING:
-    from markitdown import MarkItDown
+    from markitdown import DocumentConverter, MarkItDown, StreamInfo
 logger = setup_logger()
 
 # A PDF font without a Unicode map gives private use code points, not text.
@@ -109,6 +109,25 @@ def get_markitdown_converter() -> "MarkItDown":
         )
         _MARKITDOWN_CONVERTER = MarkItDown(enable_plugins=False)
     return _MARKITDOWN_CONVERTER
+
+
+def _convert_office_file(
+    file: IO[Any], converter_type: type["DocumentConverter"], stream_info: "StreamInfo"
+) -> str:
+    """The Markdown of a file whose type is known. `MarkItDown.convert` runs a
+    neural network on each file to guess the type, so it is only the fallback,
+    for a file that is not what its type says."""
+    md = get_markitdown_converter()
+    stream = to_bytesio(file)
+    start = stream.tell()
+    try:
+        markdown = converter_type().convert(stream, stream_info).markdown
+    except Exception:
+        stream.seek(start)
+        return md.convert(stream, stream_info=stream_info).markdown
+    # The same cleanup as in `MarkItDown.convert`.
+    lines = [line.rstrip() for line in re.split(r"\r?\n", markdown)]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
 def is_text_file(file: IO[bytes]) -> bool:
@@ -450,17 +469,17 @@ def read_docx_file(
     of avoiding materializing the list of images in memory.
     The images list returned is empty in this case.
     """
-    md = get_markitdown_converter()
     from markitdown import (
         FileConversionException,
         StreamInfo,
         UnsupportedFormatException,
     )
+    from markitdown.converters import DocxConverter
 
     assert_zip_container_within_limits(file)
     try:
-        doc = md.convert(
-            to_bytesio(file), stream_info=StreamInfo(mimetype=WORD_PROCESSING_MIME_TYPE)
+        text = _convert_office_file(
+            file, DocxConverter, StreamInfo(mimetype=WORD_PROCESSING_MIME_TYPE)
         )
     except (
         BadZipFile,
@@ -486,14 +505,14 @@ def read_docx_file(
 
     if extract_images:
         if image_callback is None:
-            return doc.markdown, list(extract_docx_images(to_bytesio(file)))
+            return text, list(extract_docx_images(to_bytesio(file)))
         # If a callback is provided, iterate and stream images without accumulating
         try:
             for img_file_bytes, img_file_name in extract_docx_images(to_bytesio(file)):
                 image_callback(img_file_bytes, img_file_name)
         except Exception:
             logger.exception("Failed to stream docx images")
-    return doc.markdown, []
+    return text, []
 
 
 def extract_pptx_images(pptx_bytes: IO[Any]) -> Iterator[tuple[bytes, str]]:
@@ -512,19 +531,19 @@ def extract_pptx_images(pptx_bytes: IO[Any]) -> Iterator[tuple[bytes, str]]:
 
 
 def pptx_to_text(file: IO[Any], file_name: str = "") -> str:
-    md = get_markitdown_converter()
     from markitdown import (
         FileConversionException,
         StreamInfo,
         UnsupportedFormatException,
     )
+    from markitdown.converters import PptxConverter
 
     stream_info = StreamInfo(
         mimetype=PRESENTATION_MIME_TYPE, filename=file_name or None, extension=".pptx"
     )
     assert_zip_container_within_limits(file)
     try:
-        presentation = md.convert(to_bytesio(file), stream_info=stream_info)
+        return _convert_office_file(file, PptxConverter, stream_info)
     except (
         BadZipFile,
         ValueError,
@@ -534,7 +553,6 @@ def pptx_to_text(file: IO[Any], file_name: str = "") -> str:
         error_str = f"Failed to extract text from {file_name or 'pptx file'}: {e}"
         logger.warning(error_str)
         return ""
-    return presentation.markdown
 
 
 def read_pptx_file(

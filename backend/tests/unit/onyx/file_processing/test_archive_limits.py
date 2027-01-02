@@ -94,7 +94,7 @@ def test_office_text_preflight_stops_converter(
     with patch.object(extraction, "get_markitdown_converter") as converter:
         with pytest.raises(ValueError, match="too large"):
             reader(buffer)
-        converter.return_value.convert.assert_not_called()
+        converter.assert_not_called()
     assert buffer.tell() == 2
 
 
