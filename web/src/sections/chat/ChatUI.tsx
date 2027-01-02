@@ -65,6 +65,8 @@ import { Presence } from "@opal/components";
 import {
   CHAT_COLUMN_WIDTH,
   MESSAGE_GAP,
+  MESSAGE_GAP_CLASS,
+  MESSAGE_GAP_UNDO_CLASS,
   MESSAGE_TOOLBAR_SLOT,
   groupChatTurns,
 } from "@/lib/chat/layout";
@@ -407,7 +409,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-1 w-full"
+          className={cn("flex flex-col w-full", MESSAGE_GAP_CLASS)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -437,7 +439,7 @@ const ChatUI = React.memo(function ChatUI({
           </div>
 
           {multiModelResponses && agentLabels && (
-            <div className={cn("w-full self-center mbe-1", msgWidth)}>
+            <div className={cn("w-full self-center -mbe-4.5", msgWidth)}>
               <AnswerAgentLabel agent={answeringAgent} />
             </div>
           )}
@@ -469,13 +471,13 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "agent_results") {
       // The follow-up continues the turn, as T3 Code shows it: the hidden
       // question takes no room, but keeps its row for the scroll anchor.
-      // `-mb-1` takes back the turn's gap after this empty row, so the
+      // The margin takes back the turn's gap after this empty row, so the
       // follow-up sits one gap below the answer, not two.
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center -mb-1", msgWidth)}
+          className={cn("w-full self-center", MESSAGE_GAP_UNDO_CLASS, msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -650,7 +652,12 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-1">
+      <div
+        className={cn(
+          "flex flex-col w-full h-full pt-4 pb-8",
+          MESSAGE_GAP_CLASS
+        )}
+      >
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {

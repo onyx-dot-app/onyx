@@ -85,7 +85,7 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      {/* In the flow, directly under the body. */}
+      {/* In the flow, under the body, after the lead. */}
       <div className={MESSAGE_TOOLBAR_BAND[align]}>
         <Section
           flexDirection="row"

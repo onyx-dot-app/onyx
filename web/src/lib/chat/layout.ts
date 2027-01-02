@@ -55,23 +55,35 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
 /**
  * A message is a body and a toolbar. The body is what the message shows
  * above its toolbar: the answer, a notice card, the user's bubble. The body
- * of one message ends 2rem above the body of the next, within a turn and
- * between turns: the toolbar directly under the body (1.75rem, the height of
- * its buttons), then `MESSAGE_GAP` (0.25rem). The toolbar is in the flow and
- * keeps its room whether it shows or not. A message with no toolbar that
- * another message follows keeps `MESSAGE_TOOLBAR_SLOT`. The agents' answers
- * inside a turn do not follow this rule yet.
+ * of one message ends 4rem above the body of the next, within a turn and
+ * between turns:
+ *
+ *   0.625rem  the lead between the body and its toolbar
+ *   1.75rem   the toolbar, by the height of its buttons
+ *   1.625rem  `MESSAGE_GAP`, the space after it
+ *
+ * The toolbar is in the flow and keeps its room whether it shows or not. A
+ * message with no toolbar that another message follows keeps
+ * `MESSAGE_TOOLBAR_SLOT`. The agents' answers inside a turn do not follow
+ * this rule yet.
  */
-export const MESSAGE_GAP = 1;
+export const MESSAGE_GAP = 6.5;
 
-/** The room of a toolbar that is not drawn. */
-export const MESSAGE_TOOLBAR_SLOT = "h-7 shrink-0";
+/** `MESSAGE_GAP` as a class, where the rows are not in a `Section`. */
+export const MESSAGE_GAP_CLASS = "gap-6.5";
 
-/** The toolbar's inset from the message's edge, as padding in logical
- * classes, by side: a reply or a notice (start), the user's message (end). */
+/** Takes back one `MESSAGE_GAP` after a row that shows nothing. */
+export const MESSAGE_GAP_UNDO_CLASS = "-mb-6.5";
+
+/** The room of a toolbar that is not drawn: the lead and the toolbar. */
+export const MESSAGE_TOOLBAR_SLOT = "h-9.5 shrink-0";
+
+/** The lead above the toolbar and its inset from the message's edge, as
+ * padding in logical classes, by side: a reply or a notice (start), the
+ * user's message (end). */
 export const MESSAGE_TOOLBAR_BAND = {
-  start: "w-fit ps-2",
-  end: "w-fit pe-2",
+  start: "w-fit pt-2.5 ps-2",
+  end: "w-fit pt-2.5 pe-2",
 } as const;
 
 /** Both message toolbars: a row of Opal's md controls, as tall as they are.
