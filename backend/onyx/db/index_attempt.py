@@ -608,12 +608,14 @@ def mark_attempt_interrupted(
 ) -> None:
     """Terminal-but-resumable: worker stopped mid-run by infrastructure, not by an
     error. Distinct from FAILED (so it doesn't trip the repeated-error auto-pause)
-    and from CANCELED (so the UI doesn't imply a user did it)."""
+    and from CANCELED (so the UI doesn't imply a user did it). A run that a person had
+    asked to cancel becomes CANCELED instead."""
     try:
         attempt = db_session.execute(
             select(IndexAttempt)
             .where(IndexAttempt.id == index_attempt_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one()
 
         # Re-check under the lock: another writer (e.g. the subprocess finishing
@@ -624,7 +626,12 @@ def mark_attempt_interrupted(
 
         if not attempt.time_started:
             attempt.time_started = datetime.now(timezone.utc)
-        attempt.status = IndexingStatus.INTERRUPTED
+        # A run that a person cancelled must not resume.
+        attempt.status = (
+            IndexingStatus.CANCELED
+            if attempt.cancellation_requested
+            else IndexingStatus.INTERRUPTED
+        )
         attempt.time_finished = datetime.now(timezone.utc)
         attempt.error_msg = reason
         attempt.celery_task_id = None

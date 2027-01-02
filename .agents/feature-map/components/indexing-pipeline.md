@@ -216,7 +216,9 @@ cancel sets `IndexAttempt.cancellation_requested`, which docfetching and the
 monitor poll. The watchdog kills the spawned process when its RSS passes
 `INDEXING_WORKER_MEMORY_LIMIT_MB` (before the kernel OOM killer takes the pod)
 or another writer sets a terminal status. It marks the attempt `INTERRUPTED` on
-worker shutdown.
+worker shutdown, or `CANCELED` when an admin had asked for a cancel. `should_index`
+makes a connector without a refresh interval due after an `INTERRUPTED` run, except
+a full re-index.
 
 **Checkpoints and reissue.** `background/indexing/checkpointing_utils.py:get_latest_valid_checkpoint`
 reuses the checkpoint of a recent failed, canceled or interrupted attempt with
