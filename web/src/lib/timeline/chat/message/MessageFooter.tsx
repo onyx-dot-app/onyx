@@ -7,7 +7,7 @@ import { Text, Hoverable } from "@opal/components";
 import { messageTime } from "@opal/time";
 import { richNodes } from "@opal/utils";
 import { cn } from "@opal/utils";
-import { MESSAGE_ACTION_SIZING } from "@/lib/chat/layout";
+import { MESSAGE_ACTION_SIZING, MESSAGE_TOOLBAR_BAND } from "@/lib/chat/layout";
 
 /** A message's time, the same for every message: the clock time, and the
  *  date for a message before today, with the full date in a tooltip. */
@@ -72,7 +72,11 @@ export default function MessageFooter({
   // The time shows on hover only, even where the toolbar stays.
   const time = timeSent && (
     <Hoverable.Item group="message" variant="appear-on-hover">
-      <MessageTime timeSent={timeSent} />
+      {/* The time's own inset: 0.25rem each side, so that alone in the band
+          its text starts on the rail of the action icons. */}
+      <Section padding={[0, 1]} width="fit" height="fit">
+        <MessageTime timeSent={timeSent} />
+      </Section>
     </Hoverable.Item>
   );
   return (
@@ -81,42 +85,38 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      <Section
-        flexDirection="row"
-        justifyContent={align}
-        alignItems="center"
-        width="fit"
-        height="fit"
-        // The time keeps 0.5rem from the actions before it and the items after
-        // it; the actions sit closer together in their own group.
-        gap={2}
-        id={id}
-        data-testid={testId}
-        // Every toolbar but the user's punches in by 0.5rem, at the line's
-        // start in either direction: Section's padding is physical.
-        className={cn(
-          MESSAGE_ACTION_SIZING,
-          // Under a reply the band sits 0.625rem lower, inside the gap to
-          // the next message, which stays 4rem.
-          align === "start" && "ms-2 mt-2.5 -mb-2.5",
-          className
-        )}
-      >
-        {align === "end" && time}
-        {children && (
-          <Section
-            flexDirection="row"
-            alignItems="center"
-            width="fit"
-            height="fit"
-            gap={0.5}
-          >
-            {children}
-          </Section>
-        )}
-        {trailing}
-        {align === "start" && time}
-      </Section>
+      {/* In the flow, under the body. The column that holds both sets the
+          lead between them, as its gap. */}
+      <div className={MESSAGE_TOOLBAR_BAND[align]}>
+        <Section
+          flexDirection="row"
+          justifyContent={align}
+          alignItems="center"
+          width="fit"
+          height="fit"
+          // The time keeps 0.5rem from the actions before it and the items after
+          // it; the actions sit closer together in their own group.
+          gap={2}
+          id={id}
+          data-testid={testId}
+          className={cn(MESSAGE_ACTION_SIZING, className)}
+        >
+          {align === "end" && time}
+          {children && (
+            <Section
+              flexDirection="row"
+              alignItems="center"
+              width="fit"
+              height="fit"
+              gap={0.5}
+            >
+              {children}
+            </Section>
+          )}
+          {trailing}
+          {align === "start" && time}
+        </Section>
+      </div>
     </Hoverable.Item>
   );
 }

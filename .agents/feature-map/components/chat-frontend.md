@@ -915,7 +915,7 @@
   feedback and regenerate and shows the answer's own model, `HumanMessage`
   hides edit and its version switch, `AgentMessage` hides its version switch,
   `MultiModelResponseView` is read-only (equal-width panels, no pick),
-  `ErrorBanner` hides retry, and approval requests and questions read "Waiting
+  `ErrorBanner` hides Regenerate, and approval requests and questions read "Waiting
   for the owner". Copy, read aloud, citations, Sources and Files work. The
   scroller keeps its place under `shared:{id}`, apart from the owner's view of
   the chat.
@@ -936,16 +936,28 @@
   exists, and answers show no rating buttons. The `/` picker lists no built-in skill. Leaving the chat, reloading or
   closing the tab ends it. If an explicit exit fails, an error shows and the user stays in
   the chat to retry.
-- **When a send fails**, the partial answer stays and an error banner follows
-  it. In a multi-model turn, only the failed panel shows the error. In a
+- **When a send fails**, the partial answer stays and an error card follows
+  it, then the toolbar: every response ends with its toolbar. The card
+  (`lib/timeline/chat/message/ErrorBanner.tsx:ErrorCard`) is the last item of
+  `AgentMessage` (its `failure` prop); `ErrorBanner` is the card with its own
+  toolbar, for a failure that showed no text. The error, usage-limit,
+  time-limit and expired-approval cards are each an Opal `MessageCard`. A message is a body (what it shows above its toolbar) and a
+  toolbar. The body of one message ends 4rem above the body of the next
+  (`lib/chat/layout.ts`): a 0.5rem lead (`MESSAGE_TOOLBAR_LEAD`, the gap of the column that holds the body and the toolbar), the toolbar (`MessageFooter`,
+  1.75rem by the height of its buttons), then `MESSAGE_GAP` (1.75rem). The
+  toolbar is in the flow, with padding and no margin or translate, and keeps
+  its room whether it shows or not; a response that the agents' results
+  continue has no toolbar and keeps `MESSAGE_TOOLBAR_SLOT`. The agents'
+  answers inside a turn do not follow this rule yet. In a multi-model turn, only the failed panel shows the error. In a
   single-model send, a usage limit shows a banner with the reset time and no
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
   after it. The model sees the question and the saved partial answer. While
-  the failed answer is the latest message, its banner offers **Retry**.
+  the failed answer is the latest message, its toolbar offers **Regenerate**;
+  there is no Retry button.
   It sends a new copy of the question as a sibling branch, and the failed turn
-  moves to the hidden branch. After a later message, the banner has no
-  **Retry**.
+  moves to the hidden branch. After a later message, the toolbar has no
+  **Regenerate**.
 - **When the server rejects a send before it saves the question** (an HTTP
   error, a usage limit or a setup error, with no message IDs), nothing of the
   turn stays in the chat. The tree returns to its state before the send, the

@@ -16,7 +16,10 @@ import type { MessageTreeState } from "@/app/app/services/messageTree";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
+import {
+  ErrorBanner,
+  type ErrorCardProps,
+} from "@/lib/timeline/chat/message/ErrorBanner";
 import type { MinimalAgent } from "@/lib/agents/types";
 import AnswerAgentLabel, {
   withLoadableImage,
@@ -59,7 +62,14 @@ import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollCo
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { Presence } from "@opal/components";
-import { CHAT_COLUMN_WIDTH, groupChatTurns } from "@/lib/chat/layout";
+import {
+  CHAT_COLUMN_WIDTH,
+  MESSAGE_GAP,
+  MESSAGE_GAP_CLASS,
+  MESSAGE_GAP_UNDO_CLASS,
+  MESSAGE_TOOLBAR_SLOT,
+  groupChatTurns,
+} from "@/lib/chat/layout";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 import { useIsSharedChat } from "@/lib/chat/hooks";
@@ -82,6 +92,19 @@ const SAVED_ROW_NEIGHBORS = 4;
 // Stable fallbacks to avoid changing prop identities on each render
 const EMPTY_DOCS: OnyxDocument[] = [];
 const EMPTY_CHILDREN_IDS: number[] = [];
+
+/** The error of a response that failed after some of it showed. */
+function failureOf(message: Message): ErrorCardProps | undefined {
+  if (message.type !== "error" || message.packets.length === 0) {
+    return undefined;
+  }
+  return {
+    error: message.errorMessage ?? "",
+    errorCode: message.errorCode ?? undefined,
+    details: message.errorDetails ?? undefined,
+    stackTrace: message.stackTrace,
+  };
+}
 
 function setScrollTop(root: HTMLElement, top: number) {
   root.scrollTop = top;
@@ -386,7 +409,7 @@ const ChatUI = React.memo(function ChatUI({
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className="flex flex-col gap-8 w-full"
+          className={cn("flex flex-col w-full", MESSAGE_GAP_CLASS)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -416,7 +439,7 @@ const ChatUI = React.memo(function ChatUI({
           </div>
 
           {multiModelResponses && agentLabels && (
-            <div className={cn("w-full self-center -mbe-6", msgWidth)}>
+            <div className={cn("w-full self-center -mbe-5", msgWidth)}>
               <AnswerAgentLabel agent={answeringAgent} />
             </div>
           )}
@@ -448,13 +471,13 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "agent_results") {
       // The follow-up continues the turn, as T3 Code shows it: the hidden
       // question takes no room, but keeps its row for the scroll anchor.
-      // `-mb-8` takes back the turn's gap after this empty row, so the
+      // The margin takes back the turn's gap after this empty row, so the
       // follow-up sits one gap below the answer, not two.
       return (
         <WindowedRow
           id={messageReactComponentKey}
           key={messageReactComponentKey}
-          className={cn("w-full self-center -mb-8", msgWidth)}
+          className={cn("w-full self-center", MESSAGE_GAP_UNDO_CLASS, msgWidth)}
           pinned={pinned}
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
@@ -542,20 +565,23 @@ const ChatUI = React.memo(function ChatUI({
               }
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
-              // A failed response keeps its toolbar under its text; the error
-              // follows the toolbar.
               // A response that its agents' results continue has no toolbar.
               timeSent={
                 continued || pendingFooter ? undefined : message.timeSent
               }
               hideFooter={replaying || continued || pendingFooter}
-              followedByNotice={message.type === "error"}
+              // A response that failed after some of it showed ends with the
+              // error's card, before its toolbar.
+              failure={failureOf(message)}
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
               contextCompacted={message.contextCompacted}
             />
           )}
-          {message.type === "error" && (
+          {/* The agents' results follow: this response has no toolbar, and
+              keeps the room of one. */}
+          {continued && <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />}
+          {message.type === "error" && message.packets.length === 0 && (
             <ErrorBanner
               resubmit={canResubmitError ? onResubmit : undefined}
               error={message.errorMessage ?? ""}
@@ -563,11 +589,7 @@ const ChatUI = React.memo(function ChatUI({
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
               stackTrace={message.stackTrace}
-              // With response text above, that text's toolbar has the time.
-              timeSent={
-                message.packets.length > 0 ? undefined : message.timeSent
-              }
-              hideFooter={message.packets.length > 0}
+              timeSent={message.timeSent}
               alwaysShowFooter={i === messages.length - 1}
             />
           )}
@@ -630,7 +652,12 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-8">
+      <div
+        className={cn(
+          "flex flex-col w-full h-full pt-4 pb-8",
+          MESSAGE_GAP_CLASS
+        )}
+      >
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {
@@ -649,7 +676,7 @@ const ChatUI = React.memo(function ChatUI({
               data-chat-turn
               justifyContent="start"
               height="fit"
-              gap={8}
+              gap={MESSAGE_GAP}
               className={cn(
                 latest &&
                   "min-h-[calc(100cqh-3rem-var(--app-composer-height,0px))]"

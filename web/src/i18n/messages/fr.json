@@ -12500,11 +12500,6 @@
           "text": "Les autres modèles restent disponibles."
         }
       },
-      "resubmit": {
-        "regenerateButton": {
-          "label": "Réessayer"
-        }
-      },
       "text": {
         "thinkingPlaceholder": {
           "text": "Réflexion..."

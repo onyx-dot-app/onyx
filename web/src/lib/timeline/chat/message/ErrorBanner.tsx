@@ -1,22 +1,13 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import type { IconFunctionComponent } from "@opal/types";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { SvgChevronDown, SvgChevronRight, SvgRefreshCw } from "@opal/icons";
 import {
   Button,
   CopyButton,
-  Divider,
   MessageCard,
   Text,
   Hoverable,
 } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import {
   getErrorIcon,
   getErrorTitle,
@@ -29,6 +20,7 @@ import {
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { salesHandoffParts } from "@/lib/playground-sales/utils";
 import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
+import { MESSAGE_TOOLBAR_LEAD } from "@/lib/chat/layout";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { useTranslations } from "next-intl";
 import { useIsSharedChat } from "@/lib/chat/hooks";
@@ -171,12 +163,24 @@ function RateLimitDetailLines({ details }: { details: RateLimitDetails }) {
   );
 }
 
-function StackTrace({ stackTrace }: { stackTrace: string }) {
+interface StackTraceProps {
+  stackTrace: string;
+  /** The whole error as text. The trace is long, and no toolbar copies it. */
+  copyText: string;
+}
+
+function StackTrace({ stackTrace, copyText }: StackTraceProps) {
   const t = useTranslations("chat.messages");
   const [expanded, setExpanded] = useState(false);
   return (
     <Section alignItems="stretch" gap={0.5} height="fit">
-      <Section alignItems="start" height="fit">
+      <Section
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="center"
+        gap={0.5}
+        height="fit"
+      >
         <Button
           prominence="tertiary"
           size="sm"
@@ -185,6 +189,12 @@ function StackTrace({ stackTrace }: { stackTrace: string }) {
         >
           {t("errorBanner.stackTraceButton.label")}
         </Button>
+        <CopyButton
+          prominence="tertiary"
+          size="sm"
+          getCopyText={() => copyText}
+          data-testid="chat-error-banner/copy-button"
+        />
       </Section>
       {expanded && (
         <div className="max-h-48 overflow-auto whitespace-pre-wrap rounded-08 border border-border-01 bg-background-tint-01 p-3">
@@ -197,91 +207,6 @@ function StackTrace({ stackTrace }: { stackTrace: string }) {
   );
 }
 
-interface FailedResponseProps {
-  icon: IconFunctionComponent;
-  title: string;
-  error: string;
-  /** The model and the tool, when known. */
-  details?: ReactNode;
-  stackTrace?: string;
-  /** Sends the message again; without it there is no Retry. */
-  onRetry?: () => void;
-}
-
-/**
- * A response that stopped on an error: the error in a card with the error
- * message colors, then the way to try again. The card's icon sits on the step icon rail and its text on the step text rail.
- */
-function FailedResponse({
-  icon: Icon,
-  title,
-  error,
-  details,
-  stackTrace,
-  onRetry,
-}: FailedResponseProps) {
-  const t = useTranslations("chat.messages");
-  return (
-    <Section gap={1} alignItems="stretch" height="fit">
-      <div className="rounded-16 border border-status-error-02 bg-status-error-00 p-[calc(0.25rem-1px)]">
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="start"
-          gap={2.5}
-          padding={2}
-          height="fit"
-        >
-          <Section width={1.25} height={1.25} shrink={false}>
-            <Icon aria-hidden size={16} className="stroke-status-error-05" />
-          </Section>
-          <Section
-            justifyContent="start"
-            alignItems="stretch"
-            gap={0}
-            height="fit"
-            grow={1}
-          >
-            <Text as="p" font="main-ui-action" color="text-04">
-              {title}
-            </Text>
-            {error && (
-              <Text
-                as="p"
-                font="secondary-body"
-                color="text-03"
-                wordWrap="wrap-anywhere"
-              >
-                {error}
-              </Text>
-            )}
-            {(details || stackTrace) && (
-              <>
-                <Divider paddingParallel={0} paddingPerpendicular={2} />
-                <Section gap={1} alignItems="stretch" height="fit">
-                  {details && (
-                    <Section gap={0} alignItems="start" height="fit">
-                      {details}
-                    </Section>
-                  )}
-                  {stackTrace && <StackTrace stackTrace={stackTrace} />}
-                </Section>
-              </>
-            )}
-          </Section>
-        </Section>
-      </div>
-      {onRetry && (
-        <Section height="fit" padding={1}>
-          <Button icon={SvgRefreshCw} onClick={onRetry}>
-            {t("resubmit.regenerateButton.label")}
-          </Button>
-        </Section>
-      )}
-    </Section>
-  );
-}
-
 /** What the server says about an error: the rate limit's fields, and the
  *  model's provider and the tool, when known. */
 type ErrorDetails = RateLimitDetails & {
@@ -289,39 +214,26 @@ type ErrorDetails = RateLimitDetails & {
   tool_name?: string;
 };
 
-interface ErrorBannerProps {
+export interface ErrorCardProps {
   error: string;
   errorCode?: string;
-  isRetryable?: boolean;
   details?: ErrorDetails;
   stackTrace?: string | null;
-  resubmit?: () => void;
-  /** When the failed response was sent; its toolbar shows it. */
-  timeSent?: string;
-  /** Show the toolbar at rest, as on the latest message. */
-  alwaysShowFooter?: boolean;
-  /** True under response text, whose own toolbar comes first. An error with
-   * a stack trace still shows its Copy. */
-  hideFooter?: boolean;
 }
 
 /**
- * A response that failed: an error card with a title for the error's code,
- * the server's message, and below it the model, the tool, a rate limit's
- * reset time and the stack trace, when known. A retryable error that can be
- * sent again offers Retry.
+ * The card of a response that failed: a title for the error's code, the
+ * server's message, and below it the model, the tool, a rate limit's reset
+ * time and the stack trace, when known. It has no toolbar: under response
+ * text the response's toolbar follows it, and `ErrorBanner` adds one where
+ * there is no text.
  */
-export function ErrorBanner({
+export function ErrorCard({
   error,
   errorCode,
-  isRetryable = true,
   details,
   stackTrace,
-  resubmit,
-  timeSent,
-  alwaysShowFooter = false,
-  hideFooter = false,
-}: ErrorBannerProps) {
+}: ErrorCardProps) {
   const t = useTranslations("chat.messages");
   const title = getErrorTitle(errorCode, {
     RATE_LIMIT: t("errorBanner.rateLimitExceeded.title"),
@@ -370,11 +282,6 @@ export function ErrorBanner({
     </>
   );
   const hasDetails = rateLimited || Boolean(model || toolName || stackTrace);
-
-  // Only the owner retries a shared chat's failed answer.
-  const shared = useIsSharedChat();
-  const canRegenerate =
-    isRetryable && Boolean(resubmit) && !rateLimited && !shared;
   // The whole error as text, as a report of it needs: its title, message,
   // model or tool, and stack trace.
   const copyText = [title, error, modelLine, toolLine, stackTrace]
@@ -384,63 +291,83 @@ export function ErrorBanner({
     error || (rateLimited ? t("rateLimitBanner.defaultError.text") : "");
 
   return (
+    <div data-testid="chat-error-banner">
+      {/* Screen readers hear a new failure once: the card itself has no
+          role, and its details hold a countdown that ticks. */}
+      <div role="alert" className="sr-only">
+        <Text as="p">{description ? `${title}. ${description}` : title}</Text>
+      </div>
+      <MessageCard
+        variant="error"
+        outerPadding={1}
+        innerPadding={1}
+        icon={getErrorIcon(errorCode)}
+        title={title}
+        description={description}
+        bottomChildren={
+          hasDetails ? (
+            <Section alignItems="stretch" gap={0.25} height="fit">
+              {detailLines}
+              {stackTrace && !rateLimited && (
+                <StackTrace stackTrace={stackTrace} copyText={copyText} />
+              )}
+            </Section>
+          ) : undefined
+        }
+      />
+    </div>
+  );
+}
+
+interface ErrorBannerProps extends ErrorCardProps {
+  isRetryable?: boolean;
+  resubmit?: () => void;
+  /** When the failed response was sent; its toolbar shows it. */
+  timeSent?: string;
+  /** Show the toolbar at rest, as on the latest message. */
+  alwaysShowFooter?: boolean;
+}
+
+/**
+ * A response that failed before it showed any text: the error card, then the
+ * toolbar, as after every response. A retryable error that can be sent again
+ * has Regenerate there.
+ */
+export function ErrorBanner({
+  isRetryable = true,
+  resubmit,
+  timeSent,
+  alwaysShowFooter = false,
+  ...card
+}: ErrorBannerProps) {
+  const t = useTranslations("chat.messages");
+  // Only the owner sends a shared chat's failed message again. A usage limit
+  // fails again until it resets.
+  const shared = useIsSharedChat();
+  const canRegenerate =
+    isRetryable &&
+    Boolean(resubmit) &&
+    card.errorCode !== RATE_LIMITED_ERROR_CODE &&
+    !shared;
+
+  return (
     <Hoverable.Root group="message">
-      {/* The response toolbar above hangs 0.625rem below its message; the
-          card keeps 0.75rem from it. */}
-      <div className={cn("relative w-full", hideFooter && "pt-5.5")}>
-        <div data-testid="chat-error-banner">
-          {/* Screen readers hear a new failure once: the card itself has no
-              role, and its details hold a countdown that ticks. */}
-          <div role="alert" className="sr-only">
-            <Text as="p">
-              {description ? `${title}. ${description}` : title}
-            </Text>
-          </div>
-          {rateLimited ? (
-            <MessageCard
-              variant="error"
-              outerPadding={1}
-              innerPadding={1}
-              icon={getErrorIcon(errorCode)}
-              title={title}
-              description={description}
-              bottomChildren={
-                hasDetails ? (
-                  <Section alignItems="stretch" gap={0.25} height="fit">
-                    {detailLines}
-                    {stackTrace && !rateLimited && (
-                      <StackTrace stackTrace={stackTrace} />
-                    )}
-                  </Section>
-                ) : undefined
-              }
-            />
-          ) : (
-            <FailedResponse
-              icon={getErrorIcon(errorCode)}
-              title={title}
-              error={description}
-              details={hasDetails ? detailLines : undefined}
-              stackTrace={stackTrace ?? undefined}
-              onRetry={canRegenerate ? resubmit : undefined}
+      <Section alignItems="stretch" gap={MESSAGE_TOOLBAR_LEAD} height="fit">
+        <ErrorCard {...card} />
+        <MessageFooter timeSent={timeSent} alwaysShow={alwaysShowFooter}>
+          {canRegenerate && (
+            <Button
+              prominence="tertiary"
+              icon={SvgRefreshCw}
+              size="md"
+              tooltip={t("toolbar.regenerateButton.tooltip")}
+              aria-label={t("toolbar.regenerateButton.tooltip")}
+              onClick={resubmit}
+              data-testid="chat-error-banner/regenerate"
             />
           )}
-        </div>
-        {/* Only an error with a stack trace has its own Copy: the trace is
-            long, and no other toolbar copies it. */}
-        {(!hideFooter || stackTrace) && (
-          <MessageFooter timeSent={timeSent} alwaysShow={alwaysShowFooter}>
-            {stackTrace && (
-              <CopyButton
-                prominence="tertiary"
-                size="sm"
-                getCopyText={() => copyText}
-                data-testid="chat-error-banner/copy-button"
-              />
-            )}
-          </MessageFooter>
-        )}
-      </div>
+        </MessageFooter>
+      </Section>
     </Hoverable.Root>
   );
 }

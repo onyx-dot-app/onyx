@@ -52,11 +52,42 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
   return turns;
 }
 
-/** Messages sit 4rem apart, within a turn and between turns: each message's
- * toolbar band (2rem, `MESSAGE_ACTION_SIZING`) plus the 2rem gap after it. A
- * message without a toolbar keeps an empty band of the same height. */
-export const MESSAGE_TOOLBAR_SLOT = "h-8 shrink-0";
+/**
+ * A message is a body and a toolbar. The body is what the message shows
+ * above its toolbar: the answer, a notice card, the user's bubble. The body
+ * of one message ends 4rem above the body of the next, within a turn and
+ * between turns:
+ *
+ *   0.5rem    `MESSAGE_TOOLBAR_LEAD`, between the body and its toolbar
+ *   1.75rem   the toolbar, by the height of its buttons
+ *   1.75rem   `MESSAGE_GAP`, the space after it
+ *
+ * The toolbar is in the flow and keeps its room whether it shows or not. A
+ * message with no toolbar that another message follows keeps
+ * `MESSAGE_TOOLBAR_SLOT`. The agents' answers inside a turn do not follow
+ * this rule yet.
+ */
+export const MESSAGE_GAP = 7;
 
-/** Both message toolbars: a 2rem band (`MESSAGE_TOOLBAR_SLOT`) of Opal's
- * md controls. */
-export const MESSAGE_ACTION_SIZING = "chat-message-actions h-8 shrink-0";
+/** `MESSAGE_GAP` as a class, where the rows are not in a `Section`. */
+export const MESSAGE_GAP_CLASS = "gap-7";
+
+/** Takes back one `MESSAGE_GAP` after a row that shows nothing. */
+export const MESSAGE_GAP_UNDO_CLASS = "-mb-7";
+
+/** The room of a toolbar that is not drawn: the lead and the toolbar. */
+export const MESSAGE_TOOLBAR_SLOT = "h-9 shrink-0";
+
+/** The gap of the column that holds a message's body and its toolbar. */
+export const MESSAGE_TOOLBAR_LEAD = 2;
+
+/** The toolbar's inset from the message's edge, as padding in logical
+ * classes, by side: a reply or a notice (start), the user's message (end). */
+export const MESSAGE_TOOLBAR_BAND = {
+  start: "w-fit ps-2",
+  end: "w-fit pe-2",
+} as const;
+
+/** Both message toolbars: a row of Opal's md controls, as tall as they are.
+ * The minimum holds the row open when it has only the time. */
+export const MESSAGE_ACTION_SIZING = "chat-message-actions min-h-7 shrink-0";

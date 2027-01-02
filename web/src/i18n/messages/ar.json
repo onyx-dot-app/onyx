@@ -12500,11 +12500,6 @@
           "text": "لا تزال النماذج الأخرى متاحة."
         }
       },
-      "resubmit": {
-        "regenerateButton": {
-          "label": "إعادة المحاولة"
-        }
-      },
       "text": {
         "thinkingPlaceholder": {
           "text": "جارٍ التفكير..."
