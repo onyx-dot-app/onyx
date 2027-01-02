@@ -134,8 +134,9 @@ DRIVE_EXPAND_FIELDS = [f"{DRIVE_LIST_PROPERTY}($select=id)"]
 SITE_PAGE_TYPE = "microsoft.graph.sitePage"
 CANVAS_EXPAND_PARAMS = {"$expand": "canvasLayout"}
 
-# The SDK's ClientContext caches its first token and never calls back for a
-# new one, so the context is rebuilt well inside the token's 60-75 minute life.
+# The SDK's ClientContext caches its token and asks for a new one only after the
+# stated expiry, by this machine's clock. So the app and its contexts are rebuilt
+# well inside the token's 60-75 minute life.
 REST_CTX_MAX_AGE_S = 30 * 60
 
 
@@ -191,6 +192,8 @@ class SharepointSourceOperations(SourceOperations):
     _graph_gateway: MicrosoftGraphGateway | None = None
     _sdk_client: GraphClient | None = None
     _tenant_domain_cache: str | None = None
+    # The MSAL app that signs in for SharePoint REST, and when it was taken.
+    _rest_sign_in: tuple[msal.ConfidentialClientApplication, float] | None = None
     # Paces every Graph and REST call. None: the calls are not limited.
     request_pacer: MicrosoftRequestPacer | None = None
 
@@ -298,30 +301,44 @@ class SharepointSourceOperations(SourceOperations):
         atomic under the GIL, so no guard lock is needed."""
         return vars(self).setdefault("_rest_ctx_local", threading.local())
 
+    def _current_rest_sign_in(self) -> tuple[msal.ConfidentialClientApplication, float]:
+        """The MSAL app for REST tokens, and when it was taken. A token is for
+        the host, not for one site, so every site and thread shares the app and
+        its token. The app is rebuilt when it ages out: an empty token cache
+        gives a fresh token. The age is that of the app, because a new context
+        can get a cached token."""
+        sign_in = self._rest_sign_in
+        if sign_in is not None:
+            elapsed: float = time.monotonic() - sign_in[1]
+            if elapsed <= REST_CTX_MAX_AGE_S:
+                return sign_in
+            logger.info("Signing in to SharePoint REST again after %.0fs", elapsed)
+            self._graph_gateway = None
+        taken_at = time.monotonic()
+        sign_in = (self._auth().app, taken_at)
+        self._rest_sign_in = sign_in
+        return sign_in
+
     def _rest_context(self, site_url: str) -> ClientContext:
-        """A SharePoint REST context for one site, kept per thread until it
-        changes site or ages out. A rebuild also rebuilds the MSAL app, so its
-        empty token cache guarantees a fresh token from Azure AD."""
+        """A SharePoint REST context for one site, kept per thread until the
+        thread changes site or the MSAL app is rebuilt."""
         suffix: str = self._env().sharepoint_domain_suffix
         # Re-checked here because group sync and discovered sites reach this
         # without validation.
         validate_site_url_host(site_url, suffix, self._tenant_domain())
 
         local: threading.local = self._rest_contexts()
-        cached: tuple[ClientContext, str, float] | None = vars(local).get("entry")
+        sign_in = self._current_rest_sign_in()
+        cached: (
+            tuple[ClientContext, str, tuple[msal.ConfidentialClientApplication, float]]
+            | None
+        ) = vars(local).get("entry")
         if cached is not None:
-            context, cached_url, created_at = cached
-            elapsed: float = time.monotonic() - created_at
-            if cached_url == site_url and elapsed <= REST_CTX_MAX_AGE_S:
+            context, cached_url, cached_sign_in = cached
+            if cached_url == site_url and cached_sign_in is sign_in:
                 return context
-            logger.info(
-                "Rebuilding SharePoint REST client context (elapsed=%.0fs, site_changed=%s)",
-                elapsed,
-                cached_url != site_url,
-            )
-            self._graph_gateway = None
 
-        msal_app: msal.ConfidentialClientApplication = self._auth().app
+        msal_app = sign_in[0]
         tenant_domain: str = self._tenant_domain()
         context = prepare_sdk_client(
             ClientContext(site_url).with_access_token(
@@ -330,7 +347,7 @@ class SharepointSourceOperations(SourceOperations):
             lambda: self.request_pacer,
             MicrosoftCall.REST,
         )
-        local.entry = (context, site_url, time.monotonic())
+        local.entry = (context, site_url, sign_in)
         return context
 
     def _reads(self) -> SharepointRestReads:

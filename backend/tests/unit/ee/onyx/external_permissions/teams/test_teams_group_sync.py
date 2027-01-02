@@ -4,6 +4,9 @@ with attachments on it also expands the SharePoint groups of the channel sites."
 from unittest.mock import MagicMock, patch
 
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
+    EntraGroupExpansions,
+)
 from ee.onyx.external_permissions.teams.group_sync import teams_group_sync
 from onyx.connectors.microsoft_utils.models import EntraMember, EntraMemberKind
 from tests.unit.onyx.connectors.microsoft_utils.fake_sharepoint_reader import (
@@ -81,10 +84,13 @@ def test_each_channel_site_is_expanded_once() -> None:
         groups = list(teams_group_sync("tenant", _cc_pair(include_attachments=True)))
 
     assert groups == [*THREAD_GROUPS, members, owners]
-    assert [call.args for call in expand.call_args_list] == [
+    assert [call.args[:2] for call in expand.call_args_list] == [
         ("reader", SITES[0]),
         ("reader", SITES[1]),
     ]
+    first, second = (call.args[2] for call in expand.call_args_list)
+    assert isinstance(first, EntraGroupExpansions)
+    assert first is second
 
 
 SITE_GROUP_ID = "11111111-1111-1111-1111-111111111111"

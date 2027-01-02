@@ -30,6 +30,9 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 MICROSOFT_DOMAIN = ".onmicrosoft"
+# The emails and nested groups that one run keeps in memory. A group past the
+# limit is read again for each site.
+MAX_KEPT_ENTRA_MEMBERS = 500_000
 
 
 class ResolvedEntraGroup(BaseModel):
@@ -38,6 +41,29 @@ class ResolvedEntraGroup(BaseModel):
     model_config = {"frozen": True}
 
     id: str
+
+
+class EntraGroupExpansions:
+    """The Entra groups that one group sync run has expanded, by group id, so
+    that a group on many sites is read once. Make a new one for each run. Only
+    a complete read is kept: a failed read raises, and the next site tries again."""
+
+    def __init__(self) -> None:
+        self._kept: dict[str, tuple[set[ResolvedEntraGroup], set[str]]] = {}
+        self._kept_members = 0
+
+    def get(self, group_id: str) -> tuple[set[ResolvedEntraGroup], set[str]] | None:
+        kept = self._kept.get(group_id)
+        return (set(kept[0]), set(kept[1])) if kept is not None else None
+
+    def keep(
+        self, group_id: str, groups: set[ResolvedEntraGroup], user_emails: set[str]
+    ) -> None:
+        members = len(groups) + len(user_emails)
+        if self._kept_members + members > MAX_KEPT_ENTRA_MEMBERS:
+            return
+        self._kept_members += members
+        self._kept[group_id] = (set(groups), set(user_emails))
 
 
 def normalize_email(email: str) -> str:
@@ -51,13 +77,17 @@ def resolve_entra_group_id(reader: EntraGroupReader, identifier: str) -> str | N
 
 
 def expand_entra_group(
-    reader: EntraGroupReader, identifier: str
+    reader: EntraGroupReader,
+    identifier: str,
+    expansions: EntraGroupExpansions | None = None,
 ) -> tuple[set[ResolvedEntraGroup], set[str]]:
     """Return one group's nested groups and its direct member emails."""
     group_id = resolve_group_id(reader, identifier)
     if not group_id:
         logger.error("Failed to get Entra group id for %s", identifier)
         return set(), set()
+    if expansions is not None and (kept := expansions.get(group_id)) is not None:
+        return kept
     groups: set[ResolvedEntraGroup] = set()
     user_emails: set[str] = set()
 
@@ -70,6 +100,8 @@ def expand_entra_group(
         else:
             logger.warning("Could not identify member type for: %s", member)
 
+    if expansions is not None:
+        expansions.keep(group_id, groups, user_emails)
     return groups, user_emails
 
 

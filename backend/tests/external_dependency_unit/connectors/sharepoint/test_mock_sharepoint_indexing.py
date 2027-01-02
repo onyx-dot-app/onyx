@@ -3,11 +3,16 @@ checks the documents, the hierarchy nodes and the access against the corpus."""
 
 import time
 from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
 
 from ee.onyx.external_permissions.microsoft_utils.sharepoint_permissions import (
     get_sharepoint_external_groups,
 )
+from ee.onyx.external_permissions.sharepoint import group_sync
 from onyx.access.models import ExternalAccess
+from onyx.configs.constants import DocumentSource
 from onyx.connectors.load_all import load_all_from_connector
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -274,3 +279,43 @@ def test_group_sync_gives_the_corpus_groups(
         actual = {group.id: sorted(group.user_emails) for group in groups}
         assert actual == site["expected_external_groups"]
         assert any(actual.values())
+
+
+def test_group_sync_signs_in_once_and_reads_each_entra_group_once(
+    own_mock_sharepoint: MockSharepoint,
+    ee_permission_sync: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    own_mock_sharepoint.set_corpus({"num_sites": 5, "num_security_groups": 2})
+    own_mock_sharepoint.patch_config({"quota": {"enabled": False}})
+    monkeypatch.setattr(
+        group_sync,
+        "credential_json",
+        lambda _cc_pair: own_mock_sharepoint.credentials(certificate=True),
+    )
+    monkeypatch.setattr(group_sync, "set_shared_source_api_limiter", MagicMock())
+    monkeypatch.setattr(
+        group_sync, "stored_entra_group_ids", MagicMock(return_value=set())
+    )
+    cc_pair = MagicMock()
+    cc_pair.connector.source = DocumentSource.SHAREPOINT
+    cc_pair.connector.connector_specific_config = {"sites": []}
+    sites = own_mock_sharepoint.sites()
+    own_mock_sharepoint.reset_stats()
+
+    groups = list(group_sync.sharepoint_group_sync("public", cc_pair))
+
+    # Each site gives its own groups and the Entra groups it names, complete.
+    expected = [
+        (group_id, emails)
+        for site in sites
+        for group_id, emails in site["expected_external_groups"].items()
+    ]
+    actual = [(group.id, sorted(group.user_emails)) for group in groups]
+    assert sorted(actual) == sorted(expected)
+
+    entra_group_ids = {group.id for group in groups if "::" not in group.id}
+    assert len(expected) > len({group_id for group_id, _ in expected})
+    assert own_mock_sharepoint.op_count("graph.group.members") == len(entra_group_ids)
+    # One token for Graph and one for SharePoint REST.
+    assert own_mock_sharepoint.op_count("login.token") == 2

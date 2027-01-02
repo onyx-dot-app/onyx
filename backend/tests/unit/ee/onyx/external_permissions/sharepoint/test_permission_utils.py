@@ -289,7 +289,7 @@ def test_azuread_groups_wrap_shared_expansion(mock_expand: MagicMock) -> None:
         {"alice@contoso.com"},
     )
 
-    groups, user_emails = _get_azuread_groups(MagicMock(), "g1")
+    groups, user_emails = _get_azuread_groups(MagicMock(), "g1", None)
 
     assert groups == {_make_ad_group("g2", login_name="g2")}
     assert user_emails == {"alice@contoso.com"}

@@ -7,6 +7,9 @@ access the pair has stored."""
 from collections.abc import Generator
 
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
+    EntraGroupExpansions,
+)
 from ee.onyx.external_permissions.microsoft_utils.sharepoint_permissions import (
     get_entra_external_groups,
     get_sharepoint_external_groups,
@@ -46,9 +49,10 @@ def teams_group_sync(
         return
 
     reader = connector.permission_reader()
+    expansions = EntraGroupExpansions()
     yielded: set[str] = set()
     for site_url in connector.channel_site_urls():
-        groups = get_sharepoint_external_groups(reader, site_url)
+        groups = get_sharepoint_external_groups(reader, site_url, expansions)
         logger.info("Channel site %s grants %s groups", site_url, len(groups))
         for group in groups:
             yielded.add(group.id.lower())
@@ -58,6 +62,6 @@ def teams_group_sync(
         stored_entra_group_ids(cc_pair, DocumentSource.TEAMS) - yielded
     )
     logger.info("Files name %s Entra groups no site grants", len(file_only_group_ids))
-    for group in get_entra_external_groups(reader, file_only_group_ids):
+    for group in get_entra_external_groups(reader, file_only_group_ids, expansions):
         if group.id.lower() not in yielded:
             yield group

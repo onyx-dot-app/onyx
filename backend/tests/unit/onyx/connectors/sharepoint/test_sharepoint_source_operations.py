@@ -468,8 +468,8 @@ class _ContextRecorder:
 
 
 class TestRestContext:
-    """One REST context per site, rebuilt once its token could be stale, with
-    a fresh MSAL app each time so the token is fresh too."""
+    """One REST context per site. The sites share one MSAL app, so one token,
+    until the app is so old that its token could be stale."""
 
     def _context_for(self, gateway: SharepointSourceOperations, site_url: str) -> Any:
         return gateway.list_role_assignments(
@@ -500,7 +500,7 @@ class TestRestContext:
     @patch.object(gateway_module, "acquire_token_for_rest")
     @patch.object(gateway_module, "ClientContext")
     def test_a_site_change_opens_another_context(
-        self, context_class: MagicMock, _acquire: MagicMock, _build: MagicMock
+        self, context_class: MagicMock, _acquire: MagicMock, build: MagicMock
     ) -> None:
         context_class.side_effect = lambda _url: MagicMock()
         gateway = self._gateway()
@@ -512,6 +512,40 @@ class TestRestContext:
             SITE_URL,
             OTHER_SITE_URL,
         ]
+        assert build.call_count == 1
+
+    @patch.object(gateway_module, "SharepointRestReads", _ContextRecorder)
+    @patch(AUTH_BUILDER, return_value=_auth_context(MicrosoftAuthMethod.CERTIFICATE))
+    @patch.object(gateway_module, "acquire_token_for_rest")
+    @patch.object(gateway_module, "ClientContext")
+    @patch.object(gateway_module, "time")
+    def test_a_new_context_does_not_extend_the_life_of_the_msal_app(
+        self,
+        clock: MagicMock,
+        context_class: MagicMock,
+        acquire: MagicMock,
+        build: MagicMock,
+    ) -> None:
+        """The second site can get the token that the first one signed in for,
+        so its context is as old as that token, not as its own first use."""
+        opened = [MagicMock(), MagicMock(), MagicMock()]
+        context_class.side_effect = opened
+        first_auth = _auth_context(MicrosoftAuthMethod.CERTIFICATE)
+        second_auth = _auth_context(MicrosoftAuthMethod.CERTIFICATE)
+        build.side_effect = [first_auth, second_auth]
+        gateway = self._gateway()
+
+        clock.monotonic.return_value = 0.0
+        self._context_for(gateway, SITE_URL)
+        clock.monotonic.return_value = REST_CTX_MAX_AGE_S - 1
+        second = self._context_for(gateway, OTHER_SITE_URL)
+        assert build.call_count == 1
+        clock.monotonic.return_value = REST_CTX_MAX_AGE_S + 1
+
+        assert self._context_for(gateway, OTHER_SITE_URL) is not second
+        assert build.call_count == 2
+        opened[-1].with_access_token.call_args.args[0]()
+        assert acquire.call_args.args[0] is second_auth.app
 
     @patch.object(gateway_module, "SharepointRestReads", _ContextRecorder)
     @patch(AUTH_BUILDER, return_value=_auth_context(MicrosoftAuthMethod.CERTIFICATE))

@@ -2,7 +2,10 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
+    EntraGroupExpansions,
     ResolvedEntraGroup,
     expand_entra_group,
     list_nested_entra_groups,
@@ -113,3 +116,87 @@ def test_nested_groups_are_named_by_id() -> None:
 
     assert groups == {ResolvedEntraGroup(id=NESTED_GROUP_ID)}
     assert "list_entra_group_members" not in reader.operations()
+
+
+def _user(email: str) -> EntraMember:
+    return EntraMember(kind=EntraMemberKind.USER, id=email, mail=email)
+
+
+def test_a_run_reads_the_members_of_a_group_once() -> None:
+    reader = FakeSharepointReader(
+        entra_members={
+            GROUP_ID: [
+                _user("ada@contoso.com"),
+                EntraMember(kind=EntraMemberKind.GROUP, id=NESTED_GROUP_ID),
+            ]
+        }
+    )
+    expansions = EntraGroupExpansions()
+
+    first = expand_entra_group(reader, GROUP_ID, expansions)
+    expected = ({ResolvedEntraGroup(id=NESTED_GROUP_ID)}, {"ada@contoso.com"})
+    assert first == expected
+    # A caller that changes its answer does not change the next one.
+    first[1].add("eve@contoso.com")
+
+    claims_token = f"c:0t.c|tenant|{GROUP_ID}"
+    assert expand_entra_group(reader, claims_token, expansions) == expected
+    assert reader.operations() == ["list_entra_group_members"]
+
+
+def test_a_failed_member_read_is_not_kept() -> None:
+    reader = FakeSharepointReader(entra_members={GROUP_ID: RuntimeError("Graph")})
+    expansions = EntraGroupExpansions()
+
+    with pytest.raises(RuntimeError):
+        expand_entra_group(reader, GROUP_ID, expansions)
+    reader.entra_members[GROUP_ID] = [_user("ada@contoso.com")]
+
+    assert expand_entra_group(reader, GROUP_ID, expansions) == (
+        set(),
+        {"ada@contoso.com"},
+    )
+
+
+def test_a_failed_name_lookup_is_not_kept() -> None:
+    reader = FakeSharepointReader(
+        entra_group_ids={"Engineering": None},
+        entra_members={GROUP_ID: [_user("ada@contoso.com")]},
+    )
+    expansions = EntraGroupExpansions()
+
+    assert expand_entra_group(reader, "Engineering", expansions) == (set(), set())
+    reader.entra_group_ids["Engineering"] = GROUP_ID
+
+    assert expand_entra_group(reader, "Engineering", expansions) == (
+        set(),
+        {"ada@contoso.com"},
+    )
+
+
+def test_a_group_past_the_memory_limit_is_read_again() -> None:
+    other_group_id = "33333333-3333-3333-3333-333333333333"
+    reader = FakeSharepointReader(
+        entra_members={
+            GROUP_ID: [_user("ada@contoso.com"), _user("bob@contoso.com")],
+            other_group_id: [_user("cy@contoso.com")],
+        }
+    )
+    expansions = EntraGroupExpansions()
+
+    with patch(f"{MODULE}.MAX_KEPT_ENTRA_MEMBERS", 2):
+        for _ in range(2):
+            assert expand_entra_group(reader, GROUP_ID, expansions) == (
+                set(),
+                {"ada@contoso.com", "bob@contoso.com"},
+            )
+            assert expand_entra_group(reader, other_group_id, expansions) == (
+                set(),
+                {"cy@contoso.com"},
+            )
+
+    assert [call.key for call in reader.calls] == [
+        GROUP_ID,
+        other_group_id,
+        other_group_id,
+    ]

@@ -1,6 +1,9 @@
 from collections.abc import Generator
 
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
+    EntraGroupExpansions,
+)
 from ee.onyx.external_permissions.microsoft_utils.sharepoint_permissions import (
     get_entra_external_groups,
     get_sharepoint_external_groups,
@@ -43,11 +46,14 @@ def sharepoint_group_sync(
     logger.info("Processing %s sites for group sync", len(site_descriptors))
 
     reader = connector.ops
+    expansions = EntraGroupExpansions()
     yielded: set[str] = set()
     for site_descriptor in site_descriptors:
         logger.debug("Processing site: %s", site_descriptor.url)
 
-        external_groups = get_sharepoint_external_groups(reader, site_descriptor.url)
+        external_groups = get_sharepoint_external_groups(
+            reader, site_descriptor.url, expansions
+        )
 
         for group in external_groups:
             logger.debug(
@@ -63,7 +69,7 @@ def sharepoint_group_sync(
         "Files and folders name %s Entra groups no site grants",
         len(item_only_group_ids),
     )
-    for group in get_entra_external_groups(reader, item_only_group_ids):
+    for group in get_entra_external_groups(reader, item_only_group_ids, expansions):
         if group.id.lower() not in yielded:
             yielded.add(group.id.lower())
             yield group
