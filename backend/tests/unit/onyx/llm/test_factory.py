@@ -767,7 +767,7 @@ class TestPolicyFnForwarding:
         persona = MagicMock()
         persona.default_model_configuration_id = 123
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch("onyx.llm.factory._resolve_provider_and_model", return_value=None),
             patch("onyx.llm.factory.get_default_llm") as mock_default,
         ):
@@ -783,7 +783,7 @@ class TestPolicyFnForwarding:
         persona = MagicMock()
         persona.default_model_configuration_id = 123
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
                 return_value=(MagicMock(), "some-model", MagicMock()),
@@ -804,7 +804,7 @@ class TestPolicyFnForwarding:
         persona = MagicMock()
         persona.default_model_configuration_id = 123
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
                 return_value=(MagicMock(), "some-model", MagicMock()),
@@ -826,7 +826,7 @@ class TestPolicyFnForwarding:
 
     def test_get_default_llm_forwards(self) -> None:
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch("onyx.llm.factory.fetch_role_model", return_value=MagicMock()),
             patch("onyx.llm.factory.LLMProviderView"),
             patch("onyx.llm.factory.llm_from_provider") as mock_from_provider,
@@ -847,7 +847,7 @@ class TestUnconfiguredOverrideModel:
 
     def test_unconfigured_model_is_rejected(self) -> None:
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
                 return_value=(MagicMock(), "gateway/unlisted-model", None),
@@ -868,7 +868,7 @@ class TestUnconfiguredOverrideModel:
 
     def test_configured_model_is_used(self) -> None:
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
                 return_value=(MagicMock(), "gateway/gpt-model", MagicMock()),
@@ -888,7 +888,7 @@ class TestUnconfiguredOverrideModel:
 
     def test_no_access_falls_back_to_default(self) -> None:
         with (
-            patch("onyx.llm.factory.get_session_with_current_tenant"),
+            patch("onyx.llm.factory.get_session_with_current_tenant_if_none"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
                 return_value=(MagicMock(), "gateway/unlisted-model", None),

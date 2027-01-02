@@ -8,14 +8,18 @@ manually during BUSINESS → ENTERPRISE → BUSINESS lifecycle testing.
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import (
+    _LICENSE_CACHE_LOCK_KEY,
     LICENSE_CACHE_TTL_SECONDS,
     LICENSE_METADATA_KEY,
     get_cached_license_metadata,
+    refresh_license_cache,
     update_license_cache,
 )
 from ee.onyx.server.license.models import (
@@ -24,6 +28,7 @@ from ee.onyx.server.license.models import (
     LicenseSource,
     PlanType,
 )
+from onyx.cache.factory import get_cache_backend
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
@@ -133,3 +138,38 @@ def test_legacy_payload_keeps_customer_tier_none_through_cache() -> None:
     )
     assert metadata is not None
     assert metadata.customer_tier is None
+
+
+@pytest.mark.parametrize("contended", [False, True])
+def test_a_refresh_uses_only_the_connection_of_its_session(
+    db_session: Session, contended: bool
+) -> None:
+    """Automations that start together refresh a cold cache together. If each one
+    needs one more connection to count the seats, they wait for each other until
+    the pool timeout."""
+    engine = db_session.connection().engine
+    opened: list[object] = []
+
+    def record(dbapi_connection: object, *_: object) -> None:
+        opened.append(dbapi_connection)
+
+    lock = get_cache_backend().lock(_LICENSE_CACHE_LOCK_KEY, timeout=30)
+    if contended:
+        assert lock.acquire(blocking=False)
+    event.listen(engine, "checkout", record)
+    try:
+        with (
+            patch("ee.onyx.db.license.get_license", return_value=MagicMock()),
+            patch(
+                "ee.onyx.utils.license.verify_license_signature",
+                return_value=_payload(),
+            ),
+        ):
+            metadata = refresh_license_cache(db_session)
+    finally:
+        event.remove(engine, "checkout", record)
+        if contended:
+            lock.release()
+    assert metadata is not None
+    assert (get_cached_license_metadata() is None) == contended
+    assert opened == []
