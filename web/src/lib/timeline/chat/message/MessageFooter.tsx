@@ -72,7 +72,11 @@ export default function MessageFooter({
   // The time shows on hover only, even where the toolbar stays.
   const time = timeSent && (
     <Hoverable.Item group="message" variant="appear-on-hover">
-      <MessageTime timeSent={timeSent} />
+      {/* The time's own inset: 0.25rem each side, so that alone in the band
+          its text starts on the rail of the action icons. */}
+      <Section padding={[0, 1]} width="fit" height="fit">
+        <MessageTime timeSent={timeSent} />
+      </Section>
     </Hoverable.Item>
   );
   return (
