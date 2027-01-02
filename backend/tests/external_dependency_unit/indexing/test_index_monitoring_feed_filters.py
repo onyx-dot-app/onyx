@@ -3,10 +3,12 @@ named pairs the caller can read, and a queued attempt is `scheduled` on both fee
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.db.cc_pair_runs import count_cc_pair_runs_by_status_group
 from onyx.db.enums import AccessType, CCPairRunStatusGroup, IndexingStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -14,6 +16,7 @@ from onyx.db.models import (
     IndexAttemptError,
     User,
 )
+from onyx.server.documents import cc_pair_runs_feed
 from onyx.server.documents.cc_pair import get_resolvable_cc_pair_runs_count
 from onyx.server.documents.index_monitoring import (
     get_indexing_runs,
@@ -134,8 +137,6 @@ def test_fleet_feed_lists_and_counts_only_the_named_pairs(
         (first.id, first_run.id),
     ]
     assert narrowed.total_items == 2
-    assert narrowed.status_counts[CCPairRunStatusGroup.FAILED] == 2
-    assert narrowed.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 0
 
     everything = _fleet(db_session, admin, mark)
     assert everything.total_items == 4
@@ -223,7 +224,6 @@ def test_fleet_feed_drops_a_named_pair_the_caller_cannot_read(
 
     assert unreadable_only.items == []
     assert unreadable_only.total_items == 0
-    assert all(count == 0 for count in unreadable_only.status_counts.values())
 
 
 def test_fleet_resolve_and_count_ignore_a_named_pair_the_caller_cannot_read(
@@ -278,11 +278,6 @@ def test_a_queued_attempt_is_scheduled_not_running_on_both_feeds(
     assert pair_feed.status_counts[CCPairRunStatusGroup.SCHEDULED] == 1
     assert pair_feed.status_counts[CCPairRunStatusGroup.RUNNING] == 1
 
-    fleet_feed = _fleet(db_session, admin, mark)
-
-    assert fleet_feed.status_counts[CCPairRunStatusGroup.SCHEDULED] == 1
-    assert fleet_feed.status_counts[CCPairRunStatusGroup.RUNNING] == 1
-
     scheduled_group = CCPairRunStatusGroup.SCHEDULED
     scheduled_only = read_pair_feed(
         db_session, admin, cc_pair, status_groups=[scheduled_group]
@@ -296,6 +291,33 @@ def test_a_queued_attempt_is_scheduled_not_running_on_both_feeds(
     assert scheduled_only.total_items == 1
     assert [run.attempt.id for run in running_only.items] == [running.id]
     assert [item.run.attempt.id for item in fleet_scheduled.items] == [queued.id]
+    assert fleet_scheduled.total_items == 1
+
+
+def test_only_the_pair_feed_counts_statuses_outside_the_filter(
+    db_session: Session, made: RunFeedRecords
+) -> None:
+    admin = made.user("feed_filters_admin", is_admin=True)
+    mark = _mark()
+    cc_pair = made.pair("Feed Filters Counts", AccessType.PUBLIC, admin)
+    _index_attempt(db_session, cc_pair, 0, IndexingStatus.SUCCESS, mark)
+    _index_attempt(db_session, cc_pair, 1, IndexingStatus.FAILED, mark)
+    failed = [CCPairRunStatusGroup.FAILED]
+
+    with patch.object(
+        cc_pair_runs_feed,
+        "count_cc_pair_runs_by_status_group",
+        wraps=count_cc_pair_runs_by_status_group,
+    ) as count:
+        fleet = _fleet(db_session, admin, mark, status_groups=failed)
+        pair = read_pair_feed(db_session, admin, cc_pair, status_groups=failed)
+
+    assert [call.kwargs["with_status_filter"] for call in count.call_args_list] == [
+        True,
+        False,
+    ]
+    assert fleet.total_items == pair.total_items == 1
+    assert pair.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 1
 
 
 def test_a_queued_attempt_older_than_the_window_is_still_listed(

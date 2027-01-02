@@ -694,7 +694,9 @@ def get_indexing_runs(
         superseded=superseded,
         resolved=resolved,
     )
-    feed = fetch_run_feed(db_session, wanted, run_filter, page_num, page_size)
+    feed = fetch_run_feed(
+        db_session, wanted, run_filter, page_num, page_size, count_every_status=False
+    )
     page = feed.page
     is_connectors_admin = has_global_permission(user, Permission.MANAGE_CONNECTORS)
     # The targeted reindex route takes MANAGE_CONNECTORS, global or scoped, on top
@@ -734,5 +736,4 @@ def get_indexing_runs(
             for key, item in zip(page.order, feed.items, strict=True)
         ],
         total_items=feed.total_items,
-        status_counts=feed.status_counts,
     )

@@ -352,6 +352,30 @@ describe("AC-11: header counts", () => {
     await waitFor(() => expect(cardFor(S1)).toBeNull());
     expectCounts();
   });
+
+  it("reads the header counts from the lists, and asks for them alone only while a search narrows the lists", async () => {
+    const feed = installActivityFeed(POOL);
+    const countReads = () =>
+      feed
+        .calls("GET", "/runs")
+        .filter((request) => request.url.searchParams.get("page_size") === "1");
+    const user = userEvent.setup();
+    renderPanel();
+    await loaded(F1, ER);
+    expect(countReads()).toHaveLength(0);
+
+    await openFilters(user);
+    await user.type(
+      screen.getByPlaceholderText(
+        englishMessages.admin.connector.activity.search.placeholder
+      ),
+      "no such message"
+    );
+    await waitFor(() => expect(countReads()).toHaveLength(2));
+    expect(
+      countReads().every((request) => !request.url.searchParams.has("q"))
+    ).toBe(true);
+  });
 });
 
 async function openResolveAll(user: User) {

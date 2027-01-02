@@ -104,7 +104,7 @@ def test_a_retry_attempt_is_a_run_on_the_pair_and_fleet_feeds(
         (retry.id, True),
         (full.id, False),
     ]
-    assert fleet_feed.status_counts[CCPairRunStatusGroup.FAILED] == 2
+    assert fleet_feed.total_items == 2
 
 
 def test_a_retry_attempt_honors_the_feed_filters(

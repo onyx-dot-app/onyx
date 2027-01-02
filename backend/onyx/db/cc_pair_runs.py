@@ -987,14 +987,17 @@ def _status_column(kind: CCPairRunKind) -> InstrumentedAttribute:
 
 
 def count_cc_pair_runs_by_status_group(
-    db_session: Session, kinds: list[CCPairRunKind], run_filter: CCPairRunFilter
+    db_session: Session,
+    kinds: list[CCPairRunKind],
+    run_filter: CCPairRunFilter,
+    with_status_filter: bool,
 ) -> dict[CCPairRunStatusGroup, int]:
-    """Runs of ``kinds`` per status group. The status filter is left out, so the
-    counts hold still while one is applied."""
+    """Runs of ``kinds`` per status group. Without the status filter, the counts
+    hold still while one is applied."""
     counts = dict.fromkeys(CCPairRunStatusGroup, 0)
     for kind in kinds:
         runs = (
-            _runs_of_kind(kind, run_filter, False)
+            _runs_of_kind(kind, run_filter, with_status_filter)
             .with_only_columns(_status_column(kind).label("status"))
             .subquery()
         )

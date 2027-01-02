@@ -800,7 +800,7 @@ class CCPairRunsResponse(BaseModel):
 class RunFeed(BaseModel):
     """One page of a run feed, for a pair's own feed and the fleet's: the rows
     for lookups, the items to serve, the runs matching every filter, and the
-    counts per status group ignoring the status filter."""
+    counts per status group."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -969,9 +969,6 @@ class IndexingRunsResponse(BaseModel):
 
     items: list[IndexingRun]
     total_items: int
-    # Per status group, ignoring the status filter, so the counts stay put
-    # while one is applied.
-    status_counts: dict[CCPairRunStatusGroup, int]
 
 
 class IndexingConnectorStatus(str, Enum):
