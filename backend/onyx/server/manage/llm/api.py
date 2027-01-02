@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.users import current_chat_accessible_user, scope_exempt
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole, Permission
 from onyx.db.llm import (
     VOICE_FLOW_TYPES,
@@ -25,6 +25,7 @@ from onyx.db.llm import (
     fetch_existing_llm_provider_by_id,
     fetch_existing_llm_providers,
     fetch_existing_models,
+    fetch_llm_provider_types,
     fetch_llm_providers_with_router_models,
     fetch_model_configuration_by_id,
     fetch_model_configurations_page,
@@ -82,12 +83,14 @@ from onyx.llm.model_capabilities import (
     model_is_reasoning_model,
 )
 from onyx.llm.model_catalog import (
+    SUPPLEMENT_FILE,
     model_supports_chat,
     model_supports_decisions,
     model_supports_stt,
     model_supports_tts,
     resolve_model_mode,
     voice_catalog_model,
+    wait_for_remote_refresh,
 )
 from onyx.llm.utils import (
     get_llm_contextual_cost,
@@ -115,6 +118,7 @@ from onyx.llm.well_known_providers.constants import (
 from onyx.llm.well_known_providers.llm_provider_options import (
     WellKnownLLMProviderDescriptor,
     fetch_available_well_known_llms,
+    wait_for_remote_model_data,
 )
 from onyx.llm.well_known_providers.typesafe import (
     fetch_typesafe_models,
@@ -592,10 +596,39 @@ def fetch_catalog_capabilities(
     return results
 
 
+# The admin forms send back the context limits that they got, and a save keeps a
+# limit that differs from the catalog as an override. So the forms and the save
+# must not read an old copy of the catalog. Declare these dependencies after the
+# permission check and before the session of the route: in multi-tenant mode a
+# session holds a connection from its start.
+
+
+def _wait_for_saved_provider_limits() -> None:
+    with get_session_with_current_tenant() as db_session:
+        provider_types = fetch_llm_provider_types(db_session)
+    # resolve_serving_provider: Claude on Azure uses the anthropic catalog.
+    wait_for_remote_refresh({*provider_types, LlmProviderNames.ANTHROPIC})
+
+
+def _wait_for_upsert_data(
+    llm_provider_upsert_request: LLMProviderUpsertRequest,
+) -> None:
+    files = {llm_provider_upsert_request.provider, LlmProviderNames.ANTHROPIC}
+    if (
+        llm_provider_upsert_request.is_auto_mode
+        and not llm_provider_upsert_request.model_configurations
+    ):
+        # _initial_auto_update_models reads these too.
+        wait_for_remote_model_data({*files, SUPPLEMENT_FILE})
+    else:
+        wait_for_remote_refresh(files)
+
+
 @admin_router.get("/built-in/options")
 def fetch_llm_options(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> list[WellKnownLLMProviderDescriptor]:
+    wait_for_remote_model_data()
     return fetch_available_well_known_llms()
 
 
@@ -604,6 +637,7 @@ def fetch_llm_provider_options(
     provider_name: str,
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> WellKnownLLMProviderDescriptor:
+    wait_for_remote_model_data()
     well_known_llms = fetch_available_well_known_llms()
     for well_known_llm in well_known_llms:
         if well_known_llm.name == provider_name:
@@ -909,6 +943,7 @@ def list_llm_providers(
         "every model",
     ),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_saved_provider_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderResponse[LLMProviderView]:
     start_time = datetime.now(timezone.utc)
@@ -1018,6 +1053,7 @@ def get_llm_provider(
     provider_id: int,
     include_image_gen: bool = Query(False),
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_saved_provider_limits),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     """Read one provider without listing (and decrypting) every provider."""
@@ -1314,11 +1350,12 @@ def _initial_auto_update_models(
     from onyx.llm.well_known_providers.llm_provider_options import (
         fetch_latest_models_for_provider,
         fetch_models_for_provider,
-        get_recommendations,
+        get_current_recommendations,
     )
 
     recommended = [
-        model.name for model in get_recommendations().get_visible_models(provider_name)
+        model.name
+        for model in get_current_recommendations().get_visible_models(provider_name)
     ]
     # The first sync baselines the latest catalog, so start from it too.
     catalog = fetch_latest_models_for_provider(provider_name)
@@ -1380,6 +1417,7 @@ def put_llm_provider(
         description="True if creating a new one, False if updating an existing provider",
     ),
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _catalog: None = Depends(_wait_for_upsert_data),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)

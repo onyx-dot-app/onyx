@@ -1,7 +1,5 @@
 """Tenant-specific usage limit overrides from the control plane (EE version)."""
 
-import time
-
 import requests
 
 from ee.onyx.server.tenants.access import generate_data_plane_token
@@ -9,15 +7,15 @@ from ee.onyx.server.tenants.models import TenantUsageLimitState
 from onyx.configs.app_configs import CONTROL_PLANE_API_BASE_URL, DEV_MODE
 from onyx.server.tenant_usage_limits import TenantUsageLimitOverrides
 from onyx.server.usage_limits import NO_LIMIT
+from onyx.utils.background_refresh import RemoteCopy
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
 
-_tenant_usage_limit_overrides: dict[str, TenantUsageLimitOverrides] | None = None
-_last_fetch_time: float = 0.0
 _FETCH_INTERVAL = 60 * 60 * 24
 _ERROR_FETCH_INTERVAL = 30 * 60
+_FETCH_TIMEOUT_S = 30
 
 # Short, because a cache miss waits for this call inside a user request.
 _TENANT_FETCH_TIMEOUT_S = 5
@@ -53,7 +51,7 @@ def fetch_usage_limit_overrides() -> dict[str, TenantUsageLimitOverrides] | None
             "Content-Type": "application/json",
         }
         url = f"{CONTROL_PLANE_API_BASE_URL}/usage-limit-overrides"
-        response = requests.get(url, headers=headers, timeout=30)
+        response = requests.get(url, headers=headers, timeout=_FETCH_TIMEOUT_S)
         response.raise_for_status()
 
         tenant_overrides = response.json()
@@ -82,26 +80,14 @@ def fetch_usage_limit_overrides() -> dict[str, TenantUsageLimitOverrides] | None
         return None
 
 
-def load_usage_limit_overrides() -> None:
-    """
-    Load tenant usage limit overrides from the control plane.
-    """
-    global _tenant_usage_limit_overrides
-    global _last_fetch_time
-
-    logger.info("Loading tenant usage limit overrides from control plane...")
-    overrides = fetch_usage_limit_overrides()
-
-    _last_fetch_time = time.time()
-
-    # use the new result if it exists, otherwise use the old result
-    # (prevents us from updating to a failed fetch result)
-    _tenant_usage_limit_overrides = overrides or _tenant_usage_limit_overrides
-
-    if overrides:
-        logger.info("Loaded usage limit overrides for %s tenants", len(overrides))
-    else:
-        logger.info("No tenant-specific usage limit overrides found")
+_usage_limit_overrides: RemoteCopy[dict[str, TenantUsageLimitOverrides]] = RemoteCopy(
+    name="tenant usage limit overrides",
+    fetch=fetch_usage_limit_overrides,
+    cache_duration=_FETCH_INTERVAL,
+    retry_after=_ERROR_FETCH_INTERVAL,
+    # No copy means no limits, so a caller waits longer than a normal fetch.
+    wait_limit=_FETCH_TIMEOUT_S + 5,
+)
 
 
 def unlimited(tenant_id: str) -> TenantUsageLimitOverrides:
@@ -128,20 +114,10 @@ def get_tenant_usage_limit_overrides(
     if DEV_MODE:
         return unlimited(tenant_id)
 
-    global _tenant_usage_limit_overrides
-    time_since = time.time() - _last_fetch_time
-    if (
-        _tenant_usage_limit_overrides is None and time_since > _ERROR_FETCH_INTERVAL
-    ) or (time_since > _FETCH_INTERVAL):
-        logger.debug(
-            "Last fetch time: %s, time since last fetch: %s",
-            _last_fetch_time,
-            time_since,
-        )
+    # Waits for the control plane only while this process has no copy.
+    overrides = _usage_limit_overrides.get() or _usage_limit_overrides.get_current()
 
-        load_usage_limit_overrides()
-
-    # If we have failed to fetch from the control plane or we're in dev mode, don't usage limit anyone.
-    if _tenant_usage_limit_overrides is None or DEV_MODE:
+    # If we have failed to fetch from the control plane, don't usage limit anyone.
+    if overrides is None:
         return unlimited(tenant_id)
-    return _tenant_usage_limit_overrides.get(tenant_id)
+    return overrides.get(tenant_id)

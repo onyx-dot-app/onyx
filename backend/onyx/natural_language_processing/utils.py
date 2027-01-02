@@ -2,6 +2,7 @@ import os
 import threading
 from abc import ABC, abstractmethod
 
+from huggingface_hub import try_to_load_from_cache
 from tokenizers import Encoding, Tokenizer
 
 from onyx.configs.model_configs import DEFAULT_TOKENIZER_MODEL
@@ -71,11 +72,19 @@ class HuggingFaceTokenizer(BaseTokenizer):
         # server and the image bake use. Any other name keeps the plain call.
         local_model_spec = get_local_model_spec(model_name)
         revision = local_model_spec.hf_revision if local_model_spec else None
-        self.encoder: Tokenizer = (
-            Tokenizer.from_pretrained(model_name)
-            if revision is None
-            else Tokenizer.from_pretrained(model_name, revision=revision)
+        # from_pretrained asks HuggingFace for the version even when the file is
+        # in the cache. Without a route to HuggingFace that blocks the first
+        # chat of a process for 10 seconds for each address of the host.
+        cached_file = try_to_load_from_cache(
+            model_name, "tokenizer.json", revision=revision
         )
+        self.encoder: Tokenizer
+        if isinstance(cached_file, str):
+            self.encoder = Tokenizer.from_file(cached_file)
+        elif revision is None:
+            self.encoder = Tokenizer.from_pretrained(model_name)
+        else:
+            self.encoder = Tokenizer.from_pretrained(model_name, revision=revision)
         # Some tokenizer.json files enable truncation or fixed-length padding
         # (thenlper/gte-small: both at 128). Callers count and split tokens,
         # so encodes must cover the whole text and nothing more. The model

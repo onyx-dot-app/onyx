@@ -1503,6 +1503,10 @@ def fetch_existing_models(
     return list(db_session.scalars(models).all())
 
 
+def fetch_llm_provider_types(db_session: Session) -> list[str]:
+    return list(db_session.scalars(select(LLMProviderModel.provider).distinct()))
+
+
 def fetch_existing_llm_providers(
     db_session: Session,
     flow_type_filter: list[LLMModelFlowType],

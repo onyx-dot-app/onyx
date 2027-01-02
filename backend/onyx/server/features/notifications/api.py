@@ -72,7 +72,7 @@ def _check_for_notifications_to_create(
         )
 
     try:
-        ensure_release_notes_fresh_and_notify(db_session)
+        ensure_release_notes_fresh_and_notify()
     except Exception:
         logger.exception("Failed to check for release notes in notifications endpoint")
 

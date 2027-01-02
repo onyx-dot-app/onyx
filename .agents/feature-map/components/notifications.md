@@ -84,7 +84,8 @@ banner queue polls with `min_severity` every minute per tab, so its ensures run
 at most once per user per `ENSURE_THROTTLE_SECONDS` in each process.
 `server/features/release_notes/utils.py:ensure_release_notes_fresh_and_notify`
 fetches the changelog from GitHub at most once an hour, with an ETag and a lock
-in the shared cache, and creates one row per active user per new version.
+in the shared cache, and creates one row per active user per new version. The
+fetch runs on its own thread, so the rows show on the next read.
 
 **The admin banner** lives in the key-value store (`db/admin_banner.py`).
 `server/features/notifications/utils.py:ensure_system_announcement_notification`

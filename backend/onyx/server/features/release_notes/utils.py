@@ -1,30 +1,33 @@
 """Utility functions for release notes parsing and caching."""
 
+import contextvars
 import re
+import threading
 from datetime import datetime, timezone
-
-import httpx
-from sqlalchemy.orm import Session
 
 from onyx import __version__
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.configs.app_configs import INSTANCE_TYPE
 from onyx.configs.constants import OnyxRedisLocks
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.release_notes import create_release_notifications_for_versions
 from onyx.server.features.release_notes.constants import (
     AUTO_REFRESH_THRESHOLD_SECONDS,
-    FETCH_TIMEOUT,
     GITHUB_CHANGELOG_RAW_URL,
     REDIS_CACHE_TTL,
     REDIS_KEY_ETAG,
     REDIS_KEY_FETCHED_AT,
 )
 from onyx.server.features.release_notes.models import ReleaseNoteEntry
+from onyx.utils.background_refresh import fetch_within_deadline
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import ONYX_AIRGAPPED
 
 logger = setup_logger()
+
+# One refresh thread for each process.
+_refresh_running = threading.Lock()
 
 
 def is_valid_version(version: str) -> bool:
@@ -149,19 +152,46 @@ def is_cache_stale() -> bool:
     return age.total_seconds() > AUTO_REFRESH_THRESHOLD_SECONDS
 
 
-def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
+def ensure_release_notes_fresh_and_notify() -> None:
     """
     Check for new release notes and create notifications if needed.
 
-    Called from /api/notifications endpoint. Uses ETag for efficient
-    GitHub requests. Database handles notification deduplication.
-
-    Since all users will trigger this via notification fetch,
-    uses Redis lock to prevent concurrent GitHub requests when cache is stale.
+    Called from the notification endpoints. The check runs on its own thread
+    with its own session, so the request does not wait for GitHub. New
+    notifications show on the next read.
     """
     if ONYX_AIRGAPPED or not is_cache_stale():
         return
+    if not _refresh_running.acquire(blocking=False):
+        return
 
+    try:
+        threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(_run_refresh,),
+            name="release-notes-refresh",
+            daemon=True,
+        ).start()
+    except RuntimeError:
+        _refresh_running.release()
+        raise
+
+
+def _run_refresh() -> None:
+    try:
+        _refresh_release_notes()
+    except Exception:
+        logger.exception("Failed to refresh the release notes")
+    finally:
+        _refresh_running.release()
+
+
+def _refresh_release_notes() -> None:
+    """
+    Uses ETag for efficient GitHub requests. Database handles notification
+    deduplication. All users trigger this, so a lock in the shared cache
+    prevents concurrent GitHub requests.
+    """
     cache = get_shared_cache_backend()
     lock = cache.lock(
         OnyxRedisLocks.RELEASE_NOTES_FETCH_LOCK,
@@ -183,12 +213,7 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
             headers["If-None-Match"] = etag
 
         try:
-            response = httpx.get(
-                GITHUB_CHANGELOG_RAW_URL,
-                headers=headers,
-                timeout=FETCH_TIMEOUT,
-                follow_redirects=True,
-            )
+            response = fetch_within_deadline(GITHUB_CHANGELOG_RAW_URL, headers)
 
             if response.status_code == 304:
                 logger.debug("Release notes unchanged (304).")
@@ -203,10 +228,11 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
 
             # Create notifications, sorted semantically to create them in chronological order
             entries = sorted(entries, key=lambda x: parse_version_tuple(x.version))
-            create_release_notifications_for_versions(db_session, entries)
+            with get_session_with_current_tenant() as db_session:
+                create_release_notifications_for_versions(db_session, entries)
 
         except Exception as e:
-            logger.error("Failed to check release notes: %s", e)
+            logger.error("Failed to check release notes: %r", e)
             # Update timestamp even on failure to prevent retry storms
             # We don't save etag on failure to allow retry with conditional request
             save_fetch_metadata(None)

@@ -7,13 +7,12 @@ the list's format.
 """
 
 import re
-import threading
-import time
 from collections.abc import Callable, Iterable
 from urllib.parse import urlparse
 
 import requests
 
+from onyx.utils.background_refresh import BackgroundRefresh
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException, ssrf_safe_get
 
@@ -50,7 +49,7 @@ def _read_capped(response: requests.Response) -> bytes:
     return b"".join(chunks)
 
 
-class RemoteDomainBlocklist:
+class RemoteDomainBlocklist(BackgroundRefresh):
     """
     Thread-safe cache of a remote domain list.
 
@@ -69,37 +68,20 @@ class RemoteDomainBlocklist:
         parse: Callable[[bytes], set[str]],
         cache_duration: float = 3600,
     ) -> None:
-        self._name = name
+        super().__init__(name=f"{name} domains", cache_duration=cache_duration)
         self._url = url
         # Turns the response body into domains. Raises on a body that is not
         # the list; the last good set is kept then.
         self._parse = parse
         self._domains: set[str] = set()
-        # Monotonic time of the last refresh. None until the first one, and
-        # again when a caller forces one.
-        self._last_fetch_time: float | None = None
         # HTTP cache validators from the last successful fetch. Used for
         # conditional requests so unchanged lists are not re-downloaded.
         # Set together with `_domains`, never on their own.
         self._etag: str | None = None
         self._last_modified: str | None = None
-        # Guards check-and-set of the refresh thread so only one refresh
-        # runs at a time. Never held during network calls.
-        self._spawn_lock = threading.Lock()
-        self._refresh_thread: threading.Thread | None = None
-        self._cache_duration = cache_duration
         # Always included, so at least these are blocked when the fetch fails.
         # Normalized the same way as the email domain they are compared with.
         self._fallback_domains = {d.strip().lower() for d in fallback_domains}
-
-    def _should_refresh(self) -> bool:
-        """Check if the cached domains should be refreshed."""
-        # One read: another thread's refresh_now() may set it to None between
-        # the check and the subtraction.
-        last_fetch_time = self._last_fetch_time
-        if last_fetch_time is None:
-            return True
-        return (time.monotonic() - last_fetch_time) > self._cache_duration
 
     def _fetch_domains(self) -> _Fetched | None:
         """
@@ -117,7 +99,7 @@ class RemoteDomainBlocklist:
             fetch failed.
         """
         if not self._url:
-            logger.debug("No URL configured for %s domains", self._name)
+            logger.debug("No URL configured for %s", self._name)
             return self._fallback_domains.copy(), None, None
 
         headers: dict[str, str] = {}
@@ -127,7 +109,7 @@ class RemoteDomainBlocklist:
             headers["If-Modified-Since"] = self._last_modified
 
         try:
-            logger.info("Fetching %s domains from %s", self._name, self._url)
+            logger.info("Fetching %s from %s", self._name, self._url)
             response = ssrf_safe_get(
                 self._url,
                 headers=headers,
@@ -142,7 +124,7 @@ class RemoteDomainBlocklist:
                 # in answer to them means the cached set is current, even
                 # when empty.
                 if response.status_code == 304 and headers:
-                    logger.info("%s domains unchanged (304)", self._name)
+                    logger.info("%s unchanged (304)", self._name)
                     return None
 
                 response.raise_for_status()
@@ -154,7 +136,7 @@ class RemoteDomainBlocklist:
             domains = set(self._parse(body))
             domains.update(self._fallback_domains)
 
-            logger.info("Successfully fetched %s %s domains", len(domains), self._name)
+            logger.info("Successfully fetched %s %s", len(domains), self._name)
             return (
                 domains,
                 response.headers.get("ETag"),
@@ -162,9 +144,9 @@ class RemoteDomainBlocklist:
             )
 
         except (requests.RequestException, SSRFException) as e:
-            logger.warning("Failed to fetch %s domains (HTTP error): %s", self._name, e)
+            logger.warning("Failed to fetch %s (HTTP error): %s", self._name, e)
         except Exception as e:
-            logger.warning("Failed to fetch %s domains: %s", self._name, e)
+            logger.warning("Failed to fetch %s: %s", self._name, e)
 
         # On error, keep the last good set (or the fallback if none exists)
         return None
@@ -174,32 +156,6 @@ class RemoteDomainBlocklist:
         fetched = self._fetch_domains()
         if fetched is not None:
             self._domains, self._etag, self._last_modified = fetched
-        self._last_fetch_time = time.monotonic()
-
-    def _start_refresh(self) -> threading.Thread:
-        """
-        Start a background refresh unless one is already running.
-
-        Returns:
-            The running (or just-started) refresh thread
-        """
-        with self._spawn_lock:
-            thread = self._refresh_thread
-            if thread is not None:
-                if thread.is_alive():
-                    return thread
-                # Re-check staleness under the lock: a refresh may have
-                # completed after the caller decided one was needed
-                if not self._should_refresh():
-                    return thread
-            thread = threading.Thread(
-                target=self._refresh,
-                name=f"{self._name.replace(' ', '-')}-domains-refresh",
-                daemon=True,
-            )
-            self._refresh_thread = thread
-            thread.start()
-            return thread
 
     def get_domains(self) -> set[str]:
         """
@@ -218,16 +174,6 @@ class RemoteDomainBlocklist:
         if self._domains:
             return self._domains.copy()
         return self._fallback_domains.copy()
-
-    def refresh_now(self) -> None:
-        """
-        Fetch the list and wait for it.
-
-        Normal refreshes run in the background when the cache is stale. This
-        is for a caller that needs the new list before it goes on.
-        """
-        self._last_fetch_time = None
-        self._start_refresh().join()
 
     def contains_email_domain(self, email: str) -> bool:
         """Whether the email address's domain is in the list."""

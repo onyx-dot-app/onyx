@@ -311,6 +311,11 @@ imports = "litellm"
 reason = "Lists provider names from the SDK registry."
 
 [[contract.exception]]
+importer = "onyx/natural_language_processing/utils.py"
+imports = "huggingface_hub"
+reason = "Finds a tokenizer file in the local cache. Makes no provider call."
+
+[[contract.exception]]
 importer = "model_server/encoders.py"
 imports = "litellm.exceptions.RateLimitError"
 reason = "Maps the SDK exception to a model-server response."

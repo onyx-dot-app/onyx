@@ -263,6 +263,7 @@ class TestStaleWhileRevalidate:
             # A caller that saw a stale cache before this refresh finished
             # must not trigger a second fetch now that the cache is fresh
             thread = fresh_validator._start_refresh()
+            assert thread is not None
             thread.join(timeout=5)
             assert fetch.call_count == 1
 

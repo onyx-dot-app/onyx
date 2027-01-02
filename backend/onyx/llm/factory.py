@@ -31,6 +31,7 @@ from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
 from onyx.llm.decisions.factory import build_decision_client
 from onyx.llm.decisions.models import DecisionUsage
 from onyx.llm.interfaces import LLM, LlmRequestPolicy
+from onyx.llm.model_catalog import wait_for_remote_refresh
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.llm.override_models import LLMOverride
@@ -435,12 +436,31 @@ def llm_from_provider(
 
 
 def get_llm_for_contextual_rag(model_configuration_id: int) -> LLM:
-    with get_session_with_current_tenant() as db_session:
+    """Indexing trims a document to the context limit of this model and stores
+    the summaries that the model writes. So this waits for a refresh of an old
+    catalog copy, with no session of its own open: the fallback limit of a new
+    model would cut a long document."""
+
+    def fetch_model(db_session: Session) -> ModelConfiguration:
         mc = fetch_model_configuration_by_id(db_session, model_configuration_id)
         if not mc:
             raise ValueError(
                 f"model_configuration id={model_configuration_id} not found"
             )
+        return mc
+
+    with get_session_with_current_tenant() as db_session:
+        mc = fetch_model(db_session)
+        serving_provider = resolve_serving_provider(
+            mc.llm_provider.provider,
+            mc.name,
+            mc.llm_provider.deployment_name,
+            mc.base_model,
+        )
+    wait_for_remote_refresh([serving_provider])
+
+    with get_session_with_current_tenant() as db_session:
+        mc = fetch_model(db_session)
         return llm_from_provider(
             model_name=mc.name,
             llm_provider=LLMProviderView.from_model(

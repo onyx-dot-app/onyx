@@ -31,6 +31,7 @@ from onyx.llm.playground_models import (
 )
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
 from onyx.server.usage_limits import is_onyx_managed_provider
+from onyx.utils.background_refresh import fetch_within_deadline
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND, ONYX_AIRGAPPED
 
@@ -66,9 +67,7 @@ def _load_seen_catalog(provider: LLMProvider) -> set[str] | None:
     return {name for name in seen if isinstance(name, str)}
 
 
-def fetch_llm_recommendations_from_github(
-    timeout: float = 30.0,
-) -> LLMRecommendations | None:
+def fetch_llm_recommendations_from_github() -> LLMRecommendations | None:
     """Fetch the recommended models from GitHub. Returns None on error."""
     if ONYX_AIRGAPPED:
         logger.debug("ONYX_AIRGAPPED set, skipping LLM config fetch")
@@ -78,14 +77,11 @@ def fetch_llm_recommendations_from_github(
         return None
 
     try:
-        with httpx.Client(timeout=timeout) as client:
-            response = client.get(AUTO_LLM_CONFIG_URL)
-            response.raise_for_status()
-
-            data = response.json()
-            return LLMRecommendations.model_validate(data)
-    except httpx.HTTPError as e:
-        logger.error("Failed to fetch LLM config from GitHub: %s", e)
+        response = fetch_within_deadline(AUTO_LLM_CONFIG_URL)
+        response.raise_for_status()
+        return LLMRecommendations.model_validate(response.json())
+    except (httpx.HTTPError, TimeoutError) as e:
+        logger.error("Failed to fetch LLM config from GitHub: %r", e)
         return None
     except Exception as e:
         logger.error("Error parsing LLM config: %s", e)
@@ -105,7 +101,7 @@ def sync_auto_update_providers() -> dict[str, int]:
     from onyx.llm import model_catalog
     from onyx.llm.well_known_providers.llm_provider_options import (
         fetch_latest_models_for_provider,
-        get_recommendations,
+        get_current_recommendations,
     )
 
     with get_session_with_current_tenant() as db_session:
@@ -118,11 +114,14 @@ def sync_auto_update_providers() -> dict[str, int]:
     if not providers:
         return {}
 
-    recommendations = get_recommendations()
+    recommendations = get_current_recommendations()
     results: dict[str, int] = {}
     offered_by_provider: dict[int, set[str]] = {}
     for provider in providers:
         has_catalog = provider.provider in AUTO_UPDATE_PROVIDERS
+        if IS_PLAYGROUND:
+            # The price rule disables a model that has no price.
+            model_catalog.wait_for_remote_refresh([provider.provider])
         catalog = (
             fetch_latest_models_for_provider(provider.provider) if has_catalog else None
         )
