@@ -401,6 +401,9 @@
         "confluence": {
           "description": "ويكي Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "تذاكر مشروع الخدمة"
+        },
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
@@ -3110,6 +3113,10 @@
               "description": "يفهرس الملفات والصور المرفقة بالصفحات. راجع [إعدادات فهرسة الصور ومعالجتها]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "إعداد Jira Service Management",
+          "subtext": "فهرس مشروع خدمة واحدًا من دون التعليقات أو المرفقات. احصر الوصول في الأشخاص الذين يمكنهم قراءة جميع التذاكر."
         },
         "jira": {
           "description": "تهيئة موصل Jira",

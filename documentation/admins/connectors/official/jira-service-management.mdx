@@ -1,0 +1,36 @@
+---
+title: "Jira Service Management"
+description: "Index tickets from one service project"
+---
+
+The Jira Service Management connector indexes the tickets that the connector account can read in one project. This includes issues that agents create outside the customer portal. Onyx indexes the summary, description and [Jira metadata](/admins/connectors/official/jira#indexed-metadata). It excludes comments, internal notes and attachments.
+
+<Warning>
+  This connector does not sync Jira permissions. Give access only to people who can read all the indexed tickets. If you also use the Jira connector, check its scope separately. The Jira connector can index comments from the same project.
+</Warning>
+
+## Prepare the account
+
+Use a dedicated account with **Browse Projects** access. Confirm that the account can open a ticket in the project. Find the project key in a ticket number. For example, the key for `HELP-42` is `HELP`.
+
+For Jira Cloud, [create an API token](/admins/connectors/official/jira#5-create-the-api-token). For [Jira Data Center](/admins/connectors/official/jira#jira-data-center-setup), create a personal access token.
+
+## Connect the project
+
+<Steps>
+  <Step title="Add the account">
+    Go to **Admin Panel → Connectors** and select **Jira Service Management**. Select **New Jira Service Management Account**. Enter the token. For Jira Cloud, enter the account email address. For Data Center, leave the email field empty.
+  </Step>
+  <Step title="Select the project">
+    Enter the **Site URL**, for example `https://your-domain.atlassian.net`. Enable **Scoped API Token** if your Cloud token has scopes. Enter the **Project Key**. Onyx checks that the key belongs to a service project.
+  </Step>
+  <Step title="Check access and indexing">
+    Set **Document Access** and create the connector. After the first sync, search for a known ticket by its key. Open the result and check that it links to the correct Jira site.
+  </Step>
+</Steps>
+
+## Check missing tickets
+
+If setup fails, check the current project key and the connector account's access. Use [Jira](/admins/connectors/official/jira) for software projects. If a ticket is missing, check its issue security level and your site's excluded labels. Onyx skips tickets when the description exceeds the size limit. The default limit is 100 KiB. On self-hosted deployments, check `JIRA_CONNECTOR_MAX_TICKET_SIZE` (in bytes).
+
+Onyx checks for changes on the refresh schedule. Pruning removes tickets that have left the project.

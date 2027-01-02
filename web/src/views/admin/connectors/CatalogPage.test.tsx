@@ -2,6 +2,7 @@ import { render, screen, setupUser } from "@tests/setup/test-utils";
 import CatalogPage from "@/views/admin/connectors/CatalogPage";
 
 const mockGo = jest.fn();
+let mockAtCap = true;
 let mockSearchParams = new URLSearchParams();
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
@@ -25,7 +26,7 @@ jest.mock("@/lib/connectors/hooks", () => ({
 jest.mock("@/lib/playground/hooks", () => ({
   ...jest.requireActual("@/lib/playground/hooks"),
   usePlaygroundCaps: () => ({
-    caps: { connectors: { used: 5, limit: 5 } },
+    caps: { connectors: { used: mockAtCap ? 5 : 0, limit: 5 } },
     isLoading: false,
   }),
 }));
@@ -71,4 +72,23 @@ describe("CatalogPage opened from the playground's onboarding", () => {
       "/admin/connectors/slack?return_to=%2Fapp"
     );
   });
+});
+
+afterEach(() => {
+  mockAtCap = true;
+  mockGo.mockReset();
+});
+
+test("Jira Service Management opens its own setup page", async () => {
+  mockAtCap = false;
+  const user = setupUser();
+  render(<CatalogPage />);
+  await user.click(
+    screen.getAllByRole("button", {
+      name: "Connect Jira Service Management",
+    })[0]!
+  );
+  expect(mockGo).toHaveBeenCalledWith(
+    "/admin/connectors/jira_service_management"
+  );
 });

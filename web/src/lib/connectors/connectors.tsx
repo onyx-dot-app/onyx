@@ -1154,6 +1154,29 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  jira_service_management: {
+    description: "connectors.jiraServiceManagement.description",
+    subtext: "connectors.jiraServiceManagement.subtext",
+    values: [
+      {
+        type: "text",
+        label: "connectors.jira.fields.jira_base_url.label",
+        name: "jira_base_url",
+        optional: false,
+        placeholder: "connectors.jira.fields.jira_base_url.placeholder",
+        subDescription: "siteUrl",
+      },
+      ATLASSIAN_SCOPED_TOKEN_FIELD,
+      {
+        type: "text",
+        label: "connectors.jira.fields.project_key.label",
+        name: "project_key",
+        optional: false,
+        description: "connectors.jira.fields.project_key.description",
+      },
+    ],
+    advanced_values: [],
+  },
   jira: {
     description: "connectors.jira.description",
     subtext: "connectors.jira.subtext",

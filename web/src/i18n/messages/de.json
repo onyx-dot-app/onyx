@@ -401,6 +401,9 @@
         "confluence": {
           "description": "Atlassian-Wiki"
         },
+        "jiraServiceManagement": {
+          "description": "Tickets eines Serviceprojekts"
+        },
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
@@ -3110,6 +3113,10 @@
               "description": "Indexiert an Seiten angehängte Dateien und Bilder. Siehe [Einstellungen zur Bildindexierung/-verarbeitung]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Jira Service Management konfigurieren",
+          "subtext": "Indizieren Sie ein Serviceprojekt ohne Kommentare oder Anhänge. Beschränken Sie den Zugriff auf Personen, die alle Tickets lesen dürfen."
         },
         "jira": {
           "description": "Jira-Konnektor konfigurieren",

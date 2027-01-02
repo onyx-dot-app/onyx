@@ -401,6 +401,9 @@
         "confluence": {
           "description": "Wiki da Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Chamados de projetos de serviço"
+        },
         "jira": {
           "description": "Rastreador de issues da Atlassian"
         },
@@ -3110,6 +3113,10 @@
               "description": "Indexa arquivos e imagens anexados às páginas. Veja [Configurações de indexação/processamento de imagens]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Configurar o Jira Service Management",
+          "subtext": "Indexe um projeto de serviço sem comentários nem anexos. Restrinja o acesso a quem pode ler todos os chamados."
         },
         "jira": {
           "description": "Configurar conector do Jira",

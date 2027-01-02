@@ -335,6 +335,7 @@ class DocumentSource(str, Enum):
     OUTLINE = "outline"
     CONFLUENCE = "confluence"
     JIRA = "jira"
+    JIRA_SERVICE_MANAGEMENT = "jira_service_management"
     SLAB = "slab"
     PRODUCTBOARD = "productboard"
     FILE = "file"
@@ -1060,6 +1061,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.BOOKSTACK: "Documentation and knowledge base pages",
     DocumentSource.OUTLINE: "Documentation and knowledge base pages",
     DocumentSource.CONFLUENCE: "Wiki pages, spaces, and documentation",
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: "Jira service project tickets",
     DocumentSource.JIRA: "Issues, tickets, and project tracking",
     DocumentSource.SLAB: "Documentation and knowledge base pages",
     DocumentSource.PRODUCTBOARD: "Product management boards and insights",

@@ -401,6 +401,9 @@
         "confluence": {
           "description": "Atlassian 위키"
         },
+        "jiraServiceManagement": {
+          "description": "서비스 프로젝트 티켓"
+        },
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
@@ -3110,6 +3113,10 @@
               "description": "페이지에 첨부된 파일과 이미지를 색인합니다. [이미지 색인/처리 설정]({indexSettingsPath})을 참조하세요."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Jira Service Management 설정",
+          "subtext": "댓글과 첨부 파일을 제외하고 하나의 서비스 프로젝트를 색인합니다. 모든 티켓을 읽을 수 있는 사용자에게만 액세스를 허용하세요."
         },
         "jira": {
           "description": "Jira 커넥터 구성",

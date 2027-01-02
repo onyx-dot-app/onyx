@@ -401,6 +401,9 @@
         "confluence": {
           "description": "Atlassian wiki"
         },
+        "jiraServiceManagement": {
+          "description": "Service project tickets"
+        },
         "jira": {
           "description": "Atlassian issue tracker"
         },
@@ -3110,6 +3113,10 @@
               "description": "Index files and images attached to pages. See [Image indexing/processing settings]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Configure Jira Service Management",
+          "subtext": "Index one service project without comments or attachments. Restrict access to people who can read all its tickets."
         },
         "jira": {
           "description": "Configure Jira connector",
