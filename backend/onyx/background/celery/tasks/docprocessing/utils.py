@@ -6,6 +6,7 @@ from onyx.connectors.models import InputType
 from onyx.db.cc_pair_run_resolution import get_resolution_times
 from onyx.db.connector_edit_requests import get_reindex_request_backoff
 from onyx.db.connector_event_inbox import event_pair_has_work
+from onyx.db.constants import SERVICE_OUTAGE_ERROR_MESSAGE_PREFIX
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import (
     CCPairRunKind,
@@ -32,6 +33,10 @@ logger = setup_logger()
 NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE = 5
 # How long an event pair waits after a failed attempt before the next run.
 EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS = 300
+# How long a run that needs no refresh interval waits after a service outage. Without
+# the wait, an outage of one minute fails enough runs to flag the pair, and on cloud
+# the flag pauses it.
+SERVICE_OUTAGE_RETRY_SECONDS = 300
 
 
 # NOTE: we're in the process of removing all fences from indexing; this will
@@ -143,6 +148,19 @@ def _event_pair_is_due(
     return since_last.total_seconds() >= EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS
 
 
+def failed_in_service_outage(attempt: IndexAttempt) -> bool:
+    return attempt.status == IndexingStatus.FAILED and (
+        attempt.error_msg or ""
+    ).startswith(SERVICE_OUTAGE_ERROR_MESSAGE_PREFIX)
+
+
+def _waits_for_service(last_index_attempt: IndexAttempt, db_session: Session) -> bool:
+    if not failed_in_service_outage(last_index_attempt):
+        return False
+    since_last = get_db_current_time(db_session) - last_index_attempt.time_updated
+    return since_last.total_seconds() < SERVICE_OUTAGE_RETRY_SECONDS
+
+
 def should_index(
     cc_pair: ConnectorCredentialPair,
     search_settings_instance: SearchSettings,
@@ -197,10 +215,13 @@ def should_index(
             if last_index_attempt.status == IndexingStatus.SUCCESS:
                 return False
 
-            if last_index_attempt.status == IndexingStatus.NOT_STARTED:
+            if last_index_attempt.status in (
+                IndexingStatus.NOT_STARTED,
+                IndexingStatus.IN_PROGRESS,
+            ):
                 return False
 
-            if last_index_attempt.status == IndexingStatus.IN_PROGRESS:
+            if _waits_for_service(last_index_attempt, db_session):
                 return False
         else:
             if connector.id == 0 or connector.source == DocumentSource.INGESTION_API:
@@ -244,10 +265,11 @@ def should_index(
 
     # if in the "initial" phase, we should always try and kick-off indexing
     # as soon as possible if there is no ongoing attempt. In other words,
-    # no delay UNLESS we're repeatedly failing to index.
+    # no delay UNLESS we're repeatedly failing to index or a service was away.
     if (
         cc_pair.status == ConnectorCredentialPairStatus.INITIAL_INDEXING
         and not all_recent_errored
+        and not _waits_for_service(last_index_attempt, db_session)
     ):
         return True
 

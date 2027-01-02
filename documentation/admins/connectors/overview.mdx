@@ -207,6 +207,8 @@ Update Index, Prune Docs Now, and Full Re-index show once the Connector has inde
 
 An indexing run can finish with document-level errors. The Connector's page lists each failed document. Click retry to re-fetch only the failed documents. If the errors persist, run a **Full Re-index**.
 
+A run of a Connector with a refresh frequency fails when the search index, the embedding model or the database is unavailable. The next run indexes the same documents. If the outage continues, admins get a notification after five failed runs.
+
 ## Supported connectors
 
 <Warning>
