@@ -20,7 +20,7 @@ import { useScreenSize } from "@opal/hooks";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import { searchItems } from "@/lib/customize/catalog";
 import { can } from "@/lib/permissions/resource-actions";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { useAdminAgentMenu } from "@/sections/agents/useAdminAgentMenu";
 import {
   agentIcon,
@@ -41,26 +41,17 @@ function isAgentAccessKind(value: string): value is AgentAccessKind {
   return AGENT_ACCESS_KINDS.some((kind) => kind === value);
 }
 
-/** Group ownership counts as shared, also with an empty share list. */
-function isShared(agent: Agent): boolean {
-  return (
-    agent.groups.length > 0 ||
-    agent.users.length > 0 ||
-    agent.owner_group !== null
-  );
-}
-
-export function agentAccessKind(agent: Agent): AgentAccessKind {
+export function agentAccessKind(agent: AdminAgent): AgentAccessKind {
   if (agent.is_public)
     return agent.installation_policy === "REQUIRED" ||
       agent.installation_policy === "DEFAULT"
       ? agent.installation_policy
       : "AVAILABLE";
-  return isShared(agent) ? "shared" : "private";
+  return agent.sharing_status === "SHARED" ? "shared" : "private";
 }
 
 /** The owner filter value of an agent: its owner group, its owner, or none. */
-function ownerValue(agent: Agent): string {
+function ownerValue(agent: AdminAgent): string {
   if (agent.owner_group) return `group:${agent.owner_group.id}`;
   if (agent.owner) return `user:${agent.owner.id}`;
   return "none";
@@ -81,12 +72,12 @@ export const NO_ADMIN_AGENTS_FILTERS: AdminAgentsFilters = {
 
 interface AdminAgentsTableProps {
   /** Every agent, in display order. The filters and search narrow them. */
-  agents: readonly Agent[];
+  agents: readonly AdminAgent[];
   search: Omit<SearchableTableSearch, "readOnly">;
   /** Kept by the page, so that they stay while an agent's page shows. */
   filters: AdminAgentsFilters;
   onFiltersChange: (filters: AdminAgentsFilters) => void;
-  onOpen: (agent: Agent) => void;
+  onOpen: (agent: AdminAgent) => void;
   /** Saves the new order of the shown rows. Left out, rows do not drag. */
   onReorder?: (orderedIds: string[]) => void;
   /** Shown with no rows to show. `filtered` is true while a filter is set. */
@@ -119,14 +110,14 @@ export default function AdminAgentsTable({
     return policyCopy(`${kind}.label`);
   }
 
-  function audienceLabel(agent: Agent): string {
+  function audienceLabel(agent: AdminAgent): string {
     const kind = agentAccessKind(agent);
     if (kind === "shared") return tableCopy("shared");
     if (kind === "private") return agent.owner?.email ?? tableCopy("private");
     return policyCopy(`${kind}.label`);
   }
 
-  function ownerTitle(agent: Agent): string {
+  function ownerTitle(agent: AdminAgent): string {
     return agent.owner_group?.name ?? agent.owner?.email ?? "—";
   }
 
@@ -225,7 +216,7 @@ export default function AdminAgentsTable({
     onDelete: (agent) => bulk.confirmDelete([agent]),
   });
 
-  function renderAccess(agent: Agent) {
+  function renderAccess(agent: AdminAgent) {
     return (
       <Content
         font="main-ui-body"
@@ -235,7 +226,7 @@ export default function AdminAgentsTable({
     );
   }
 
-  const columns: TableColumn<Agent>[] = [
+  const columns: TableColumn<AdminAgent>[] = [
     {
       kind: "qualifier",
       selectLabel: (agent) => tableCopy("select", { name: agent.name }),
@@ -270,7 +261,7 @@ export default function AdminAgentsTable({
       title: t("table.createdByColumn.header"),
       weight: 25,
       truncate: true,
-      cell: (_owner: unknown, agent: Agent) => (
+      cell: (_owner: unknown, agent: AdminAgent) => (
         <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {ownerTitle(agent)}
         </Text>

@@ -12,7 +12,7 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { can } from "@/lib/permissions/resource-actions";
 import { Permission } from "@/lib/types";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { usePolicyOptions } from "@/lib/skills/hooks";
 import {
   AGENT_INSTALLATION_POLICIES,
@@ -37,7 +37,7 @@ export default function BulkAgentSharingModal({
   saving,
   onClose,
   onSave,
-}: BulkSharingProps<Agent, AgentBulkSharing>) {
+}: BulkSharingProps<AdminAgent, AgentBulkSharing>) {
   const t = useTranslations("admin.agents.bulk");
   const bulkCopy = useTranslations("skills.bulk");
   const shareCopy = useTranslations("skills.modals.share");

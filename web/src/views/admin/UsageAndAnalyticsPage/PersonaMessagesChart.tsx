@@ -11,11 +11,11 @@ import {
   resolveChartState,
 } from "@/sections/usage/AnalyticsChart";
 import { InputDateRangePickerValue } from "@opal/components";
-import { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 
 interface PersonaPickerProps {
-  agents: Agent[];
-  selectedAgent: Agent | undefined;
+  agents: AdminAgent[];
+  selectedAgent: AdminAgent | undefined;
   onSelect: (agentId: number) => void;
 }
 

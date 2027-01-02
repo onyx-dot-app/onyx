@@ -181,8 +181,7 @@ export const SWR_KEYS = {
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,
-  adminAgents: "/api/admin/agents",
-  adminPersona: "/api/admin/persona",
+  adminAgents: "/api/admin/agents/summaries",
 
   llmProviders: "/api/llm/provider",
   llmProvidersForAgent: (agentId: number) =>
@@ -594,8 +593,6 @@ export const SWR_KEYS = {
 /** A key of any agent list: the member list and both admin lists. */
 export function isAgentListKey(key: string): boolean {
   return (
-    key.startsWith(SWR_KEYS.agents) ||
-    key.startsWith(SWR_KEYS.adminPersona) ||
-    key.startsWith(SWR_KEYS.adminAgents)
+    key.startsWith(SWR_KEYS.agents) || key.startsWith(SWR_KEYS.adminAgents)
   );
 }

@@ -1,5 +1,6 @@
 import type {
   ActionSettings,
+  AdminAgentListItem,
   MinimalPersonaSnapshot,
   MinimalUserSnapshot,
   PersonaGroupShare,
@@ -104,6 +105,14 @@ export type AnswerAgent = Pick<
   "id" | "name" | "icon_name" | "uploaded_image_id"
 >;
 
+/** `AnswerAgent`, also from a row with null for no image and no icon. */
+export interface AvatarAgent {
+  id: number;
+  name: string;
+  icon_name?: string | null;
+  uploaded_image_id?: string | null;
+}
+
 export interface Agent
   extends MinimalAgent, Pick<PersonaSnapshot, "allow_delegation"> {
   user_file_ids: string[];
@@ -130,6 +139,11 @@ export interface FullAgent extends Agent {
   integrations: AgentIntegrationLink[];
 }
 
+/** A row of the admin agent list, without the people, prompts or knowledge. */
+export interface AdminAgent extends Omit<AdminAgentListItem, "permissions"> {
+  permissions?: PermissionsOf<"Agent">;
+}
+
 export interface AgentUpsertParameters {
   name: string;
   description: string;
@@ -154,11 +168,6 @@ export interface AgentUpsertParameters {
   user_file_ids: string[];
   hierarchy_node_ids?: number[];
   document_ids?: string[];
-}
-
-export interface PaginatedAgentsResponse {
-  items: Agent[];
-  total_items: number;
 }
 
 export interface DefaultAssistantConfiguration {

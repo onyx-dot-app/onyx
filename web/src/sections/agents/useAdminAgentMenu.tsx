@@ -6,7 +6,7 @@ import { useCreateModal, type DropdownMenuItem } from "@opal/components";
 import { SvgArrowUpRight, SvgEdit, SvgShare, SvgTrash } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { agentEditHref } from "@/lib/customize/paths";
 import { can } from "@/lib/permissions/resource-actions";
 
@@ -17,8 +17,8 @@ export function useAdminAgentMenu({
   onOpen,
   onDelete,
 }: {
-  onOpen: (agent: Agent) => void;
-  onDelete: (agent: Agent) => void;
+  onOpen: (agent: AdminAgent) => void;
+  onDelete: (agent: AdminAgent) => void;
 }) {
   const t = useTranslations("admin.agents");
   const tableCopy = useTranslations("skills.adminTable");
@@ -26,7 +26,7 @@ export function useAdminAgentMenu({
   const shareModal = useCreateModal();
   const [shareTarget, setShareTarget] = useState<number | null>(null);
 
-  function menu(agent: Agent): DropdownMenuItem[] {
+  function menu(agent: AdminAgent): DropdownMenuItem[] {
     const items: DropdownMenuItem[] = [
       {
         kind: "action",

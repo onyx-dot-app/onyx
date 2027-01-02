@@ -307,10 +307,7 @@ describe("ShareAgentModal", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mockRefreshAgentLists).toHaveBeenCalled());
-    expect(isAgentListKey(`${SWR_KEYS.adminPersona}?get_editable=false`)).toBe(
-      true
-    );
-    expect(isAgentListKey(`${SWR_KEYS.adminAgents}?page_num=0`)).toBe(true);
+    expect(isAgentListKey(SWR_KEYS.adminAgents)).toBe(true);
   });
 
   it("shows no availability for a private agent", async () => {

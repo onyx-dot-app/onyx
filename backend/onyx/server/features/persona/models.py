@@ -391,6 +391,50 @@ class MinimalPersonaSnapshot(BaseModel):
         )
 
 
+class AdminAgentListItem(BaseModel):
+    """One row of the admin agent list and its pickers. The admin list holds
+    every agent, so this has no people, prompts, tools or knowledge."""
+
+    id: int
+    name: str
+    description: str
+    is_public: bool
+    installation_policy: PluginInstallationPolicy
+    builtin_persona: bool
+    display_priority: int | None
+    uploaded_image_id: str | None
+    icon_name: str | None
+    owner: MinimalUserSnapshot | None
+    owner_group: PersonaOwnerGroupSnapshot | None
+    groups: list[int]
+    sharing_status: PersonaSharingStatus
+    permissions: dict[str, bool] = Field(default_factory=dict)
+
+    @classmethod
+    def from_model(
+        cls, persona: Persona, sharing_status: PersonaSharingStatus
+    ) -> "AdminAgentListItem":
+        return cls(
+            id=persona.id,
+            name=persona.name,
+            description=persona.description,
+            is_public=persona.is_public,
+            installation_policy=persona.installation_policy,
+            builtin_persona=persona.builtin_persona,
+            display_priority=persona.display_priority,
+            uploaded_image_id=persona.uploaded_image_id,
+            icon_name=persona.icon_name,
+            owner=(
+                MinimalUserSnapshot.from_user_model(persona.user)
+                if persona.user
+                else None
+            ),
+            owner_group=_owner_group_from_model(persona),
+            groups=[group.id for group in persona.groups],
+            sharing_status=sharing_status,
+        )
+
+
 class PersonaSnapshot(BaseModel):
     id: int
     name: str

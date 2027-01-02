@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import Select, delete, func, not_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, aliased, selectinload
+from sqlalchemy.orm import Session, aliased, load_only, selectinload
 
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.auth.permission_projection import persona_permissions
@@ -65,6 +65,7 @@ from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
     persona_ownership_is_vacant,
+    persona_sharing_status,
 )
 from onyx.db.scoped_permissions import (
     fetch_managed_group_ids,
@@ -76,6 +77,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import PersonaIntegrationLink
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
+    AdminAgentListItem,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaSharedNotificationData,
@@ -554,11 +556,11 @@ def _editable_persona_ids_among(
         return set()
     stmt = select(Persona).where(Persona.id.in_(persona_ids))
     stmt = _add_user_filters(stmt=stmt, user=user, get_editable=True)
-    return {persona.id for persona in db_session.scalars(stmt).all()}
+    return set(db_session.scalars(stmt.with_only_columns(Persona.id)).all())
 
 
 def stamp_persona_permissions(
-    snapshots: Sequence[MinimalPersonaSnapshot | PersonaSnapshot],
+    snapshots: Sequence[MinimalPersonaSnapshot | PersonaSnapshot | AdminAgentListItem],
     personas: Sequence[Persona],
     user: User,
     db_session: Session,
@@ -1149,6 +1151,59 @@ def get_persona_snapshots_for_user(
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
+
+
+def get_admin_agent_list(
+    user: User, db_session: Session, get_editable: bool
+) -> list[AdminAgentListItem]:
+    """Every agent the user may see, or may edit, without the share rows: a
+    large workspace has many more of them than agents."""
+    stmt = _build_persona_filters(
+        _add_user_filters(select(Persona), user, get_editable),
+        include_default=True,
+        include_slack_bot_personas=False,
+        include_deleted=False,
+    ).options(
+        load_only(
+            Persona.user_id,
+            Persona.owner_group_id,
+            Persona.name,
+            Persona.description,
+            Persona.is_public,
+            Persona.installation_policy,
+            Persona.builtin_persona,
+            Persona.display_priority,
+            Persona.uploaded_image_id,
+            Persona.icon_name,
+        ),
+        selectinload(Persona.owner_group).load_only(UserGroup.name),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
+        # The permission stamp reads the groups of each agent.
+        selectinload(Persona.groups).load_only(UserGroup.id),
+    )
+    stmt = stmt.order_by(Persona.id)
+    personas = db_session.scalars(stmt).all()
+    user_shared_ids = set(
+        db_session.scalars(
+            select(Persona__User.persona_id)
+            .where(Persona__User.persona_id.in_([persona.id for persona in personas]))
+            .distinct()
+        ).all()
+    )
+
+    items = [
+        AdminAgentListItem.from_model(
+            persona,
+            persona_sharing_status(
+                persona,
+                has_shares=bool(persona.groups) or persona.id in user_shared_ids,
+            ),
+        )
+        for persona in personas
+    ]
+    user_group_ids = get_user_group_ids_for_user(db_session, user.id)
+    stamp_persona_permissions(items, personas, user, db_session, user_group_ids)
+    return items
 
 
 def get_persona_count_for_user(
