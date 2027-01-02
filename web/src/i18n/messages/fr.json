@@ -6845,30 +6845,41 @@
           "label": "Non attribué"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Tous les modèles"
-        },
-        "allProviders": {
-          "label": "Tous les fournisseurs"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
-        "emptyDescription": "L’utilisation système correspond à l’activité LLM exécutée par {appName} en arrière-plan plutôt que pour un utilisateur spécifique. Cela inclut les résumés d’images et le traitement RAG contextuel.",
-        "error": {
-          "title": "Échec du chargement de l'utilisation système pour cette période."
-        },
-        "title": "Utilisation système"
+        "description": "Activité LLM exécutée par {appName} en arrière-plan. Cela inclut les résumés d’images et le traitement RAG contextuel.",
+        "title": "Système"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "Dépense la plus élevée en une journée",
+          "label": "Jour le plus actif"
+        },
+        "cacheReads": {
+          "detail": "Jetons lus depuis le cache",
+          "label": "Lectures du cache"
+        },
+        "cacheWrites": {
+          "detail": "Jetons écrits dans le cache",
+          "label": "Écritures du cache"
+        },
         "spend": {
+          "detail": "Activité LLM en arrière-plan",
           "label": "Dépenses système"
         },
         "tokens": {
-          "label": "Total des jetons"
+          "detail": "Entrée (lectures du cache incluses) et sortie",
+          "label": "Jetons système"
+        },
+        "topCategory": {
+          "detail": "Dépense la plus élevée par catégorie",
+          "label": "Catégorie principale"
+        },
+        "topModel": {
+          "detail": "Dépense la plus élevée par modèle",
+          "label": "Modèle principal"
         },
         "unattributed": {
+          "detail": "Utilisation sans fonctionnalité enregistrée",
           "label": "Dépenses non attribuées"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "Catégorie"
-          },
-          "input": {
-            "header": "Entrée"
-          },
-          "output": {
-            "header": "Sortie"
-          },
-          "spend": {
-            "header": "Dépenses"
-          },
-          "tokens": {
-            "header": "Jetons"
           }
-        },
-        "empty": {
-          "description": "Aucune utilisation système ne correspond aux filtres actuels."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · Les coûts sont calculés à partir de l'utilisation enregistrée des modèles.",
-        "emptyDescription": "Dépenses et consommation de jetons par utilisateur pour la période sélectionnée.",
-        "error": {
-          "title": "Échec du chargement de l'utilisation pour cette période."
-        },
-        "title": "Vue d'ensemble de l'utilisation"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} utilisateurs avec des enregistrements",
+          "detail": "Utilisateurs avec une utilisation enregistrée",
           "label": "Utilisateurs actifs"
         },
+        "busiestDay": {
+          "detail": "Dépense la plus élevée en une journée",
+          "label": "Jour le plus actif"
+        },
+        "cacheReads": {
+          "detail": "Jetons lus depuis le cache",
+          "label": "Lectures du cache"
+        },
+        "cacheWrites": {
+          "detail": "Jetons écrits dans le cache",
+          "label": "Écritures du cache"
+        },
+        "topModel": {
+          "detail": "Dépense la plus élevée par modèle",
+          "label": "Modèle principal"
+        },
         "topSpender": {
-          "label": "Utilisateur le plus dépensier",
-          "noSpend": "Aucune dépense enregistrée"
+          "detail": "Dépense la plus élevée sur cette période",
+          "label": "Utilisateur le plus dépensier"
         },
         "totalTokens": {
           "detail": "Entrée (y compris les lectures du cache) et sortie",
-          "label": "Total des jetons"
+          "label": "Jetons des utilisateurs"
         },
         "workspaceSpend": {
           "detail": "Pour tous les utilisateurs listés",
-          "label": "Dépenses de l'espace de travail"
+          "label": "Dépenses des utilisateurs"
         }
       },
       "users": {
-        "description": "Les dépenses sont triées de la plus élevée à la plus faible. Filtrez la liste, puis sélectionnez un utilisateur pour un détail complet.",
-        "empty": {
-          "description": "Aucune utilisation enregistrée pour cette période."
-        },
+        "description": "Activité LLM lancée par les utilisateurs. Cela inclut les messages de chat et les exécutions d’agents.",
         "title": "Utilisateurs"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "Utilisateur"
           }
         },
-        "empty": {
-          "description": "Aucune utilisation ne correspond aux filtres actuels."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Tous les flux"
-          },
-          "allModels": {
-            "label": "Tous les modèles"
-          }
-        },
         "row": {
           "ariaLabel": "Voir les détails d'utilisation de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# utilisateur} other {# utilisateurs}}"
-        },
-        "search": {
-          "ariaLabel": "Rechercher des utilisateurs par e-mail",
-          "placeholder": "Rechercher des utilisateurs par e-mail…"
         }
       },
       "playgroundNote": {

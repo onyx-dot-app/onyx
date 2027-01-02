@@ -6845,88 +6845,89 @@
           "label": "Unattributed"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "All models"
-        },
-        "allProviders": {
-          "label": "All providers"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
-        "emptyDescription": "System usage is LLM activity that {appName} runs in the background rather than for a specific user. Examples include image summaries and contextual RAG processing.",
-        "error": {
-          "title": "Failed to load system usage for this period."
-        },
-        "title": "System usage"
+        "description": "LLM activity that {appName} runs in the background. Examples include image summaries and contextual RAG processing.",
+        "title": "System"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "Highest spend in one day",
+          "label": "Busiest Day"
+        },
+        "cacheReads": {
+          "detail": "Tokens read from the cache",
+          "label": "Cache Reads"
+        },
+        "cacheWrites": {
+          "detail": "Tokens written to the cache",
+          "label": "Cache Writes"
+        },
         "spend": {
-          "label": "System spend"
+          "detail": "Background LLM activity",
+          "label": "System Spend"
         },
         "tokens": {
-          "label": "Total tokens"
+          "detail": "Input (including cache reads) and output",
+          "label": "System Tokens"
+        },
+        "topCategory": {
+          "detail": "Highest spend by category",
+          "label": "Top Category"
+        },
+        "topModel": {
+          "detail": "Highest spend by model",
+          "label": "Top Model"
         },
         "unattributed": {
-          "label": "Unattributed spend"
+          "detail": "Usage with no feature recorded",
+          "label": "Unattributed Spend"
         }
       },
       "table": {
         "columns": {
           "category": {
             "header": "Category"
-          },
-          "input": {
-            "header": "Input"
-          },
-          "output": {
-            "header": "Output"
-          },
-          "spend": {
-            "header": "Spend"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
-        },
-        "empty": {
-          "description": "No system usage matches the current filters."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · Costs are calculated from recorded model usage.",
-        "emptyDescription": "Per-user spend and token usage for the selected period.",
-        "error": {
-          "title": "Failed to load usage for this period."
-        },
-        "title": "Usage overview"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} users with records",
-          "label": "Active users"
+          "detail": "Users with recorded usage",
+          "label": "Active Users"
+        },
+        "busiestDay": {
+          "detail": "Highest spend in one day",
+          "label": "Busiest Day"
+        },
+        "cacheReads": {
+          "detail": "Tokens read from the cache",
+          "label": "Cache Reads"
+        },
+        "cacheWrites": {
+          "detail": "Tokens written to the cache",
+          "label": "Cache Writes"
+        },
+        "topModel": {
+          "detail": "Highest spend by model",
+          "label": "Top Model"
         },
         "topSpender": {
-          "label": "Top spender",
-          "noSpend": "No spend recorded"
+          "detail": "Highest spend in this period",
+          "label": "Top Spender"
         },
         "totalTokens": {
           "detail": "Input (including cache reads) and output",
-          "label": "Total tokens"
+          "label": "User Tokens"
         },
         "workspaceSpend": {
           "detail": "Across all listed users",
-          "label": "Workspace spend"
+          "label": "User Spend"
         }
       },
       "users": {
-        "description": "Spend is sorted highest first. Filter the list, then select a user for a complete breakdown.",
-        "empty": {
-          "description": "No usage recorded for this period."
-        },
+        "description": "LLM activity that users start. Examples include chat messages and agent runs.",
         "title": "Users"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "User"
           }
         },
-        "empty": {
-          "description": "No usage matches the current filters."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "All flows"
-          },
-          "allModels": {
-            "label": "All models"
-          }
-        },
         "row": {
           "ariaLabel": "View usage details for {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# user} other {# users}}"
-        },
-        "search": {
-          "ariaLabel": "Search users by email",
-          "placeholder": "Search users by email…"
         }
       },
       "playgroundNote": {

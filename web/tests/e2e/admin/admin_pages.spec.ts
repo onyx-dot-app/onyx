@@ -71,7 +71,6 @@ for (const theme of THEMES) {
             mask: [
               '[data-testid="admin-date-range-selector-button"]',
               '[data-column-id="updated_at"]',
-              '[data-testid="usage-overview-period"]',
             ],
           });
         },

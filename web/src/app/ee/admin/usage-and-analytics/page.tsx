@@ -64,7 +64,6 @@ export default function UsagePage() {
                 selectValue: previous.selectValue,
               }));
             }}
-            size="sm"
             // Reports pick their own period.
             disabled={tab === "reports"}
           />,

@@ -19,12 +19,12 @@ const HALO =
 const LOGOS = [
   {
     file: "email-logo-light.png",
-    color: varsLight["--theme-primary-05"],
+    color: varsLight["--logo-onyx"],
     filter: HALO,
   },
   {
     file: "email-logo-dark.png",
-    color: varsDark["--theme-primary-05"],
+    color: varsDark["--logo-onyx"],
     filter: "none",
   },
 ];
@@ -39,7 +39,7 @@ for (const logo of LOGOS) {
   await page.setContent(
     `<style>
       body { margin: 0; background: transparent; }
-      #logo { display: inline-flex; padding: ${PADDING_PX}px; --theme-primary-05: ${logo.color}; filter: ${logo.filter}; }
+      #logo { display: inline-flex; padding: ${PADDING_PX}px; --logo-onyx: ${logo.color}; filter: ${logo.filter}; }
       #logo > div { display: flex; align-items: center; }
     </style>
     <div id="logo">${markup}</div>`

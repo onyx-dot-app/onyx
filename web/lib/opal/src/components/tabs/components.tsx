@@ -1,5 +1,7 @@
 "use client";
 
+// The contained list is the strip of `InputChoice`.
+import "@opal/components/inputs/input-choice/styles.css";
 import "@opal/components/tabs/styles.css";
 import React, { useRef, useState, useEffect, useMemo } from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
@@ -185,7 +187,11 @@ function TabsList({
   // which only change their text colour. Underline has none.
   const surface = variant !== "underline" && (
     <div
-      className="opal-tabs-surface"
+      className={
+        variant === "contained"
+          ? "opal-tabs-surface opal-input-choice-surface"
+          : "opal-tabs-surface"
+      }
       data-variant={variant}
       {...indicatorState}
       style={{
@@ -204,7 +210,11 @@ function TabsList({
       ref={mergeRefs(listRef, ref)}
       data-variant={variant}
       data-focus-ring={keyboardFocus || undefined}
-      className="opal-tabs-list"
+      className={
+        variant === "contained"
+          ? "opal-tabs-list opal-input-choice"
+          : "opal-tabs-list"
+      }
       style={
         variant === "contained"
           ? {

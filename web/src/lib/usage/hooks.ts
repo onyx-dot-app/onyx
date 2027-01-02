@@ -40,7 +40,8 @@ export function useSystemUsage(range?: DateRange) {
   const { data, error, isLoading, mutate } = useSWR<SystemUsageResponse, Error>(
     url,
     errorHandlingFetcher,
-    { revalidateOnFocus: false }
+    // The figures of the last period stay in view while a new period loads.
+    { revalidateOnFocus: false, keepPreviousData: true }
   );
 
   return { usage: data, isLoading, error, refetch: mutate };
