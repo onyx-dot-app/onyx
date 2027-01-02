@@ -91,7 +91,7 @@ All Onyx-specific metrics start with `onyx_`. Each scrape returns a help string 
 | Connector jobs | `onyx_pruning_*`, `onyx_deletion_*`, `onyx_doc_perm_sync_*`, `onyx_group_sync_*` | Workers | Duration, volume, and errors of pruning, connector deletion, and permission sync. |
 | Automations | `onyx_scheduled_task_*` | API server, `primary`, `scheduled_tasks` | Automation runs that ended, by status, error class, and trigger. Run duration, time from the planned dispatch time to the run start, and the age of the oldest queued run. The planned dispatch time is the schedule time plus a fixed offset per automation that spreads the load, so the offset is not lag. Each run end also writes one `scheduled_task_run_end` log line with the task, run, and tenant IDs. A run that continues after the owner connects an integration ends again, and each end is counted and logged, so the counts are approximate. |
 | Queues and workers | `onyx_queue_*`, `onyx_celery_worker_up`, `onyx_celery_active_worker_count` | `monitoring` | Queue length, unacknowledged and oldest tasks, and which workers send heartbeats. |
-| Redis | `onyx_redis_*` | `monitoring` | Redis memory and connected clients. |
+| Redis | `onyx_redis_*` | `monitoring` | Redis memory and connected clients. For what happens when Redis is full, see [Memory of the bundled Redis](/deployment/production/external_services#memory-of-the-bundled-redis). |
 
 ## Example alerts
 
@@ -128,6 +128,9 @@ max(onyx_scheduled_task_oldest_queued_age_seconds) > 600
 
 # Tasks wait in a queue
 onyx_queue_depth > 100
+
+# The bundled Redis uses more than 80% of its 400 MiB. Change the number if you change maxmemory.
+max(onyx_redis_memory_used_bytes) > 0.8 * 400 * 1024 * 1024
 
 # Fewer workers send heartbeats than you run.
 # Replace 8 with your worker count. A worker that stops is removed from onyx_celery_worker_up.

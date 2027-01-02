@@ -113,6 +113,60 @@ The chart sets `POSTGRES_HOST`, `REDIS_HOST`, `OPENSEARCH_HOST`, and `S3_ENDPOIN
   </Accordion>
 </AccordionGroup>
 
+## Memory of the bundled Redis
+
+The bundled Redis keeps sign-in sessions, queued background tasks, locks, and caches in memory. It can use 400 MiB (`maxmemory`), and its pod has a memory limit of 512 MiB.
+
+When Redis is full:
+
+- It first deletes keys that have an expiry time, and starts with the ones that were not used for the longest time. These are caches, locks, and sign-in sessions. People who lose their session must sign in again. If queued tasks fill the memory, everyone can lose their session.
+- It does not delete queued tasks or saved sandbox sessions. If only such keys are left, Redis refuses new writes. Sign-in, chats, and file uploads fail, and the background workers stop and restart again and again. Redis does not recover from this without your help.
+
+Check the memory use and the number of deleted keys. `onyx-0` is the Redis pod of a release with the name `onyx`:
+
+```bash
+kubectl exec -n <namespace> onyx-0 -- sh -c \
+  'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" info | grep -E "^(used_memory_human|maxmemory_human|maxmemory_policy|evicted_keys):"'
+```
+
+If `evicted_keys` increases, or the memory use stays above 80% of `maxmemory`, give Redis more memory. Set `maxmemory` and the pod limit together, and keep the limit at least 25% above `maxmemory`. If the limit is too low, Kubernetes stops the pod and all data in Redis is lost. `externalConfig.data` replaces the full default text, so keep the other lines:
+
+```yaml values.yaml
+redis:
+  redisStandalone:
+    resources:
+      requests:
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+  externalConfig:
+    data: |
+      appendonly no
+      save ""
+      maxmemory 1gb
+      maxmemory-policy volatile-lru
+      timeout 0
+      tcp-keepalive 300
+```
+
+If Redis already refuses writes, apply the larger values. This restarts Redis, which empties it, and the workers start again. Document sets and user groups that were not synced start their sync again.
+
+<Warning>
+  A change of the pod resources restarts Redis. Everyone must sign in again, and queued tasks and saved sandbox sessions are lost. Make this change when few people use Onyx.
+</Warning>
+
+Before chart 0.18.3, the policy was `allkeys-lru`, which also deletes queued tasks and saved sandbox sessions. A chart upgrade changes the policy but does not restart Redis, so the new policy starts at the next restart of the Redis pod. To apply it at once without a restart:
+
+```bash
+kubectl exec -n <namespace> onyx-0 -- sh -c \
+  'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" config set maxmemory-policy volatile-lru'
+```
+
+An upgrade keeps the old policy in two cases:
+
+- Your values file sets `redis.externalConfig.data`. Change the `maxmemory-policy` line yourself.
+- You upgrade with `--reuse-values`, which also keeps the old chart defaults. Use `--reset-then-reuse-values` (Helm 3.14 or later), or add the `redis.externalConfig.data` text above to your values with the `maxmemory` that you use now.
+
 ## Who owns what
 
 The chart does not configure backups for any bundled service.

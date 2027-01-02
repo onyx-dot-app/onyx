@@ -319,7 +319,7 @@ as `backend/onyx/skills/bundle.py`.
   daemon keys have no TTL. Record writes are fenced on (attempt, generation)
   with `CacheBackend.replace_if_value` / `delete_if_value`. Redis must use a
   `volatile-*` or `noeviction` policy (the chart's bundled Redis uses
-  `allkeys-lru`), or use the Postgres cache backend.
+  `volatile-lru`), or use the Postgres cache backend.
 - `backend/onyx/microvm/lifecycle.py`: wake, Init, activity, the idle evictor
   (decides, and stops only after a saved checkpoint).
 - `backend/onyx/microvm/reconcile.py`: the per-node reconcile pass, driven by

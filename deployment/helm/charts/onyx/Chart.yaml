@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.18.2
+version: 0.18.3
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,11 +20,12 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: security
-      description: The bundled ingress-nginx subchart moves from 4.13.3 to
-        4.13.9 (controller v1.13.9, the last 1.13 patch release). The
-        controller pods restart once. If you mirror images, mirror
-        controller v1.13.9 and kube-webhook-certgen v1.6.9 before you upgrade.
+    - kind: fixed
+      description: A full bundled Redis no longer deletes queued tasks and saved
+        sandbox sessions. The eviction policy changes from allkeys-lru to
+        volatile-lru. The upgrade does not restart Redis, so the new policy
+        starts at the next restart of the Redis pod. The External Services page
+        of the docs shows how to apply it at once.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
