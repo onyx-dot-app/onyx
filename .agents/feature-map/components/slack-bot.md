@@ -89,8 +89,8 @@ Its neighbours own:
 ## Architecture
 
 ```
-SlackbotHandler, every 60 s: acquire_tenants         one socket client per
-  _manage_clients_per_tenant                         (tenant_id, slack_bot_id)
+SlackbotHandler, 60 s after each pass:               one socket client per
+  acquire_tenants, _manage_clients_per_tenant        (tenant_id, slack_bot_id)
 process_slack_event                                  per event
   acknowledge_message                                ack first, or Slack retries
   _check_tenant_gated                                cloud gating, expired license
@@ -123,7 +123,10 @@ process (the supervisord `slack_bot` program, the Helm `slackbot` deployment). A
 Cache lock per tenant (`OnyxRedisLocks.SLACK_BOT_LOCK`) lets one pod own a
 tenant's sockets. Token changes and deleted bots reach the sockets only at the
 next acquisition cycle. Until then `prefilter_requests` drops events for a
-missing or disabled bot.
+missing or disabled bot. A start that fails because Slack is not reachable
+is tried again at each cycle; tokens that Slack refuses wait for a token change
+(`SlackStartFailure`). A database error at a cycle keeps the open sockets, but a
+missing `slack_bot` table closes them.
 
 **Database sessions.** The bot holds no database session across a Slack API
 call, the chat turn, the embedding model warm-up, or a socket client start.
@@ -378,9 +381,9 @@ prefix. Deleting the channel config marks that persona deleted.
   ([[#allowlist-gates-and-receives]]). A raise from
   `get_slack_channel_config_for_bot_and_channel` means the default config is
   gone ([[#default-channel-config-required]]). No socket at all after a token
-  change can mean the socket failed to start:
-  `SlackbotHandler._manage_clients_per_tenant` stores the new tokens first, so
-  it does not retry until the tokens change again. Set
+  change can mean the socket failed to start: read the "Failed to start Slack
+  bot" log line. `refused` waits until the tokens change again, `unreachable`
+  gets a new try at the next pass. Set
   `NOTIFY_SLACKBOT_NO_ANSWER` to see answer failures in the thread.
 - `investigate-private-doc-in-answer` **Investigate a private document in a
   channel answer.** Check these paths in

@@ -30,6 +30,13 @@ class ChannelType(str, Enum):
     UNKNOWN = "unknown"  # Unknown channel type
 
 
+class SlackStartFailure(Enum):
+    """Why a bot got no socket client."""
+
+    REFUSED = "refused"  # Slack does not accept the tokens
+    UNREACHABLE = "unreachable"  # Each other error, such as a timeout or HTTP 503
+
+
 class SlackContext(BaseModel):
     """Context information for Slack bot interactions."""
 
