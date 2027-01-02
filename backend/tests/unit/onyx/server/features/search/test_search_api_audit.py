@@ -1,6 +1,7 @@
 """POST /api/search writes one ``search.query`` event. MCP clients search
 through this route, so the event also records their searches."""
 
+import asyncio
 import json
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
@@ -64,9 +65,11 @@ def test_search_writes_the_retrieved_document_ids(
     user = MagicMock(spec=User)
     user.id = uuid4()
 
-    search(
-        request=SearchRequest(query=_QUERY),
-        user=user,
+    asyncio.run(
+        search(
+            request=SearchRequest(query=_QUERY),
+            user=user,
+        )
     )
 
     (event,) = events_for(caplog, "search.query")

@@ -131,6 +131,10 @@ Every call site:
   `agents/runtime.py:Agent` refuses a context with no flow. Another call uses
   `tracing/llm_utils.py:llm_generation_span` or `traced_llm_call`
   ([[observability#tag-llm-flow]]).
+- **Run a sync route that waits for the model in `in_slow_route_threads`**
+  (`server/slow_route_threads.py`), or enough such calls to fill the default
+  thread pool stop all other sync routes. The route must hold no database
+  connection during the call.
 
 A call that a user starts (chat, a bot, an API caller):
 

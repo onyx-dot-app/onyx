@@ -40,14 +40,16 @@ def _request() -> Request:
 def _call_endpoint(stream: bool, chat_session_id: UUID | None = None) -> object:
     user = Mock()
     user.is_anonymous = False
-    return chat_backend.handle_send_chat_message(
-        chat_message_req=SendMessageRequest(
-            message="hello", stream=stream, chat_session_id=chat_session_id
-        ),
-        request=_request(),
-        user=user,
-        _rate_limit_check=None,
-        _api_key_usage_check=None,
+    return asyncio.run(
+        chat_backend.handle_send_chat_message(
+            chat_message_req=SendMessageRequest(
+                message="hello", stream=stream, chat_session_id=chat_session_id
+            ),
+            request=_request(),
+            user=user,
+            _rate_limit_check=None,
+            _api_key_usage_check=None,
+        )
     )
 
 

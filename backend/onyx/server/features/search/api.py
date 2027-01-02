@@ -74,6 +74,7 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_settings
+from onyx.server.slow_route_threads import in_slow_route_threads
 from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
     is_onyx_managed_provider,
@@ -113,6 +114,7 @@ router = APIRouter(prefix="/search")
     ],
     tags=PUBLIC_API_TAGS,
 )
+@in_slow_route_threads
 @telemetry_query(mode=QueryMode.SEARCH)
 def search(
     request: SearchRequest,
@@ -227,6 +229,7 @@ def search(
     dependencies=[Depends(require_vector_db), Depends(check_api_key_usage)],
     tags=PUBLIC_API_TAGS,
 )
+@in_slow_route_threads
 @telemetry_query(mode=QueryMode.SEARCH)
 def raw_search(
     request: RawSearchRequest,

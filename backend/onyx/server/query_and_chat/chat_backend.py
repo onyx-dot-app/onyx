@@ -396,6 +396,7 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_browser_enabled
+from onyx.server.slow_route_threads import in_slow_route_threads_if
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -1249,6 +1250,10 @@ def _stream_chat_response(
             },
         }
     },
+)
+# A call with `stream=false` waits for the whole turn.
+@in_slow_route_threads_if(
+    lambda chat_message_req, *_args, **_kwargs: not chat_message_req.stream
 )
 def handle_send_chat_message(
     chat_message_req: SendMessageRequest,
@@ -3438,9 +3443,10 @@ def submit_pending_chat_message(
     body: PendingChatMessageRequest,
     request: Request,
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
-    db_session: Session = Depends(get_session),
     _rate_limit_check: None = Depends(check_token_rate_limits),
     _api_key_usage_check: None = Depends(check_api_key_usage),
+    # Last: the checks above open sessions of their own.
+    db_session: Session = Depends(get_session),
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
     if is_mock_chat_id(session_id):
@@ -3539,9 +3545,10 @@ def interrupt_with_pending_chat_message(
     message_id: str,
     request: Request,
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
-    db_session: Session = Depends(get_session),
     _rate_limit_check: None = Depends(check_token_rate_limits),
     _api_key_usage_check: None = Depends(check_api_key_usage),
+    # Last: the checks above open sessions of their own.
+    db_session: Session = Depends(get_session),
 ) -> PendingChatMessage:
     """Stop current work; the message starts the next turn."""
     get_human_input_session(db_session, session_id, user)

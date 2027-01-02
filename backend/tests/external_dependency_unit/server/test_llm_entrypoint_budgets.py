@@ -8,6 +8,7 @@ tenant over a global budget in the real usage ledger and check that each entry
 point refuses before it resolves or calls an LLM.
 """
 
+import asyncio
 from collections.abc import Callable, Generator
 from contextlib import nullcontext
 from datetime import datetime, timezone
@@ -141,11 +142,13 @@ def test_search_ui_refuses_over_budget_llm_search(over_budget_user: User) -> Non
         ),
         pytest.raises(OnyxError) as exc_info,
     ):
-        handle_send_search_message(
-            request=SendSearchQueryRequest(
-                search_query="quarterly revenue", run_query_expansion=True
-            ),
-            user=over_budget_user,
+        asyncio.run(
+            handle_send_search_message(
+                request=SendSearchQueryRequest(
+                    search_query="quarterly revenue", run_query_expansion=True
+                ),
+                user=over_budget_user,
+            )
         )
 
     assert exc_info.value.error_code is OnyxErrorCode.RATE_LIMITED
@@ -159,9 +162,11 @@ def test_search_ui_skips_budget_for_keyword_only_search(
         patch(f"{_SEARCH_BACKEND}.stream_search_query") as mock_stream,
         patch(f"{_SEARCH_BACKEND}.gather_search_stream") as mock_gather,
     ):
-        response = handle_send_search_message(
-            request=SendSearchQueryRequest(search_query="quarterly revenue"),
-            user=over_budget_user,
+        response = asyncio.run(
+            handle_send_search_message(
+                request=SendSearchQueryRequest(search_query="quarterly revenue"),
+                user=over_budget_user,
+            )
         )
 
     mock_stream.assert_called_once()

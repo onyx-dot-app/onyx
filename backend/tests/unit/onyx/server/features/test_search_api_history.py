@@ -1,5 +1,6 @@
 """Search API preserves caller history and returns linked search results."""
 
+import asyncio
 import json
 from unittest.mock import MagicMock
 
@@ -60,7 +61,7 @@ def test_search_preserves_history_and_explicit_query(
     factory = MagicMock(return_value=tool)
     monkeypatch.setattr(api, "SearchTool", factory)
 
-    response = api.search(request, user=MagicMock(spec=User))
+    response = asyncio.run(api.search(request, user=MagicMock(spec=User)))
 
     assert factory.call_args.kwargs["include_link"] is True
     assert tool.search.call_args.args == ([request.query],)

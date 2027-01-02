@@ -101,12 +101,14 @@ def _two_packet_turn(**_: Any) -> AnswerStream:
 def _call_endpoint(
     chat_message_req: SendMessageRequest,
 ) -> StreamingResponse | ChatFullResponse:
-    return chat_backend.handle_send_chat_message(
-        chat_message_req=chat_message_req,
-        request=_request(),
-        user=_mock_user(),
-        _rate_limit_check=None,
-        _api_key_usage_check=None,
+    return asyncio.run(
+        chat_backend.handle_send_chat_message(
+            chat_message_req=chat_message_req,
+            request=_request(),
+            user=_mock_user(),
+            _rate_limit_check=None,
+            _api_key_usage_check=None,
+        )
     )
 
 

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -68,7 +69,7 @@ def test_public_search_keeps_rewrites_primary_and_resolves_selection_lazily(
         ) as resolver,
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        result = api.search(SearchRequest(query="runbook"), MagicMock())
+        result = asyncio.run(api.search(SearchRequest(query="runbook"), MagicMock()))
         assert result.results == []
         assert constructor.call_args.kwargs["llm"] is primary
         resolver.assert_not_called()
@@ -91,9 +92,11 @@ def test_public_search_explicit_model_bypasses_selection_default() -> None:
         patch.object(api, "get_search_selection_llm") as resolver,
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        api.search(
-            SearchRequest(query="runbook", provider="custom", model="chosen"),
-            MagicMock(),
+        asyncio.run(
+            api.search(
+                SearchRequest(query="runbook", provider="custom", model="chosen"),
+                MagicMock(),
+            )
         )
         assert constructor.call_args.kwargs["llm"] is primary
         assert constructor.call_args.kwargs.get("selection_llm_factory") is None
@@ -110,9 +113,11 @@ def test_public_search_defers_unused_primary_provider_check_to_tool() -> None:
         patch.object(api, "get_search_selection_llm", return_value=selection),
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        api.search(
-            SearchRequest(query="runbook", skip_query_expansion=True),
-            MagicMock(),
+        asyncio.run(
+            api.search(
+                SearchRequest(query="runbook", skip_query_expansion=True),
+                MagicMock(),
+            )
         )
         assert constructor.call_args.kwargs["primary_llm_cost_checked"] is False
         assert constructor.call_args.kwargs["selection_llm_factory"]() is selection
@@ -124,9 +129,11 @@ def test_raw_search_runs_retrieval_only_with_the_callers_window() -> None:
         public_search_dependencies(MagicMock()) as constructor,
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        api.raw_search(
-            RawSearchRequest(query="runbook", context_chunks=2),
-            MagicMock(),
+        asyncio.run(
+            api.raw_search(
+                RawSearchRequest(query="runbook", context_chunks=2),
+                MagicMock(),
+            )
         )
         kwargs = constructor.call_args.kwargs
         assert kwargs["retrieval_only"] is True
@@ -240,13 +247,15 @@ def test_ee_endpoint_checks_selection_provider_only_when_selection_runs(
             return_value=[],
         ),
     ):
-        search_backend.handle_send_search_message(
-            SendSearchQueryRequest(
-                search_query="runbook",
-                num_docs_fed_to_llm_selection=2,
-                run_query_expansion=run_query_expansion,
-            ),
-            MagicMock(is_anonymous=True),
+        asyncio.run(
+            search_backend.handle_send_search_message(
+                SendSearchQueryRequest(
+                    search_query="runbook",
+                    num_docs_fed_to_llm_selection=2,
+                    run_query_expansion=run_query_expansion,
+                ),
+                MagicMock(is_anonymous=True),
+            )
         )
         quota.assert_called_once()
         if has_results:
@@ -270,8 +279,10 @@ def test_ee_no_llm_operations_resolve_no_models_or_provider_budgets() -> None:
         patch.object(search_backend, "stream_search_query", return_value=iter([])),
         patch.object(search_backend, "gather_search_stream"),
     ):
-        search_backend.handle_send_search_message(
-            SendSearchQueryRequest(search_query="runbook"), MagicMock()
+        asyncio.run(
+            search_backend.handle_send_search_message(
+                SendSearchQueryRequest(search_query="runbook"), MagicMock()
+            )
         )
     primary.assert_not_called()
     selection.assert_not_called()
@@ -313,9 +324,11 @@ def test_ee_flow_classification_uses_primary_not_background_or_selection() -> No
             search_backend, "classify_is_search_flow", return_value=True
         ) as classify,
     ):
-        result = search_backend.search_flow_classification(
-            SearchFlowClassificationRequest(user_query="runbook"),
-            MagicMock(),
+        result = asyncio.run(
+            search_backend.search_flow_classification(
+                SearchFlowClassificationRequest(user_query="runbook"),
+                MagicMock(),
+            )
         )
     assert result.is_search_flow is True
     assert classify.call_args.kwargs["llm"] is primary
@@ -364,8 +377,8 @@ def test_ee_stream_reports_lazy_selection_limit_as_error_packet() -> None:
         raise OnyxError(OnyxErrorCode.RATE_LIMITED, "Provider budget exceeded")
 
     @app.get("/")
-    def stream() -> object:
-        return search_backend.handle_send_search_message(
+    async def stream() -> object:
+        return await search_backend.handle_send_search_message(
             SendSearchQueryRequest(
                 search_query="runbook", stream=True, num_docs_fed_to_llm_selection=1
             ),

@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -65,8 +66,10 @@ def test_mock_chat_rejects_api_key_before_streaming(db_session: Session) -> None
             patch.object(chat_backend, "get_api_key_from_request", return_value="key"),
             pytest.raises(OnyxError, match="local chat interface"),
         ):
-            chat_backend.handle_send_chat_message(
-                send, Request({"type": "http", "headers": []}), user
+            asyncio.run(
+                chat_backend.handle_send_chat_message(
+                    send, Request({"type": "http", "headers": []}), user
+                )
             )
 
 
