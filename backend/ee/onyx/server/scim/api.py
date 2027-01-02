@@ -1434,18 +1434,18 @@ def list_groups(
     except ValueError as e:
         return scim_error_response(400, str(e))
 
+    excluded = _parse_excluded_attributes(excludedAttributes)
+    members = (
+        {}
+        if "members" in excluded
+        else dal.get_groups_members_batch([g.id for g, _ in groups_with_ext_ids])
+    )
     resources: list[ScimUserResource | ScimGroupResource] = [
-        provider.build_group_resource(group, dal.get_group_members(group.id), ext_id)
+        provider.build_group_resource(group, members.get(group.id, []), ext_id)
         for group, ext_id in groups_with_ext_ids
     ]
 
-    return _build_list_response(
-        resources,
-        total,
-        startIndex,
-        count,
-        excluded=_parse_excluded_attributes(excludedAttributes),
-    )
+    return _build_list_response(resources, total, startIndex, count, excluded=excluded)
 
 
 @scim_router.get("/Groups/{group_id}", response_model=None)
@@ -1466,15 +1466,16 @@ def get_group(
         return result
     group = result
 
+    # RFC 7644 §3.4.2.5 — IdP may request certain attributes be omitted
+    excluded = _parse_excluded_attributes(excludedAttributes)
+
     mapping = dal.get_group_mapping_by_group_id(group.id)
-    members = dal.get_group_members(group.id)
+    members = [] if "members" in excluded else dal.get_group_members(group.id)
 
     resource = provider.build_group_resource(
         group, members, mapping.external_id if mapping else None
     )
 
-    # RFC 7644 §3.4.2.5 — IdP may request certain attributes be omitted
-    excluded = _parse_excluded_attributes(excludedAttributes)
     if excluded:
         return ScimJSONResponse(content=_apply_exclusions(resource, excluded))
 

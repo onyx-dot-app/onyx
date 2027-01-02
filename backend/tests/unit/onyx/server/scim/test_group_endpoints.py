@@ -90,7 +90,9 @@ class TestListGroups:
         group = make_db_group(id=5, name="Engineering")
         uid = uuid4()
         mock_dal.list_groups.return_value = ([(group, "ext-g-1")], 1)
-        mock_dal.get_group_members.return_value = [(uid, "alice@example.com")]
+        mock_dal.get_groups_members_batch.return_value = {
+            5: [(uid, "alice@example.com")]
+        }
 
         result = list_groups(
             filter=None,
