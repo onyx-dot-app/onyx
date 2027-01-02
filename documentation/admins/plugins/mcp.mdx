@@ -115,7 +115,7 @@ Enter these fields. **Client Authentication** and **Scopes** are under **Advance
 
 When you click **Add** or **Save**, Onyx requests a token from the **Token URL**. If the provider refuses the client, Onyx does not save, and it shows the error from the provider. Correct the fields and try again. After a successful request, Onyx loads the tools of the server.
 
-Onyx keeps the token and requests a new token about two minutes before the old token expires. Nobody must reconnect, also when the provider gives no refresh token.
+Onyx keeps the token. When a call finds that the token expires in less than two minutes, or expired, Onyx requests a new token first. Nobody must reconnect, also when the provider gives no refresh token.
 
 - If the MCP server rejects the token, Onyx requests a new token on the next call.
 - If the token endpoint is not available, Onyx keeps the old token until it expires, and then tries again on each call.

@@ -601,15 +601,17 @@ class MCPTool(Tool):
                         self._name,
                         resolved.code.value,
                     )
-                    outcome = MCPToolCallStatus.AUTH_ERROR
                     failure = failed_tool_result(
                         tool_name=self._name,
                         integration_id=self._integration_id,
                         integration_kind=IntegrationKind.MCP,
                         message=f"The {self._name} tool from "
                         f"{self._integration_name} cannot run: {resolved.reason}",
-                        is_auth_error=True,
+                        is_auth_error=not resolved.retry_later,
                     )
+                    if resolved.retry_later:
+                        return failure
+                    outcome = MCPToolCallStatus.AUTH_ERROR
                     return self._sign_in_failed(failure, context)
                 self._credentials = resolved
                 self._awaits_reconnect = False

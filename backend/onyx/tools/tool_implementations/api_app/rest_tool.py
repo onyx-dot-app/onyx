@@ -242,15 +242,14 @@ class ApiTool(Tool):
             connection_id=self._credentials.connection_id,
         )
         if isinstance(credentials, ConnectionProblem):
-            return with_connector_auth_note(
-                self._failed_response(
-                    status_code=None,
-                    message=f"{self._name} cannot authenticate: {credentials.reason}",
-                    is_auth_error=True,
-                ),
-                context,
-                auth,
+            failure = self._failed_response(
+                status_code=None,
+                message=f"{self._name} cannot authenticate: {credentials.reason}",
+                is_auth_error=not credentials.retry_later,
             )
+            if credentials.retry_later:
+                return failure
+            return with_connector_auth_note(failure, context, auth)
         self._credentials = credentials
         limits = context.call_limits
         try:

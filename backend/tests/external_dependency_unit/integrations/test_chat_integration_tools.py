@@ -2,16 +2,22 @@
 agent can use, what a policy does to each action, the approval scope of an
 Ask action, the credential of each call, and bot and eval runs."""
 
+import threading
 from collections.abc import Collection, Generator
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.auth.oauth_refresher import _back_off_refresh
 from onyx.auth.users import get_anonymous_user
+from onyx.cache.factory import get_cache_backend
 from onyx.chat.mention_models import IntegrationMention
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.search.models import PersonaSearchInfo
@@ -21,6 +27,7 @@ from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
+    IntegrationOAuthProviderMode,
     PluginInstallationPolicy,
 )
 from onyx.db.integration_access import (
@@ -48,8 +55,19 @@ from onyx.integrations.chat_tools import (
     build_integration_chat_tools,
     chat_apps,
 )
-from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.connection_models import (
+    ConnectionSecret,
+    read_connection_secret,
+)
 from onyx.integrations.directory import directory_entries
+from onyx.integrations.keep_alive import (
+    _ATTEMPT_KEY_PREFIX,
+    MAX_RENEWAL_THREADS,
+    _stopping,
+    finish_renewals,
+    renew_idle_in_background,
+    renewal_work,
+)
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
@@ -63,10 +81,12 @@ from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import save_connection_fields__no_commit
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
+from onyx.llm.models import ToolResult
 from onyx.skills.built_in import skills_for_tools
 from onyx.tools.constants import SEARCH_PLUGINS_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
+    CustomToolCallSummary,
     IntegrationChatRequest,
     IntegrationEntry,
     IntegrationLinkConfiguration,
@@ -99,7 +119,12 @@ from tests.external_dependency_unit.integration_helpers import (
     stored_action_id,
     turn_off_integrations,
 )
-from tests.external_dependency_unit.integrations.conftest import add_connection
+from tests.external_dependency_unit.integrations.conftest import (
+    FakeTokenEndpoint,
+    add_connection,
+    expired,
+    new_oauth_client,
+)
 from tests.external_dependency_unit.integrations.test_list_query_counts import (
     _query_count,
 )
@@ -627,6 +652,296 @@ def test_each_user_calls_with_their_own_key_and_everyone_with_the_org_key(
     assert keys(carol) == {personal.name: None, shared.name: "org-key"}
 
 
+def _oauth_openapi(
+    db_session: Session,
+    created: list[int],
+    user: User,
+    auth_mode: IntegrationAuthMode = IntegrationAuthMode.INDIVIDUAL,
+) -> tuple[Integration, int]:
+    """An API with an OAuth sign-in, of `user` or shared, whose access token
+    expired, and the id of the connection."""
+    api = _openapi(
+        db_session,
+        created,
+        auth_mode=auth_mode,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+    )
+    oauth_client = new_oauth_client(
+        IntegrationOAuthProviderMode.MANUAL, client_id="client", client_secret="secret"
+    )
+    oauth_client.integration_id = api.id
+    db_session.add(oauth_client)
+    _access(db_session, [api])
+    connection = add_connection(
+        db_session,
+        api,
+        user.id if auth_mode is IntegrationAuthMode.INDIVIDUAL else None,
+        ConnectionSecret(access_token="old", refresh_token="refresh"),
+        expires_at=expired(),
+    )
+    return api, connection.id
+
+
+def _call(tool: Tool) -> tuple[ToolResult, list[dict[str, str]]]:
+    """The result of one call, and the headers of each request it sent."""
+    answer = MagicMock()
+    answer.is_redirect = False
+    answer.status_code = 200
+    answer.headers = {"Content-Type": "application/json"}
+    answer.raw.read1.side_effect = [b"{}", b""]
+    with patch(
+        "onyx.tools.tool_implementations.http_request.ssrf_safe_request",
+        return_value=answer,
+    ) as send:
+        result = tool.run(
+            ToolInvocation(
+                call_id="orders",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(connector_auth_note=lambda _failure: "connector ids"),
+        )
+    assert isinstance(result, ToolResult)
+    return result, [call.kwargs["headers"] for call in send.call_args_list]
+
+
+def test_a_turn_does_not_wait_for_a_sign_in_server_and_a_call_renews_the_token(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    api, _ = _oauth_openapi(db_session, integration_ids, user)
+    # The sign-in server does not answer while the turn builds its tools.
+    token_endpoint.release = threading.Event()
+
+    tools = _build(db_session, user, _configuration({api.id: {}}))
+
+    assert set(tools) == {_tool(api, "listOrders"), _tool(api, "createOrder")}
+    assert token_endpoint.requests == []
+
+    token_endpoint.release.set()
+    result, sent = _call(tools[_tool(api, "listOrders")])
+
+    assert not result.is_error
+    assert sent == [{"Authorization": "Bearer new-access"}]
+    assert len(token_endpoint.requests) == 1
+
+
+class _IdleGrants:
+    """A service that rotates each refresh token, and ends one that nobody
+    renews for ``limit``."""
+
+    def __init__(self, limit: timedelta) -> None:
+        self.limit = limit
+        self.now = datetime.now(timezone.utc)
+        self.renewed_at = self.now
+        self.live = "refresh"
+        self.requests = 0
+
+    def send(self, request: httpx.Request, *, mcp: bool) -> httpx.Response:  # noqa: ARG002
+        self.requests += 1
+        sent = parse_qs(request.content.decode())["refresh_token"][0]
+        if sent != self.live or self.now - self.renewed_at > self.limit:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        self.live, self.renewed_at = uuid4().hex, self.now
+        return httpx.Response(
+            200,
+            json={
+                "access_token": uuid4().hex,
+                "refresh_token": self.live,
+                "expires_in": 3600,
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "auth_mode", [IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMode.SHARED]
+)
+def test_a_sign_in_that_no_call_uses_stays_alive_while_its_member_chats(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    auth_mode: IntegrationAuthMode,
+) -> None:
+    api, connection_id = _oauth_openapi(db_session, integration_ids, user, auth_mode)
+    grants = _IdleGrants(limit=timedelta(days=7))
+    configuration = _configuration({api.id: {}})
+
+    with patch("onyx.integrations.connections._send_token_request", grants.send):
+        for _ in range(4):
+            # Three days pass, and the member chats two times without the app.
+            grants.now += timedelta(days=3)
+            connection = get_connection_by_id(db_session, connection_id)
+            assert connection is not None
+            connection.expires_at = datetime.now(timezone.utc) - timedelta(days=3)
+            db_session.commit()
+            get_cache_backend().delete(f"{_ATTEMPT_KEY_PREFIX}{connection_id}")
+            for _ in range(2):
+                assert _build(db_session, user, configuration)
+                assert renewal_work.wait_idle(timeout=30)
+            db_session.expire_all()
+
+    assert grants.requests == 4
+    connection = get_connection_by_id(db_session, connection_id)
+    assert connection is not None
+    assert connection.status is IntegrationConnectionStatus.CONNECTED
+    assert read_connection_secret(connection).refresh_token == grants.live
+
+
+def test_idle_sign_ins_of_a_server_that_does_not_answer_take_few_threads(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    count = MAX_RENEWAL_THREADS + 2
+    connections = []
+    for _ in range(count):
+        _, connection_id = _oauth_openapi(db_session, integration_ids, user)
+        connection = get_connection_by_id(db_session, connection_id)
+        assert connection is not None
+        connections.append(connection)
+    token_endpoint.release = threading.Event()
+
+    try:
+        for connection in connections:
+            renew_idle_in_background([connection])
+        running = [
+            thread
+            for thread in threading.enumerate()
+            if thread.name == "integration-keep-alive"
+        ]
+    finally:
+        token_endpoint.release.set()
+        assert renewal_work.wait_idle(timeout=30)
+
+    assert len(running) == MAX_RENEWAL_THREADS
+    assert len(token_endpoint.requests) == MAX_RENEWAL_THREADS
+    # The turn that found no free thread did not use up the attempt of the day.
+    renew_idle_in_background(connections[MAX_RENEWAL_THREADS:])
+    assert renewal_work.wait_idle(timeout=30)
+    assert len(token_endpoint.requests) == count
+
+
+def test_a_stop_of_the_server_saves_the_renewal_that_runs_and_starts_no_other(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    connections = []
+    for _ in range(2):
+        _, connection_id = _oauth_openapi(db_session, integration_ids, user)
+        connection = get_connection_by_id(db_session, connection_id)
+        assert connection is not None
+        connections.append(connection)
+    token_endpoint.release = threading.Event()
+    renew_idle_in_background(connections)
+    assert token_endpoint.entered.wait(timeout=30)
+
+    stop = threading.Thread(target=finish_renewals)
+    stop.start()
+    while not _stopping.is_set():
+        stop.join(timeout=0.01)
+    token_endpoint.release.set()
+    stop.join(timeout=30)
+
+    assert not stop.is_alive()
+    assert len(token_endpoint.requests) == 1
+    db_session.expire_all()
+    assert [read_connection_secret(c).refresh_token for c in connections] == [
+        "new-refresh",
+        "refresh",
+    ]
+
+
+def test_a_revoked_sign_in_fails_its_call_and_then_gives_no_tool(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    api, connection_id = _oauth_openapi(db_session, integration_ids, user)
+    token_endpoint.status_code = 400
+    token_endpoint.body = {"error": "invalid_grant"}
+    configuration = _configuration({api.id: {}})
+    tools = _build(db_session, user, configuration)
+
+    result, sent = _call(tools[_tool(api, "listOrders")])
+
+    assert result.is_error
+    assert "refused to renew the sign-in" in result.text
+    assert "connector ids" in result.text
+    assert sent == []
+    db_session.expire_all()
+    connection = get_connection_by_id(db_session, connection_id)
+    assert connection is not None
+    assert connection.status is IntegrationConnectionStatus.NEEDS_RECONNECT
+    assert _build(db_session, user, configuration) == {}
+
+
+def test_a_sign_in_that_is_not_renewed_now_does_not_say_it_is_lost(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    api, _ = _oauth_openapi(db_session, integration_ids, user)
+    token_endpoint.status_code = 503
+    token_endpoint.body = {}
+    configuration = _configuration({api.id: {}})
+    tools = _build(db_session, user, configuration)
+
+    result, sent = _call(tools[_tool(api, "listOrders")])
+
+    assert result.is_error
+    assert "Try again later" in result.text
+    # No connect card: the sign-in can still be good.
+    assert "connector ids" not in result.text
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.error is not None
+    assert not result.details.error.is_auth_error
+    assert sent == []
+    assert set(_build(db_session, user, configuration)) == set(tools)
+
+
+@pytest.mark.parametrize("has_token", [True, False])
+def test_only_a_client_credentials_app_without_a_token_asks_for_one_at_build(
+    db_session: Session,
+    user: User,
+    integration_ids: list[int],
+    token_endpoint: FakeTokenEndpoint,
+    has_token: bool,
+) -> None:
+    server = _mcp(
+        db_session,
+        integration_ids,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="client",
+            client_secret="secret",
+        ),
+    )
+    _access(db_session, [server])
+    if has_token:
+        add_connection(
+            db_session,
+            server,
+            None,
+            ConnectionSecret(access_token="old"),
+            expires_at=expired(),
+        )
+
+    tools = _build(db_session, user, _configuration({server.id: {}}))
+
+    assert _tool(server, "search") in tools
+    assert len(token_endpoint.requests) == (0 if has_token else 1)
+
+
 def test_a_rest_tool_that_gets_401_marks_its_connection(
     db_session: Session, user: User, integration_ids: list[int]
 ) -> None:
@@ -959,26 +1274,32 @@ def test_an_onyx_login_integration_sends_the_login_token(
     _access(db_session, [api])
     configuration = _configuration({api.id: {}})
 
-    login_account = patch(
-        "onyx.integrations.connections._live_login_account", return_value=MagicMock()
-    )
-    with (
-        login_account,
-        patch(
-            "onyx.integrations.connections._fresh_onyx_login_account",
-            return_value=None,
-        ),
-    ):
-        assert _build(db_session, user, configuration) == {}
-    with (
-        login_account,
-        patch(
-            "onyx.integrations.connections._fresh_onyx_login_account",
-            return_value=MagicMock(access_token="login-token", expires_at=None),
-        ),
-    ):
-        tools = _build(db_session, user, configuration)
+    def build(expires_in: timedelta, refresh_token: str | None) -> dict[str, Tool]:
+        account = MagicMock(
+            access_token="login-token",
+            refresh_token=refresh_token,
+            expires_at=(datetime.now(timezone.utc) + expires_in).timestamp(),
+        )
+        with patch(
+            "onyx.integrations.connections._live_login_account", return_value=account
+        ):
+            return _build(db_session, user, configuration)
 
+    with patch(
+        "onyx.integrations.connections._fresh_onyx_login_account"
+    ) as renew_login:
+        lost = build(timedelta(hours=-1), refresh_token=None)
+        refused_token = uuid4().hex
+        _back_off_refresh(refused_token)
+        refused = build(timedelta(hours=-1), refresh_token=refused_token)
+        renewable = build(timedelta(hours=-1), refresh_token=uuid4().hex)
+        tools = build(timedelta(hours=1), refresh_token=None)
+
+    assert lost == {}
+    assert refused == {}
+    # A call renews the login token, as it renews the token of an app.
+    assert set(renewable) == set(tools)
+    renew_login.assert_not_called()
     orders = tools[_tool(api, "listOrders")]
     assert isinstance(orders, RestTool)
     assert orders.headers == {"Authorization": "Bearer login-token"}

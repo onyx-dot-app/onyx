@@ -43,6 +43,9 @@ LEGACY_SIGN_IN_REJECTED_REASON = (
     "The service no longer accepts this sign-in. Reconnect."
 )
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
+SIGN_IN_NOT_RENEWED_REASON = (
+    "The sign-in expired and the service did not renew it now. Try again later."
+)
 SIGN_IN_SERVER_CHANGED_REASON = "The service moved to a new sign-in server. Reconnect."
 SCOPE_INSUFFICIENT_REASON = "The service needs more access. Reconnect to grant it."
 # An Onyx login integration has no token that works: the user signed in with
@@ -402,6 +405,9 @@ class ResolvedConnection(BaseModel):
 class ConnectionProblem(BaseModel):
     code: ConnectionState
     reason: str
+    # The token endpoint gave no answer that decides. The sign-in can still be
+    # good, so nobody is asked to connect again.
+    retry_later: bool = False
 
 
 class IntegrationStatus(BaseModel):

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.chat import get_saved_tool_options
 from onyx.db.enums import (
+    IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationKind,
     ModelRole,
@@ -40,6 +41,7 @@ from onyx.db.models import (
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connections import ConnectionProblem
 from onyx.integrations.integration_catalog import mcp_server_config
+from onyx.integrations.keep_alive import is_idle, renew_idle_in_background
 from onyx.integrations.kinds.api import ApiKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
@@ -79,7 +81,7 @@ def _integration_tools(
     request: IntegrationChatRequest,
     *,
     actions: Sequence[IntegrationAction],
-    connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
+    connections: Mapping[tuple[int, UUID | None], IntegrationConnection],
     policy_rows: PolicyRows | None = None,
     granted_actions: set[int] | None = None,
     chat_auto: bool = False,
@@ -112,7 +114,17 @@ def _integration_tools(
         if policies[action.id] is not EffectivePolicy.BLOCKED
     ]
     credentials = resolve_call_credentials(
-        integration, acting_user, db_session, connections=connections
+        integration,
+        acting_user,
+        db_session,
+        # Each call renews its own token (``credentials_near_expiry``), so a
+        # slow sign-in server of one app does not hold up the turn. Only a
+        # client credentials app with no token yet has nothing to offer.
+        refresh=(
+            integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+            and (integration.id, None) not in connections
+        ),
+        connections=connections,
     )
     if isinstance(credentials, ConnectionProblem):
         logger.debug(
@@ -285,6 +297,7 @@ def build_integration_chat_tools(
         fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
     )
     tools: list[Tool] = []
+    idle: list[IntegrationConnection] = []
     for integration_id, agent_integration in selected.items():
         integration = agent_integration.integration
         if integration.kind is IntegrationKind.API and integration_id not in api_apps:
@@ -314,6 +327,12 @@ def build_integration_chat_tools(
                 has_auto_approval_model=has_auto_approval_model,
             )
             tools += integration_tools
+            individual = integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+            connection = connections.get(
+                (integration_id, user_id if individual else None)
+            )
+            if connection is not None and is_idle(connection):
+                idle.append(connection)
             if integration_id in servers and (
                 integration_tools or not available[integration_id]
             ):
@@ -322,6 +341,7 @@ def build_integration_chat_tools(
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )
+    renew_idle_in_background(idle)
     give_unique_model_names(tools)
     return tools
 
