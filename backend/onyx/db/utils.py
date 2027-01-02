@@ -2,11 +2,13 @@ from enum import Enum
 from typing import Any, Final, TypeGuard, TypeVar
 
 from asyncpg.exceptions import CheckViolationError as AsyncpgCheckViolationError
-from psycopg2 import OperationalError, errorcodes
+from psycopg2 import Error as Psycopg2Error
+from psycopg2 import InterfaceError, OperationalError, errorcodes
 from psycopg2.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
 from pydantic import BaseModel, Field
 from sqlalchemy import inspect
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from onyx.db.models import Base
 
@@ -106,6 +108,32 @@ def is_retryable_sqlalchemy_error(exc: BaseException) -> bool:
         )
         return pgcode in RETRYABLE_PG_CODES
     return False
+
+
+# The server gave no session or ended it: connection errors, no resources (disk,
+# memory, connections), a shutdown or a start, and a standby after a failover.
+_UNAVAILABLE_PG_CODE_PREFIXES = (
+    "08",
+    "53",
+    "57P",
+    errorcodes.READ_ONLY_SQL_TRANSACTION,
+)
+
+
+def is_database_unavailable(exc: BaseException) -> bool:
+    """Whether the database could not take any work. A deadlock, a lock timeout and a
+    statement timeout concern one transaction, so they do not count."""
+    if isinstance(exc, PoolTimeoutError):
+        return True
+    if not isinstance(exc, DBAPIError):
+        return False
+    if exc.connection_invalidated:
+        return True
+    if not isinstance(exc.orig, Psycopg2Error):
+        return False
+    if exc.orig.pgcode is None:
+        return isinstance(exc.orig, OperationalError | InterfaceError)
+    return exc.orig.pgcode.startswith(_UNAVAILABLE_PG_CODE_PREFIXES)
 
 
 class DocumentRow(BaseModel):

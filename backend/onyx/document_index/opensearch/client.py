@@ -272,7 +272,7 @@ _MGET_BATCH_SIZE = 500
 _NUMBER_OF_SHARDS_BY_INDEX: dict[str, int] = {}
 
 
-def is_cluster_block_error(e: Exception) -> bool:
+def is_cluster_block_error(e: BaseException) -> bool:
     """True when a request was rejected by an index/cluster block rather than a
     problem with the request itself."""
     return isinstance(e, TransportError) and _CLUSTER_BLOCK_ERROR_TYPE in str(e.error)
@@ -313,6 +313,15 @@ class SummarizedBulkIndexError(BulkIndexError):
 
     def __str__(self) -> str:
         return str(self.args[0])
+
+
+class OpenSearchByQueryError(RuntimeError):
+    """A delete or update by query failed for some or all chunks. `statuses` are the
+    HTTP statuses of the failed chunks."""
+
+    def __init__(self, message: str, failures: list[dict[str, Any]]) -> None:
+        super().__init__(message)
+        self.statuses = {failure.get("status") for failure in failures}
 
 
 class OpenSearchServerSideTimeout(Exception):
@@ -380,7 +389,7 @@ def _raise_summarized_by_query_error(e: TransportError, index_name: str) -> NoRe
     # from None: the cause's text is the full per-chunk body this replaces.
     if is_cluster_block_error(e):
         raise OpenSearchIndexWriteBlockedError(message) from None
-    raise RuntimeError(message) from None
+    raise OpenSearchByQueryError(message, failures) from None
 
 
 def get_new_body_without_vectors(body: dict[str, Any]) -> dict[str, Any]:
@@ -1696,9 +1705,10 @@ class OpenSearchIndexClient(OpenSearchClient):
                     f"Delete by query timed out for index {self._index_name}."
                 )
             if failures := result.get("failures"):
-                raise RuntimeError(
+                raise OpenSearchByQueryError(
                     f"Failed to delete some or all of the documents for index {self._index_name}: "
-                    f"{_summarize_write_errors(failures)}"
+                    f"{_summarize_write_errors(failures)}",
+                    failures,
                 )
             num_deleted += result.get("deleted", 0)
             version_conflicts = result.get("version_conflicts", 0)
@@ -1752,9 +1762,10 @@ class OpenSearchIndexClient(OpenSearchClient):
                 f"Update by query timed out for index {self._index_name}."
             )
         if failures := result.get("failures"):
-            raise RuntimeError(
+            raise OpenSearchByQueryError(
                 f"Failed to update some or all of the documents for index {self._index_name}: "
-                f"{_summarize_write_errors(failures)}"
+                f"{_summarize_write_errors(failures)}",
+                failures,
             )
         return int(result.get("updated", 0))
 

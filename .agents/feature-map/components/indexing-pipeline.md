@@ -17,6 +17,12 @@ inline when they are on.
   failed shows as its own error with a link and a message, resolved when a
   later run indexes that document. More than 3 failures that are also more than
   10% of the documents fail the run, unless `PERSISTENT_INDEXING` is on.
+- **An outage fails the run, not the documents.** When the index, the embedder or
+  Postgres is away, the run fails with that reason, and the next run indexes the same
+  documents. After 5 failed runs in a row the admin gets the repeated-error alert, and
+  on cloud the connector pauses. A connector without a refresh interval, a full
+  re-index and a backfill do not fail: nothing would continue them, so they record an
+  error for each document.
 - **Later runs pick up changes only.** A connector that polls by time fetches
   what changed since the last run. An unchanged document costs no embedding.
 - **A run that dies resumes.** After a deploy, a worker restart or a crash, the
@@ -190,7 +196,20 @@ email). The full re-index marks them too: prepare commits a new external ACL
 before the index write, so a failed write is repaired only by that sync. When
 OpenSearch has a write block (`OpenSearchIndexWriteBlockedError`), every
 document fails alike, so `indexing/vector_db_insertion.py:write_chunks_to_vector_db_with_backoff`
-skips the per-document retry and records one failure per document.
+skips the per-document retry and makes one failure per document.
+
+**Service outages.** A counted batch moves the cursor past its documents, so
+docprocessing looks at the failures before it counts.
+`indexing/service_outage.py:get_service_outage` decides which errors are an
+outage, and `background/indexing/outage_handling.py:fail_attempt_on_outage` fails the
+attempt and keeps the stored batch. The next attempt sends it again
+(`reissue_old_batches`), or fetches the same window again when a source without
+checkpoints had not finished. An outage that one document can cause (`BUSY`, for
+example HTTP 503) fails at most 5 runs in a row. The next run then records the
+document's error, so a bad document cannot stop the connector. An outage that no
+document can cause (`UNREACHABLE`: a write block, or no connection) has no limit.
+A first index normally starts again at once after a failure. After an outage it waits
+`SERVICE_OUTAGE_RETRY_SECONDS` (`background/celery/tasks/docprocessing/utils.py`).
 
 **Coordination.** `db/indexing_coordination.py:IndexingCoordination` writes an
 attempt's batch counters ([[#batch-completion-row-lock]]).
@@ -471,7 +490,12 @@ the error type on purpose in auth code.
   document, and the batch counts as complete, so the attempt can end
   `COMPLETED_WITH_ERRORS` (`indexing/persistent_indexing.py`). Without it, the
   task fails and the next attempt reissues the batch. Connector generator
-  exceptions in docfetching fail the attempt either way.
+  exceptions in docfetching fail the attempt either way. A service outage also
+  becomes per-document errors with it on, so an outage loses documents.
+- **Slow is not away.** A read timeout, an embedding provider's 429, a deadlock and
+  an LLM error are not an outage. They stay errors of single documents. A busy
+  service gives them in normal operation, and a failed run for each would pause
+  healthy connectors on cloud.
 - **A document can point at a STUB parent.** When a document's parent node is
   not stored yet, the document gets a STUB hierarchy node
   (`redis/redis_hierarchy.py:resolve_parent_node_ids`), and the parent fills

@@ -2062,6 +2062,7 @@ def _docprocessing_task(
 
     try:
         # Inside the try so a failed first-use import still marks the attempt failed.
+        from onyx.background.indexing.outage_handling import fail_attempt_on_outage
         from onyx.document_index.factory import get_default_document_index
         from onyx.indexing.adapters.document_indexing_adapter import (
             DocumentIndexingBatchAdapter,
@@ -2277,6 +2278,12 @@ def _docprocessing_task(
             except Exception as e:
                 # Log but don't fail indexing if usage tracking fails
                 task_logger.warning(f"Failed to track chunk indexing usage: {e}")
+
+        # Before the count, which moves the cursor past the batch's documents.
+        if not PERSISTENT_INDEXING and fail_attempt_on_outage(
+            index_attempt_id, batch_num, index_pipeline_result.failures
+        ):
+            return
 
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
