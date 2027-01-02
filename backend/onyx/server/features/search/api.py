@@ -248,8 +248,8 @@ def raw_search(
             tool_id=_search_tool_id(db_session),
             user=user,
             persona_search_info=persona_search_info,
-            # SearchTool needs a model object, but retrieval-only never calls it.
-            llm=get_default_llm(),
+            # Retrieval-only never calls a model, so none has to be configured.
+            llm=None,
             primary_llm_cost_checked=False,
             document_index=get_default_document_index(
                 get_current_search_settings(db_session), None

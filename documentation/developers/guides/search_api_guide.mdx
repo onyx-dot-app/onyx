@@ -115,7 +115,7 @@ This endpoint runs the query as written. It makes no LLM calls: no query expansi
 | `persona_id` | Search inside an Agent's knowledge scope: its document sets, attached documents and search start date. No model is called. |
 | `context_chunks` | Chunks of surrounding text to add on each side of every result, from 0 to 5. Defaults to 5. Send 0 to get only the matched passages. |
 
-The response has the same shape as `POST /search`. It holds up to 10 results in retrieval order. The deployment still needs a configured LLM, but this endpoint does not call it.
+The response has the same shape as `POST /search`. It holds up to 10 results in retrieval order. The deployment does not need a configured LLM for this endpoint.
 
 ```bash
 curl -s -X POST "${API_BASE_URL}/search/raw" \

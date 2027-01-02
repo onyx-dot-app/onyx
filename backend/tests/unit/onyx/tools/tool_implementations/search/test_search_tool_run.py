@@ -84,7 +84,8 @@ def _make_tool(
         tool_id=1,
         user=MagicMock(is_anonymous=False),
         persona_search_info=MagicMock(document_set_names=[]),
-        llm=MagicMock(),
+        # Reading the model of a tool without one raises.
+        llm=None if retrieval_only else MagicMock(),
         document_index=MagicMock(),
         user_selected_filters=user_selected_filters,
         project_id_filter=None,
@@ -446,7 +447,6 @@ def test_retrieval_only_expands_context_without_model_calls(
     assert len(context.search_context.search_cycles) == 1
     assert context.search_context.cached_expansion is None
     assert context.search_context.time_filter_computed is False
-    assert cast(MagicMock, tool.llm).mock_calls == []
     for step in (
         decide,
         slack_prefetch,
@@ -457,6 +457,19 @@ def test_retrieval_only_expands_context_without_model_calls(
         populate_file_ids,
     ):
         step.assert_not_called()
+
+
+def test_only_retrieval_only_can_be_built_without_a_model() -> None:
+    with pytest.raises(ValueError, match="needs an LLM"):
+        SearchTool(
+            tool_id=1,
+            user=MagicMock(is_anonymous=False),
+            persona_search_info=MagicMock(document_set_names=[]),
+            llm=None,
+            document_index=MagicMock(),
+            user_selected_filters=None,
+            project_id_filter=None,
+        )
 
 
 def test_retrieval_only_ignores_planning_from_earlier_steps() -> None:

@@ -363,7 +363,8 @@ class SearchTool(Tool):
         # Used for ACLs and federated search, anonymous users only see public docs
         user: User,
         persona_search_info: PersonaSearchInfo,
-        llm: LLM,
+        # None only with `retrieval_only`, which never calls a model.
+        llm: LLM | None,
         document_index: DocumentIndex,
         user_selected_filters: BaseFilters | None,
         # Document index metadata filters for overflowing user files.  NOT the raw IDs
@@ -389,10 +390,12 @@ class SearchTool(Tool):
         # Neighboring chunks a retrieval-only result gets on each side.
         retrieval_context_chunks: int = FULL_DOC_NUM_CHUNKS_AROUND,
     ) -> None:
+        if llm is None and not retrieval_only:
+            raise ValueError("SearchTool needs an LLM unless it is retrieval-only")
 
         self.user = user
         self.persona_search_info = persona_search_info
-        self.llm = llm
+        self._llm = llm
         self._selection_llm_factory = selection_llm_factory
         self._use_decision_model = use_decision_model
         self._primary_llm_cost_checked = primary_llm_cost_checked
@@ -413,6 +416,12 @@ class SearchTool(Tool):
         self.retrieval_context_chunks = retrieval_context_chunks
 
         self._id = tool_id
+
+    @property
+    def llm(self) -> LLM:
+        if self._llm is None:
+            raise ValueError("A retrieval-only search has no LLM")
+        return self._llm
 
     def _resolve_decision_client(self) -> DecisionClient | None:
         """The decision client when the Search Selection Model is a

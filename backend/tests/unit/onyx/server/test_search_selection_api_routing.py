@@ -136,6 +136,20 @@ def test_raw_search_runs_retrieval_only_with_the_callers_window() -> None:
         cast(MagicMock, api.check_model_spend_limits).assert_not_called()
 
 
+def test_raw_search_works_without_a_configured_llm() -> None:
+    with (
+        public_search_dependencies(MagicMock()) as constructor,
+        patch.object(
+            api,
+            "get_default_llm",
+            side_effect=ValueError("No default LLM model found"),
+        ),
+    ):
+        result = api.raw_search(RawSearchRequest(query="runbook"), MagicMock())
+        assert result.results == []
+        assert constructor.call_args.kwargs["llm"] is None
+
+
 def _search_reads() -> dict[str, MagicMock]:
     """Stand-ins for the database reads of stream_search_query."""
     return {
