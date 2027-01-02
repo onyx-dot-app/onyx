@@ -26,7 +26,6 @@ import { FeedbackType } from "@/app/app/types";
 import { Section } from "@opal/layouts";
 import MessageNavigation from "@/lib/timeline/chat/message/MessageNavigation";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
-import { MESSAGE_TOOLBAR_SLOT } from "@/lib/chat/layout";
 import { HumanMessageBubble } from "@/lib/timeline/chat/message/HumanMessage";
 import { chatFindInlineKey } from "@/lib/chatFind/match";
 import {
@@ -1214,10 +1213,7 @@ const AgentMessage = React.memo(function AgentMessage({
                 );
               })}
             />
-            {footer ||
-              ((!hideFooter || timeSent) && (
-                <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
-              ))}
+            {footer}
             {/* At the end of the response, live and after a reload: the
                 next message continues from the summary. */}
             {contextCompacted && <ContextCompactedDivider />}

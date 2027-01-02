@@ -52,22 +52,21 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
   return turns;
 }
 
-/** The end of one message is 2rem above the start of the next, within a turn
- * and between turns. A message ends with its toolbar band: the lead above
- * the toolbar (`MESSAGE_TOOLBAR_LEAD`) and the 2rem toolbar
- * (`MESSAGE_ACTION_SIZING`). The band takes its room whether the toolbar
- * shows or not, and nothing is drawn outside it: no margin and no translate.
- * A reply without a toolbar keeps an empty band of the same height. */
-export const MESSAGE_TOOLBAR_SLOT = "h-[2.625rem] shrink-0";
-
-/** The room between a message's content and its toolbar, and the toolbar's
- * inset from the message's edge, by side: a reply or a notice (start), the
- * user's message (end). Padding, in logical classes. The fill of the user's
- * bubble makes the space under it look smaller than under a reply's bare
- * text, so its lead is not zero. */
-export const MESSAGE_TOOLBAR_LEAD = {
-  start: "ps-2 pt-2.5",
-  end: "pe-2 pt-1",
+/**
+ * A message is a body and a toolbar. The body is what the message shows
+ * above its toolbar: the answer, a notice card, the user's bubble. The body
+ * of one message ends 2rem above the body of the next, within a turn and
+ * between turns. The toolbar is 2rem (`MESSAGE_ACTION_SIZING`) and takes no
+ * room: it is drawn in that 2rem, so a toolbar that shows or hides moves
+ * nothing. The agents' answers inside a turn do not follow this rule yet.
+ *
+ * The toolbar's band: no height, and the toolbar's inset from the message's
+ * edge as padding, in logical classes, by side: a reply or a notice (start),
+ * the user's message (end).
+ */
+export const MESSAGE_TOOLBAR_BAND = {
+  start: "h-0 w-fit ps-2",
+  end: "h-0 w-fit pe-2",
 } as const;
 
 /** Both message toolbars: 2rem of Opal's md controls. */
