@@ -111,9 +111,7 @@ def choose_backend(
     if placement is not None and pick is HarnessBackend.CONTAINER:
         # First the choice under the sandbox's plain key, which calls read
         # once the placement is gone; it replaces an older start's choice.
-        tenant_cache.set(
-            _CHOICE_PREFIX + str(sandbox_id), pick.value, ex=CHOICE_SECONDS
-        )
+        keep_container_choice(tenant_cache, sandbox_id)
         # Then the placement: a VM on the down node must not come back as
         # this sandbox's. With no placement the node report stops it as an
         # orphan, and it never saves its sessions over the container's.
@@ -127,6 +125,16 @@ def choose_backend(
             generation=placement.generation,
         )
     return pick
+
+
+def keep_container_choice(tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
+    """Calls stay on the container backend while a start there replaces the
+    container: between the two records nothing else names the backend."""
+    tenant_cache.set(
+        _CHOICE_PREFIX + str(sandbox_id),
+        HarnessBackend.CONTAINER.value,
+        ex=CHOICE_SECONDS,
+    )
 
 
 def _read_choice(tenant_cache: CacheBackend, key: str) -> HarnessBackend | None:

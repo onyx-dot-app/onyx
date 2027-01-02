@@ -35,7 +35,7 @@ Keys without a TTL need a Redis eviction policy that never evicts them
 import base64
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
@@ -624,13 +624,24 @@ def set_sandbox_daemon_key(
     *,
     attempt: int,
     key: SecretStr,
+    confirm_held: Callable[[], None] | None = None,
 ) -> None:
-    """Store the guest daemon key of one attempt; it replaces any other. No TTL."""
+    """Store the guest daemon key of one attempt; it replaces any other. No TTL.
+    `confirm_held` raises when the caller lost the sandbox lock: the key of
+    its successor stays."""
     sealed = encrypt_string_to_bytes(key.get_secret_value())
-    tenant_cache.set(
-        _DAEMON_KEY_PREFIX + str(sandbox_id),
-        json.dumps({"attempt": attempt, "key": base64.b64encode(sealed).decode()}),
-    )
+    redis_key = _DAEMON_KEY_PREFIX + str(sandbox_id)
+    value = json.dumps({"attempt": attempt, "key": base64.b64encode(sealed).decode()})
+    while True:
+        raw = tenant_cache.get(redis_key)
+        if confirm_held is not None:
+            confirm_held()
+        if (
+            tenant_cache.set_if_absent(redis_key, value)
+            if raw is None
+            else tenant_cache.replace_if_value(redis_key, raw, value)
+        ):
+            return
 
 
 def claim_sandbox_daemon_key(
