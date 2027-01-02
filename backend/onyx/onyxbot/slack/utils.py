@@ -668,6 +668,11 @@ def get_feedback_visibility() -> FeedbackVisibility:
         return FeedbackVisibility.PRIVATE
 
 
+# Slack's last documented retry comes about 6 minutes after the first delivery.
+# This many ids cover that time at more than 10 events per second.
+_MAX_STARTED_EVENTS = 5000
+
+
 class TenantSocketModeClient(SocketModeClient):
     def __init__(self, tenant_id: str, slack_bot_id: int, *args: Any, **kwargs: Any):
         # Set these BEFORE calling super().__init__ — the base class starts
@@ -678,6 +683,8 @@ class TenantSocketModeClient(SocketModeClient):
         self._tenant_id = tenant_id
         self.slack_bot_id = slack_bot_id
         self.bot_name: str = "Unnamed"
+        self._started_events: dict[str, None] = {}
+        self._started_events_lock = threading.Lock()
         super().__init__(*args, **kwargs)
 
     @contextmanager
@@ -690,6 +697,25 @@ class TenantSocketModeClient(SocketModeClient):
         finally:
             if token:
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+    def start_event(self, event_id: str) -> bool:
+        """False if this client already started the event. The workers can all be
+        busy for minutes, and Slack sends an event again when its ack is late.
+
+        In memory only: Slack also sends the events of a stopped process again,
+        and the next process must run them."""
+        with self._started_events_lock:
+            if event_id in self._started_events:
+                return False
+            self._started_events[event_id] = None
+            if len(self._started_events) > _MAX_STARTED_EVENTS:
+                del self._started_events[next(iter(self._started_events))]
+            return True
+
+    def forget_event(self, event_id: str | None) -> None:
+        """The event failed, so another delivery of it can still answer."""
+        with self._started_events_lock:
+            self._started_events.pop(event_id or "", None)
 
     def enqueue_message(self, message: str) -> None:
         with self._set_tenant_context():

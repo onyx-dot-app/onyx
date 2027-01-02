@@ -246,6 +246,10 @@ prefix. Deleting the channel config marks that persona deleted.
    `onyxbot/slack/listener.py:create_process_slack_event`, calls
    `acknowledge_message` first, because Slack treats a slow ack as a dead
    bot. Slack never retries an acked event, so a crash after the ack loses it.
+   The ack runs on one of 10 workers, so in a burst it is late and Slack sends the
+   event again. `onyxbot/slack/utils.py:TenantSocketModeClient` keeps the
+   `event_id` of each started event in memory and ignores a copy. Keep this
+   record in memory: a next process must run what Slack sends again.
 9. `block-payload-limits` **Block payloads have hard limits.**
    `onyxbot/slack/thread_turn.py:_finish` cuts the block list to 50.
    `respond_in_thread_or_channel` retries once without blocks that contain URLs

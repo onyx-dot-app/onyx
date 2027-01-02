@@ -1271,6 +1271,7 @@ def process_message(
             )
         if notify_no_answer:
             apologize_for_fail(details, client)
+        client.forget_event(req.payload.get("event_id"))
 
     logger.info(
         "process_message finished: success=%s tenant_id=%r req.type=%r req.envelope_id=%r",
@@ -1487,10 +1488,15 @@ def create_process_slack_event() -> Callable[
         # it will assume the Bot is DEAD!!! :(
         acknowledge_message(req, client)
 
-        if _check_tenant_gated(client, req):
+        event_id: str | None = req.payload.get("event_id")
+        if event_id and not client.start_event(event_id):
+            logger.info("Ignoring another delivery of Slack event %s", event_id)
             return
 
         try:
+            if _check_tenant_gated(client, req):
+                return
+
             if req.type == "interactive":
                 if req.payload.get("type") == "block_actions":
                     return action_routing(req, client)
@@ -1511,6 +1517,7 @@ def create_process_slack_event() -> Callable[
                 return process_message(req, client)
         except Exception:
             logger.exception("Failed to process slack event")
+            client.forget_event(event_id)
 
     return process_slack_event
 
