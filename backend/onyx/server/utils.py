@@ -1,7 +1,8 @@
+import asyncio
 import base64
 import json
 import os
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -12,6 +13,7 @@ from starlette.types import Message
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.cancellation import CancellationSignal
 
 
 class BasicAuthenticationError(HTTPException):
@@ -51,6 +53,28 @@ def make_short_id() -> str:
     to trace it through a flow. This is definitely not guaranteed to be unique and is
     targeted at the stated use case."""
     return base64.b32encode(os.urandom(5)).decode("utf-8")[:8]  # 5 bytes → 8 chars
+
+
+async def client_left_signal(
+    request: Request,
+) -> AsyncGenerator[CancellationSignal, None]:
+    """FastAPI dependency: a signal that is cancelled when the client closes the
+    connection. A route with a long body, run under ``cancellation_scope`` of this
+    signal, then starts no more model calls."""
+    signal = CancellationSignal()
+
+    async def watch() -> None:
+        # FastAPI has read the body, so the next message is the disconnect.
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        # Callbacks close provider connections, which can block.
+        await asyncio.to_thread(signal.cancel)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        yield signal
+    finally:
+        watcher.cancel()
 
 
 async def read_bounded_body(request: Request, max_bytes: int) -> bytes:

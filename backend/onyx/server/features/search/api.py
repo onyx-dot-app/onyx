@@ -50,6 +50,7 @@ from onyx.db.user_preferences import fetch_user_preferences
 from onyx.document_index.factory import get_default_document_index
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.cancellation import AgentCancelled, cancellation_scope
 from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.factory import (
     get_default_llm,
@@ -78,6 +79,7 @@ from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
     is_onyx_managed_provider,
 )
+from onyx.server.utils import client_left_signal
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.tools.constants import SEARCH_TOOL_ID
 from onyx.tools.models import ChatMinimalTextMessage, ToolContext
@@ -117,6 +119,7 @@ router = APIRouter(prefix="/search")
 def search(
     request: SearchRequest,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
+    client_left: CancellationSignal = Depends(client_left_signal),
 ) -> SearchResponse:
     """
     Search the Onyx index and get back ranked document sections.
@@ -211,14 +214,22 @@ def search(
             include_link=True,
             auto_detect_filters=auto_detect_filters,
         )
-    return _run_search(
-        search_tool,
-        request,
-        user,
-        trace_name="search_api",
-        message_history=request.message_history,
-        context=ToolContext(skip_search_query_expansion=request.skip_query_expansion),
-    )
+    try:
+        with cancellation_scope(client_left):
+            return _run_search(
+                search_tool,
+                request,
+                user,
+                trace_name="search_api",
+                message_history=request.message_history,
+                context=ToolContext(
+                    skip_search_query_expansion=request.skip_query_expansion
+                ),
+            )
+    except AgentCancelled as e:
+        raise OnyxError(
+            OnyxErrorCode.CLIENT_CLOSED_REQUEST, "The client left during the search."
+        ) from e
 
 
 @router.post(
