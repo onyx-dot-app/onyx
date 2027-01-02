@@ -1,12 +1,12 @@
 """A run of a data request of a hosted page, against a real MCP server and
-a real HTTP API: who may run it, also over the HTTP route, what stops it,
-what Onyx keeps of a call, the one call that many runs share, and the limits
-of a call."""
+a real HTTP API: whose login makes the call, who may run it, also over the
+HTTP routes, what stops it for a user, what Onyx keeps of a user's call, the
+one call that many runs of a user share, and the limits of a call."""
 
 import asyncio
 import contextvars
 import threading
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
@@ -37,7 +37,10 @@ from onyx.db.enums import (
 )
 from onyx.db.hosted_page import stop_hosting_chat_artifact__no_commit
 from onyx.db.hosted_page_request import get_page_request
-from onyx.db.integration import replace_integration_actions__no_commit
+from onyx.db.integration import (
+    get_integration_action,
+    replace_integration_actions__no_commit,
+)
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import Integration, IntegrationActionPolicy, User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -49,6 +52,8 @@ from onyx.integrations.page_requests import (
     PAGE_REQUEST_FAILURE_KEPT_S,
     PAGE_REQUEST_KEPT_S,
     PageRequestErrorReason,
+    PageRequestSpec,
+    PageRequestsReview,
     PageRequestStopCause,
     kept_result_key,
     plan_page_requests,
@@ -56,7 +61,9 @@ from onyx.integrations.page_requests import (
 )
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import (
+    approve_hosted_page_requests,
     remove_hosted_page_user_share,
+    review_hosted_page_requests,
     run_hosted_page_request,
     share_hosted_page_with_user,
 )
@@ -64,6 +71,7 @@ from onyx.server.query_and_chat.models import (
     HostedPageShareRequest,
     PageRequestResult,
     PageRequestRun,
+    PageRequestsApprove,
 )
 from onyx.server.security.models import SSRFProtectionLevel
 from shared_configs.contextvars import get_current_tenant_id
@@ -78,6 +86,7 @@ from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.external_dependency_unit.integrations.test_hosted_page_requests import (
     READ,
     _action,
+    _approvals,
     _key,
     _Page,
     _publish_file,
@@ -89,6 +98,8 @@ from tests.external_dependency_unit.mcp_test_servers import serve_asgi
 pytestmark = pytest.mark.usefixtures("initialize_file_store")
 
 REQUEST = "open_issues"
+OWNER_KEY = "Bearer owner-key"
+VIEWER_KEY = "Bearer viewer-key"
 Reason = PageRequestErrorReason
 Cause = PageRequestStopCause
 
@@ -103,6 +114,9 @@ class _Server:
             "content": [{"type": "text", "text": '{"open": 3}'}],
             "structuredContent": {"open": 3},
         }
+        # The count of open issues for a call with this Authorization header,
+        # in place of `result`.
+        self.open_for: dict[str, int] = {}
         self.calls: list[dict[str, Any]] = []
         self.hold: threading.Event | None = None
         self.got_call = threading.Event()
@@ -129,6 +143,12 @@ class _Server:
             if self.hold is not None:
                 await asyncio.to_thread(self.hold.wait, 30)
             result = self.result
+            authorization = request.headers.get("authorization")
+            if authorization in self.open_for:
+                result = {
+                    "content": [],
+                    "structuredContent": {"open": self.open_for[authorization]},
+                }
         else:
             return JSONResponse(
                 {
@@ -257,8 +277,9 @@ def api() -> Generator[_Api, None, None]:
 
 class _Dashboard:
     """A hosted page of `owner` with one data request, on an integration of
-    the local MCP server that the owner signs in to with a key, or on
-    `app`."""
+    the local MCP server that each user signs in to with a key of their own,
+    or on `app`. The owner published the list, which is also the owner's
+    approval of it."""
 
     def __init__(
         self,
@@ -287,13 +308,56 @@ class _Dashboard:
         self.owner = owner
         self.publish(db_session)
 
-    def publish(self, db_session: Session) -> None:
+    def publish(
+        self,
+        db_session: Session,
+        specs: Sequence[PageRequestSpec] | None = None,
+        *,
+        publisher: User | None = None,
+    ) -> None:
+        """A publish of `specs`, or of the page's one request, by the page's
+        owner or by `publisher`."""
+        user = publisher or self.owner
         card = plan_page_requests(
-            db_session, self.page.id, self.owner, [_spec(self.app)]
+            db_session,
+            self.page.id,
+            user,
+            specs if specs is not None else [_spec(self.app)],
         )
         assert card is not None
-        publish_page_requests__no_commit(db_session, card, approver=self.owner)
+        publish_page_requests__no_commit(db_session, card, approver=user)
         db_session.commit()
+
+    def connect(self, db_session: Session, user: User, key: str) -> None:
+        """Turns the integration on for the user, who signs in with `key`."""
+        give_access(db_session, [self.app], turned_on_for=[user.id])
+        add_connection(db_session, self.app, user.id, _key(key))
+
+    def review(self, db_session: Session, user: User) -> PageRequestsReview:
+        db_session.expire_all()
+        return review_hosted_page_requests(
+            self.page.id, user=user, db_session=db_session
+        )
+
+    def approve(self, db_session: Session, user: User) -> PageRequestsReview:
+        """The user's approval of the list that the user's review shows."""
+        return approve_hosted_page_requests(
+            self.page.id,
+            PageRequestsApprove(
+                approval_hash=self.review(db_session, user).approval_hash
+            ),
+            user=user,
+            db_session=db_session,
+        )
+
+    def add_viewer(
+        self, db_session: Session, user: User, key: str = "viewer-key"
+    ) -> None:
+        """Shares the page with the user, who signs in with `key` and
+        approves the list."""
+        self.share(db_session, user)
+        self.connect(db_session, user, key)
+        self.approve(db_session, user)
 
     def run(
         self, user: User | None = None, *, name: str = REQUEST, version: int = 1
@@ -328,11 +392,13 @@ class _Dashboard:
             db_session=db_session,
         )
 
-    def kept_key(self, db_session: Session) -> str:
+    def kept_key(self, db_session: Session, user: User | None = None) -> str:
         db_session.expire_all()
         stored = get_page_request(db_session, self.page.id, 1, REQUEST)
-        assert stored is not None
-        return kept_result_key(stored)
+        assert stored is not None and stored.integration_action_id is not None
+        action = get_integration_action(stored.integration_action_id, db_session)
+        assert action is not None
+        return kept_result_key(db_session, stored, user or self.owner, action)
 
 
 FAILED = (OnyxErrorCode.BAD_GATEWAY, Reason.FAILED.value, None)
@@ -375,7 +441,7 @@ def _stopped(cause: Cause) -> tuple[OnyxErrorCode, str, str]:
     return OnyxErrorCode.CONFLICT, Reason.STOPPED.value, cause.value
 
 
-def test_a_run_makes_the_stored_call_on_the_owners_login(
+def test_a_run_makes_the_stored_call_on_the_callers_login(
     db_session: Session, owner: User, server: _Server
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
@@ -385,11 +451,7 @@ def test_a_run_makes_the_stored_call_on_the_owners_login(
     )
     assert (result.name, result.version, result.result) == (REQUEST, 1, {"open": 3})
     assert server.calls == [
-        {
-            "tool": READ,
-            "arguments": {"state": "open"},
-            "authorization": "Bearer owner-key",
-        }
+        {"tool": READ, "arguments": {"state": "open"}, "authorization": OWNER_KEY}
     ]
     assert response.headers["Cache-Control"] == "no-store"
 
@@ -423,19 +485,69 @@ def test_only_a_user_who_may_open_the_page_runs_its_requests(
     assert server.calls == []
 
 
-def test_a_viewer_of_the_page_gets_the_data_of_the_owners_login(
+def test_each_user_gets_the_data_of_their_own_login(
     db_session: Session,
     owner: User,
     other: User,
     server: _Server,
 ) -> None:
-    """A user that the page is shared with runs a request. The call is the
-    owner's, also when the viewer has a sign-in of their own."""
+    """The page's owner and a user that the page is shared with run a
+    request. Each call has the sign-in of its caller, and each caller gets
+    what that call gave."""
     dashboard = _Dashboard(db_session, owner, server)
-    add_connection(db_session, dashboard.app, other.id, _key("viewer-key"))
+    dashboard.add_viewer(db_session, other)
+    server.open_for = {OWNER_KEY: 3, VIEWER_KEY: 7}
+
+    assert dashboard.run(other).result == {"open": 7}
+    # No call on the owner's sign-in for the viewer.
+    assert [call["authorization"] for call in server.calls] == [VIEWER_KEY]
+    assert dashboard.run(owner).result == {"open": 3}
+    assert [call["authorization"] for call in server.calls] == [VIEWER_KEY, OWNER_KEY]
+
+
+def test_a_viewer_gets_data_only_with_access_a_sign_in_and_an_approval(
+    db_session: Session,
+    owner: User,
+    other: User,
+    server: _Server,
+) -> None:
+    """The page's owner has the three all the time, which gives a viewer
+    nothing."""
+    dashboard = _Dashboard(db_session, owner, server)
     dashboard.share(db_session, other)
+    # Only the owner has the integration.
+    give_access(db_session, [dashboard.app], for_everyone=False, owner_user_id=owner.id)
+    assert dashboard.refused(other) == _stopped(Cause.NO_ACCESS)
+    # Every user has it, and the viewer did not turn it on.
+    give_access(db_session, [dashboard.app])
+    assert dashboard.refused(other) == _stopped(Cause.NO_ACCESS)
+    give_access(db_session, [dashboard.app], turned_on_for=[other.id])
+    assert dashboard.refused(other) == _stopped(Cause.NOT_CONNECTED)
+    add_connection(db_session, dashboard.app, other.id, _key("viewer-key"))
+    assert dashboard.refused(other) == _stopped(Cause.NOT_APPROVED)
+    assert server.calls == []
+
+    dashboard.approve(db_session, other)
     assert dashboard.run(other).result == {"open": 3}
-    assert [call["authorization"] for call in server.calls] == ["Bearer owner-key"]
+    assert [call["authorization"] for call in server.calls] == [VIEWER_KEY]
+
+
+@pytest.mark.parametrize(
+    "rule", [IntegrationActionPolicyValue.ASK, IntegrationActionPolicyValue.BLOCKED]
+)
+def test_a_viewers_own_rule_stops_the_request_for_that_viewer_only(
+    db_session: Session,
+    owner: User,
+    other: User,
+    server: _Server,
+    rule: IntegrationActionPolicyValue,
+) -> None:
+    dashboard = _Dashboard(db_session, owner, server)
+    dashboard.add_viewer(db_session, other)
+    set_policy(db_session, dashboard.app.id, READ, rule, user_id=other.id)
+    assert dashboard.refused(other) == _stopped(Cause.POLICY)
+    assert dashboard.run(owner).result == {"open": 3}
+    assert [call["authorization"] for call in server.calls] == [OWNER_KEY]
 
 
 class _Http:
@@ -448,7 +560,10 @@ class _Http:
         app.include_router(chat_backend.router)
         register_onyx_exception_handlers(app)
         for route in app.routes:
-            if not isinstance(route, APIRoute) or "/requests/" not in route.path:
+            if (
+                not isinstance(route, APIRoute)
+                or "/pages/{artifact_id}/requests" not in route.path
+            ):
                 continue
             for dependency in route.dependant.dependencies:
                 if dependency.name == "user":
@@ -471,15 +586,35 @@ class _Http:
             response.headers.get("Cache-Control"),
         )
 
+    def review(self, user: User, page_id: UUID) -> tuple[int, dict[str, JsonValue]]:
+        """The status and the JSON body of the review of the page's list by
+        `user`."""
+        self.caller = user
+        response = self.client.get(f"/chat/pages/{page_id}/requests")
+        return response.status_code, response.json()
+
+    def approve(
+        self, user: User, page_id: UUID, approval_hash: str
+    ) -> tuple[int, dict[str, JsonValue]]:
+        """The status and the JSON body of the approval by `user` of the
+        list with this digest."""
+        self.caller = user
+        response = self.client.post(
+            f"/chat/pages/{page_id}/requests/approve",
+            json={"approval_hash": approval_hash},
+        )
+        return response.status_code, response.json()
+
 
 def test_the_route_runs_a_listed_request_for_a_shared_viewer_only(
     db_session: Session, owner: User, other: User, server: _Server
 ) -> None:
-    """Over HTTP: a viewer of a shared page gets the data of the owner's
-    login. A name outside the list, an older version and a user with no
+    """Over HTTP: a viewer of a shared page gets the data of the viewer's
+    own login. A name outside the list, an older version and a user with no
     share get no data, and the user with no share gets the answer of a page
     that does not exist."""
     dashboard = _Dashboard(db_session, owner, server)
+    dashboard.connect(db_session, other, "viewer-key")
     http = _Http(other)
     no_page = http.run(other, uuid4())
     assert no_page[0] == 404
@@ -487,10 +622,11 @@ def test_the_route_runs_a_listed_request_for_a_shared_viewer_only(
     assert http.run(other, dashboard.page.id) == no_page
 
     dashboard.share(db_session, other)
+    dashboard.approve(db_session, other)
     status, body, cache_control = http.run(other, dashboard.page.id)
     assert (status, cache_control) == (200, "no-store")
     assert (body["name"], body["version"], body["result"]) == (REQUEST, 1, {"open": 3})
-    assert [call["authorization"] for call in server.calls] == ["Bearer owner-key"]
+    assert [call["authorization"] for call in server.calls] == [VIEWER_KEY]
 
     status, body, _ = http.run(other, dashboard.page.id, name="all_issues")
     assert (status, body["reason"]) == (404, Reason.UNKNOWN_REQUEST.value)
@@ -509,6 +645,50 @@ def test_the_route_runs_a_listed_request_for_a_shared_viewer_only(
     )
     assert http.run(other, dashboard.page.id, version=2) == no_page
     assert len(server.calls) == 1
+
+
+def test_the_review_and_approval_routes_answer_a_shared_viewer_only(
+    db_session: Session, owner: User, other: User, server: _Server
+) -> None:
+    """Over HTTP: a viewer of a shared page reads its list and approves it,
+    and then the list runs on the viewer's login. A user with no share gets
+    the answer of a page that does not exist, and approves nothing."""
+    dashboard = _Dashboard(db_session, owner, server)
+    page_id = dashboard.page.id
+    listed = dashboard.page.approval_hash(db_session)
+    dashboard.connect(db_session, other, "viewer-key")
+    http = _Http(other)
+    no_page = http.review(other, uuid4())
+    assert no_page[0] == 404
+    # No share: the same answer as for no page, from both routes.
+    assert http.review(other, page_id) == no_page
+    assert http.approve(other, page_id, listed) == no_page
+    assert _approvals(db_session, page_id) == {owner.id: listed}
+
+    dashboard.share(db_session, other)
+    status, body = http.review(other, page_id)
+    assert status == 200
+    review = PageRequestsReview.model_validate(body)
+    assert (review.approval_hash, review.approved) == (listed, False)
+    assert [(request.name, request.cause) for request in review.requests] == [
+        (REQUEST, None)
+    ]
+    status, refused, _ = http.run(other, page_id)
+    assert (status, refused["reason"], refused["cause"]) == (
+        409,
+        Reason.STOPPED.value,
+        Cause.NOT_APPROVED.value,
+    )
+
+    # The digest of another list approves nothing.
+    assert http.approve(other, page_id, "0" * 64)[0] == 409
+    assert _approvals(db_session, page_id) == {owner.id: listed}
+    status, body = http.approve(other, page_id, listed)
+    assert status == 200 and PageRequestsReview.model_validate(body).approved
+    assert _approvals(db_session, page_id) == {owner.id: listed, other.id: listed}
+    status, body, _ = http.run(other, page_id)
+    assert (status, body["result"]) == (200, {"open": 3})
+    assert [call["authorization"] for call in server.calls] == [VIEWER_KEY]
 
 
 def test_a_name_outside_the_list_and_an_older_version_do_not_run(
@@ -595,7 +775,7 @@ def test_a_deleted_action_leaves_a_stopped_request(
     assert server.calls == []
 
 
-def test_a_new_sign_in_of_the_owner_stops_a_request(
+def test_a_new_sign_in_of_a_user_runs_the_request_on_that_sign_in(
     db_session: Session, owner: User, server: _Server
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
@@ -604,11 +784,33 @@ def test_a_new_sign_in_of_the_owner_stops_a_request(
     )
     set_member_on__no_commit(owner.id, dashboard.app, True, db_session)
     db_session.commit()
-    assert dashboard.refused() == _stopped(Cause.CONNECTION_CHANGED)
-    assert server.calls == []
+    assert dashboard.run().result == {"open": 3}
+    assert [call["authorization"] for call in server.calls] == [
+        "Bearer another-account"
+    ]
 
 
-def test_runs_share_one_kept_result_for_15_minutes(
+def test_a_new_sign_in_gets_no_kept_result_of_the_sign_in_before_it(
+    db_session: Session, owner: User, server: _Server
+) -> None:
+    dashboard = _Dashboard(db_session, owner, server)
+    server.open_for = {OWNER_KEY: 3, "Bearer another-account": 9}
+    assert dashboard.run().result == {"open": 3}
+
+    connect_with_fields__no_commit(
+        dashboard.app, owner, {"api_key": "another-account"}, db_session
+    )
+    set_member_on__no_commit(owner.id, dashboard.app, True, db_session)
+    db_session.commit()
+    # Not what Onyx kept of the call with the first account.
+    assert dashboard.run().result == {"open": 9}
+    assert [call["authorization"] for call in server.calls] == [
+        OWNER_KEY,
+        "Bearer another-account",
+    ]
+
+
+def test_runs_of_a_user_share_one_kept_result_for_15_minutes(
     db_session: Session, owner: User, server: _Server, cache: CacheBackend
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
@@ -618,15 +820,67 @@ def test_runs_share_one_kept_result_for_15_minutes(
     assert (second.result, second.fetched_at) == ({"open": 3}, first.fetched_at)
     assert len(server.calls) == 1
 
-    stored = get_page_request(db_session, dashboard.page.id, 1, REQUEST)
-    assert stored is not None
-    key = kept_result_key(stored)
+    key = dashboard.kept_key(db_session)
     assert PAGE_REQUEST_KEPT_S == 900
     assert 0 < cache.ttl(key) <= PAGE_REQUEST_KEPT_S
     # After the 15 minutes, the next run calls again.
     cache.delete(key)
     assert dashboard.run().result == {"open": 4}
     assert len(server.calls) == 2
+
+
+def test_a_kept_result_is_only_for_the_user_whose_login_made_the_call(
+    db_session: Session,
+    owner: User,
+    other: User,
+    server: _Server,
+    cache: CacheBackend,
+) -> None:
+    dashboard = _Dashboard(db_session, owner, server)
+    dashboard.add_viewer(db_session, other)
+    server.open_for = {OWNER_KEY: 3, VIEWER_KEY: 7}
+    assert dashboard.run(owner).result == {"open": 3}
+    # Not what Onyx kept of the owner's call: the viewer's run calls the app.
+    assert dashboard.run(other).result == {"open": 7}
+    assert [call["authorization"] for call in server.calls] == [OWNER_KEY, VIEWER_KEY]
+
+    # Each user gets the kept result of that user's own call.
+    assert dashboard.run(owner).result == {"open": 3}
+    assert dashboard.run(other).result == {"open": 7}
+    assert len(server.calls) == 2
+    owners_key = dashboard.kept_key(db_session, owner)
+    viewers_key = dashboard.kept_key(db_session, other)
+    assert owners_key != viewers_key
+    assert cache.exists(owners_key) and cache.exists(viewers_key)
+
+
+def test_a_run_does_not_wait_on_the_call_of_another_user(
+    db_session: Session,
+    owner: User,
+    other: User,
+    server: _Server,
+    cache: CacheBackend,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The owner's call has no answer yet. A viewer's run makes a call of
+    its own: it does not wait on the owner's call, and it does not answer
+    `in_progress`."""
+    dashboard = _Dashboard(db_session, owner, server)
+    dashboard.add_viewer(db_session, other)
+    server.hold = threading.Event()
+    monkeypatch.setattr(page_requests, "PAGE_REQUEST_WAIT_S", 0)
+    runs = _Runs(monkeypatch, readers=2)
+    results: list[PageRequestResult] = []
+    runs.start(lambda: results.append(dashboard.run(owner)))
+    assert server.got_call.wait(30)
+    server.got_call.clear()
+    runs.start(lambda: results.append(dashboard.run(other)))
+    assert server.got_call.wait(30)
+    assert [call["authorization"] for call in server.calls] == [OWNER_KEY, VIEWER_KEY]
+
+    server.hold.set()
+    runs.join()
+    assert len(results) == 2
 
 
 def test_a_stop_hides_the_kept_result(
@@ -748,26 +1002,23 @@ def test_a_request_that_stops_during_a_wait_gives_no_kept_result(
     assert len(server.calls) == 2
 
 
-def test_an_owner_who_is_inactive_or_disconnected_hides_the_kept_result(
-    db_session: Session, owner: User, server: _Server
+def test_a_user_who_disconnects_gets_no_kept_result_and_no_result_of_another_user(
+    db_session: Session, owner: User, other: User, server: _Server
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
-    dashboard.run()
+    dashboard.add_viewer(db_session, other)
+    dashboard.run(owner)
+    dashboard.run(other)
 
-    owner.is_active = False
+    delete_connection__no_commit(db_session, dashboard.app.id, other.id)
     db_session.commit()
-    assert dashboard.refused() == _stopped(Cause.OWNER_INACTIVE)
-    owner.is_active = True
-    db_session.commit()
-    assert dashboard.run().result == {"open": 3}
-
-    delete_connection__no_commit(db_session, dashboard.app.id, owner.id)
-    db_session.commit()
-    assert dashboard.refused() == _stopped(Cause.NOT_CONNECTED)
-    assert len(server.calls) == 1
+    assert dashboard.refused(other) == _stopped(Cause.NOT_CONNECTED)
+    # The owner's sign-in and kept result stay the owner's.
+    assert dashboard.run(owner).result == {"open": 3}
+    assert len(server.calls) == 2
 
 
-def test_runs_share_the_failure_of_one_call_for_a_minute(
+def test_runs_of_a_user_share_the_failure_of_one_call_for_a_minute(
     db_session: Session,
     owner: User,
     server: _Server,

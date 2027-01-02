@@ -16,7 +16,9 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { answerPageData, type PageDataHandler } from "@/lib/hostedPages/data";
 import {
   answerPageRequest,
+  askBeforeFirstRequest,
   type PageRequestCode,
+  type PageRequestsAsk,
 } from "@/lib/hostedPages/requests";
 import {
   fetchEditableHostedPages,
@@ -132,16 +134,14 @@ const REQUEST_ERROR_KEYS = {
 } as const satisfies Record<PageRequestCode, string>;
 
 const REQUEST_STOP_KEYS = {
-  owner_inactive: "error.stopped.ownerInactive",
   action_unavailable: "error.stopped.actionUnavailable",
   not_a_read: "error.stopped.notARead",
   no_access: "error.stopped.noAccess",
   policy: "error.stopped.policy",
   not_connected: "error.stopped.notConnected",
   definition_changed: "error.stopped.definitionChanged",
-  connection_changed: "error.stopped.connectionChanged",
   turned_off: "error.stopped.turnedOff",
-  owner_changed: "error.stopped.ownerChanged",
+  not_approved: "error.stopped.notApproved",
 } as const satisfies Record<PageRequestStopCause, string>;
 
 /** Says why a data request of a hosted page is stopped, for a person. */
@@ -154,15 +154,19 @@ export function usePageRequestStopText(): (
 
 /** Answers the hosted page `artifactId`, for a `PageDataContext` around its
  * frame: its saved data, and the data requests of `version`, which the frame
- * shows. `onStale` runs when the server has a newer one. Null answers none. */
+ * shows. A frame's calls wait while `showAsk` holds its question. `onStale`
+ * runs when the server has a newer version. Null answers none. */
 export function usePageData(
   artifactId: string | null,
-  version: number | null = null,
+  version: number | null,
+  showAsk: (ask: PageRequestsAsk | null) => void,
   onStale?: () => void
 ): PageDataHandler | null {
   const t = useTranslations("chat.hostedPage.dataRequest");
   return useMemo(() => {
     if (artifactId === null) return null;
+    // One question for each frame: a page that loads again asks again.
+    const asked = new WeakMap<AbortSignal, Promise<void>>();
     // Each queued call of an old version reports it. One reload is enough.
     let reloads = false;
     const target = {
@@ -180,11 +184,19 @@ export function usePageData(
             : REQUEST_STOP_KEYS[cause]
         ),
     };
-    return (request, frameGone) =>
-      request.type === "runRequest"
-        ? answerPageRequest(target, request, frameGone)
-        : answerPageData(artifactId, request);
-  }, [artifactId, version, onStale, t]);
+    return (request, frameGone) => {
+      if (request.type !== "runRequest")
+        return answerPageData(artifactId, request);
+      // With no version, no call runs, so there is nothing to ask.
+      if (version === null)
+        return answerPageRequest(target, request, frameGone);
+      const ask =
+        asked.get(frameGone) ??
+        askBeforeFirstRequest(artifactId, frameGone, showAsk);
+      asked.set(frameGone, ask);
+      return ask.then(() => answerPageRequest(target, request, frameGone));
+    };
+  }, [artifactId, version, showAsk, onStale, t]);
 }
 
 /** Reads the hosted state of each artifact in `artifactIds` again, when a

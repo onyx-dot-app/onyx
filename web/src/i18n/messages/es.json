@@ -1383,7 +1383,7 @@
         },
         "dataRequests": {
           "title": "Solicitudes de datos",
-          "description": "Permite que un artefacto publicado lea datos mediante las integraciones de su propietario, para todos los que pueden abrir el artefacto. Mientras está desactivado, los artefactos y sus datos guardados siguen funcionando, y no se ejecuta ninguna solicitud de datos."
+          "description": "Permite que un artefacto publicado lea datos mediante las integraciones de cada persona que lo abre, después de que esa persona lo permita. Mientras está desactivado, los artefactos y sus datos guardados siguen funcionando, y no se ejecuta ninguna solicitud de datos."
         },
         "manage": {
           "title": "Todos los artefactos",
@@ -1463,7 +1463,7 @@
       },
       "handOverModal": {
         "title": "Traspasar artefacto",
-        "description": "Traspasa <strong>{name}</strong> de <strong>{owner}</strong> a un nuevo propietario. El propietario actual pierde el artefacto. El artefacto pasa al nuevo propietario con su enlace, sus versiones, sus usos compartidos y sus datos guardados. Sus solicitudes de datos se desactivan hasta que el nuevo propietario las active. Las automatizaciones del propietario actual para este artefacto se pausan.",
+        "description": "Traspasa <strong>{name}</strong> de <strong>{owner}</strong> a un nuevo propietario. El propietario actual pierde el artefacto. El artefacto pasa al nuevo propietario con su enlace, sus versiones, sus usos compartidos y sus datos guardados. Las automatizaciones del propietario actual para este artefacto se pausan.",
         "newOwner": {
           "label": "Nuevo propietario",
           "placeholder": "Selecciona un usuario",
@@ -14047,23 +14047,21 @@
           "unavailable": "Los datos no están disponibles ahora.",
           "stopped": {
             "other": "Estos datos están detenidos. El propietario del artefacto puede publicar de nuevo las solicitudes de datos.",
-            "ownerInactive": "Estos datos están detenidos porque el propietario del artefacto no es un usuario activo.",
             "actionUnavailable": "Estos datos están detenidos porque su acción ya no está disponible.",
             "notARead": "Estos datos están detenidos porque su acción ya no es una acción de lectura.",
-            "noAccess": "Estos datos están detenidos porque el propietario del artefacto ya no tiene acceso a la aplicación.",
+            "noAccess": "Estos datos no están disponibles porque no tienes acceso a la aplicación o la desactivaste.",
             "policy": "Estos datos están detenidos porque una regla ahora bloquea su acción o exige aprobación para ella.",
-            "notConnected": "Estos datos están detenidos porque el propietario del artefacto debe iniciar sesión de nuevo en la aplicación.",
+            "notConnected": "Estos datos no están disponibles porque no has iniciado sesión en la aplicación. Recarga el artefacto para conectarla.",
             "definitionChanged": "Estos datos están detenidos porque su acción cambió. El propietario del artefacto debe publicar de nuevo las solicitudes de datos.",
-            "connectionChanged": "Estos datos están detenidos porque cambió la conexión del propietario del artefacto con la aplicación. El propietario del artefacto debe publicar de nuevo las solicitudes de datos.",
             "turnedOff": "Estos datos están detenidos porque un administrador desactivó las solicitudes de datos de los artefactos publicados.",
-            "ownerChanged": "Estos datos están detenidos porque el artefacto tiene un nuevo propietario. El nuevo propietario debe revisar las solicitudes de datos y activarlas."
+            "notApproved": "Estos datos no están disponibles porque no permitiste que este artefacto los lea. Recarga el artefacto para permitirlo."
           }
         }
       },
       "requestsApproval": {
         "headline": "Publicar solicitudes de datos",
         "title": "{requester} quiere publicar solicitudes de datos para {page}",
-        "description": "Cada solicitud lee datos con el inicio de sesión del propietario del artefacto, para todos los que pueden abrir el artefacto.",
+        "description": "Cada solicitud lee datos con el inicio de sesión propio de cada persona que abre el artefacto, después de que esa persona lo permita.",
         "removeAll": "El artefacto no tendrá solicitudes de datos.",
         "approve": {
           "button": "Publicar",
@@ -14073,37 +14071,28 @@
           "label": "Solicitudes de datos"
         }
       },
-      "ownerNotice": {
-        "title": "Las solicitudes de datos están desactivadas",
-        "description": "Sus solicitudes de datos solo leen datos con tu inicio de sesión después de que las actives.",
-        "reviewButton": {
-          "label": "Revisar"
-        }
-      },
-      "reviewModal": {
-        "title": "Revisar solicitudes de datos",
-        "description": "Después de activarlas, cada solicitud lee datos con tu inicio de sesión, para todos los que pueden abrir el artefacto.",
-        "loading": "Cargando la revisión...",
-        "loadError": "No se pudo cargar la revisión.",
-        "shares": {
-          "label": "Compartida con",
-          "none": "Este artefacto no está compartido con nadie."
+      "requestsAccess": {
+        "allow": {
+          "title": "Permitir que este artefacto use tus aplicaciones",
+          "description": "Lee estos datos con tu propio inicio de sesión cada vez que lo abres."
         },
-        "requests": {
-          "label": "Solicitudes de datos"
+        "connect": {
+          "title": "Conecta tus aplicaciones",
+          "description": "Es posible que algunas partes de este artefacto no funcionen hasta que las conectes."
         },
-        "cancelButton": {
-          "label": "Cancelar"
+        "app": {
+          "requests": "{count, plural, one {# solicitud} other {# solicitudes}}",
+          "requestsLabel": "Solicitudes de datos de {name}",
+          "noAccess": "Una aplicación que no puedes usar",
+          "gone": "Una aplicación que ya no existe"
         },
-        "turnOnButton": {
-          "label": "Activar solicitudes de datos"
+        "skipButton": {
+          "label": "Omitir"
         },
-        "turnedOn": "Las solicitudes de datos están activadas.",
-        "turnOnError": "No se pudieron activar las solicitudes de datos. Inténtalo de nuevo.",
-        "notTurnedOn": {
-          "title": "Las solicitudes de datos siguen desactivadas",
-          "description": "Una solicitud no puede ejecutarse ahora con tu inicio de sesión. La lista indica el motivo."
-        }
+        "allowButton": {
+          "label": "Permitir"
+        },
+        "allowError": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "comments": {
         "title": "Comentarios",

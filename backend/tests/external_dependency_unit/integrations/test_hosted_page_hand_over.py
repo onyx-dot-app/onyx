@@ -1,6 +1,7 @@
 """An admin hands a hosted page to a new owner: what moves with the page,
-what the old owner loses, who is refused, and how the new owner reviews the
-page's data requests and turns them on."""
+what the old owner loses, who is refused, and that the page's data requests
+keep their list and their approvals and ask the new owner as they ask any
+other user."""
 
 from collections.abc import Callable, Generator
 from unittest.mock import MagicMock
@@ -50,25 +51,24 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor
 from onyx.integrations import page_requests
 from onyx.integrations.page_requests import (
-    PageRequestsReview,
     PageRequestStopCause,
     plan_page_requests,
     publish_page_requests__no_commit,
 )
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import (
+    approve_hosted_page_requests,
     get_chat_artifact,
     get_hosted_page,
     hand_over_hosted_page_as_admin,
     review_hosted_page_requests,
     share_hosted_page_with_group,
     stop_hosting_chat_artifact,
-    turn_on_hosted_page_requests,
 )
 from onyx.server.query_and_chat.models import (
     HostedPageHandOver,
     HostedPageShareRequest,
-    PageRequestsTurnOn,
+    PageRequestsApprove,
 )
 from onyx.tools.tool_implementations.sandbox import page_tools
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -89,13 +89,10 @@ from tests.external_dependency_unit.db.test_hosted_page_shares import (
 from tests.external_dependency_unit.db.test_hosted_page_shares import (
     make_group as make_group,  # noqa: PLC0414
 )
-from tests.external_dependency_unit.integration_helpers import (
-    give_access,
-    turn_off_integrations,
-)
-from tests.external_dependency_unit.integrations.conftest import add_connection
 from tests.external_dependency_unit.integrations.test_hosted_page_request_runs import (
+    OWNER_KEY,
     REQUEST,
+    VIEWER_KEY,
     _Dashboard,
     _Server,
     _stopped,
@@ -105,8 +102,8 @@ from tests.external_dependency_unit.integrations.test_hosted_page_request_runs i
 )
 from tests.external_dependency_unit.integrations.test_hosted_page_requests import (
     _action,
+    _approvals,
     _approve,
-    _key,
     _Page,
     _refresh_actions,
     _request,
@@ -115,6 +112,7 @@ from tests.external_dependency_unit.integrations.test_hosted_page_requests impor
 
 pytestmark = pytest.mark.usefixtures("initialize_file_store")
 
+HEIR_KEY = "Bearer heir-key"
 Cause = PageRequestStopCause
 _RRULE = "DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0"
 
@@ -204,26 +202,6 @@ def _notifications(
             )
         )
     )
-
-
-def _review(db_session: Session, page_id: UUID, user: User) -> PageRequestsReview:
-    db_session.expire_all()
-    return review_hosted_page_requests(page_id, user=user, db_session=db_session)
-
-
-def _turn_on(
-    db_session: Session, page_id: UUID, user: User, version: int = 1
-) -> PageRequestsReview:
-    """The turn-on of the list that the user reviewed at `version`."""
-    return turn_on_hosted_page_requests(
-        page_id, PageRequestsTurnOn(version=version), user=user, db_session=db_session
-    )
-
-
-def _connect(db_session: Session, dashboard: _Dashboard, user: User) -> None:
-    give_access(db_session, [dashboard.app], turned_on_for=[user.id])
-    add_connection(db_session, dashboard.app, user.id, _key("heir-key"))
-    db_session.commit()
 
 
 def test_a_hand_over_moves_the_page_to_a_new_chat_of_the_new_owner(
@@ -428,6 +406,9 @@ def test_a_hand_over_tells_the_new_owner_and_ends_the_old_owners_warning(
     assert db_session.get_one(HostedPage, page.id).expiry_warned_at is None
     [told] = _notifications(db_session, heir, NotificationType.HOSTED_PAGE_HANDED_OVER)
     assert told.title == 'You now own the artifact "Report"'
+    assert told.description == (
+        "An admin handed the artifact to you. Open it to see who it is shared with."
+    )
     assert told.additional_data == {
         "artifact_id": str(page.id),
         "link": f"/artifacts/{page.id}",
@@ -561,7 +542,7 @@ def test_the_admins_list_names_the_new_owner_the_integrations_and_the_last_publi
     assert pages[plain.id].integrations == []
 
 
-def test_data_requests_stay_off_after_a_hand_over_until_the_new_owner_turns_them_on(
+def test_a_hand_over_keeps_the_list_and_each_approval_and_asks_the_new_owner(
     db_session: Session,
     owner: User,
     heir: User,
@@ -570,27 +551,25 @@ def test_data_requests_stay_off_after_a_hand_over_until_the_new_owner_turns_them
     server: _Server,
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
-    page_id = dashboard.page.id
-    dashboard.share(db_session, viewer)
-    assert dashboard.run().result == {"open": 3}
-    assert not get_hosted_page(page_id, Response(), user=owner).requests_wait_for_owner
-    assert not _review(db_session, page_id, owner).waits_for_owner
+    page = dashboard.page
+    dashboard.add_viewer(db_session, viewer)
+    assert dashboard.run(owner).result == {"open": 3}
+    assert dashboard.run(viewer).result == {"open": 3}
+    listed = page.approval_hash(db_session)
+    approvals = {owner.id: listed, viewer.id: listed}
+    assert _approvals(db_session, page.id) == approvals
 
-    _hand_over(db_session, admin, page_id, heir.id)
-    assert dashboard.refused(heir) == _stopped(Cause.OWNER_CHANGED)
-    assert dashboard.refused(viewer) == _stopped(Cause.OWNER_CHANGED)
-    assert get_hosted_page(page_id, Response(), user=heir).requests_wait_for_owner
-    # A viewer learns nothing of whose approval the page waits for.
-    assert not get_hosted_page(page_id, Response(), user=viewer).requests_wait_for_owner
+    _hand_over(db_session, admin, page.id, heir.id)
 
-    # The new owner has no access to the app yet: the review says so, and a
-    # turn-on changes nothing.
-    turn_off_integrations(db_session, heir.id, [dashboard.app])
-    review = _review(db_session, page_id, heir)
-    assert review.waits_for_owner
-    assert [(share.user_id, share.role) for share in review.shares.users] == [
-        (viewer.id, HostedPageRole.VIEWER)
-    ]
+    assert page.approval_hash(db_session) == listed
+    assert _approvals(db_session, page.id) == approvals
+    # The viewer approved this list, on the viewer's own login.
+    assert dashboard.review(db_session, viewer).approved
+    assert dashboard.run(viewer).result == {"open": 3}
+
+    # The new owner has no access to the app yet, and the review says so.
+    review = dashboard.review(db_session, heir)
+    assert (review.approval_hash, review.approved) == (listed, False)
     [request] = review.requests
     assert (request.name, request.app, request.action, request.arguments) == (
         REQUEST,
@@ -599,24 +578,25 @@ def test_data_requests_stay_off_after_a_hand_over_until_the_new_owner_turns_them
         {"state": "open"},
     )
     assert request.cause is Cause.NO_ACCESS
-    after = _turn_on(db_session, page_id, heir)
-    assert after.waits_for_owner and after.requests[0].cause is Cause.NO_ACCESS
-    assert dashboard.refused(heir) == _stopped(Cause.OWNER_CHANGED)
+    assert dashboard.refused(heir) == _stopped(Cause.NO_ACCESS)
 
-    _connect(db_session, dashboard, heir)
-    assert _review(db_session, page_id, heir).requests[0].cause is Cause.OWNER_CHANGED
-    after = _turn_on(db_session, page_id, heir)
-    assert not after.waits_for_owner and after.requests[0].cause is None
-    assert not get_hosted_page(page_id, Response(), user=heir).requests_wait_for_owner
+    # With a sign-in, the page asks the new owner as it asks any other user.
+    dashboard.connect(db_session, heir, "heir-key")
+    review = dashboard.review(db_session, heir)
+    assert (review.approved, review.requests[0].cause) == (False, None)
+    assert dashboard.refused(heir) == _stopped(Cause.NOT_APPROVED)
+    after = dashboard.approve(db_session, heir)
+    assert (after.approved, after.requests[0].cause) == (True, None)
     # On the new owner's login, with a new call: never the old owner's result.
-    assert dashboard.run(viewer).result == {"open": 3}
+    assert dashboard.run(heir).result == {"open": 3}
     assert [call["authorization"] for call in server.calls] == [
-        "Bearer owner-key",
-        "Bearer heir-key",
+        OWNER_KEY,
+        VIEWER_KEY,
+        HEIR_KEY,
     ]
 
 
-def test_only_the_pages_owner_reviews_its_data_requests_and_turns_them_on(
+def test_every_reader_reviews_and_approves_the_data_requests_and_no_other_user_does(
     db_session: Session,
     owner: User,
     heir: User,
@@ -628,23 +608,22 @@ def test_only_the_pages_owner_reviews_its_data_requests_and_turns_them_on(
     page_id = dashboard.page.id
     dashboard.share(db_session, viewer)
     _hand_over(db_session, admin, page_id, heir.id)
-    _connect(db_session, dashboard, heir)
 
-    for route in (_review, _turn_on):
-        for user, code in (
-            (viewer, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
-            (owner, OnyxErrorCode.NOT_FOUND),
-            (admin, OnyxErrorCode.NOT_FOUND),
-        ):
+    for reader in (heir, viewer):
+        assert not dashboard.review(db_session, reader).approved
+        assert dashboard.approve(db_session, reader).approved
+    # The old owner and the admin have no share of the page.
+    for route in (dashboard.review, dashboard.approve):
+        for user in (owner, admin):
             _refused(
                 db_session,
-                lambda route=route, user=user: route(db_session, page_id, user),
-                code,
+                lambda route=route, user=user: route(db_session, user),
+                OnyxErrorCode.NOT_FOUND,
             )
-    assert dashboard.refused(heir) == _stopped(Cause.OWNER_CHANGED)
+    assert admin.id not in _approvals(db_session, page_id)
 
 
-def test_a_turn_on_is_no_way_around_the_setting_or_a_changed_action(
+def test_an_approval_is_no_way_around_the_setting_or_a_changed_action(
     db_session: Session,
     owner: User,
     heir: User,
@@ -655,18 +634,18 @@ def test_a_turn_on_is_no_way_around_the_setting_or_a_changed_action(
     dashboard = _Dashboard(db_session, owner, server)
     page_id = dashboard.page.id
     _hand_over(db_session, admin, page_id, heir.id)
-    _connect(db_session, dashboard, heir)
+    dashboard.connect(db_session, heir, "heir-key")
 
-    # The admin's setting is off: nothing turns on.
+    # The admin's setting is off: an approved list still does not run.
     monkeypatch.setattr(page_requests, "load_page_data_requests_enabled", lambda: False)
-    after = _turn_on(db_session, page_id, heir)
-    assert after.waits_for_owner and after.requests[0].cause is Cause.TURNED_OFF
+    after = dashboard.approve(db_session, heir)
+    assert (after.approved, after.requests[0].cause) == (True, Cause.TURNED_OFF)
+    assert dashboard.refused(heir) == _stopped(Cause.TURNED_OFF)
     monkeypatch.setattr(page_requests, "load_page_data_requests_enabled", lambda: True)
-    after = _turn_on(db_session, page_id, heir)
-    assert not after.waits_for_owner and after.requests[0].cause is None
+    assert dashboard.run(heir).result == {"open": 3}
 
-    # The list is this owner's now. Its action changes: a turn-on pins
-    # nothing again, so only a publish with its card clears that.
+    # The action changes. The list is the one that this owner approved, so
+    # only a publish with its card clears that.
     schema = dict(_action(db_session, dashboard.app).input_schema or {})
     _refresh_actions(
         db_session,
@@ -674,13 +653,16 @@ def test_a_turn_on_is_no_way_around_the_setting_or_a_changed_action(
         input_schema={**schema, "required": []},
         description="The same words.",
     )
-    again = _turn_on(db_session, page_id, heir)
-    assert not again.waits_for_owner
-    assert again.requests[0].cause is Cause.DEFINITION_CHANGED
+    again = dashboard.approve(db_session, heir)
+    assert (again.approved, again.requests[0].cause) == (
+        True,
+        Cause.DEFINITION_CHANGED,
+    )
     assert dashboard.refused(heir) == _stopped(Cause.DEFINITION_CHANGED)
+    assert [call["authorization"] for call in server.calls] == [HEIR_KEY]
 
 
-def test_a_hand_over_back_to_an_earlier_owner_leaves_the_data_off_until_a_turn_on(
+def test_a_hand_over_back_to_an_earlier_owner_keeps_that_owners_approval(
     db_session: Session,
     owner: User,
     heir: User,
@@ -694,7 +676,7 @@ def test_a_hand_over_back_to_an_earlier_owner_leaves_the_data_off_until_a_turn_o
 
     _hand_over(db_session, admin, page_id, heir.id)
     # The second owner shares the page and publishes a version, and never
-    # turns the data requests on.
+    # approves the data requests.
     hosted_page.set_page_user_share__no_commit(
         db_session, page_id, viewer.id, HostedPageRole.VIEWER
     )
@@ -708,29 +690,34 @@ def test_a_hand_over_back_to_an_earlier_owner_leaves_the_data_off_until_a_turn_o
         thumbnail=None,
         preview_pdf=None,
     )
-    assert dashboard.refused(heir, version=2) == _stopped(Cause.OWNER_CHANGED)
+    dashboard.connect(db_session, heir, "heir-key")
+    assert dashboard.refused(heir, version=2) == _stopped(Cause.NOT_APPROVED)
 
     _hand_over(db_session, admin, page_id, owner.id)
-    # Not on the first owner's login for the shares of the second, and not
-    # the result that Onyx kept from before.
-    assert dashboard.refused(viewer, version=2) == _stopped(Cause.OWNER_CHANGED)
-    assert dashboard.refused(owner, version=2) == _stopped(Cause.OWNER_CHANGED)
-    assert get_hosted_page(page_id, Response(), user=owner).requests_wait_for_owner
-    review = _review(db_session, page_id, owner)
-    assert review.waits_for_owner
-    assert [share.user_id for share in review.shares.users] == [viewer.id]
-    assert len(server.calls) == 1
+    # The first owner approved this list, and it runs on that owner's login.
+    review = dashboard.review(db_session, owner)
+    assert review.approved
+    assert dashboard.run(owner, version=2).result == {"open": 3}
+    # Not on the first owner's login for the shares of the second.
+    dashboard.connect(db_session, viewer, "viewer-key")
+    assert dashboard.refused(viewer, version=2) == _stopped(Cause.NOT_APPROVED)
+    assert [call["authorization"] for call in server.calls] == [OWNER_KEY]
 
-    # A turn-on names the version that the owner reviewed.
-    assert review.version == 2
+    # An approval names the list that the user reviewed.
     _refused(
         db_session,
-        lambda: _turn_on(db_session, page_id, owner, version=1),
+        lambda: approve_hosted_page_requests(
+            page_id,
+            PageRequestsApprove(approval_hash="0" * 64),
+            user=viewer,
+            db_session=db_session,
+        ),
         OnyxErrorCode.CONFLICT,
     )
-    after = _turn_on(db_session, page_id, owner, version=2)
-    assert not after.waits_for_owner and after.requests[0].cause is None
+    assert dashboard.refused(viewer, version=2) == _stopped(Cause.NOT_APPROVED)
+    assert dashboard.approve(db_session, viewer).approved
     assert dashboard.run(viewer, version=2).result == {"open": 3}
+    assert [call["authorization"] for call in server.calls] == [OWNER_KEY, VIEWER_KEY]
 
 
 def test_a_hand_over_scans_the_messages_one_time_before_it_locks_the_page(
@@ -840,6 +827,7 @@ def test_a_card_that_the_old_owner_approves_after_the_hand_over_publishes_nothin
 ) -> None:
     dashboard = _Dashboard(db_session, owner, server)
     page = dashboard.page
+    listed = page.approval_hash(db_session)
     new_list = [_request(dashboard.app, name="closed_issues")]
     card = page.ask(new_list)
     assert isinstance(card, PendingToolInput)
@@ -858,8 +846,8 @@ def test_a_card_that_the_old_owner_approves_after_the_hand_over_publishes_nothin
         lambda: publish_page_requests__no_commit(db_session, plan, approver=owner),
         OnyxErrorCode.NOT_FOUND,
     )
-    [stored] = page.requests(db_session)
-    assert (stored.name, stored.owner_id) == (REQUEST, None)
+    assert [stored.name for stored in page.requests(db_session)] == [REQUEST]
+    assert _approvals(db_session, page.id) == {owner.id: listed}
 
 
 @pytest.mark.usefixtures("enterprise")
@@ -887,7 +875,7 @@ def test_the_old_owner_keeps_only_the_role_of_a_group_that_the_page_is_shared_wi
     assert (
         get_hosted_page(page.id, Response(), user=owner).role is HostedPageRole.VIEWER
     )
-    # A viewer: no file of the page, no publish, no stop, no review.
+    # A viewer: no file of the page, no publish, no stop, no change of a share.
     assert not user_can_access_chat_file(file_id, owner, db_session)
     assert get_user_published_file(db_session, owner.id, artifact_id=page.id) is None
     for attempt, code in (
@@ -898,11 +886,18 @@ def test_the_old_owner_keeps_only_the_role_of_a_group_that_the_page_is_shared_wi
             OnyxErrorCode.NOT_FOUND,
         ),
         (
-            lambda: review_hosted_page_requests(
-                page.id, user=owner, db_session=db_session
+            lambda: share_hosted_page_with_group(
+                page.id,
+                group.id,
+                HostedPageShareRequest.model_validate({"role": HostedPageRole.EDITOR}),
+                user=owner,
+                db_session=db_session,
             ),
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
         ),
     ):
         _refused(db_session, attempt, code)
     assert is_hosted_page(db_session, page.id)
+    # As every reader, the old owner reviews the page's data requests.
+    review = review_hosted_page_requests(page.id, user=owner, db_session=db_session)
+    assert (review.requests, review.approved) == ([], False)

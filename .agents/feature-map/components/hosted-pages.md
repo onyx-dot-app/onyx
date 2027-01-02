@@ -36,10 +36,12 @@ below is the code word for publish.
   the user, and cannot change it there.
 - **A page** keeps saved data that every reader sees, and writes it only
   after its user acts in it. It reads live data through data requests: read
-  actions of integrations with fixed arguments, which the owner approves on
-  a card in the chat and which run on the owner's login for every reader. A
-  request that can no longer be listed stops, and the page shows a message
-  in place of the data.
+  actions of integrations with fixed arguments, which the publisher approves
+  on a card in the chat. A request runs on the own login of the reader who
+  has the page open. Before the first one, Onyx asks that reader to connect
+  the page's apps and to allow its list. A request that the reader did not
+  allow or cannot run stops, and the page shows a message in place of the
+  data.
 - **An automation** names one page and refreshes it on its schedule
   ([[craft-scheduled-tasks]] "Published artifact").
 - **An unused page** is deleted after the retention period. The owner gets a
@@ -126,7 +128,8 @@ labels of the controls stay under the i18n key
 keyed on the artifact's id, and it cascades from the artifact.
 `HostedPage__User` and `HostedPage__UserGroup` are the shares,
 `HostedPageComment` the comments, `HostedPageData` the saved data and
-`HostedPageRequest` the data requests of each version. The migrations are in
+`HostedPageRequest` the data requests of each version, and
+`HostedPageRequestApproval` each user's approval of a page's list. The migrations are in
 `backend/alembic/versions/`:
 `backend/alembic/versions/9101e8e07fae_add_hosted_page.py` is the first, and
 `git ls-files 'backend/alembic/versions/*hosted_page*'` lists the others. Two
@@ -421,9 +424,8 @@ lets the owner set the title of the newest version
 artifact a copy of the newest version in a new chat of their own, hosted,
 with no shares, comments, pins or saved data. The copy has the path of the
 same file in its own chat (`published_path`), so a publish of that file
-there adds a version to the copy. The copy's data requests keep
-their approval only where the caller approved them as the owner. Every other
-request waits for the new owner, as after a hand-over. The owner alone has
+there adds a version to the copy. The copy has the data requests of the
+source and no approval, so Onyx asks each reader of the copy, its owner too. The owner alone has
 the version history: `GET /chat/pages/{artifact_id}/versions` lists the kept
 versions, `GET /chat/pages/{artifact_id}?version=N` serves one, and
 `POST /chat/pages/{artifact_id}/versions/{version}/restore` publishes it as
@@ -461,31 +463,46 @@ it is ([[#shared-page-search-and-read-only]]).
 
 **Page data requests.** A published artifact can have data requests: read actions
 of integrations with fixed arguments. The page asks for one by its name, and
-it runs on the login of the page's owner (`chat_artifact.user_id`), whoever
-opens the page and whoever published the list. `hosted_page_request` holds
+it runs on the login of the user who has the page open, never on another
+user's. `hosted_page_request` holds
 the list of each version (`db/hosted_page_request.py`): the action, the
-arguments, and the pins of the publish. The pins are a digest of what a call
-of the action sends, and for the owner's own sign-in the connection id and
-`user_integration_preference.enabled_at`, which each sign-in sets and a token
-refresh does not. A workspace-wide connection has no pin.
-`integrations/page_requests.py:page_request_problem` is the one rule: the
-owner is active, the action is available and marked as a read, the owner has
+arguments, and a digest of what a call of the action sends
+(`integrations/page_requests.py:definition_hash`). Its columns `owner_id`,
+`connection_id` and `connection_enabled_at` have no mapping and no reader,
+and wait for their drop in `backend/alembic/pending/`.
+`integrations/page_requests.py:page_request_problem` is the one rule, asked
+for the user whose login would make the call: the
+action is available and marked as a read, the user has
 access to the integration and has it on, the policy function gives Allow with
 nobody to ask (`integrations/policy.py:resolve_action_policies`), and the
-owner's sign-in resolves. The owner's saved Always allow does not count, as
-for a scheduled task, so an admin's Ask stops a request. The owner's own Ask
+user's sign-in resolves. The user approves the page's list one time and not
+each run, so the user's saved Always allow does not count, as
+for a scheduled task, and an admin's Ask stops a request. The user's own Ask
 or Blocked stops it too. A publish
-asks it with no pins. A run asks it with the stored pins, so a request also
-stops when its action or the owner's own sign-in is not what the publish saw.
-A stop from a rule or from lost access ends when its cause ends. A pin that
+asks it for the publisher with no digest. A run and a review ask it with the stored digest, so a request also
+stops when its action is not what the publish saw.
+A stop from a rule, from lost access or from a missing sign-in ends when its cause ends. A digest that
 differs needs a new publish. `PageRequestStopCause` names each cause.
+A user approves a list, not a request: `hosted_page_request_approval` has one
+row for each user and page with `integrations/page_requests.py:approval_hash`
+of what the user approved. The digest covers who published the newest
+version, and the name, action, arguments and definition digest of each
+request on an integration that the user has access to
+(`_shown_requests`). A run with no row, or with another digest, is stopped
+with `not_approved`. So a publish of another list asks every other user
+again, a version that another user publishes asks each user again, a grant
+of access to another app of the list asks that user again, and a new
+version by the same publisher, which copies the list, asks nobody. The row hangs on `hosted_page`, so a stop of the hosting removes it.
 The agent publishes a list with the `data_requests` argument of `host_page`,
 or of `publish_page_version`
 (`tools/tool_implementations/sandbox/page_tools.py:PublishPageVersionTool`)
 for a new version of a page that the user can edit.
 The argument is the whole list: an empty list removes every request, and no
-argument keeps the list. A list that the page does not have, or that has a
-stopped request,
+argument keeps the list. A call that names the list that the page has, each
+request with its action as the publish saw it, changes nothing and asks
+nothing, also of a publisher who cannot use the app
+(`integrations/page_requests.py:_has_list`). Any other list is checked on
+the publisher's login and
 waits for the user's approval under the built-in action
 `onyx:pages.data_requests`, which always asks
 (`integrations/models.py:ALWAYS_ASK_BUILTIN_ACTIONS`): no Auto approval and no
@@ -509,8 +526,9 @@ exactly this page, this version and this list
 (`tools/tool_implementations/sandbox/page_tools.py:_approved_requests`). Each
 tool refuses a call with unknown arguments. The store
 (`integrations/page_requests.py:publish_page_requests__no_commit`) locks the
-page's row and the artifact's row, and refuses a list whose version is no
-longer the newest one. Who may publish a list is
+page's row and the artifact's row, refuses a list whose version is no
+longer the newest one, and records the publisher's approval of the list, so
+the card is the publisher's own answer. Who may publish a list is
 `backend/onyx/db/hosted_page.py:user_can_edit_hosted_page` (the owner, and a
 user with an `EDITOR` share). For a file that
 the same call hosts, it is the file's owner, because the file has no role
@@ -526,23 +544,14 @@ the version, and a deleted action leaves its row with no action, which is a
 stopped request. The `artifact` built-in skill tells the agent how to
 declare a list.
 
-Three more things control a list. The setting
+Two more things control a list. The setting
 `hosted_page_data_requests_enabled` (default on, on the admin page
 `/admin/artifacts`) is the first check of the rule
 (`server/settings/store.py:load_page_data_requests_enabled`, off when the
 settings cannot be read): off, no request can be listed and each request is
 stopped with `turned_off`, also one with a kept result. Pages and saved data
-do not read it, and an empty list still removes a page's requests. Each
-request pins the page's owner at its publish (`hosted_page_request.owner_id`,
-in `PageRequestPins`). A request whose page has another owner now is stopped
-with `owner_changed`, and so is a row with no pinned owner: the list waits
-until the page's owner turns it on or publishes it. While a list waits, the
-publish of a user who is not the owner stores its rows with no pinned owner,
-and cannot remove the list (`publish_page_requests__no_commit`, which takes
-the approver). Else a publish pins the page's owner, whoever approves. The
-migration gives each row from before it the owner of its page. The pin is in
-the key of the kept result, and a new file version copies it. A page whose owner is not active stays open
-for its shares, with each request stopped (`owner_inactive`). The chat of an
+do not read it, and an empty list still removes a page's requests. A page whose owner is not active stays open
+for its shares, and its requests run on their logins. The chat of an
 automation's run never changes a list: `_requests_card` gives no card there and
 `_approved_requests` refuses a call that names `data_requests`, also with an approval from before
 the run, and that call hosts nothing (`db/scheduled_task.py:get_run_of_chat_session`,
@@ -556,8 +565,8 @@ audit action `hosted_page.hand_over`). The new owner must exist, be active
 and have basic access. The route also answers while published artifacts are off, as
 the admin's delete does. `backend/onyx/db/hosted_page.py:hand_over_hosted_page__no_commit`
 locks the artifact's row and then the page's
-(`lock_page_and_owner__no_commit`), the order of a delete of the page, of a
-publish of data requests and of a turn-on. It refuses the user who owns
+(`lock_page_and_owner__no_commit`), the order of a delete of the page and of a
+publish of data requests. It refuses the user who owns
 the page. It makes a new chat of the new owner with the page's name and no
 message, and `db/chat.py:move_chat_artifact__no_commit` gives the artifact
 to that chat and that user. The artifact keeps its id, so the link, the
@@ -576,26 +585,25 @@ which names the old owner, and sends the indexing task. The hand-over removes
 a share of the new owner, ends a warning that the page will be deleted, and
 notifies the new owner (`NotificationType.HOSTED_PAGE_HANDED_OVER`). The old
 owner's automations of the page pause through the sweep of gone pages
-([[craft-scheduled-tasks]]). The hand-over takes the pinned owner off the
-page's request rows (`unpin_page_requests_owner__no_commit`), so every data
-request is off (`owner_changed`), also after a hand-over back to an earlier
-owner. The audit event names the old owner that the hand-over read under
-the lock. The new owner reads
-`GET /chat/pages/{artifact_id}/requests`
-(`integrations/page_requests.py:review_page_requests`): the shares with
-their roles, and each request of the newest version with the cause that
-stops it on this owner's login. `POST /chat/pages/{artifact_id}/requests/turn-on`
-(`turn_on_page_requests__no_commit`) pins the list to the owner, only for a
-list that waits for its owner, and only when the rule lists every
-request on this owner's login now. The call names the version that the
-owner reviewed and is refused when the page has a newer one. A list that an
-editor publishes (`publish_page_requests__no_commit`) is pinned to the
-page's owner and runs at once, except while the page's list waits for its
-owner after a hand-over: it then waits too, and an editor cannot empty it. Both routes are for the page's owner
-only. `HostedPageView.requests_wait_for_owner` tells the owner's page view.
+([[craft-scheduled-tasks]]). The request rows and each user's approval stay: a hand-over changes no
+login that a request runs on. The audit event names the old owner that the hand-over read under
+the lock.
 The admin's list (`AdminHostedPage`) also has the integrations that a page
 reads (`db/hosted_page_request.py:get_page_integration_names`) and the time
 of its newest version.
+
+A user who can open a page reads
+`GET /chat/pages/{artifact_id}/requests`
+(`integrations/page_requests.py:review_page_requests`): each request of the
+newest version with its integration, its action, its arguments and the cause
+that stops it on this user's login, the user's digest, and whether the
+user approved it. Of a request on an integration that the user has no access
+to, and of one whose action is gone, the user gets only the name, as the
+member routes of [[mcp-and-custom-tools]] hide such an integration.
+`POST /chat/pages/{artifact_id}/requests/approve`
+(`approve_reviewed_requests__no_commit`) records the user's approval with
+the digest that the user reviewed, and answers CONFLICT when the user's
+digest differs now. Both routes resolve the page with `_page_for_reader`.
 
 A page runs a request with
 `POST /chat/pages/{artifact_id}/requests/{name}/run`
@@ -604,8 +612,9 @@ version that it shows. The route resolves the page for the caller once with
 `_page_for_reader`, as the other routes of a reader do: the owner and every
 user that the page is shared with run its requests, and a user with no role
 gets the 404 of no page. `integrations/page_requests.py:run_page_request`
-takes no user: each call is the owner's, so a viewer gets the data that the
-owner's login reads. Only a request of the newest version runs. The rule runs before
+takes the caller: the rule, the approval, the credentials and the call are
+that user's. Only a request of the newest version runs. The rule and the
+approval check run before
 a kept result is returned, before the call, and again after the call: a
 request that stopped during its call gives no result, and Onyx does not keep
 that result. The API server makes
@@ -618,13 +627,16 @@ stream and only up to `PAGE_REQUEST_RESULT_MAX_BYTES`
 has no such limits. The result is the action's own output: the response body
 of an API, or `tools/tool_implementations/mcp/results.py:own_output` of an
 MCP tool. Onyx keeps every outcome of a call in the cache backend, under a
-key of the page and a digest of the request's action, arguments and pins, so
-a request that a publish changed never gets an old outcome. It keeps a
+key of the page, the user and a digest of the request's action, arguments and definition digest
+and of the user's own sign-in (`kept_result_key`: the connection and
+`user_integration_preference.enabled_at`, which each sign-in sets and a token
+refresh does not), so no user gets what another user's login read, and
+a request that a publish changed, or a sign-in with another account, never gets an old outcome. It keeps a
 result, and the answer that a result is over the size limit, for 15 minutes
 (`PAGE_REQUEST_KEPT_S`). It keeps a failed call and a call past the time
 limit for one minute (`PAGE_REQUEST_FAILURE_KEPT_S`), so a request that fails
-calls the app one time a minute, whatever the number of viewers. A stopped
-request is not an outcome of a call and is not kept. Runs of a request with
+calls the app one time a minute for each user. A stopped
+request is not an outcome of a call and is not kept. Runs of one user's request with
 nothing kept make one call between them: the run that sets the claim key
 makes the call, and the claim is a cache key with an expiry, not a lock, so
 no run holds a database connection for the length of a call on the
@@ -790,19 +802,32 @@ later document, which counts its ids from 1 again. It gives the page's code one 
 reason. A test reads the server's two enums and fails when one has a value
 that this file lacks. The error's `message` is a sentence for the person in
 the app's language (`chat.hostedPage.dataRequest.error`, picked in
-`lib/hostedPages/hooks.ts:usePageData`), never the server's text, which can
-name the integration. The page shows it: Onyx draws no notice of its own for
-a failed request. `turned_off` and `owner_changed` are two of the causes: an
+`lib/hostedPages/hooks.ts:usePageData`), never the server's text. The page shows it: Onyx draws no notice of its own for
+a failed request. `turned_off` is one of the causes: an
 admin's setting, shown as the Data Requests switch of the admin page
-(`views/admin/HostedPagesPage.tsx`) while published artifacts are on, and a
-page whose owner is not the one who published the list. For that owner
-(`HostedPageView.requests_wait_for_owner`), `sections/hosted-pages/HostedPage.tsx`
-shows a notice above the frame with Review, which opens
-`sections/hosted-pages/PageRequestsReviewModal.tsx`: the shares with their
-roles, the requests (`sections/hosted-pages/PageRequestList.tsx`, which the
-approval card also uses), and Turn On Data Requests. After it, the view
-reads the page again and loads it in a new frame. The approval is Onyx's
-own: the frame has no message for it. The admin's list
+(`views/admin/HostedPagesPage.tsx`) while published artifacts are on.
+Before the first `runRequest` of a frame goes to the server,
+`lib/hostedPages/requests.ts:askBeforeFirstRequest` reads the review, and
+the frame's calls wait in their queue. It asks nothing when no answer of the
+user can make a request run (`hasAnAnswer`): the list is approved or the
+rule passes none of its requests, and Connect can fix no app
+(`canConnectAnApp`, from the user's own list of integrations). Else
+`sections/hosted-pages/HostedPage.tsx` and the chat's file tab
+(`sections/chat/PublishedFileViews.tsx`) show
+`sections/hosted-pages/PageRequestsAccessModal.tsx`: one row for each app
+with its state and its requests (`sections/hosted-pages/PageRequestList.tsx`, which the
+approval card also uses), unfolded while the list is not approved, one row
+for the requests that the user gets only by name,
+`sections/plugins/IntegrationConnectButton.tsx`
+for an app that the user can connect, Allow while the list is not approved,
+and Skip. The page picks when the question shows, so Allow takes a press
+only `ALLOW_ARMS_AFTER_MS` after it. The question ends when the user approved the list and Connect can
+fix no more of it, on Skip, and when the frame goes. The calls then go to
+the server, which stops each one that the user did not allow or cannot run.
+The question is one for each frame, so a page that loads again asks again.
+The approval is Onyx's
+own: the frame has no message for it. The dialog is outside the page's own
+SWR cache, so a connect updates the app's list of integrations. The admin's list
 (`views/admin/HostedPagesPage.tsx`) has a hand-over button in each row,
 which asks for the new owner and says what a hand-over does, and shows the
 integrations that a page reads and its last publish. After `stale_version`, the page's own view reads the page
@@ -884,23 +909,26 @@ page's code cannot draw or answer it.
    path that skips one of the two checks lets a page write in the background
    as that reader.
 7. `page-request-one-rule` **`integrations/page_requests.py:page_request_problem`
-   is the one rule for a data request.** A publish asks it with no pins. A
-   run asks it with the stored pins before it returns a kept result, before
-   the call and after the call. A path that lists or runs a request, or
-   returns a kept result, without the rule serves data on the owner's login
-   after an admin, the owner or the app stopped it.
-8. `page-requests-follow-the-owner` **A data request runs only for the owner
-   that it is pinned to.** `integrations/page_requests.py:run_page_request`
-   takes no user, so no reader's login is used. A hand-over takes the pin
-   off, and only the page's owner turns the list on again
-   (`turn_on_page_requests__no_commit`). The chat of an automation's run
-   never changes a list. Code that pins a list to another user, or that
-   keeps the pin over a hand-over, runs requests on a login whose owner did
-   not approve them.
-9. `page-delete-locks-artifact-first` **A delete, a hand-over, a publish of
-   data requests and a turn-on lock the artifact's row and then the page's
+   is the one rule for a data request.** A publish asks it for the publisher
+   with no digest. A run asks it for the caller with the stored digest
+   before it returns a kept result, before the call and after the call. A
+   path that lists or runs a request, or returns a kept result, without the
+   rule serves data after an admin, the user or the app stopped it.
+8. `page-requests-run-on-the-caller` **A data request runs only on the login
+   of the user who asked for it, and only after that user approved the
+   page's list as that user is shown it, from that publisher.**
+   `integrations/page_requests.py:run_page_request` takes the
+   caller, checks the approval (`approval_hash`) beside the rule, and keeps each
+   outcome under that user (`kept_result_key`). Code that runs a request
+   for a user on another login, that returns one user's kept outcome to
+   another user, or that skips the approval reads a person's data for a
+   page that the person did not allow. The chat of an automation's run
+   never changes a list.
+9. `page-delete-locks-artifact-first` **A delete, a hand-over and a publish of
+   data requests lock the artifact's row and then the page's
    row.** (`backend/onyx/db/hosted_page.py:lock_page_and_owner__no_commit`)
-   Another order can deadlock with one of them.
+   Another order can deadlock with one of them. An approval locks only the
+   page's row.
 10. `page-retention-needs-the-warning` **The retention task deletes only a
     page whose owner has had the warning for its whole week.**
     (`background/celery/tasks/hosted_pages/tasks.py:check_for_unused_hosted_pages`,
@@ -938,9 +966,10 @@ page's code cannot draw or answer it.
 - **The frame has no identity.** Every request of a page goes through the
   Onyx page around the frame, which checks it. So the share check, the user
   action rule and the request list hold whatever the page's code does.
-- **A viewer sees what the owner's login reads.** The owner approves a fixed
-  list of read actions for the page, and the page can ask for one only by
-  its name.
+- **Each reader's own login reads the live data.** The publisher approves a
+  fixed list of read actions for the page, the page can ask for one only by
+  its name, and each reader allows that list before it runs on their login.
+  The file and the saved data are the same for every reader.
 - **A group share is never widened.** A downgrade to Community removes the
   group shares and makes no page public.
 

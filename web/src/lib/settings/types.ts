@@ -88,7 +88,7 @@ export interface Settings {
   hosted_pages_enabled?: boolean;
   // Days that Onyx keeps a hosted page that nobody opens.
   hosted_page_retention_days?: number;
-  // Whether a hosted page can read data through its owner's integrations.
+  // Whether a hosted page can read data through its readers' integrations.
   hosted_page_data_requests_enabled?: boolean;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;

@@ -64,7 +64,7 @@ The top of **Artifact options** shows **Updated** with the date of the version. 
 | **Edit in a new chat** | Starts a chat of your own that changes the artifact. Only an editor has it. See [Edit an artifact that is shared with you](#edit-an-artifact-that-is-shared-with-you). |
 | **Pin** or **Unpin** | Adds the artifact to the top of **Recents** in the sidebar, or removes it. |
 | **Edit details** | Opens the **Edit Details** dialog, where you change the title of the artifact and select **Save** or **Cancel**. Only the owner has it. |
-| **Duplicate** | Makes a published copy of the artifact that you own, in a new chat. Each person who can open the artifact has it. The name of the copy ends with "(copy)". The copy has no shares, comments, pins, or saved data. A data request that you did not approve as the owner stays off in the copy until you review the requests and turn them on. |
+| **Duplicate** | Makes a published copy of the artifact that you own, in a new chat. Each person who can open the artifact has it. The name of the copy ends with "(copy)". The copy has no shares, comments, pins, or saved data. It keeps the data requests, and Onyx asks you to allow them when you open the copy. |
 | **Copy link** | Copies the link of the artifact. |
 | **Version history** | Opens a dialog that lists the versions of the artifact, each with its publisher and its time, and marks the **Current** version. Select a version to see it, and select **Back to current** to go back. Select **Restore** to publish an older version as a new version. An older version on screen runs no data requests, and **Export** downloads the version on screen. Only the owner has it, because an older version can hold text that the owner removed before a share. |
 | **Export** | Downloads the HTML file of the artifact. |
@@ -116,11 +116,11 @@ A published artifact starts private. You can share your artifact with other user
 Only you, the owner, can share the artifact, delete it, and delete its file. When a user has more than one share, for example their own and one of a group, the highest role applies.
 
 <Warning>
-  Each person that you share the artifact with sees all the data on the artifact. The artifact gets its data on your login, so a person who cannot read the source in Onyx still sees that data. Share an artifact only with people who may see everything on it.
+  Each person that you share the artifact with sees all the data in the artifact's file and in its saved data, also data from a source that the person cannot read in Onyx. Share an artifact only with people who may see everything in it. Live data from a [data request](#load-live-data-with-data-requests) is different: each person gets it on their own login, so a person sees only what their own account can read.
 </Warning>
 
 <Warning>
-  A version that an editor publishes goes live at once. You do not review it first. An editor can also change the artifact's data requests, which run on your login. The change takes effect at once, and Onyx sends you a notification. Make a person an editor only if you trust them with what your login can read.
+  A version that an editor publishes goes live at once. You do not review it first. An editor can also change the artifact's data requests. Onyx sends you a notification, and asks each person again before the new requests read data on their login. Make a person an editor only if you trust them with the artifact.
 </Warning>
 
 <img
@@ -215,7 +215,7 @@ As an editor of an artifact of another user, you change the artifact in a chat o
 Editing works as follows:
 
 - Your version goes live at once for everyone who can open the artifact. The owner does not review it first.
-- You can ask Onyx to change the artifact's data requests with your version. Onyx shows the new list on a card, and you select **Publish**. The new requests run on the login of the artifact's owner at once, and Onyx tells the owner.
+- You can ask Onyx to change the artifact's data requests with your version. Onyx shows the new list on a card, and you select **Publish**. Onyx tells the owner, and asks each other person to allow the new list when they next open the artifact.
 - **Version history**, which only the owner has, shows your email on your version.
 - A publish names the version that Onyx copied. If the artifact got a newer version in the meantime, Onyx refuses the publish and publishes nothing. Ask Onyx in the same chat to copy the artifact again and to make the change again.
 - The published version stays on the artifact after you delete your chat, and after the owner removes your share.
@@ -262,25 +262,51 @@ A data request is one read action of an app that you connected, with fixed input
 
 Data requests work as follows:
 
-- Each request runs on your login, for everyone who can open the artifact. A viewer cannot use your login for anything else.
+- Each request runs on the own login of the person who has the artifact open. Two people who open the same artifact can see different data, and nobody reads data through another person's login.
 - A request can be listed only if the app marks the action as a read action, and no rule of your admin or of your own blocks the action or requires approval for it.
-- Onyx keeps each result for 15 minutes and gives it to everyone who opens the artifact in that time. A result can have at most 1 MiB.
+- Onyx keeps each result for 15 minutes for the person who got it. A result can have at most 1 MiB.
 - A new version of the artifact keeps its data requests. To change them, ask Onyx in the chat, and approve the new list.
-- An editor of your artifact can publish a version with other data requests. They run on your login at once, and Onyx sends you a notification.
+- An editor of your artifact can publish a version with other data requests. Onyx sends you a notification.
 - An [automation](/overview/core_features/automations#refresh-an-artifact) cannot set or change the data requests of an artifact. Set them in a chat that you start yourself.
 - If Onyx saved a newer version while an artifact was open at its link, the open artifact loads the newer version when it next asks for data. An artifact that is open in the Output Panel of a chat does not. It shows a message that tells you to reload.
 
+### Allow an artifact to use your apps
+
+Before an artifact reads live data on your login, Onyx asks you. The dialog lists each app that the artifact reads, and each request with its action and its inputs. For an app that you have no access to, the dialog shows only **An app that you cannot use** and the number of its requests.
+
+<Steps>
+  <Step title="Connect the apps">
+    Select **Connect** for an app that is not connected, and sign in or enter your key. An app that your admin did not give you shows **Ask your admin for access.**
+  </Step>
+  <Step title="Allow the requests">
+    Read the requests, then select **Allow**. The button works one second after the dialog shows. The artifact then loads its data.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/hosted_page_requests_access.webp"
+  alt="The dialog on a shared artifact, with one app that is not connected, its request, and the Connect, Skip and Allow buttons"
+/>
+
+The dialog works as follows:
+
+- **Skip** closes the dialog. The artifact opens without the data that you did not allow or connect, and shows a message in its place. Reload the artifact to see the dialog again.
+- Onyx remembers that you allowed the requests of an artifact. It asks again when the artifact gets another list of requests, when another person publishes a version of the artifact, and when you get access to another app of the list.
+- You do not see the dialog for requests that you published yourself: your approval on the card in the chat counts.
+- While an app of an artifact that you allowed is not connected, Onyx shows the dialog with **Connect** each time you open the artifact.
+
 ### When a data request stops
 
-A request runs only while it could still be listed. When a request stops, the artifact shows a message in place of the data.
+A request runs for you only while it could still be listed on your login. When a request stops, the artifact shows a message in place of the data.
 
 | Cause | What to do |
 | --- | --- |
-| The action changed, or you removed or renewed your connection to the app | Ask Onyx in the chat to publish the data requests again, and approve the list. |
-| You lost access to the app, or a rule now blocks the action or requires approval for it | The request runs again when the cause ends. |
+| You did not allow the artifact's requests, or the artifact has another list of requests or a version from another person now | Reload the artifact and select **Allow**. |
+| You are not signed in to the app, or you turned the app off | Reload the artifact and select **Connect**. |
+| You have no access to the app, or a rule blocks the action or requires approval for it | Ask your admin, or change your own rule for the action. The request runs when the cause ends. |
+| The action changed after the requests were published | The owner or an editor asks Onyx in a chat to publish the data requests again, and approves the list. |
 | Your admin has **Data Requests** off on the [Artifacts](/admins/managing_features/artifacts#settings) page of the Admin Panel | The request runs again when your admin turns the setting on. |
-| Your account is not active | The request runs again when your account is active. |
-| An admin handed the artifact to you, or you duplicated an artifact of another user | Onyx shows **Data requests are off** above the artifact. Select **Review** to see who the artifact is shared with and what it reads, then select **Turn On Data Requests**. The requests then run on your login. See [Hand an artifact to a new owner](/admins/managing_features/artifacts#hand-an-artifact-to-a-new-owner). |
 
 ## Refresh an artifact with an automation
 

@@ -602,7 +602,7 @@
   "POST /chat/pages/{artifact_id}/comments": "basic",
   "POST /chat/pages/{artifact_id}/duplicate": "basic",
   "POST /chat/pages/{artifact_id}/open": "basic",
-  "POST /chat/pages/{artifact_id}/requests/turn-on": "basic",
+  "POST /chat/pages/{artifact_id}/requests/approve": "basic",
   "POST /chat/pages/{artifact_id}/requests/{name}/run": "basic",
   "POST /chat/pages/{artifact_id}/versions/{version}/restore": "basic",
   "POST /chat/question-requests/{question_request_id}/answers": "write:chat",

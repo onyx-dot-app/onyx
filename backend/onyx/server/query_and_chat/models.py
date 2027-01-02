@@ -765,9 +765,6 @@ class HostedPageView(BaseModel):
     has_shares: bool
     # Whether the user who reads the page pinned it to their sidebar.
     pinned: bool
-    # For the owner: the page's data requests were published for another
-    # owner's login, and run only after this owner turns them on.
-    requests_wait_for_owner: bool = False
 
 
 class HostedPageForReader(BaseModel):
@@ -1010,12 +1007,12 @@ class PageRequestRun(BaseModel):
     version: int
 
 
-class PageRequestsTurnOn(BaseModel):
-    """The owner's approval of a hosted page's data requests
-    (POST /chat/pages/{artifact_id}/requests/turn-on)."""
+class PageRequestsApprove(BaseModel):
+    """A user's approval of a hosted page's data requests, which run on that
+    user's login (POST /chat/pages/{artifact_id}/requests/approve)."""
 
-    # The version whose requests the owner reviewed.
-    version: int
+    # The digest of the review that the user answers.
+    approval_hash: str
 
 
 class PageRequestResult(BaseModel):
@@ -1025,7 +1022,7 @@ class PageRequestResult(BaseModel):
     name: str
     version: int
     result: JsonValue
-    # When Onyx made the call. Every viewer gets this result for 15 minutes.
+    # When Onyx made the call. The user gets this result for 15 minutes.
     fetched_at: datetime
 
 

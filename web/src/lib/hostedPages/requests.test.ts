@@ -1,23 +1,356 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { PageRequestsReview } from "@onyx-ai/shared/api";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makePageRequest,
+  makePageRequestsReview,
+} from "@tests/setup/pageRequestsTestUtils";
 import {
   answerPageRequest,
+  askBeforeFirstRequest,
+  canConnectAnApp,
   PAGE_REQUEST_MAX_TRIES,
   PAGE_REQUEST_REASON_CODES,
   PAGE_REQUEST_STOP_CAUSES,
+  type PageRequestsAsk,
   type PageRequestTarget,
+  waitsForItsApp,
 } from "@/lib/hostedPages/requests";
+import type { MemberIntegration } from "@/lib/integrations/types";
 
-// The Onyx page's side of a hosted page's data request: the one route that
-// it calls, the asks after `in_progress`, and the page's code for each error.
+// The Onyx page's side of a hosted page's data request: the question before
+// the first call, the one route that a call goes to, the asks after
+// `in_progress`, and the page's code for each error.
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
-const RUN = `/api/chat/pages/${ARTIFACT_ID}/requests/open_issues/run`;
+const REQUESTS = `/api/chat/pages/${ARTIFACT_ID}/requests`;
+const MEMBERS = "/api/integrations";
+const RUN = `${REQUESTS}/open_issues/run`;
 const CALL = { type: "runRequest", id: 4, name: "open_issues" } as const;
 const FETCHED_AT = "2026-12-29T18:00:00Z";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
+
+// The user's own sign-in is missing, and Connect starts it.
+const GITHUB = makeMemberIntegration({ id: 1, name: "GitHub" });
+const NOT_ALLOWED = makePageRequestsReview({ approved: false });
+const NEEDS_SIGN_IN = makePageRequestsReview({
+  requests: [makePageRequest({ cause: "not_connected" })],
+});
+
+describe("waitsForItsApp", () => {
+  test("only a missing sign-in and an app that is off wait for the app", () => {
+    const waiting = [null, ...PAGE_REQUEST_STOP_CAUSES].filter((cause) =>
+      waitsForItsApp(makePageRequest({ cause }))
+    );
+    expect(waiting).toEqual(["no_access", "not_connected"]);
+  });
+});
+
+describe("canConnectAnApp", () => {
+  test.each<[string, PageRequestsReview, MemberIntegration[], boolean]>([
+    ["a sign-in that the user can start is one", NEEDS_SIGN_IN, [GITHUB], true],
+    [
+      "an app that the user turned off is one",
+      makePageRequestsReview({
+        requests: [makePageRequest({ cause: "no_access" })],
+      }),
+      [
+        makeMemberIntegration({
+          id: 1,
+          status: {
+            state: "connected",
+            reason: null,
+            uses_organization_connection: true,
+          },
+          access: makeAccess({ reason: "turned_off", user_enabled: false }),
+        }),
+      ],
+      true,
+    ],
+    [
+      "a list whose requests all run has none",
+      makePageRequestsReview(),
+      [GITHUB],
+      false,
+    ],
+    [
+      "a cause that Connect does not fix is none",
+      makePageRequestsReview({
+        requests: [makePageRequest({ cause: "policy" })],
+      }),
+      [GITHUB],
+      false,
+    ],
+    ["an app that is not in the user's list is none", NEEDS_SIGN_IN, [], false],
+    [
+      "another app of the user's list is none",
+      NEEDS_SIGN_IN,
+      [makeMemberIntegration({ id: 2 })],
+      false,
+    ],
+    [
+      "an app that is not available to the user is none",
+      NEEDS_SIGN_IN,
+      [
+        makeMemberIntegration({
+          id: 1,
+          access: makeAccess({ state: "not_available", reason: "no_access" }),
+        }),
+      ],
+      false,
+    ],
+    [
+      "an app that the user has connected is none",
+      NEEDS_SIGN_IN,
+      [
+        makeMemberIntegration({
+          id: 1,
+          access: makeAccess({ state: "connected", reason: null }),
+        }),
+      ],
+      false,
+    ],
+    [
+      "an Onyx login that only a new sign-in to Onyx fixes is none",
+      NEEDS_SIGN_IN,
+      [
+        makeMemberIntegration({
+          id: 1,
+          auth_method: "onyx_login",
+          access: makeAccess({ reason: "onyx_login_unavailable" }),
+        }),
+      ],
+      false,
+    ],
+  ])("%s", (_title, review, members, expected) => {
+    expect(canConnectAnApp(review, members)).toBe(expected);
+  });
+
+  test("one request that Connect fixes is enough", () => {
+    const review = makePageRequestsReview({
+      requests: [
+        makePageRequest(),
+        makePageRequest({ name: "pull_requests", cause: "policy" }),
+        makePageRequest({
+          name: "tickets",
+          integration_id: 2,
+          app: "Linear",
+          cause: "not_connected",
+        }),
+      ],
+    });
+    expect(
+      canConnectAnApp(review, [
+        GITHUB,
+        makeMemberIntegration({ id: 2, name: "Linear" }),
+      ])
+    ).toBe(true);
+  });
+});
+
+describe("askBeforeFirstRequest", () => {
+  let fetchMock: jest.SpiedFunction<typeof fetch>;
+  let show: jest.Mock<void, [PageRequestsAsk | null]>;
+  // The signal of a frame that is still on the page.
+  const open = new AbortController().signal;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(global, "fetch");
+    show = jest.fn();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Starts the ask for `frameGone` and waits for its question. */
+  async function question(frameGone: AbortSignal = open) {
+    const shown = new Promise<PageRequestsAsk | null>((resolve) =>
+      show.mockImplementationOnce(resolve)
+    );
+    const ended = askBeforeFirstRequest(ARTIFACT_ID, frameGone, show);
+    const ask = await shown;
+    if (ask === null) throw new Error("The question ended before it showed");
+    return { ask, ended };
+  }
+
+  /** Whether the ask still waits: one that ended wins the race. */
+  async function waits(ended: Promise<void>): Promise<boolean> {
+    const waiting = Symbol("waiting");
+    return (await Promise.race([ended, Promise.resolve(waiting)])) === waiting;
+  }
+
+  test("a page with no data requests asks nothing", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(
+      json(makePageRequestsReview({ approved: false, requests: [] }))
+    );
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    expect(show).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS]]);
+  });
+
+  test("an allowed list whose requests all run asks nothing and reads no app", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(makePageRequestsReview()));
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    expect(show).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS]]);
+  });
+
+  test("a list that the user did not allow asks, and waits for the answer", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NOT_ALLOWED));
+    const { ask, ended } = await question();
+    expect(ask).toEqual({
+      artifactId: ARTIFACT_ID,
+      review: NOT_ALLOWED,
+      done: expect.any(Function),
+    });
+    await expect(waits(ended)).resolves.toBe(true);
+    // Allow is the question, so what the user can connect does not count.
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS]]);
+  });
+
+  test("an allowed list asks while the user can connect one of its apps", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NEEDS_SIGN_IN));
+    // GET /api/integrations
+    fetchMock.mockResolvedValueOnce(json([GITHUB]));
+    const { ask, ended } = await question();
+    expect(ask.review).toEqual(NEEDS_SIGN_IN);
+    await expect(waits(ended)).resolves.toBe(true);
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS], [MEMBERS]]);
+  });
+
+  test.each<[string, MemberIntegration[]]>([
+    ["is not in the user's list", []],
+    [
+      "is not available to the user",
+      [
+        makeMemberIntegration({
+          id: 1,
+          access: makeAccess({ state: "not_available", reason: "no_access" }),
+        }),
+      ],
+    ],
+  ])(
+    "an allowed list asks nothing when the app to connect %s",
+    async (_title, members) => {
+      // GET /api/chat/pages/{id}/requests
+      fetchMock.mockResolvedValueOnce(json(NEEDS_SIGN_IN));
+      // GET /api/integrations
+      fetchMock.mockResolvedValueOnce(json(members));
+      await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+      expect(show).not.toHaveBeenCalled();
+      expect(fetchMock.mock.calls).toEqual([[REQUESTS], [MEMBERS]]);
+    }
+  );
+
+  test("a list that the user did not allow asks nothing when no answer makes a request run", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(
+      json(
+        makePageRequestsReview({
+          approved: false,
+          requests: [
+            makePageRequest({ cause: "turned_off" }),
+            makePageRequest({ name: "blocked", cause: "policy" }),
+          ],
+        })
+      )
+    );
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    expect(show).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS]]);
+  });
+
+  test.each<[string, MemberIntegration[], boolean]>([
+    ["asks when the user can connect its app", [GITHUB], true],
+    ["asks nothing when the user cannot connect its app", [], false],
+  ])(
+    "a list that the user did not allow and that needs an app %s",
+    async (_title, members, asks) => {
+      const review = { ...NEEDS_SIGN_IN, approved: false };
+      // GET /api/chat/pages/{id}/requests
+      fetchMock.mockResolvedValueOnce(json(review));
+      // GET /api/integrations
+      fetchMock.mockResolvedValueOnce(json(members));
+      if (asks) expect((await question()).ask.review).toEqual(review);
+      else await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+      expect(show).toHaveBeenCalledTimes(asks ? 1 : 0);
+      expect(fetchMock.mock.calls).toEqual([[REQUESTS], [MEMBERS]]);
+    }
+  );
+
+  test("a second end of the question changes nothing", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NOT_ALLOWED));
+    const { ask, ended } = await question();
+    ask.done();
+    ask.done();
+    await ended;
+    expect(show.mock.calls).toEqual([[ask], [null]]);
+  });
+
+  test("a review that does not load asks nothing", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock
+      .mockResolvedValueOnce(json({ detail: "Server text" }, 500))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    expect(show).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls).toEqual([[REQUESTS], [REQUESTS]]);
+  });
+
+  test("a list of the user's apps that does not load asks nothing", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NEEDS_SIGN_IN));
+    // GET /api/integrations
+    fetchMock.mockResolvedValueOnce(json({ detail: "Server text" }, 500));
+    await askBeforeFirstRequest(ARTIFACT_ID, open, show);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  test("done ends the question and takes it off the page", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NOT_ALLOWED));
+    const frame = new AbortController();
+    const { ask, ended } = await question(frame.signal);
+    ask.done();
+    await ended;
+    expect(show.mock.calls).toEqual([[ask], [null]]);
+    // The frame that goes later has no question to end.
+    frame.abort();
+    expect(show).toHaveBeenCalledTimes(2);
+  });
+
+  test("a frame that goes away ends the question and takes it off the page", async () => {
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockResolvedValueOnce(json(NOT_ALLOWED));
+    const frame = new AbortController();
+    const { ask, ended } = await question(frame.signal);
+    frame.abort();
+    await ended;
+    expect(show.mock.calls).toEqual([[ask], [null]]);
+  });
+
+  test("a frame that goes away before the review loads gets no question", async () => {
+    const frame = new AbortController();
+    // GET /api/chat/pages/{id}/requests
+    fetchMock.mockImplementationOnce(async () => {
+      frame.abort();
+      return json(NOT_ALLOWED);
+    });
+    await askBeforeFirstRequest(ARTIFACT_ID, frame.signal, show);
+    expect(show).not.toHaveBeenCalled();
+  });
+});
 
 function refused(status: number, reason?: string, cause?: string): Response {
   return json(

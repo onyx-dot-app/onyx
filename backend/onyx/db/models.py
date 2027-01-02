@@ -6486,7 +6486,7 @@ class User__PinnedHostedPage(Base):
 class HostedPageRequest(Base):
     """One data request of one version of a hosted page: a read action of an
     integration with fixed arguments. The page asks for it by `name`, and it
-    runs on the login of the page's owner."""
+    runs on the login of the user who has the page open."""
 
     __tablename__ = "hosted_page_request"
 
@@ -6501,17 +6501,8 @@ class HostedPageRequest(Base):
         nullable=True,
     )
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
-    # The page's owner whose login the list was approved for. NULL after a
-    # hand-over, until the new owner turns the list on. No foreign key: an id
-    # that is gone matches no owner, as NULL does.
-    owner_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
-    # What the publish saw of the action and of the owner's own sign-in. The
-    # request stops when one of them differs now.
+    # What the publish saw of the action. The request stops when it differs now.
     definition_hash: Mapped[str] = mapped_column(String, nullable=False)
-    connection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    connection_enabled_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -6520,6 +6511,32 @@ class HostedPageRequest(Base):
             ondelete="CASCADE",
         ),
         Index("ix_hosted_page_request_integration_action_id", "integration_action_id"),
+    )
+
+
+class HostedPageRequestApproval(Base):
+    """A user's approval of the data requests of a hosted page, which run on
+    that user's login. It is for one list: a page whose newest version has
+    another list asks the user again."""
+
+    __tablename__ = "hosted_page_request_approval"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    artifact_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("hosted_page.artifact_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # A digest of the list that the user approved.
+    approval_hash: Mapped[str] = mapped_column(String, nullable=False)
+    approved_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_hosted_page_request_approval_artifact_id", "artifact_id"),
     )
 
 

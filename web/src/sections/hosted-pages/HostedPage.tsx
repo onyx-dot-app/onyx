@@ -13,7 +13,6 @@ import type { HostedPageView } from "@onyx-ai/shared/api";
 import {
   Button,
   Dropdown,
-  MessageCard,
   OnyxLoader,
   Text,
   useCreateModal,
@@ -63,6 +62,7 @@ import {
   useSetChatArtifactHosted,
   useSetHostedPagePinned,
 } from "@/lib/hostedPages/hooks";
+import type { PageRequestsAsk } from "@/lib/hostedPages/requests";
 import {
   duplicateHostedPage,
   hostedPagePath,
@@ -76,7 +76,7 @@ import { PageDataContext, WidgetCard } from "@/sections/chat/WidgetCard";
 import { FilePreviewScope } from "@/sections/file-preview/FilePreview";
 import EditPageDetailsModal from "@/sections/hosted-pages/EditPageDetailsModal";
 import PageComments from "@/sections/hosted-pages/PageComments";
-import PageRequestsReviewModal from "@/sections/hosted-pages/PageRequestsReviewModal";
+import PageRequestsAccessModal from "@/sections/hosted-pages/PageRequestsAccessModal";
 import PageVersionsModal from "@/sections/hosted-pages/PageVersionsModal";
 import SharePageModal from "@/sections/hosted-pages/SharePageModal";
 
@@ -157,9 +157,8 @@ interface HostedPageContentProps extends HostedPageProps {
     page: HostedPageView,
     onSaved: (title: string) => void
   ) => void;
-  /** Opens the review of the page's data requests, for an owner whose login
-   * they do not run on yet. `onTurnedOn` runs after the owner turns them on. */
-  onReview: (onTurnedOn: () => void) => void;
+  /** Shows the question of the page's data requests, or ends it with null. */
+  showAsk: (ask: PageRequestsAsk | null) => void;
 }
 
 function HostedPageContent({
@@ -169,7 +168,7 @@ function HostedPageContent({
   setPinned,
   onShare,
   onEditDetails,
-  onReview,
+  showAsk,
 }: HostedPageContentProps) {
   const t = useTranslations("chat.hostedPage");
   const navigation = useNavigation();
@@ -185,8 +184,7 @@ function HostedPageContent({
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
-  // Counts the loads of the same version in a new frame: a refresh, and a
-  // turn-on of the data requests.
+  // Counts the loads of the same version in a new frame: a refresh.
   const [run, setRun] = useState(0);
   const locale = useLocale();
   const format = useFormatter();
@@ -232,6 +230,7 @@ function HostedPageContent({
   const currentData = usePageData(
     artifactId,
     earlier === null ? (page?.version ?? null) : null,
+    showAsk,
     loadNewest
   );
   const pageData = useMemo(
@@ -577,30 +576,6 @@ function HostedPageContent({
           />
         </Dropdown>
       </HostedPageBar>
-      {page.requests_wait_for_owner && earlier === null && (
-        <Section height="fit" shrink={false} padding={[1, 2]}>
-          <MessageCard
-            variant="warning"
-            role="status"
-            title={t("ownerNotice.title")}
-            description={t("ownerNotice.description")}
-            rightChildren={
-              <Button
-                prominence="secondary"
-                onClick={() =>
-                  onReview(() => {
-                    // The page reads its data again, in a new frame.
-                    setRun((count) => count + 1);
-                    void mutate();
-                  })
-                }
-              >
-                {t("ownerNotice.reviewButton.label")}
-              </Button>
-            }
-          />
-        </Section>
-      )}
       {/* The frame keeps its place in the row, so the panel does not load
           the page again. */}
       <Section
@@ -684,9 +659,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
   const [shared, setShared] = useState<SharedPage | null>(null);
   const detailsModal = useCreateModal();
   const [edited, setEdited] = useState<EditedPage | null>(null);
-  const reviewModal = useCreateModal();
-  // Null until the owner opens the review.
-  const [onTurnedOn, setOnTurnedOn] = useState<(() => void) | null>(null);
+  const [ask, setAsk] = useState<PageRequestsAsk | null>(null);
   return (
     <>
       <FilePreviewScope>
@@ -713,10 +686,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
               }));
               detailsModal.toggle(true);
             }}
-            onReview={(turnedOn) => {
-              setOnTurnedOn(() => turnedOn);
-              reviewModal.toggle(true);
-            }}
+            showAsk={setAsk}
           />
         </Section>
       </FilePreviewScope>
@@ -740,14 +710,7 @@ export default function HostedPage({ artifactId }: HostedPageProps) {
           />
         )}
       </detailsModal.Provider>
-      <reviewModal.Provider>
-        {onTurnedOn && (
-          <PageRequestsReviewModal
-            artifactId={artifactId}
-            onTurnedOn={onTurnedOn}
-          />
-        )}
-      </reviewModal.Provider>
+      {ask && <PageRequestsAccessModal ask={ask} />}
     </>
   );
 }

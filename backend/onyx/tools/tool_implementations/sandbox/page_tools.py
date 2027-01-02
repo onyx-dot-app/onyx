@@ -216,9 +216,9 @@ class HostPageTool(SandboxTool):
         "- `data_requests` gives the artifact live data. Each request is one read "
         "action of an app that the user connected, with fixed arguments. The "
         "artifact asks for a request by its name, and the request runs on the "
-        "login of the artifact's owner for everyone who opens the artifact. Use it "
-        "only for a page that reads its data requests as the artifact "
-        "skill describes.\n"
+        "own login of each person who opens the artifact, after that person "
+        "allows it. Use it only for a page that reads its data requests as the "
+        "artifact skill describes.\n"
         "- The user approves each new list of data requests on a card. To "
         "change the requests, call it again with the whole new list. A later "
         "version of the file keeps the list.\n"
@@ -428,7 +428,7 @@ def _publish_version(
 ) -> PagePublish:
     """Publishes the file as the page's next version. `requests`: the list
     that the turn's user approved for the version before, stored for the new
-    one. It runs on the owner's login, whoever published it."""
+    one."""
     try:
         published = publish_page(
             tool.turn,
@@ -555,9 +555,9 @@ class PublishPageVersionTool(SandboxTool):
         "is a short note on why the version exists.\n"
         "- `data_requests` changes the artifact's data requests, as for the "
         "operation that publishes a file as an artifact: the whole new list, which the user "
-        "approves on a card. Leave it out to keep the list. The requests run "
-        "on the login of the artifact's owner at once, also when another user "
-        "publishes the list, and Onyx tells the owner of the change.\n"
+        "approves on a card. Leave it out to keep the list. Onyx asks each "
+        "other person who opens the artifact to allow the new list, and tells "
+        "the owner when another user publishes it.\n"
     )
     arguments = PublishPageVersionArguments
     display_name = "Publish artifact version"

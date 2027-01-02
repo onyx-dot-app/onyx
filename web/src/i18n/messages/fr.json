@@ -1383,7 +1383,7 @@
         },
         "dataRequests": {
           "title": "Requêtes de données",
-          "description": "Autorisez un artefact publié à lire des données via les intégrations de son propriétaire, pour toutes les personnes qui peuvent ouvrir l'artefact. Tant que ce réglage est désactivé, les artefacts et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
+          "description": "Autorisez un artefact publié à lire des données via les intégrations de chaque personne qui l'ouvre, une fois que cette personne l'a autorisé. Tant que ce réglage est désactivé, les artefacts et leurs données enregistrées fonctionnent toujours, et aucune requête de données ne s'exécute."
         },
         "manage": {
           "title": "Tous les artefacts",
@@ -1463,7 +1463,7 @@
       },
       "handOverModal": {
         "title": "Transférer l'artefact",
-        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd l'artefact. L'artefact passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Ses requêtes de données sont désactivées jusqu'à ce que le nouveau propriétaire les active. Les automatisations du propriétaire actuel pour cet artefact sont mises en pause.",
+        "description": "Transférez <strong>{name}</strong> de <strong>{owner}</strong> à un nouveau propriétaire. Le propriétaire actuel perd l'artefact. L'artefact passe au nouveau propriétaire avec son lien, ses versions, ses partages et ses données enregistrées. Les automatisations du propriétaire actuel pour cet artefact sont mises en pause.",
         "newOwner": {
           "label": "Nouveau propriétaire",
           "placeholder": "Sélectionnez un utilisateur",
@@ -14047,23 +14047,21 @@
           "unavailable": "Les données ne sont pas disponibles pour le moment.",
           "stopped": {
             "other": "Ces données sont arrêtées. Le propriétaire de l'artefact peut publier à nouveau les requêtes de données.",
-            "ownerInactive": "Ces données sont arrêtées, car le propriétaire de l'artefact n'est pas un utilisateur actif.",
             "actionUnavailable": "Ces données sont arrêtées, car leur action n'est plus disponible.",
             "notARead": "Ces données sont arrêtées, car leur action n'est plus une action de lecture.",
-            "noAccess": "Ces données sont arrêtées, car le propriétaire de l'artefact n'a plus accès à l'application.",
+            "noAccess": "Ces données ne sont pas disponibles, car vous n'avez pas accès à l'application ou vous l'avez désactivée.",
             "policy": "Ces données sont arrêtées, car une règle bloque désormais leur action ou exige une approbation pour celle-ci.",
-            "notConnected": "Ces données sont arrêtées, car le propriétaire de l'artefact doit se reconnecter à l'application.",
+            "notConnected": "Ces données ne sont pas disponibles, car vous n'êtes pas connecté à l'application. Rechargez l'artefact pour la connecter.",
             "definitionChanged": "Ces données sont arrêtées, car leur action a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
-            "connectionChanged": "Ces données sont arrêtées, car la connexion du propriétaire de l'artefact à l'application a changé. Le propriétaire de l'artefact doit publier à nouveau les requêtes de données.",
             "turnedOff": "Ces données sont arrêtées, car un administrateur a désactivé les requêtes de données des artefacts publiés.",
-            "ownerChanged": "Ces données sont arrêtées, car l'artefact a un nouveau propriétaire. Le nouveau propriétaire doit examiner les requêtes de données et les activer."
+            "notApproved": "Ces données ne sont pas disponibles, car vous n'avez pas autorisé cet artefact à les lire. Rechargez l'artefact pour l'autoriser."
           }
         }
       },
       "requestsApproval": {
         "headline": "Publier des requêtes de données",
         "title": "{requester} veut publier des requêtes de données pour {page}",
-        "description": "Chaque requête lit des données avec la connexion du propriétaire de l'artefact, pour toutes les personnes qui peuvent ouvrir l'artefact.",
+        "description": "Chaque requête lit des données avec la propre connexion de chaque personne qui ouvre l'artefact, une fois que cette personne l'a autorisé.",
         "removeAll": "L'artefact n'aura aucune requête de données.",
         "approve": {
           "button": "Publier",
@@ -14073,37 +14071,28 @@
           "label": "Requêtes de données"
         }
       },
-      "ownerNotice": {
-        "title": "Les requêtes de données sont désactivées",
-        "description": "Ses requêtes de données ne lisent des données avec votre connexion qu'après que vous les avez activées.",
-        "reviewButton": {
-          "label": "Vérifier"
-        }
-      },
-      "reviewModal": {
-        "title": "Vérifier les requêtes de données",
-        "description": "Une fois activées, chaque requête lit des données avec votre connexion, pour toutes les personnes qui peuvent ouvrir l'artefact.",
-        "loading": "Chargement de la vérification...",
-        "loadError": "Impossible de charger la vérification.",
-        "shares": {
-          "label": "Partagée avec",
-          "none": "Cet artefact n'est partagé avec personne."
+      "requestsAccess": {
+        "allow": {
+          "title": "Autoriser cet artefact à utiliser vos applications",
+          "description": "Il lit ces données avec votre propre connexion chaque fois que vous l'ouvrez."
         },
-        "requests": {
-          "label": "Requêtes de données"
+        "connect": {
+          "title": "Connectez vos applications",
+          "description": "Certaines parties de cet artefact peuvent ne pas fonctionner tant que vous ne les avez pas connectées."
         },
-        "cancelButton": {
-          "label": "Annuler"
+        "app": {
+          "requests": "{count, plural, one {# requête} other {# requêtes}}",
+          "requestsLabel": "Requêtes de données de {name}",
+          "noAccess": "Une application que vous ne pouvez pas utiliser",
+          "gone": "Une application qui n'existe plus"
         },
-        "turnOnButton": {
-          "label": "Activer les requêtes de données"
+        "skipButton": {
+          "label": "Ignorer"
         },
-        "turnedOn": "Les requêtes de données sont activées.",
-        "turnOnError": "Impossible d'activer les requêtes de données. Réessayez.",
-        "notTurnedOn": {
-          "title": "Les requêtes de données sont toujours désactivées",
-          "description": "Une requête ne peut pas s'exécuter avec votre connexion pour le moment. La liste en indique la raison."
-        }
+        "allowButton": {
+          "label": "Autoriser"
+        },
+        "allowError": "Impossible d'enregistrer votre réponse. Réessayez."
       },
       "comments": {
         "title": "Commentaires",

@@ -1383,7 +1383,7 @@
         },
         "dataRequests": {
           "title": "Data Requests",
-          "description": "Let a published artifact read data through its owner's integrations, for everyone who can open the artifact. While this is off, artifacts and their saved data still work, and no data request runs."
+          "description": "Let a published artifact read data through the integrations of each person who opens it, after that person allows it. While this is off, artifacts and their saved data still work, and no data request runs."
         },
         "manage": {
           "title": "All Artifacts",
@@ -1463,7 +1463,7 @@
       },
       "handOverModal": {
         "title": "Hand Over Artifact",
-        "description": "Hand <strong>{name}</strong> of <strong>{owner}</strong> to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause.",
+        "description": "Hand <strong>{name}</strong> of <strong>{owner}</strong> to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. The automations of the current owner for this artifact pause.",
         "newOwner": {
           "label": "New Owner",
           "placeholder": "Select a user",
@@ -14047,23 +14047,21 @@
           "unavailable": "The data is not available now.",
           "stopped": {
             "other": "This data is stopped. The artifact's owner can publish the data requests again.",
-            "ownerInactive": "This data is stopped because the artifact's owner is not an active user.",
             "actionUnavailable": "This data is stopped because its action is no longer available.",
             "notARead": "This data is stopped because its action is no longer a read action.",
-            "noAccess": "This data is stopped because the artifact's owner no longer has access to the app.",
+            "noAccess": "This data is not available because you have no access to the app, or you turned the app off.",
             "policy": "This data is stopped because a rule now blocks its action or requires approval for it.",
-            "notConnected": "This data is stopped because the artifact's owner must sign in to the app again.",
+            "notConnected": "This data is not available because you are not signed in to the app. Reload the artifact to connect it.",
             "definitionChanged": "This data is stopped because its action changed. The artifact's owner must publish the data requests again.",
-            "connectionChanged": "This data is stopped because the connection of the artifact's owner to the app changed. The artifact's owner must publish the data requests again.",
             "turnedOff": "This data is stopped because an admin turned off data requests for published artifacts.",
-            "ownerChanged": "This data is stopped because the artifact has a new owner. The new owner must review the data requests and turn them on."
+            "notApproved": "This data is not available because you did not allow this artifact to read it. Reload the artifact to allow it."
           }
         }
       },
       "requestsApproval": {
         "headline": "Publish data requests",
         "title": "{requester} wants to publish data requests for {page}",
-        "description": "Each request reads data on the login of the artifact's owner, for everyone who can open the artifact.",
+        "description": "Each request reads data on the own login of each person who opens the artifact, after that person allows it.",
         "removeAll": "The artifact will have no data requests.",
         "approve": {
           "button": "Publish",
@@ -14073,37 +14071,28 @@
           "label": "Data requests"
         }
       },
-      "ownerNotice": {
-        "title": "Data requests are off",
-        "description": "Its data requests read data on your login only after you turn them on.",
-        "reviewButton": {
-          "label": "Review"
-        }
-      },
-      "reviewModal": {
-        "title": "Review Data Requests",
-        "description": "After you turn these on, each request reads data on your login for everyone who can open the artifact.",
-        "loading": "Loading the review...",
-        "loadError": "Could not load the review.",
-        "shares": {
-          "label": "Shared With",
-          "none": "This artifact is not shared with anyone."
+      "requestsAccess": {
+        "allow": {
+          "title": "Allow This Artifact to Use Your Apps",
+          "description": "It reads this data on your own login each time you open it."
         },
-        "requests": {
-          "label": "Data Requests"
+        "connect": {
+          "title": "Connect Your Apps",
+          "description": "Parts of this artifact may not work until you connect them."
         },
-        "cancelButton": {
-          "label": "Cancel"
+        "app": {
+          "requests": "{count, plural, one {# request} other {# requests}}",
+          "requestsLabel": "Data requests of {name}",
+          "noAccess": "An app that you cannot use",
+          "gone": "An app that is gone"
         },
-        "turnOnButton": {
-          "label": "Turn On Data Requests"
+        "skipButton": {
+          "label": "Skip"
         },
-        "turnedOn": "Data requests are on.",
-        "turnOnError": "Could not turn on the data requests. Try again.",
-        "notTurnedOn": {
-          "title": "Data requests are still off",
-          "description": "A request cannot run on your login now. The list says why."
-        }
+        "allowButton": {
+          "label": "Allow"
+        },
+        "allowError": "Could not save your answer. Try again."
       },
       "comments": {
         "title": "Comments",

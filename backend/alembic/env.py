@@ -128,6 +128,10 @@ _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
         ("gated_app", "external_app_id"),
         ("user__external_user_group_id", "stale"),
         ("public_external_user_group", "stale"),
+        *(
+            ("hosted_page_request", column)
+            for column in ("owner_id", "connection_id", "connection_enabled_at")
+        ),
     }
 )
 # Kept indexes that the column rule above does not catch, for example one

@@ -433,7 +433,7 @@ describe("HostedPagesPage", () => {
     const dialog = await pickNewOwner(user);
 
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Hand Sales dashboard of ana@example.com to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. Its data requests turn off until the new owner turns them on. The automations of the current owner for this artifact pause."
+      "Hand Sales dashboard of ana@example.com to a new owner. The current owner loses the artifact. The artifact moves to the new owner with its link, versions, shares and saved data. The automations of the current owner for this artifact pause."
     );
     expect(dialog.getByRole("button", { name: "Hand Over" })).toBeDisabled();
     // The owner is no choice.

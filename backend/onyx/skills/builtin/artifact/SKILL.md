@@ -47,7 +47,7 @@ A user who is an editor of another user's artifact can ask you to change it. The
 3. Run the checker, as in step 4 above.
 4. Publish the file with the operation that publishes a version of a published artifact. Give it the artifact's id and the version that you copied as the expected current version.
 
-To change the artifact's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. The requests run on the login of the artifact's owner at once, also when the user is an editor, and Onyx tells the owner of the change.
+To change the artifact's data requests, give the whole new list as `data_requests` with that publish. The user approves the list on a card. Onyx asks each other person who opens the artifact to allow the new list, and tells the owner of the change when the user is an editor.
 
 Everyone who opens the artifact sees the new version at once. Do not publish the file as a new file and do not publish it as an artifact: that makes a new artifact of the user's own, and the shared artifact stays as it was.
 
@@ -177,7 +177,7 @@ You can read and write an artifact's saved data from the chat too, with the arti
 
 ## Data requests
 
-A data request is one read action of an app that the user connected, with fixed arguments. Onyx runs it on the login of the artifact's owner for each person who opens the artifact.
+A data request is one read action of an app that the user connected, with fixed arguments. Onyx runs it on the own login of each person who opens the artifact, so two people can see different data. Onyx asks each person to allow the artifact's requests before the first one runs, and to sign in to an app that needs it. A person who has no access to the app, who does not sign in or who does not allow the requests gets the page without that data.
 
 Declare an artifact's data requests when you publish the file as an artifact, in the `data_requests` list of that operation:
 
@@ -195,10 +195,10 @@ The page's script reads a request with `onyx.request(name)`, which returns a pro
 - **The result.** The promise resolves to `{ result, fetchedAt }`. `result` is the output of the action as JSON. `fetchedAt` is the time of the call, as an ISO 8601 string.
 - **The page sends the name only.** It cannot change the action or the arguments. A page that needs the same action with other arguments declares one more request.
 - **No click is needed.** Read the request when the page loads.
-- **Results are kept for 15 minutes.** Everyone who opens the page in that time gets the same result, and a second read in that time makes no new call. So show the time of the data from `fetchedAt`, and do not read a request again on a timer shorter than 15 minutes.
+- **Results are kept for 15 minutes.** A person who opens the page again in that time gets the same result, and a second read in that time makes no new call. So show the time of the data from `fetchedAt`, and do not read a request again on a timer shorter than 15 minutes.
 - **Size.** A result can have at most 1 MiB. Choose arguments that keep the result small, such as a limit or a filter.
-- **Errors.** The promise rejects with an `Error` that has a `code` and a `message`. The `message` is a sentence for the person, in their language: show it where the data would be, and keep the rest of the page. The codes are `stopped`, `failed`, `too_large`, `busy`, `too_many`, `unknown_request`, `stale_version`, `unavailable` and `invalid`. `busy` means that the data is still loading after about a minute. `too_many` means that more than 100 calls of the page wait for an answer. A stopped request is one that Onyx no longer runs, for example because the owner's connection changed or a rule now blocks the action. Its error also has a `cause`, and only a new publish of the data requests by the artifact's owner turns some of them on again. After `stale_version`, the page at its link loads its newest version by itself. In the file panel of a chat it does not, and the `message` tells the person to reload.
-- **Loading.** A read can take up to a minute. Show the page's layout with a loading line until it ends.
+- **Errors.** The promise rejects with an `Error` that has a `code` and a `message`. The `message` is a sentence for the person, in their language: show it where the data would be, and keep the rest of the page. The codes are `stopped`, `failed`, `too_large`, `busy`, `too_many`, `unknown_request`, `stale_version`, `unavailable` and `invalid`. `busy` means that the data is still loading after about a minute. `too_many` means that more than 100 calls of the page wait for an answer. A stopped request is one that Onyx does not run for this person, for example because the person did not sign in to the app, did not allow the requests, or a rule blocks the action. Its error also has a `cause`. So give each part of the page that reads a request its own message that names the app it needs, and keep the rest of the page. After `stale_version`, the page at its link loads its newest version by itself. In the file panel of a chat it does not, and the `message` tells the person to reload.
+- **Loading.** A read can take up to a minute. The first read also waits while the person answers Onyx's question, and so does a saved data call after it. Show the page's layout with a loading line until it ends.
 - **Order.** A read of a request waits its turn with the page's saved data calls.
 
 This card reads the request `open_issues` and shows its list, or the reason why it has none:

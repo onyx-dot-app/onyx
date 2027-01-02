@@ -239,7 +239,6 @@ from onyx.db.hosted_page_data import (
     get_page_data_value,
     write_page_data__no_commit,
 )
-from onyx.db.hosted_page_request import page_requests_wait_for_owner
 from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
@@ -282,9 +281,9 @@ from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.page_requests import (
     PageRequestsReview,
+    approve_reviewed_requests__no_commit,
     review_page_requests,
     run_page_request,
-    turn_on_page_requests__no_commit,
 )
 from onyx.integrations.policy import AgentOfResponse, action_always_asks
 from onyx.llm.constants import LlmProviderNames
@@ -363,7 +362,7 @@ from onyx.server.query_and_chat.models import (
     MessageOrigin,
     PageRequestResult,
     PageRequestRun,
-    PageRequestsTurnOn,
+    PageRequestsApprove,
     PendingChatMessageRequest,
     PinnedHostedPage,
     QuestionAnswersResponse,
@@ -1648,13 +1647,13 @@ def _page_for_reader(
 
 def _own_hosted_page(artifact_id: UUID, user: User, db_session: Session) -> None:
     """Checks that the user owns the hosted page `artifact_id`, for the routes
-    that manage its shares and its data requests. INSUFFICIENT_PERMISSIONS
-    for a user that the page is shared with."""
+    that manage its shares. INSUFFICIENT_PERMISSIONS for a user that the page
+    is shared with."""
     role = _page_for_reader(artifact_id, user, db_session).role
     if role is not HostedPageRole.OWNER:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            "Only the owner of an artifact manages its shares and its data requests.",
+            "Only the owner of an artifact manages its shares.",
         )
 
 
@@ -1790,9 +1789,8 @@ def hand_over_hosted_page_as_admin(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    """Hands a hosted page of the admin's list to another user. Its data
-    requests stay off until the new owner turns them on. It also answers
-    while hosted pages are off, as the delete does."""
+    """Hands a hosted page of the admin's list to another user. It also
+    answers while hosted pages are off, as the delete does."""
     page = get_listed_hosted_page(db_session, artifact_id)
     if page is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
@@ -1944,9 +1942,8 @@ def duplicate_hosted_page(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> HostedPageCopy:
     """Makes the user's own hosted copy of the newest version of a page that
-    the user can open. The copy starts with no shares, comments, pins or
-    saved data, and its data requests wait for the user unless the user
-    approved them as the page's owner."""
+    the user can open. The copy starts with the page's data requests and
+    with no shares, comments, pins, saved data or approvals."""
     # A short session: the file reads and the copy hold no database connection.
     with get_session_with_current_tenant() as db_session:
         file = _page_for_reader(artifact_id, user, db_session).file
@@ -2225,12 +2222,6 @@ def get_hosted_page(
         has_shares = page.role is not HostedPageRole.OWNER or page_has_shares(
             db_session, artifact_id
         )
-        requests_wait_for_owner = (
-            page.role is HostedPageRole.OWNER
-            and page_requests_wait_for_owner(
-                db_session, artifact_id, file.version, page.owner_id
-            )
-        )
         published_by_email = get_page_publisher_email(
             db_session, artifact_id, file.version
         )
@@ -2255,7 +2246,6 @@ def get_hosted_page(
         role=page.role,
         has_shares=has_shares,
         pinned=pinned,
-        requests_wait_for_owner=requests_wait_for_owner,
     )
 
 
@@ -2406,25 +2396,27 @@ def review_hosted_page_requests(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PageRequestsReview:
-    """For the owner of a hosted page: who the page is shared with, and each
-    data request of the newest version with the cause that stops it now."""
-    _own_hosted_page(artifact_id, user, db_session)
+    """For a user who can open a hosted page: each data request of the
+    newest version with the cause that stops it on the user's login now, and
+    whether the user approved this list."""
+    _page_for_reader(artifact_id, user, db_session)
     return review_page_requests(db_session, artifact_id, user)
 
 
-@router.post("/pages/{artifact_id}/requests/turn-on")
-def turn_on_hosted_page_requests(
+@router.post("/pages/{artifact_id}/requests/approve")
+def approve_hosted_page_requests(
     artifact_id: UUID,
-    body: PageRequestsTurnOn,
+    body: PageRequestsApprove,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PageRequestsReview:
-    """The owner of a hosted page approves the data requests of the version
-    that the owner reviewed, when they wait for this owner and each can run
-    on this owner's login. The answer is the review after the call."""
-    _own_hosted_page(artifact_id, user, db_session)
-    turn_on_page_requests__no_commit(
-        db_session, artifact_id, user, version=body.version
+    """A user who can open a hosted page approves the list of data requests
+    that the user reviewed, which then runs on the user's login. CONFLICT
+    when the page has another list now. The answer is the review after the
+    call."""
+    _page_for_reader(artifact_id, user, db_session)
+    approve_reviewed_requests__no_commit(
+        db_session, artifact_id, user, reviewed_hash=body.approval_hash
     )
     db_session.commit()
     return review_page_requests(db_session, artifact_id, user)
@@ -2439,19 +2431,22 @@ def run_hosted_page_request(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> PageRequestResult:
     """Runs a data request of a hosted page that the user can open, by its
-    name, on the login of the page's owner. A user that the page is shared
-    with gets the data that the owner's login reads. The error of a request
-    that gives no result has a `reason`: `unknown_request`, `stale_version`
-    (the page reloads), `stopped` (with a `cause`), `failed`, `too_large` or
-    `in_progress` (another run makes the call now, and the caller asks
-    again)."""
+    name, on the user's own login, after the user approved the page's list.
+    The error of a request that gives no result has a `reason`:
+    `unknown_request`, `stale_version` (the page reloads), `stopped` (with a
+    `cause`), `failed`, `too_large` or `in_progress` (another run makes the
+    call now, and the caller asks again)."""
     # A short session: the call to the integration holds no database connection.
     with get_session_with_current_tenant() as db_session:
         file = _page_for_reader(artifact_id, user, db_session).file
     if file.version is None:
         raise RuntimeError("Bug: a chat artifact has no version number")
     data = run_page_request(
-        artifact_id, name, version=body.version, newest_version=file.version
+        artifact_id,
+        name,
+        user_id=user.id,
+        version=body.version,
+        newest_version=file.version,
     )
     response.headers.update(NO_STORE_HEADERS)
     return PageRequestResult(

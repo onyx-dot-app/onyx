@@ -1383,7 +1383,7 @@
         },
         "dataRequests": {
           "title": "Datenabfragen",
-          "description": "Erlauben Sie einem veröffentlichten Artefakt, Daten über die Integrationen seines Eigentümers zu lesen, für alle, die das Artefakt öffnen können. Solange dies deaktiviert ist, funktionieren Artefakte und ihre gespeicherten Daten weiterhin, und keine Datenabfrage wird ausgeführt."
+          "description": "Erlauben Sie einem veröffentlichten Artefakt, Daten über die Integrationen jeder Person zu lesen, die es öffnet, nachdem diese Person es erlaubt hat. Solange dies deaktiviert ist, funktionieren Artefakte und ihre gespeicherten Daten weiterhin, und keine Datenabfrage wird ausgeführt."
         },
         "manage": {
           "title": "Alle Artefakte",
@@ -1463,7 +1463,7 @@
       },
       "handOverModal": {
         "title": "Artefakt übergeben",
-        "description": "Übergeben Sie <strong>{name}</strong> von <strong>{owner}</strong> an einen neuen Eigentümer. Der bisherige Eigentümer verliert das Artefakt. Das Artefakt geht mit seinem Link, seinen Versionen, Freigaben und gespeicherten Daten an den neuen Eigentümer. Seine Datenabfragen werden deaktiviert, bis der neue Eigentümer sie aktiviert. Die Automatisierungen des bisherigen Eigentümers für dieses Artefakt werden pausiert.",
+        "description": "Übergeben Sie <strong>{name}</strong> von <strong>{owner}</strong> an einen neuen Eigentümer. Der bisherige Eigentümer verliert das Artefakt. Das Artefakt geht mit seinem Link, seinen Versionen, Freigaben und gespeicherten Daten an den neuen Eigentümer. Die Automatisierungen des bisherigen Eigentümers für dieses Artefakt werden pausiert.",
         "newOwner": {
           "label": "Neuer Eigentümer",
           "placeholder": "Benutzer auswählen",
@@ -14047,23 +14047,21 @@
           "unavailable": "Die Daten sind derzeit nicht verfügbar.",
           "stopped": {
             "other": "Diese Daten sind angehalten. Der Eigentümer des Artefakts kann die Datenabfragen erneut veröffentlichen.",
-            "ownerInactive": "Diese Daten sind angehalten, weil der Eigentümer des Artefakts kein aktiver Benutzer ist.",
             "actionUnavailable": "Diese Daten sind angehalten, weil ihre Aktion nicht mehr verfügbar ist.",
             "notARead": "Diese Daten sind angehalten, weil ihre Aktion keine Leseaktion mehr ist.",
-            "noAccess": "Diese Daten sind angehalten, weil der Eigentümer des Artefakts keinen Zugriff mehr auf die App hat.",
+            "noAccess": "Diese Daten sind nicht verfügbar, weil Sie keinen Zugriff auf die App haben oder die App deaktiviert haben.",
             "policy": "Diese Daten sind angehalten, weil eine Regel ihre Aktion jetzt blockiert oder eine Genehmigung dafür verlangt.",
-            "notConnected": "Diese Daten sind angehalten, weil sich der Eigentümer des Artefakts erneut bei der App anmelden muss.",
+            "notConnected": "Diese Daten sind nicht verfügbar, weil Sie nicht bei der App angemeldet sind. Laden Sie das Artefakt neu, um die App zu verbinden.",
             "definitionChanged": "Diese Daten sind angehalten, weil sich ihre Aktion geändert hat. Der Eigentümer des Artefakts muss die Datenabfragen erneut veröffentlichen.",
-            "connectionChanged": "Diese Daten sind angehalten, weil sich die Verbindung des Eigentümers des Artefakts zur App geändert hat. Der Eigentümer des Artefakts muss die Datenabfragen erneut veröffentlichen.",
             "turnedOff": "Diese Daten sind angehalten, weil ein Administrator Datenabfragen für veröffentlichte Artefakte deaktiviert hat.",
-            "ownerChanged": "Diese Daten sind angehalten, weil das Artefakt einen neuen Eigentümer hat. Der neue Eigentümer muss die Datenabfragen prüfen und aktivieren."
+            "notApproved": "Diese Daten sind nicht verfügbar, weil Sie diesem Artefakt das Lesen nicht erlaubt haben. Laden Sie das Artefakt neu, um es zu erlauben."
           }
         }
       },
       "requestsApproval": {
         "headline": "Datenabfragen veröffentlichen",
         "title": "{requester} möchte Datenabfragen für {page} veröffentlichen",
-        "description": "Jede Abfrage liest Daten über die Anmeldung des Eigentümers des Artefakts, für alle, die das Artefakt öffnen können.",
+        "description": "Jede Abfrage liest Daten über die eigene Anmeldung jeder Person, die das Artefakt öffnet, nachdem diese Person es erlaubt hat.",
         "removeAll": "Das Artefakt wird keine Datenabfragen haben.",
         "approve": {
           "button": "Veröffentlichen",
@@ -14073,37 +14071,28 @@
           "label": "Datenabfragen"
         }
       },
-      "ownerNotice": {
-        "title": "Datenabfragen sind deaktiviert",
-        "description": "Seine Datenabfragen lesen erst dann Daten über Ihre Anmeldung, wenn Sie sie aktivieren.",
-        "reviewButton": {
-          "label": "Prüfen"
-        }
-      },
-      "reviewModal": {
-        "title": "Datenabfragen prüfen",
-        "description": "Nach dem Aktivieren liest jede Abfrage Daten über Ihre Anmeldung, für alle, die das Artefakt öffnen können.",
-        "loading": "Prüfung wird geladen...",
-        "loadError": "Die Prüfung konnte nicht geladen werden.",
-        "shares": {
-          "label": "Geteilt mit",
-          "none": "Dieses Artefakt ist mit niemandem geteilt."
+      "requestsAccess": {
+        "allow": {
+          "title": "Diesem Artefakt Zugriff auf Ihre Apps erlauben",
+          "description": "Es liest diese Daten bei jedem Öffnen über Ihre eigene Anmeldung."
         },
-        "requests": {
-          "label": "Datenabfragen"
+        "connect": {
+          "title": "Ihre Apps verbinden",
+          "description": "Teile dieses Artefakts funktionieren möglicherweise erst, wenn Sie die Apps verbunden haben."
         },
-        "cancelButton": {
-          "label": "Abbrechen"
+        "app": {
+          "requests": "{count, plural, one {# Abfrage} other {# Abfragen}}",
+          "requestsLabel": "Datenabfragen von {name}",
+          "noAccess": "Eine App, die Sie nicht verwenden können",
+          "gone": "Eine App, die nicht mehr vorhanden ist"
         },
-        "turnOnButton": {
-          "label": "Datenabfragen aktivieren"
+        "skipButton": {
+          "label": "Überspringen"
         },
-        "turnedOn": "Datenabfragen sind aktiviert.",
-        "turnOnError": "Die Datenabfragen konnten nicht aktiviert werden. Versuchen Sie es erneut.",
-        "notTurnedOn": {
-          "title": "Datenabfragen sind weiterhin deaktiviert",
-          "description": "Eine Abfrage kann derzeit nicht über Ihre Anmeldung ausgeführt werden. Die Liste nennt den Grund."
-        }
+        "allowButton": {
+          "label": "Erlauben"
+        },
+        "allowError": "Ihre Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut."
       },
       "comments": {
         "title": "Kommentare",

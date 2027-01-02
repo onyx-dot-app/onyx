@@ -1,7 +1,7 @@
 "use client";
 
 import type { RichStr } from "@opal/types";
-import { memo, useMemo, useRef, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useInView } from "motion/react";
 import { useTranslations } from "next-intl";
@@ -29,6 +29,7 @@ import {
   usePageData,
   useRecordHostedPageOpen,
 } from "@/lib/hostedPages/hooks";
+import type { PageRequestsAsk } from "@/lib/hostedPages/requests";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -38,6 +39,7 @@ import {
   FilePreviewBody,
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
+import PageRequestsAccessModal from "@/sections/hosted-pages/PageRequestsAccessModal";
 
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
@@ -285,12 +287,18 @@ export const PublishedFilePreview = memo(function PublishedFilePreview({
   // Read outside the preview's own cache, so hosting the file updates it.
   const runsAsPage = useIsHostedPage(pageArtifactId);
   useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
-  const pageData = usePageData(runsAsPage ? pageArtifactId : null, pageVersion);
+  const [ask, setAsk] = useState<PageRequestsAsk | null>(null);
+  const pageData = usePageData(
+    runsAsPage ? pageArtifactId : null,
+    pageVersion,
+    setAsk
+  );
   return (
     <PageDataContext.Provider value={pageData}>
       <FilePreviewScope key={file.file_id}>
         <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
       </FilePreviewScope>
+      {ask && <PageRequestsAccessModal ask={ask} />}
     </PageDataContext.Provider>
   );
 });
