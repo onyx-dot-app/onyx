@@ -1913,7 +1913,7 @@ sidebar. `lib/sidebar/hooks.ts:useRecordWindowPlace`, mounted by the rail, recor
 in `sessionStorage` (`lib/sidebar/windowPlaces.ts`), per browser tab. It records
 a chat once its load and its run lookup end, and skips incognito and shared chats; `app/app/services/lib.tsx:deleteChatSession` and
 `app/app/services/lib.tsx:deleteAllChatSessions` forget deleted chats, and a
-successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
+successful `lib/users/svc.ts:logout` forgets every place. It records only a page that has the rail (`hasSidebar`): after a sign-out the rail is still mounted on the sign-in page, and a recorded sign-in page made the Chats tab a link to sign-in, which sends a signed-in user back to its `next` page. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
