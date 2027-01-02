@@ -1,6 +1,6 @@
 import html
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
@@ -36,8 +36,13 @@ class OutlineConnector(LoadConnector, PollConnector):
 
     def __init__(
         self,
+        collections: list[str] | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
     ) -> None:
+        normalized_collections = (
+            [c.strip() for c in collections if c.strip()] if collections else []
+        )
+        self.collections: list[str] | None = normalized_collections or None
         self.batch_size = batch_size
         self.outline_client: OutlineApiClient | None = None
 
@@ -52,24 +57,6 @@ class OutlineConnector(LoadConnector, PollConnector):
             base_url=credentials["outline_base_url"],
         )
         return None
-
-    @staticmethod
-    def _get_doc_batch(
-        batch_size: int,
-        outline_client: OutlineApiClient,
-        endpoint: str,
-        transformer: Callable[[OutlineApiClient, dict], Document],
-        start_ind: int,
-    ) -> tuple[list[Document], int]:
-        data = {
-            "limit": batch_size,
-            "offset": start_ind,
-        }
-
-        batch = outline_client.post(endpoint, data=data).get("data", [])
-        doc_batch = [transformer(outline_client, item) for item in batch]
-
-        return doc_batch, len(batch)
 
     @staticmethod
     def _collection_to_document(
@@ -165,42 +152,120 @@ class OutlineConnector(LoadConnector, PollConnector):
 
         return self._fetch_documents(time_filter)
 
+    def _iter_endpoint_batches(
+        self,
+        endpoint: str,
+        extra_data: dict[str, Any] | None = None,
+    ) -> Iterator[list[dict[str, Any]]]:
+        if self.outline_client is None:
+            raise ConnectorMissingCredentialError("Outline")
+
+        start_ind = 0
+        while True:
+            data: dict[str, Any] = {
+                "limit": self.batch_size,
+                "offset": start_ind,
+            }
+            if extra_data:
+                data.update(extra_data)
+
+            batch = self.outline_client.post(endpoint, data=data).get("data", [])
+            if batch:
+                yield batch
+
+            num_results = len(batch)
+            start_ind += num_results
+            if num_results < self.batch_size:
+                break
+            time.sleep(0.2)
+
+    def _matches_configured_collection(self, collection: dict[str, Any]) -> bool:
+        if not self.collections:
+            return True
+
+        wanted_lower = {entry.lower() for entry in self.collections}
+        collection_id = str(collection.get("id") or "").strip().lower()
+        collection_name = str(collection.get("name") or "").strip().lower()
+        return collection_id in wanted_lower or collection_name in wanted_lower
+
+    def _yield_filtered_docs(
+        self,
+        items: list[dict[str, Any]],
+        transformer: Callable[[OutlineApiClient, dict[str, Any]], Document],
+        time_filter: Callable[[Document], bool] | None,
+    ) -> list[Document | HierarchyNode]:
+        if self.outline_client is None:
+            raise ConnectorMissingCredentialError("Outline")
+
+        docs: list[Document | HierarchyNode] = []
+        for item in items:
+            doc = transformer(self.outline_client, item)
+            if time_filter is None or time_filter(doc):
+                docs.append(doc)
+        return docs
+
     def _fetch_documents(
         self, time_filter: Callable[[Document], bool] | None = None
     ) -> GenerateDocumentsOutput:
         if self.outline_client is None:
             raise ConnectorMissingCredentialError("Outline")
 
-        transform_by_endpoint: dict[
-            str, Callable[[OutlineApiClient, dict], Document]
-        ] = {
-            "documents.list": self._document_to_document,
-            "collections.list": self._collection_to_document,
-        }
+        if not self.collections:
+            transform_by_endpoint: dict[
+                str, Callable[[OutlineApiClient, dict[str, Any]], Document]
+            ] = {
+                "documents.list": self._document_to_document,
+                "collections.list": self._collection_to_document,
+            }
 
-        for endpoint, transform in transform_by_endpoint.items():
-            start_ind = 0
-            while True:
-                doc_batch, num_results = self._get_doc_batch(
-                    batch_size=self.batch_size,
-                    outline_client=self.outline_client,
-                    endpoint=endpoint,
-                    transformer=transform,
-                    start_ind=start_ind,
-                )
+            for endpoint, transform in transform_by_endpoint.items():
+                for batch in self._iter_endpoint_batches(endpoint):
+                    filtered_batch = self._yield_filtered_docs(
+                        batch, transform, time_filter
+                    )
+                    if filtered_batch:
+                        yield filtered_batch
+            return
 
-                filtered_batch: list[Document | HierarchyNode] = [
-                    doc for doc in doc_batch if time_filter is None or time_filter(doc)
+        matching_collection_ids: list[str] = []
+        seen_collection_ids: set[str] = set()
+
+        for batch in self._iter_endpoint_batches("collections.list"):
+            matched_collections = [
+                collection
+                for collection in batch
+                if self._matches_configured_collection(collection)
+            ]
+            for collection in matched_collections:
+                collection_id = collection.get("id")
+                if (
+                    isinstance(collection_id, str)
+                    and collection_id
+                    and collection_id not in seen_collection_ids
+                ):
+                    seen_collection_ids.add(collection_id)
+                    matching_collection_ids.append(collection_id)
+
+            filtered_batch = self._yield_filtered_docs(
+                matched_collections, self._collection_to_document, time_filter
+            )
+            if filtered_batch:
+                yield filtered_batch
+
+        for collection_id in matching_collection_ids:
+            for batch in self._iter_endpoint_batches(
+                "documents.list", extra_data={"collectionId": collection_id}
+            ):
+                matched_docs = [
+                    doc
+                    for doc in batch
+                    if doc.get("collectionId") in seen_collection_ids
                 ]
-
-                start_ind += num_results
+                filtered_batch = self._yield_filtered_docs(
+                    matched_docs, self._document_to_document, time_filter
+                )
                 if filtered_batch:
                     yield filtered_batch
-
-                if num_results < self.batch_size:
-                    break
-                else:
-                    time.sleep(0.2)
 
     def validate_connector_settings(self) -> None:
         """
