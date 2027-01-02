@@ -1,5 +1,7 @@
 import { mutate } from "swr";
 import type { BackendChatSession, ChatStream } from "@/app/app/types";
+import { FetchError } from "@/lib/fetcher";
+import { retryRequest } from "@/lib/retry";
 import { chatPageUrl } from "@/lib/chat/pagedSession";
 import type { ChatSessionStatus } from "@/lib/chat/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -33,7 +35,7 @@ async function pollSession(
 ): Promise<ChatStream | null> {
   // A successful busy response confirms live work, regardless of its duration.
   while (true) {
-    const status = await readChatSessionStatus(sessionId);
+    const status = await retryRequest(() => readChatSessionStatus(sessionId));
     if (!status.is_processing) return null;
     const next = status.current_stream;
     if (next && next.stream_id !== streamId) return next;
@@ -52,7 +54,11 @@ export async function readChatSessionStatus(
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
-    throw new Error(`Session readiness check failed: ${response.status}`);
+    throw new FetchError(
+      `Session readiness check failed: ${response.status}`,
+      response.status,
+      null
+    );
   }
   const status: ChatSessionStatus = await response.json();
   void mutate(SWR_KEYS.chatSessionStatus(sessionId), status, {
@@ -76,6 +82,10 @@ export async function fetchSettledChatSession(
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok)
-    throw new Error(`Session refresh failed: ${response.status}`);
+    throw new FetchError(
+      `Session refresh failed: ${response.status}`,
+      response.status,
+      null
+    );
   return response.json();
 }

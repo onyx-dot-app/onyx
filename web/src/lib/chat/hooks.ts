@@ -82,6 +82,7 @@ import {
   followChatStream,
   followSharedChat,
   prepareSavedChat,
+  recoverChatSession,
   refreshChatSession,
 } from "@/lib/chat/settleChatSession";
 import {
@@ -832,6 +833,7 @@ function statusPollInterval(
  * nothing.
  */
 export function useChatSessionStatus(sessionId: string | null) {
+  const tReadiness = useTranslations("chat.readiness");
   // During streaming the tree changes every frame. Only inspect idle trees.
   const { streaming, idleTree } = useChatSessionStore(
     useShallow((state) => {
@@ -859,6 +861,11 @@ export function useChatSessionStatus(sessionId: string | null) {
     };
   }, [idleTree]);
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
+  // The server answers again, so a chat that gave up on it can settle.
+  const recover = () => {
+    if (sessionId)
+      void recoverChatSession(sessionId, tReadiness("checkFailed"));
+  };
   // The current status, for the interval below. SWR restarts its poll timer
   // each time `refreshInterval` changes, so the interval is a number that
   // changes only when the rule's answer does, not a new function per render.
@@ -867,12 +874,13 @@ export function useChatSessionStatus(sessionId: string | null) {
   const { data: cached } = useSWR<ChatSessionStatus, Error>(
     key,
     errorHandlingFetcher,
-    { onErrorRetry: skipRetryOnAuthError }
+    { onSuccess: recover, onErrorRetry: skipRetryOnAuthError }
   );
   const { data, mutate } = useSWR<ChatSessionStatus, Error>(
     key,
     errorHandlingFetcher,
     {
+      onSuccess: recover,
       refreshInterval: statusPollInterval(
         cached,
         streaming,

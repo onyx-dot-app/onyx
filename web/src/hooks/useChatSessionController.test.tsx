@@ -139,6 +139,28 @@ function holdHistoryLoads() {
   return loads;
 }
 
+test("a running chat does not show the failed load of the chat before it", async () => {
+  // GET get-chat-session of the other chat fails
+  jest.mocked(global.fetch).mockImplementation(async (url) => {
+    if (String(url).startsWith("/api/chat/get-chat-session/other"))
+      throw new TypeError("Failed to fetch");
+    return new Promise<Response>(() => {});
+  });
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  useChatSessionStore.getState().createSession("session", {
+    chatState: "streaming",
+    isLoaded: true,
+  });
+  const { result, rerender } = mountController();
+  rerender({ sessionId: "other" });
+  await waitFor(() =>
+    expect(result.current.sessionFetchError?.type).toBe("unknown")
+  );
+  rerender({ sessionId: "session" });
+  await waitFor(() => expect(result.current.sessionFetchError).toBeNull());
+  log.mockRestore();
+});
+
 test("an upload does not discard history or start a stream reader", async () => {
   const loads = holdHistoryLoads();
   mountController();

@@ -9,6 +9,7 @@ import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
 import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { FetchError } from "@/lib/fetcher";
 import {
   type ChatRightPanelState,
   INITIAL_RIGHT_PANEL,
@@ -483,7 +484,7 @@ describe("with stubbed server checks", () => {
       } else {
         jest
           .mocked(fetchSettledChatSession)
-          .mockRejectedValueOnce(new Error("Offline"));
+          .mockRejectedValueOnce(new FetchError("Refused", 403, null));
       }
       try {
         await settle();

@@ -18,6 +18,7 @@ export interface MultiModelResponse {
   isGenerating?: boolean;
 
   errorMessage?: string | null;
+  streamLost?: boolean;
   errorCode?: string | null;
   isRetryable?: boolean;
   errorStackTrace?: string | null;

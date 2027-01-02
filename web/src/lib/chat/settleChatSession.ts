@@ -6,6 +6,7 @@ import {
   getMessageByMessageId,
 } from "@/app/app/services/messageTree";
 import { FetchError } from "@/lib/fetcher";
+import { retryRequest, spreadDelay } from "@/lib/retry";
 import {
   mergeLatestChatPage,
   reloadChatPublishedFiles,
@@ -282,7 +283,11 @@ export function refreshChatSession(
       const chatLoad =
         savedLoad?.chatLoad ?? startChatLoad(session.messageTree);
       const saved =
-        savedLoad?.page ?? (await fetchSettledChatSession(sessionId));
+        savedLoad?.page ??
+        (await retryRequest(
+          () => fetchSettledChatSession(sessionId),
+          ownsRefresh
+        ));
       const store = useChatSessionStore.getState();
       const current = store.sessions.get(sessionId);
       if (!current || !ownsRefresh()) return;
@@ -305,9 +310,10 @@ export function refreshChatSession(
               ? undefined
               : current.messageTree.get(answer.latestChildNodeId)?.messageId;
           if (next == null) continue;
-          const page = await fetchSettledChatSession(sessionId, {
-            beforeMessageId: next,
-          });
+          const page = await retryRequest(
+            () => fetchSettledChatSession(sessionId, { beforeMessageId: next }),
+            ownsRefresh
+          );
           for (const [nodeId, copy] of savedAnswers(page, [answer]))
             copies.set(nodeId, copy);
         }
@@ -440,9 +446,12 @@ export async function settleChatSession({
       )
     ) {
       await new Promise<void>((resolve) =>
-        setTimeout(resolve, CHAT_STATUS_POLL_MS)
+        setTimeout(resolve, spreadDelay(CHAT_STATUS_POLL_MS))
       );
-      const status = await readChatSessionStatus(sessionId);
+      const status = await retryRequest(
+        () => readChatSessionStatus(sessionId),
+        ownsSettlement
+      );
       const current = useChatSessionStore.getState().sessions.get(sessionId);
       if (!current || !ownsSettlement()) return;
       if (
@@ -507,7 +516,10 @@ export async function settleChatSession({
       );
       const settled = session?.incognito
         ? undefined
-        : await fetchSettledChatSession(sessionId);
+        : await retryRequest(
+            () => fetchSettledChatSession(sessionId),
+            ownsSettlement
+          );
       if (!ownsSettlement()) return;
       if (settled?.is_processing || settled?.current_stream) {
         preserveHandoffError();
@@ -556,7 +568,13 @@ export async function settleChatSession({
         const candidates = [...lost, ...unread];
         const saved =
           candidates.length > 0
-            ? savedAnswers(await fetchSettledChatSession(sessionId), candidates)
+            ? savedAnswers(
+                await retryRequest(
+                  () => fetchSettledChatSession(sessionId),
+                  ownsSettlement
+                ),
+                candidates
+              )
             : new Map<number, Message>();
         if (!ownsSettlement()) return;
         const latest = useChatSessionStore.getState().sessions.get(sessionId);
@@ -644,6 +662,38 @@ export async function settleChatSession({
     store.updateChatState(sessionId, "unconfirmed");
     store.setUncaughtError(sessionId, { error: errorMessage });
   }
+}
+
+const recoveringSessions = new Map<
+  string,
+  { controller: AbortController; recovery: Promise<void> }
+>();
+
+/**
+ * Checks an unconfirmed chat again. The user's "Check again" and a status
+ * that the server gave again start it, and share one check. Does nothing in
+ * any other state.
+ */
+export function recoverChatSession(
+  sessionId: string,
+  errorMessage: string
+): Promise<void> {
+  const session = useChatSessionStore.getState().sessions.get(sessionId);
+  if (session?.chatState !== "unconfirmed") return Promise.resolve();
+  const controller = session.abortController;
+  const existing = recoveringSessions.get(sessionId);
+  if (existing?.controller === controller) return existing.recovery;
+  const recovery = settleChatSession({
+    sessionId,
+    controller,
+    errorMessage,
+    mode: "recovery",
+  }).finally(() => {
+    if (recoveringSessions.get(sessionId)?.recovery === recovery)
+      recoveringSessions.delete(sessionId);
+  });
+  recoveringSessions.set(sessionId, { controller, recovery });
+  return recovery;
 }
 
 // Streams this browser reads: a send's own stream or a replay. A stream has

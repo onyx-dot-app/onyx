@@ -25,7 +25,7 @@ import { useQueuedMessageNavigation } from "@/hooks/useQueuedMessageNavigation";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { effectiveChatPreference } from "@/lib/tools/chat";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import { settleChatSession } from "@/lib/chat/settleChatSession";
+import { recoverChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
   ComposedMessage,
@@ -1577,19 +1577,13 @@ const AppInputBar = React.memo(function AppInputBar({
           }
           onClick={() => {
             if (chatState === "unconfirmed") {
-              const store = useChatSessionStore.getState();
-              const sessionId = store.currentSessionId;
-              const session = sessionId
-                ? store.sessions.get(sessionId)
-                : undefined;
-              if (!sessionId || !session || isCheckingCompletion) return;
+              const sessionId = useChatSessionStore.getState().currentSessionId;
+              if (!sessionId || isCheckingCompletion) return;
               setCheckingSessions((pending) => new Set(pending).add(sessionId));
-              void settleChatSession({
+              void recoverChatSession(
                 sessionId,
-                controller: session.abortController,
-                errorMessage: tReadiness("checkFailed"),
-                mode: "recovery",
-              }).finally(() =>
+                tReadiness("checkFailed")
+              ).finally(() =>
                 setCheckingSessions((pending) => {
                   const remaining = new Set(pending);
                   remaining.delete(sessionId);

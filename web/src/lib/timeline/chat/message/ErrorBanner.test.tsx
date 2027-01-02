@@ -1,5 +1,6 @@
 import { act, render, screen } from "@tests/setup/test-utils";
 import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { RATE_LIMITED_ERROR_CODE } from "@/app/app/types";
 import type { SalesHandoff } from "@/lib/playground-sales/types";
 import {
@@ -14,6 +15,19 @@ let mockHandoff: SalesHandoff = NO_HANDOFF;
 jest.mock("@/lib/playground-sales/hooks", () => ({
   useSalesHandoff: () => mockHandoff,
 }));
+
+test("a lost connection shows as reconnecting only while the chat follows the response", () => {
+  const store = useChatSessionStore.getState();
+  store.createSession("session", { chatState: "streaming" });
+  store.setCurrentSession("session");
+  render(<ErrorBanner error="network error" streamLost />);
+  expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  act(() => store.updateChatState("session", "unconfirmed"));
+  expect(screen.getByRole("alert")).toHaveTextContent("network error");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
 
 describe("rate-limit error banner", () => {
   beforeEach(() => {

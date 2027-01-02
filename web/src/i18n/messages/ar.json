@@ -12241,6 +12241,9 @@
         }
       },
       "errorBanner": {
+        "reconnecting": {
+          "status": "جارٍ إعادة الاتصال…"
+        },
         "apiError": {
           "title": "خطأ في API"
         },

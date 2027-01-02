@@ -289,6 +289,59 @@ test("an earlier response error remains visible after another question", async (
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
 });
 
+test.each([false, true])(
+  "an earlier answer that lost its connection does not reconnect while a later one streams (multi-model: %s)",
+  async (multiModel) => {
+    const lost: Message = {
+      ...failed,
+      errorMessage: "Failed to fetch",
+      streamLost: true,
+      isMultiModelResponse: multiModel,
+      modelDisplayName: "Test model",
+    };
+    const sibling = { ...lost, nodeId: 3, messageId: 3 };
+    const answers = multiModel ? [lost, sibling] : [lost];
+    const last = answers.at(-1)!.nodeId;
+    const tree = new Map<number, Message>([
+      [
+        1,
+        {
+          ...question,
+          childrenNodeIds: answers.map(({ nodeId }) => nodeId),
+          latestChildNodeId: last,
+        },
+      ],
+      ...answers.map((answer): [number, Message] => [answer.nodeId, answer]),
+    ]);
+    const store = useChatSessionStore.getState();
+    store.updateSessionData("session", {
+      chatState: "streaming",
+      messageTree: tree,
+    });
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+    expect(screen.getAllByText("Reconnecting…")).toHaveLength(answers.length);
+
+    const next = new Map(tree);
+    next.set(last, {
+      ...tree.get(last)!,
+      childrenNodeIds: [4],
+      latestChildNodeId: 4,
+    });
+    next.set(4, {
+      ...question,
+      nodeId: 4,
+      messageId: 4,
+      parentNodeId: last,
+      childrenNodeIds: [],
+      latestChildNodeId: null,
+    });
+    await act(async () => store.updateSessionMessageTree("session", next));
+    expect(screen.queryByText("Reconnecting…")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Failed to fetch")).toHaveLength(answers.length);
+  }
+);
+
 test("a session-load failure is visible alongside an existing response error", async () => {
   useChatSessionStore
     .getState()

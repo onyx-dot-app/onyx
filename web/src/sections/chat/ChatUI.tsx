@@ -559,6 +559,7 @@ const ChatUI = React.memo(function ChatUI({
             <ErrorBanner
               resubmit={canResubmitError ? onResubmit : undefined}
               error={message.errorMessage ?? ""}
+              streamLost={isLatest && message.streamLost}
               errorCode={message.errorCode ?? undefined}
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
