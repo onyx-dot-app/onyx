@@ -101,8 +101,13 @@ a one-time code (`auth/mobile_sso/code_store.py:store_sso_code`, TTL
 only. The app trades the code and its PKCE verifier at
 `/auth/mobile/sso/exchange`.
 
+**Time limits.** `api/client.ts:apiFetch` takes `timeoutMs`, the longest silence: it
+starts again at each part of the body, so a long chat can load on a slow link.
+It reads the parts from the global `fetch`, which Expo replaces with `expo/fetch`.
+Without a readable body, it reads in one step, and the limit counts the full download.
+
 **Streaming.** `api/chat/stream.ts` is the one module that does not use
-`apiFetch`, because only `expo/fetch` exposes a readable body on React Native.
+`apiFetch`, because it yields each packet when it arrives.
 `streamChatMessage` yields packets, the message-id object and stream errors,
 told apart by field presence. It drops heartbeats. `resumeChatMessage` keeps
 them as liveness ticks, and its cursor objects (`isStreamCursor`). Stop calls

@@ -23,7 +23,7 @@ spacing keys. `mobile/eslint-suppressions.json` counts older violations; lower i
 ## Data and navigation
 
 - `apiFetch<T>` from `@/api/client` takes bare paths (`apiFetch("/me")`), because `getBaseUrl()`
-  adds `/api`. Only `api/chat/stream.ts` uses `expo/fetch`, for a readable stream body.
+  adds `/api`. Only `api/chat/stream.ts` calls `expo/fetch` itself, for a stream of packets.
 - TanStack Query keys include `serverUrl` (`@/api/query-keys`). The cache persists to unencrypted
   MMKV, so exclude every key with personal data (chat content, identity) through
   `NON_PERSISTED_KEY_PREFIXES` in `@/query/client.ts`.

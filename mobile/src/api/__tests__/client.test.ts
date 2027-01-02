@@ -181,9 +181,8 @@ describe("request deadlines", () => {
           });
         });
         if (phase === "headers") return pending;
-        const response = new Response();
-        jest.spyOn(response, "text").mockReturnValue(pending);
-        return Promise.resolve(response);
+        const body = new ReadableStream({ pull: () => pending });
+        return Promise.resolve(new Response(body));
       });
       const request = expect(getChatSession("s1")).rejects.toMatchObject({
         name: "AbortError",
@@ -193,6 +192,85 @@ describe("request deadlines", () => {
       expect(jest.getTimerCount()).toBe(0);
     },
   );
+
+  it("lets a slow download finish while data arrives", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    const session = { chat_session_id: "s1", description: "Größe 🎉" };
+    const bytes = new TextEncoder().encode(JSON.stringify(session));
+    let sent = 0;
+    jest.mocked(globalThis.fetch).mockImplementationOnce((_url, init) => {
+      const body = new ReadableStream<Uint8Array>(
+        {
+          // One byte each 9 s, so characters of more than one byte arrive in parts.
+          pull: (controller) =>
+            new Promise((resolve, reject) => {
+              const signal = init?.signal;
+              if (signal?.aborted) reject(signal.reason);
+              setTimeout(() => {
+                if (sent === bytes.length) controller.close();
+                else controller.enqueue(bytes.slice(sent, ++sent));
+                resolve();
+              }, 9_000);
+            }),
+        },
+        { highWaterMark: 0 },
+      );
+      return Promise.resolve(new Response(body));
+    });
+
+    const loaded = expect(getChatSession("s1")).resolves.toMatchObject(session);
+    await jest.advanceTimersByTimeAsync(9_000 * (bytes.length + 1));
+    await loaded;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("gives the body the full limit after late headers", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    const later = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+    jest.mocked(globalThis.fetch).mockImplementationOnce(async (_url, init) => {
+      await later(9_000);
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          await later(9_000);
+          if (init?.signal?.aborted) {
+            controller.error(init.signal.reason);
+            return;
+          }
+          controller.enqueue(new TextEncoder().encode("{}"));
+          controller.close();
+        },
+      });
+      return new Response(body);
+    });
+
+    const loaded = expect(getChatSession("s1")).resolves.toBeDefined();
+    await jest.advanceTimersByTimeAsync(18_000);
+    await loaded;
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("aborts a download that stops in the middle", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask"] });
+    jest.mocked(globalThis.fetch).mockImplementationOnce((_url, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"messages":'));
+          init?.signal?.addEventListener("abort", () =>
+            controller.error(init.signal?.reason),
+          );
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+
+    const request = expect(getChatSession("s1")).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await request;
+    expect(jest.getTimerCount()).toBe(0);
+  });
 
   it("keeps caller cancellation linked and removes the listener on completion", async () => {
     jest.useFakeTimers();
