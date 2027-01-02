@@ -1500,7 +1500,7 @@ objectStore:
   enabled: null
   # The defaults live in the chart templates, since `helm upgrade --reuse-values`
   # keeps an older release's values, which have no objectStore. Unset, these
-  # take chrislusf/seaweedfs 4.47 by digest, S3 on port 8333, 100m CPU and 256Mi
+  # take chrislusf/seaweedfs 4.58 by digest, S3 on port 8333, 100m CPU and 256Mi
   # requested, a 2Gi limit, UID 1000, a read-only root file system and no
   # capabilities. A value set here replaces the default whole. On OpenShift, set
   # podSecurityContext: {} so the cluster assigns the UID.
