@@ -1,6 +1,6 @@
 import logging
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -44,7 +44,7 @@ def _mock_jira_client() -> MagicMock:
 
 
 def _gateway(
-    client: MagicMock | None = None,
+    client: MagicMock | JIRA | None = None,
     credentials: dict[str, Any] | None = None,
 ) -> JiraSourceOperations:
     gateway = JiraSourceOperations(
@@ -328,3 +328,19 @@ def test_bulk_fetch_logs_the_issues_it_did_not_return(
     assert [issue["id"] for issue in result] == ["1"]
     assert "Issue does not exist" in caplog.text
     assert "skipped ids: ['2', '3']" in caplog.text
+
+
+def test_search_issues_does_not_rename_the_requested_fields() -> None:
+    """The SDK swaps a field name for the id of a custom field with that name.
+    Pruning would then find no project on any issue and delete them all."""
+    client = JIRA(server="https://jira.example.com", get_server_info=False)
+    client.deploymentType = "Server"
+    client._fields_cache_value = {"project": "customfield_10001"}
+    gateway = _gateway(client, credentials={"jira_api_token": "token"})
+
+    with patch.object(client, "_get_json", return_value={"issues": []}) as get_json:
+        gateway.search_issues(
+            jql="project = AS", start_at=0, max_results=50, fields="project,created"
+        )
+
+    assert get_json.call_args.kwargs["params"]["fields"] == ["project,created"]

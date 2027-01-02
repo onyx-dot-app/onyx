@@ -431,7 +431,10 @@ class JiraSourceOperations(SourceOperations):
                 jql_str=jql,
                 startAt=start_at,
                 maxResults=max_results,
-                fields=fields,
+                # Several names go as one list item, which the SDK sends as it
+                # is. It replaces a list item that is exactly the name of a
+                # custom field, such as "project", with that field's id.
+                fields=[fields] if fields else None,
             )
         raw_issues: list[dict[str, Any]] = []
         for issue in issues:
