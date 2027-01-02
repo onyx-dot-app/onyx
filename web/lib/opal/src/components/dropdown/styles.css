@@ -131,6 +131,20 @@
   scroll-margin-block: 0.75rem;
 }
 
+/* A run of rows in a long list. Until it first comes near the view, its height
+   is an estimate: a plain row is 2.25rem high, one with a one-line description
+   3.25rem, with the gap of 0.25rem between them. After that the browser keeps
+   the height that it had. */
+.opal-dropdown-run {
+  @apply flex shrink-0 flex-col gap-1;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto
+    calc(
+      var(--opal-dropdown-plain-rows) * 2.5rem +
+        var(--opal-dropdown-described-rows) * 3.5rem - 0.25rem
+    );
+}
+
 .opal-dropdown-toggle {
   @apply ms-2 flex shrink-0 items-center;
 }

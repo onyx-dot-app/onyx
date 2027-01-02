@@ -1248,3 +1248,79 @@ describe("Dropdown custom rows and view maxHeight", () => {
     expect(screen.getByRole("button", { name: "Pick" })).toHaveFocus();
   });
 });
+
+describe("Dropdown long lists", () => {
+  const options = (name: string, count: number): DropdownOption[] =>
+    Array.from({ length: count }, (_, i) => ({
+      kind: "option",
+      value: `${name}-${i + 1}`,
+      title: `${name} ${i + 1}`,
+    }));
+
+  /** The runs that the browser skips while they are out of view. */
+  const runs = () => document.querySelectorAll(".opal-dropdown-run");
+
+  test("a list of 50 rows has no runs and leaves the count to the browser", async () => {
+    const user = setupUser();
+    render(<Harness items={options("Person", 50)} />);
+    await user.click(screen.getByRole("combobox"));
+    expect(runs()).toHaveLength(0);
+    expect(screen.getAllByRole("option")).toHaveLength(50);
+    expect(screen.getAllByRole("option")[0]).not.toHaveAttribute(
+      "aria-setsize"
+    );
+  });
+
+  test("a longer list keeps every row in the page, in runs of 25", async () => {
+    const user = setupUser();
+    render(<Harness items={options("Person", 260)} />);
+    await user.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option")).toHaveLength(260);
+    expect(runs()).toHaveLength(11);
+    // The rows stay the listbox's own options.
+    for (const run of runs())
+      expect(run).toHaveAttribute("role", "presentation");
+  });
+
+  test("each row of a long list says its place, across groups and the create row", async () => {
+    const user = setupUser();
+    render(
+      <Harness
+        items={[
+          { kind: "group", title: "People", items: options("Person", 60) },
+          { kind: "group", title: "Teams", items: options("Person team", 5) },
+          {
+            kind: "group",
+            title: "Archive",
+            foldable: true,
+            items: options("Old", 30),
+          },
+        ]}
+        onCreate={jest.fn()}
+      />
+    );
+    await user.click(screen.getByRole("combobox"));
+    const place = (name: string) => {
+      const row = screen.getByRole("option", { name });
+      return [
+        row.getAttribute("aria-posinset"),
+        row.getAttribute("aria-setsize"),
+      ];
+    };
+    // The folded group's rows are not on show, so they do not count.
+    expect(place("Person 60")).toEqual(["60", "65"]);
+    expect(place("Person team 1")).toEqual(["61", "65"]);
+
+    await user.keyboard("Person");
+    expect(place("Person 60")).toEqual(["61", "66"]);
+  });
+
+  test("a search that leaves a short list drops the runs", async () => {
+    const user = setupUser();
+    render(<Harness items={options("Person", 260)} />);
+    await user.click(screen.getByRole("combobox"));
+    await user.keyboard("Person 25");
+    expect(screen.getAllByRole("option")).toHaveLength(11);
+    expect(runs()).toHaveLength(0);
+  });
+});
