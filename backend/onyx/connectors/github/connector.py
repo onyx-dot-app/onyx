@@ -327,12 +327,11 @@ def _get_batch_rate_limited(
     prev_num_objs: int,
     cursor_url_callback: Callable[[str | None, int], None],
     source_operations: GitHubSourceOperations,
-    detail: Callable[[_ItemT], _ItemT] | None = None,
+    add_details: Callable[[list[_ItemT]], list[_ItemT]] | None = None,
     attempt_num: int = 0,
 ) -> Generator[_ItemT, None, None]:
-    """Yields one page of pull requests or issues. ``detail`` reads each item
-    of an offset page on its own, inside the rate-limit retry, for the fields
-    a listing leaves out."""
+    """Yields one page of pull requests or issues. ``add_details`` fills in the
+    fields that an offset listing leaves out. It handles its own rate limits."""
     if attempt_num > _MAX_NUM_RATE_LIMIT_RETRIES:
         raise RuntimeError(
             "Re-tried fetching batch too many times. Something is going wrong with fetching objects from Github"
@@ -344,9 +343,6 @@ def _get_batch_rate_limited(
             )
             return
         objs = fetch_page(page_num)
-        if detail is not None:
-            objs = [detail(obj) for obj in objs]
-        yield from objs
     except GitHubRateLimitError:
         sleep_after_rate_limit_exception(source_operations)
         yield from _get_batch_rate_limited(
@@ -357,9 +353,10 @@ def _get_batch_rate_limited(
             prev_num_objs,
             cursor_url_callback,
             source_operations,
-            detail,
+            add_details,
             attempt_num + 1,
         )
+        return
     except GitHubApiError as e:
         if e.status_code == 404:
             # 404 on the listing endpoint means the collection is unavailable
@@ -383,6 +380,10 @@ def _get_batch_rate_limited(
         yield from _paginate_until_error(
             iter_by_cursor, cursor_url, prev_num_objs, cursor_url_callback
         )
+        return
+
+    # Outside the try: the 404 rule is for the listing, not for one item.
+    yield from add_details(objs) if add_details is not None else objs
 
 
 # Reads the profile of a login, for the user fields of the metadata. None when
@@ -405,6 +406,20 @@ def _get_userinfo(login: str, lookup_user: UserLookup) -> dict[str, str]:
 
 def _utc(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=timezone.utc) if value else None
+
+
+def _is_before_window(
+    item: GitHubPullRequest | GitHubIssue, start: datetime | None
+) -> bool:
+    updated_at = _utc(item.updated_at)
+    return start is not None and updated_at is not None and updated_at < start
+
+
+def _is_after_window(
+    item: GitHubPullRequest | GitHubIssue, end: datetime | None
+) -> bool:
+    updated_at = _utc(item.updated_at)
+    return end is not None and updated_at is not None and updated_at > end
 
 
 def _convert_pr_to_document(
@@ -848,6 +863,35 @@ class GithubConnector(
             repo_full_name=issue.repo_full_name, number=issue.number
         )
 
+    def _add_details_in_window(
+        self,
+        items: list[_ItemT],
+        detail: Callable[[_ItemT], _ItemT],
+        start: datetime | None,
+        end: datetime | None,
+    ) -> list[_ItemT]:
+        """Reads the detail of the items that the crawl converts. The crawl
+        stops at the first item before ``start`` and skips the items after
+        ``end``, so these keep their listing fields."""
+        result: list[_ItemT] = []
+        for index, item in enumerate(items):
+            if _is_before_window(item, start):
+                return result + items[index:]
+            if not _is_after_window(item, end):
+                try:
+                    item = self._call_rate_limited(partial(detail, item))
+                except GitHubRateLimitError as e:
+                    raise RuntimeError(
+                        "Re-tried reading an item too many times because of the GitHub rate limit"
+                    ) from e
+                except GitHubApiError as e:
+                    # Deleted after the listing. The conversion reads the item
+                    # again and reports the failure for this document only.
+                    if e.status_code != 404:
+                        raise
+            result.append(item)
+        return result
+
     def _resolve_branch(self, repo: GitHubRepository) -> str:
         return self.branch or repo.default_branch or ""
 
@@ -1126,7 +1170,13 @@ class GithubConnector(
                 cursor_url_callback,
                 source_operations,
                 # Slim documents need no detail.
-                detail=None if is_slim else self._detailed_pull_request,
+                add_details=(
+                    None
+                    if is_slim
+                    else lambda prs: self._add_details_in_window(
+                        prs, self._detailed_pull_request, start, end
+                    )
+                ),
             )
             checkpoint.curr_page += 1  # NOTE: not used for cursor-based fallback
             done_with_prs = False
@@ -1147,19 +1197,11 @@ class GithubConnector(
                     )
                 else:
                     # we iterate backwards in time, so at this point we stop processing prs
-                    if (
-                        start is not None
-                        and pr.updated_at
-                        and pr.updated_at.replace(tzinfo=timezone.utc) < start
-                    ):
+                    if _is_before_window(pr, start):
                         done_with_prs = True
                         break
                     # Skip PRs updated after the end date
-                    if (
-                        end is not None
-                        and pr.updated_at
-                        and pr.updated_at.replace(tzinfo=timezone.utc) > end
-                    ):
+                    if _is_after_window(pr, end):
                         continue
                     try:
                         yield _convert_pr_to_document(
@@ -1219,13 +1261,18 @@ class GithubConnector(
                     source_operations,
                     # Slim documents need no detail, and pull requests are
                     # handled separately.
-                    detail=(
+                    add_details=(
                         None
                         if is_slim
-                        else lambda issue: (
-                            issue
-                            if issue.is_pull_request
-                            else self._detailed_issue(issue)
+                        else lambda issues: self._add_details_in_window(
+                            issues,
+                            lambda issue: (
+                                issue
+                                if issue.is_pull_request
+                                else self._detailed_issue(issue)
+                            ),
+                            start,
+                            end,
                         )
                     ),
                 )
@@ -1251,17 +1298,11 @@ class GithubConnector(
                     )
                 else:
                     # we iterate backwards in time, so at this point we stop processing issues
-                    if (
-                        start is not None
-                        and issue.updated_at.replace(tzinfo=timezone.utc) < start
-                    ):
+                    if _is_before_window(issue, start):
                         done_with_issues = True
                         break
                     # Skip issues updated after the end date
-                    if (
-                        end is not None
-                        and issue.updated_at.replace(tzinfo=timezone.utc) > end
-                    ):
+                    if _is_after_window(issue, end):
                         continue
                     try:
                         yield _convert_issue_to_document(
