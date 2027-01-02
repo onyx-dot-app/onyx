@@ -124,8 +124,11 @@ export function useSettings(): AppSettings {
       : null,
     vectorDbEnabled:
       !settingsLoading && !settingsError && core.vector_db_enabled !== false,
+    // SWR reports loading for the first refetch over fallback data, but the
+    // page has settings to show then.
     isLoading:
-      settingsLoading || (shouldFetchEnterprise ? enterpriseLoading : false),
+      settingsLoading ||
+      (shouldFetchEnterprise && enterpriseLoading && enterprise === undefined),
     error:
       settingsError ??
       (isEnterpriseSettingsMissing(enterpriseError)

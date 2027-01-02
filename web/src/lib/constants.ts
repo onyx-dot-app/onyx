@@ -59,9 +59,6 @@ export const GTM_ENABLED =
 export const NEXT_PUBLIC_CLOUD_ENABLED =
   process.env.NEXT_PUBLIC_CLOUD_ENABLED?.toLowerCase() === "true";
 
-export const REGISTRATION_URL =
-  process.env.INTERNAL_URL || "http://127.0.0.1:3001";
-
 export const SERVER_SIDE_ONLY__CLOUD_ENABLED =
   process.env.NEXT_PUBLIC_CLOUD_ENABLED?.toLowerCase() === "true";
 

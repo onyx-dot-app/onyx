@@ -28,6 +28,8 @@ export default function AuthFlowContainer({
             <img
               alt={t("logo.alt")}
               src={logoUrl}
+              // The URL holds the time, so the server's differs. React keeps it.
+              suppressHydrationWarning
               className="object-cover object-center w-full h-full"
             />
           </div>

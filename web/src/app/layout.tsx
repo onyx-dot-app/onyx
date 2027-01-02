@@ -3,7 +3,10 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { GTM_ENABLED, MODAL_ROOT_ID } from "@/lib/constants";
 import { generateFaviconMetadata } from "@/lib/app/svcSS";
-import { fetchEnterpriseSettingsSS } from "@/lib/settings/svcSS";
+import {
+  fetchAuthPageFallbackSS,
+  fetchEnterpriseSettingsSS,
+} from "@/lib/settings/svcSS";
 import { themeColorsOf } from "@/lib/settings/themeColors";
 import { AppThemeColors } from "@/lib/settings/components";
 import AppProvider from "@/providers/AppProvider";
@@ -255,7 +258,9 @@ export default async function Layout({ children }: LayoutProps) {
                   <div className="text-text min-h-screen bg-background">
                     <TooltipProvider>
                       <PHProvider>
-                        <SWRConfigProvider>
+                        <SWRConfigProvider
+                          fallback={await fetchAuthPageFallbackSS()}
+                        >
                           <AppHealthBanner />
                           <BannerQueue />
                           <AuthenticationShell>

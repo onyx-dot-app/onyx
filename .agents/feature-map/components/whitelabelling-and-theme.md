@@ -83,7 +83,9 @@ changes go to the banner API in the same submit.
 **Read path.** `useSettings` fetches `/api/enterprise-settings` through SWR. It
 derives `appName` (blank means "Onyx") and `logoUrl`, which is set only when
 `use_custom_logo` is true. `Logo` renders the stock mark when `logoUrl` is
-null. Layouts that need
+null. An auth page gets the first answer in the document
+(`web/src/lib/settings/svcSS.ts:fetchAuthPageFallbackSS`), so the server renders
+it with the branding. Other pages render in the browser. Layouts that need
 branding in the first HTML call `web/src/lib/app/svcSS.ts:fetchAppName`, which
 delegates to `web/src/lib/settings/svcSS.ts:fetchEnterpriseSettingsSS`, or call
 that helper directly.
