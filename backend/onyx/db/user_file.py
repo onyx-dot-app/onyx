@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS
 from onyx.db.enums import UserFileStatus
-from onyx.db.models import Persona, Project__UserFile, User, UserFile
+from onyx.db.models import Persona, PortAttempt, Project__UserFile, User, UserFile
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.file_store.models import ChatFileInput, FileDescriptor, UserFileMetadata
 from onyx.utils.logger import setup_logger
@@ -259,6 +259,25 @@ def fetch_port_scope_user_ids(db_session: Session) -> list[UUID]:
         )
         if user_id is not None
     ]
+
+
+def get_user_id_without_port_attempt(
+    db_session: Session, search_settings_id: int
+) -> UUID | None:
+    """A user of `fetch_port_scope_user_ids` whose files no port attempt for these
+    settings has started to copy."""
+    return db_session.scalar(
+        select(UserFile.user_id)
+        .where(
+            UserFile.status == UserFileStatus.COMPLETED,
+            UserFile.user_id.isnot(None),
+            ~exists().where(
+                PortAttempt.port_user_id == UserFile.user_id,
+                PortAttempt.search_settings_id == search_settings_id,
+            ),
+        )
+        .limit(1)
+    )
 
 
 class PortedUserScope(NamedTuple):

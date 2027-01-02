@@ -24,10 +24,13 @@ from onyx.db.enums import IndexModelStatus, PortAttemptStatus, SwitchoverType
 from onyx.db.models import ConnectorCredentialPair, PortAttempt, SearchSettings, User
 from onyx.db.user_file import fetch_port_scope_user_ids
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
 PortScope = Literal["connector", "user_file"]
+# The order in which a cancel locks both.
+_PORT_SCOPES: tuple[PortScope, ...] = ("connector", "user_file")
 
 _ACTIVE_STATUSES = [PortAttemptStatus.NOT_STARTED, PortAttemptStatus.IN_PROGRESS]
 
@@ -104,6 +107,82 @@ def create_port_attempt(
         db_session.rollback()
         raise
     return attempt
+
+
+def lock_port_scope__no_commit(db_session: Session, scope: PortScope) -> None:
+    """Hold the right to start attempts in the scope until the commit or rollback.
+
+    The scheduler and a finished unit can both start the next unit. Without the lock,
+    both can count a free slot and exceed the cap together. A cancel takes it too, so
+    that no attempt for the canceled settings starts after it."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtextextended(
+                    f"port_attempt_start:{get_current_tenant_id()}:{scope}", 0
+                )
+            )
+        )
+    )
+
+
+def _settings_take_port_attempts(db_session: Session, search_settings_id: int) -> bool:
+    """False after a cancel, a newer change or a swap. A change that is live before its
+    copy ends (INSTANT) keeps its source and still takes attempts."""
+    row = db_session.execute(
+        select(SearchSettings.status, SearchSettings.port_backfill_source_id).where(
+            SearchSettings.id == search_settings_id
+        )
+    ).one_or_none()
+    return row is not None and (
+        row.status == IndexModelStatus.FUTURE
+        or (
+            row.status == IndexModelStatus.PRESENT
+            and row.port_backfill_source_id is not None
+        )
+    )
+
+
+def create_port_attempt_below_cap(
+    db_session: Session,
+    cc_pair_id: int | None,
+    search_settings_id: int,
+    *,
+    port_user_id: UUID | None,
+    previous_attempt_id: int | None,
+    resume_from_doc_id: str | None,
+    up_to_doc_id: str | None,
+    cap: int,
+) -> PortAttempt | None:
+    """`create_port_attempt`, or None when the scope is at its cap, the unit has a
+    newer attempt than `previous_attempt_id`, or the settings are no longer a target."""
+    scope: PortScope = "connector" if port_user_id is None else "user_file"
+    try:
+        lock_port_scope__no_commit(db_session, scope)
+        latest = get_latest_port_attempt(
+            db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
+        )
+        refused = (
+            (latest.id if latest else None) != previous_attempt_id
+            or not _settings_take_port_attempts(db_session, search_settings_id)
+            or count_active_port_attempts(db_session, search_settings_id, scope=scope)
+            >= cap
+        )
+    except Exception:
+        # The caller goes on with this session.
+        db_session.rollback()
+        raise
+    if refused:
+        db_session.rollback()
+        return None
+    return create_port_attempt(
+        db_session,
+        cc_pair_id,
+        search_settings_id,
+        resume_from_doc_id=resume_from_doc_id,
+        up_to_doc_id=up_to_doc_id,
+        port_user_id=port_user_id,
+    )
 
 
 def get_port_attempt(db_session: Session, port_attempt_id: int) -> PortAttempt | None:
@@ -780,6 +859,9 @@ def resume_paused_port_attempt(
     if latest is None or latest.status != PortAttemptStatus.PAUSED:
         return None
     try:
+        lock_port_scope__no_commit(
+            db_session, "connector" if port_user_id is None else "user_file"
+        )
         locked = _get_locked(db_session, latest.id)
         current_latest = get_latest_port_attempt(
             db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
@@ -887,7 +969,12 @@ def cancel_active_port_attempts(
     deletion stays the last writer: NOT_STARTED -> CANCELED, IN_PROGRESS -> flag (the
     task acks after its last write, rather than being terminalized mid-write here).
     Two scoped UPDATEs: an attempt flipping NOT_STARTED -> IN_PROGRESS between them is
-    still caught by the second. Returns the number affected."""
+    still caught by the second. Returns the number affected.
+
+    Call it when the settings have their new status. The locks make a unit that is
+    starting commit first, and it is then canceled here."""
+    for scope in _PORT_SCOPES:
+        lock_port_scope__no_commit(db_session, scope)
     not_started = db_session.execute(
         update(PortAttempt)
         .where(
