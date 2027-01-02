@@ -1931,8 +1931,8 @@ USER_USAGE_TRACKING_ENABLED = (
 
 SYSTEM_RECURSION_LIMIT = int(os.environ.get("SYSTEM_RECURSION_LIMIT") or "1000")
 
-# Size of the api-server anyio threadpool that runs sync endpoints, including the
-# streaming chat generator (each long request holds one thread for its duration).
+# Size of the api-server anyio threadpool that runs sync endpoints. A chat stream
+# holds no thread while it waits for the model or a tool.
 # 0 keeps the anyio default (40). Set via the api.threadpoolSize Helm value.
 API_SERVER_THREADPOOL_SIZE = int(os.environ.get("ONYX_API_THREADPOOL_SIZE") or "0")
 

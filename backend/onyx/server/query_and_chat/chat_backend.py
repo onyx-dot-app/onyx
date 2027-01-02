@@ -9,6 +9,7 @@ from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
+from anyio import CapacityLimiter
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -65,6 +66,7 @@ from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.mention_models import RecordedAgentMention, RecordedMention
 from onyx.chat.models import (
     AnswerStream,
+    AnswerStreamPart,
     ChatFullResponse,
     ChatResponseOutcome,
     CreateChatSessionID,
@@ -89,7 +91,7 @@ from onyx.chat.run_store import (
 from onyx.chat.session_model import validate_session_request
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
-from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
+from onyx.chat.stream_buffer import ChatStream, StreamChunkRead, read_stream_chunks
 from onyx.chat.tool_approvals import action_now_blocked
 from onyx.chat.tool_questions import card_answers, connect_target, connected
 from onyx.configs.app_configs import WEB_DOMAIN
@@ -396,6 +398,7 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_browser_enabled
+from onyx.server.stream_body import StreamPause, stream_body
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -1191,15 +1194,46 @@ def _limit_mcp_oauth_turn(
     return True
 
 
+def _packets_and_pauses(
+    packets: AnswerStream, reader_future: Future[ChatStream]
+) -> Generator[AnswerStreamPart | StreamPause, None, None]:
+    """The packets of a turn, with a pause where the turn has none yet and a
+    heartbeat after each pause that no packet ended. The preparation of the
+    turn, before its reader exists, blocks."""
+    while True:
+        if reader_future.done():
+            reader = reader_future.result()
+            if not reader.is_ready:
+                yield reader.pause()
+                if not reader.is_ready:
+                    yield heartbeat_packet()
+                    continue
+        try:
+            packet = next(packets)
+        except StopIteration:
+            return
+        yield packet
+
+
+# A turn can wait for a database slot in its preparation (`session_slots.py`).
+# In a burst, these waits would take every thread of the API threadpool. The
+# number is above the 16 slots of the default pool, so no slot stays empty.
+_preparation_threads = CapacityLimiter(20)
+
+
 def _stream_chat_response(
-    packets: AnswerStream, protocol_version: int = 1
+    packets: AnswerStream,
+    reader_future: Future[ChatStream],
+    protocol_version: int = 1,
 ) -> StreamingResponse:
-    def stream_generator() -> Generator[str, None, None]:
+    def stream_generator() -> Generator[str | StreamPause, None, None]:
         # v2 re-shapes each object as an ACP update (acp_stream.py).
         acp = ChatAcpTranslator() if protocol_version == 2 else None
         try:
-            for obj in packets:
-                if acp is None:
+            for obj in _packets_and_pauses(packets, reader_future):
+                if isinstance(obj, StreamPause):
+                    yield obj
+                elif acp is None:
                     yield get_json_line(obj.model_dump())
                 else:
                     for update in acp.translate(obj.model_dump()):
@@ -1215,9 +1249,14 @@ def _stream_chat_response(
                     yield get_json_line(update)
 
         finally:
+            if isinstance(packets, Generator):
+                packets.close()
             logger.debug("Stream generator finished")
 
-    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        stream_body(stream_generator(), _preparation_threads),
+        media_type="text/event-stream",
+    )
 
 
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
@@ -1354,6 +1393,8 @@ def handle_send_chat_message(
 
     validate_session_request(chat_message_req)
 
+    reader_future = Future[ChatStream]()
+
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)
     is_multi_model = (
         chat_message_req.llm_overrides is not None
@@ -1376,8 +1417,9 @@ def handle_send_chat_message(
             mcp_headers=chat_message_req.mcp_headers,
             request_headers=dict(request.headers),
             approval_mode=approval_mode,
+            reader_future=reader_future,
         )
-        return _stream_chat_response(packets)
+        return _stream_chat_response(packets, reader_future)
 
     if is_multi_model and not chat_message_req.stream:
         raise OnyxError(
@@ -1442,8 +1484,11 @@ def handle_send_chat_message(
         additional_context=chat_message_req.additional_context,
         response_future=Future[ChatResponseOutcome](),
         approval_mode=approval_mode,
+        reader_future=reader_future,
     )
-    return _stream_chat_response(packets, chat_message_req.protocol_version)
+    return _stream_chat_response(
+        packets, reader_future, chat_message_req.protocol_version
+    )
 
 
 @router.put("/set-message-as-latest")
@@ -3341,7 +3386,9 @@ def _tail_stream_buffer(
     # Freeze the restore boundary so new writes cannot prolong replay.
     replay_through = first_read.chunk_count
 
-    def stream_buffered_run(read: StreamChunkRead) -> Generator[str, None, None]:
+    def stream_buffered_run(
+        read: StreamChunkRead,
+    ) -> Generator[str | StreamPause, None, None]:
         chunk_cursor = cursor
         # When the writer stopped being live: it releases the chat before its
         # final flush, which marks the buffer done.
@@ -3404,7 +3451,7 @@ def _tail_stream_buffer(
                     if not restored:
                         yield stream_cursor(ending=True)
                     return
-                time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
+                yield StreamPause(CHAT_RESUME_POLL_INTERVAL_S)
             next_read = read_stream_chunks(
                 cache,
                 buffer_session_id,
@@ -3428,7 +3475,7 @@ def _tail_stream_buffer(
             read = next_read
 
     return StreamingResponse(
-        stream_buffered_run(first_read), media_type="text/event-stream"
+        stream_body(stream_buffered_run(first_read)), media_type="text/event-stream"
     )
 
 

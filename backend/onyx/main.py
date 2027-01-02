@@ -444,8 +444,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         sys.setrecursionlimit(SYSTEM_RECURSION_LIMIT)
         logger.notice("System recursion limit set to %s", SYSTEM_RECURSION_LIMIT)
 
-    # Size the anyio threadpool that serves sync endpoints (incl. the streaming
-    # chat generator). Must run inside the event loop, as the limiter is per-loop.
+    # Size the anyio threadpool that serves sync endpoints. Must run inside the
+    # event loop, as the limiter is per-loop.
     if API_SERVER_THREADPOOL_SIZE > 0:
         to_thread.current_default_thread_limiter().total_tokens = (
             API_SERVER_THREADPOOL_SIZE

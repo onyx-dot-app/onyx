@@ -642,11 +642,11 @@ api:
   # wedge. Empty = no cap (uvicorn default). Example: 200.
   limitConcurrency: ""
 
-  # Size of the anyio threadpool serving sync endpoints, including the streaming
-  # chat generator (each long-running request — deep research, sandbox commands —
-  # holds one thread for its whole duration). 0 keeps the anyio default (40).
-  # Raise for workloads with many concurrent long agent requests; each thread is
-  # real, so size against CPU/memory.
+  # Size of the anyio threadpool serving sync endpoints. A non-streaming chat
+  # request holds one thread for its whole duration; a chat stream holds none
+  # while it waits for the model or a tool. 0 keeps the anyio default (40).
+  # Raise for workloads with many concurrent long non-streaming requests; each
+  # thread is real, so size against CPU/memory.
   threadpoolSize: 0
 
   # Hardening defaults merge with your overrides; set a key to null to drop it.
