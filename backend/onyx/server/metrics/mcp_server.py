@@ -21,6 +21,8 @@ class MCPServerToolName(str, Enum):
     OPEN_URLS = "open_urls"
     QUERY_METADATA = "query_metadata"
     RUN_SKILL = "run_skill"
+    ASK_ONYX = "ask_onyx"
+    READ_RESOURCE = "read_resource"
 
 
 UNKNOWN_SOURCE_LABEL = "unknown"

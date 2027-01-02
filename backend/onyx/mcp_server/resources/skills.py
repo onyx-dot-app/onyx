@@ -1,5 +1,5 @@
-"""The user's skills: the names `run_skill` takes, and the custom skills
-served through the MCP Skills extension (SEP-2640) for the client to run."""
+"""The user's skills: the names `run_skill` takes, and the custom skills and
+the guide to Onyx served through the MCP Skills extension (SEP-2640) for the client to run."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -15,7 +16,11 @@ from fastmcp.exceptions import ResourceError
 from fastmcp.resources import Resource
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.skills import Skill, SkillFile, SkillManifest
-from fastmcp.skills.provider import SkillFileResource, SkillManifestProvider
+from fastmcp.skills.provider import (
+    SkillFileResource,
+    SkillManifestProvider,
+    SkillsDirectoryProvider,
+)
 from fastmcp.utilities.components import FastMCPComponent
 from fastmcp.utilities.versions import VersionSpec
 
@@ -173,4 +178,9 @@ async def _manifest(
     return manifest
 
 
+# Skills for the client's model, the same for every user. Their paths start with
+# `onyx/`, a namespace that no custom skill can use.
+mcp_server.add_provider(
+    SkillsDirectoryProvider(Path(__file__).parent.parent / "skills")
+)
 mcp_server.add_provider(UserSkills())

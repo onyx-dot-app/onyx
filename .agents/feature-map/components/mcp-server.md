@@ -55,6 +55,20 @@
   run only through `run_skill`. Manifests are cached in the process by version
   id, path and name, and the provider lists no task components, because the server lists them
   at startup with no user token.
+- **The client's model can hand Onyx a task.** `ask_onyx`
+  (`backend/onyx/mcp_server/tools/chat.py`) sends a chat turn with no skill,
+  for work in connected apps and for files. It shares `run_chat_turn` with
+  `run_skill`, so the same limits apply, and both return the files that the
+  turn published, with their artifact links. For an OAuth token the result also
+  has `approval_note`: Onyx's agent does not see the withheld Ask actions, so it
+  answers that the app cannot do them.
+- **The client's model gets a guide to Onyx.** The server serves
+  `backend/onyx/mcp_server/skills/onyx/use-onyx/SKILL.md` to every caller, at
+  `skill://onyx/use-onyx/SKILL.md`. It covers search, connected apps and
+  files. Change it with the tools: a unit test checks the tool names in it.
+  `read_resource` (`mcp_server/tools/resources.py`) gives it, and each other
+  resource, to clients that use only tools. The server instructions stay
+  within 512 characters, because some clients cut them there.
 - **A Claude Code or Codex user** installs the plugin in `extensions/agent-plugin/`
   (one directory with a Claude Code manifest in `.claude-plugin/` and a
   Codex manifest in `.codex-plugin/`, listed for Codex by the repo
@@ -204,7 +218,7 @@ process. `/.well-known/oauth-authorization-server` goes to the API server
    shapes are a client contract.** Clients cache the tool list. A rename, a new
    required argument or a change to `mcp_server/tools/search.py:_to_mcp_dict`
    breaks configured clients with no error until they list tools again.
-   `search_indexed_documents` and `open_urls` return a `ToolResult` with one
+   `search_indexed_documents`, `open_urls` and `read_resource` return a `ToolResult` with one
    JSON text block (`mcp_server/tools/search.py:_as_tool_result`), so they have
    no output schema and no `structuredContent` copy of the document or page
    text. The main clients read one channel only (Claude Code and Codex

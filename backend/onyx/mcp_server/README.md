@@ -15,9 +15,9 @@ Provide an Onyx Personal Access Token or API Key in the `Authorization` header a
 The MCP server quickly validates and passes through the token on every request.
 
 For full functionality, scope the token to `read:search` and `write:chat` (which includes
-`read:chat`). `read:search` covers every tool except `run_skill` and the chat-history tables of
+`read:chat`). `read:search` covers every tool except `run_skill`, `ask_onyx` and the chat-history tables of
 `query_metadata`, including the listings of indexed sources and document sets that a search may be
-filtered by. `run_skill` needs `write:chat`, and the `skills` resource needs `read:chat`. An unscoped token
+filtered by. `run_skill` and `ask_onyx` need `write:chat`, and the `skills` resource needs `read:chat`. An unscoped token
 carries the user's full access, so prefer a scoped one.
 
 OAuth-capable MCP clients can connect through the public web URL when `WEB_DOMAIN` is HTTPS (or HTTP on a loopback host). PAT and API-key authentication remain available.
@@ -32,7 +32,7 @@ Apply the database migrations first. Cloud deployments need both the catalog and
 
 Onyx supports public clients using authorization codes with S256 PKCE. Clients can register dynamically or use an HTTPS client metadata document. Client-secret and private-key authentication are not supported. Redirect URLs must match the registered URL exactly. HTTPS and loopback HTTP callbacks are accepted. Wildcards are not accepted.
 
-Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, read the user's custom skills, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are refused, and the agent cannot ask the user questions. An OAuth token can only start new chats (`chat_session_id` is refused), its turns use the sandbox browser, never the user's Chrome, and they get no skill authoring tools, which need `basic` on the token. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
+Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, read the user's custom skills, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are not offered to the agent (`approval_note` in the result tells the client), and the agent cannot ask the user questions. An OAuth token can only start new chats (`chat_session_id` is refused), its turns use the sandbox browser, never the user's Chrome, and they get no skill authoring tools, which need `basic` on the token. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
 
 Consent requires a signed-in standard user, not a service account, PAT, or API key. Cloud users must remain active members of the approving workspace.
 
@@ -126,8 +126,8 @@ Most MCP clients support HTTP transport with custom headers. Refer to your clien
 
 ### Tools
 
-The server provides four read-only tools and `run_skill`. Each has a title and MCP annotations
-(`readOnlyHint`; `openWorldHint` only on the web tools and `run_skill`). A failed call returns
+The server provides five read-only tools, and `run_skill` and `ask_onyx`. Each has a title and MCP annotations
+(`readOnlyHint`; `openWorldHint` only on the web tools, `run_skill` and `ask_onyx`). A failed call returns
 `isError: true` with a JSON `{"error": ...}` body as its text. A call that finds
 nothing is a successful, empty result.
 
@@ -154,9 +154,17 @@ Exact counts and listings over the metadata of the user's accessible documents a
 Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`. Like `search_indexed_documents`, the result is one JSON text block with no `structuredContent` copy, because it holds full page text.
 
 5. `run_skill`
-Run one of the user's chat skills on a message, as one new chat turn through `POST /chat/send-chat-message` with a `skill` mention and `stream=false`. Pass `agent` to run the chat as that agent, resolved as for `search_indexed_documents`. Returns `answer`, `citations` (`number`, `title`, `url`), `chat_session_id` and `chat_url`, with an output schema. Its annotations are not read-only and not idempotent, because the skill can use the agent's actions.
+Run one of the user's chat skills on a message, as one new chat turn through `POST /chat/send-chat-message` with a `skill` mention and `stream=false`. Pass `agent` to run the chat as that agent, resolved as for `search_indexed_documents`. Returns `answer`, `citations` (`number`, `title`, `url`), `files` (`name`, `title`, `mime_type`, `url`), `chat_session_id` and `chat_url`, with an output schema. Its annotations are not read-only and not idempotent, because the skill can use the agent's actions.
 
 The skill name is checked against `GET /plugins/chat-skills`, the list of the chat `/` picker, so a wrong name gets the list. Chat also refuses a turn whose picked skill it cannot apply. An unknown name fails with the available names when there are 10 or fewer. A turn that stops for an approval or a question (a PAT caller) fails with `chat_url`, where the user continues it. The call to the API waits up to `CHAT_RESPONSE_WAIT_TIMEOUT_S` (1 hour), and the tool sends a progress notification every 15 seconds when the client sent a progress token, so a proxy does not close a silent response.
+
+`files` holds each file that the turn published, at its last version. Its `url` is the artifact page in Onyx, which needs the user's login.
+
+6. `ask_onyx`
+Send one task to Onyx as a new chat turn, with no skill. It is for work in the user's connected apps and for files. It takes `message` and an optional `agent`, and shares its result, limits, progress notifications and errors with `run_skill` (`tools/chat.py:run_chat_turn`).
+
+7. `read_resource`
+Read a resource below by its URI, for clients that give their model only tools. The result is one text block with no `structuredContent` copy. A binary file and an unknown URI are errors.
 
 ### Resources
 
@@ -181,6 +189,8 @@ A read calls `GET /document/content` with the caller's token. It applies the sam
 The user's custom skills, through the MCP Skills extension (SEP-2640) and `fastmcp.skills.SkillManifestProvider`. A client on protocol `2026-07-28` that declares the extension calls `skills/list` and `skills/get`. Every client also sees the files in `resources/list`. The name path is the skill name with `:` replaced by `/`, and the served `SKILL.md` has its `name` set to the last segment, as the extension requires. Every other file is served as stored, from `GET /plugins/chat-skills/files`, which OAuth tokens can call. Built-ins are not served: they are written for Onyx's agent, and `pptx` has a proprietary license. A skill whose path is inside another skill's path, or that the extension rejects (over 16 MiB or 512 files, or frontmatter outside the Agent Skills rules), is left out.
 
 The server keeps each skill's manifest by version id, path and name, because a version's files do not change. A request still lists the user's skills through `GET /plugins/chat-skills`, so access changes apply at once. The files route returns the version it read: a skill that moved to another version after the listing is left out of that request and not cached, and a file read whose bytes no longer match the listed digest fails. A read of a resource that is not a `skill://` URI does not load skills.
+
+The server also serves its own skills from `mcp_server/skills/`, the same for every caller and with any valid token. `skill://onyx/use-onyx/SKILL.md` tells the client's model how to search, work in connected apps and make files with Onyx. Paths there start with `onyx/`, a namespace that no custom skill can use. A client that does not load skills reads the guide with `read_resource`, as the server instructions say.
 
 ## Local Development
 

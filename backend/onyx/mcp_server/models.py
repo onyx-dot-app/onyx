@@ -14,14 +14,25 @@ class WebSearchOutput(BaseModel):
     query: str
 
 
-class SkillCitation(BaseModel):
+class ChatCitation(BaseModel):
     number: int
     title: str
     url: str | None
 
 
-class RunSkillOutput(BaseModel):
+class ChatFile(BaseModel):
+    name: str
+    title: str | None
+    mime_type: str
+    url: str
+
+
+class ChatTurnOutput(BaseModel):
     answer: str
-    citations: list[SkillCitation]
+    # What the answer cannot say: Onyx's agent does not know the actions that
+    # this client did not give it.
+    approval_note: str | None
+    citations: list[ChatCitation]
+    files: list[ChatFile]
     chat_session_id: UUID
     chat_url: str
