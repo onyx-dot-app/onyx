@@ -3,7 +3,18 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, delete, or_, select, tuple_
+from sqlalchemy import (
+    Integer,
+    Select,
+    and_,
+    any_,
+    delete,
+    literal,
+    or_,
+    select,
+    tuple_,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
@@ -11,6 +22,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.db.document_access import apply_document_access_filter
 from onyx.db.models import Document, Document__Tag, Tag
 from onyx.db.tag_models import DocumentTagInput
+from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -19,6 +31,10 @@ logger = setup_logger()
 # of orphans generates one massive transaction (locks + WAL burst) that can
 # saturate the primary DB.
 ORPHAN_TAG_DELETION_BATCH_SIZE = 5000
+
+# Postgres nests one OR per item of a tuple IN list. A statement with about
+# 8,000 items exceeds the default max_stack_depth.
+_TUPLE_IN_BATCH_SIZE = 1000
 
 
 def check_tag_validity(tag_key: str, tag_value: str) -> bool:
@@ -67,12 +83,13 @@ def _fetch_tag_ids(
 
     tag_ids: dict[_TagKey, int] = {}
     for source, keys in keys_by_source.items():
-        stmt = select(Tag.id, Tag.tag_key, Tag.tag_value, Tag.is_list).where(
-            Tag.source == source,
-            tuple_(Tag.tag_key, Tag.tag_value, Tag.is_list).in_(keys),
-        )
-        for tag_id, tag_key, tag_value, is_list in db_session.execute(stmt):
-            tag_ids[(tag_key, tag_value, source, is_list)] = tag_id
+        for key_batch in batch_generator(keys, _TUPLE_IN_BATCH_SIZE):
+            stmt = select(Tag.id, Tag.tag_key, Tag.tag_value, Tag.is_list).where(
+                Tag.source == source,
+                tuple_(Tag.tag_key, Tag.tag_value, Tag.is_list).in_(key_batch),
+            )
+            for tag_id, tag_key, tag_value, is_list in db_session.execute(stmt):
+                tag_ids[(tag_key, tag_value, source, is_list)] = tag_id
     return tag_ids
 
 
@@ -158,14 +175,26 @@ def upsert_document_tags_batch(
     # the wait for the stale links, or the two can deadlock.
     db_session.commit()
 
-    stale_links = sorted(current_links - wanted_links)
-    if stale_links:
+    stale_tag_ids: dict[str, list[int]] = defaultdict(list)
+    for document_id, tag_id in current_links - wanted_links:
+        stale_tag_ids[document_id].append(tag_id)
+    if stale_tag_ids:
         # A DELETE locks rows in scan order. The CTE locks them in key order,
         # and the DELETE removes only the rows it locked.
         locked = (
             select(Document__Tag.document_id, Document__Tag.tag_id)
             .where(
-                tuple_(Document__Tag.document_id, Document__Tag.tag_id).in_(stale_links)
+                # One array per document: a tuple IN list has one nested OR per
+                # link, and groups of links would need a commit each.
+                or_(
+                    *(
+                        and_(
+                            Document__Tag.document_id == document_id,
+                            Document__Tag.tag_id == any_(literal(ids, ARRAY(Integer))),
+                        )
+                        for document_id, ids in stale_tag_ids.items()
+                    )
+                )
             )
             .order_by(Document__Tag.document_id, Document__Tag.tag_id)
             .with_for_update()
