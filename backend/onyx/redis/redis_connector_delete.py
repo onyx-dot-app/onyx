@@ -21,6 +21,7 @@ from onyx.db.document import (
     construct_document_id_select_for_connector_credential_pair,
     stream_document_ids,
 )
+from onyx.redis.redis_object_helper import delete_fence_and_taskset
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 
@@ -182,10 +183,9 @@ class RedisConnectorDelete:
         )
 
     def reset(self) -> None:
-        self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
-        self.redis.delete(self.active_key)
-        self.redis.delete(self.taskset_key)
-        self.redis.delete(self.fence_key)
+        delete_fence_and_taskset(
+            self.redis, self.fence_key, self.taskset_key, self.active_key
+        )
 
     @staticmethod
     def remove_from_taskset(id: int, task_id: str, r: TenantRedisClient) -> None:

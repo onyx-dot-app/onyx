@@ -1,6 +1,8 @@
+import contextlib
+import random
 import time
-from collections.abc import Callable
-from datetime import datetime
+from collections.abc import Callable, Generator
+from datetime import datetime, timezone
 from typing import Any, cast
 
 from celery import Celery, Task, shared_task
@@ -8,40 +10,38 @@ from celery.exceptions import SoftTimeLimitExceeded
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
-from onyx.access.access import get_access_for_document
 from onyx.background.celery.apps.app_base import task_logger
-from onyx.background.celery.tasks.shared.tasks import (
-    LIGHT_SOFT_TIME_LIMIT,
-    LIGHT_TIME_LIMIT,
-    OnyxCeleryTaskCompletionStatus,
-)
+from onyx.background.celery.celery_redis import celery_get_broker_client
+from onyx.background.celery.tasks.shared.tasks import build_metadata_update_requests
 from onyx.background.celery.tasks.vespa.document_sync import (
     DOCUMENT_SYNC_FENCE_KEY,
     get_document_sync_payload,
     get_document_sync_remaining,
+    get_metadata_sync_taskset_key,
+    is_dropped_metadata_sync_task,
     reset_document_sync,
+    reset_stalled_metadata_sync,
     try_generate_stale_document_sync_tasks,
 )
 from onyx.configs.app_configs import DOCUMENT_INDEX_SYNC_MAX_TASKS, JOB_TIMEOUT
 from onyx.configs.constants import (
     CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT,
+    DOCUMENT_METADATA_SYNC_BATCH_SIZE,
     OnyxCeleryTask,
     OnyxRedisConstants,
     OnyxRedisLocks,
 )
 from onyx.db.document import (
-    document_has_indexable_cc_pair,
-    get_cc_pair_ids_for_documents,
-    get_document,
-    get_document_source_types,
-    mark_document_as_synced,
-    mark_document_synced_secondary_pending,
+    filter_document_ids_with_indexable_cc_pair,
+    get_documents_by_ids,
+    get_metadata_entry_counts,
+    mark_document_ids_for_sync,
+    mark_documents_as_synced,
 )
 from onyx.db.document_set import (
     delete_document_set,
     fetch_document_set_template_ids,
     fetch_document_sets,
-    fetch_document_sets_for_document,
     get_document_set_by_id,
     mark_document_set_as_synced,
 )
@@ -57,10 +57,16 @@ from onyx.db.sync_record import (
 )
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import (
+    DocumentIndex,
     MetadataUpdateRequest,
     SecondaryIndexDocumentMissingError,
 )
 from onyx.redis.redis_document_set import RedisDocumentSet
+from onyx.redis.redis_metadata_sync import (
+    forget_metadata_sync_task,
+    iterate_killed_metadata_sync_tasks,
+    metadata_sync_task_running,
+)
 from onyx.redis.redis_pool import (
     get_redis_client,
     get_redis_replica_client,
@@ -77,6 +83,40 @@ from onyx.utils.variable_functionality import (
 )
 
 logger = setup_logger()
+
+METADATA_SYNC_MAX_RETRIES = 3
+METADATA_SYNC_MAX_FAILURES_IN_ROW = 3
+
+# Every light worker thread can hold this much at one time.
+METADATA_SYNC_MAX_BYTES = 32 * 1024 * 1024
+# Estimated peak for each chunk update or ACL entry of a document.
+_METADATA_ENTRY_BYTES = 600
+
+
+@contextlib.contextmanager
+def _log_error_and_continue(action: str) -> Generator[None, None, None]:
+    """One part of the check must not stop the others. The next check tries it
+    again."""
+    try:
+        yield
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        task_logger.exception(f"check_for_vespa_sync_task could not {action}")
+
+
+def _mark_documents_of_killed_tasks(r: TenantRedisClient, lock: RedisLock) -> None:
+    for task_id, document_ids in iterate_killed_metadata_sync_tasks(r):
+        # A locked row takes up to 2 seconds for each task.
+        lock.reacquire()
+        with _log_error_and_continue(f"mark the documents of task {task_id}"):
+            with get_session_with_current_tenant() as db_session:
+                mark_document_ids_for_sync(db_session, document_ids)
+            forget_metadata_sync_task(r, task_id)
+            task_logger.warning(
+                f"Marked the documents of a killed metadata sync task: "
+                f"task_id={task_id} docs={len(document_ids)}"
+            )
 
 
 # celery auto associates tasks created inside another task,
@@ -113,6 +153,8 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
         return None
 
     try:
+        _mark_documents_of_killed_tasks(r, lock_beat)
+
         # 1/3: KICKOFF
         with get_session_with_current_tenant() as db_session:
             try_generate_stale_document_sync_tasks(
@@ -138,7 +180,10 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
 
         for document_set_id in document_set_ids:
             lock_beat.reacquire()
-            with get_session_with_current_tenant() as db_session:
+            with (
+                _log_error_and_continue(f"sync document set {document_set_id}"),
+                get_session_with_current_tenant() as db_session,
+            ):
                 try_generate_document_set_sync_tasks(
                     self.app, document_set_id, db_session, r, lock_beat, tenant_id
                 )
@@ -166,7 +211,10 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
 
                 for usergroup_id in usergroup_ids:
                     lock_beat.reacquire()
-                    with get_session_with_current_tenant() as db_session:
+                    with (
+                        _log_error_and_continue(f"sync user group {usergroup_id}"),
+                        get_session_with_current_tenant() as db_session,
+                    ):
                         try_generate_user_group_sync_tasks(
                             self.app, usergroup_id, db_session, r, lock_beat, tenant_id
                         )
@@ -187,6 +235,16 @@ def check_for_vespa_sync_task(self: Task, *, tenant_id: str) -> bool | None:
             # NOTE: removing the "Redis*" classes, prefer to just have functions to
             # do these things going forward. In short, things should generally be like the doc
             # sync task rather than the others
+            taskset_key = get_metadata_sync_taskset_key(key_str)
+            if taskset_key is not None and reset_stalled_metadata_sync(
+                r,
+                celery_get_broker_client(self.app),
+                fence_key=key_str,
+                taskset_key=taskset_key,
+                lock=lock_beat,
+            ):
+                continue
+
             if key_str == DOCUMENT_SYNC_FENCE_KEY:
                 monitor_document_sync_taskset(r)
             elif key_str.startswith(RedisDocumentSet.FENCE_PREFIX):
@@ -266,21 +324,18 @@ def try_generate_document_set_sync_tasks(
     )
 
     # Add all documents that need to be updated into the queue
-    result = rds.generate_tasks(
+    num_docs = rds.generate_tasks(
         DOCUMENT_INDEX_SYNC_MAX_TASKS, celery_app, db_session, r, lock_beat, tenant_id
     )
-    if result is None:
+    if num_docs is None:
         return None
 
-    tasks_generated = result[0]
     # Currently we are allowing the sync to proceed with 0 tasks.
     # It's possible for sets/groups to be generated initially with no entries
     # and they still need to be marked as up to date.
-    # if tasks_generated == 0:
-    #     return 0
 
     task_logger.info(
-        f"RedisDocumentSet.generate_tasks finished. document_set={document_set.id} tasks_generated={tasks_generated}"
+        f"RedisDocumentSet.generate_tasks finished. document_set={document_set.id} docs_queued={num_docs}"
     )
 
     # create before setting fence to avoid race condition where the monitoring
@@ -295,8 +350,8 @@ def try_generate_document_set_sync_tasks(
         task_logger.exception("insert_sync_record exceptioned.")
 
     # set this only after all tasks have been added
-    rds.set_fence(tasks_generated)
-    return tasks_generated
+    rds.set_fence(num_docs)
+    return num_docs
 
 
 def try_generate_user_group_sync_tasks(
@@ -341,21 +396,18 @@ def try_generate_user_group_sync_tasks(
     task_logger.info(
         f"RedisUserGroup.generate_tasks starting. usergroup_id={usergroup.id}"
     )
-    result = rug.generate_tasks(
+    num_docs = rug.generate_tasks(
         DOCUMENT_INDEX_SYNC_MAX_TASKS, celery_app, db_session, r, lock_beat, tenant_id
     )
-    if result is None:
+    if num_docs is None:
         return None
 
-    tasks_generated = result[0]
     # Currently we are allowing the sync to proceed with 0 tasks.
     # It's possible for sets/groups to be generated initially with no entries
     # and they still need to be marked as up to date.
-    # if tasks_generated == 0:
-    #     return 0
 
     task_logger.info(
-        f"RedisUserGroup.generate_tasks finished. usergroup={usergroup.id} tasks_generated={tasks_generated}"
+        f"RedisUserGroup.generate_tasks finished. usergroup={usergroup.id} docs_queued={num_docs}"
     )
 
     # create before setting fence to avoid race condition where the monitoring
@@ -370,9 +422,9 @@ def try_generate_user_group_sync_tasks(
         task_logger.exception("insert_sync_record exceptioned.")
 
     # set this only after all tasks have been added
-    rug.set_fence(tasks_generated)
+    rug.set_fence(num_docs)
 
-    return tasks_generated
+    return num_docs
 
 
 def monitor_document_sync_taskset(r: TenantRedisClient) -> None:
@@ -382,7 +434,7 @@ def monitor_document_sync_taskset(r: TenantRedisClient) -> None:
 
     remaining = get_document_sync_remaining(r)
     task_logger.info(
-        f"Document sync progress: remaining={remaining} initial={initial_count}"
+        f"Document sync progress: remaining_tasks={remaining} docs={initial_count}"
     )
     if remaining == 0:
         reset_document_sync(r)
@@ -410,7 +462,7 @@ def monitor_document_set_taskset(
 
     count = r.scard(rds.taskset_key)
     task_logger.info(
-        f"Document set sync progress: document_set={document_set_id} remaining={count} initial={initial_count}"
+        f"Document set sync progress: document_set={document_set_id} remaining_tasks={count} docs={initial_count}"
     )
     if count > 0:
         update_sync_record_status(
@@ -418,7 +470,10 @@ def monitor_document_set_taskset(
             entity_id=document_set_id,
             sync_type=SyncType.DOCUMENT_SET,
             sync_status=SyncStatus.IN_PROGRESS,
-            num_docs_synced=count,
+            # A task in the taskset can hold a full batch.
+            num_docs_synced=max(
+                0, initial_count - count * DOCUMENT_METADATA_SYNC_BATCH_SIZE
+            ),
         )
         return
 
@@ -478,151 +533,205 @@ def monitor_document_set_taskset(
     rds.reset()
 
 
+def _split_by_memory(document_ids: list[str]) -> list[list[str]]:
+    """Parts whose estimated memory stays under the limit. A document over the
+    limit gets its own part. Leaves out documents that do not exist."""
+    with get_session_with_current_tenant() as db_session:
+        entry_counts = get_metadata_entry_counts(db_session, document_ids)
+    parts: list[list[str]] = []
+    part_bytes = 0
+    for document_id, count in entry_counts.items():
+        document_bytes = count * _METADATA_ENTRY_BYTES
+        if not parts or part_bytes + document_bytes > METADATA_SYNC_MAX_BYTES:
+            parts.append([])
+            part_bytes = 0
+        parts[-1].append(document_id)
+        part_bytes += document_bytes
+    return parts
+
+
+def _sync_documents_metadata(document_ids: list[str]) -> list[str]:
+    """Syncs the documents in parts of bounded memory. Returns the documents
+    whose index write failed."""
+    return [
+        failed_id
+        for part in _split_by_memory(document_ids)
+        for failed_id in _sync_part(part)
+    ]
+
+
+def _write_documents(
+    document_index: DocumentIndex, update_requests: list[MetadataUpdateRequest]
+) -> tuple[list[str], list[str]]:
+    """Writes each document in its own request, so an error belongs to one
+    document. Returns the documents that failed, and those that a reindex port did
+    not copy yet.
+
+    Stops when several fail in a row, because then the index is probably down. The
+    order is random, so bad documents next to each other cannot hold back the same
+    documents on each pass."""
+    failed_ids: list[str] = []
+    port_missing_ids: list[str] = []
+    failures_in_row = 0
+    requests = random.sample(update_requests, len(update_requests))
+    for position, request in enumerate(requests):
+        try:
+            document_index.update([request])
+        except SecondaryIndexDocumentMissingError as e:
+            # Missing from a still-populating index (FUTURE, or the INSTANT-promoted
+            # primary) — defer rather than fail; the fully-populated index's write
+            # already committed in the pair.
+            port_missing_ids.extend(e.document_ids)
+        except Exception:
+            task_logger.exception(
+                f"Metadata write exceptioned: doc={request.document_ids[0]}"
+            )
+            failed_ids.extend(request.document_ids)
+            failures_in_row += 1
+            if failures_in_row < METADATA_SYNC_MAX_FAILURES_IN_ROW:
+                continue
+            for untried in requests[position + 1 :]:
+                failed_ids.extend(untried.document_ids)
+            break
+        failures_in_row = 0
+    return failed_ids, port_missing_ids
+
+
+def _sync_part(document_ids: list[str]) -> list[str]:
+    """Writes the current metadata of the documents to the index and marks the
+    written ones synced. Returns the documents whose index write failed."""
+    # Phase 1: read DB state, then release the connection — holding a pg
+    # transaction across the index I/O pins it for the full retry window
+    # and blocks other document writers.
+    with get_session_with_current_tenant() as db_session:
+        active_search_settings = get_active_search_settings(db_session)
+        primary_search_settings = active_search_settings.primary
+        # INSTANT reindex-port: the promoted primary is still backfilling. Flag it so
+        # an update to a not-yet-copied doc defers below instead of clearing needs_sync
+        # (which would let the create-only port reinstall a stale ACL). See update().
+        primary_backfill_in_progress = (
+            primary_search_settings.port_backfill_source_id is not None
+            and port_backfill_has_pending_work(db_session, primary_search_settings.id)
+        )
+        # Read before the metadata, so a change in between leaves the doc stale.
+        docs = get_documents_by_ids(db_session, document_ids)
+        synced_as_of = {
+            doc.id: doc.last_modified or datetime.now(timezone.utc) for doc in docs
+        }
+        update_requests = build_metadata_update_requests(db_session, docs)
+
+    if not update_requests:
+        return []
+
+    # Client construction can be slow, so it also stays outside the session.
+    document_index = get_default_document_index(
+        search_settings=primary_search_settings,
+        secondary_search_settings=active_search_settings.secondary,
+        primary_backfill_in_progress=primary_backfill_in_progress,
+    )
+
+    # Phase 2: document-index I/O — no DB connection held.
+    failed_ids, port_missing_ids = _write_documents(document_index, update_requests)
+
+    # Phase 3: write back to PG in a fresh transaction.
+    # update db last. Worst case = we crash right before this and
+    # the sync might repeat again later.
+    for document_id in failed_ids:
+        synced_as_of.pop(document_id)
+    with get_session_with_current_tenant() as db_session:
+        mark_documents_as_synced(
+            db_session,
+            synced_as_of,
+            # Defer only if the doc can still be ported; an INVALID/DELETING-only
+            # doc's flag would never clear -> swap deadlock, so mark it synced.
+            secondary_pending_ids=filter_document_ids_with_indexable_cc_pair(
+                db_session, port_missing_ids
+            ),
+        )
+
+    return failed_ids
+
+
+def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> bool:
+    """Syncs the documents and retries the ones that fail. Each failed try marks
+    them, so the check for stale documents sends them again if the retry is lost or
+    fails too."""
+    start = time.monotonic()
+    is_last_try = (
+        task.max_retries is not None and task.request.retries >= task.max_retries
+    )
+    failed_ids = document_ids
+    try:
+        r = get_redis_client(tenant_id=tenant_id)
+        task_id = str(task.request.id)
+        if is_dropped_metadata_sync_task(r, task_id):
+            task_logger.info(
+                f"Metadata sync task was dropped: docs={len(document_ids)}"
+            )
+            return True
+        with metadata_sync_task_running(r, task_id, document_ids):
+            failed_ids = _sync_documents_metadata(document_ids)
+        if failed_ids:
+            raise RuntimeError(f"{len(failed_ids)} documents failed to sync")
+        forget_metadata_sync_task(r, task_id)
+    except Exception as e:
+        task_logger.exception(
+            f"Metadata sync exceptioned: failed={len(failed_ids)} "
+            f"docs={len(document_ids)} first_failed={failed_ids[0]}"
+        )
+        # A failed write can have changed some chunks after an overlapping sync
+        # wrote and stamped the document.
+        try:
+            with get_session_with_current_tenant() as db_session:
+                mark_document_ids_for_sync(db_session, failed_ids)
+            forget_metadata_sync_task(
+                get_redis_client(tenant_id=tenant_id), str(task.request.id)
+            )
+        except Exception:
+            task_logger.exception("Could not mark the documents of a failed sync")
+
+        if is_last_try:
+            task_logger.error(
+                f"Metadata sync gave up: failed={len(failed_ids)} "
+                f"docs={len(document_ids)}"
+            )
+            raise
+
+        # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64
+        countdown = 2 ** (task.request.retries + 4)
+        retry_kwargs = (
+            {"document_ids": failed_ids, "tenant_id": tenant_id}
+            if len(failed_ids) < len(document_ids)
+            else None
+        )
+        # this will raise a celery exception
+        task.retry(exc=e, countdown=countdown, kwargs=retry_kwargs)
+
+    task_logger.info(
+        f"Metadata sync finished: docs={len(document_ids)} "
+        f"first_doc={document_ids[0]} elapsed={time.monotonic() - start:.2f}"
+    )
+    return True
+
+
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
     bind=True,
-    soft_time_limit=LIGHT_SOFT_TIME_LIMIT,
-    time_limit=LIGHT_TIME_LIMIT,
-    max_retries=3,
+    max_retries=METADATA_SYNC_MAX_RETRIES,
 )
 def document_index_metadata_sync_task(
     self: Task,
-    document_id: str,
+    document_id: str | None = None,
     *,
-    tenant_id: str,  # noqa: ARG001 — kept on the celery task signature
+    document_ids: list[str] | None = None,
+    tenant_id: str,
 ) -> bool:
-    start = time.monotonic()
+    """``document_id``: only in messages that the previous release queued.
 
-    completion_status = OnyxCeleryTaskCompletionStatus.UNDEFINED
-
-    try:
-        # Phase 1: read DB state, then release the connection — holding a pg
-        # transaction across the index I/O pins it for the full retry window
-        # and blocks other document writers.
-        update_request: MetadataUpdateRequest | None = None
-        doc_last_modified: datetime | None = None
-        with get_session_with_current_tenant() as db_session:
-            active_search_settings = get_active_search_settings(db_session)
-            primary_search_settings = active_search_settings.primary
-            secondary_search_settings = active_search_settings.secondary
-            # INSTANT reindex-port: the promoted primary is still backfilling. Flag it so
-            # an update to a not-yet-copied doc defers below instead of clearing needs_sync
-            # (which would let the create-only port reinstall a stale ACL). See update().
-            primary_backfill_in_progress = (
-                primary_search_settings.port_backfill_source_id is not None
-                and port_backfill_has_pending_work(
-                    db_session, primary_search_settings.id
-                )
-            )
-
-            doc = get_document(document_id, db_session)
-            if doc:
-                doc_last_modified = doc.last_modified
-
-                # document set sync
-                doc_sets = fetch_document_sets_for_document(document_id, db_session)
-                update_doc_sets: set[str] = set(doc_sets)
-
-                # User group sync
-                doc_access = get_access_for_document(
-                    document_id=document_id, db_session=db_session
-                )
-                source_types = get_document_source_types(
-                    db_session=db_session,
-                    document_ids=[document_id],
-                ).get(document_id)
-
-                update_request = MetadataUpdateRequest(
-                    document_ids=[document_id],
-                    doc_id_to_chunk_cnt={
-                        document_id: (
-                            doc.chunk_count if doc.chunk_count is not None else -1
-                        )
-                    },
-                    access=doc_access,
-                    cc_pair_ids=set(
-                        get_cc_pair_ids_for_documents(
-                            db_session=db_session, document_ids=[document_id]
-                        ).get(document_id, [])
-                    ),
-                    document_sets=update_doc_sets,
-                    boost=doc.boost,
-                    hidden=doc.hidden,
-                    source_types=source_types,
-                    created_at=doc.doc_created_at,
-                )
-
-        if update_request is None:
-            elapsed = time.monotonic() - start
-            task_logger.info(
-                f"doc={document_id} action=no_operation elapsed={elapsed:.2f}"
-            )
-            completion_status = OnyxCeleryTaskCompletionStatus.SKIPPED
-        else:
-            # Client construction can be slow, so it also stays outside the
-            # session.
-            document_index = get_default_document_index(
-                search_settings=primary_search_settings,
-                secondary_search_settings=secondary_search_settings,
-                primary_backfill_in_progress=primary_backfill_in_progress,
-            )
-
-            # Phase 2: document-index I/O — no DB connection held.
-            # Reindex-port: doc missing from a still-populating index (FUTURE, or the
-            # INSTANT-promoted primary) — defer rather than fail; the fully-populated
-            # index's write already committed in the pair.
-            port_index_missing = False
-            try:
-                # TODO(andrei): Previously there was a comment here saying
-                # it was ok if a doc did not exist in the document index. I
-                # don't agree with that claim, so keep an eye on this task
-                # to see if this raises.
-                document_index.update([update_request])
-            except SecondaryIndexDocumentMissingError:
-                task_logger.debug(
-                    f"doc={document_id} not in a still-porting index; deferring sync."
-                )
-                port_index_missing = True
-
-            # Phase 3: write back to PG in a fresh transaction.
-            # update db last. Worst case = we crash right before this and
-            # the sync might repeat again later.
-            # Defer only if the doc can still be ported; an INVALID/DELETING-only
-            # doc's flag would never clear -> swap deadlock, so mark it synced.
-            # The phase-1 watermark keeps a concurrently-modified doc stale.
-            with get_session_with_current_tenant() as db_session:
-                if port_index_missing and document_has_indexable_cc_pair(
-                    db_session, document_id
-                ):
-                    mark_document_synced_secondary_pending(
-                        document_id, db_session, synced_as_of=doc_last_modified
-                    )
-                else:
-                    mark_document_as_synced(
-                        document_id, db_session, synced_as_of=doc_last_modified
-                    )
-
-            elapsed = time.monotonic() - start
-            task_logger.info(f"doc={document_id} action=sync elapsed={elapsed:.2f}")
-            completion_status = OnyxCeleryTaskCompletionStatus.SUCCEEDED
-    except SoftTimeLimitExceeded:
-        task_logger.info(f"SoftTimeLimitExceeded exception. doc={document_id}")
-        completion_status = OnyxCeleryTaskCompletionStatus.SOFT_TIME_LIMIT
-    except Exception as e:
-        task_logger.exception(
-            f"document_index_metadata_sync_task exceptioned: doc={document_id}"
-        )
-
-        completion_status = OnyxCeleryTaskCompletionStatus.RETRYABLE_EXCEPTION
-        if self.max_retries is not None and self.request.retries >= self.max_retries:
-            completion_status = OnyxCeleryTaskCompletionStatus.NON_RETRYABLE_EXCEPTION
-
-        # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64
-        countdown = 2 ** (self.request.retries + 4)
-        self.retry(exc=e, countdown=countdown)  # this will raise a celery exception
-    finally:
-        task_logger.info(
-            f"document_index_metadata_sync_task completed: status={completion_status.value} doc={document_id}"
-        )
-
-    return completion_status == OnyxCeleryTaskCompletionStatus.SUCCEEDED
+    A worker of the previous release fails on ``document_ids``, which drains the
+    taskset. It would drop a task name that it does not know, and the fence would
+    stay."""
+    batch = document_ids or ([document_id] if document_id else [])
+    if not batch:
+        raise ValueError("A metadata sync task needs documents")
+    return _run_metadata_sync(self, batch, tenant_id)

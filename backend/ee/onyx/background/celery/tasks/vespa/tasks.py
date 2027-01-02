@@ -7,6 +7,7 @@ from ee.onyx.db.user_group import (
     prepare_user_group_for_deletion,
 )
 from onyx.background.celery.apps.app_base import task_logger
+from onyx.configs.constants import DOCUMENT_METADATA_SYNC_BATCH_SIZE
 from onyx.db.enums import SyncStatus, SyncType
 from onyx.db.sync_record import update_sync_record_status
 from onyx.redis.redis_usergroup import RedisUserGroup
@@ -42,7 +43,7 @@ def monitor_usergroup_taskset(
 
     count = r.scard(rug.taskset_key)
     task_logger.info(
-        f"User group sync progress: usergroup_id={usergroup_id} remaining={count} initial={initial_count}"
+        f"User group sync progress: usergroup_id={usergroup_id} remaining_tasks={count} docs={initial_count}"
     )
     if count > 0:
         update_sync_record_status(
@@ -50,7 +51,10 @@ def monitor_usergroup_taskset(
             entity_id=usergroup_id,
             sync_type=SyncType.USER_GROUP,
             sync_status=SyncStatus.IN_PROGRESS,
-            num_docs_synced=count,
+            # A task in the taskset can hold a full batch.
+            num_docs_synced=max(
+                0, initial_count - count * DOCUMENT_METADATA_SYNC_BATCH_SIZE
+            ),
         )
         return
 

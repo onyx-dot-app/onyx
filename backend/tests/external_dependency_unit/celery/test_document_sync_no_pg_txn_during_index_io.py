@@ -124,12 +124,11 @@ def test_concurrent_modification_during_index_io_stays_stale(
     db_session.expire_all()
     row = db_session.get(DbDocument, stale_document)
     assert row is not None
-    # synced up to the phase-1 watermark only...
-    assert row.last_synced == _LAST_MODIFIED
-    # ...so the concurrent bump keeps the doc eligible for another sync pass
+    # not stamped, so the doc stays eligible for another sync pass
+    assert row.last_synced is None
+    # moved again, so an overlapping sync that read the bump does not stamp it
     assert row.last_modified is not None
-    assert row.last_synced is not None
-    assert row.last_modified > row.last_synced
+    assert row.last_modified > bumped_last_modified
 
 
 def test_port_missing_doc_still_marked_synced_in_fresh_session(
