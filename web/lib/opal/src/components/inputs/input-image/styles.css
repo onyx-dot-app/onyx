@@ -21,14 +21,16 @@
 }
 
 /* Where the button shows, the image behind it blurs, inside its own round
-   clip: the blur of the locked chat input bar. */
+   clip: the blur of the locked chat input bar. The frame passes the blur down
+   in a variable, because a `:has()` rule with `*` as its target makes the
+   browser restyle the whole page on each DOM change. */
 .opal-input-image-frame > * {
   @apply transition-[filter] duration-150 motion-reduce:transition-none;
+  filter: var(--opal-input-image-filter, none);
 }
 .opal-input-image:is(:hover, :has(:focus-visible), [data-open]):not([data-busy])
-  > .opal-input-image-frame
-  > * {
-  @apply blur-xs;
+  > .opal-input-image-frame {
+  --opal-input-image-filter: blur(var(--blur-xs));
 }
 
 .opal-input-image-image {
