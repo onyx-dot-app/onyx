@@ -382,7 +382,7 @@ termination grace period is much shorter, so it ends running turns first
    the step limit. Restored roots and subagents have no `plugin_hooks`.
 6. `persist-once-per-model` **One final outcome per model.** A new way to end a
    response must resolve `ChatResponsePersistence.outcome` through `save`,
-   `save_failure`, `report_save_failure`, `report_worker_failure` or
+   `save_failure`, `report_stopped`, `report_save_failure`, `report_worker_failure` or
    `expire_save` (`UNCONFIRMED` after 30 s). When a worker raises or ends
    without an outcome, `_poll_responses` reports that model's error and cancels
    the whole turn. The control loop does not finish until each outcome is set.

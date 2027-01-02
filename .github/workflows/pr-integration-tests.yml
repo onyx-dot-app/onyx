@@ -139,6 +139,8 @@ jobs:
               - '.github/actions/login-ecr-pullthrough-cache/**'
             gateway:
               - 'backend/onyx/server/gateway/**'
+              - 'backend/ee/onyx/server/gateway/**'
+              - 'backend/onyx/server/stream_body.py'
               - 'backend/tests/integration/tests/gateway_clients/**'
             # The live connector suites call real third-party APIs, so they are
             # slow and share rate limits across all CI runs. PRs run each one

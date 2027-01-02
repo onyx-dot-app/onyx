@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Awaitable, Callable, Generator, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any, cast
@@ -66,6 +66,7 @@ from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationVie
 from onyx.server.settings.models import Settings
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.create import get_current_trace
+from tests.unit.ee.onyx.server.gateway.stream_reader import read_frames
 
 
 def _pat_request(token_scopes: list[Permission] | None) -> Request:
@@ -301,19 +302,21 @@ class _RaisingCloseLLM(_ConfigOnlyLLM):
 
 
 def _gateway_stream(llm: LitellmLLM):
-    return stream_bridge._run_bridged_stream(
-        gateway_api._stream_worker,
-        {
-            "llm": llm,
-            "flow": LLMFlow.LLM_GATEWAY,
-            "messages": [UserMessage(content="hello")],
-            "tools": None,
-            "tool_choice": None,
-            "structured_response_format": None,
-            "max_tokens": None,
-            "reasoning_effort": ReasoningEffort.AUTO,
-            "model": "1/test",
-        },
+    return read_frames(
+        stream_bridge._run_bridged_stream(
+            gateway_api._stream_worker,
+            {
+                "llm": llm,
+                "flow": LLMFlow.LLM_GATEWAY,
+                "messages": [UserMessage(content="hello")],
+                "tools": None,
+                "tool_choice": None,
+                "structured_response_format": None,
+                "max_tokens": None,
+                "reasoning_effort": ReasoningEffort.AUTO,
+                "model": "1/test",
+            },
+        )
     )
 
 
@@ -1552,20 +1555,22 @@ def _responses_stream_events(
         gateway_api, "llm_generation_span", return_value=nullcontext(span)
     ):
         frames = list(
-            stream_bridge._run_bridged_stream(
-                gateway_api._responses_stream_worker,
-                {
-                    "llm": llm,
-                    "flow": LLMFlow.LLM_GATEWAY,
-                    "messages": [UserMessage(content="hi")],
-                    "tools": tools,
-                    "tool_choice": None,
-                    "max_tokens": None,
-                    "reasoning_effort": ReasoningEffort.AUTO,
-                    "model": model,
-                    "response_id": response_id,
-                    "created_at": 100,
-                },
+            read_frames(
+                stream_bridge._run_bridged_stream(
+                    gateway_api._responses_stream_worker,
+                    {
+                        "llm": llm,
+                        "flow": LLMFlow.LLM_GATEWAY,
+                        "messages": [UserMessage(content="hi")],
+                        "tools": tools,
+                        "tool_choice": None,
+                        "max_tokens": None,
+                        "reasoning_effort": ReasoningEffort.AUTO,
+                        "model": model,
+                        "response_id": response_id,
+                        "created_at": 100,
+                    },
+                )
             )
         )
     return [json.loads(frame.removeprefix("data: ")) for frame in frames]
@@ -1836,23 +1841,25 @@ def test_responses_stream_validates_against_openai_sdk_models() -> None:
 def test_responses_stream_disconnect_closes_upstream_and_omits_completed() -> None:
     closed = threading.Event()
     with patch.object(gateway_api, "llm_generation_span", return_value=nullcontext()):
-        stream = stream_bridge._run_bridged_stream(
-            gateway_api._responses_stream_worker,
-            {
-                "llm": _StreamingLLM(closed),
-                "flow": LLMFlow.LLM_GATEWAY,
-                "messages": [UserMessage(content="hi")],
-                "tools": None,
-                "tool_choice": None,
-                "max_tokens": None,
-                "reasoning_effort": ReasoningEffort.AUTO,
-                "model": "1/test",
-                "response_id": "resp_gone",
-                "created_at": 100,
-            },
+        stream = read_frames(
+            stream_bridge._run_bridged_stream(
+                gateway_api._responses_stream_worker,
+                {
+                    "llm": _StreamingLLM(closed),
+                    "flow": LLMFlow.LLM_GATEWAY,
+                    "messages": [UserMessage(content="hi")],
+                    "tools": None,
+                    "tool_choice": None,
+                    "max_tokens": None,
+                    "reasoning_effort": ReasoningEffort.AUTO,
+                    "model": "1/test",
+                    "response_id": "resp_gone",
+                    "created_at": 100,
+                },
+            )
         )
         seen = [json.loads(next(stream).removeprefix("data: ")) for _ in range(2)]
-        cast(Generator[str, None, None], stream).close()
+        stream.close()
 
     assert closed.wait(timeout=2)
     assert seen[0]["type"] == "response.created"
@@ -1899,9 +1906,10 @@ async def test_handle_responses_request_streaming_returns_event_stream() -> None
 
         assert isinstance(result, StreamingResponse)
         assert result.media_type == "text/event-stream"
+        text = "".join([str(chunk) async for chunk in result.body_iterator])
         events = [
             json.loads(frame.removeprefix("data: "))
-            async for frame in result.body_iterator
+            for frame in text.split("\n\n")[:-1]
         ]
 
     # The invariant Codex enforces: no event may reference an unopened item.

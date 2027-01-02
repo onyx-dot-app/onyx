@@ -102,7 +102,9 @@ server tools, hosted tools, thinking signatures and encrypted reasoning.
 threads, and a span's ContextVar token cannot reset across contexts.
 `ee/onyx/server/gateway/stream_bridge.py:_run_bridged_stream` therefore starts
 one worker thread with `start_thread_with_context` and passes SSE frames
-through a queue. Each worker opens its trace and span inside that thread.
+through a queue. The response body (`onyx/server/stream_body.py:stream_body`)
+waits for that queue on the event loop, so a quiet stream holds no API thread.
+The queue holds 256 frames: a client that stops reading stops the worker. Each worker opens its trace and span inside that thread.
 `_stream_worker_guard` is the one teardown point. It emits a sanitized in-band
 error, drains trailing usage within a chunk and time limit, closes the
 upstream, and records the span.
