@@ -392,6 +392,36 @@ def test_only_stale_drafts_are_deleted(
     assert db_session.get(Credential, saved_id) is not None
 
 
+@pytest.mark.usefixtures("tenant_context", "validation")
+def test_a_draft_that_a_connector_uses_does_not_stop_the_cleanup(
+    db_session: Session, users: tuple[User, User]
+) -> None:
+    owner, _ = users
+    response = create_connector_with_credential(
+        _request(f"draft-create-{uuid4().hex[:8]}", credential_json={}),
+        user=owner,
+        db_session=db_session,
+    )
+    used_id = _paired_credential(db_session, response.data).id
+    stale_id = _draft(db_session, owner, {}).id
+    db_session.execute(
+        update(Credential)
+        .where(Credential.id.in_([used_id, stale_id]))
+        .values(
+            is_draft=True, time_updated=datetime.now(timezone.utc) - timedelta(days=30)
+        )
+    )
+    db_session.commit()
+
+    delete_stale_draft_credentials(
+        db_session, updated_before=datetime.now(timezone.utc) - timedelta(days=7)
+    )
+
+    db_session.expire_all()
+    assert db_session.get(Credential, stale_id) is None
+    assert db_session.get(Credential, used_id) is not None
+
+
 def test_a_create_needs_a_credential() -> None:
     with pytest.raises(PydanticValidationError):
         _request("name")

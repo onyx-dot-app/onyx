@@ -645,13 +645,16 @@ def delete_stale_draft_credentials(
     db_session: Session, updated_before: datetime
 ) -> int:
     """Deletes drafts last changed before ``updated_before``: accounts typed
-    into a connector form that was never submitted. Returns how many."""
+    into a connector form that was never submitted. Keeps a draft that a pair
+    uses, because its foreign key would fail the whole cleanup. Returns how
+    many."""
     credential_ids = list(
         db_session.scalars(
             select(Credential.id)
             .where(
                 Credential.is_draft,
                 Credential.time_updated < updated_before,
+                Credential.id.not_in(select(ConnectorCredentialPair.credential_id)),
             )
             .with_for_update(skip_locked=True)
         ).all()
