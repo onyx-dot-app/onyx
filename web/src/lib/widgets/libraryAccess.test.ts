@@ -4,7 +4,7 @@ import { WIDGET_LIBRARY_PATH } from "@onyx-ai/shared/widgets";
 
 // A visual's frame has an opaque origin, so its library requests carry no
 // session cookie.
-test.each(["chart.js", "frame.js", "mermaid-frame.js"])(
+test.each(["chart.js", "frame.js", "mermaid-frame.js", "dil-frame.js"])(
   "the proxy serves %s without a session",
   async (asset) => {
     const response = await proxy(

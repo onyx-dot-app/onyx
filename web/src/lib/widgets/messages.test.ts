@@ -20,6 +20,23 @@ describe("parseWidgetMessage", () => {
     ).toBeNull();
   });
 
+  test.each([
+    [{ type: "cardState", json: "[]" }, true],
+    [{ type: "cardState", json: 1 }, false],
+    [{ type: "csv", name: "chart.csv", text: "a,1" }, true],
+    [{ type: "csv", name: "chart.csv", text: "a,1", keyboard: true }, true],
+    [{ type: "csv", name: "../chart.csv", text: "a,1" }, false],
+    [{ type: "csv", name: "chart.csv" }, false],
+  ])("reads the card message %j: %s", (data, valid) => {
+    expect(
+      parseWidgetMessage(
+        { source: frame, origin: "null", data: { ...data, secret: SECRET } },
+        frame,
+        SECRET
+      )
+    ).toEqual(valid ? data : null);
+  });
+
   test("refuses a message from another source or origin", () => {
     const data = { type: "ready", secret: SECRET };
     expect(

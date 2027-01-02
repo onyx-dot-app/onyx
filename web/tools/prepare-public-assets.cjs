@@ -91,6 +91,16 @@ if (require.main === module) {
   );
   const mermaid = path.join(widgetLibs, "mermaid-frame.js");
   writeFileSync(mermaid, runtime + readFileSync(mermaid, "utf8"));
+  // The mobile app's frame for DIL answer cards.
+  const cards = execFileSync(
+    "bun",
+    ["run", path.join(__dirname, "dilFrame.ts")],
+    {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }
+  );
+  writeFileSync(path.join(widgetLibs, "dil-frame.js"), runtime + cards);
 
   const iconStyles = widgetLibrarySource(WIDGET_ICONS.styles);
   const iconFonts = path.join(widgetLibs, WIDGET_ICONS.fonts);

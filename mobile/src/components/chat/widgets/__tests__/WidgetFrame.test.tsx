@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Alert } from "react-native";
+import { Alert, Platform, Share } from "react-native";
 import { toast } from "@/hooks/useToast";
 import { openUrl } from "@/chat/openSource";
+import { DilCard } from "../DilCard";
 import { MermaidCard } from "../MermaidCard";
 import { VisualCard } from "../VisualCard";
 import { WidgetSendContext } from "../WidgetSendContext";
@@ -31,6 +32,18 @@ jest.mock("react-native-webview", () => {
 const mockInstance = jest.fn(() => "https://chat.example/team/onyx/");
 jest.mock("@/state/session", () => ({
   getStoredServerUrl: () => mockInstance(),
+}));
+const mockWrite = jest.fn();
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: "file:///cache" },
+  File: class {
+    uri: string;
+    constructor(directory: string, name: string) {
+      this.uri = `${directory}/${name}`;
+    }
+    create() {}
+    write = mockWrite;
+  },
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "test-secret") }));
 jest.mock("@/chat/openSource", () => ({ openUrl: jest.fn() }));
@@ -166,6 +179,29 @@ test("diagram errors and the code toggle expose the original source", () => {
   message({ type: "error" });
   expect(screen.getByText(/Could not display/)).toBeTruthy();
   expect(screen.getByText(/flowchart/)).toBeTruthy();
+});
+
+test("a card loads the card frame and shows its source when it cannot draw", async () => {
+  const code = '<card title="Loan"><metric label="Rate" value={5}/></card>';
+  render(<DilCard code={code} cacheKey="card" />);
+  expect(frame().props.accessibilityLabel).toBe("Loan");
+  const html = frame().props.source.html;
+  expect(html).toContain("/widget-libs/dil-frame.js");
+  expect(html).toContain("'wasm-unsafe-eval'");
+  message({ type: "error" });
+  expect(screen.getByText(/Could not display this card/)).toBeTruthy();
+  expect(screen.getByText(code)).toBeTruthy();
+  mockCopy.mockResolvedValueOnce(true);
+  await act(async () => {
+    fireEvent.press(screen.getByText("Copy"));
+  });
+  expect(mockCopy).toHaveBeenCalledWith(code);
+});
+
+test("a card that the model still writes shows no frame", () => {
+  render(<DilCard code="" cacheKey="card" pending />);
+  expect(screen.getByText("Drawing")).toBeTruthy();
+  expect(screen.queryByTestId("frame")).toBeNull();
 });
 
 test("expanding enables zoom and scrolling only in the viewer", () => {
@@ -311,4 +347,81 @@ test("keeps delimiters in the instance path out of policy and script syntax", ()
     ),
   ).toBe(true);
   expect(html.includes("a;b,it's&x")).toBe(false);
+});
+
+const DIL = '<card title="Loan"><metric label="Rate" value={5}/></card>';
+
+test("a card keeps its values between the answer and full screen", () => {
+  render(<DilCard code={DIL} cacheKey="card" question="Is it $5k?" />);
+  const html = () =>
+    screen
+      .getAllByTestId("frame", { includeHiddenElements: true })
+      .map((view) => String(view.props.source.html));
+  expect(html()[0]).toContain('"question":"Is it $5k?"');
+  message({ type: "cardState", json: '[["seats",2]]' });
+  const inline = frame();
+  fireEvent.press(screen.getByLabelText("Expand"));
+  expect(html()[1]).toContain(JSON.stringify('[["seats",2]]'));
+  const full = screen.getAllByTestId("frame", {
+    includeHiddenElements: true,
+  })[1]!;
+  fireEvent(full, "message", {
+    nativeEvent: {
+      data: JSON.stringify({
+        secret: "test-secret",
+        type: "cardState",
+        json: '[["seats",3]]',
+      }),
+    },
+  });
+  fireEvent.press(screen.getByLabelText("Close"));
+  expect(frame()).not.toBe(inline);
+  expect(html()[0]).toContain(JSON.stringify('[["seats",3]]'));
+});
+
+test.each<["ios" | "android", object]>([
+  ["ios", { url: "file:///cache/chart.csv" }],
+  ["android", { title: "chart.csv", message: "a,1" }],
+])("a card's data opens the share sheet on %s", async (os, shared) => {
+  const platform = jest.replaceProperty(Platform, "OS", os);
+  const share = jest
+    .spyOn(Share, "share")
+    .mockResolvedValue({ action: "sharedAction" });
+  const csv = { type: "csv", name: "chart.csv", text: "a,1" };
+  const view = render(card());
+  fireEvent(frame(), "touchEnd");
+  message(csv);
+  expect(share).not.toHaveBeenCalled();
+  view.unmount();
+  render(<DilCard code={DIL} cacheKey="card" />);
+  message(csv);
+  expect(share).not.toHaveBeenCalled();
+  fireEvent(frame(), "touchEnd");
+  await act(async () => message(csv));
+  expect(share).toHaveBeenCalledWith(shared);
+  if (os === "ios") expect(mockWrite).toHaveBeenCalledWith("a,1");
+  platform.restore();
+});
+
+test("shares the data of a chart with long labels", async () => {
+  const share = jest
+    .spyOn(Share, "share")
+    .mockResolvedValue({ action: "sharedAction" });
+  render(<DilCard code={DIL} cacheKey="card" />);
+  fireEvent(frame(), "touchEnd");
+  await act(async () =>
+    message({ type: "csv", name: "chart.csv", text: "x".repeat(240 * 2048) }),
+  );
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
+test("says when the data cannot be shared", async () => {
+  jest.spyOn(Share, "share").mockRejectedValue(new Error("denied"));
+  const error = jest.spyOn(toast, "error");
+  render(<DilCard code={DIL} cacheKey="card" />);
+  fireEvent(frame(), "touchEnd");
+  await act(async () =>
+    message({ type: "csv", name: "chart.csv", text: "a,1" }),
+  );
+  expect(error).toHaveBeenCalled();
 });

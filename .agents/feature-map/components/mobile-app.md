@@ -122,15 +122,21 @@ server is idle. The device never marks a card rejected by itself.
 **Visuals and diagrams.** `chat/messageProcessor.ts` collects `show_widget`
 argument deltas by placement in `widgets`. Direct calls and guide calls have
 no timeline step. `MessageRow` places visuals by turn with `orderCardsByTurn`.
-`MessageTextRenderer` uses the Markdown syntax tree in `chat/splitMermaid.ts` to
-separate closed top-level Mermaid fences and preserve reference links across cards.
+`MessageTextRenderer` uses the Markdown syntax tree in `chat/splitFences.ts` to
+separate closed top-level Mermaid and `dil` fences and preserve reference links across cards.
+`components/chat/widgets/DilCard.tsx` draws a `dil` answer card with the server's
+`/widget-libs/dil-frame.js`, the web card renderer. An open `dil` fence shows `Drawing` while the answer
+streams. The document carries the user's question, for the dollar-scale check. The frame sends each change of
+a control (`cardState`), and `VisualCard` gives the last values to the next document, so the controls in the answer and in the
+full screen view agree. A chart's zoom, hidden series and table view stay in one document. `Download CSV` sends `csv`, which opens the share sheet: a file on iOS, text on Android.
 Web and mobile use `parseCodeFence` to read fence languages and file names.
 `components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
 Web and mobile use the same `@onyx-ai/shared/widgets` document and message
 contract. The runtime, libraries and policy use `widget-libs/` under the
 instance URL, including its path prefix. Only API calls add the API prefix.
 Expo web points readers to the web app. If the server lacks the frame runtime,
-the native app links to the web app for visuals and shows the source for Mermaid diagrams.
+the native app links to the web app for visuals and shows the source for Mermaid diagrams
+and answer cards.
 On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
 A link in an answer opens in the in-app browser

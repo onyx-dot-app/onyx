@@ -357,6 +357,30 @@ test("a native document reports a missing runtime without writing the visual", (
   expect(write).not.toHaveBeenCalled();
 });
 
+test.each([
+  ["mermaid", "mermaid-frame.js", false],
+  ["dil", "dil-frame.js", true],
+] as const)(
+  "a %s document loads %s and allows WebAssembly only for cards",
+  (diagram, library, wasm) => {
+    const doc = parse(
+      buildWidgetDocument({
+        ...FULL,
+        code: "<card/>",
+        theme: THEME,
+        assetBase: ORIGIN,
+        native: true,
+        diagram,
+      })
+    );
+    expect(doc.scripts[0]!.getAttribute("src")).toBe(
+      `${ORIGIN}/widget-libs/${library}`
+    );
+    expect(policyOf(doc)?.includes("'wasm-unsafe-eval'")).toBe(wasm);
+    expect(doc.body.innerHTML).toBe("");
+  }
+);
+
 describe("the page look", () => {
   // The frame's runtime, as the build writes it to /widget-libs/frame.js.
   function frameStyle(init: { page: boolean }): string {

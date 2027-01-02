@@ -25,6 +25,9 @@ export const PAGE_DATA_VALUE_MAX_CHARACTERS = 5 * 1024 * 1024;
 /** A name of a hosted page's data request, as the server checks it. */
 export const PAGE_REQUEST_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
+/** A plain file name, never a path. */
+const CSV_NAME = /^[\w-]{1,64}\.csv$/;
+
 /** A hosted page's call of one of its data requests, by name. The answer
  * carries its `id`, which the page counts with those of its saved data. */
 export interface PageRequestCall {
@@ -58,6 +61,10 @@ export type WidgetMessage =
   | { type: "leaving" }
   | { type: "error" }
   | { type: "unavailable" }
+  /** The values that the user set in an answer card, as the frame wrote them. */
+  | { type: "cardState"; json: string }
+  /** A chart's data, for the app to save. */
+  | { type: "csv"; name: string; text: string; keyboard?: true }
   | { type: "prompt"; text: string; keyboard?: true }
   | { type: "link"; url: string; keyboard?: true };
 
@@ -167,6 +174,21 @@ export function parseWidgetPayload(
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
         return null;
       return { type: "link", url: parsed.href, ...keyboard };
+    }
+    case "cardState": {
+      const { json } = fields;
+      return hasKeys("type", "json") && typeof json === "string"
+        ? { type: "cardState", json }
+        : null;
+    }
+    case "csv": {
+      const { name, text } = fields;
+      return hasKeys("type", "name", "text", ...Object.keys(keyboard)) &&
+        typeof name === "string" &&
+        CSV_NAME.test(name) &&
+        typeof text === "string"
+        ? { type: "csv", name, text, ...keyboard }
+        : null;
     }
     case "listData": {
       const { id } = fields;

@@ -784,8 +784,9 @@
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
   omit this guidance. The [[mobile-app]] renders closed top-level Mermaid
-  fences in a WebView. Open and nested fences stay in Markdown. If a
-  diagram fails to render, the app shows its source.
+  and `dil` fences in a WebView. Nested fences and open Mermaid fences stay in Markdown; an open `dil`
+  fence shows `Drawing` while the answer streams. If a
+  diagram or a card fails to render, the app shows its source.
 - **A user sees a visual that the model drew.** A `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
@@ -852,7 +853,8 @@
   Mermaid's theme also reads. The guide call (`widget_guide_start`) is a
   silent setup call: its group is in `steplessGroupKeys` too, so the
   timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` builds the runtime
-  for both clients and a second bundle for mobile diagrams. It copies the
+  for both clients and two bundles for mobile: diagrams (`/widget-libs/mermaid-frame.js`) and answer cards
+  (`/widget-libs/dil-frame.js`). It copies the
   Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
   folder of the web app's public files before `dev` and `build`;
   `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`
