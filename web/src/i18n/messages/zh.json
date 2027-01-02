@@ -16368,7 +16368,8 @@
         "title": "角色",
         "other": {
           "placeholder": "输入您的职位",
-          "title": "您的工作"
+          "title": "您的工作",
+          "description": "请用您自己的话描述您的职位。"
         }
       },
       "photo": {

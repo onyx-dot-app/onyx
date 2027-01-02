@@ -16368,7 +16368,8 @@
         "title": "Função",
         "other": {
           "placeholder": "Digite seu cargo",
-          "title": "Seu trabalho"
+          "title": "Seu trabalho",
+          "description": "Descreva seu cargo com suas próprias palavras."
         }
       },
       "photo": {
