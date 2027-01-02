@@ -312,8 +312,8 @@ def test_count_tokens_chunked_matches_single_call() -> None:
 
 
 def test_count_tokens_large_text_is_chunked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Text exceeding _ENCODE_CHUNK_SIZE should be split into multiple encode calls."""
-    monkeypatch.setattr(nlp_utils, "_ENCODE_CHUNK_SIZE", 100)
+    """Text exceeding ENCODE_CHUNK_SIZE should be split into multiple encode calls."""
+    monkeypatch.setattr(nlp_utils, "ENCODE_CHUNK_SIZE", 100)
     tokenizer = _Tokenizer()
     text = "a" * 250
     # _Tokenizer returns 1 token per char, so total should be 250
@@ -324,7 +324,7 @@ def test_count_tokens_with_token_limit_exits_early(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When token_limit is set and exceeded, count_tokens should stop early."""
-    monkeypatch.setattr(nlp_utils, "_ENCODE_CHUNK_SIZE", 100)
+    monkeypatch.setattr(nlp_utils, "ENCODE_CHUNK_SIZE", 100)
 
     encode_call_count = 0
     original_tokenizer = _Tokenizer()
@@ -358,7 +358,7 @@ def test_count_tokens_with_token_limit_not_exceeded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When token_limit is set but not exceeded, all chunks are encoded."""
-    monkeypatch.setattr(nlp_utils, "_ENCODE_CHUNK_SIZE", 100)
+    monkeypatch.setattr(nlp_utils, "ENCODE_CHUNK_SIZE", 100)
     tokenizer = _Tokenizer()
     text = "a" * 250
     result = count_tokens(text, tokenizer, token_limit=1000)
@@ -369,7 +369,7 @@ def test_count_tokens_no_limit_encodes_all_chunks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Without token_limit, all chunks are encoded regardless of count."""
-    monkeypatch.setattr(nlp_utils, "_ENCODE_CHUNK_SIZE", 100)
+    monkeypatch.setattr(nlp_utils, "ENCODE_CHUNK_SIZE", 100)
     tokenizer = _Tokenizer()
     text = "a" * 500
     result = count_tokens(text, tokenizer)
@@ -382,11 +382,11 @@ def test_categorize_early_exits_tokenization_for_large_text(
     """Large text files should be rejected via early-exit tokenization
     without encoding all chunks."""
     _patch_common_dependencies(monkeypatch, upload_size_mb=1000, token_threshold_k=1)
-    # token_threshold = 1000; _ENCODE_CHUNK_SIZE = 100 → text of 500 chars = 5 chunks
+    # token_threshold = 1000; ENCODE_CHUNK_SIZE = 100 → text of 500 chars = 5 chunks
     # Should stop after 2nd chunk (200 tokens > 1000? No... need 1 token per char)
     # With _Tokenizer: 1 token per char. threshold=1000, chunk=100 → need 11 chunks
     # Let's use a bigger text
-    monkeypatch.setattr(nlp_utils, "_ENCODE_CHUNK_SIZE", 100)
+    monkeypatch.setattr(nlp_utils, "ENCODE_CHUNK_SIZE", 100)
     large_text = "x" * 5000  # 5000 tokens, threshold 1000
     monkeypatch.setattr(utils, "extract_file_text", lambda **_kwargs: large_text)
 

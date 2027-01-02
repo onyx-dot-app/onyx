@@ -1,7 +1,5 @@
 import sys
 
-from chonkie import SentenceChunker
-
 from onyx.configs.app_configs import (
     AVERAGE_SUMMARY_EMBEDDINGS,
     BLURB_SIZE,
@@ -17,10 +15,11 @@ from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
 )
 from onyx.connectors.models import IndexingDocument
 from onyx.indexing.chunking import DocumentChunker, extract_blurb
+from onyx.indexing.chunking.sentence_splitter import LinearSentenceChunker
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.indexing.models import DocAwareChunk
 from onyx.llm.utils import MAX_CONTEXT_TOKENS
-from onyx.natural_language_processing.utils import BaseTokenizer
+from onyx.natural_language_processing.utils import BaseTokenizer, count_tokens_up_to
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import DOC_EMBEDDING_CONTEXT_SIZE
 
@@ -176,14 +175,14 @@ class Chunker:
                     sentence_token_counts[text] = count
             return count
 
-        self.blurb_splitter = SentenceChunker(
+        self.blurb_splitter = LinearSentenceChunker(
             tokenizer_or_token_counter=token_counter,
             chunk_size=blurb_size,
             chunk_overlap=0,
             return_type="texts",
         )
 
-        self.chunk_splitter = SentenceChunker(
+        self.chunk_splitter = LinearSentenceChunker(
             tokenizer_or_token_counter=token_counter,
             chunk_size=chunk_token_limit,
             chunk_overlap=chunk_overlap,
@@ -191,7 +190,7 @@ class Chunker:
         )
 
         self.mini_chunk_splitter = (
-            SentenceChunker(
+            LinearSentenceChunker(
                 tokenizer_or_token_counter=token_counter,
                 chunk_size=mini_chunk_size,
                 chunk_overlap=0,
@@ -241,16 +240,14 @@ class Chunker:
             metadata_tokens = 0
 
         single_chunk_fits = True
-        doc_token_count = 0
         if self.enable_contextual_rag:
-            doc_content = document.get_text_content()
-            tokenized_doc = self.tokenizer.tokenize(doc_content)
-            doc_token_count = len(tokenized_doc)
-
             # check if doc + title + metadata fits in a single chunk. If so, no need for contextual RAG
+            doc_token_limit = self.chunk_token_limit - title_tokens - metadata_tokens
             single_chunk_fits = (
-                doc_token_count + title_tokens + metadata_tokens
-                <= self.chunk_token_limit
+                count_tokens_up_to(
+                    document.get_text_content(), self.tokenizer, doc_token_limit
+                )
+                <= doc_token_limit
             )
 
         context_size = 0

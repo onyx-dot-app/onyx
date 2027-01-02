@@ -11,8 +11,11 @@ from onyx.indexing.chunking.section_chunker import (
     SectionChunkerOutput,
 )
 from onyx.natural_language_processing.utils import (
+    ENCODE_CHUNK_SIZE,
     BaseTokenizer,
+    count_joined_tokens,
     count_tokens,
+    count_tokens_up_to,
     split_text_by_tokens,
 )
 from onyx.utils.text_processing import clean_text, shared_precompare_cleanup
@@ -41,7 +44,9 @@ class TextChunker(SectionChunker):
     ) -> SectionChunkerOutput:
         section_text = clean_text(str(section.text or ""))
         section_link = section.link or ""
-        section_token_count = len(self.tokenizer.encode(section_text))
+        section_token_count = count_tokens_up_to(
+            section_text, self.tokenizer, content_token_limit
+        )
 
         if section_token_count > content_token_limit:
             return self._handle_oversized_section(
@@ -51,20 +56,34 @@ class TextChunker(SectionChunker):
                 content_token_limit=content_token_limit,
             )
 
-        current_token_count = count_tokens(accumulator.text, self.tokenizer)
+        current_token_count = accumulator.token_count
+        if current_token_count is None:
+            current_token_count = count_tokens(accumulator.text, self.tokenizer)
         next_section_tokens = self.section_separator_token_count + section_token_count
 
-        if next_section_tokens + current_token_count <= content_token_limit:
-            offset = len(shared_precompare_cleanup(accumulator.text))
-            new_text = accumulator.text
-            if new_text:
-                new_text += SECTION_SEPARATOR
-            new_text += section_text
+        if (
+            accumulator.text
+            and next_section_tokens + current_token_count <= content_token_limit
+        ):
+            offset = accumulator.cleaned_length
+            if offset is None:
+                offset = len(shared_precompare_cleanup(accumulator.text))
             return SectionChunkerOutput(
                 payloads=[],
                 accumulator=AccumulatorState(
-                    text=new_text,
+                    text=accumulator.text + SECTION_SEPARATOR + section_text,
                     link_offsets={**accumulator.link_offsets, offset: section_link},
+                    token_count=count_joined_tokens(
+                        head=accumulator.text,
+                        head_tokens=current_token_count,
+                        separator=SECTION_SEPARATOR,
+                        tail=section_text,
+                        tail_tokens=section_token_count,
+                        tokenizer=self.tokenizer,
+                    ),
+                    # The cleanup removes the separator and nothing spans it.
+                    cleaned_length=offset
+                    + len(shared_precompare_cleanup(section_text)),
                 ),
             )
 
@@ -73,6 +92,13 @@ class TextChunker(SectionChunker):
             accumulator=AccumulatorState(
                 text=section_text,
                 link_offsets={0: section_link},
+                # The next section compares count_tokens, which cuts longer text into
+                # slices and can give another count.
+                token_count=(
+                    section_token_count
+                    if len(section_text) <= ENCODE_CHUNK_SIZE
+                    else None
+                ),
             ),
         )
 

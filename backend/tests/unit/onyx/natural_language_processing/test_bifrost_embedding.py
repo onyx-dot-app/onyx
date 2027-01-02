@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Iterator
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -354,7 +355,7 @@ def test_sdk_providers_still_require_a_key() -> None:
 def _fake_encoding_for_model(model_name: str) -> object:
     if "/" in model_name:
         raise KeyError(model_name)
-    return object()
+    return SimpleNamespace(name="fake")
 
 
 @pytest.mark.parametrize(
