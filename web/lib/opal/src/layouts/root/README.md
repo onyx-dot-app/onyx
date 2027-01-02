@@ -14,8 +14,9 @@ footer.
 Full-viewport flex row that wraps all other `RootLayout` primitives.
 
 Mounting it locks the document: `html`/`body` get `height: 100%; overflow: hidden`
-(via `:has()`), the frame anchors itself at `h-dvh overflow-hidden`, and
-`MainContent` becomes the app's one scroller. The sidebar and panels are planted —
+(via the `data-opal-root-layout` attribute that `Root` sets on `<html>`), the
+frame anchors itself at `h-dvh overflow-hidden`, and `MainContent` becomes the
+app's one scroller. Mount one `Root` at a time. The sidebar and panels are planted —
 nothing that grows inside a page can scroll them out of view. Surfaces that do not
 mount the frame (auth, error pages) keep normal document scrolling.
 
