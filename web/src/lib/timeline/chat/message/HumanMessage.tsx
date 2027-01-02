@@ -23,6 +23,7 @@ import {
   SvgSparkle,
 } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { MESSAGE_TOOLBAR_LEAD } from "@/lib/chat/layout";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
@@ -377,25 +378,28 @@ const HumanMessage = React.memo(function HumanMessage({
         justifyContent="start"
         alignItems="end"
         height="fit"
-        gap={0}
+        gap={MESSAGE_TOOLBAR_LEAD}
         className="relative"
       >
-        <MessageNavigation
-          speaker="user"
-          actionsId={hasActions ? actionsId : undefined}
-        />
-        <FileDisplay
-          files={files || []}
-          setPresentingDocument={setPresentingDocument}
-        />
-        {/* Files sent with no text have no bubble. */}
-        {hasText && (
-          <HumanMessageBubble
-            content={content}
-            mentions={mentions}
-            findKey={chatFindTextKey("user", nodeId)}
+        {/* The body. */}
+        <Section justifyContent="start" alignItems="end" height="fit" gap={0}>
+          <MessageNavigation
+            speaker="user"
+            actionsId={hasActions ? actionsId : undefined}
           />
-        )}
+          <FileDisplay
+            files={files || []}
+            setPresentingDocument={setPresentingDocument}
+          />
+          {/* Files sent with no text have no bubble. */}
+          {hasText && (
+            <HumanMessageBubble
+              content={content}
+              mentions={mentions}
+              findKey={chatFindTextKey("user", nodeId)}
+            />
+          )}
+        </Section>
         <MessageFooter
           align="end"
           timeSent={timeSent}

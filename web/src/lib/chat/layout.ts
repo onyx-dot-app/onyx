@@ -58,7 +58,7 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
  * of one message ends 4rem above the body of the next, within a turn and
  * between turns:
  *
- *   0.5rem    the lead between the body and its toolbar
+ *   0.5rem    `MESSAGE_TOOLBAR_LEAD`, between the body and its toolbar
  *   1.75rem   the toolbar, by the height of its buttons
  *   1.75rem   `MESSAGE_GAP`, the space after it
  *
@@ -78,12 +78,14 @@ export const MESSAGE_GAP_UNDO_CLASS = "-mb-7";
 /** The room of a toolbar that is not drawn: the lead and the toolbar. */
 export const MESSAGE_TOOLBAR_SLOT = "h-9 shrink-0";
 
-/** The lead above the toolbar and its inset from the message's edge, as
- * padding in logical classes, by side: a reply or a notice (start), the
- * user's message (end). */
+/** The gap of the column that holds a message's body and its toolbar. */
+export const MESSAGE_TOOLBAR_LEAD = 2;
+
+/** The toolbar's inset from the message's edge, as padding in logical
+ * classes, by side: a reply or a notice (start), the user's message (end). */
 export const MESSAGE_TOOLBAR_BAND = {
-  start: "w-fit pt-2 ps-2",
-  end: "w-fit pt-2 pe-2",
+  start: "w-fit ps-2",
+  end: "w-fit pe-2",
 } as const;
 
 /** Both message toolbars: a row of Opal's md controls, as tall as they are.

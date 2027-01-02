@@ -4,6 +4,7 @@ import { type ReactNode, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { MESSAGE_TOOLBAR_LEAD } from "@/lib/chat/layout";
 import { SvgArrowUpRight } from "@opal/icons";
 import { PacketType, StopReason } from "@/app/app/services/streamingModels";
 import type { CitationMap } from "@/app/app/types";
@@ -153,56 +154,59 @@ export default function MentionAnswerBlock({
     <Section
       alignItems="stretch"
       justifyContent="start"
-      gap={0}
+      gap={MESSAGE_TOOLBAR_LEAD}
       height="fit"
       data-testid="mention-answer"
       data-agent-id={answer.agentId ?? undefined}
     >
-      <AnswerAgentLabel agent={agent} />
-      {answer.textCalls.map((call) => (
-        <div
-          key={call.subTurnIndex}
-          className="overflow-x-visible focus:outline-hidden select-text cursor-text"
-          onCopy={handleCopy}
-        >
-          <RendererComponent
-            packets={call.packets}
-            nestedCalls={NO_CALLS}
-            chatState={ownChatState}
-            messageNodeId={nodeId}
-            onComplete={DONE}
-            animate={animate && !call.complete}
-            stopPacketSeen={stopPacketSeen || call.complete}
-            stopReason={stopReason}
+      {/* The body. */}
+      <Section alignItems="stretch" justifyContent="start" gap={0} height="fit">
+        <AnswerAgentLabel agent={agent} />
+        {answer.textCalls.map((call) => (
+          <div
+            key={call.subTurnIndex}
+            className="overflow-x-visible focus:outline-hidden select-text cursor-text"
+            onCopy={handleCopy}
           >
-            {(results) => (
-              <>
-                {results.map((result, index) => (
-                  <div key={index}>{result.content}</div>
-                ))}
-              </>
-            )}
-          </RendererComponent>
-        </div>
-      ))}
-      {answer.failed ? (
-        <Text
-          as="p"
-          font="secondary-body"
-          color="status-error-05"
-          data-testid="mention-answer-error"
-        >
-          {t("failed", { name: agent.name })}
-        </Text>
-      ) : (
-        !text && (
-          <Text as="p" font="secondary-body" color="text-03">
-            {tStatus(
-              !ended ? "running" : answer.answered ? "completed" : "stopped"
-            )}
+            <RendererComponent
+              packets={call.packets}
+              nestedCalls={NO_CALLS}
+              chatState={ownChatState}
+              messageNodeId={nodeId}
+              onComplete={DONE}
+              animate={animate && !call.complete}
+              stopPacketSeen={stopPacketSeen || call.complete}
+              stopReason={stopReason}
+            >
+              {(results) => (
+                <>
+                  {results.map((result, index) => (
+                    <div key={index}>{result.content}</div>
+                  ))}
+                </>
+              )}
+            </RendererComponent>
+          </div>
+        ))}
+        {answer.failed ? (
+          <Text
+            as="p"
+            font="secondary-body"
+            color="status-error-05"
+            data-testid="mention-answer-error"
+          >
+            {t("failed", { name: agent.name })}
           </Text>
-        )
-      )}
+        ) : (
+          !text && (
+            <Text as="p" font="secondary-body" color="text-03">
+              {tStatus(
+                !ended ? "running" : answer.answered ? "completed" : "stopped"
+              )}
+            </Text>
+          )
+        )}
+      </Section>
       {ended && !hideFooter && (text || openWork || turnControls) && (
         <MessageFooter
           alwaysShow={alwaysShowFooter}

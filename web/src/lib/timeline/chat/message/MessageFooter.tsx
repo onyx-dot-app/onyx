@@ -85,7 +85,8 @@ export default function MessageFooter({
       variant="appear-on-hover"
       revealed={alwaysShow}
     >
-      {/* In the flow, under the body, after the lead. */}
+      {/* In the flow, under the body. The column that holds both sets the
+          lead between them, as its gap. */}
       <div className={MESSAGE_TOOLBAR_BAND[align]}>
         <Section
           flexDirection="row"

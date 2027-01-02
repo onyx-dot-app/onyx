@@ -20,6 +20,7 @@ import {
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { salesHandoffParts } from "@/lib/playground-sales/utils";
 import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
+import { MESSAGE_TOOLBAR_LEAD } from "@/lib/chat/layout";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { useTranslations } from "next-intl";
 import { useIsSharedChat } from "@/lib/chat/hooks";
@@ -351,7 +352,7 @@ export function ErrorBanner({
 
   return (
     <Hoverable.Root group="message">
-      <div className="relative w-full">
+      <Section alignItems="stretch" gap={MESSAGE_TOOLBAR_LEAD} height="fit">
         <ErrorCard {...card} />
         <MessageFooter timeSent={timeSent} alwaysShow={alwaysShowFooter}>
           {canRegenerate && (
@@ -366,7 +367,7 @@ export function ErrorBanner({
             />
           )}
         </MessageFooter>
-      </div>
+      </Section>
     </Hoverable.Root>
   );
 }
