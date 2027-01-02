@@ -60,8 +60,8 @@ resource "onyx_llm_provider" "test" {
     { name = "gpt-6-luna" },
     {
       name                = "gpt-6-sol"
-      is_visible          = false
-      custom_display_name = "Cheap GPT-6 Astra"
+      is_enabled          = false
+      display_name        = "Cheap GPT-6 Astra"
 
       reasoning_effort_max     = "high"
       reasoning_effort_default = "low"
@@ -73,6 +73,8 @@ resource "onyx_llm_provider" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckTypeSetElemNestedAttrs("onyx_llm_provider.test", "model_configurations.*", map[string]string{
 						"name":                     "gpt-6-sol",
+						"is_enabled":               "false",
+						"is_visible":               "false",
 						"reasoning_effort_max":     "high",
 						"reasoning_effort_default": "low",
 						"temperature_default":      "0.5",

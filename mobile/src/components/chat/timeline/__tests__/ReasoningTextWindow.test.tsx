@@ -24,7 +24,6 @@ jest.mock("@/components/chat/StreamingMarkdown", () => ({
   },
 }));
 
-// The "View full text" Button navigates via expo-router's `router`.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 const DISPLAYED = "the body";
@@ -73,7 +72,6 @@ describe("ReasoningTextWindow", () => {
       renderWindow(true);
       const scroll = windowScroll();
       const scrollToEnd = jest.fn();
-      // The ref target is the same instance the component holds.
       scroll.instance.scrollToEnd = scrollToEnd;
       growContentTo(500);
       expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });

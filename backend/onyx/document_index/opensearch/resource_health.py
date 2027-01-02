@@ -11,7 +11,6 @@ from onyx.document_index.opensearch.constants import (
 )
 from onyx.document_index.opensearch.models import (
     NodesResourceStats,
-    ResourceHealth,
     ResourceIssue,
     ResourceSnapshot,
     VectorResourceStats,
@@ -27,7 +26,6 @@ HEAP_USAGE_THRESHOLD_PERCENT: int = 85
 VECTOR_USAGE_THRESHOLD_PERCENT: int = 90
 RESOURCE_SNAPSHOT_KEY: str = "opensearch_resource_snapshot"
 RESOURCE_CHECK_LEASE_KEY: str = "opensearch_resource_check_lease"
-# Cluster health counts that fleet telemetry reports.
 _CLUSTER_COUNTS: tuple[str, ...] = (
     "number_of_nodes",
     "number_of_data_nodes",
@@ -67,7 +65,6 @@ def evaluate_resource_health(
     ):
         issues.append(ResourceIssue.DISK)
 
-    # Require repeated pressure on the same node, separated by a scheduled check.
     previous_is_recent: bool = previous is not None and (
         RESOURCE_CHECK_INTERVAL_SECONDS / 2
         <= (now - previous.checked_at).total_seconds()
@@ -90,21 +87,6 @@ def evaluate_resource_health(
         issues=issues,
         heap_high_nodes=heap_high_nodes,
         vector_high_nodes=vector_high_nodes,
-    )
-
-
-def get_resource_health() -> ResourceHealth:
-    if DISABLE_VECTOR_DB:
-        return ResourceHealth()
-    raw: bytes | None = get_shared_cache_backend().get(RESOURCE_SNAPSHOT_KEY)
-    if raw is None:
-        return ResourceHealth()
-    snapshot: ResourceSnapshot = ResourceSnapshot.model_validate_json(raw)
-    return ResourceHealth(
-        checked_at=snapshot.checked_at,
-        issues=snapshot.issues,
-        stale=(datetime.now(timezone.utc) - snapshot.checked_at).total_seconds()
-        > RESOURCE_STALE_SECONDS,
     )
 
 

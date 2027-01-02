@@ -21,7 +21,6 @@ _LITELLM_PROVIDER_OVERRIDES: dict[str, str] = {
     LlmProviderNames.BEDROCK_CONVERSE: LlmProviderNames.BEDROCK,
 }
 
-# Providers whose LiteLLM integration implements image_edit.
 _IMAGE_EDIT_PROVIDERS: frozenset[str] = frozenset(
     {
         "openai",
@@ -61,7 +60,6 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
             resolve_api_surface(provider, credentials.custom_config)
             in OPENAI_COMPATIBLE_SURFACES
         )
-        # Same /v1 base and placeholder key the chat path applies.
         self._api_key = credentials.api_key or (
             "not-needed" if openai_compatible else None
         )
@@ -83,7 +81,6 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
         cls,
         credentials: ImageGenerationProviderCredentials,  # noqa: ARG003
     ) -> bool:
-        # Credentials were already validated when the LLM provider was saved.
         return True
 
     @classmethod
@@ -146,12 +143,20 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
 
             from litellm import image_edit
 
-            with traced_llm_call(
-                flow=LLMFlow.IMAGE_EDIT,
-                model=model,
-                provider=self._provider,
-                image_count=n,
-                input_messages=[{"role": "user", "content": prompt}],
+            from onyx.llm.litellm_singleton.ssrf_guard import (
+                guard_litellm_requests,
+                sends_to_configured_base_url,
+            )
+
+            with (
+                traced_llm_call(
+                    flow=LLMFlow.IMAGE_EDIT,
+                    model=model,
+                    provider=self._provider,
+                    image_count=n,
+                    input_messages=[{"role": "user", "content": prompt}],
+                ),
+                guard_litellm_requests(sends_to_configured_base_url(call_kwargs)),
             ):
                 return image_edit(
                     image=[image.data for image in reference_images],
@@ -165,12 +170,20 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        with traced_llm_call(
-            flow=LLMFlow.IMAGE_GENERATION,
-            model=model,
-            provider=self._provider,
-            image_count=n,
-            input_messages=[{"role": "user", "content": prompt}],
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            sends_to_configured_base_url,
+        )
+
+        with (
+            traced_llm_call(
+                flow=LLMFlow.IMAGE_GENERATION,
+                model=model,
+                provider=self._provider,
+                image_count=n,
+                input_messages=[{"role": "user", "content": prompt}],
+            ),
+            guard_litellm_requests(sends_to_configured_base_url(call_kwargs)),
         ):
             return image_generation(
                 prompt=prompt,

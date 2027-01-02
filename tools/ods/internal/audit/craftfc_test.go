@@ -72,7 +72,6 @@ func TestVersionInRange(t *testing.T) {
 		version, rng string
 		want         bool
 	}{
-		// The ranges of the published Firecracker advisories.
 		{"1.17.0", ">= 0.23.0, <= 1.16.1", false},
 		{"1.16.1", ">= 0.23.0, <= 1.16.1", true},
 		{"0.22.9", ">= 0.23.0, <= 1.16.1", false},
@@ -111,8 +110,6 @@ func TestCompareNumeric(t *testing.T) {
 	}
 }
 
-// craftFCFeeds serves an ALAS feed with an older, a newer and an unrelated
-// advisory, and two Firecracker advisories split over two pages.
 func craftFCFeeds(t *testing.T) *httptest.Server {
 	t.Helper()
 	t.Setenv("GH_TOKEN", "test-token")

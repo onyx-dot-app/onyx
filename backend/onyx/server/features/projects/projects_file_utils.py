@@ -10,8 +10,8 @@ from onyx.configs.app_configs import (
     MAX_EMBEDDED_IMAGES_PER_UPLOAD,
 )
 from onyx.configs.llm_configs import get_image_extraction_and_analysis_enabled
-from onyx.db.enums import LLMModelFlowType
-from onyx.db.llm import fetch_default_model
+from onyx.db.enums import ModelRole
+from onyx.db.llm import fetch_role_model
 from onyx.file_processing.extract_file_text import (
     count_docx_embedded_images,
     extract_file_text,
@@ -31,7 +31,7 @@ from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-UNKNOWN_FILENAME = "[unknown_file]"  # More descriptive than empty string
+UNKNOWN_FILENAME = "[unknown_file]"
 
 
 def get_safe_filename(upload: UploadFile) -> str:
@@ -75,7 +75,6 @@ def is_upload_too_large(upload: UploadFile, max_bytes: int) -> bool:
     return size_bytes > max_bytes
 
 
-# Guard against extremely large images
 Image.MAX_IMAGE_PIXELS = 12000 * 12000
 
 
@@ -92,7 +91,6 @@ class CategorizedFiles(BaseModel):
     acceptable_token_counts: list[int] = Field(default_factory=list)
     acceptable_skip_indexing: list[bool] = Field(default_factory=list)
 
-    # Allow FastAPI UploadFile instances
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def accept(
@@ -202,6 +200,17 @@ def _categorize_sandbox_only_file(
     results.accept(upload, token_count, skip_indexing=True)
 
 
+def _no_text_reason(upload: UploadFile, extension: str, images_disabled: bool) -> str:
+    """Why an upload with no extractable text is rejected."""
+    if get_upload_size_bytes(upload) == 0:
+        return "File is empty"
+    if images_disabled:
+        return (
+            "No text could be extracted, and image processing is disabled by an admin"
+        )
+    return f"Unsupported file type: {extension}"
+
+
 def categorize_uploaded_files(
     files: list[UploadFile], db_session: Session
 ) -> CategorizedFiles:
@@ -222,7 +231,7 @@ def categorize_uploaded_files(
     """
 
     results = CategorizedFiles()
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
 
     model_name = default_model.name if default_model else None
     provider_type = default_model.llm_provider.provider if default_model else None
@@ -232,16 +241,12 @@ def categorize_uploaded_files(
     # For upload size: load_settings() resolves 0/None to a positive default.
     # For token threshold: 0 means "no limit" (converted to None below).
     settings = load_settings()
-    max_upload_size_mb = (
-        settings.user_file_max_upload_size_mb
-    )  # always positive after load_settings()
+    max_upload_size_mb = settings.user_file_max_upload_size_mb
     max_upload_size_bytes = (
         max_upload_size_mb * 1024 * 1024 if max_upload_size_mb else None
     )
     token_threshold_k = settings.file_token_count_threshold_k
-    token_threshold = (
-        token_threshold_k * 1000 if token_threshold_k else None
-    )  # 0 → None = no limit
+    token_threshold = token_threshold_k * 1000 if token_threshold_k else None
 
     # Running total of embedded images across PDFs in this batch. Once the
     # aggregate cap is reached, subsequent PDFs in the same upload are
@@ -301,15 +306,13 @@ def categorize_uploaded_files(
                     results.accept(upload, token_count)
                 continue
 
-            # Code and script files: kept for the Python tool, never indexed.
+            # Code and script files: kept for sandboxes, never indexed.
             elif extension in OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS:
                 _categorize_sandbox_only_file(
                     upload, filename, tokenizer, token_threshold_k, results
                 )
                 continue
 
-            # Handle as text/document: attempt text extraction and count tokens.
-            # Unknown extensions fall back to extract_file_text's text detection.
             else:
                 if is_file_password_protected(
                     file=upload.file,
@@ -396,15 +399,15 @@ def categorize_uploaded_files(
                         continue
 
                     logger.warning("No text content extracted from '%s'", filename)
-                    if image_bearing_ext and not image_extraction_enabled:
-                        reason = (
-                            "No text could be extracted, and image processing "
-                            "is disabled by an admin"
-                        )
-                    else:
-                        reason = f"Unsupported file type: {extension}"
                     results.rejected.append(
-                        RejectedFile(filename=filename, reason=reason)
+                        RejectedFile(
+                            filename=filename,
+                            reason=_no_text_reason(
+                                upload,
+                                extension,
+                                image_bearing_ext and not image_extraction_enabled,
+                            ),
+                        )
                     )
                     continue
 
@@ -429,7 +432,6 @@ def categorize_uploaded_files(
                 else:
                     results.accept(upload, token_count)
 
-                # Reset file pointer for subsequent upload handling
                 try:
                     upload.file.seek(0)
                 except Exception as e:

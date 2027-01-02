@@ -1,5 +1,6 @@
 "use client";
 
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import {
   memo,
   type ReactNode,
@@ -16,42 +17,55 @@ import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import {
-  SvgDownloadCloud,
+  SvgAgent,
   SvgFiles,
+  SvgGlobe,
   SvgSearchMenu,
-  SvgSidebar,
+  SvgPanelRight,
 } from "@opal/icons";
 import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
-import { buildImgUrl } from "@/app/app/components/files/images/utils";
-import { downloadFile } from "@/lib/download";
 import {
   useChatSessionStore,
+  useCurrentChatState,
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
-import { publishedFilesOf, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  publishedFilesOf,
+  useOnToolRequestArrived,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
+  belongsToChat,
   filesSharingALabel,
   newestVersion,
   publishedFileLabel,
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import {
+  RIGHT_PANEL_BROWSER_TAB,
   RIGHT_PANEL_FILES_TAB,
   RIGHT_PANEL_SOURCES_TAB,
   openCardFileAction,
-  rightPanelFileTab,
+  contentTabId,
+  isDocumentTab,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
 import {
   OUTPUT_PANEL_HEADER_CONTROL_WIDTH,
-  PANEL_TOGGLE_RESERVE,
+  PANEL_TOGGLE_RESERVE_VAR,
 } from "@/lib/outputPanel/layout";
 import { retainedFileViewers } from "@/lib/outputPanel/tabs";
+import { documentFileId } from "@/lib/search/utils";
 import { getFileIcon } from "@/lib/utils";
+import { canBeHostedPage } from "@/lib/hostedPages/svc";
+import { useSettings } from "@/lib/settings/hooks";
+import { useIncognito } from "@/providers/IncognitoProvider";
+import { PreviewActionsSlotContext } from "@/sections/file-preview/FloatingFooter";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { OutputPanelLayout } from "@/sections/output-panel/OutputPanelLayout";
 import {
@@ -66,39 +80,63 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
+import { OpenAsPageButton } from "@/sections/hosted-pages/OpenAsPageButton";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
 import {
   PublishedFilePreview,
   PublishedFilesGrid,
 } from "@/sections/chat/PublishedFileViews";
 import type { PublishedFilesPanel } from "@/sections/chat/PublishedFileCards";
+import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
+import {
+  useChatBrowserTabs,
+  useChromeBrowserState,
+} from "@/lib/chat/browser/hooks";
 
 interface ChatRightPanelProps {
-  // The chat whose panel this is
   sessionId: string | null;
   open: boolean;
   state: ChatRightPanelState;
   dispatch: (action: ChatRightPanelAction) => void;
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
+  // False while the chat loads, before `files` holds its files
+  filesLoaded?: boolean;
   // The Sources tab's content; `hasSources` says whether it has any
   sources: ReactNode;
   hasSources: boolean;
   // Loads the chat's file list again; rejects when the load fails
   reloadFiles: () => Promise<void>;
+  // The "+" menu offers the chat's browser
+  browserAvailable?: boolean;
+  // The "+" menu offers the user's own Chrome
+  chromeAvailable?: boolean;
+  // The turns that this view saw start
+  turnCount?: number;
+  // A sent turn that the server has not accepted yet: no Chrome is bound
+  // for it, so a read now does not decide its browser
+  turnPending?: boolean;
+  // The user message of the latest turn
+  lastUserNodeId?: number | null;
+  // A new approval or question of the chat closes a panel that covers it
+  closesForNewRequests?: boolean;
+  // The chat is the user's own: an HTML file of the chat opens as a page,
+  // and its newest version runs in its tab once hosted
+  canHostPages?: boolean;
 }
 
 /**
- * The chat's right panel, built from the output panel that Craft also uses:
- * a tab strip with the Files list, Sources and a tab per open file, a URL
- * bar, and the active tab's content, beside the page at a width the user can
- * drag, or over it at full size. On a workspace too narrow for both it covers
- * the page. A toggle at the workspace's top end, over the chat's header or
+ * The chat's right panel, built from the output panel:
+ * a tab strip with the Files list, Sources, a tab per page of the chat's
+ * browser and a tab per open file or document, in the order that they
+ * opened, a URL bar, and the active tab's content, beside the page at a
+ * width the user can drag, or over it at full size. On a workspace too
+ * narrow for both it covers the page. A toggle at the workspace's top end, over the chat's header or
  * the open panel, opens and closes it; a chat shows it with or without files.
  * In the DOM, the toggle comes before the page while the panel is closed,
  * and before the panel's tabs while it is open, so keyboard order follows
  * what the user sees. Escape leaves full screen, then closes the active
- * file's tab, back on its tile, then closes the panel.
+ * file's tab, back on its tile, or document's tab, then closes the panel.
  */
 export const ChatRightPanel = memo(function ChatRightPanel({
   sessionId,
@@ -106,98 +144,268 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   state,
   dispatch,
   files,
+  filesLoaded = true,
   sources,
   hasSources,
   reloadFiles,
+  browserAvailable = false,
+  chromeAvailable = false,
+  turnCount = 0,
+  turnPending = false,
+  lastUserNodeId = null,
+  closesForNewRequests = false,
+  canHostPages = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
-  // Each tab's shown file and its artifact's newest version
-  const fileTabs = state.fileTabs.map(({ file, pinned }) => {
-    const newest = newestVersion(file, files);
-    return {
-      id: rightPanelFileTab(file),
-      file: pinned ? file : newest,
-      newest,
-      pinned,
+  // The file and document tabs, in strip order: each tab's strip item and the
+  // chat file that its preview loads. A file tab shows its artifact's newest
+  // version, or when pinned the version it opened with, under the name that
+  // the list gives the artifact.
+  const contentTabs = useMemo(() => {
+    const fileTabs = new Map(
+      state.tabs.flatMap((tab) => {
+        if (typeof tab === "string" || isDocumentTab(tab)) return [];
+        const { file, pinned } = tab;
+        const newest = newestVersion(file, files);
+        const version = pinned ? file : newest;
+        const name =
+          files.find((listed) => artifactKey(listed) === artifactKey(file))
+            ?.name ?? file.name;
+        return [
+          [
+            contentTabId(tab),
+            {
+              file: version.name === name ? version : { ...version, name },
+              newest,
+              pinned,
+            },
+          ] as const,
+        ];
+      })
+    );
+    const sharingALabel = filesSharingALabel(
+      [...fileTabs.values()].map((tab) => tab.file)
+    );
+    return state.tabs.flatMap(
+      (
+        tab
+      ): {
+        id: string;
+        item: PanelTabItem;
+        preview: Pick<PublishedFile, "file_id" | "name" | "title">;
+        file?: PublishedFile;
+        pinned: boolean;
+        // Also true for a pinned tab while its version is the newest
+        showsNewest: boolean;
+      }[] => {
+        if (typeof tab === "string") return [];
+        const id = contentTabId(tab);
+        if (isDocumentTab(tab)) {
+          const name =
+            tab.document.semantic_identifier || tab.document.document_id;
+          return [
+            {
+              id,
+              item: { id, label: name, icon: getFileIcon(name), movable: true },
+              preview: {
+                file_id: documentFileId(tab.document),
+                name,
+                title: null,
+              },
+              pinned: false,
+              showsNewest: false,
+            },
+          ];
+        }
+        const fileTab = fileTabs.get(id);
+        if (!fileTab) return [];
+        const { file, newest, pinned } = fileTab;
+        const showsNewest = newest.file_id === file.file_id;
+        const name = sharingALabel.has(file.file_id)
+          ? publishedFilePath(file)
+          : publishedFileLabel(file);
+        const values = {
+          name,
+          version: file.version ?? 1,
+          latest: newest.version ?? 1,
+        };
+        return [
+          {
+            id,
+            item: {
+              id,
+              icon: getFileIcon(file.name),
+              movable: true,
+              ...(showsNewest
+                ? { label: name }
+                : {
+                    label: t.markup("fileTab.olderVersion", {
+                      ...values,
+                      isolate: (chunks) => chunks,
+                    }),
+                    content: richNodes(
+                      t.rich("fileTab.olderVersion", {
+                        ...values,
+                        isolate: (chunks) => <bdi>{chunks}</bdi>,
+                      })
+                    ),
+                  }),
+            },
+            preview: file,
+            file,
+            pinned,
+            showsNewest,
+          },
+        ];
+      }
+    );
+  }, [state.tabs, files, t]);
+  const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
+  // The artifact that `file` can be a hosted page of. Only a file of this
+  // chat counts: a link or a reply card can open a file of another chat
+  // here, also another user's, which the user cannot host.
+  const hostableArtifactId = (file: PublishedFile | undefined) =>
+    canHostPages &&
+    file?.artifact_id &&
+    belongsToChat(file, sessionId) &&
+    canBeHostedPage(file.name)
+      ? file.artifact_id
+      : null;
+
+  const showFilesList = useCallback(
+    () => dispatch({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
+    [dispatch]
+  );
+  const insideChangeRef = useRef(false);
+  const browserOpen = state.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+  // While the chat uses the user's Chrome, the agent's browser calls go to
+  // Chrome, so the panel opens no sandbox browser for them
+  const chrome = useChromeBrowserState(
+    chromeAvailable ? sessionId : null,
+    false
+  );
+  // A refused refresh (4xx) ends the access; a transient failure keeps it
+  const status = chrome.error?.status ?? 0;
+  const refused = status >= 400 && status < 500;
+  // The server returns no expired grant. The running turn uses Chrome when
+  // it has access, or when the switch is on and no Chrome is connected (its
+  // calls ask the user to connect). A switch turned on while Chrome is
+  // connected binds at the next turn, so the running sandbox turn stays.
+  const chromeShared =
+    !refused &&
+    (!!chrome.data?.grant ||
+      (chrome.data?.use_chrome === true &&
+        chrome.data.installations.length === 0));
+  // A turn picks its browser when it starts, so a sandbox browser open before
+  // the share stays until the next turn. The chat and turn of the open
+  // sandbox browser, once a fresh read finds no share.
+  const turnKey = `${sessionId}:${turnCount}:${lastUserNodeId}`;
+  const [sandboxTurn, setSandboxTurn] = useState<string | null>(null);
+  if (!browserOpen && sandboxTurn !== null) setSandboxTurn(null);
+  const redirectBrowser = chromeShared && sandboxTurn !== turnKey;
+  const refreshChrome = chrome.mutate;
+  useEffect(() => {
+    if (!browserOpen || chromeShared || sandboxTurn === turnKey) return;
+    // A turn binds Chrome as it starts, before the panel's next poll
+    let live = true;
+    void refreshChrome().then(
+      (data) => {
+        if (
+          live &&
+          !turnPending &&
+          !data?.grant &&
+          !(data?.use_chrome === true && data.installations.length === 0)
+        )
+          setSandboxTurn(turnKey);
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
     };
+  }, [
+    browserOpen,
+    chromeShared,
+    sandboxTurn,
+    turnKey,
+    turnPending,
+    refreshChrome,
+  ]);
+  const browser = useChatBrowserTabs({
+    sessionId,
+    open,
+    available: browserAvailable,
+    state: redirectBrowser
+      ? {
+          ...state,
+          tabs: state.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+        }
+      : state,
+    dispatch,
+    onInsideChange: () => {
+      insideChangeRef.current = true;
+    },
   });
-  const fileByTab = new Map(fileTabs.map((tab) => [tab.id, tab.file]));
+  const closeBrowser = browser.closeTab;
+  useEffect(() => {
+    if (!redirectBrowser || !browserOpen) return;
+    // The browser's close also drops pages queued for the sandbox
+    closeBrowser(RIGHT_PANEL_BROWSER_TAB);
+  }, [redirectBrowser, browserOpen, closeBrowser]);
   const shown =
-    state.activeId === RIGHT_PANEL_SOURCES_TAB || fileByTab.has(state.activeId)
+    state.activeId === RIGHT_PANEL_SOURCES_TAB ||
+    contentById.has(state.activeId)
       ? state.activeId
-      : RIGHT_PANEL_FILES_TAB;
-  const shownFile = fileByTab.get(shown);
-  const shownPinned = fileTabs.some((tab) => tab.id === shown && tab.pinned);
-  // Files and Sources lead the strip when they have content or are shown
-  const fixedTabs: PanelTabItem[] = [
-    ...(files.length > 0 || shown === RIGHT_PANEL_FILES_TAB
-      ? [
-          {
-            id: RIGHT_PANEL_FILES_TAB,
-            label: t("filesTab.label"),
-            icon: SvgFiles,
-            closable: false,
-            movable: false,
-          },
-        ]
-      : []),
-    ...(hasSources || shown === RIGHT_PANEL_SOURCES_TAB
-      ? [
-          {
-            id: RIGHT_PANEL_SOURCES_TAB,
-            label: t("sourcesTab.label"),
-            icon: SvgSearchMenu,
-            closable: false,
-            movable: false,
-          },
-        ]
-      : []),
-  ];
-  // Tabs of one shown name show their path. A tab of an older version says
-  // which version it shows.
-  const sharingALabel = filesSharingALabel(fileTabs.map((tab) => tab.file));
-  const tabs: PanelTabItem[] = [
-    ...fixedTabs,
-    ...fileTabs.map(({ id, file, newest }): PanelTabItem => {
-      const name = sharingALabel.has(file.file_id)
-        ? publishedFilePath(file)
-        : publishedFileLabel(file);
-      const tab = {
-        id,
-        icon: getFileIcon(file.name),
-        closable: true,
-        movable: true,
-      };
-      if (newest === file) return { ...tab, label: name };
-      const values = {
-        name,
-        version: file.version ?? 1,
-        latest: newest.version ?? 1,
-      };
-      return {
-        ...tab,
-        label: t.markup("fileTab.olderVersion", {
-          ...values,
-          isolate: (chunks) => chunks,
-        }),
-        // The name shows in its own direction, apart from the sentence
-        content: richNodes(
-          t.rich("fileTab.olderVersion", {
-            ...values,
-            isolate: (chunks) => <bdi>{chunks}</bdi>,
-          })
-        ),
-      };
-    }),
-  ];
+      : browser.shown
+        ? browser.tabId
+        : RIGHT_PANEL_FILES_TAB;
+  const shownContent = contentById.get(shown);
+  const shownFile = shownContent?.file;
+  const shownPageArtifactId = hostableArtifactId(shownFile);
+  const shownPinned = shownContent?.pinned ?? false;
+  const shownPreviewId = shownContent?.preview.file_id;
+  // The strip follows the panel's tab order. The open browser shows a tab
+  // per page in its place, as T3 Code lists its browser tabs among its other
+  // tabs: a globe, the page's title or host, a close button. Only content
+  // tabs (files and documents) move.
+  const tabs = state.tabs.flatMap((tab): PanelTabItem[] => {
+    if (tab === RIGHT_PANEL_FILES_TAB)
+      return [
+        {
+          id: RIGHT_PANEL_FILES_TAB,
+          label: t("filesTab.label"),
+          icon: SvgFiles,
+          movable: false,
+        },
+      ];
+    if (tab === RIGHT_PANEL_SOURCES_TAB)
+      return [
+        {
+          id: RIGHT_PANEL_SOURCES_TAB,
+          label: t("sourcesTab.label"),
+          icon: SvgSearchMenu,
+          movable: false,
+        },
+      ];
+    if (tab === RIGHT_PANEL_BROWSER_TAB)
+      return browser.tabs.map(
+        (page): PanelTabItem => ({
+          id: page.id,
+          label: page.title ?? t("browserTab.label"),
+          // The agent's pages show its icon; the user's pages, a globe
+          icon: page.agent ? SvgAgent : SvgGlobe,
+          movable: false,
+        })
+      );
+    const item = contentById.get(contentTabId(tab))?.item;
+    return item ? [item] : [];
+  });
   const retainedTabs = new Set(
     retainedFileViewers(
-      [shown, ...state.history].filter((tabId) => fileByTab.has(tabId))
+      [shown, ...state.history].filter((tabId) => contentById.has(tabId))
     )
   );
 
-  // Width: Craft's medium share of the workspace, its narrow rule, and full
-  // size over the page
   const workspace = useContext(AppWorkspaceElementsContext);
   if (!workspace)
     throw new Error("The chat's right panel needs the app chrome's workspace");
@@ -219,17 +427,17 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     sessionId,
   });
 
-  // Files listed when the panel first shows them count as seen
+  // Files listed when the panel first shows the Files list or a file count
+  // as seen
   const { seenFileIds, seenInitialized } = state;
+  const showsFiles = shown === RIGHT_PANEL_FILES_TAB || shownFile !== undefined;
   useEffect(() => {
-    if (open && shown !== RIGHT_PANEL_SOURCES_TAB && !seenInitialized)
+    if (filesLoaded && open && showsFiles && !seenInitialized)
       dispatch({
         type: "initializeSeen",
         fileIds: files.map((file) => file.file_id),
       });
-  }, [open, shown, seenInitialized, files, dispatch]);
-  // A shown file counts as seen, also a new version that its open tab
-  // moves to
+  }, [filesLoaded, open, showsFiles, seenInitialized, files, dispatch]);
   const shownFileId = open ? shownFile?.file_id : undefined;
   useEffect(() => {
     if (shownFileId !== undefined && !seenFileIds.includes(shownFileId))
@@ -247,16 +455,16 @@ export const ChatRightPanel = memo(function ChatRightPanel({
 
   // Focus moves when an opening comes from outside the panel (a card, a
   // citation control, the panel toggle) or a tile opens a file: to the
-  // file's preview, else to the active tab. A card that opens another
-  // version of the shown artifact counts as an opening; a new version that an
-  // unpinned tab follows does not. A switch in the tab strip leaves focus
+  // file's or document's preview, else to the active tab. A card that opens
+  // another version of the shown artifact counts as an opening; a new
+  // version that an unpinned tab follows does not. A switch in the tab strip leaves focus
   // where it is. Escape on a file goes back to its tile.
   const bodyRef = useRef<HTMLDivElement>(null);
-  const insideChangeRef = useRef(false);
   const returnFocusRef = useRef<string | null>(null);
   const shownRef = useRef({
     open,
     shown,
+    browser: browser.shown,
     fileId: shownFile?.file_id,
     pinned: shownPinned,
   });
@@ -266,11 +474,28 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     shownRef.current = {
       open,
       shown,
+      browser: browser.shown,
       fileId: shownFile?.file_id,
       pinned: shownPinned,
     };
     const inside = insideChangeRef.current;
     insideChangeRef.current = false;
+    // A move between the browser's tabs, such as to a page that the agent
+    // opens, leaves focus where it is
+    if (open && previous.open && previous.browser && browser.shown) {
+      returnFocusRef.current = null;
+      // The tab that stands for the browser goes when the pages come; the
+      // focus it had goes to the shown page's tab
+      if (
+        previous.shown === RIGHT_PANEL_BROWSER_TAB &&
+        shown !== RIGHT_PANEL_BROWSER_TAB &&
+        document.activeElement === document.body
+      )
+        document
+          .getElementById(panelTabDomId(shown))
+          ?.focus({ preventScroll: true });
+      return;
+    }
     // The tile to go back to only counts when the Files list comes next
     const returnTo = returnFocusRef.current;
     returnFocusRef.current = null;
@@ -295,21 +520,25 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       return;
     }
     if (inside) return;
-    const target = shownFile
-      ? body.querySelector<HTMLElement>(
-          `[data-published-preview="${CSS.escape(shownFile.file_id)}"]`
-        )
-      : document.getElementById(panelTabDomId(shown));
+    const target =
+      shownPreviewId !== undefined
+        ? document
+            .getElementById(panelContentDomId(shown))
+            ?.querySelector<HTMLElement>(
+              `[data-published-preview="${CSS.escape(shownPreviewId)}"]`
+            )
+        : document.getElementById(panelTabDomId(shown));
     target?.focus({ preventScroll: true });
-  }, [open, shown, shownFile, shownPinned]);
+  }, [open, shown, browser.shown, shownFile, shownPinned, shownPreviewId]);
 
-  const selectTab = useCallback(
-    (tabId: string) => {
-      insideChangeRef.current = true;
-      dispatch({ type: "showTab", tabId });
-    },
-    [dispatch]
-  );
+  const selectTab = (tabId: string) => {
+    insideChangeRef.current = true;
+    if (!browser.selectTab(tabId)) dispatch({ type: "showTab", tabId });
+  };
+  const closeTab = (tabId: string) => {
+    if (!browser.closeTab(tabId)) dispatch({ type: "closeTab", tabId });
+  };
+
   // A tile shows the newest version, so its tab follows the newest
   const openFile = useCallback(
     (file: PublishedFile) =>
@@ -317,17 +546,18 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     [dispatch]
   );
   const escape = () => {
-    if (!shownFile) {
+    if (!shownContent) {
       dispatch({ type: "closePanel" });
       return;
     }
-    returnFocusRef.current = artifactKey(shownFile);
-    dispatch({ type: "closeTab", tabId: shown });
+    if (shownFile) returnFocusRef.current = artifactKey(shownFile);
+    closeTab(shown);
   };
 
   // Reload loads the file list; an open file's tab keeps showing its file.
-  // As Craft's, the button is off while the reload runs.
+  // The button is off while the reload runs.
   const [reloading, setReloading] = useState(false);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const reload = async () => {
     setReloading(true);
     try {
@@ -340,19 +570,25 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     }
   };
 
-  // The toggle sits at the workspace's top end, over the chat's header or the
-  // open panel. It moves between the workspace's slot and the panel, so
-  // closing gives focus back to it when it closed the panel, or when the move
-  // or the panel took focus.
   const closedByToggleRef = useRef(false);
+  // The open panel holds the toggle, so the page needs no room for it
+  useLayoutEffect(() => {
+    const page = workspace.page.current;
+    if (!open || !page) return;
+    page.style.setProperty(PANEL_TOGGLE_RESERVE_VAR, "0px");
+    return () => {
+      page.style.removeProperty(PANEL_TOGGLE_RESERVE_VAR);
+    };
+  }, [open, workspace.page]);
   const toggle = sessionId !== null && (
-    // At Craft's place: centered in the 52px header row, 12px from the end
-    <div className="absolute end-3 top-3 z-30">
+    // On the header's button line: its md buttons sit 12px from the top (a
+    // flex box, so no line box shifts it), 12px from the end
+    <Section width="fit" height="auto" className="absolute end-3 top-3 z-30">
       <Button
         ref={toggleRef}
-        icon={SvgSidebar}
+        icon={SvgPanelRight}
         prominence="tertiary"
-        size="sm"
+        size="md"
         aria-expanded={open}
         // Decides from what the user sees: the host can hide a panel
         // whose state is open, such as Sources without retrieval
@@ -363,7 +599,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         tooltip={t("toggleButton.label")}
         aria-label={t("toggleButton.label")}
       />
-    </div>
+    </Section>
   );
   const asideRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(open);
@@ -399,6 +635,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
 
   return (
     <>
+      {closesForNewRequests && open && layout.narrow && (
+        <CloseOnNewRequest key={sessionId ?? ""} dispatch={dispatch} />
+      )}
       <ChatSidePanel
         open={open}
         onEscape={escape}
@@ -414,9 +653,13 @@ export const ChatRightPanel = memo(function ChatRightPanel({
           aria-label={
             shown === RIGHT_PANEL_SOURCES_TAB
               ? t("sourcesTab.label")
-              : t("filesTab.label")
+              : browser.shown
+                ? t("browserTab.label")
+                : shownContent && !shownFile
+                  ? shownContent.preview.name
+                  : t("filesTab.label")
           }
-          className="relative h-full w-full bg-background-neutral-00 border-s"
+          className="relative h-full w-full bg-background-tint-01 border-s"
         >
           {open && toggle}
           <OutputPanelLayout
@@ -427,56 +670,98 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 activeTabId={shown}
                 onSelect={selectTab}
                 onClose={(tabId) => {
-                  // The tab strip moves focus to the next tab itself
                   insideChangeRef.current = true;
-                  dispatch({ type: "closeTab", tabId });
+                  closeTab(tabId);
                 }}
                 onReorder={(tabId, index) => {
-                  // Only file tabs move, among themselves
+                  // Only content tabs move, among themselves
                   const over = tabs[index];
                   if (!over) return;
                   dispatch({ type: "reorderTab", tabId, overTabId: over.id });
                 }}
+                menuItems={[
+                  {
+                    kind: "action",
+                    id: RIGHT_PANEL_FILES_TAB,
+                    title: t("filesTab.label"),
+                    icon: SvgFiles,
+                    onSelect: showFilesList,
+                  },
+                  ...(browserAvailable && !chromeShared && sessionId !== null
+                    ? [
+                        {
+                          kind: "action" as const,
+                          id: RIGHT_PANEL_BROWSER_TAB,
+                          title: t("browserTab.label"),
+                          icon: SvgGlobe,
+                          onSelect: () => {
+                            insideChangeRef.current = true;
+                            browser.openPage();
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(hasSources
+                    ? [
+                        {
+                          kind: "action" as const,
+                          id: RIGHT_PANEL_SOURCES_TAB,
+                          title: t("sourcesTab.label"),
+                          icon: SvgSearchMenu,
+                          onSelect: () =>
+                            dispatch({
+                              type: "showTab",
+                              tabId: RIGHT_PANEL_SOURCES_TAB,
+                            }),
+                        },
+                      ]
+                    : []),
+                ]}
               />
             }
             toolbar={
-              // As Craft's: reload before the search or the file's path, and
-              // a file's download after it
-              shown !== RIGHT_PANEL_SOURCES_TAB && (
+              // Reload before the search or the file's path. Sources has a
+              // search; the Browser has its own URL bar.
+              shown === RIGHT_PANEL_SOURCES_TAB ? (
+                <PanelUrlBar
+                  searchValue={state.sourcesSearch}
+                  onSearchChange={(search) =>
+                    dispatch({ type: "setSourcesSearch", search })
+                  }
+                  placeholder={t("sourcesTab.search.placeholder")}
+                />
+              ) : browser.shown ? null : (
+                // The Files list has the search; a file or document tab
+                // shows its path or name, and its preview's actions. Reload
+                // loads the file list, so a document tab has none.
                 <PanelUrlBar
                   displayUrl={
-                    shownFile ? publishedFilePath(shownFile) : undefined
+                    shownFile
+                      ? publishedFilePath(shownFile)
+                      : shownContent?.preview.name
                   }
                   searchValue={state.search}
                   onSearchChange={
-                    shownFile
+                    shownContent
                       ? undefined
                       : (search) => dispatch({ type: "setSearch", search })
                   }
                   placeholder={t("filesTab.search.placeholder")}
-                  refresh={{
-                    label: t("reloadButton.label"),
-                    onRefresh: () => void reload(),
-                    isRefreshing: false,
-                    isUserRefreshing: reloading,
-                  }}
+                  refresh={
+                    shownContent && !shownFile
+                      ? undefined
+                      : {
+                          label: t("reloadButton.label"),
+                          onRefresh: () => void reload(),
+                          isRefreshing: false,
+                          isUserRefreshing: reloading,
+                        }
+                  }
                 >
-                  {shownFile && (
-                    <Button
-                      icon={SvgDownloadCloud}
-                      prominence="tertiary"
-                      size="sm"
-                      onClick={() =>
-                        downloadFile(shownFile.name, {
-                          url: buildImgUrl(shownFile.file_id),
-                        })
-                      }
-                      tooltip={t("downloadButton.tooltip")}
-                      aria-label={t("downloadButton.tooltip")}
-                    >
-                      {t("downloadButton.label")}
-                    </Button>
+                  {shownPageArtifactId && (
+                    <OpenAsPageButton artifactId={shownPageArtifactId} />
                   )}
+                  {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
             }
@@ -504,44 +789,83 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   id={panelContentDomId(shown)}
                   role="tabpanel"
                   aria-labelledby={panelTabDomId(shown)}
-                  className="absolute inset-0 overflow-y-auto"
+                  className="absolute inset-0"
                 >
                   {sources}
                 </div>
               )}
-              {fileTabs
-                .filter((tab) => retainedTabs.has(tab.id))
-                .map(({ id, file }) => {
-                  const visible = open && id === shown;
-                  return (
-                    <div
-                      key={id}
-                      id={panelContentDomId(id)}
-                      role="tabpanel"
-                      aria-labelledby={panelTabDomId(id)}
-                      aria-hidden={!visible}
-                      inert={!visible}
-                      // A hidden tab keeps its state and scroll but leaves
-                      // layout, so a change of width does not reach it.
-                      // `invisible` hides it where content-visibility is
-                      // unsupported.
-                      className={cn(
-                        "absolute inset-0",
-                        !visible &&
-                          "invisible pointer-events-none [content-visibility:hidden]"
-                      )}
-                    >
-                      <PublishedFilePreview file={file} />
-                    </div>
-                  );
-                })}
+              {[
+                ...(browser.sessionId === null
+                  ? []
+                  : [
+                      {
+                        // One view for all the browser's tabs, mounted while
+                        // the browser is open: a switch of tabs keeps its
+                        // connection
+                        key: RIGHT_PANEL_BROWSER_TAB,
+                        id: browser.tabId,
+                        visible: open && browser.shown,
+                        content: (
+                          <BrowserPanel
+                            key={browser.sessionId}
+                            sessionId={browser.sessionId}
+                            stream={browser.stream}
+                          />
+                        ),
+                      },
+                    ]),
+                ...contentTabs
+                  .filter((tab) => retainedTabs.has(tab.id))
+                  .map((tab) => {
+                    const visible = open && tab.id === shown;
+                    return {
+                      key: tab.id,
+                      id: tab.id,
+                      visible,
+                      content: (
+                        <PreviewActionsSlotContext.Provider
+                          value={visible ? actionsSlot : null}
+                        >
+                          <PublishedFilePreview
+                            file={tab.preview}
+                            pageArtifactId={
+                              tab.showsNewest
+                                ? hostableArtifactId(tab.file)
+                                : null
+                            }
+                            pageVersion={tab.file?.version ?? null}
+                          />
+                        </PreviewActionsSlotContext.Provider>
+                      ),
+                    };
+                  }),
+              ].map(({ key, id, visible, content }) => (
+                <div
+                  key={key}
+                  id={panelContentDomId(id)}
+                  role="tabpanel"
+                  aria-labelledby={panelTabDomId(id)}
+                  aria-hidden={!visible}
+                  inert={!visible}
+                  // A hidden tab keeps its state and scroll but leaves
+                  // layout, so a change of width does not reach it.
+                  // `invisible` hides it where content-visibility is
+                  // unsupported.
+                  className={cn(
+                    "absolute inset-0",
+                    !visible &&
+                      "invisible pointer-events-none [content-visibility:hidden]"
+                  )}
+                >
+                  {content}
+                </div>
+              ))}
             </div>
           </OutputPanelLayout>
-          {/* Beside the room of the toggle, which the panel places over the
-              workspace's end */}
-          <div
-            className="absolute top-3"
-            style={{ insetInlineEnd: PANEL_TOGGLE_RESERVE }}
+          <Section
+            width="fit"
+            height="auto"
+            className="absolute end-10.5 top-3"
           >
             {!layout.narrow && (
               <PanelSizeButton
@@ -556,13 +880,13 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 }
               />
             )}
-          </div>
+          </Section>
           {dragging && (
             // Over the content, so the pointer hovers nothing in it
             <div className="absolute inset-0 z-40 cursor-col-resize" />
           )}
           {!layout.narrow && (
-            // Inside the panel's first 8px, as Craft's, so no edge clips it
+            // Inside the panel's first 8px, so no edge clips it
             <PanelResizeHandle
               label={t("resizeHandle.label")}
               workspaceWidth={layout.workspaceWidth}
@@ -599,9 +923,37 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const state = useCurrentRightPanelState();
   const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const files = usePublishedFiles("current");
+  const filesLoaded = useChatSessionStore(
+    (store) =>
+      store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined
+  );
+  const { incognitoEnabled } = useIncognito();
+  const settings = useSettings();
+  const browserAvailable =
+    (settings.chat_browser_available ?? false) && !incognitoEnabled;
+  const chromeAvailable =
+    (settings.chrome_browser_available ?? false) && !incognitoEnabled;
   const reloadFiles = useCallback(async () => {
     if (sessionId !== null) await reloadChatPublishedFiles(sessionId);
   }, [sessionId]);
+  // A send moves the chat out of "input": a turn starts
+  const chatState = useCurrentChatState();
+  const [turnCount, setTurnCount] = useState(0);
+  // A queued turn can start while the chat streams on; its user message
+  // still tells it apart
+  const lastUserNodeId = useChatSessionStore((store) => {
+    const tree = store.sessions.get(store.currentSessionId ?? "")?.messageTree;
+    if (!tree) return null;
+    const chain = getLatestMessageChain(tree);
+    for (let index = chain.length - 1; index >= 0; index -= 1)
+      if (chain[index]?.type === "user") return chain[index]?.nodeId ?? null;
+    return null;
+  });
+  const [lastChatState, setLastChatState] = useState(chatState);
+  if (chatState !== lastChatState) {
+    setLastChatState(chatState);
+    if (lastChatState === "input") setTurnCount(turnCount + 1);
+  }
   return (
     <ChatRightPanel
       {...props}
@@ -609,24 +961,58 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       state={state}
       dispatch={dispatch}
       files={files}
+      filesLoaded={filesLoaded}
       reloadFiles={reloadFiles}
+      browserAvailable={browserAvailable}
+      chromeAvailable={chromeAvailable}
+      turnCount={turnCount}
+      turnPending={chatState === "loading"}
+      lastUserNodeId={lastUserNodeId}
+      closesForNewRequests
+      canHostPages={
+        (settings.hosted_pages_enabled ?? false) && !incognitoEnabled
+      }
     />
   );
 }
 
-/** Opens a reply card's published file in the open chat's right panel. */
-export function openPublishedFileInChat(file: PublishedFile): void {
+/**
+ * Closes a panel that covers the chat when an approval or a question
+ * arrives, so its card in the dock shows. Mounted only while the panel
+ * covers the chat, once per chat: the requests that wait when the panel
+ * opens, or when the user moves to another chat, do not close it.
+ */
+function CloseOnNewRequest({
+  dispatch,
+}: {
+  dispatch: (action: ChatRightPanelAction) => void;
+}) {
+  const waiting = useWaitingToolRequests("dock");
+  const blocking = useMemo(
+    () => waiting.filter((request) => request.kind !== "offer"),
+    [waiting]
+  );
+  useOnToolRequestArrived(blocking, () => dispatch({ type: "closePanel" }));
+  return null;
+}
+
+/** Opens a published file in the open chat's right panel. */
+export function openPublishedFileInChat(
+  file: PublishedFile,
+  pinVersion = false
+): void {
   const store = useChatSessionStore.getState();
   store.updateCurrentRightPanel(
     openCardFileAction(
       file,
-      publishedFilesOf(store.sessions.get(store.currentSessionId ?? ""))
+      publishedFilesOf(store.sessions.get(store.currentSessionId ?? "")),
+      pinVersion
     )
   );
 }
 
 /** The open chat's right panel, for a reply's file cards. */
-export const CHAT_FILES_PANEL: PublishedFilesPanel = {
+export const CHAT_FILES_PANEL: Omit<PublishedFilesPanel, "chatId"> = {
   openFile: openPublishedFileInChat,
   showFiles: () =>
     useChatSessionStore.getState().updateCurrentRightPanel({

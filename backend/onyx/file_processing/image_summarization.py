@@ -29,7 +29,7 @@ logger = setup_logger()
 
 # Base64 grows an image by a third, and Anthropic rejects encoded images over
 # 5 MB, so anything larger than this is shrunk before it is sent.
-_RESIZE_ABOVE_BYTES = 3 * 1024 * 1024
+RESIZE_ABOVE_BYTES = 3 * 1024 * 1024
 _RESIZED_MAX_DIMENSION_PX = 1024
 
 
@@ -181,20 +181,21 @@ def _encode_image_for_llm_prompt(image_data: bytes) -> str:
 def _resize_image_if_needed(image_data: bytes) -> bytes:
     """Return the image as a JPEG of at most 1024 px per side when it is over
     the send limit, otherwise unchanged."""
-    if len(image_data) <= _RESIZE_ABOVE_BYTES:
+    if len(image_data) <= RESIZE_ABOVE_BYTES:
         return image_data
+    return downscaled_jpeg(image_data, _RESIZED_MAX_DIMENSION_PX)
 
+
+def downscaled_jpeg(image_data: bytes, max_side_px: int) -> bytes:
+    """The image as a JPEG of at most `max_side_px` per side."""
     with Image.open(BytesIO(image_data)) as img:
         # A JPEG is decoded at a reduced scale, so a large photo never loads at
         # full size. Other formats ignore this.
-        img.draft(img.mode, (_RESIZED_MAX_DIMENSION_PX, _RESIZED_MAX_DIMENSION_PX))
+        img.draft(img.mode, (max_side_px, max_side_px))
         # The saved JPEG drops the EXIF orientation tag, so the rotation is
         # applied to the pixels first.
         ImageOps.exif_transpose(img, in_place=True)
-        img.thumbnail(
-            (_RESIZED_MAX_DIMENSION_PX, _RESIZED_MAX_DIMENSION_PX),
-            Image.Resampling.LANCZOS,
-        )
+        img.thumbnail((max_side_px, max_side_px), Image.Resampling.LANCZOS)
         output = BytesIO()
         _to_jpeg_compatible(img).save(output, format="JPEG", quality=85)
         return output.getvalue()

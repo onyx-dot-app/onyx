@@ -9,7 +9,6 @@ from onyx.connectors.microsoft_utils.drive_items import (
 
 def test_extract_folder_path_from_parent_reference_with_folder() -> None:
     """Test extracting folder path when file is in a folder."""
-    # Standard path format: /drives/{drive_id}/root:/folder/path
     path = "/drives/b!abc123def456/root:/Engineering/API"
     result = extract_folder_path_from_parent_reference(path)
     assert result == "Engineering/API"
@@ -24,7 +23,6 @@ def test_extract_folder_path_from_parent_reference_nested_folder() -> None:
 
 def test_extract_folder_path_from_parent_reference_at_root() -> None:
     """Test extracting folder path when file is at drive root."""
-    # File at root: path ends with "root:" or "root:/"
     path = "/drives/b!abc123/root:"
     result = extract_folder_path_from_parent_reference(path)
     assert result is None

@@ -16,11 +16,9 @@ import type { ContentColor } from "@opal/layouts/content/components";
 import { Content, toast } from "@opal/layouts";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { fetchErrorDetail } from "@/lib/fetcher";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
 import { inviteUsers } from "./svc";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -81,10 +79,6 @@ function buildMessage(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface InviteUsersModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -102,15 +96,12 @@ interface FieldMessageCopy {
   readyCount: string;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 export default function InviteUsersModal({
   open,
   onOpenChange,
 }: InviteUsersModalProps) {
   const t = useTranslations("admin.users");
+  const showRefusal = usePlaygroundRefusalToast();
   const [tags, setTags] = useState<TagItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -208,11 +199,16 @@ export default function InviteUsersModal({
       );
       handleClose();
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t("inviteModal.toasts.inviteFailed")
-      );
+      // A playground team refusal gets the way to sales; anything else shows
+      // its own message.
+      if (!showRefusal(err)) {
+        toast.error(
+          fetchErrorDetail(err) ??
+            (err instanceof Error
+              ? err.message
+              : t("inviteModal.toasts.inviteFailed"))
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }

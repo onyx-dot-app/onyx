@@ -49,8 +49,8 @@ Requirements:
 - The gateway's provider-side flags on: `ANTHROPIC_GATEWAY_PASSTHROUGH_ENABLED`
   and `OPENAI_GATEWAY_PASSTHROUGH_ENABLED` (both default on).
 
-Models used: `claude-haiku-4-5` (Anthropic) and `gpt-6-luna` (OpenAI) — cheap
-tiers per repo convention.
+Models used: `CI_ANTHROPIC_MODEL` and `CI_OPENAI_MODEL` from
+`backend/tests/common/models.py`.
 
 ## Coverage
 

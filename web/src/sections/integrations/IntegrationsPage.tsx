@@ -1,220 +1,578 @@
 "use client";
 
-import { useState } from "react";
+import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
   Button,
-  InputSingleSelect,
-  InputTypeIn,
-  Table,
-  Text,
+  MessageCard,
+  type DropdownMenuItem,
+  type TableCellValue,
   type TableColumn,
 } from "@opal/components";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import {
-  Content,
+  ConfirmationModalLayout,
   IllustrationContent,
   Section,
-  SettingsLayouts,
-  Toolbar,
+  toast,
 } from "@opal/layouts";
-import { SvgLink, SvgPlus } from "@opal/icons";
+import {
+  SvgCheck,
+  SvgChevronLeft,
+  SvgTrash,
+  SvgUsers,
+  SvgXCircle,
+} from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
+import { useScreenSize } from "@opal/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import { useAdminIntegrations } from "@/lib/integrations/hooks";
+import {
+  useAdminIntegrations,
+  useIntegrationCatalog,
+  useRefreshIntegrationLists,
+} from "@/lib/integrations/hooks";
+import {
+  deleteIntegration,
+  setIntegrationAvailability,
+} from "@/lib/integrations/svc";
 import type {
   AdminIntegration,
-  IntegrationKind,
+  CatalogIntegrationView,
+  IntegrationAvailability,
 } from "@/lib/integrations/types";
+import { setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { sharedValue } from "@/lib/utils";
 import {
+  canSetUpCatalogEntry,
   integrationDetailHref,
+  parsePositiveId,
   sortIntegrations,
 } from "@/lib/integrations/utils";
 import {
-  INTEGRATION_SHAPE_ICONS,
-  useIntegrationLabels,
+  integrationLogo,
+  catalogLogo,
+} from "@/sections/integrations/integrationLogo";
+import {
+  useIntegrationStateCopy,
+  useKindBadge,
 } from "@/sections/integrations/integrationLabels";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
-import { useIntegrationStateCopy } from "@/sections/customize/IntegrationAccessControls";
+import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
+import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
+import IntegrationAccessSetting, {
+  useIntegrationPolicyOptions,
+} from "@/sections/integrations/IntegrationAccessSetting";
+import RequestedIntegrations, {
+  useRequestedServers,
+} from "@/sections/integrations/RequestedIntegrations";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import { AdminSourceFilter } from "@/sections/customize/AdminTable";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 
-type KindFilter = "all" | IntegrationKind;
-const KIND_FILTERS: readonly KindFilter[] = ["all", "mcp", "api"];
+type AdminState = Parameters<
+  ReturnType<typeof useIntegrationStateCopy>["adminLabel"]
+>[0];
 
+/** A row of the admin table: an integration, or a catalog entry that the
+ * user can set up, with its access, or what it waits for. */
+type Row = (
+  | { integration: AdminIntegration; entry?: never }
+  | { entry: CatalogIntegrationView; integration?: never }
+) & { state: AdminState };
+
+function rowId(row: Row): string {
+  return row.integration
+    ? String(row.integration.id)
+    : `catalog:${row.entry.key}`;
+}
+
+/** Where a row's Needs setup goes: the configuration of an integration, or
+ * the setup page of a catalog entry. */
+function setUpHref(row: Row) {
+  return row.integration
+    ? integrationDetailHref(
+        row.integration.id,
+        row.integration.setup_reason !== null ? "configuration" : undefined
+      )
+    : setUpCatalogEntryHref(row.entry.key);
+}
+
+/** The admin list of integrations. An integration and the add form are
+ * subpages in its place, from the URL. */
 export default function IntegrationsPage() {
   const t = useTranslations("admin.integrations");
+  const detailCopy = useTranslations("customize.detail");
+  const listCrumb = useListCrumb("integrations");
   const locale = useLocale();
   const navigation = useNavigation();
-  const labels = useIntegrationLabels();
-  const accessCopy = useIntegrationStateCopy();
+  const params = useParams<{ integrationId?: string }>();
+  const openId = parsePositiveId(params.integrationId);
+  const openAdd = usePathname().endsWith("/new");
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
   const canCreate = isGlobalHolder || isScopedManager;
+  const { caps } = usePlaygroundCaps();
   const { data, error, isLoading } = useAdminIntegrations();
+  const catalog = useIntegrationCatalog(canCreate);
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
+    new Set()
+  );
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const refreshIntegrationLists = useRefreshIntegrationLists();
+  const moreCopy = useTranslations("skills.bulk");
+  const accessCopy = useTranslations("admin.integrations.access");
+  const accessOptions = useIntegrationPolicyOptions();
+  const stateCopy = useIntegrationStateCopy();
+  const kindBadge = useKindBadge("mcp_server");
+  const { isMobile } = useScreenSize();
 
   const search = query.trim().toLocaleLowerCase();
+  // One search bar for the integrations and the Requested servers.
+  const searchBar = {
+    value: query,
+    onChange: setQuery,
+    placeholder: t("search"),
+  };
+  const requested = useRequestedServers(search);
+  // The kind in the table's filter, or null for all.
+  const [kind, setKind] = useState<string | null>(null);
+  // The MCP servers that plugins need replace the table, from a header
+  // button with their count.
+  const [showRequested, setShowRequested] = useState(false);
+  const hasRequested = requested.total > 0 || requested.failed;
   const integrations = sortIntegrations(data ?? [], locale).filter(
     (integration) =>
-      (kind === "all" || integration.kind === kind) &&
+      (kind === null || integration.kind === kind) &&
       `${integration.name} ${integration.description ?? ""}`
         .toLocaleLowerCase()
         .includes(search)
   );
 
-  const columns: TableColumn<AdminIntegration>[] = [
+  const selected = integrations.filter((row) =>
+    selectedIds.has(String(row.id))
+  );
+  // One table: every integration, then each catalog entry that the
+  // organization has no shared integration of yet, as Needs setup. A
+  // private one does not count. Browse the directory sets up an entry again.
+  const sharedKeys = new Set(
+    (data ?? [])
+      .filter((integration) => integration.state !== "off")
+      .map((integration) => integration.catalog_key)
+  );
+  const rows: Row[] = [
+    ...integrations.map((integration) => ({
+      integration,
+      state:
+        integration.setup_reason === null
+          ? integration.state
+          : stateCopy.adminSetupState(integration),
+    })),
+    ...(catalog.data ?? [])
+      .filter(
+        (entry) =>
+          canSetUpCatalogEntry(entry, "admin") &&
+          !sharedKeys.has(entry.key) &&
+          kind !== "api" &&
+          `${entry.name} ${entry.description}`
+            .toLocaleLowerCase()
+            .includes(search)
+      )
+      .map((entry) => ({ entry, state: "needs_setup" as const })),
+  ];
+  const hasAny =
+    (data ?? []).length > 0 ||
+    (catalog.data ?? []).some((entry) => canSetUpCatalogEntry(entry, "admin"));
+  // A search or filter keeps only the selected rows that stay visible.
+  const rowKey = rows.map(rowId).join();
+  useEffect(() => {
+    const visible = new Set(rowKey.split(","));
+    setSelectedIds((current) =>
+      [...current].every((id) => visible.has(id))
+        ? current
+        : new Set([...current].filter((id) => visible.has(id)))
+    );
+  }, [rowKey]);
+
+  async function uninstallSelected() {
+    setBusy(true);
+    const results = await Promise.allSettled(
+      selected.map((row) => deleteIntegration(row.id))
+    );
+    await refreshIntegrationLists();
+    const failed = results.filter((result) => result.status === "rejected");
+    const done = results.length - failed.length;
+    if (done > 0) toast.success(t("bulk.deleted", { count: done }));
+    if (failed.length > 0)
+      toast.error(t("bulk.deleteFailure", { count: failed.length }));
+    setSelectedIds(new Set());
+    setConfirmUninstall(false);
+    setBusy(false);
+  }
+
+  async function setSelectedAccess(state: IntegrationAvailability) {
+    setBusy(true);
+    // The list can be out of date, so write each selected row, also a row
+    // that shows this access.
+    const results = await Promise.allSettled(
+      selected.map((integration) =>
+        setIntegrationAvailability(integration.id, {
+          state,
+          group_settings: [],
+          added_user_ids: [],
+          removed_user_ids: [],
+        })
+      )
+    );
+    await refreshIntegrationLists();
+    const failedIds = selected.flatMap((integration, index) =>
+      results[index]?.status === "rejected" ? [String(integration.id)] : []
+    );
+    const done = selected.length - failedIds.length;
+    if (done > 0) toast.success(t("bulk.accessSaved", { count: done }));
+    if (failedIds.length > 0)
+      toast.error(t("bulk.accessFailure", { count: failedIds.length }));
+    // The rows that failed stay selected to try again.
+    setSelectedIds(new Set(failedIds));
+    setBusy(false);
+  }
+
+  const selectedState = sharedValue(
+    selected.map((integration) => integration.state)
+  );
+  // As on a row: the access of an integration waits for its setup.
+  const accessBlocked = selected.some(
+    (integration) => integration.setup_reason !== null
+  );
+  const accessItem: DropdownMenuItem = {
+    kind: "action",
+    id: "access",
+    icon: SvgUsers,
+    title: accessCopy("title"),
+    description: accessBlocked
+      ? accessCopy("needsSetup")
+      : selectedState === undefined
+        ? undefined
+        : stateCopy.adminLabel(selectedState),
+    disabled: accessBlocked,
+    onSelect: (views) =>
+      views.push({
+        items: [
+          {
+            kind: "action",
+            id: "back",
+            icon: SvgChevronLeft,
+            title: accessCopy("title"),
+            onSelect: (back) => back.pop(),
+          },
+          ...accessOptions.map(
+            (option): DropdownMenuItem => ({
+              kind: "action",
+              id: `access-${option.value}`,
+              icon: option.value === selectedState ? SvgCheck : undefined,
+              title: option.title,
+              description: option.description,
+              onSelect: () => void setSelectedAccess(option.value),
+            })
+          ),
+        ],
+      }),
+  };
+
+  const columns: TableColumn<Row>[] = [
+    {
+      kind: "qualifier",
+      selectLabel: (row) =>
+        t("select", {
+          name: row.integration ? row.integration.name : row.entry.name,
+        }),
+      // A row that can be deleted is one the user manages, so it also
+      // takes Access.
+      selectDisabledReason: (row) =>
+        !row.integration
+          ? t("selectReason.catalogEntry")
+          : row.integration.can_delete
+            ? null
+            : row.integration.can_manage
+              ? t("selectReason.onyxProvided")
+              : t("selectReason.notManaged"),
+    },
     {
       kind: "data",
-      field: "name",
+      id: "name",
       title: t("columns.name"),
-      weight: 28,
+      value: (row) => (row.integration ? row.integration.name : row.entry.name),
+      weight: 40,
+      minWidth: 200,
       truncate: true,
-      cell: (name, row) => (
-        <Content
-          icon={INTEGRATION_SHAPE_ICONS[row.shape]}
-          title={name}
-          description={
-            accessCopy.reason(row) ??
-            (row.access.owner_email
-              ? t("ownedBy", { owner: row.access.owner_email })
-              : (row.description ?? undefined))
-          }
-          titleMaxLines={1}
-          descriptionMaxLines={1}
-        />
-      ),
+      cell: (_name: TableCellValue, row: Row) =>
+        row.integration ? (
+          <IntegrationName integration={row.integration} />
+        ) : (
+          <AdminNameCell
+            icon={catalogLogo(row.entry)}
+            title={row.entry.name}
+            badge={kindBadge}
+            description={row.entry.description}
+          />
+        ),
     },
+    ...(isMobile
+      ? []
+      : [
+          {
+            kind: "data" as const,
+            id: "access",
+            title: t("columns.access"),
+            value: (row: Row) => stateCopy.adminLabel(row.state),
+            weight: 20,
+            cell: (_state: TableCellValue, row: Row) => (
+              <Section
+                height="auto"
+                alignItems="stretch"
+                onClick={(event) => event.stopPropagation()}
+              >
+                {row.integration && row.integration.setup_reason === null ? (
+                  <IntegrationAccessSetting integration={row.integration} />
+                ) : row.entry || row.integration?.can_manage ? (
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    height="auto"
+                  >
+                    {/* The state is the one control: it opens the setup. */}
+                    <Button
+                      size="md"
+                      prominence="tertiary"
+                      onClick={() => navigation.go(setUpHref(row))}
+                    >
+                      {stateCopy.adminLabel(row.state)}
+                    </Button>
+                  </Section>
+                ) : (
+                  // A user who cannot set it up gets the state alone.
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    height="auto"
+                  >
+                    <Badge {...stateCopy.adminBadge(row.state)} />
+                  </Section>
+                )}
+              </Section>
+            ),
+          },
+        ]),
     {
-      kind: "display",
-      id: "type",
-      title: t("columns.type"),
-      width: { weight: 14 },
-      cell: (row) => (
-        <Text as="p" font="main-ui-body" color="text-03" maxLines={1}>
-          {labels.shape(row)}
-        </Text>
-      ),
-    },
-    {
-      kind: "display",
-      id: "signIn",
-      title: t("columns.signIn"),
-      width: { weight: 18 },
-      cell: (row) => (
-        <Text as="p" font="main-ui-body" color="text-03" maxLines={1}>
-          {labels.signIn(row)}
-        </Text>
-      ),
-    },
-    {
-      kind: "display",
-      id: "installation",
-      title: t("columns.installation"),
-      width: { weight: 22 },
-      cell: (row) => (
-        <Section
-          height="auto"
-          alignItems="stretch"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <IntegrationInstallSetting integration={row} />
-        </Section>
-      ),
-    },
-    {
-      kind: "display",
-      id: "status",
-      title: t("columns.status"),
-      width: { weight: 14 },
-      cell: (row) => <Badge size={5} {...labels.status(row)} />,
+      kind: "actions",
+      showColumnVisibility: false,
+      cell: (row) =>
+        row.integration && (
+          <IntegrationAdminMenu
+            integration={row.integration}
+            onOpen={() =>
+              row.integration &&
+              navigation.go(integrationDetailHref(row.integration.id))
+            }
+          />
+        ),
     },
   ];
 
+  if (openId !== null)
+    return <IntegrationDetailPage key={openId} integrationId={openId} />;
+  // A malformed id matches no integration.
+  if (params.integrationId !== undefined)
+    return (
+      <CustomizePanel
+        trail={[listCrumb]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={detailCopy("notFoundMessage", { kind: "integration" })}
+      />
+    );
+  if (openAdd) return <AddIntegrationPage />;
+
   return (
-    <SettingsLayouts.Root
-      width="lg"
-      loading={isLoading}
+    <CustomizeLayout
+      tab="integrations"
+      controls={
+        <>
+          {(hasRequested || showRequested) && (
+            <Button
+              prominence={showRequested ? "primary" : "secondary"}
+              aria-pressed={showRequested}
+              onClick={() => {
+                setShowRequested((open) => !open);
+                setSelectedIds(new Set());
+              }}
+            >
+              {requested.failed
+                ? t("requested.title")
+                : t("requested.titleCount", { count: requested.total })}
+            </Button>
+          )}
+          {canCreate && <AddIntegrationMenu from="admin" />}
+        </>
+      }
+      // The empty state waits for the catalog: an entry to set up is a row.
+      loading={isLoading || (!showRequested && !hasAny && catalog.isLoading)}
       error={error ? t("loadFailed") : false}
     >
-      <SettingsLayouts.Header
-        icon={SvgLink}
-        title={t("title")}
-        description={t("description")}
-        stackActionsOnMobile
-        actions={
-          canCreate
-            ? [
-                <Button
-                  key="add"
-                  icon={SvgPlus}
-                  {...navigation.linkTo(
-                    `${ADMIN_ROUTES.INTEGRATIONS.path}/new`
-                  )}
-                >
-                  {t("add.label")}
-                </Button>,
-              ]
-            : []
-        }
-      />
-      <SettingsLayouts.Body>
-        <Toolbar
-          search={
-            <InputTypeIn
-              icon="search"
-              aria-label={t("search")}
-              placeholder={t("search")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          }
-          filters={[
-            <InputSingleSelect
-              key="filter"
-              placeholder={t("filters.label")}
-              value={kind}
-              defaultOption="all"
-              options={KIND_FILTERS.map((value) => ({
-                value,
-                title: t(`filters.${value}`),
-              }))}
-              onValueChange={(value) =>
-                setKind(
-                  KIND_FILTERS.find((option) => option === value) ?? "all"
-                )
-              }
-            />,
-          ]}
-        />
-        <Table
-          label={t("title")}
-          items={integrations}
-          columns={columns}
-          getRowId={(row) => String(row.id)}
-          getRowLabel={(row) => t("open", { name: row.name })}
-          onRowClick={(row) => navigation.go(integrationDetailHref(row.id))}
-          pageSize={false}
-          emptyState={
-            <IllustrationContent
-              illustration={SvgUnPlugged}
-              title={
-                data && data.length > 0
-                  ? t("empty.noResults")
-                  : t("empty.title")
-              }
-              description={
-                data && data.length > 0
-                  ? t("empty.noResultsDescription")
-                  : t("empty.description")
-              }
-            />
+      {canCreate && <PlaygroundCapsNotice caps={caps} kind="integrations" />}
+      {!showRequested && catalog.error && (
+        <MessageCard
+          variant="error"
+          title={t("catalog.loadFailed")}
+          rightChildren={
+            <Button
+              prominence="secondary"
+              onClick={() => void catalog.mutate()}
+            >
+              {t("catalog.retry")}
+            </Button>
           }
         />
-      </SettingsLayouts.Body>
-    </SettingsLayouts.Root>
+      )}
+      {showRequested ? (
+        <RequestedIntegrations requested={requested} search={searchBar} />
+      ) : !hasAny && !isLoading ? (
+        <CustomizeEmpty
+          illustration={SvgUnPlugged}
+          title={t("empty.title")}
+          description={t("empty.description")}
+          action={
+            canCreate && (
+              <Section
+                flexDirection="row"
+                justifyContent="center"
+                gap={2}
+                height="auto"
+                wrap
+              >
+                <AddIntegrationMenu from="admin" inline />
+              </Section>
+            )
+          }
+        />
+      ) : (
+        <>
+          <AdminTable
+            label={t("title")}
+            items={rows}
+            columns={columns}
+            search={searchBar}
+            filters={[
+              <AdminSourceFilter
+                key="kind"
+                label={t("filters.label")}
+                allLabel={t("filters.all")}
+                value={kind}
+                options={[
+                  { value: "mcp", title: t("filters.mcp") },
+                  { value: "api", title: t("filters.api") },
+                ]}
+                onChange={setKind}
+              />,
+            ]}
+            selectionBehavior="multi-select"
+            values={selectedIds}
+            onSelectionChange={setSelectedIds}
+            actions={
+              selected.length > 0 && (
+                <MoreMenu
+                  label={moreCopy("moreActions")}
+                  // The level submenu has a description on each row, as on a row menu.
+                  width={60}
+                  maxHeight="24rem"
+                  disabled={busy}
+                  items={[
+                    ...(isGlobalHolder ? [accessItem] : []),
+                    {
+                      kind: "group",
+                      items: [
+                        {
+                          kind: "action",
+                          id: "delete",
+                          icon: SvgTrash,
+                          title: t("detail.overview.delete.label"),
+                          danger: true,
+                          onSelect: () => setConfirmUninstall(true),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              )
+            }
+            getRowId={rowId}
+            getRowLabel={(row) =>
+              t("open", {
+                name: row.integration ? row.integration.name : row.entry.name,
+              })
+            }
+            onRowClick={(row) => navigation.go(setUpHref(row))}
+            emptyState={
+              <IllustrationContent
+                illustration={SvgUnPlugged}
+                title={t("empty.noResults")}
+                description={t("empty.noResultsDescription")}
+              />
+            }
+          />
+        </>
+      )}
+      {confirmUninstall && (
+        <ConfirmationModalLayout
+          icon={SvgXCircle}
+          color="error"
+          title={t("bulk.deleteTitle", { count: selected.length })}
+          onClose={busy ? undefined : () => setConfirmUninstall(false)}
+          submit={
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => void uninstallSelected()}
+            >
+              {t("detail.overview.delete.confirm")}
+            </Button>
+          }
+        >
+          {t("detail.overview.delete.confirmDescription")}
+        </ConfirmationModalLayout>
+      )}
+    </CustomizeLayout>
+  );
+}
+
+interface IntegrationNameProps {
+  integration: AdminIntegration;
+}
+
+function IntegrationName({ integration }: IntegrationNameProps) {
+  const stateCopy = useIntegrationStateCopy();
+  const kindBadge = useKindBadge(integration.shape);
+  return (
+    <AdminNameCell
+      icon={integrationLogo(integration)}
+      title={integration.name}
+      badge={kindBadge}
+      description={
+        stateCopy.adminReason(integration) ??
+        (integration.description || undefined)
+      }
+    />
   );
 }

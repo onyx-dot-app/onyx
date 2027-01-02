@@ -1,6 +1,6 @@
-import { type ComponentProps, useMemo } from "react";
+import type { WriteStdinStart } from "@onyx-ai/shared/api";
+import { type ComponentProps, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Section } from "@opal/layouts";
 import { CodePanel, Text } from "@opal/components";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
@@ -8,10 +8,16 @@ import {
   ExecEnd,
   ExecToolPacket,
   PacketType,
-  WriteStdinStart,
 } from "@/app/app/services/streamingModels";
-import { MessageRenderer } from "@/app/app/message/messageComponents/types";
-import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
+import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
+import { stripAnsi } from "@/lib/sandbox/ansi";
+import { terminalOutputNodes } from "@/lib/sandbox/TerminalOutput";
+import {
+  didExecFail,
+  isExpectedInterrupt,
+  isInterruptInput,
+} from "@/lib/timeline/chat/transformers";
+import { commandProgramName } from "@/lib/timeline/chat/commandProgramName";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import {
   SandboxCallContent,
@@ -66,58 +72,125 @@ export function ExecToolRenderer({
     stopPacketSeen,
     onComplete
   );
-  const output = end === null ? liveOutput : (end.output ?? "");
+  const rawOutput = end === null ? liveOutput : (end.output ?? "");
+  const output = useMemo(() => stripAnsi(rawOutput), [rawOutput]);
+  const coloredOutput = useMemo(
+    () => terminalOutputNodes(rawOutput),
+    [rawOutput]
+  );
+
+  const [followOutput] = useState(!isComplete);
 
   if (start === null) {
     return children([{ icon: null, status: null, content: <></> }]);
   }
 
+  const sentInterrupt =
+    start.type === PacketType.WRITE_STDIN_START &&
+    isInterruptInput(start.chars);
+  const commandFailed = end !== null && didExecFail(end, sentInterrupt);
   const phase = !isComplete
     ? "running"
-    : error !== null
+    : error !== null || commandFailed
       ? "failed"
       : end?.completion === "canceled"
         ? "canceled"
         : "done";
+  const processFailed = commandFailed && error === null;
+  const completionInTitle =
+    processFailed &&
+    (end?.completion === "deadline_exceeded" || end?.completion === "signaled");
+  const program =
+    start.type === PacketType.EXEC_COMMAND_START
+      ? commandProgramName(start.cmd.trim())
+      : null;
+  // A command still running at its exec_end has only started
+  const execPhase = phase === "done" && end?.session_id ? "started" : phase;
+  const interrupted = isExpectedInterrupt(end, sentInterrupt);
+  const titleExitCode =
+    processFailed && !completionInTitle ? (end?.exit_code ?? null) : null;
   const status = stopped
     ? t("sandbox.stopped.status")
-    : start.type === PacketType.EXEC_COMMAND_START
-      ? t("sandbox.exec.status", {
-          // A command still running at its exec_end has only started
-          phase: phase === "done" && end?.session_id ? "started" : phase,
-        })
-      : start.session_id
-        ? t("sandbox.stdin.status", {
-            kind: start.chars ? "send" : "check",
-            phase,
-            sessionId: start.session_id,
+    : completionInTitle
+      ? program === null
+        ? t("sandbox.completion.label", {
+            completion: end?.completion ?? "exited",
           })
-        : // Interrupted or wrong-typed arguments have no session ID
-          t("sandbox.stdin.noSession.status", {
-            kind: start.chars ? "send" : "check",
-            phase,
-          });
+        : t("sandbox.exec.ended.status", {
+            completion: end?.completion ?? "exited",
+            program,
+          })
+      : titleExitCode !== null
+        ? t("sandbox.exec.exited.status", {
+            named: program === null ? "no" : "yes",
+            program: program ?? "",
+            exitCode: titleExitCode,
+          })
+        : start.type === PacketType.EXEC_COMMAND_START
+          ? program === null
+            ? t("sandbox.exec.status", { phase: execPhase })
+            : t("sandbox.exec.named.status", { phase: execPhase, program })
+          : !start.session_id
+            ? t("sandbox.stdin.noSession.status", {
+                kind: start.chars ? "send" : "check",
+                phase,
+              })
+            : interrupted
+              ? t("sandbox.stdin.interrupt.status", {
+                  sessionId: start.session_id,
+                })
+              : sentInterrupt
+                ? t("sandbox.stdin.ctrlC.status", {
+                    phase,
+                    sessionId: start.session_id,
+                  })
+                : t("sandbox.stdin.status", {
+                    kind: start.chars ? "send" : "check",
+                    phase,
+                    sessionId: start.session_id,
+                  });
+
+  // The output shares the command's panel: it streams into the output band,
+  // which waits with a loading shimmer until the first output arrives. A
+  // finished command with no output says so, and its exit code closes the
+  // panel.
+  const panelOutput =
+    (output ? coloredOutput : "") ||
+    (end !== null && error === null && !end.session_id
+      ? t("sandbox.noOutput.text")
+      : "");
+  const outputLoading = !isComplete && !output;
+  // Only a failure names its exit code, once: here unless its title does.
+  const exitCode =
+    titleExitCode === null &&
+    end !== null &&
+    end.exit_code !== null &&
+    end.exit_code !== 0 &&
+    !interrupted
+      ? t("sandbox.exitCode.label", { exitCode: end.exit_code })
+      : undefined;
 
   const content = (
     <SandboxCallContent renderType={renderType}>
       {start.type === PacketType.EXEC_COMMAND_START ? (
-        <Section gap={1} alignItems="stretch" height="fit">
-          <CommandBody
-            command={start.cmd}
-            language="bash"
-            prompt="$ "
-            output=""
-            emptyLabel=""
-          />
-          {start.workdir && (
-            <Text font="secondary-body" color="text-03">
-              {t("sandbox.exec.workdir.label", { workdir: start.workdir })}
-            </Text>
-          )}
-        </Section>
+        <CommandBody
+          command={start.cmd}
+          language="bash"
+          prompt="$ "
+          comment={
+            start.workdir
+              ? t("sandbox.exec.workdir.label", { workdir: start.workdir })
+              : undefined
+          }
+          output={panelOutput}
+          outputLoading={outputLoading}
+          outputFollow={followOutput}
+          emptyLabel=""
+          footer={exitCode}
+        />
       ) : (
-        start.chars && (
-          <CodePanel>
+        <CodePanel>
+          {start.chars && (
             <CodePanel.Lines
               copyText={start.chars}
               lines={[
@@ -133,30 +206,27 @@ export function ExecToolRenderer({
                 },
               ]}
             />
-          </CodePanel>
-        )
+          )}
+          {panelOutput ? (
+            <CodePanel.Output follow={followOutput}>
+              {panelOutput}
+            </CodePanel.Output>
+          ) : (
+            outputLoading && <CodePanel.Output loading />
+          )}
+          {exitCode && <CodePanel.Footer title={exitCode} />}
+        </CodePanel>
       )}
 
-      {output && (
-        <ExpandableTextDisplay
-          title={t("sandbox.output.title")}
-          content={output}
-          maxLines={6}
-          isStreaming={!isComplete}
-          monospace
-        />
-      )}
-
-      {end !== null && end.exit_code !== null && (
+      {end?.completion && end.completion !== "exited" && !completionInTitle && (
         <Text
           font="secondary-body"
-          color={end.exit_code === 0 ? "text-03" : "status-error-05"}
+          color={
+            end.completion === "canceled" || interrupted
+              ? "status-warning-05"
+              : "status-error-05"
+          }
         >
-          {t("sandbox.exitCode.label", { exitCode: end.exit_code })}
-        </Text>
-      )}
-      {end?.completion && end.completion !== "exited" && (
-        <Text font="secondary-body" color="status-warning-05">
           {t("sandbox.completion.label", { completion: end.completion })}
         </Text>
       )}
@@ -171,11 +241,6 @@ export function ExecToolRenderer({
         </Text>
       )}
       {error !== null && <SandboxCallError error={error} />}
-      {end !== null && !output && error === null && !end.session_id && (
-        <Text font="secondary-body" color="text-04">
-          {t("sandbox.noOutput.text")}
-        </Text>
-      )}
     </SandboxCallContent>
   );
 
@@ -184,7 +249,16 @@ export function ExecToolRenderer({
       icon: STEP_ICONS.execute,
       status,
       supportsCollapsible: true,
-      content,
+      // A command shows at once; input to a session waits for its characters,
+      // its output or its end.
+      content:
+        start.type === PacketType.EXEC_COMMAND_START ||
+        start.chars ||
+        output ||
+        end !== null ||
+        error !== null
+          ? content
+          : null,
     },
   ]);
 }

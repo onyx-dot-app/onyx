@@ -19,6 +19,7 @@ from onyx.agents.models import (
     PreparedStep,
     ReleaseFailed,
     RunFailureKind,
+    RunHooks,
     RunState,
     RunStatus,
     ToolCallContext,
@@ -75,7 +76,6 @@ class FinishHook:
         self.call_id = call_id
         # The call returns only after this time passes.
         self.wait_until = wait_until
-        # When each call started and returned.
         self.spans: list[tuple[datetime, datetime]] = []
 
     def __call__(self, results: list[ToolResultMessage]) -> list[ToolResultAmendment]:
@@ -110,7 +110,7 @@ def _agent(
                 execute=execute,
             )
         ],
-        on_finish=hook,
+        feature=RunHooks(on_finish=hook),
     )
 
 
@@ -168,7 +168,6 @@ def _assert_amended(
     end = next(event for event in events if isinstance(event, AgentEndEvent))
     assert events.index(amended[0]) < events.index(end)
     assert end.outcome == outcome
-    # The response is saved with the amended result.
     assert len(saved) == 1
     for state in (saved[0], run.snapshot()):
         result = state.steps[0].tools[CALL_ID].result
@@ -205,7 +204,6 @@ def test_finish_hook_amends_result_when_model_fails() -> None:
 
 @pytest.mark.parametrize("stop", ["user", "user_then_deadline_passes", "deadline"])
 def test_finish_hook_amends_result_when_run_is_cancelled(stop: str) -> None:
-    # A Stop wins over a deadline that passes while the run finishes.
     hook = FinishHook()
     second_step = threading.Event()
     cancellation = CancellationSignal()
@@ -302,7 +300,6 @@ def test_finish_hook_stopped_by_cancellation_still_ends_the_run() -> None:
         request: GenerationRequest, signal: CancellationSignal
     ) -> AssistantMessage:
         if request.messages and isinstance(request.messages[-1], ToolResultMessage):
-            # The user stops the run at its second step.
             cancellation.cancel()
             signal.check()
         return AssistantMessage(
@@ -375,12 +372,14 @@ def test_an_amendment_reaches_its_call_when_the_provider_repeats_call_ids(
                 execute=lambda _invocation: ToolResult(content=next(step)),
             )
         ],
-        on_finish=close_first,
-        prepare_step=(
-            lambda _input: PreparedStep(assemble_messages=_without_tool_steps)
-        )
-        if compacted
-        else None,
+        feature=RunHooks(
+            on_finish=close_first,
+            prepare_step=(
+                lambda _input: PreparedStep(assemble_messages=_without_tool_steps)
+            )
+            if compacted
+            else None,
+        ),
     )
     run, _events, saved = _run(agent)
     assert run.status == RunStatus.COMPLETE
@@ -420,7 +419,6 @@ def test_finish_hook_sets_the_result_of_a_call_that_stop_interrupted() -> None:
     ).start()
     run, events, saved = _run(agent, cancellation=cancellation)
     assert run.status == RunStatus.CANCELLED
-    # The hook sees no recorded result for the interrupted call.
     assert hook.calls == [[]]
     _assert_amended(run, events, saved, RunStatus.CANCELLED)
     assert saved[0].steps[0].tools[CALL_ID].status == ExecutionStatus.CANCELLED
@@ -459,8 +457,7 @@ def test_suspend_hook_amends_results_before_the_run_suspends() -> None:
             )
             for name in ("cell", "approve")
         ],
-        before_tool_call=gate,
-        on_suspend=hook,
+        feature=RunHooks(before_tool_call=gate, on_suspend=hook),
     )
     coordinator = AgentCoordinator()
     run = agent.start(max_steps=2, coordinator=coordinator, on_event=events.append)
@@ -474,7 +471,6 @@ def test_suspend_hook_amends_results_before_the_run_suspends() -> None:
         assert [(e.tool_call.id, e.result.text) for e in amended] == [
             (CALL_ID, "closed")
         ]
-        # The captured state holds the amended result.
         result = run.snapshot().steps[0].tools[CALL_ID].result
         assert result is not None and result.text == "closed"
     finally:
@@ -509,11 +505,13 @@ def test_suspend_hook_stopped_by_cancellation_finishes_the_run() -> None:
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        before_tool_call=lambda _context: PendingToolInput(
-            request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+        feature=RunHooks(
+            before_tool_call=lambda _context: PendingToolInput(
+                request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+            ),
+            on_suspend=stop,
+            on_finish=finish,
         ),
-        on_suspend=stop,
-        on_finish=finish,
     )
     coordinator = AgentCoordinator()
     run = agent.start(
@@ -586,7 +584,6 @@ def test_a_suspend_hook_failure_fails_the_run_unless_the_user_stopped_it(
 
     def suspend(_results: list[ToolResultMessage]) -> list[ToolResultAmendment]:
         if stopped:
-            # The user stops the run while the hook runs.
             cancellation.cancel()
         raise _release_failed()
 
@@ -609,11 +606,13 @@ def test_a_suspend_hook_failure_fails_the_run_unless_the_user_stopped_it(
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        before_tool_call=lambda _context: PendingToolInput(
-            request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+        feature=RunHooks(
+            before_tool_call=lambda _context: PendingToolInput(
+                request_id="permission", prompt="Proceed?", mode=InputMode.EXECUTE
+            ),
+            on_suspend=suspend,
+            on_finish=finish,
         ),
-        on_suspend=suspend,
-        on_finish=finish,
     )
     coordinator = AgentCoordinator()
     run = agent.start(
@@ -722,8 +721,8 @@ def test_a_failing_on_drained_hook_still_leaves_the_run_idle_and_reusable(
                 execute=lambda _invocation: ToolResult(content="approved"),
             )
         ],
-        before_tool_call=gate,
         on_drained=on_drained,
+        feature=RunHooks(before_tool_call=gate),
     )
     for _ in range(2):
         run = agent.start(max_steps=2)
@@ -743,7 +742,6 @@ def test_a_failing_on_drained_hook_still_leaves_the_run_idle_and_reusable(
         run.cancel()
         assert run.wait_for_idle(3)
         assert coordinator.close(3)
-    # Two finishes, the suspension, and the finish of the cancelled run.
     assert len(drained) == 4
 
 
@@ -898,8 +896,7 @@ def test_amended_and_recorded_results_go_through_prepare_tool_result() -> None:
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        on_finish=FinishHook(),
-        prepare_tool_result=prepare,
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
     )
     run, events, saved = _run(agent)
 
@@ -930,8 +927,7 @@ def test_an_amendment_whose_preparation_fails_applies_as_the_hook_made_it(
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        on_finish=FinishHook(),
-        prepare_tool_result=prepare,
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
     )
     run, events, saved = _run(agent)
 
@@ -974,8 +970,7 @@ def test_a_stopped_run_applies_its_amendments_without_preparing_them() -> None:
                 execute=lambda _invocation: ToolResult(content="running"),
             )
         ],
-        on_finish=FinishHook(),
-        prepare_tool_result=prepare,
+        feature=RunHooks(on_finish=FinishHook(), prepare_tool_result=prepare),
     )
     run, events, saved = _run(agent, cancellation=cancellation)
 

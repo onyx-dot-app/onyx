@@ -1,10 +1,13 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { endOfDay, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { Calendar } from "@opal/components/calendar/components";
 import { Popover } from "@opal/components/popover/components";
-import { SelectButton } from "@opal/components/buttons/select-button/components";
+import {
+  InputChoice,
+  type InputChoiceOption,
+} from "@opal/components/inputs/input-choice/components";
 import { SvgCalendar } from "@opal/icons";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
 import type { RichStr } from "@opal/types";
@@ -37,6 +40,9 @@ interface DatePreset {
   label: string;
   inclusiveDays: number;
 }
+
+/** The value of the option that opens the calendar. */
+const CUSTOM = "custom";
 
 const PRESETS: DatePreset[] = [
   { label: "1D", inclusiveDays: 1 },
@@ -102,6 +108,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   size = "md",
   disabled: disabledProp,
   tooltip,
+  loading = false,
 }: {
   value: DateRange;
   onValueChange: (value: DateRange) => void;
@@ -110,10 +117,17 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as loading data for the range. A
+   * spinner shows at the group's end; the presets stay fully usable.
+   */
+  loading?: boolean;
 }) {
-  const disabled = useInputDisabled(disabledProp);
+  // A date range filters what is shown, so a read-only page keeps it.
+  const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
-  const buttonSize = size === "sm" ? "sm" : "md";
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const interactedOutside = useRef(false);
   const [isOpen, setIsOpen] = useState(false);
   const [draftRange, setDraftRange] = useState<DraftDateRange>(value);
   const [pendingStart, setPendingStart] = useState<Date>();
@@ -148,120 +162,140 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
     onValueChange(range);
   }
 
+  const options: InputChoiceOption<string>[] = [
+    ...PRESETS.map((preset) => ({
+      value: preset.label,
+      label: presetDisplayLabel(strings, preset),
+    })),
+    {
+      value: CUSTOM,
+      label: customLabel,
+      rightIcon: hasCustomRange ? undefined : SvgCalendar,
+      ariaLabel: value
+        ? strings.dateRangeCustomRange(
+            format(value.from, "MMM d, y"),
+            format(value.to, "MMM d, y")
+          )
+        : strings.dateRangeChooseCustom,
+      "aria-haspopup": "dialog",
+      "aria-expanded": isOpen,
+      "data-testid": "admin-date-range-selector-button",
+    },
+  ];
+
+  function setOpen(open: boolean) {
+    if (open) interactedOutside.current = false;
+    setIsOpen(open);
+    setPendingStart(undefined);
+    setHoveredEnd(undefined);
+    setDraftRange(open && customActive ? value : undefined);
+  }
+
   return (
-    <InputTooltip tooltip={tooltip}>
-      <div
-        className="inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-12 border border-border-02 bg-background-tint-03 p-0.5"
-        role="group"
-        aria-label={strings.dateRange}
-        data-testid="admin-date-range-selector"
-      >
-        {PRESETS.map((preset) => {
-          const active = !isOpen && activePreset?.label === preset.label;
-
-          return (
-            <SelectButton
-              key={preset.label}
-              size={buttonSize}
-              state={active ? "selected" : "empty"}
-              aria-pressed={active}
-              disabled={disabled}
-              onClick={() => selectPreset(preset)}
-            >
-              {presetDisplayLabel(strings, preset)}
-            </SelectButton>
-          );
-        })}
-
-        <Popover
-          open={isOpen}
-          onOpenChange={(open) => {
-            setIsOpen(open);
-            setPendingStart(undefined);
-            setHoveredEnd(undefined);
-            setDraftRange(open && customActive ? value : undefined);
-          }}
-        >
-          <Popover.Trigger asChild>
-            <SelectButton
-              size={buttonSize}
-              state={customActive || isOpen ? "selected" : "empty"}
-              rightIcon={hasCustomRange ? undefined : SvgCalendar}
-              aria-label={
-                value
-                  ? strings.dateRangeCustomRange(
-                      format(value.from, "MMM d, y"),
-                      format(value.to, "MMM d, y")
-                    )
-                  : strings.dateRangeChooseCustom
-              }
-              aria-pressed={customActive}
-              disabled={disabled}
-              aria-haspopup="dialog"
-              aria-expanded={isOpen}
-              data-testid="admin-date-range-selector-button"
-            >
-              {customLabel}
-            </SelectButton>
-          </Popover.Trigger>
-
-          <Popover.Content align="end">
-            <div className="flex w-full justify-center">
-              <Calendar
-                mode="range"
-                defaultMonth={customActive ? value?.from : undefined}
-                selected={draftRange}
-                modifiers={
-                  pendingStart && hoveredEnd
-                    ? {
-                        range_preview_start:
-                          pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
-                        range_preview_middle: {
-                          after:
-                            pendingStart < hoveredEnd
-                              ? pendingStart
-                              : hoveredEnd,
-                          before:
-                            pendingStart < hoveredEnd
-                              ? hoveredEnd
-                              : pendingStart,
-                        },
-                        range_preview_end:
-                          pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
-                      }
-                    : undefined
+    <Popover open={isOpen} onOpenChange={setOpen}>
+      <InputTooltip tooltip={tooltip}>
+        <Popover.Anchor asChild>
+          <span ref={anchorRef} className="inline-flex max-w-full">
+            <InputChoice
+              label={strings.dateRange}
+              data-testid="admin-date-range-selector"
+              size={size}
+              disabled={disabledProp}
+              readingAid
+              loading={loading}
+              options={options}
+              value={isOpen ? CUSTOM : (activePreset?.label ?? CUSTOM)}
+              onValueChange={(next) => {
+                if (next === CUSTOM) {
+                  setOpen(!isOpen);
+                  return;
                 }
-                onDayMouseEnter={(day) => {
-                  if (pendingStart) setHoveredEnd(day);
-                }}
-                onDayClick={(day) => {
-                  if (disabled) return;
-                  if (!pendingStart) {
-                    setDraftRange({ from: day });
-                    setPendingStart(day);
-                    setHoveredEnd(undefined);
-                    return;
+                const preset = PRESETS.find((item) => item.label === next);
+                if (preset) selectPreset(preset);
+              }}
+            />
+          </span>
+        </Popover.Anchor>
+      </InputTooltip>
+
+      <Popover.Content
+        align="end"
+        // With no popover trigger, focus goes back to the custom option
+        // by hand. A click outside keeps the focus that it gave.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // A click on the strip also keeps its focus.
+          if (
+            interactedOutside.current ||
+            anchorRef.current?.contains(document.activeElement)
+          )
+            return;
+          anchorRef.current
+            ?.querySelector<HTMLElement>(
+              `[data-choice-value="${CUSTOM}"] .interactive`
+            )
+            ?.focus();
+        }}
+        // A click on the strip is the strip's to handle: the custom option
+        // closes the calendar, and a preset selects its range.
+        onInteractOutside={(event) => {
+          if (
+            event.target instanceof Node &&
+            anchorRef.current?.contains(event.target)
+          ) {
+            event.preventDefault();
+            return;
+          }
+          interactedOutside.current = true;
+        }}
+      >
+        <div className="flex w-full justify-center">
+          <Calendar
+            mode="range"
+            defaultMonth={customActive ? value?.from : undefined}
+            selected={draftRange}
+            modifiers={
+              pendingStart && hoveredEnd
+                ? {
+                    range_preview_start:
+                      pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
+                    range_preview_middle: {
+                      after:
+                        pendingStart < hoveredEnd ? pendingStart : hoveredEnd,
+                      before:
+                        pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
+                    },
+                    range_preview_end:
+                      pendingStart < hoveredEnd ? hoveredEnd : pendingStart,
                   }
+                : undefined
+            }
+            onDayMouseEnter={(day) => {
+              if (pendingStart) setHoveredEnd(day);
+            }}
+            onDayClick={(day) => {
+              if (disabled) return;
+              if (!pendingStart) {
+                setDraftRange({ from: day });
+                setPendingStart(day);
+                setHoveredEnd(undefined);
+                return;
+              }
 
-                  const from = startOfDay(
-                    day < pendingStart ? day : pendingStart
-                  );
-                  const to = endOfDay(day < pendingStart ? pendingStart : day);
+              const from = startOfDay(day < pendingStart ? day : pendingStart);
+              const to = endOfDay(day < pendingStart ? pendingStart : day);
 
-                  setPendingStart(undefined);
-                  setHoveredEnd(undefined);
-                  setDraftRange({ from, to });
-                  onValueChange({ from, to });
-                  setIsOpen(false);
-                }}
-                numberOfMonths={1}
-                // The row can disable the input while its calendar is open.
-                disabled={(date) => disabled || date > new Date()}
-              />
-            </div>
-          </Popover.Content>
-        </Popover>
-      </div>
-    </InputTooltip>
+              setPendingStart(undefined);
+              setHoveredEnd(undefined);
+              setDraftRange({ from, to });
+              onValueChange({ from, to });
+              setIsOpen(false);
+            }}
+            numberOfMonths={1}
+            disabled={(date) => disabled || date > new Date()}
+          />
+        </div>
+      </Popover.Content>
+    </Popover>
   );
 });

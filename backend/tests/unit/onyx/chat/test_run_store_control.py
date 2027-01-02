@@ -1,7 +1,8 @@
 """Synchronous ownership checks reject expired leases and retry transient cache failures."""
 
 import threading
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from typing import Any, Literal
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -11,6 +12,8 @@ import pytest
 from onyx.agents.models import (
     AgentCompletion,
     ExecutionStatus,
+    RunFailure,
+    RunFailureKind,
     RunProgress,
     RunState,
     RunStatus,
@@ -23,11 +26,14 @@ from onyx.chat import run_store
 from onyx.chat.models import (
     AgentResultState,
     ChatBranch,
+    ChatInbox,
     ChatResponseSnapshot,
+    ParkedRun,
     ResponseOwner,
 )
 from onyx.chat.run_store import ChatRunStore, _OwnedRun, _OwnerLease
 from onyx.db.models import User
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import AssistantMessage, ToolResultMessage
 from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.tools.interface import Tool
@@ -58,6 +64,7 @@ def ownership(
         cache=cache,
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
         control_cache=cache,
     )
     lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
@@ -193,7 +200,7 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cache = MagicMock(spec=CacheBackend)
-    name = "mcp__3__my__srv__create_issue"
+    name = "mcp__my__srv__create_issue"
     tool = MagicMock(spec=Tool, id=7, approval=None)
     tool.name = name
     store = ChatRunStore(
@@ -205,6 +212,7 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
         follow_up_steps=4,
         control_cache=cache,
         user=User(),
+        persona_id=0,
         tools=[tool],
     )
     call = ModelToolCall(id="call", name=name, arguments={})
@@ -237,11 +245,18 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
         raise RuntimeError("projected")
 
     monkeypatch.setattr(run_store, "project_response", capture)
+    monkeypatch.setattr(run_store, "_ownership_lock", lambda *_: nullcontext())
     lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.side_effect = lambda key: (
+        lease.owner.model_dump_json().encode()
+        if key == run_store._owner_key(2)
+        else None
+    )
     run = MagicMock(spec=Run)
     run.id = "2"
+    run.snapshot.return_value = snapshot
     with pytest.raises(RuntimeError, match="projected"):
-        store._save_output(_OwnedRun(run, lease), snapshot)
+        store._save_output(_OwnedRun(run, lease))
     [display] = projected
     assert [info.tool_id for info in display.tool_calls] == [7]
     assert display.response is not None
@@ -263,6 +278,7 @@ def test_every_step_receives_a_bounded_number_of_child_results(
         follow_up_steps=4,
         control_cache=cache,
         user=User(),
+        persona_id=0,
     )
     finished = [
         AgentResultState(
@@ -322,6 +338,7 @@ def test_the_agent_cap_counts_runs_of_a_later_turn_on_the_branch(
         follow_up_steps=4,
         control_cache=cache,
         user=User(),
+        persona_id=0,
     )
     later = ChatBranch(chat_session_id=chat_id, message_ids=[3, 1])
     counted: list[list[int]] = []
@@ -338,3 +355,233 @@ def test_the_agent_cap_counts_runs_of_a_later_turn_on_the_branch(
 
     assert not store._lock_background_capacity(MagicMock())
     assert counted == [[3, 1]]
+
+
+def test_concurrent_save_snapshots_inside_ownership_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A writer waiting on the ownership lock must snapshot after acquiring it,
+    not before, so it cannot overwrite a newer recorded tool result."""
+    cache = MagicMock(spec=CacheBackend)
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        control_cache=cache,
+        user=User(),
+        persona_id=0,
+    )
+    call = ModelToolCall(id="wait", name="wait_agent", arguments={})
+    before_result = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.RUNNING,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={call.id: ToolExecutionRecord(status=ExecutionStatus.RUNNING)},
+            )
+        ],
+    )
+    after_result = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.RUNNING,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    call.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=call.id, tool_name="wait_agent", content="done"
+                        ),
+                    )
+                },
+            )
+        ],
+    )
+    current = [before_result]
+    run = MagicMock(spec=Run)
+    run.id = "1"
+    run.snapshot.side_effect = lambda **_: current[0]
+    lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.return_value = lease.owner.model_dump_json().encode()
+    store._leases[1] = lease
+    store._owned[1] = _OwnedRun(run, lease)
+
+    lock = threading.Lock()
+    waiting = threading.Event()
+    saved_results: list[ToolResultMessage | None] = []
+
+    @contextmanager
+    def fake_ownership_lock(_cache: object, _response_id: int) -> Iterator[None]:
+        waiting.set()
+        with lock:
+            yield
+
+    def fake_save_record(_session: object, _root_id: int, record: Any) -> None:
+        tool = record.steps[0].tools[call.id]
+        if tool.result is None:
+            raise ValueError("Response update cannot discard recorded results")
+        saved_results.append(tool.result)
+
+    monkeypatch.setattr(run_store, "_ownership_lock", fake_ownership_lock)
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "check_checkpoint_owner__no_commit", lambda *_: None)
+    monkeypatch.setattr(run_store, "save_response_record__no_commit", fake_save_record)
+
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            store.save(run)
+        except BaseException as exc:
+            errors.append(exc)
+
+    with lock:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        assert waiting.wait(5)
+        current[0] = after_result
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not errors, f"Unexpected error: {errors[0]!r}"
+    assert len(saved_results) == 1
+    assert saved_results[0] is not None
+    assert saved_results[0].content == "done"
+
+
+def test_root_intermediate_save_keeps_checkpoint_for_root_response_finalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An intermediate `_save_output` on the root run must not delete the
+    checkpoint when `_root_response` owns finalization, even if the snapshot
+    taken inside `_ownership_lock` observes a terminal status."""
+    cache = MagicMock(spec=CacheBackend)
+    root_response = MagicMock()
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        control_cache=cache,
+        user=User(),
+        persona_id=0,
+        root_response=root_response,
+    )
+    terminal = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    run = MagicMock(spec=Run)
+    run.id = "1"
+    run.snapshot.return_value = terminal
+    lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.return_value = lease.owner.model_dump_json().encode()
+    finished: list[int] = []
+    monkeypatch.setattr(run_store, "_ownership_lock", lambda *_: nullcontext())
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "check_checkpoint_owner__no_commit", lambda *_: None)
+    monkeypatch.setattr(
+        run_store,
+        "finish_checkpoint__no_commit",
+        lambda _session, response_id: finished.append(response_id) or [],
+    )
+    monkeypatch.setattr(run_store, "save_response_record__no_commit", lambda *_: None)
+
+    store._save_output(_OwnedRun(run, lease))
+    assert finished == []
+
+
+@pytest.mark.parametrize(
+    ("saved_family", "resumes"),
+    [(None, True), (ToolFamily.CLAUDE, True), (ToolFamily.OPENAI, False)],
+)
+def test_delegated_parked_program_resumes_only_on_its_tool_family(
+    monkeypatch: pytest.MonkeyPatch, saved_family: ToolFamily | None, resumes: bool
+) -> None:
+    """A delegated agent's parked program calls the sandbox shell of the tool
+    family that it was saved with; a host of another family ends the run as a
+    response that cannot continue. A run that parked without a program saves
+    no family and resumes on any host."""
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=2,
+        visible_response_ids=[1],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        model_configuration_id=7,
+        tool_family=ToolFamily.CLAUDE,
+    )
+    store._coordinator = MagicMock()
+    store._pending_dispatch = True
+    agent_id = uuid4()
+    parked = ParkedRun(
+        agent_id=str(agent_id),
+        response_id=5,
+        root_response_id=1,
+        model_configuration_id=3,
+        tool_family=saved_family,
+    )
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=store.chat_session_id, message_ids=[2, 1]),
+        selected_response_id=2,
+        resumable_runs=[parked],
+    )
+    monkeypatch.setattr(store, "_read_inbox", lambda: (inbox, False))
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "delegated_owners", lambda *_: {agent_id: "agent:1"})
+    resume = MagicMock()
+    monkeypatch.setattr(store, "resume", resume)
+    failed: list[tuple[int, RunFailure]] = []
+    monkeypatch.setattr(
+        run_store,
+        "fail_suspended_response",
+        lambda _cache, _tenant, response_id, failure: failed.append(
+            (response_id, failure)
+        ),
+    )
+
+    store._dispatch_messages()
+
+    if resumes:
+        resume.assert_called_once()
+        assert failed == []
+    else:
+        resume.assert_not_called()
+        assert failed == [
+            (
+                5,
+                RunFailure(
+                    kind=RunFailureKind.EXECUTION,
+                    message=run_store.RESUME_FAILED_MESSAGE,
+                ),
+            )
+        ]

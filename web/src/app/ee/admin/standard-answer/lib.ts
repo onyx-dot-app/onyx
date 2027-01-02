@@ -1,7 +1,4 @@
-export interface StandardAnswerCategoryCreationRequest {
-  name: string;
-}
-
+import type { StandardAnswerCategoryCreationRequest } from "@onyx-ai/shared/api";
 export interface StandardAnswerCreationRequest {
   keyword: string;
   answer: string;
@@ -23,19 +20,6 @@ export const createStandardAnswerCategory = async (
 ) => {
   return fetch("/api/manage/admin/standard-answer/category", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: buildRequestBodyFromStandardAnswerCategoryCreationRequest(request),
-  });
-};
-
-export const updateStandardAnswerCategory = async (
-  id: number,
-  request: StandardAnswerCategoryCreationRequest
-) => {
-  return fetch(`/api/manage/admin/standard-answer/category/${id}`, {
-    method: "PATCH",
     headers: {
       "Content-Type": "application/json",
     },

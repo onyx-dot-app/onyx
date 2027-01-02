@@ -93,6 +93,11 @@ class _MemoryCacheBackend(CacheBackend):
             self._ttls[key] = ex
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self._store.get(key, b"0")) - 1
+        self._store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self._store.pop(key, None)
         self._ttls.pop(key, None)
@@ -101,6 +106,13 @@ class _MemoryCacheBackend(CacheBackend):
         for key in list(self._store):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self._store.clear()
+        self.sets.clear()
+
+    def count_keys(self) -> int:
+        return len(self._store.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self._store}
@@ -128,6 +140,15 @@ class _MemoryCacheBackend(CacheBackend):
             raise ValueError("Cache set member limit must be positive")
         return list(self.sets.get(key, set()))[:limit]
 
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        raise NotImplementedError
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        raise NotImplementedError
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        raise NotImplementedError
+
     def exists(self, key: str) -> bool:
         return key in self._store
 
@@ -152,9 +173,6 @@ class _MemoryCacheBackend(CacheBackend):
 
     def blpop(self, keys: list[str], timeout: int = 0) -> tuple[bytes, bytes] | None:
         raise NotImplementedError
-
-
-# ── chat cancellation ──────────────────────────────────────────────
 
 
 class TestStopRequests:
@@ -201,9 +219,6 @@ class TestIsStopRequested:
         request_stop(sid1, cache, stream_id=10)
         assert is_stop_requested(sid1, cache, stream_id=10)
         assert not is_stop_requested(sid2, cache, stream_id=10)
-
-
-# ── chat_processing_checker ──────────────────────────────────────────
 
 
 class TestChatTurnAdmission:

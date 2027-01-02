@@ -1,5 +1,48 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
+import type {
+  CodeModeDelta as ApiCodeModeDelta,
+  CodeModeStart as ApiCodeModeStart,
+  ConnectTarget,
+  ElicitationPrompt,
+  IntegrationConnected,
+  ToolQuestionAnswer,
+  ToolQuestionInput,
+  AgentResponseDelta,
+  ChangedSkill,
+  ChatHeartbeat,
+  CitationInfo,
+  ContextCompaction,
+  CustomToolErrorInfo,
+  CustomToolStart,
+  DeepResearchPlanDelta,
+  DeepResearchPlanStart,
+  ExecOutputDelta,
+  FileReaderResult,
+  FileReaderStart,
+  ImageGenerationToolStart,
+  IntermediateReportDelta,
+  IntermediateReportStart,
+  MemoryToolNoAccess,
+  OpenUrlStart,
+  OpenUrlUrls,
+  PublishedPageVersion,
+  PythonToolDelta,
+  PythonToolStart,
+  QuietEnd,
+  ReasoningDelta,
+  ReasoningDone,
+  ReasoningStart,
+  ReplayEnd,
+  ResearchAgentStart,
+  SearchToolFilterDelta,
+  SearchToolQueriesDelta,
+  ShowWidgetStart,
+  ToolQuestionOption,
+  ToolResultFile,
+  WidgetGuideStart,
+  WriteStdinStart,
+} from "@onyx-ai/shared/api";
 
 // Base interface for all streaming objects
 interface BaseObj {
@@ -8,13 +51,18 @@ interface BaseObj {
 
 export enum PacketType {
   USER_MESSAGE = "user_message",
+  INTEGRATION_CONNECTED = "integration_connected",
   MESSAGE_START = "message_start",
   MESSAGE_DELTA = "message_delta",
   MESSAGE_END = "message_end",
 
   STOP = "stop",
+  QUIET_END = "quiet_end",
   SECTION_END = "section_end",
   ERROR = "error",
+  // The response summarized the chat's older messages to stay within the
+  // model's input budget. Later turns continue from the summary.
+  CONTEXT_COMPACTION = "context_compaction",
 
   // Specific tool packets
   SEARCH_TOOL_START = "search_tool_start",
@@ -47,6 +95,11 @@ export enum PacketType {
   MEMORY_TOOL_NO_ACCESS = "memory_tool_no_access",
   POSTGRES_TOOL_START = "postgres_tool_start",
   POSTGRES_TOOL_DOCUMENTS = "postgres_tool_documents",
+
+  // Visuals: the guide step and one visual. The visual's arguments stream
+  // first as tool call argument deltas.
+  WIDGET_GUIDE_START = "widget_guide_start",
+  SHOW_WIDGET_START = "show_widget_start",
 
   // Reasoning packets
   REASONING_START = "reasoning_start",
@@ -93,9 +146,9 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
+// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
-  // Legacy LLM-facing name; still present in sessions persisted before the
-  // rename (OpenAI reserves the function name "python" and rejects it).
+  // The name before the rename (OpenAI reserves the function name "python").
   PYTHON: "python",
   RUN_PYTHON: "run_python",
 } as const;
@@ -106,6 +159,12 @@ export const isCodeInterpreterToolType = (toolType: string): boolean =>
 // tool_type of the argument deltas that stream a code mode program
 export const CODE_MODE_TOOL_TYPE = "execute_code";
 
+// tool_type of the argument deltas that stream an image generation prompt
+export const IMAGE_GENERATION_TOOL_TYPE = "generate_image";
+
+// tool_type of the argument deltas that stream a visual's title and code
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
+
 // Basic Message Packets
 export interface UserMessage extends BaseObj {
   type: "user_message";
@@ -114,6 +173,10 @@ export interface UserMessage extends BaseObj {
   mentions: RecordedMention[];
 }
 
+/** The user connected an app from a connect card, and the step after this
+ * packet read it: the agent learned of it there. */
+export type { IntegrationConnected };
+
 export interface MessageStart extends BaseObj {
   id: string;
   type: "message_start";
@@ -121,11 +184,6 @@ export interface MessageStart extends BaseObj {
 
   final_documents: OnyxDocument[] | null;
   pre_answer_processing_seconds?: number;
-}
-
-export interface MessageDelta extends BaseObj {
-  content: string;
-  type: "message_delta";
 }
 
 export interface MessageEnd extends BaseObj {
@@ -142,6 +200,9 @@ export enum StopReason {
    * or answers to questions. The response continues in a new stream after
    * them. */
   AWAITING_USER = "awaiting_user",
+  /** The system ended the response while its approval requests waited, as
+   * when a scheduled run is not approved in time. */
+  APPROVAL_EXPIRED = "approval_expired",
 }
 
 export interface Stop extends BaseObj {
@@ -151,6 +212,9 @@ export interface Stop extends BaseObj {
 
 export interface SectionEnd extends BaseObj {
   type: "section_end";
+  /** Set by the client on an end that it adds itself, for a call that a stop
+   * or a later step cut off. The server never sends it. */
+  synthetic?: boolean;
 }
 
 export interface PacketError extends BaseObj {
@@ -162,20 +226,6 @@ export interface PacketError extends BaseObj {
 export interface SearchToolStart extends BaseObj {
   type: "search_tool_start";
   is_internet_search?: boolean;
-}
-
-export interface SearchToolQueriesDelta extends BaseObj {
-  type: "search_tool_queries_delta";
-  queries: string[];
-}
-
-export interface SearchToolFilterDelta extends BaseObj {
-  type: "search_tool_filter_delta";
-  // Connector/source values this search is scoped to (empty == all)
-  sources: string[];
-  // Applied time window as ISO datetime strings; either bound may be open-ended
-  time_filter_start?: string | null;
-  time_filter_end?: string | null;
 }
 
 export interface SearchToolDocumentsDelta extends BaseObj {
@@ -192,25 +242,9 @@ export interface GeneratedImage {
   shape?: ImageShape;
 }
 
-export interface ImageGenerationToolStart extends BaseObj {
-  type: "image_generation_start";
-}
-
 export interface ImageGenerationToolDelta extends BaseObj {
   type: "image_generation_final";
   images: GeneratedImage[];
-}
-
-export interface PythonToolStart extends BaseObj {
-  type: "python_tool_start";
-  code: string;
-}
-
-export interface PythonToolDelta extends BaseObj {
-  type: "python_tool_delta";
-  stdout: string;
-  stderr: string;
-  file_ids: string[];
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -220,35 +254,11 @@ export interface ToolCallArgumentDelta extends BaseObj {
   argument_deltas: Record<string, unknown>;
 }
 
-export interface FetchToolStart extends BaseObj {
-  type: "open_url_start";
-}
-
-export interface FetchToolUrls extends BaseObj {
-  type: "open_url_urls";
-  urls: string[];
-}
-
 export interface FetchToolDocuments extends BaseObj {
   type: "open_url_documents";
   documents: OnyxDocument[];
-}
-
-// Custom Tool Packets
-export interface CustomToolErrorInfo {
-  is_auth_error: boolean;
-  is_unreachable: boolean;
-  status_code: number | null;
-  message: string;
-}
-
-export interface CustomToolStart extends BaseObj {
-  type: "custom_tool_start";
-  // The name the model calls; custom and MCP tools use a qualified name.
-  tool_name: string;
-  // The name users see.
-  display_name: string;
-  tool_id?: number | null;
+  /** The requested URLs (as in `open_url_urls`) these documents answer. */
+  urls?: string[];
 }
 
 export interface CustomToolArgs extends BaseObj {
@@ -261,47 +271,109 @@ export interface CustomToolDelta extends BaseObj {
   type: "custom_tool_delta";
   tool_name: string;
   tool_id?: number | null;
+  /** Set for a tool with no tool row: the integration of the action. */
+  integration_id?: number | null;
+  /** The kind of that integration; "mcp" wraps its payload. */
+  integration_kind?: "mcp" | "api" | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
+  /** The names and types of `file_ids`, when the tool knows them. */
+  files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
 }
 
-// File Reader Packets
-export interface FileReaderStart extends BaseObj {
-  type: "file_reader_start";
+// A call that failed without public error details (backend
+// CUSTOM_TOOL_ERROR_RESPONSE_TYPE): the model got the reason, the user does not.
+export const CUSTOM_TOOL_ERROR_RESPONSE_TYPE = "error";
+
+/** Whether a custom tool result says that the call failed. */
+export function isFailedCustomToolDelta(delta: CustomToolDelta): boolean {
+  return (
+    Boolean(delta.error) ||
+    delta.response_type === CUSTOM_TOOL_ERROR_RESPONSE_TYPE
+  );
 }
 
-export interface FileReaderResult extends BaseObj {
-  type: "file_reader_result";
-  file_name: string;
-  file_id: string;
-  start_char: number;
-  end_char: number;
-  total_chars: number;
-  preview_start: string;
-  preview_end: string;
+/** One custom tool call, read from its packets. */
+export interface CustomToolCallState {
+  /** The latest arguments, or null before any arrive. */
+  args: Record<string, unknown> | null;
+  failed: boolean;
+  /** The call ended, by its section end or by an error. */
+  isComplete: boolean;
 }
+
+/** Reads one custom tool call's state from the packets of that call. */
+export function readCustomToolCall(
+  packets: readonly Packet[]
+): CustomToolCallState {
+  const call: CustomToolCallState = {
+    args: null,
+    failed: false,
+    isComplete: false,
+  };
+  for (const { obj } of packets) {
+    if (obj.type === PacketType.CUSTOM_TOOL_ARGS) {
+      call.args = obj.tool_args;
+    } else if (
+      obj.type === PacketType.CUSTOM_TOOL_DELTA &&
+      isFailedCustomToolDelta(obj)
+    ) {
+      call.failed = true;
+    } else if (obj.type === PacketType.ERROR) {
+      call.failed = true;
+      call.isComplete = true;
+    } else if (obj.type === PacketType.SECTION_END) {
+      call.isComplete = true;
+    }
+  }
+  return call;
+}
+
 // Memory Tool Packets
+export type MemoryCommand =
+  | "list"
+  | "read"
+  | "write"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "delete"
+  | "remember"
+  | "view"
+  | "insert"
+  | "rename"
+  | "search_chats"
+  | "search_past_chats"
+  | "search_personal_context"
+  | "recent_chats"
+  | "read_chat";
+
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
+  command?: MemoryCommand | null;
+  path?: string | null;
+  query?: string | null;
 }
 
+/** A finished memory call; failed calls send none. */
 export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
-  memory_text: string;
-  operation: "add" | "update";
-  memory_id: number | null;
-  index: number | null;
-}
-
-export interface MemoryToolNoAccess extends BaseObj {
-  type: "memory_tool_no_access";
+  command: MemoryCommand;
+  path: string | null;
+  query?: string | null;
+  /** Whether the call changed memory; absent in calls saved before it was reported. */
+  changed?: boolean | null;
 }
 
 // Postgres Tool Packets
 // The arguments of a postgres_query call, as the model sent them.
-export type PostgresToolQueryValue = string | number | boolean | null;
+export type PostgresToolQueryScalar = string | number | boolean | null;
+// Text and id filters may hold a list of values, any of which may match.
+export type PostgresToolQueryValue =
+  | PostgresToolQueryScalar
+  | PostgresToolQueryScalar[];
 export interface PostgresToolQuery {
   table?: PostgresToolQueryValue;
   count?: PostgresToolQueryValue;
@@ -337,20 +409,9 @@ export interface PostgresToolStart extends BaseObj {
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
-}
-
-// Reasoning Packets
-export interface ReasoningStart extends BaseObj {
-  type: "reasoning_start";
-}
-
-export interface ReasoningDelta extends BaseObj {
-  type: "reasoning_delta";
-  reasoning: string;
-}
-
-export interface ReasoningDone extends BaseObj {
-  type: "reasoning_done";
+  // Set for a failed query, which has no documents. Empty when the
+  // backend withholds the text.
+  error?: string | null;
 }
 
 // Citation Packets
@@ -363,37 +424,6 @@ export interface CitationStart extends BaseObj {
   type: "citation_start";
 }
 
-// Individual citation info packet (sent during streaming from backend)
-export interface CitationInfo extends BaseObj {
-  type: "citation_info";
-  citation_number: number;
-  document_id: string;
-}
-
-// Deep Research Plan Packets
-export interface DeepResearchPlanStart extends BaseObj {
-  type: "deep_research_plan_start";
-}
-
-export interface DeepResearchPlanDelta extends BaseObj {
-  type: "deep_research_plan_delta";
-  content: string;
-}
-
-export interface ResearchAgentStart extends BaseObj {
-  type: "research_agent_start";
-  research_task: string;
-}
-
-export interface IntermediateReportStart extends BaseObj {
-  type: "intermediate_report_start";
-}
-
-export interface IntermediateReportDelta extends BaseObj {
-  type: "intermediate_report_delta";
-  content: string;
-}
-
 export interface IntermediateReportCitedDocs extends BaseObj {
   type: "intermediate_report_cited_docs";
   cited_docs: OnyxDocument[] | null;
@@ -404,20 +434,6 @@ export interface ExecCommandStart extends BaseObj {
   type: "exec_command_start";
   cmd: string;
   workdir: string | null;
-}
-
-export interface WriteStdinStart extends BaseObj {
-  type: "write_stdin_start";
-  session_id: string;
-  // Empty when the call only polls the session for output
-  chars: string;
-}
-
-// Live stdout and stderr in arrival order: a preview that exec_end's output
-// replaces. A replay sends no deltas.
-export interface ExecOutputDelta extends BaseObj {
-  type: "exec_output_delta";
-  text: string;
 }
 
 export type ExecCompletion =
@@ -443,7 +459,14 @@ export interface ExecEnd extends BaseObj {
 }
 
 // The names of the backend's file tools (sandbox_tools.py)
-export type FileToolName = "apply_patch" | "edit" | "write";
+export type FileToolName =
+  | "apply_patch"
+  | "edit"
+  | "write"
+  // The skill authoring tools, which change files of the user's skills
+  | "skill_apply_patch"
+  | "skill_edit"
+  | "skill_write";
 
 // What a file tool call's arguments hold while the model streams them; the
 // call's start packet follows
@@ -471,9 +494,11 @@ export interface ApplyPatchEnd extends BaseObj {
   type: "apply_patch_end";
   files: ApplyPatchFileChange[];
   error: string | null;
+  // Set by the skill file tools; absent for the sandbox file tools
+  skills?: ChangedSkill[] | null;
 }
 
-// A file that a publish_files call asks for, as the model wrote it
+// A file that a publishing call asks for, as the model wrote it
 export interface PublishFileArgument {
   path: string;
   title: string | null;
@@ -486,7 +511,7 @@ export interface PublishFilesStart extends BaseObj {
   description: string | null;
 }
 
-// A file that publish_files copied from the sandbox; it downloads from
+// A file that a publish copied from the sandbox; it downloads from
 // /api/chat/file/{file_id}
 export interface PublishedFile {
   file_id: string;
@@ -505,6 +530,10 @@ export interface PublishedFile {
   artifact_id: string | null;
   // The publish's number in its artifact, from 1. Null with artifact_id.
   version: number | null;
+  // The root chat that owns the artifact, which can be another chat than the
+  // one that published this version. Null or absent in details saved without
+  // it: such a file is the publishing chat's own.
+  chat_id?: string | null;
   // A JPEG of the first page of a PDF, PowerPoint or Word file that rendered
   // when it was published, from /api/chat/file/{thumbnail_file_id}
   thumbnail_file_id: string | null;
@@ -512,66 +541,33 @@ export interface PublishedFile {
 
 export interface PublishFilesEnd extends BaseObj {
   type: "publish_files_end";
-  // In the order of the start's files; empty when the call failed
+  // In the order of the start's files. Empty when the call failed, and for
+  // an editor's publish of another user's page
   files: PublishedFile[];
+  // The page's new version, for a publish of a hosted page
+  page?: PublishedPageVersion | null;
   error: string | null;
 }
 
 // Code Mode Packets
-export type CodeModeStatus =
-  | "running"
-  | "completed"
-  | "failed"
-  | "timed_out"
-  | "terminated"
-  | "cancelled";
+// Older packets can omit fields that the API now fills with defaults.
+type WithOptionalFields<T, K extends keyof T> = Omit<T, K> &
+  Partial<Pick<T, K>>;
 
-export interface CodeModeStart extends BaseObj {
-  type: "code_mode_start";
-  // Empty on later observations of a cell
-  code: string;
-  // From the call arguments: null for execute_code, whose cell gets its id when it runs
-  cell_id?: number | null;
-  // 0 starts a cell (execute_code); 1 continues one (wait_code)
-  observation?: number;
-}
+export type CodeModeStart = WithOptionalFields<ApiCodeModeStart, "observation">;
 
-export interface CodeModeDelta extends BaseObj {
-  type: "code_mode_delta";
-  // Appended to the stdout of earlier deltas, or replaces it when replace_stdout is set
-  stdout: string;
-  // Set on a final delta whose saved stdout differs from the streamed stdout
-  replace_stdout?: boolean;
-  result?: string | null;
-  error?: string | null;
-  // Set only on the final delta
-  status?: CodeModeStatus | null;
-  duration_seconds?: number | null;
-  tool_call_count?: number | null;
-  // Keys the program saved with store(); set only on the final delta
-  stored_keys?: string[] | null;
-  // Exact cell and observation; set only on the final delta
-  cell_id?: number | null;
-  observation?: number | null;
-  // Set on the closing record of a cell that ran past its last observation
-  response_ended?: boolean;
-}
+export type CodeModeDelta = WithOptionalFields<
+  ApiCodeModeDelta,
+  "replace_stdout" | "response_ended"
+>;
 
-export type ChatObj = MessageStart | MessageDelta | MessageEnd;
+export type CodeModeStatus = NonNullable<CodeModeDelta["status"]>;
+
+export type ChatObj = MessageStart | AgentResponseDelta | MessageEnd;
 
 export type StopObj = Stop;
 
-// Connection keepalive emitted during silent stretches; carries no run state
-export interface ChatHeartbeat extends BaseObj {
-  type: "chat_heartbeat";
-}
-
 export type ChatHeartbeatObj = ChatHeartbeat;
-
-// Ends the replayed prefix of a continuation stream; carries no run state
-export interface ReplayEnd extends BaseObj {
-  type: "replay_end";
-}
 
 export type SectionEndObj = SectionEnd;
 
@@ -588,6 +584,7 @@ export type SearchToolObj =
 export type ImageGenerationToolObj =
   | ImageGenerationToolStart
   | ImageGenerationToolDelta
+  | ToolCallArgumentDelta
   | SectionEnd
   | PacketError;
 export type PythonToolObj =
@@ -597,8 +594,8 @@ export type PythonToolObj =
   | SectionEnd
   | PacketError;
 export type FetchToolObj =
-  | FetchToolStart
-  | FetchToolUrls
+  | OpenUrlStart
+  | OpenUrlUrls
   | FetchToolDocuments
   | SectionEnd
   | PacketError;
@@ -637,6 +634,12 @@ export type PostgresToolObj =
   | PostgresToolDocuments
   | SectionEnd
   | PacketError;
+export type WidgetGuideToolObj = WidgetGuideStart | SectionEnd | PacketError;
+export type ShowWidgetToolObj =
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
 export type PublishFilesToolObj =
   | PublishFilesStart
   | PublishFilesEnd
@@ -653,6 +656,8 @@ export type NewToolObj =
   | ExecToolObj
   | ApplyPatchToolObj
   | PostgresToolObj
+  | WidgetGuideToolObj
+  | ShowWidgetToolObj
   | PublishFilesToolObj;
 
 export type ReasoningObj =
@@ -671,14 +676,16 @@ export type CitationObj =
 export type DeepResearchPlanObj =
   | DeepResearchPlanStart
   | DeepResearchPlanDelta
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 export type ResearchAgentObj =
   | ResearchAgentStart
   | IntermediateReportStart
   | IntermediateReportDelta
   | IntermediateReportCitedDocs
-  | SectionEnd;
+  | SectionEnd
+  | PacketError;
 
 // Nested tool packets of a code mode group are in NewToolObj
 export type CodeModeObj =
@@ -703,32 +710,46 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
+  /** False when the card must not offer "approve for this chat". */
+  can_approve_for_chat?: boolean;
   /** The background subagent that made the request; null for the reply's own
    * calls. Such a request waits on its own: no stop of the reply closes it. */
   agent_name: string | null;
+  /** An app request of a command that the call waits on: the card offers
+   * "approve for this command" in place of "approve for this chat". */
+  can_approve_for_command?: boolean;
+  /** The integration of a chat tool call's request, or the app of a command's. */
+  app_name?: string | null;
+  /** When a command's request expires. */
+  expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
   // "approved_for_chat": approved by a grant for the chat's later calls of the
-  // tool. "disabled": an approval found the tool disabled, so the call did not
-  // run. "cancelled": the call stopped waiting because its run or cell stopped.
+  // tool. "approved_for_command": approved by a grant for the command's later
+  // requests of the action. "disabled": an approval found the tool disabled,
+  // so the call did not run. "cancelled": the call stopped waiting because its
+  // run or cell stopped.
   outcome:
     | "approved"
     | "approved_for_chat"
+    | "approved_for_command"
     | "rejected"
     | "disabled"
     | "cancelled";
+  // The Auto Approve Model approved the call ("approved"), for `reason`.
+  auto_approved?: boolean;
+  reason?: string | null;
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
 
-// Question Packets
-export interface ToolQuestionOption {
-  label: string;
-  description: string;
-}
+/** The integration that a connect card offers. */
+export type { ConnectTarget };
 
 export interface ToolQuestion {
   id: string;
@@ -737,13 +758,25 @@ export interface ToolQuestion {
   question: string;
   /** In the model's order; a recommended option comes first. */
   options: ToolQuestionOption[];
-}
-
-/** The user's answer to one question: a listed option, a note, or both. */
-export interface ToolQuestionAnswer {
-  question_id: string;
-  option_label?: string | null;
-  user_note?: string | null;
+  /** The user can choose several options; otherwise at most one. */
+  multi_select: boolean;
+  /** Set on the one question of a connect request: its card connects this
+   * integration, and its two options are the outcomes. */
+  connect?: ConnectTarget | null;
+  /** Set on the one question of a browser switch request: the browser that
+   * the chat would use after the user accepts. `question` is the reason. */
+  browser_switch?: "chrome" | "sandbox" | null;
+  /** A typed field that the user fills in place of options (a field of an
+   * MCP server's form); its text goes in `value`. */
+  input?: ToolQuestionInput | null;
+  /** The user can leave the question unanswered. */
+  optional?: boolean;
+  /** The option labels, or the one text of `input`, that the card fills
+   * first. */
+  defaults?: string[];
+  /** The description of a form field, when it says more than its title
+   * (`question`). */
+  description?: string | null;
 }
 
 /** A question call waits for the user's answers; placed at the call. */
@@ -752,6 +785,11 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestion[];
+  /** The background subagent that asks; null for the reply's own calls. Its
+   * questions wait on their own: no stop of the reply closes them. */
+  agent_name: string | null;
+  /** Set on the form of an MCP server; the card can decline it. */
+  elicitation?: ElicitationPrompt | null;
 }
 
 /**
@@ -762,7 +800,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;
@@ -773,11 +811,14 @@ export type ToolQuestionObj = ToolQuestionRequest | ToolQuestionResolved;
 // Union type for all possible streaming objects
 export type ObjTypes =
   | UserMessage
+  | IntegrationConnected
   | ToolCallDebug
   | ChatObj
   | NewToolObj
   | ReasoningObj
   | StopObj
+  | QuietEnd
+  | ContextCompaction
   | ChatHeartbeatObj
   | ReplayEnd
   | SectionEndObj
@@ -807,16 +848,6 @@ export interface Packet {
 export interface ChatPacket {
   placement: Placement;
   obj: ChatObj;
-}
-
-export interface StopPacket {
-  placement: Placement;
-  obj: StopObj;
-}
-
-export interface CitationPacket {
-  placement: Placement;
-  obj: CitationObj;
 }
 
 // New specific tool packet types
@@ -877,11 +908,6 @@ export interface PostgresToolPacket {
 export interface ReasoningPacket {
   placement: Placement;
   obj: ReasoningObj;
-}
-
-export interface SectionEndPacket {
-  placement: Placement;
-  obj: SectionEndObj;
 }
 
 export interface DeepResearchPlanPacket {

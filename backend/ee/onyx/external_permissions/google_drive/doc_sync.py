@@ -59,7 +59,6 @@ def _domain_group_for_permission(
     if permission.allow_file_discovery is False:
         return None
     if permission.domain != own_domain:
-        # Cross-workspace share (e.g. shared to a partner company's whole domain).
         logger.debug(
             "Domain permission for %s scoped to external domain %s",
             entity_desc,
@@ -249,7 +248,6 @@ def get_external_access_for_raw_gdrive_file(
                     permission,
                 )
         elif permission.type == PermissionType.GROUP:
-            # groups are represented as email addresses within Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -286,7 +284,8 @@ def get_external_access_for_folder(
     google_domain: str,
     ops: GoogleDriveSourceOperations,
     user_email: str,
-) -> ExternalAccess:
+    admin_email: str | None = None,
+) -> ExternalAccess | None:
     """
     Extract ExternalAccess from a folder's permissions.
 
@@ -297,10 +296,14 @@ def get_external_access_for_folder(
         folder: The folder metadata from Google Drive API (must include permissionIds field)
         google_domain: The company's Google Workspace domain (e.g., "company.com")
         ops: The gateway that fetches the permission details
-        user_email: The user to read the permissions as
+        user_email: The user to read the permissions as first, usually the
+            user who found the folder
+        admin_email: The user to read the permissions not found as
+            ``user_email``. A shared drive need not include the admin.
 
     Returns:
-        ExternalAccess with extracted permission info
+        ExternalAccess with extracted permission info, or None when no
+        permission could be read, so the stored access stays.
     """
     folder_id = folder.get("id")
     if not folder_id:
@@ -311,7 +314,6 @@ def get_external_access_for_folder(
             is_public=False,
         )
 
-    # Get permission IDs from folder metadata
     permission_ids = folder.get("permissionIds") or []
     if not permission_ids:
         logger.debug("No permissionIds found for folder %s", folder_id)
@@ -321,13 +323,33 @@ def get_external_access_for_folder(
             is_public=False,
         )
 
-    # Fetch full permission objects using the permission IDs
-    permissions_list = get_permissions_by_ids(
-        ops=ops,
-        user_email=user_email,
-        doc_id=folder_id,
-        permission_ids=permission_ids,
-    )
+    def _get_permissions(email: str) -> list[GoogleDrivePermission]:
+        try:
+            return get_permissions_by_ids(
+                ops=ops,
+                user_email=email,
+                doc_id=folder_id,
+                permission_ids=permission_ids,
+            )
+        except GoogleDriveRefreshError as error:
+            logger.warning(
+                "Could not impersonate %s for folder %s: %s", email, folder_id, error
+            )
+            return []
+
+    permissions_list = _get_permissions(user_email)
+    if (
+        len(permissions_list) != len(permission_ids)
+        and admin_email
+        and admin_email != user_email
+    ):
+        permissions_list = _merge_permissions_lists(
+            [permissions_list, _get_permissions(admin_email)]
+        )
+    if not permissions_list:
+        # An unread ACL is never written as no access.
+        logger.warning("Could not read the permissions of folder %s", folder_id)
+        return None
 
     user_emails: set[str] = set()
     group_emails: set[str] = set()
@@ -341,7 +363,6 @@ def get_external_access_for_folder(
             else:
                 logger.warning("User permission without email for folder %s", folder_id)
         elif permission.type == PermissionType.GROUP:
-            # Groups are represented as email addresses in Google Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -380,7 +401,6 @@ def build_perm_sync_connector(
     )
     # The slim listing must admit the image files that indexing admitted.
     connector.set_allow_images(get_image_extraction_and_analysis_enabled())
-    # Permission sync spends the indexing budget of the credential.
     limiter = build_source_api_limiter(
         DocumentSource.GOOGLE_DRIVE, cc_pair.credential_id, should_stop
     )
@@ -420,7 +440,6 @@ def gdrive_doc_sync(
 
                 callback.progress("gdrive_doc_sync", 1)
             if isinstance(slim_doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if slim_doc.external_access:
                     yield NodeExternalAccess(
                         external_access=slim_doc.external_access,

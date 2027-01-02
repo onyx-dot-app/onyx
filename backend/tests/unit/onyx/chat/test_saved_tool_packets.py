@@ -1,5 +1,6 @@
 """Saved SDK results render without tool definitions; legacy history keeps its reader."""
 
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -26,6 +27,7 @@ from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc, SearchDocsResponse
 from onyx.db.chat import translate_db_search_doc_to_saved_search_doc
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import ChatMessage, StoredToolResult, Tool, ToolCall
 from onyx.db.models import SearchDoc as DbSearchDoc
 from onyx.llm.models import AssistantMessage, ToolResultMessage
@@ -36,11 +38,15 @@ from onyx.server.query_and_chat.session_loading import (
 )
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
+    MemoryToolDelta,
     MemoryToolNoAccess,
+    MemoryToolStart,
     OverallStop,
     PacketException,
     PublishFilesEnd,
     PublishFilesStart,
+    PythonToolDelta,
+    PythonToolStart,
     ReasoningDelta,
     SearchToolDocumentsDelta,
     SectionEnd,
@@ -49,12 +55,17 @@ from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
+    MemoryStepCommand,
     ToolExecutionError,
 )
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.sandbox.sandbox_tools import PublishFilesTool
+from onyx.tools.tool_implementations.sandbox.models import PublishFileArgument
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    ArtifactTool,
+    LibraryCreateLibraryFileTool,
+)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 
 
@@ -165,7 +176,10 @@ def test_custom_result_file_type_survives_storage(
         tool_name=call.name,
         content="model output",
         details=CustomToolCallSummary(
-            tool_name=call.name, response_type=response_type, tool_result=payload
+            tool_name=call.name,
+            integration_kind=IntegrationKind.MCP,
+            response_type=response_type,
+            tool_result=payload,
         ),
     )
     stored = StoredToolResult.model_validate_json(result.model_dump_json())
@@ -316,7 +330,9 @@ def test_image_failure_renders_error_at_tool_placement(display_error: bool) -> N
 def test_a_publish_with_invalid_arguments_renders_an_empty_publish_card(
     arguments: dict[str, JsonValue],
 ) -> None:
-    call = ModelToolCall(id="publish", name=PublishFilesTool.NAME, arguments=arguments)
+    call = ModelToolCall(
+        id="publish", name=LibraryCreateLibraryFileTool.NAME, arguments=arguments
+    )
     result = ToolResultMessage(
         tool_call_id=call.id,
         tool_name=call.name,
@@ -333,8 +349,52 @@ def test_a_publish_with_invalid_arguments_renders_an_empty_publish_card(
     ]
 
 
+@pytest.mark.parametrize("action", [{}, {"action": None}, {"action": "publish"}])
+def test_an_artifact_publish_shows_the_publish_card_live_and_replayed(
+    action: dict[str, JsonValue],
+) -> None:
+    """A missing or null action is a publish, as the tool reads it."""
+    call = ModelToolCall(
+        id="publish",
+        name=ArtifactTool.NAME,
+        arguments={**action, "file_path": "report.csv"},
+    )
+    result = ToolResultMessage(
+        tool_call_id=call.id, tool_name=call.name, content="published"
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0), tool_id=1)
+    live = renderer.start() + renderer.complete(result)
+    response = response_record(
+        RunState(
+            run_id="run",
+            status=RunStatus.COMPLETE,
+            steps=[
+                StepRecord(
+                    message=AssistantMessage(id="run:0", content=[call]),
+                    generation_status=ExecutionStatus.COMPLETE,
+                    tools={
+                        call.id: ToolExecutionRecord(
+                            status=ExecutionStatus.COMPLETE, result=result
+                        )
+                    },
+                )
+            ],
+        )
+    )
+    replayed = replay_response(
+        response, {("run:0", call.id): ToolReplayData(tool_id=1)}, {}, {}
+    )
+
+    for packets in (live, replayed):
+        assert [
+            packet.obj
+            for packet in packets
+            if isinstance(packet.obj, PublishFilesStart)
+        ] == [PublishFilesStart(files=[PublishFileArgument(path="report.csv")])]
+
+
 def test_memory_failure_does_not_claim_access_was_denied() -> None:
-    call = ModelToolCall(id="memory", name="add_memory", arguments={})
+    call = ModelToolCall(id="memory", name="memory", arguments={})
     result = ToolResultMessage(
         tool_call_id=call.id,
         tool_name=call.name,
@@ -472,3 +532,181 @@ def test_legacy_deleted_tool_keeps_only_the_final_answer() -> None:
         p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
     ] == ["Saved answer"]
     assert not any("sensitive" in p.model_dump_json() for p in packets)
+
+
+def test_legacy_python_call_of_the_retired_tool_keeps_its_code_and_output() -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"code": "print(1)"},
+                legacy_response=json.dumps(
+                    {
+                        "stdout": "1\n",
+                        "stderr": "",
+                        "generated_files": [
+                            {"filename": "out.csv", "file_link": "/api/chat/file/out"}
+                        ],
+                    }
+                ),
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    assert [p.obj for p in packets if isinstance(p.obj, PythonToolStart)] == [
+        PythonToolStart(code="print(1)")
+    ]
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [(d.stdout, d.file_ids, d.exit_code) for d in deltas] == [
+        ("1\n", ["out"], None)
+    ]
+    assert [
+        p.obj.content for p in packets if isinstance(p.obj, AgentResponseDelta)
+    ] == ["Saved answer"]
+
+
+@pytest.mark.parametrize(
+    ("saved", "exit_code"),
+    [
+        ({"exit_code": 3}, 3),
+        ({"exit_code": 0}, 0),
+        ({}, None),
+        ({"exit_code": True}, None),
+    ],
+)
+def test_legacy_python_call_keeps_its_saved_exit_code(
+    saved: dict[str, int | bool], exit_code: int | None
+) -> None:
+    response = ChatMessage(
+        message="Saved answer",
+        message_type=MessageType.ASSISTANT,
+        tool_calls=[
+            ToolCall(
+                tool_id=1,
+                tool_call_id="call",
+                turn_number=0,
+                tab_index=0,
+                tool_call_arguments={"code": "exit(3)"},
+                legacy_response=json.dumps({"stdout": "", "stderr": "", **saved}),
+            )
+        ],
+    )
+    with Session() as session:
+        packets = translate_assistant_message_to_packets(
+            response, {}, session, child_responses={}
+        )
+    deltas = [p.obj for p in packets if isinstance(p.obj, PythonToolDelta)]
+    assert [d.exit_code for d in deltas] == [exit_code]
+
+
+def test_a_saved_call_of_the_earlier_memory_tool_replays_as_a_memory_step() -> None:
+    call = ModelToolCall(id="call", name="add_memory", arguments={"memory": "tea"})
+    stored = StoredToolResult.model_validate(
+        {
+            "tool_call_id": "call",
+            "tool_name": "add_memory",
+            "content": "",
+            "details": {
+                "type": "memory_result",
+                "memory_text": "Prefers tea",
+                "operation": "update",
+                "memory_id": 3,
+                "index": 0,
+            },
+        }
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
+    assert objects[0] == MemoryToolStart(command="append", path="MEMORY.md")
+    assert MemoryToolDelta(command="append", path="MEMORY.md", changed=True) in objects
+
+
+@pytest.mark.parametrize(
+    "name, arguments, details, step",
+    [
+        # The single `memory` tool, OpenAI shape, saved with the file hash.
+        (
+            "memory",
+            {"command": "str_replace", "path": "MEMORY.md", "old_str": "- a"},
+            {
+                "type": "memory_file_result",
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "hash": "0" * 64,
+            },
+            ("str_replace", "MEMORY.md"),
+        ),
+        # The single `memory` tool, Claude shape, with /memories paths.
+        (
+            "memory",
+            {"command": "view", "path": "/memories"},
+            {"type": "memory_file_result", "command": "view", "path": None},
+            ("view", None),
+        ),
+        (
+            "memory",
+            {
+                "command": "rename",
+                "old_path": "/memories/a.md",
+                "new_path": "/memories/b.md",
+            },
+            {"type": "memory_file_result", "command": "rename", "path": "b.md"},
+            ("rename", "b.md"),
+        ),
+        (
+            "memory_write",
+            {"path": "/projects/a.md", "content": "- a", "if_version": "new"},
+            {"type": "memory_file_result", "command": "write", "path": "projects/a.md"},
+            ("write", "projects/a.md"),
+        ),
+        (
+            "memory_read",
+            {"path": ["MEMORY.md", "a.md"]},
+            {"type": "memory_file_result", "command": "read", "path": None},
+            ("read", None),
+        ),
+        (
+            "memory_delete",
+            {"path": "a.md", "if_version": "0123456789ab"},
+            {"type": "memory_file_result", "command": "delete", "path": "a.md"},
+            ("delete", "a.md"),
+        ),
+        (
+            "bio",
+            {"new_information": "The user keeps bees"},
+            {"type": "memory_file_result", "command": "remember", "path": "MEMORY.md"},
+            ("remember", None),
+        ),
+    ],
+)
+def test_saved_memory_calls_replay_as_memory_steps(
+    name: str,
+    arguments: dict[str, JsonValue],
+    details: dict[str, JsonValue],
+    step: tuple[MemoryStepCommand, str | None],
+) -> None:
+    """Each memory function's saved call, and both shapes of the single
+    `memory` tool that saved chats hold, replay as a memory step with the
+    change it made."""
+    call = ModelToolCall(id="call", name=name, arguments=arguments)
+    stored = StoredToolResult.model_validate(
+        {"tool_call_id": "call", "tool_name": name, "content": "", "details": details}
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
+    command, path = step
+    assert objects[0] == MemoryToolStart(command=command, path=path)
+    assert (
+        MemoryToolDelta.model_validate(
+            {"command": details["command"], "path": details["path"]}
+        )
+        in objects
+    )

@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/coverage"
 )
 
-// coverageGate is one measurement and how to hold it against its baseline.
-// `ods coverage` and `ods type-coverage` share it.
 type coverageGate struct {
 	Kind    coverage.Kind
 	Profile *coverage.Profile
@@ -32,8 +30,6 @@ type coverageGate struct {
 	ReportReference *coverage.Reference
 }
 
-// runCoverageGate writes the baseline, or compares against it, and returns the
-// process exit code.
 func runCoverageGate(g coverageGate) int {
 	if g.Update {
 		return writeBaseline(g)

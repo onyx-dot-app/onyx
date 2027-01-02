@@ -17,10 +17,6 @@ import {
 } from "@dnd-kit/sortable";
 import type { WithoutStyles } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DraggableProps {
   dndContextProps: {
     sensors: SensorDescriptor<SensorOptions>[];
@@ -45,10 +41,6 @@ interface TableBodyProps extends WithoutStyles<
   renderDragOverlay?: (activeId: string) => ReactNode;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 function TableBody({
   ref,
   dndSortable,
@@ -65,6 +57,11 @@ function TableBody({
         onDragStart={dndContextProps.onDragStart}
         onDragEnd={dndContextProps.onDragEnd}
         onDragCancel={dndContextProps.onDragCancel}
+        // Its screen-reader text is a <div>, which a <table> cannot hold.
+        accessibility={{
+          container:
+            typeof document === "undefined" ? undefined : document.body,
+        }}
       >
         <SortableContext
           items={sortableItems}

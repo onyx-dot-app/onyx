@@ -7,13 +7,16 @@ import { IconLoader } from "@opal/loaders";
 import { Section } from "@opal/layouts";
 
 interface PanelUrlBarProps {
-  // The path or URL shown, left to right, when the bar has no search
   displayUrl?: string;
-  // With `onSearchChange`, the bar is a search field in place of the location
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   placeholder?: string;
-  // The reload button; without it, the bar has none
+  onSubmit?: () => void;
+  // The field's name for assistive technology; the placeholder by default
+  inputLabel?: string;
+  // Actions before the field, such as back and forward
+  leading?: ReactNode;
+  // The reload button, after the field; without it, the bar has none
   refresh?: {
     label: string;
     onRefresh?: () => void;
@@ -30,44 +33,65 @@ export function PanelUrlBar({
   searchValue,
   onSearchChange,
   placeholder,
+  onSubmit,
+  inputLabel,
+  leading,
   refresh,
   children,
 }: PanelUrlBarProps) {
+  const refreshButton = refresh && (
+    <Button
+      icon={refresh.isUserRefreshing ? IconLoader : SvgRevert}
+      prominence="tertiary"
+      size="md"
+      disabled={
+        !refresh.onRefresh || refresh.isRefreshing || refresh.isUserRefreshing
+      }
+      onClick={refresh.onRefresh}
+      tooltip={refresh.label}
+      aria-label={refresh.label}
+      aria-busy={refresh.isRefreshing || refresh.isUserRefreshing}
+    />
+  );
+
   return (
-    <div className="h-11 shrink-0 px-3 pb-2">
-      <Section flexDirection="row" justifyContent="start" gap={2}>
-        {refresh && (
-          <Button
-            icon={refresh.isUserRefreshing ? IconLoader : SvgRevert}
-            prominence="tertiary"
-            size="sm"
-            disabled={
-              !refresh.onRefresh ||
-              refresh.isRefreshing ||
-              refresh.isUserRefreshing
-            }
-            onClick={refresh.onRefresh}
-            tooltip={refresh.label}
-            aria-label={refresh.label}
-            aria-busy={refresh.isRefreshing || refresh.isUserRefreshing}
-          />
-        )}
-        <div
-          data-testid="url-bar-pill"
-          className="h-8 min-w-0 flex-1 overflow-hidden rounded-md bg-background-tint-02 px-2"
-        >
-          <Section flexDirection="row" justifyContent="start" gap={0}>
-            {onSearchChange ? (
-              <InputTypeIn
-                variant="internal"
-                icon="search"
-                value={searchValue ?? ""}
-                onChange={(event) => onSearchChange(event.target.value)}
-                placeholder={placeholder}
-                aria-label={placeholder}
-              />
-            ) : (
-              displayUrl !== undefined && (
+    <div className="h-9 shrink-0 px-3 pb-2">
+      {/* md controls sit 2px apart */}
+      <Section flexDirection="row" justifyContent="start" gap={0.5}>
+        {leading}
+        {/* md (28px), as the buttons beside it. The search icon leads. */}
+        {onSearchChange ? (
+          <div data-testid="url-bar-pill" className="min-w-0 flex-1">
+            <InputTypeIn
+              size="md"
+              icon={onSubmit ? undefined : "search"}
+              type={onSubmit ? "url" : "search"}
+              // A URL reads left to right; other text keeps the input's "auto"
+              dir={onSubmit ? "ltr" : "auto"}
+              value={searchValue ?? ""}
+              onChange={(event) => onSearchChange(event.target.value)}
+              onKeyDown={
+                onSubmit &&
+                ((event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                    return;
+                  event.preventDefault();
+                  onSubmit();
+                })
+              }
+              placeholder={placeholder}
+              aria-label={inputLabel ?? placeholder}
+            />
+          </div>
+        ) : (
+          // The location, in the same chrome as the md field (no border at
+          // rest): the text sits 6px in, as the field's text does
+          <div
+            data-testid="url-bar-pill"
+            className="h-7 min-w-0 flex-1 overflow-hidden rounded-08 border border-transparent bg-background-neutral-00 px-1.25"
+          >
+            <Section flexDirection="row" justifyContent="start" gap={0}>
+              {displayUrl !== undefined && (
                 <Tooltip tooltip={displayUrl} side="bottom">
                   <div
                     className="min-w-0 flex-1"
@@ -76,7 +100,8 @@ export function PanelUrlBar({
                     <Text
                       as="p"
                       dir="ltr"
-                      font="secondary-body"
+                      // A browser bar's 14px, as the search field's
+                      font="main-ui-body"
                       color="text-03"
                       maxLines={1}
                     >
@@ -84,10 +109,11 @@ export function PanelUrlBar({
                     </Text>
                   </div>
                 </Tooltip>
-              )
-            )}
-          </Section>
-        </div>
+              )}
+            </Section>
+          </div>
+        )}
+        {refreshButton}
         {children}
       </Section>
     </div>

@@ -1,3 +1,4 @@
+import { FetchError } from "@/lib/fetcher";
 import type { ComponentProps } from "react";
 import type ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import type SkillFilesPicker from "@/sections/skills/SkillFilesPicker";
@@ -6,8 +7,7 @@ import {
   type PreparedSkillFilesUpload,
 } from "@/lib/skills/bundleUpload";
 import {
-  act,
-  deferred,
+  expectFillsPage,
   render,
   screen,
   setupUser,
@@ -22,9 +22,12 @@ const mockCreateCustomSkillFromEditor = jest.fn();
 const mockUploadUserSkillFiles = jest.fn();
 const merged = new File(["zip"], "skill-files.zip");
 const mockMerge = jest.fn();
+const mockReadUploadedFileText = jest.fn();
 jest.mock("@/lib/skills/bundleUpload", () => ({
   ...jest.requireActual("@/lib/skills/bundleUpload"),
   mergeSkillFilesUploads: (...args: unknown[]) => mockMerge(...args),
+  readUploadedFileText: (...args: unknown[]) =>
+    mockReadUploadedFileText(...args),
 }));
 const mockRouterReplace = jest.fn();
 const mockGetSkillCreationDraft = jest.fn();
@@ -72,16 +75,19 @@ jest.mock("@/sections/modals/skills/ShareSkillModal", () => ({
   default: (props: ComponentProps<typeof ShareSkillModal>) => {
     if (!props.open) return null;
     if (props.mode === "edit") return null;
+    // An open dialog, as the real one, so the drawer keeps its clicks.
     return (
-      <button
-        type="button"
-        onClick={() => {
-          props.onSaveDraft({ ...props.draft, public_permission: "VIEWER" });
-          props.onClose();
-        }}
-      >
-        Choose organization access
-      </button>
+      <div role="dialog" data-state="open">
+        <button
+          type="button"
+          onClick={() => {
+            props.onSaveDraft({ ...props.draft, public_permission: "VIEWER" });
+            props.onClose();
+          }}
+        >
+          Choose organization access
+        </button>
+      </div>
     );
   },
 }));
@@ -90,8 +96,7 @@ jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
   createCustomSkillFromEditor: (...args: unknown[]) =>
     mockCreateCustomSkillFromEditor(...args),
-  uploadUserSkillFiles: (...args: unknown[]) =>
-    mockUploadUserSkillFiles(...args),
+  uploadPluginFiles: (...args: unknown[]) => mockUploadUserSkillFiles(...args),
 }));
 
 const mockPickedUploads: PreparedSkillFilesUpload[] = [];
@@ -118,6 +123,7 @@ describe("SkillEditorPage", () => {
     mockMerge.mockImplementation(async (uploads: unknown[]) =>
       uploads.length > 0 ? merged : undefined
     );
+    mockReadUploadedFileText.mockReset().mockResolvedValue(null);
     mockPickedUploads.length = 0;
     mockRouterReplace.mockReset();
     window.history.replaceState(null, "", "/");
@@ -136,6 +142,13 @@ describe("SkillEditorPage", () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it("gives the file tree and viewer the height left in the window", () => {
+    render(<SkillEditorPage />);
+    expectFillsPage(
+      screen.getByRole("tree", { name: "Skill files" }).closest(".opal-card")
+    );
+  });
 
   it("includes draft sharing settings in the creation request", async () => {
     const user = setupUser();
@@ -227,7 +240,6 @@ describe("SkillEditorPage", () => {
           name: "report-writer",
           description: "Writes reports",
           instructions_markdown: "Write the requested report.",
-          auto_enable: true,
         },
         upload
       )
@@ -235,6 +247,40 @@ describe("SkillEditorPage", () => {
     expect(mockDiscardSkillCreationDraft).toHaveBeenCalledWith("draft-id");
     expect(mockRouterReplace).toHaveBeenCalledWith(
       "/app/customize/skills/created-id"
+    );
+  });
+
+  it("sends an uploaded SKILL.md with no other files, so its frontmatter is kept", async () => {
+    const user = setupUser();
+    const upload = new File(["---\nlicense: MIT\n---"], "SKILL.md");
+    mockGetSkillCreationDraft.mockReturnValue({
+      contents: {
+        name: "report-writer",
+        description: "Writes reports",
+        instructions_markdown: "Write the requested report.",
+        files: [],
+      },
+      upload: {
+        file: upload,
+        displayName: upload.name,
+        entries: [],
+        containsSkillMd: true,
+      },
+    });
+    mockCreateCustomSkillFromEditor.mockResolvedValue({
+      id: "created-id",
+      name: "report-writer",
+      enabled: true,
+    } as SkillEditableDetail);
+
+    render(<SkillEditorPage draftId="draft-id" />);
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() =>
+      expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "report-writer" }),
+        upload
+      )
     );
   });
 
@@ -291,6 +337,39 @@ describe("SkillEditorPage", () => {
     expect(mockUploadUserSkillFiles).not.toHaveBeenCalled();
   });
 
+  it("shows the text of an added text file, and a note for another file", async () => {
+    const user = setupUser();
+    mockReadUploadedFileText.mockImplementation(
+      async (_upload: unknown, path: string) =>
+        path === "notes.txt" ? "Line one\nLine two" : null
+    );
+    mockPickedUploads.push(
+      {
+        file: new File(["Line one\nLine two"], "notes.txt"),
+        displayName: "notes.txt",
+        entries: [{ path: "notes.txt", size: 17 }],
+        containsSkillMd: false,
+      },
+      {
+        file: new File(["PNG\u0000"], "image.png"),
+        displayName: "image.png",
+        entries: [{ path: "image.png", size: 4 }],
+        containsSkillMd: false,
+      }
+    );
+
+    render(<SkillEditorPage />);
+    await user.click(screen.getByRole("button", { name: "Pick a file" }));
+    await user.click(screen.getByRole("button", { name: "Pick a file" }));
+    await user.click(screen.getByRole("treeitem", { name: "notes.txt" }));
+    expect(await screen.findByText("Line two")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("treeitem", { name: "image.png" }));
+    expect(
+      await screen.findByText("Create adds this file to the skill.")
+    ).toBeInTheDocument();
+  });
+
   it("says in the user's language when the files pass the skill limit", async () => {
     const user = setupUser();
     const toastError = jest.spyOn(toast, "error");
@@ -340,7 +419,7 @@ describe("SkillEditorPage", () => {
     render(<SkillEditorPage />);
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Pick a file" }));
-    await user.click(screen.getByRole("button", { name: "references.zip" }));
+    await user.click(screen.getByRole("treeitem", { name: "references.zip" }));
     await user.click(
       screen.getByRole("button", { name: "Remove references.zip" })
     );
@@ -381,97 +460,55 @@ describe("SkillEditorPage", () => {
     expect(mockRouterReplace).toHaveBeenCalledWith("/app/customize/skills");
   });
 
-  it("requires confirmation before retrying a same-name creation disabled", async () => {
+  it("blocks Create for a name that a create refused as taken", async () => {
     const user = setupUser();
-    const conflict = Object.assign(new Error("Name conflict"), {
-      errorCode: "SKILL_NAME_CONFLICT",
-    });
-    const created = {
-      id: "created-id",
-      name: "report-writer",
-      enabled: false,
-    } as SkillEditableDetail;
-    mockCreateCustomSkillFromEditor
-      .mockRejectedValueOnce(conflict)
-      .mockResolvedValueOnce(created);
+    const mockToastError = jest.spyOn(toast, "error");
+    const taken = new FetchError(
+      "You already have a skill or plugin named 'report-writer'. Pick a different name.",
+      409,
+      { error_code: "CONFLICT", taken_name: "report-writer" }
+    );
+    mockCreateCustomSkillFromEditor.mockRejectedValueOnce(taken);
 
     render(<SkillEditorPage />);
     await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Create" }));
-
-    expect(
-      await screen.findByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(1);
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        name: "report-writer",
-        auto_enable: true,
-      }),
-      undefined
-    );
-    expect(mockRouterReplace).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Create anyway" }));
-
-    await waitFor(() => {
-      expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(2);
-      expect(mockCreateCustomSkillFromEditor).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          name: "report-writer",
-          auto_enable: false,
-        }),
-        undefined
-      );
-      expect(mockRouterReplace).toHaveBeenCalledWith(
-        "/app/customize/skills/created-id"
-      );
-    });
-    expect(
-      screen.queryByText("Create another “report-writer” skill?")
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the confirmation open when disabled creation fails", async () => {
-    const user = setupUser();
-    const consoleError = jest.spyOn(console, "error").mockImplementation();
-    const conflict = Object.assign(new Error("Name conflict"), {
-      errorCode: "SKILL_NAME_CONFLICT",
-    });
-    const retry = deferred<SkillEditableDetail>();
-    mockCreateCustomSkillFromEditor
-      .mockRejectedValueOnce(conflict)
-      .mockReturnValueOnce(retry.promise);
-
-    render(<SkillEditorPage />);
-    await fillRequiredFields(user);
-    await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.click(
-      await screen.findByRole("button", { name: "Create anyway" })
-    );
-
-    expect(screen.getByRole("button", { name: "Creating..." })).toBeDisabled();
-    expect(
-      screen.getByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-
-    await act(async () => {
-      retry.reject(new Error("Creation failed"));
-      await retry.promise.catch(() => undefined);
-    });
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Create anyway" })
-      ).toBeEnabled()
+      expect(mockToastError).toHaveBeenCalledWith(
+        "report-writer is already in use. Pick a different name."
+      )
     );
-    expect(
-      screen.getByText("Create another “report-writer” skill?")
-    ).toBeInTheDocument();
-    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(2);
-    expect(consoleError).toHaveBeenCalledWith(
-      "Failed to save skill",
-      expect.any(Error)
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(mockCreateCustomSkillFromEditor).toHaveBeenCalledTimes(1);
+    expect(mockRouterReplace).not.toHaveBeenCalled();
+    mockToastError.mockRestore();
+  });
+
+  it("checks a refused name again after the sharing changes", async () => {
+    const user = setupUser();
+    const mockToastError = jest.spyOn(toast, "error");
+    mockCreateCustomSkillFromEditor.mockRejectedValueOnce(
+      new FetchError("Taken", 409, {
+        error_code: "CONFLICT",
+        taken_name: "report-writer",
+      })
     );
+
+    render(<SkillEditorPage />);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled()
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit sharing" }));
+    await user.click(
+      screen.getByRole("button", { name: "Choose organization access" })
+    );
+
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+    mockToastError.mockRestore();
   });
 });

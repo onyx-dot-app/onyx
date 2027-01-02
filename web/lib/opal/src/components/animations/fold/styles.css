@@ -1,0 +1,35 @@
+@reference "#reference.css";
+
+/* The fold's box: `Fold` animates its height (Web Animations API). */
+.opal-fold-inner {
+  /* The clip below does not reset a flex or grid item's automatic minimum
+     size as a scroll container does, so wide content would widen the fold
+     past its parent. */
+  min-width: 0;
+}
+
+/* The box clips what is past its height only while that height moves, or
+   while the fold is closed or capped. Open and at rest it does not clip, so
+   paint outside its content, such as a focus ring at an edge, stays whole.
+   Clipped, not a scroll container, so focus or scrollIntoView cannot scroll
+   the content while the height animates. */
+.opal-fold[data-open="false"] .opal-fold-inner,
+.opal-fold-inner[data-moving] {
+  overflow: clip;
+}
+
+/* A block formatting context, so a child's margin stays inside the content:
+   the clip keeps it hidden in a closed fold, and the measured height counts
+   it. */
+.opal-fold-content {
+  display: flow-root;
+}
+
+/* Closed from the server render on: the inline styles come only from an
+   effect, after hydration. */
+.opal-fold[data-visible="false"] .opal-fold-inner {
+  height: 0;
+}
+.opal-fold[data-visible="false"] .opal-fold-content {
+  opacity: 0;
+}

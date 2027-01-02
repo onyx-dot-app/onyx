@@ -65,7 +65,6 @@ def test_a_dense_range_splits_into_ranges_that_cover_the_shard() -> None:
 
 def test_a_range_of_few_files_does_not_split() -> None:
     shard = _shard(0, 1000 * _DAY)
-    # Two files over a tenth of the files' range: about 20 files.
     page = [500 * _DAY, 510 * _DAY]
 
     assert plan_split(shard, page, 600 * _DAY) == []
@@ -82,11 +81,9 @@ def test_pages_in_no_order_do_not_split() -> None:
 
 def test_a_dense_new_end_raises_the_estimate() -> None:
     shard = _shard(0, 1000 * _DAY)
-    # 40 files by the old end alone, which is under the split threshold.
     page = [0, 50 * _DAY]
 
     assert plan_split(shard, page, 1000 * _DAY - 1) == []
-    # The page of newest files holds 1000 files in one day.
     ranges = plan_split(shard, page, 1000 * _DAY - 1, newest_density=1000 / _DAY)
     assert len(ranges) > 1
     _assert_covers(ranges, shard.t0, shard.t1)
@@ -96,7 +93,6 @@ def test_the_pages_a_shard_kept_raise_a_sparse_page_estimate() -> None:
     """Bulk uploads 2 s apart: a page between two uploads looks sparse. The
     pages the shard kept show the true density."""
     shard = _shard(0, 1000 * _DAY)
-    # 10 files over 2 s, and 60 s of range left: 300 files.
     page = [10_000 + i * 200 for i in range(10)]
     assert plan_split(shard, page, 70_000) == []
 
@@ -113,7 +109,6 @@ def test_a_wrong_newest_time_still_covers_the_shard() -> None:
     shard = _shard(10 * _DAY, 1000 * _DAY)
     page = [500 * _DAY + i for i in range(1000)]
 
-    # Older than the page, and newer than the shard.
     for newest in (1 * _DAY, 5000 * _DAY):
         ranges = plan_split(shard, page, newest)
         if ranges:
@@ -154,7 +149,6 @@ def test_a_later_window_end_adds_a_shard_for_each_started_partition() -> None:
         (_DRIVE, "a@x.com", 100, 250),
         (user, "b@x.com", 100, 250),
     }
-    # The state still reads back from JSON.
     assert DriveListingState.model_validate_json(state.model_dump_json()) == state
 
 
@@ -228,7 +222,6 @@ def test_a_shortcut_target_older_than_the_window_is_emitted(
     recent = _shortcut_target("recent", "b@x.com", _WINDOW_T0 + _DAY)
 
     assert lister._admit(shard, old)
-    # The owner's listing returns this one.
     assert not lister._admit(shard, recent)
     assert admitted == ["old"]
 
@@ -356,7 +349,6 @@ def test_a_folder_covered_by_a_failed_drive_listing_is_planned_again(
 
     state.pending_partitions.remove(_DRIVE)
     if relisted:
-        # Another organizer lists the drive in full.
         state.listed_drive_ids.add(_DRIVE.key)
     assert lister._plan_folder_subtree(_FOLDER) == []
 

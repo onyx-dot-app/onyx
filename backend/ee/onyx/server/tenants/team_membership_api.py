@@ -3,10 +3,12 @@ import asyncio
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from ee.onyx.db.license import hold_seat_lock
 from ee.onyx.db.user_tenant_mapping import (
     remove_all_users_from_tenant,
     remove_users_from_tenant,
 )
+from ee.onyx.server.tenants.billing import release_freed_seats
 from ee.onyx.server.tenants.provisioning import delete_user_from_control_plane
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.auth.permissions import require_permission
@@ -18,11 +20,12 @@ from onyx.db.sandbox import get_sandbox_purge_targets
 from onyx.db.users import (
     delete_user_from_db,
     delete_user_from_db__no_commit,
+    finish_user_delete,
     get_user_by_email,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes,
 )
 from onyx.server.manage.models import UserByEmail
@@ -67,7 +70,7 @@ async def leave_organization(
         # Validate and stage local cleanup before the irreversible remote call.
         # Keep it uncommitted so a remote failure preserves the local account.
         try:
-            delete_user_from_db__no_commit(user_to_delete, db_session)
+            cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
         except Exception:
             db_session.rollback()
             raise
@@ -91,9 +94,18 @@ async def leave_organization(
             remove_user_from_invited_users(user_email.user_email)
             remove_all_users_from_tenant(tenant_id)
         finally:
-            await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
+            try:
+                await asyncio.to_thread(finish_user_delete, cleanup)
+            finally:
+                await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         return
 
+    # Before the delete, as in every seat write.
+    hold_seat_lock(db_session, tenant_id)
     db_session.expunge(user_to_delete)
-    delete_user_from_db(user_to_delete, db_session)
+    delete_user_from_db(
+        user_to_delete,
+        db_session,
+        before_commit=lambda: release_freed_seats(db_session, tenant_id),
+    )
     remove_users_from_tenant([user_to_delete.email], tenant_id)

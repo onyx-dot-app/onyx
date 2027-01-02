@@ -12,14 +12,18 @@ import {
   type BadgeProps,
   type ButtonProps,
 } from "@opal/components";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { SvgExpand, SvgFold } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { useAncestorDims } from "@opal/core/disabled/context";
+import type { ContentExtrasFont } from "@opal/layouts/content/components";
 
 interface CollapsibleProps {
   title: string | RichStr;
   description?: string | RichStr;
+  /** The title's font. @default "main-content-emphasis" */
+  font?: ContentExtrasFont;
   /** Badge shown next to the title. */
   tag?: BadgeProps;
   /** Controlled open state. */
@@ -70,10 +74,12 @@ type CollapsibleSectionLayoutProps = Omit<
 function CollapsibleSectionLayout({
   title,
   description,
+  font = "main-content-emphasis",
   tag,
   rightChildren,
   children,
 }: CollapsibleSectionLayoutProps) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled } = useCollapsibleContext("Section");
   // The body renders from the first open and then stays mounted, so a closed
   // section does no work until it is opened and later closes still animate.
@@ -84,11 +90,11 @@ function CollapsibleSectionLayout({
     <div
       className="opal-collapsible"
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       <CollapsibleHeader name={title} rightChildren={rightChildren}>
         <Content
-          font="main-content-emphasis"
+          font={font}
           title={title}
           description={description}
           badge={tag}
@@ -100,10 +106,6 @@ function CollapsibleSectionLayout({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Composable parts
-// ---------------------------------------------------------------------------
 
 interface CollapsibleContextValue {
   open: boolean;
@@ -149,11 +151,12 @@ function CollapsibleRoot({ children, ...props }: CollapsibleRootProps) {
 
 /** The root's element, with the state as data attributes. */
 function CollapsibleRootElement({ children }: { children?: React.ReactNode }) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled } = useCollapsibleContext("Root");
   return (
     <div
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       {children}
     </div>
@@ -198,6 +201,7 @@ function CollapsibleTrigger({
   onClickCapture,
   ...props
 }: CollapsibleTriggerProps) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled, toggle, contentId } =
     useCollapsibleContext("Trigger");
   const Component = asChild ? Slot : "button";
@@ -212,7 +216,7 @@ function CollapsibleTrigger({
       aria-expanded={open}
       aria-controls={contentId}
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       // A disabled native button gets no clicks. Another element does, so
       // the click stops here, before any handler on it or its child runs.
       onClickCapture={(event: React.MouseEvent<HTMLButtonElement>) => {
@@ -281,6 +285,7 @@ function CollapsibleHeader({
   foldLabel,
   hover = "button",
 }: CollapsibleHeaderProps) {
+  const ancestorDims = useAncestorDims();
   const strings = useOpalStrings();
   const { open, disabled, toggle, contentId } = useCollapsibleContext("Header");
   const [hovered, setHovered] = useState(false);
@@ -295,13 +300,17 @@ function CollapsibleHeader({
         ? strings.collapsibleFoldSection(plainName)
         : strings.collapsibleExpandSection(plainName);
 
+  const hasEnd =
+    (rightChildren !== undefined && rightChildren !== false) ||
+    foldButton !== "none";
+
   return (
     // Pointer convenience only: the whole row toggles. The Button is the
     // keyboard control and toggles itself, as its wrapper stops clicks.
     <div
       role="presentation"
       className="opal-collapsible-header"
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       data-hover={hover}
       onClick={toggle}
       onPointerEnter={() => setHovered(true)}
@@ -314,90 +323,96 @@ function CollapsibleHeader({
         height="fit"
       >
         <div className="opal-collapsible-header-content">{children}</div>
-        <Section
-          flexDirection="row"
-          width="fit"
-          height="fit"
-          gap={1}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Its own controls, so the fold button does not light up. */}
-          {rightChildren !== undefined && rightChildren !== false && (
-            <Section
-              flexDirection="row"
-              width="fit"
-              height="fit"
-              gap={1}
-              onPointerEnter={() => setHovered(false)}
-              onPointerLeave={() => setHovered(true)}
-            >
-              {rightChildren}
-            </Section>
-          )}
-          {/* The one control whose keyboard focus shows as hover. */}
-          {foldButton !== "none" && (
-            <Section width="fit" height="fit" className="opal-collapsible-fold">
-              {foldButton === "chevron" ? (
-                <FoldButton
-                  open={open}
-                  size={size}
-                  prominence="internal"
-                  disabled={disabled}
-                  interaction={
-                    !disabled && (focusVisible || hovered) ? "hover" : undefined
-                  }
-                  tooltip={label}
-                  aria-label={accessibleLabel}
-                  aria-controls={contentId}
-                  onClick={toggle}
-                  onFocus={(e) =>
-                    setFocusVisible(e.currentTarget.matches(":focus-visible"))
-                  }
-                  onBlur={() => setFocusVisible(false)}
-                />
-              ) : foldLabel !== undefined ? (
-                // A labelled fold button: its label is its name.
-                <Button
-                  rightIcon={open ? SvgFold : SvgExpand}
-                  prominence="internal"
-                  size={size}
-                  interaction={
-                    !disabled && (focusVisible || hovered) ? "hover" : "rest"
-                  }
-                  disabled={disabled}
-                  aria-expanded={open}
-                  aria-controls={contentId}
-                  onClick={toggle}
-                  onFocus={(e) =>
-                    setFocusVisible(e.currentTarget.matches(":focus-visible"))
-                  }
-                  onBlur={() => setFocusVisible(false)}
-                >
-                  {foldLabel}
-                </Button>
-              ) : (
-                <Button
-                  icon={open ? SvgFold : SvgExpand}
-                  prominence="tertiary"
-                  size={size}
-                  interaction={
-                    !disabled && (focusVisible || hovered) ? "hover" : "rest"
-                  }
-                  disabled={disabled}
-                  tooltip={label}
-                  aria-label={accessibleLabel}
-                  aria-expanded={open}
-                  aria-controls={contentId}
-                  onClick={toggle}
-                  onFocus={(e) =>
-                    setFocusVisible(e.currentTarget.matches(":focus-visible"))
-                  }
-                  onBlur={() => setFocusVisible(false)}
-                />
-              )}
-            </Section>
-          )}
-        </Section>
+        {hasEnd && (
+          <Section
+            flexDirection="row"
+            width="fit"
+            height="fit"
+            gap={1}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Its own controls, so the fold button does not light up. */}
+            {rightChildren !== undefined && rightChildren !== false && (
+              <Section
+                flexDirection="row"
+                width="fit"
+                height="fit"
+                gap={1}
+                onPointerEnter={() => setHovered(false)}
+                onPointerLeave={() => setHovered(true)}
+              >
+                {rightChildren}
+              </Section>
+            )}
+            {foldButton !== "none" && (
+              <Section
+                width="fit"
+                height="fit"
+                className="opal-collapsible-fold"
+              >
+                {foldButton === "chevron" ? (
+                  <FoldButton
+                    open={open}
+                    size={size}
+                    prominence="internal"
+                    disabled={disabled}
+                    interaction={
+                      !disabled && (focusVisible || hovered)
+                        ? "hover"
+                        : undefined
+                    }
+                    tooltip={label}
+                    aria-label={accessibleLabel}
+                    aria-controls={contentId}
+                    onClick={toggle}
+                    onFocus={(e) =>
+                      setFocusVisible(e.currentTarget.matches(":focus-visible"))
+                    }
+                    onBlur={() => setFocusVisible(false)}
+                  />
+                ) : foldLabel !== undefined ? (
+                  <Button
+                    rightIcon={open ? SvgFold : SvgExpand}
+                    prominence="internal"
+                    size={size}
+                    interaction={
+                      !disabled && (focusVisible || hovered) ? "hover" : "rest"
+                    }
+                    disabled={disabled}
+                    aria-expanded={open}
+                    aria-controls={contentId}
+                    onClick={toggle}
+                    onFocus={(e) =>
+                      setFocusVisible(e.currentTarget.matches(":focus-visible"))
+                    }
+                    onBlur={() => setFocusVisible(false)}
+                  >
+                    {foldLabel}
+                  </Button>
+                ) : (
+                  <Button
+                    icon={open ? SvgFold : SvgExpand}
+                    prominence="tertiary"
+                    size={size}
+                    interaction={
+                      !disabled && (focusVisible || hovered) ? "hover" : "rest"
+                    }
+                    disabled={disabled}
+                    tooltip={label}
+                    aria-label={accessibleLabel}
+                    aria-expanded={open}
+                    aria-controls={contentId}
+                    onClick={toggle}
+                    onFocus={(e) =>
+                      setFocusVisible(e.currentTarget.matches(":focus-visible"))
+                    }
+                    onBlur={() => setFocusVisible(false)}
+                  />
+                )}
+              </Section>
+            )}
+          </Section>
+        )}
       </Section>
     </div>
   );

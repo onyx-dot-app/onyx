@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from onyx.chat.mention_models import RecordedMention
 from onyx.configs.constants import MessageType, QAFeedbackType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
-from onyx.db.enums import AccessType
+from onyx.db.enums import AccessType, PluginInstallationPolicy
 from onyx.server.documents.models import (
     DocumentSource,
     IndexAttemptSnapshot,
@@ -137,14 +137,14 @@ class DATestLLMProvider(BaseModel):
     model_configuration_ids: list[int] = []
 
 
-class DATestImageGenerationConfig(BaseModel):
-    image_provider_id: str
+class DATestImageModel(BaseModel):
+    """A selected image model on an LLM provider."""
+
     model_configuration_id: int
     model_name: str
     llm_provider_id: int
-    llm_provider_name: str
+    llm_provider_name: str | None
     is_default: bool
-    llm_provider_owned: bool = True
 
 
 class DATestDocumentSet(BaseModel):
@@ -170,9 +170,8 @@ class DATestPersona(BaseModel):
     users: list[str]
     groups: list[int]
     label_ids: list[int]
-    is_featured: bool = False
+    installation_policy: PluginInstallationPolicy = PluginInstallationPolicy.AVAILABLE
 
-    # Embedded prompt fields (no longer separate prompt_ids)
     system_prompt: str | None = None
     task_prompt: str | None = None
     datetime_aware: bool = True
@@ -187,6 +186,7 @@ class DATestChatMessage(BaseModel):
     files: list | None = None
     mentions: list[RecordedMention] = []
     reasoning_tokens: str | None = None
+    persona_id: int | None = None
 
 
 class DATestChatSession(BaseModel):
@@ -229,14 +229,12 @@ class ErrorResponse(BaseModel):
 class StreamedResponse(BaseModel):
     full_message: str
     assistant_message_id: int
-    # What the question tagged, from its ID packet.
     mentions: list[RecordedMention]
     top_documents: list[SearchDoc]
     used_tools: list[ToolResult]
     tool_call_debug: list[ToolCallDebug] = Field(default_factory=list)
     error: ErrorResponse | None = None
 
-    # Track heartbeat packets for image generation and other tools
     heartbeat_packets: list[dict[str, Any]]
 
     # Every placed packet in stream order, as {"placement": {...}, "obj": {...}}
@@ -252,7 +250,6 @@ class DATestGatingType(str, Enum):
 class DATestSettings(BaseModel):
     """General settings"""
 
-    # is float to allow for fractional days for easier automated testing
     maximum_chat_retention_days: float | None = None
     gpu_enabled: bool | None = None
     product_gating: DATestGatingType = DATestGatingType.NONE
@@ -301,7 +298,6 @@ class DATestTool(BaseModel):
     enabled: bool
 
 
-# Discord Bot Models
 class DATestDiscordGuildConfig(BaseModel):
     """Discord guild config model for testing."""
 

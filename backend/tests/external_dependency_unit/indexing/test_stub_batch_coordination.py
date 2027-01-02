@@ -29,7 +29,7 @@ from onyx.file_store.document_batch_storage import (
 from onyx.redis.redis_docprocessing import BatchStage, RedisDocprocessing
 from onyx.redis.redis_pool import get_redis_client
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
     make_doc,
 )
@@ -54,11 +54,7 @@ def cc_pair(
     finally:
         db_session.rollback()
         get_document_batch_storage(pair.id, 0, is_backfill=False).cleanup_all_batches()
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 @pytest.fixture
@@ -93,11 +89,9 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
         1,
         2,
     ]
-    # Nothing more is stored.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
     _store(db_session, attempt_id, 5)
-    # Three in flight and a window of 4: one more.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == [3]
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
@@ -109,7 +103,6 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
     ]
 
 
-# No attempt in the public schema has this id.
 _TENANT_ATTEMPT_ID = 2_000_000_001
 
 
@@ -209,7 +202,6 @@ def test_converted_never_passes_sent(db_session: Session, attempt_id: int) -> No
     _store(db_session, attempt_id, 2)
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [0]
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
-    # A redelivered task counts nothing.
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [1]
 

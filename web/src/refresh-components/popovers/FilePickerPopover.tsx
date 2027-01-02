@@ -11,13 +11,13 @@ import {
   type DropdownMenuItem,
   type DropdownMenuRow,
   type DropdownRowProps,
+  Hoverable,
 } from "@opal/components";
 import { noProp } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import UserFilesModal from "@/sections/modals/UserFilesModal";
 import { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { isFilePending } from "@/lib/projects/utils";
-import { Hoverable } from "@opal/core";
 import { toast } from "@opal/layouts";
 import { useProjectsContext } from "@/lib/projects/providers";
 import { MAX_FILES_TO_SHOW } from "@/lib/constants";
@@ -145,7 +145,6 @@ function useFilePickerItems({
         id: `file-${projectFile.id}`,
         keywords: [projectFile.name],
         onActivate: () => onPickRecent(projectFile),
-        // ArrowRight reaches the row's view control.
         onSecondary: () => onFileClick(projectFile),
         render: ({ highlighted, props }) => (
           <FileLineItem

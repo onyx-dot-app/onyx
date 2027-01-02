@@ -36,19 +36,22 @@ from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     agent_session_path,
-    configure_response_transaction__no_commit,
     get_owned_chat_session,
     get_selected_branch,
+    lock_agent,
+    lock_live_chat_session,
     parent_session_id,
     response_invocation,
     root_response_id,
     session_ancestors,
+    update_chat_session_updated_at_timestamp,
 )
 from onyx.db.chat_checkpoint import (
     chat_has_checkpoint,
     check_checkpoint_owner__no_commit,
     resumable_parked_runs,
 )
+from onyx.db.chat_connections import follow_up_due
 from onyx.db.chat_response import reserve_child_response__no_commit
 from onyx.db.chat_subagents import (
     agent_metadata,
@@ -80,19 +83,6 @@ MAX_PENDING_MESSAGE_BYTES = 1024 * 1024
 START_FAILED_MESSAGE = "The response could not start"
 # A root response reserved for a turn has no status until its run starts.
 _ACCEPTING_STATUSES = (None, RunStatus.RUNNING, RunStatus.SUSPENDED)
-
-
-def lock_agent(session: Session, agent_id: str) -> ChatSession:
-    configure_response_transaction__no_commit(session)
-    # Serialize inbox changes without blocking response and tool foreign keys.
-    agent = session.scalar(
-        select(ChatSession)
-        .where(ChatSession.id == UUID(agent_id))
-        .with_for_update(key_share=True)
-    )
-    if agent is None:
-        raise ValueError("Agent is unavailable")
-    return agent
 
 
 def can_start_input(
@@ -269,6 +259,7 @@ def submit_human_message__no_commit(
     deep_research: bool = False,
     llm_override: LLMOverride | None = None,
     mentions: list[Mention],
+    argument_headers: dict[str, str] | None = None,
 ) -> PendingChatMessage:
     """Store text after authorization. Only `send` binds to a running response.
 
@@ -277,7 +268,7 @@ def submit_human_message__no_commit(
     preparing: then it stays an untargeted send, and the turn's response
     reservation takes it.
     """
-    lock_agent(session, str(chat_session_id))
+    lock_live_chat_session(session, chat_session_id)
     selected, branch = get_selected_branch(session, chat_session_id)
     target = selected
     if target_response_id is not None and (
@@ -333,10 +324,26 @@ def submit_human_message__no_commit(
         deep_research=deep_research,
         llm_override=llm_override,
         mentions=mentions,
+        argument_headers=argument_headers,
     )
     session.add(row)
+    update_chat_session_updated_at_timestamp(chat_session_id, session)
     session.flush()
     return _pending_human_message(row)
+
+
+def queued_argument_headers(
+    session: Session, chat_session_id: UUID, message_id: str
+) -> dict[str, str] | None:
+    """The header values that the request that queued the message sent for
+    tool argument overrides. None: the message saved none."""
+    return session.scalar(
+        select(ChatInput.argument_headers).where(
+            ChatInput.recipient_session_id == chat_session_id,
+            ChatInput.message_id == message_id,
+            ChatInput.source == InputSource.HUMAN,
+        )
+    )
 
 
 def has_chat_inputs(session: Session, chat_session_id: UUID) -> bool:
@@ -437,6 +444,11 @@ def next_queued_turn(
         root_results,
         queue_paused=paused,
         waits=lambda: agent_waits(session, chat_session_id, branch),
+    ) or (
+        selected is not None
+        and status is not None
+        and status.is_terminal
+        and follow_up_due(session, selected.id)
     ):
         return QueuedChatTurn(parent_response_id=parent_response_id, message=None)
     return None
@@ -460,14 +472,15 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
     """
     selected, branch = get_selected_branch(session, chat_session_id)
     inbox = ChatInbox(
-        branch=branch, selected_response_id=selected.id if selected else None
+        branch=branch,
+        selected_response_id=selected.id if selected else None,
+        selected_response_status=selected.response_status if selected else None,
     )
     has_inputs = has_chat_inputs(session, chat_session_id)
     # A parked agent has a result row, so only a parked root response can wait
     # in a chat without inbox rows.
     if has_inputs or chat_has_checkpoint(session, chat_session_id):
         inbox.resumable_runs = resumable_parked_runs(session, chat_session_id)
-    # A selected response that is active and not parked has, or had, an owner.
     if selected is not None and (
         selected.response_status == RunStatus.RUNNING
         or (
@@ -476,8 +489,18 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         )
     ):
         inbox.running_response_ids.append(selected.id)
-    # Only conversations with inbox rows have queued turns or child work.
+    # Only conversations with inbox rows have queued turns or child work,
+    # except the turn that a Connect answer starts.
     if not has_inputs:
+        if (
+            selected is not None
+            and selected.response_status is not None
+            and selected.response_status.is_terminal
+            and follow_up_due(session, selected.id)
+        ):
+            inbox.next_turn = QueuedChatTurn(
+                parent_response_id=selected.id, message=None
+            )
         return inbox
     inbox.results = agent_result_states(session, branch.message_ids)
     inbox.running_response_ids.extend(
@@ -492,7 +515,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         # Agent messages never start a root run.
         if row.recipient_session_id != chat_session_id
     ]
-    # The root receives results through its own turns.
     result_agents = {
         str(result.recipient_id)
         for result in inbox.results
@@ -525,7 +547,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             row.invoking_tool_call
         )
-        # The message becomes the recipient's next question.
         inbox.child_work.append(
             AgentInboxWork(
                 agent_id=agent_id,
@@ -551,7 +572,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
             queue_paused=agent_queue_paused(latest.response_status),
         ):
             continue
-        # An idle child answers its results under its latest invocation.
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             response_invocation(latest)
         )
@@ -644,10 +664,29 @@ def agent_result_states(
     ]
 
 
+def has_unread_agent_result(
+    session: Session, chat_session_id: UUID, root_response_id: int
+) -> bool:
+    """Whether an agent that the root response started has a result for the
+    root that no step has read: its run still runs, or ended after the last
+    read. An interrupted run withdraws its result."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    ChatInput.recipient_session_id == chat_session_id,
+                    ChatInput.source == InputSource.AGENT_RESULT,
+                    ChatInput.root_response_id == root_response_id,
+                )
+            )
+        )
+    )
+
+
 def agent_waits(
     session: Session, chat_session_id: UUID, branch: ChatBranch
 ) -> list[AgentWait]:
-    """The root's `wait_agents` calls on the branch that can hold unread results.
+    """The root's wait calls on the branch that can hold unread results.
 
     Calls before the oldest unread result's root response hold nothing, so
     they are skipped.
@@ -719,30 +758,39 @@ def agent_waits(
 
 
 def active_agent_response_ids(
-    session: Session, branch_ids: Collection[int]
+    session: Session,
+    branch_ids: Collection[int],
+    agent_ids: Collection[UUID] | None = None,
 ) -> list[int]:
-    """The branch's active background agents, as `AgentResultState.is_active` defines them."""
+    """The branch's active background agents, as `AgentResultState.is_active`
+    defines them, of `agent_ids` when given."""
     return [
         result.response_id
         for result in agent_result_states(session, branch_ids)
-        if result.is_active
+        if result.is_active and (agent_ids is None or result.agent_id in agent_ids)
     ]
 
 
-def drop_agent_work__no_commit(session: Session, branch: ChatBranch) -> None:
-    """Delete the branch's pending work for agents below the root.
+def drop_agent_work__no_commit(
+    session: Session,
+    branch: ChatBranch,
+    agent_ids: Collection[UUID] | None = None,
+) -> None:
+    """Delete the branch's pending work for agents below the root, or for
+    `agent_ids` when given.
 
     Their queued messages and unread child results would start runs after a
-    Stop. Results for the root stay; the root reads them at its next step.
-    Caller holds the chat lock.
+    Stop. Results for the root, or for an agent outside `agent_ids`, stay; it
+    reads them at its next step. Caller holds the chat lock.
     """
-    session.execute(
-        delete(ChatInput).where(
-            ChatInput.root_response_id.in_(branch.message_ids),
-            ChatInput.recipient_session_id != branch.chat_session_id,
-            ChatInput.source.in_((InputSource.AGENT, InputSource.AGENT_RESULT)),
-        )
+    query = delete(ChatInput).where(
+        ChatInput.root_response_id.in_(branch.message_ids),
+        ChatInput.recipient_session_id != branch.chat_session_id,
+        ChatInput.source.in_((InputSource.AGENT, InputSource.AGENT_RESULT)),
     )
+    if agent_ids is not None:
+        query = query.where(ChatInput.recipient_session_id.in_(agent_ids))
+    session.execute(query)
 
 
 def withdraw_agent_result__no_commit(session: Session, response_id: int) -> None:
@@ -1002,10 +1050,13 @@ def consume_inputs__no_commit(
         raise ValueError("Response is unavailable")
     lock_agent(session, str(response.chat_session_id))
     check_checkpoint_owner__no_commit(session, run_id, ownership_version)
+    # The agent itself writes the notice of a connection; it has no row.
     pending_ids = {
         message.id
         for message in messages
-        if isinstance(message.metadata, InputMessageMetadata) and message.id is not None
+        if isinstance(message.metadata, InputMessageMetadata)
+        and message.metadata.source is not InputSource.CONNECTION
+        and message.id is not None
     }
     if not pending_ids:
         return True
@@ -1112,7 +1163,8 @@ def fail_response_start__no_commit(
     response_id: int,
     failure_message: str = START_FAILED_MESSAGE,
 ) -> None:
-    """Record that reserved work could not start, so it does not retry forever."""
+    """Record that reserved work could not start, so it does not retry forever.
+    An answer that never started is no deep research run, so its mark goes."""
     response = session.get(ChatMessage, response_id)
     if (
         response is None
@@ -1124,6 +1176,7 @@ def fail_response_start__no_commit(
     response.response_failure = RunFailure(
         kind=RunFailureKind.EXECUTION, message=failure_message
     )
+    response.is_deep_research = False
 
 
 def fail_inbox_start__no_commit(

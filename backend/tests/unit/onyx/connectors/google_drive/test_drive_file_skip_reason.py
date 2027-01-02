@@ -79,7 +79,6 @@ def test_size_threshold() -> None:
     pdf = {"mimeType": GDriveMimeType.PDF.value, "name": "a.pdf"}
     assert _skip_reason({**pdf, "size": str(_THRESHOLD)}) is None
     assert _skip_reason({**pdf, "size": str(_THRESHOLD + 1)}) is not None
-    # A native Google file lists no size.
     assert _skip_reason({"mimeType": GDriveMimeType.DOC.value, "name": "d"}) is None
 
 
@@ -87,7 +86,6 @@ def test_size_threshold() -> None:
     "file",
     [
         {"mimeType": "image/png", "name": "a.png"},
-        # An image read by its extension.
         {"mimeType": "application/octet-stream", "name": "a.jpg"},
     ],
 )

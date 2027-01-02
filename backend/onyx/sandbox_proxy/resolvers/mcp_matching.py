@@ -1,7 +1,8 @@
-"""Shared craft-MCP request attribution.
+"""Shared request attribution for integration endpoints.
 
-The credential resolver and the approval evaluator must agree, exactly, on which
-craft-enabled `MCPServer` (if any) a sandbox request belongs to — otherwise a
+MCP servers and OpenAPI and GraphQL integrations use these helpers. The
+credential resolver and the approval evaluator must agree, exactly, on which
+enabled integration endpoint (if any) a sandbox request belongs to — otherwise a
 request could be gated as one server but injected with another's credentials, or
 gated by one layer and not the other. Both import these pure primitives so the
 attribution is defined once.
@@ -15,8 +16,7 @@ from urllib.parse import unquote, urlparse
 from mitmproxy import http
 from pydantic import BaseModel, ConfigDict
 
-from onyx.db.enums import ExternalAppType, IntegrationKind
-from onyx.external_apps.matching.engine import url_matches_patterns
+from onyx.db.enums import IntegrationKind
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -38,7 +38,7 @@ class AmbiguousMCPTargetError(Exception):
 
 
 class CraftMCPTarget(BaseModel):
-    """One craft-enabled server's parsed `server_url`, ready for matching."""
+    """One enabled server's parsed `server_url`, ready for matching."""
 
     model_config = {"frozen": True}
 
@@ -51,31 +51,28 @@ class CraftMCPTarget(BaseModel):
 
 class IntegrationMatchTarget(BaseModel):
     """What the proxy needs to find the integrations a request can be for,
-    with no query. ``endpoint`` is the server URL of an MCP server or the base
-    URL of an OpenAPI spec. ``url_regexes`` are the URL patterns of a preset or
-    custom app. ``load_error`` tells that the stored settings could not be
-    read; such a target blocks each request of a user who can use it."""
+    with no query. ``endpoint`` is the server URL of an MCP server, the base
+    URL of an OpenAPI spec, or the endpoint of a GraphQL app (``graphql``).
+    ``load_error`` tells that the stored settings could not be read; such a
+    target blocks each request of a user who can use it."""
 
     model_config = ConfigDict(frozen=True)
 
     integration_id: int
     kind: IntegrationKind
     endpoint: CraftMCPTarget | None = None
-    app_type: ExternalAppType | None = None
-    url_regexes: tuple[str, ...] = ()
+    graphql: bool = False
     load_error: str | None = None
 
 
 def may_match(target: IntegrationMatchTarget, request: http.Request) -> bool:
-    """The host of an endpoint or the URL patterns of an app. The kind
-    handler then checks the path and finds the actions."""
+    """The host of an endpoint. The kind handler then checks the path and
+    finds the actions."""
     if target.load_error is not None:
         return True
-    if target.endpoint is not None:
-        return bool(
-            host_targets((target.endpoint,), request.scheme, request.host, request.port)
-        )
-    return url_matches_patterns(request.url, target.url_regexes)
+    return target.endpoint is not None and bool(
+        host_targets((target.endpoint,), request.scheme, request.host, request.port)
+    )
 
 
 def parse_target(server_id: int, server_url: str) -> CraftMCPTarget | None:
@@ -85,8 +82,8 @@ def parse_target(server_id: int, server_url: str) -> CraftMCPTarget | None:
     port = parsed.port if parsed.port is not None else _SCHEME_DEFAULT_PORTS.get(scheme)
     if not scheme or not parsed.hostname or port is None:
         logger.warning(
-            "craft MCP server %s has an unusable server_url; "
-            "it will not be reachable from Craft",
+            "integration %s has an unusable endpoint URL; "
+            "it will not be reachable from sandboxes",
             server_id,
         )
         return None
@@ -130,10 +127,10 @@ def host_targets(
 def match_request(
     targets: tuple[CraftMCPTarget, ...], request: http.Request
 ) -> CraftMCPTarget | None:
-    """The craft server owning ``request``, or ``None`` — the single attribution
+    """The integration endpoint owning ``request``, or ``None`` — the single attribution
     the gate evaluator and the credential resolver both key off.
 
-    Longest configured path prefix wins when servers share a host. Raises
+    Longest configured path prefix wins when endpoints share a host. Raises
     ``AmbiguousMCPTargetError`` on a tie at the longest prefix — picking one
     would gate as (or inject credentials of) an arbitrary server.
     """

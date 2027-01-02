@@ -50,10 +50,6 @@ import type {
 } from "@/lib/targeted_reindex";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 
-// ---------------------------------------------------------------------------
-// useStatusChange
-// ---------------------------------------------------------------------------
-
 /** Pauses, resumes, or re-enables a cc-pair, confirming first when it is invalid. */
 export function useStatusChange(
   ccPair: Pick<CCPairFullInfo, "id" | "name" | "status"> | null
@@ -68,10 +64,8 @@ export function useStatusChange(
     setIsUpdating(true);
 
     try {
-      // Call the backend to update the status
       await setCCPairStatus(ccPair.id, newStatus);
 
-      // The status page lists the pair's state too.
       await Promise.all([
         mutate(buildCCPairInfoUrl(ccPair.id)),
         mutate(
@@ -93,7 +87,7 @@ export function useStatusChange(
   const handleStatusChange = async (
     newStatus: ConnectorCredentialPairStatus
   ) => {
-    if (isUpdating || !ccPair) return false; // Prevent double-clicks or multiple requests
+    if (isUpdating || !ccPair) return false;
 
     if (
       ccPair.status === ConnectorCredentialPairStatus.INVALID &&
@@ -127,10 +121,6 @@ export function useStatusChange(
     ConfirmModal,
   };
 }
-
-// ---------------------------------------------------------------------------
-// useActivityItems
-// ---------------------------------------------------------------------------
 
 /** Which section of an activity panel a run sits in. A queued run has nothing to report yet, so it sits in none. */
 export type ActivitySection =
@@ -633,7 +623,6 @@ function refreshFeeds(ccPairIds: number[]) {
   ]);
 }
 
-// The connectors route's largest page.
 const CONNECTOR_CHOICES_PAGE_SIZE = 100;
 
 export interface ConnectorChoices {
@@ -737,10 +726,6 @@ export function useResolvableRunsCount(
   );
   return { count: data?.count ?? 0, isLoading };
 }
-
-// ---------------------------------------------------------------------------
-// useResolveRunErrors
-// ---------------------------------------------------------------------------
 
 // Error ids with a retry in flight per run, or "all" for a run-wide retry.
 // Module-level, so a remounted panel still sees them.
@@ -869,7 +854,6 @@ export function useResolveRunErrors() {
     }
   }
 
-  // Marks every open run of the level, or of every level, the panel lists under the narrowing and status groups resolved.
   async function resolveMatching(
     scope: ActivityScope,
     narrowing: ActivityNarrowing,
@@ -910,10 +894,6 @@ export function useResolveRunErrors() {
     resolveMatching,
   };
 }
-
-// ---------------------------------------------------------------------------
-// useLatestCCPairRun
-// ---------------------------------------------------------------------------
 
 /** The pair's newest run of one kind. The response's `kinds` lists every kind the pair runs. */
 export function useLatestCCPairRun(
@@ -984,9 +964,7 @@ export function useActivityPanelOpen(scope: ActivityScope): ActivityPanelOpen {
     setChoice(open);
     try {
       window.sessionStorage.setItem(key, String(open));
-    } catch {
-      // Without storage the choice holds until the page unloads.
-    }
+    } catch {}
   }
   return { open: choice ?? byDefault ?? false, setOpen };
 }
@@ -1058,11 +1036,6 @@ export function useActivityChartLinks({
   };
 }
 
-// ---------------------------------------------------------------------------
-// useLatestIndexAttempt
-// ---------------------------------------------------------------------------
-
-// The connector page's poll of the pair and its newest attempts.
 export const CC_PAIR_STATUS_POLL_MS = 5000;
 
 /** The pair's newest index attempt. */
@@ -1085,10 +1058,6 @@ export function useCCPairDocumentTypes(ccPairId: number) {
     { refreshInterval: DOCUMENT_TYPES_POLL_MS }
   );
 }
-
-// ---------------------------------------------------------------------------
-// useCCPairThroughput
-// ---------------------------------------------------------------------------
 
 /** One pair's throughput over the window, in as many bars as the measured chart fits. */
 export function useCCPairThroughput(

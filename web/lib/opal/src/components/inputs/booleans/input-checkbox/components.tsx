@@ -3,21 +3,16 @@
 import "@opal/components/inputs/booleans/input-checkbox/styles.css";
 import React, { useEffect, useRef, useState } from "react";
 import { SvgCheck, SvgMinus } from "@opal/icons";
+import type { SurfaceInteraction } from "@opal/core";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 type CheckboxState = "unchecked" | "checked" | "indeterminate";
-
-// ---------------------------------------------------------------------------
-// InputCheckbox
-// ---------------------------------------------------------------------------
 
 /**
  * Custom checkbox built on a dual-element pattern:
@@ -41,6 +36,18 @@ type InputCheckboxProps = WithoutStyles<
   indeterminate?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the control is running, such as saving its value. A spinner
+   * shows on its start side; the control stays fully usable and keeps its
+   * normal look.
+   */
+  loading?: boolean;
+  /** Keeps a disabled checkbox in the tab order, so focus can show and read
+   * why it is disabled. It still does not toggle. */
+  focusableWhenDisabled?: boolean;
+  /** Shows the hover look without the pointer, such as for a checkbox in
+   * selected text. */
+  interaction?: Extract<SurfaceInteraction, "rest" | "hover">;
   /** Ref to the hidden `<input>`. */
   ref?: React.Ref<HTMLInputElement>;
 };
@@ -50,7 +57,10 @@ function InputCheckbox({
   onCheckedChange,
   indeterminate = false,
   disabled: disabledProp,
+  focusableWhenDisabled = false,
+  interaction = "rest",
   tooltip,
+  loading = false,
   onChange,
   id,
   name,
@@ -60,13 +70,13 @@ function InputCheckbox({
   ref,
   ...props
 }: InputCheckboxProps) {
+  const ancestorDims = useAncestorDims();
   const disabled = useInputDisabled(disabledProp);
   const [uncontrolledChecked, setUncontrolledChecked] = useState(
     defaultChecked ?? false
   );
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Merge refs
   useEffect(() => {
     if (ref) {
       if (typeof ref === "function") {
@@ -76,7 +86,6 @@ function InputCheckbox({
       }
     }
 
-    // Cleanup: clear ref on unmount
     return () => {
       if (ref) {
         if (typeof ref === "function") {
@@ -91,7 +100,6 @@ function InputCheckbox({
   const isControlled = controlledChecked !== undefined;
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
-  // Set indeterminate state on the DOM element
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.indeterminate = indeterminate;
@@ -116,7 +124,9 @@ function InputCheckbox({
 
   return (
     <InputTooltip tooltip={tooltip}>
-      <div className="opal-checkbox">
+      <div className="opal-checkbox" aria-busy={loading || undefined}>
+        {/* On the start side: at the end of a row, the checkbox does not move. */}
+        {loading && <InputLoader />}
         <input
           ref={inputRef}
           id={id}
@@ -137,9 +147,10 @@ function InputCheckbox({
           aria-labelledby={ariaLabelledby}
           aria-describedby={ariaDescribedby}
           aria-disabled={disabled || undefined}
-          tabIndex={disabled ? -1 : 0}
+          tabIndex={disabled && !focusableWhenDisabled ? -1 : 0}
           data-state={state}
-          data-disabled={disabled || undefined}
+          data-interaction={interaction !== "rest" ? interaction : undefined}
+          data-disabled={(disabled && !ancestorDims) || undefined}
           className="opal-checkbox-surface"
           onClick={(e) => {
             if (!disabled && inputRef.current) {
@@ -148,14 +159,11 @@ function InputCheckbox({
             }
           }}
           onKeyDown={(e) => {
-            if (
-              !disabled &&
-              inputRef.current &&
-              (e.key === " " || e.key === "Enter")
-            ) {
-              e.preventDefault();
-              inputRef.current.click();
-            }
+            if (e.key !== " " && e.key !== "Enter") return;
+            // A focused checkbox owns both keys, so Space never scrolls the
+            // page, even while the checkbox is disabled.
+            e.preventDefault();
+            if (!disabled) inputRef.current?.click();
           }}
         >
           {(checked || indeterminate) && (

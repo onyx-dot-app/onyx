@@ -29,7 +29,6 @@ test("a closed panel is inert, and closing returns focus to its opener", () => {
   opener.focus();
   rerender(<View open onClose={onClose} />);
   expect(inside.closest("[inert]")).toBeNull();
-  // Opening moves focus into the panel.
   expect(inside.closest("[tabindex='-1']")).toBe(document.activeElement);
 
   fireEvent.keyDown(inside, { key: "Escape" });
@@ -89,7 +88,36 @@ test("Escape closes an open preview first, and the panel on the next press", () 
   }
 });
 
-test("the width slides on a change of shape, and a change of width within a shape applies at once", () => {
+test("a panel without a reserve slides open and shut", () => {
+  const { rerender } = render(
+    <ChatSidePanel open={false} onEscape={jest.fn()}>
+      <button type="button">Inside</button>
+    </ChatSidePanel>
+  );
+  const panel = screen.getByText("Inside").parentElement!;
+  const animates = () =>
+    [...panel.classList].some((name) => name.startsWith("transition"));
+  expect(animates()).toBe(false);
+  rerender(
+    <ChatSidePanel open onEscape={jest.fn()}>
+      <button type="button">Inside</button>
+    </ChatSidePanel>
+  );
+  expect(animates()).toBe(true);
+  const endTransition = (target: Element) => {
+    const event = new Event("transitionend", { bubbles: true });
+    Object.defineProperty(event, "propertyName", { value: "width" });
+    fireEvent(target, event);
+  };
+  endTransition(screen.getByText("Inside"));
+  expect(animates()).toBe(true);
+  endTransition(panel);
+  expect(animates()).toBe(false);
+});
+
+// A slide beside the page would lay out the page and the panel's content
+// again on each frame
+test("a panel with a reserve slides on open, close and a change of shape, and takes a new reserve in one frame", () => {
   const Panel = ({
     open,
     reserve,
@@ -111,44 +139,58 @@ test("the width slides on a change of shape, and a change of width within a shap
   const { rerender } = render(
     <Panel open={false} reserve={600} covers={false} />
   );
-  const panel = screen.getByText("Inside").parentElement!;
+  const panel = screen.getByText("Inside").closest<HTMLElement>("[tabindex]")!;
   const reserve = panel.parentElement!;
-  // A duration alone animates every property: CSS transition-property
-  // defaults to `all`
   const animates = (element: Element) =>
     [...element.classList].some((name) =>
       /^(transition|duration-|ease-)/.test(name)
     );
-  const sliding = () => ({
-    panel: animates(panel),
-    reserve: animates(reserve),
-  });
+  const sliding = () => animates(panel) || animates(reserve);
   // jsdom has no TransitionEvent
-  const endTransition = (target: Element) => {
+  const endSlide = () => {
     const event = new Event("transitionend", { bubbles: true });
     Object.defineProperty(event, "propertyName", { value: "width" });
-    fireEvent(target, event);
+    fireEvent(panel, event);
   };
-  const settle = () => endTransition(panel);
-  expect(sliding()).toEqual({ panel: false, reserve: false });
+  expect(sliding()).toBe(false);
 
   rerender(<Panel open reserve={600} covers={false} />);
-  expect(sliding()).toEqual({ panel: true, reserve: true });
-  // A child's transition does not end the panel's slide
-  endTransition(screen.getByText("Inside"));
-  expect(sliding()).toEqual({ panel: true, reserve: true });
-  settle();
-  expect(sliding()).toEqual({ panel: false, reserve: false });
+  expect(sliding()).toBe(true);
+  expect(reserve.style.width).toBe("600px");
+  expect(panel.style.width).toBe("600px");
+  // The content keeps its full width while the panel slides
+  expect(screen.getByText("Inside").parentElement!.style.width).toBe("600px");
+  endSlide();
+  expect(sliding()).toBe(false);
 
-  // The row grows: the panel and the page follow at once
-  rerender(<Panel open reserve={700} covers={false} />);
-  expect(sliding()).toEqual({ panel: false, reserve: false });
-  expect(panel.style.width).toBe("700px");
+  rerender(<Panel open reserve={650} covers={false} />);
+  expect(sliding()).toBe(false);
+  expect(panel.style.width).toBe("650px");
 
   rerender(<Panel open reserve={700} covers />);
-  expect(sliding().panel).toBe(true);
+  expect(sliding()).toBe(true);
   expect(panel.style.width).toBe("100%");
-  settle();
-  rerender(<Panel open reserve={800} covers />);
-  expect(sliding().panel).toBe(false);
+  endSlide();
+
+  rerender(<Panel open={false} reserve={700} covers={false} />);
+  expect(sliding()).toBe(true);
+  expect(reserve.style.width).toBe("0px");
+});
+
+// A new element would drop the content's focus and a live canvas's stream.
+test("the content stays mounted when the panel covers the page and returns", () => {
+  const Panel = ({ covers }: { covers: boolean }) => (
+    <ChatSidePanel open onEscape={jest.fn()} reserve={600} covers={covers}>
+      <button type="button">Inside</button>
+    </ChatSidePanel>
+  );
+  const { rerender } = render(<Panel covers={false} />);
+  const inside = screen.getByText("Inside");
+  inside.focus();
+  rerender(<Panel covers />);
+  expect(screen.getByText("Inside")).toBe(inside);
+  expect(inside).toHaveFocus();
+  rerender(<Panel covers={false} />);
+  expect(screen.getByText("Inside")).toBe(inside);
+  expect(inside).toHaveFocus();
 });

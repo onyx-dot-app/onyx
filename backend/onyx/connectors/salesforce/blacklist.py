@@ -231,7 +231,6 @@ SALESFORCE_BLACKLISTED_OBJECTS: set[str] = {
     "outgoingemailrelation",
     "ownerchangeoptioninfo",
     "packagelicense",
-    # standard big object (see the "__b" suffix)
     "pendingordersummary",
     "period",
     "permissionsetlicense",

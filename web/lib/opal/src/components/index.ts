@@ -48,6 +48,12 @@ export {
   type LineItemButtonProps,
 } from "@opal/components/buttons/line-item-button/components";
 
+/* FileTree */
+export {
+  FileTree,
+  type FileTreeProps,
+} from "@opal/components/file-tree/components";
+
 /* SidebarTab */
 export {
   SidebarTab,
@@ -75,14 +81,23 @@ export {
   type InputDateRangePickerValue,
 } from "@opal/components/inputs/chrono/input-date-range-picker/components";
 
+/* InputChoice */
+export {
+  InputChoice,
+  type InputChoiceOption,
+  type InputChoiceProps,
+} from "@opal/components/inputs/input-choice/components";
+
 /* InputAvatar */
 export { default as InputAvatar } from "@opal/components/inputs/input-avatar/components";
 
 /* InputKeyValue */
 export {
-  default as InputKeyValue,
+  InputKeyValue,
+  InputKeyValueList,
+  type InputKeyValueListProps,
+  type InputKeyValueProps,
   type KeyValue,
-  type KeyValueInputProps,
 } from "@opal/components/inputs/input-key-value/components";
 
 /* InputImage */
@@ -101,11 +116,24 @@ export {
   type CurrencyParts,
 } from "@opal/components/inputs/numbers/input-currency/currency";
 
+/* InputColor */
+export {
+  InputColor,
+  type InputColorProps,
+} from "@opal/components/inputs/input-color/components";
+
 /* InputNumber */
 export {
   default as InputNumber,
   type InputNumberProps,
 } from "@opal/components/inputs/numbers/input-number/components";
+
+/* InputSlider */
+export {
+  InputSlider,
+  type InputSliderProps,
+  type InputSliderOption,
+} from "@opal/components/inputs/numbers/input-slider/components";
 
 /* InputSingleUpload */
 export {
@@ -136,6 +164,7 @@ export {
 } from "@opal/components/text/components";
 export {
   default as CompactMarkdown,
+  MarkdownLink,
   type CompactMarkdownProps,
 } from "@opal/components/text/CompactMarkdown";
 
@@ -162,7 +191,26 @@ export {
 } from "@opal/components/tag/components";
 
 /* Fold */
-export { Fold, type FoldProps } from "@opal/components/fold/components";
+export {
+  Fold,
+  FOLD_OPEN_MS,
+  type FoldProps,
+  type FoldScrollAreaProps,
+} from "@opal/components/animations/fold/components";
+
+/* CometEdge */
+export {
+  CometEdge,
+  type CometEdgeProps,
+} from "@opal/components/comet-edge/components";
+
+/* Hoverable */
+export {
+  Hoverable,
+  type HoverableRootProps,
+  type HoverableItemProps,
+  type HoverableItemVariant,
+} from "@opal/components/animations/hoverable/components";
 
 /* Presence */
 export {
@@ -172,7 +220,7 @@ export {
   type PresenceSwapProps,
   type PresenceSwapDirection,
   type PresenceSwapAxis,
-} from "@opal/components/presence/components";
+} from "@opal/components/animations/presence/components";
 
 /* IconTooltip */
 export {
@@ -194,6 +242,22 @@ export {
   LogLine,
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
+
+/* CharacterCount */
+export {
+  CharacterCount,
+  type CharacterCountProps,
+  type CharacterCountStatus,
+} from "@opal/components/character-count/components";
+
+/* Keycap */
+export {
+  Keycap,
+  KeyHints,
+  type KeycapProps,
+  type KeyHint,
+  type KeyHintsProps,
+} from "@opal/components/keycap/components";
 
 /* Divider */
 export {
@@ -256,6 +320,12 @@ export {
   type CollapsibleContentProps,
 } from "@opal/components/collapsible/components";
 
+/* ReadOnlyRegion */
+export {
+  ReadOnlyRegion,
+  type ReadOnlyRegionProps,
+} from "@opal/components/read-only-region/components";
+
 /* MessageCard */
 export {
   MessageCard,
@@ -291,6 +361,13 @@ export {
 /* Table */
 export { Table } from "@opal/components/table/components";
 export type { DataTableProps } from "@opal/components/table/components";
+
+/* SearchableTable */
+export {
+  SearchableTable,
+  type SearchableTableProps,
+  type SearchableTableSearch,
+} from "@opal/components/searchable-table/components";
 export type {
   TableColumn,
   TableQualifierColumn,
@@ -440,6 +517,14 @@ export {
 
 /* Code */
 export { Code } from "@opal/components/code/components";
+
+/* DiagramPanel */
+export {
+  DiagramPanel,
+  type DiagramPanelProps,
+  type DiagramPanelHeaderProps,
+  type DiagramPanelViewProps,
+} from "@opal/components/diagram-panel/components";
 
 /* CodePanel */
 export {

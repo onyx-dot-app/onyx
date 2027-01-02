@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Card, MessageCard, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
+import { useNowMinute } from "@opal/hooks";
 import { useSearchActivity } from "@/lib/service-status/hooks";
 import SearchLatencyChart from "@/views/admin/ServiceStatusPage/SearchLatencyChart";
 import SearchLoadChart from "@/views/admin/ServiceStatusPage/SearchLoadChart";
@@ -16,7 +17,6 @@ interface HeadlineProps {
   title: string | RichStr;
   value: string;
   unit?: string | RichStr;
-  // What the value is, on the right of the value line.
   note?: string | RichStr;
 }
 
@@ -47,6 +47,7 @@ export default function SearchActivityCard() {
   const t = useTranslations("admin.serviceStatus.searches");
   const format = useFormatter();
   const { data, error } = useSearchActivity();
+  const nowMinute = useNowMinute();
 
   if (error) {
     return <MessageCard variant="error" title={t("loadFailed")} />;
@@ -59,7 +60,7 @@ export default function SearchActivityCard() {
     );
   }
 
-  const endMs = (data.rate.at(-1)?.minute_ms ?? Date.now()) + MINUTE_MS;
+  const endMs = (data.rate.at(-1)?.minute_ms ?? nowMinute) + MINUTE_MS;
   const startMs = endMs - data.window_minutes * MINUTE_MS;
   const windowSeconds = data.rate.reduce(
     (sum, point) => sum + point.seconds,
@@ -73,7 +74,6 @@ export default function SearchActivityCard() {
       minute: "2-digit",
       hourCycle: "h23",
     });
-  // The headline shows the number in bold and its unit with the muted text.
   const p90Parts =
     data.p90_ms === null
       ? null

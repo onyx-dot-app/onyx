@@ -43,7 +43,6 @@ class TextChunker(SectionChunker):
         section_link = section.link or ""
         section_token_count = len(self.tokenizer.encode(section_text))
 
-        # Oversized — flush buffer and split the section
         if section_token_count > content_token_limit:
             return self._handle_oversized_section(
                 section_text=section_text,
@@ -55,7 +54,6 @@ class TextChunker(SectionChunker):
         current_token_count = count_tokens(accumulator.text, self.tokenizer)
         next_section_tokens = self.section_separator_token_count + section_token_count
 
-        # Fits — extend the accumulator
         if next_section_tokens + current_token_count <= content_token_limit:
             offset = len(shared_precompare_cleanup(accumulator.text))
             new_text = accumulator.text
@@ -70,7 +68,6 @@ class TextChunker(SectionChunker):
                 ),
             )
 
-        # Doesn't fit — flush buffer and restart with this section
         return SectionChunkerOutput(
             payloads=accumulator.flush_to_list(),
             accumulator=AccumulatorState(

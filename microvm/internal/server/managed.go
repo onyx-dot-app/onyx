@@ -68,7 +68,7 @@ func guestErr(err error) error {
 		return err
 	}
 	reason := guestReason(err)
-	msg := "guest daemon: " + st.Message()
+	msg := "guest daemon: " + guestMessage(err)
 	switch {
 	case st.Code() == codes.Unimplemented:
 		return apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "%s", msg)
@@ -89,7 +89,6 @@ func guestErr(err error) error {
 	}
 }
 
-// guestReason is the ErrorInfo reason of a guest daemon status, or "".
 func guestReason(err error) string {
 	st, ok := status.FromError(err)
 	if !ok || err == nil {
@@ -101,6 +100,16 @@ func guestReason(err error) string {
 		}
 	}
 	return ""
+}
+
+// guestMessage is the text of a guest daemon error with its reason in
+// front. The daemon keeps the reason out of the status message.
+func guestMessage(err error) string {
+	msg := status.Convert(err).Message()
+	if reason := guestReason(err); reason != "" {
+		return reason + ": " + msg
+	}
+	return msg
 }
 
 // checkMountEcho refuses a ManagedStatus answer for another mount. A daemon
@@ -135,7 +144,7 @@ func (d DaemonManaged) Status(ctx context.Context, t agent.GuestTarget, key, mou
 		r, err := c.ManagedStatus(ctx, &sbpb.ManagedStatusRequest{Mount: mount})
 		if guestReason(err) == sbpb.ErrorReason_INVALID_ARGUMENT.String() {
 			// The only argument is the mount: the daemon does not have it.
-			return apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "guest daemon: %s", status.Convert(err).Message())
+			return apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "guest daemon: %s", guestMessage(err))
 		}
 		if err != nil {
 			return err
@@ -192,7 +201,6 @@ func (s *Service) gcManaged() []string {
 	return removed
 }
 
-// bundleReader reads the data parts of a PutManagedImage stream.
 type bundleReader struct {
 	stream pb.HostAgent_PutManagedImageServer
 	buf    []byte

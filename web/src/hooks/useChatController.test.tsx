@@ -1,18 +1,28 @@
+import {
+  clearUnsavedChrome,
+  keepUnsavedChrome,
+  unsavedChrome,
+} from "@/lib/chat/browser/chromeChoice";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReadonlyURLSearchParams } from "next/navigation";
 import useChatController from "@/hooks/useChatController";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   createChatSession,
+  endIncognitoSession,
   processRawChatHistory,
   resumeStream,
   sendMessage,
   setPreferredResponse,
   ApprovalPendingError,
+  ChatSendRejectedError,
+  type PacketType,
 } from "@/app/app/services/lib";
+import { endedRunStatus, isWorking } from "@/lib/chat/runStatus";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { toast } from "@opal/layouts";
 import {
+  NO_LOCAL_DECISIONS,
   readWaitingToolRequests,
   useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
@@ -28,7 +38,12 @@ import {
   waitForChatResponseEnd,
 } from "@/lib/chat/sessionReadiness";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
-import type { Message } from "@/app/app/types";
+import { ChatFileType, type Message } from "@/app/app/types";
+import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
+import { fileDescriptorToProjectFile } from "@/lib/projects/utils";
+import { subscribeUrl } from "@opal/navigation";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { StopReason } from "@/app/app/services/streamingModels";
 
 jest.mock("next/navigation", () => {
   const actual = jest.requireActual("next/navigation");
@@ -46,6 +61,8 @@ jest.mock("@opal/layouts", () => ({
   toast: { error: jest.fn(), warning: jest.fn() },
 }));
 jest.mock("@/lib/languageModels/utils", () => ({
+  getFinalLLM: () => ["", ""],
+  modelSupportsImageInput: () => false,
   structureValue: () => "model",
 }));
 jest.mock("@/lib/connectors/hooks", () => ({
@@ -58,23 +75,28 @@ jest.mock("@/hooks/useChatSessions", () => ({
     addPendingChatSession: jest.fn(),
   }),
 }));
+const mockTogglePinnedAgent = jest.fn(async () => {});
 jest.mock("@/lib/agents/hooks", () => ({
   usePinnedAgents: () => ({
     pinnedAgents: [],
-    togglePinnedAgent: jest.fn(async () => {}),
+    togglePinnedAgent: mockTogglePinnedAgent,
   }),
 }));
+const mockBeginUpload = jest.fn();
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
     fetchProjects: jest.fn(),
     setCurrentMessageFiles: jest.fn(),
-    beginUpload: jest.fn(),
+    beginUpload: mockBeginUpload,
   }),
 }));
+const mockIncognitoEnabledRef = { current: false };
+const mockIncognitoSessionIdRef: { current: string | null } = { current: null };
 jest.mock("@/providers/IncognitoProvider", () => ({
   useIncognito: () => ({
-    incognitoEnabledRef: { current: false },
-    incognitoSessionId: null,
+    incognitoEnabledRef: mockIncognitoEnabledRef,
+    incognitoSessionId: mockIncognitoSessionIdRef.current,
+    incognitoSessionIdRef: mockIncognitoSessionIdRef,
   }),
 }));
 jest.mock("@/app/app/services/lib", () => {
@@ -86,6 +108,8 @@ jest.mock("@/app/app/services/lib", () => {
     resumeStream: jest.fn(),
     setPreferredResponse: jest.fn(),
     createChatSession: jest.fn(),
+    nameChatSession: jest.fn(async () => new Response(null)),
+    endIncognitoSession: jest.fn(async () => true),
     buildChatUrl: () => "/app?chatId=session",
     ChatSendRejectedError,
     ApprovalPendingError: class extends ChatSendRejectedError {},
@@ -123,8 +147,9 @@ const toolConfiguration: ToolConfigurationHandle = {
   preferredAction: null,
   disabledToolIds: [],
   isIntegrationEnabled: jest.fn(() => true),
-  setIntegrationEnabled: jest.fn(),
   allowed: null,
+  approvalMode: "default",
+  setApprovalMode: jest.fn(),
   ready: true,
   optionsLoaded: true,
   filters: {
@@ -140,6 +165,8 @@ const toolConfiguration: ToolConfigurationHandle = {
 
 const originalFetch = global.fetch;
 afterEach(() => {
+  mockIncognitoEnabledRef.current = false;
+  mockIncognitoSessionIdRef.current = null;
   global.fetch = originalFetch;
   jest.restoreAllMocks();
   jest.clearAllMocks();
@@ -176,6 +203,184 @@ function createLlmManager(): LlmManager {
   };
 }
 
+test.each([false, true])(
+  "a failed private send restores its draft only if the composer stays private (switched: %s)",
+  async (switched) => {
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "/app");
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    mockIncognitoEnabledRef.current = true;
+    const creation = Promise.withResolvers<string>();
+    jest.mocked(createChatSession).mockReturnValueOnce(creation.promise);
+    const restoreInputBar = jest.fn();
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager: createLlmManager(),
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: null,
+        searchParams: new ReadonlyURLSearchParams(),
+        resetInputBar: jest.fn(),
+        restoreInputBar,
+      })
+    );
+    try {
+      await act(async () => {
+        const send = result.current.onSubmit({
+          message: "private text",
+          mentions: [],
+          currentMessageFiles: [],
+        });
+        mockIncognitoEnabledRef.current = !switched;
+        creation.reject(new Error("Session creation failed"));
+        await send;
+      });
+
+      expect(restoreInputBar).toHaveBeenCalledTimes(switched ? 0 : 1);
+      if (!switched) {
+        expect(restoreInputBar).toHaveBeenCalledWith({
+          message: "private text",
+          mentions: [],
+          files: [],
+        });
+      }
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+    }
+  }
+);
+
+test.each([false, true])(
+  "New Session handles a pending first send (private: %s)",
+  async (incognito) => {
+    mockIncognitoEnabledRef.current = incognito;
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    const creation = Promise.withResolvers<string>();
+    jest.mocked(createChatSession).mockReturnValueOnce(creation.promise);
+    if (!incognito) {
+      jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+        yield sentTurn;
+        yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+      });
+    }
+    const resetInputBar = jest.fn();
+    const { result } = renderHook(() => ({
+      position: useAppPosition(),
+      controller: useChatController({
+        llmManager: createLlmManager(),
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: null,
+        searchParams: new ReadonlyURLSearchParams(),
+        resetInputBar,
+        restoreInputBar: jest.fn(),
+      }),
+    }));
+
+    await act(async () => {
+      const send = result.current.controller.onSubmit({
+        message: "Send before opening a fresh session",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+      result.current.position.openNewSession();
+      creation.resolve("session");
+      await send;
+    });
+
+    if (incognito) {
+      expect(endIncognitoSession).toHaveBeenCalledWith("session");
+      expect(sendMessage).not.toHaveBeenCalled();
+    } else {
+      expect(endIncognitoSession).not.toHaveBeenCalled();
+      expect(sendMessage).toHaveBeenCalled();
+    }
+    expect(useChatSessionStore.getState().currentSessionId).toBeNull();
+    expect(resetInputBar).not.toHaveBeenCalled();
+  }
+);
+
+test("a private chat created for a replaced private session never opens", async () => {
+  mockIncognitoEnabledRef.current = true;
+  mockIncognitoSessionIdRef.current = "private-a";
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  const creation = Promise.withResolvers<string>();
+  jest.mocked(createChatSession).mockReturnValueOnce(creation.promise);
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: null,
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () => {
+    const send = result.current.onSubmit({
+      message: "private text",
+      mentions: [],
+      currentMessageFiles: [],
+    });
+    mockIncognitoSessionIdRef.current = "private-b";
+    creation.resolve("session");
+    await send;
+  });
+
+  expect(endIncognitoSession).toHaveBeenCalledWith("session");
+  expect(sendMessage).not.toHaveBeenCalled();
+  expect(useChatSessionStore.getState().currentSessionId).toBeNull();
+});
+
+test("a new chat with a picked agent starts with that agent and names no agent", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: null,
+  });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const picked = {
+    id: 7,
+    name: "Budget",
+    tools: [],
+  } as unknown as MinimalAgent;
+  const { result } = renderChatController(jest.fn(), null, picked);
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+
+  expect(createChatSession).toHaveBeenLastCalledWith(
+    7,
+    null,
+    null,
+    false,
+    null
+  );
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ mentions: [] })
+  );
+});
+
 test.each([
   { isNewSession: false, stop: true },
   { isNewSession: true, stop: true },
@@ -201,7 +406,6 @@ test.each([
         activeAgent: undefined,
         availableAgents: [],
         existingChatSessionId: isNewSession ? null : "session",
-        selectedDocuments: [],
         searchParams: new ReadonlyURLSearchParams(),
         resetInputBar: jest.fn(),
         restoreInputBar,
@@ -214,7 +418,6 @@ test.each([
         message: "Do not send this after Stop @code-review",
         mentions: [{ type: "skill", name: "code-review" }],
         currentMessageFiles: [],
-        deepResearch: false,
       });
     });
     await waitFor(() =>
@@ -301,7 +504,6 @@ test("Stop drains multi-model packets and finishes every panel before releasing 
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -313,7 +515,6 @@ test("Stop drains multi-model packets and finishes every panel before releasing 
       message: "Compare answers",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
       selectedModels: ["First", "Second"].map((name) => ({
         name: "provider",
         provider: "openai",
@@ -403,7 +604,6 @@ test.each([false, true])(
         activeAgent: undefined,
         availableAgents: [],
         existingChatSessionId: "session",
-        selectedDocuments: [],
         searchParams: new ReadonlyURLSearchParams(),
         resetInputBar: jest.fn(),
         restoreInputBar: jest.fn(),
@@ -414,7 +614,6 @@ test.each([false, true])(
         message: "Question",
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
         selectedModels: multiModel
           ? ["First", "Second"].map((name) => ({
               name: "provider",
@@ -471,7 +670,7 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
         type: "tool_approval_request",
         approval_id: "approval",
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: null,
@@ -486,7 +685,6 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -495,7 +693,7 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
   const tree = () =>
     useChatSessionStore.getState().sessions.get("session")!.messageTree;
   const waitingIds = () =>
-    readWaitingToolRequests(tree()).flatMap((item) =>
+    readWaitingToolRequests(tree(), NO_LOCAL_DECISIONS).flatMap((item) =>
       item.kind === "approval" ? [item.request.approval_id] : []
     );
 
@@ -505,7 +703,6 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
       message: "Open an issue",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     });
   });
   await waitFor(() => expect(waitForChatResponseEnd).toHaveBeenCalled());
@@ -517,7 +714,6 @@ test("a lost stream keeps its waiting approval open after the server is idle", a
     idle.resolve(null);
     await sending;
   });
-  // An idle server can still wait for the decision.
   expect(waitingIds()).toEqual(["approval"]);
 });
 
@@ -542,7 +738,7 @@ test("a continuation that names the send's own stream keeps the send as its only
         type: "tool_approval_request",
         approval_id: "approval",
         tool_call_id: "call",
-        tool_name: "mcp__3__github__create_issue",
+        tool_name: "mcp__github__create_issue",
         display_name: "Create issue",
         arguments: {},
         agent_name: null,
@@ -557,7 +753,6 @@ test("a continuation that names the send's own stream keeps the send as its only
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -566,7 +761,7 @@ test("a continuation that names the send's own stream keeps the send as its only
   const tree = () =>
     useChatSessionStore.getState().sessions.get("session")!.messageTree;
   const waitingIds = () =>
-    readWaitingToolRequests(tree()).flatMap((item) =>
+    readWaitingToolRequests(tree(), NO_LOCAL_DECISIONS).flatMap((item) =>
       item.kind === "approval" ? [item.request.approval_id] : []
     );
 
@@ -576,7 +771,6 @@ test("a continuation that names the send's own stream keeps the send as its only
       message: "Open an issue",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     });
   });
   await waitFor(() => expect(waitingIds()).toEqual(["approval"]));
@@ -628,7 +822,6 @@ test("a send reader's later flush keeps an answer that its continuation took ove
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -648,12 +841,10 @@ test("a send reader's later flush keeps an answer that its continuation took ove
       message: "Open an issue",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     });
   });
   await waitFor(() => expect(answer()?.packets).toHaveLength(1));
 
-  // A continuation of the answer claims it and writes its rows.
   const continuedPacket = {
     placement: { turn_index: 2, tab_index: 0 },
     obj: { type: "message_delta" as const, content: "Continued" },
@@ -728,7 +919,7 @@ test("a send refused for a waiting approval restores the draft and points at the
               type: "tool_approval_request",
               approval_id: "approval-1",
               tool_call_id: "call-1",
-              tool_name: "mcp__3__github__create_issue",
+              tool_name: "mcp__github__create_issue",
               display_name: "Create issue",
               arguments: {},
               agent_name: null,
@@ -752,7 +943,6 @@ test("a send refused for a waiting approval restores the draft and points at the
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
@@ -764,7 +954,6 @@ test("a send refused for a waiting approval restores the draft and points at the
       message: "Another question",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     })
   );
 
@@ -777,6 +966,138 @@ test("a send refused for a waiting approval restores the draft and points at the
   expect(toast.error).not.toHaveBeenCalled();
   expect(useToolRequestUi.getState().nudge?.requestId).toBe("approval-1");
   expect(refreshChatSession).not.toHaveBeenCalled();
+});
+
+test("text from outside the composer comes back when the chat is busy", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  store.updateChatState("session", "streaming");
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+test("text from outside the composer leaves the composer alone and comes back to its sender", async () => {
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  const history = new Map<number, Message>([
+    [
+      1,
+      {
+        nodeId: 1,
+        messageId: 1,
+        type: "user",
+        message: "Question",
+        files: [],
+        packets: [],
+        toolCall: null,
+        parentNodeId: null,
+        latestChildNodeId: 2,
+        childrenNodeIds: [2],
+      },
+    ],
+    [
+      2,
+      {
+        nodeId: 2,
+        messageId: 2,
+        type: "assistant",
+        message: "",
+        files: [],
+        packets: [
+          {
+            placement: { turn_index: 1, tab_index: 0 },
+            obj: {
+              type: "tool_approval_request",
+              approval_id: "approval-1",
+              tool_call_id: "call-1",
+              tool_name: "mcp__github__create_issue",
+              display_name: "Create issue",
+              arguments: {},
+              agent_name: null,
+            },
+          },
+        ],
+        toolCall: null,
+        parentNodeId: 1,
+      },
+    ],
+  ]);
+  store.updateSessionMessageTree("session", history);
+  jest.mocked(sendMessage).mockImplementation(() => {
+    throw new ApprovalPendingError("A tool approval waits");
+  });
+  const resetInputBar = jest.fn();
+  const restoreInputBar = jest.fn();
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar,
+      restoreInputBar,
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(resetInputBar).not.toHaveBeenCalled();
+  expect(restoreInputBar).not.toHaveBeenCalled();
 });
 
 test("a send refused for an approval this chat does not show settles with the saved session", async () => {
@@ -801,7 +1122,6 @@ test("a send refused for an approval this chat does not show settles with the sa
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
@@ -813,7 +1133,6 @@ test("a send refused for an approval this chat does not show settles with the sa
       message: "Another question",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     })
   );
 
@@ -824,7 +1143,6 @@ test("a send refused for an approval this chat does not show settles with the sa
   });
   expect(toast.warning).toHaveBeenCalledWith("pendingUserInput.toast");
   expect(useToolRequestUi.getState().nudge).toBeNull();
-  // Settlement loads the saved session, which replays the server's cards.
   expect(fetchSettledChatSession).toHaveBeenCalledWith("session");
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
@@ -851,7 +1169,6 @@ test("abort releases a reader with packets queued before its first paint", async
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -863,7 +1180,6 @@ test("abort releases a reader with packets queued before its first paint", async
       message: "Question",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     });
   });
   await act(async () => {
@@ -904,9 +1220,8 @@ test.each([false, true])(
       starter_messages: null,
       document_sets: [],
       is_public: true,
-      is_listed: true,
       display_priority: null,
-      is_featured: false,
+      installation_policy: "AVAILABLE",
       builtin_persona: false,
       owner: null,
       owner_group: null,
@@ -928,7 +1243,10 @@ test.each([false, true])(
         },
       ],
     };
-    const selectedConfiguration = { ...toolConfiguration, preferredToolId: 3 };
+    const selectedConfiguration = {
+      ...toolConfiguration,
+      preferredToolId: 3,
+    };
     const { result } = renderHook(() =>
       useChatController({
         llmManager: createLlmManager(),
@@ -936,7 +1254,6 @@ test.each([false, true])(
         activeAgent: preferredAgent,
         availableAgents: [],
         existingChatSessionId: "session",
-        selectedDocuments: [],
         searchParams: new ReadonlyURLSearchParams(),
         resetInputBar: jest.fn(),
         restoreInputBar: jest.fn(),
@@ -947,7 +1264,6 @@ test.each([false, true])(
         message: "Question",
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
     expect(sendMessage).toHaveBeenCalledWith(
@@ -956,6 +1272,7 @@ test.each([false, true])(
           allowed: null,
           preferred: { type: "capability", tool_id: 3 },
           internal_search_filters: expect.anything(),
+          approval_mode: "default",
         },
       })
     );
@@ -966,7 +1283,6 @@ test.each([false, true])(
         message: "Follow-up",
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
     expect(sendMessage).toHaveBeenCalledTimes(2);
@@ -1014,7 +1330,6 @@ test("a send after a failed turn continues after the failed response", async () 
       activeAgent: undefined,
       availableAgents: [],
       existingChatSessionId: "session",
-      selectedDocuments: [],
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar: jest.fn(),
@@ -1026,7 +1341,6 @@ test("a send after a failed turn continues after the failed response", async () 
         message,
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
   }
@@ -1047,21 +1361,179 @@ test("a send after a failed turn continues after the failed response", async () 
   expect(chain[2]!.parentNodeId).toBe(chain[1]!.nodeId);
 });
 
-function renderChatController(restoreInputBar = jest.fn()) {
+function renderChatController(
+  restoreInputBar = jest.fn(),
+  existingChatSessionId: string | null = "session",
+  activeAgent?: MinimalAgent,
+  configuration = toolConfiguration
+) {
   return renderHook(() =>
     useChatController({
-      llmManager: createLlmManager(),
-      toolConfiguration,
-      activeAgent: undefined,
+      llmManager: activeAgent
+        ? { ...createLlmManager(), activeAgent }
+        : createLlmManager(),
+      toolConfiguration: configuration,
+      activeAgent,
       availableAgents: [],
-      existingChatSessionId: "session",
-      selectedDocuments: [],
+      existingChatSessionId,
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
     })
   );
 }
+
+test("opening the new chat URL exposes the first turn immediately", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderChatController(jest.fn(), null);
+  const opened = jest.fn();
+  const unsubscribe = subscribeUrl(() => {
+    const session = useChatSessionStore.getState().sessions.get("session");
+    if (session)
+      opened(
+        session.chatState,
+        getLatestMessageChain(session.messageTree).map((m) => m.type)
+      );
+  });
+  try {
+    await act(async () => {
+      await result.current.onSubmit({
+        message: "Show my files",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+    });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith("loading", ["user", "assistant"]);
+  } finally {
+    unsubscribe();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
+
+test("an edit sends the composer's files and keeps a kept file's descriptor", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  jest
+    .mocked(sendMessage)
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    })
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 13, reserved_assistant_message_id: 14 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    });
+  const { result } = renderChatController();
+  const file = (id: string): ProjectFile => ({
+    id: `user-${id}`,
+    file_id: `store-${id}`,
+    name: `${id}.txt`,
+    project_id: null,
+    user_id: null,
+    created_at: "",
+    status: UserFileStatus.COMPLETED,
+    file_type: "text/plain",
+    last_accessed_at: "",
+    chat_file_type: ChatFileType.PLAIN_TEXT,
+    token_count: null,
+    chunk_count: null,
+  });
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [file("kept"), file("removed")],
+    })
+  );
+  const [question] = getLatestMessageChain(
+    useChatSessionStore.getState().sessions.get("session")!.messageTree
+  );
+  const kept = question!.files[0]!;
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Edited question",
+      mentions: [],
+      currentMessageFiles: [fileDescriptorToProjectFile(kept), file("added")],
+      messageIdToResend: 11,
+    })
+  );
+
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      message: "Edited question",
+      fileDescriptors: [
+        kept,
+        {
+          id: "store-added",
+          type: ChatFileType.PLAIN_TEXT,
+          name: "added.txt",
+          user_file_id: "user-added",
+        },
+      ],
+    })
+  );
+});
+
+test("a message in an existing chat sends its named agents with the chat agent's model and tools", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const chatAgent = {
+    id: 5,
+    name: "Planner",
+    tools: [],
+  } as unknown as MinimalAgent;
+  const allowed = [{ type: "capability" as const, tool_id: 2 }];
+  const { result } = renderChatController(jest.fn(), "session", chatAgent, {
+    ...toolConfiguration,
+    allowed,
+  });
+  const mentions = [
+    { type: "agent" as const, persona_id: 7, name: "Budget", index: 0 },
+    { type: "agent" as const, persona_id: 8, name: "Travel", index: 8 },
+  ];
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "@Budget @Travel plan the trip",
+      mentions,
+      currentMessageFiles: [],
+    })
+  );
+
+  expect(createChatSession).not.toHaveBeenCalled();
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mentions,
+      toolOptions: expect.objectContaining({ allowed }),
+      modelProvider: "provider",
+    })
+  );
+  const [question] = getLatestMessageChain(
+    useChatSessionStore.getState().sessions.get("session")!.messageTree
+  );
+  expect(question?.mentions).toEqual(mentions);
+  // A send to an agent leaves the sidebar pins alone.
+  expect(mockTogglePinnedAgent).not.toHaveBeenCalled();
+});
 
 test("a sent question shows its picks until the server records its skills", async () => {
   useChatSessionStore.setState({
@@ -1077,7 +1549,12 @@ test("a sent question shows its picks until the server records its skills", asyn
       user_message_id: 11,
       reserved_assistant_message_id: 12,
       mentions: [
-        { type: "skill", name: "code-review", version_id: "v-code-review" },
+        {
+          type: "skill",
+          name: "code-review",
+          version_id: "v-code-review",
+          path: "",
+        },
       ],
     };
     yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
@@ -1099,7 +1576,6 @@ test("a sent question shows its picks until the server records its skills", asyn
         { type: "skill", name: "gone" },
       ],
       currentMessageFiles: [],
-      deepResearch: false,
     });
   });
   await waitFor(() =>
@@ -1122,11 +1598,15 @@ test("a sent question shows its picks until the server records its skills", asyn
     await sent;
   });
   expect(question()?.mentions).toEqual([
-    { type: "skill", name: "code-review", version_id: "v-code-review" },
+    {
+      type: "skill",
+      name: "code-review",
+      version_id: "v-code-review",
+      path: "",
+    },
   ]);
 });
 
-// A setup failure, such as a rejected query hook, ends the stream with no IDs.
 async function* rejectedSend() {
   yield {
     error: "Rejected before save",
@@ -1168,7 +1648,6 @@ test.each(["send", "regenerate"] as const)(
         message: "Question",
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
     const treeBefore = session().messageTree;
@@ -1181,13 +1660,11 @@ test.each(["send", "regenerate"] as const)(
               message: "Rejected @code-review question",
               mentions: [{ type: "skill", name: "code-review" }],
               currentMessageFiles: [],
-              deepResearch: false,
             }
           : {
               message: "Question",
               mentions: [],
               currentMessageFiles: [],
-              deepResearch: false,
               messageIdToResend: 11,
               regenerationRequest: { messageId: 12, parentMessage: question! },
             }
@@ -1214,7 +1691,6 @@ test.each(["send", "regenerate"] as const)(
         message: "Next",
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
     expect(sendMessage).toHaveBeenLastCalledWith(
@@ -1262,7 +1738,6 @@ test("saved history keeps a failed turn and drops a rejected send", async () => 
     latestChildNodeId: null,
     packets: [],
   };
-  // Every history load returns the saved failed turn.
   jest.mocked(processRawChatHistory).mockImplementation(
     () =>
       new Map([
@@ -1302,7 +1777,6 @@ test("saved history keeps a failed turn and drops a rejected send", async () => 
         message,
         mentions: [],
         currentMessageFiles: [],
-        deepResearch: false,
       })
     );
   }
@@ -1320,7 +1794,6 @@ test("saved history keeps a failed turn and drops a rejected send", async () => 
       message: "try again",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     })
   );
   expect(sendMessage).toHaveBeenLastCalledWith(
@@ -1375,7 +1848,6 @@ test("a failed preference write drops the send and the next send retries it", as
       message: "Compare answers",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
       selectedModels: ["First", "Second"].map((name) => ({
         name: "provider",
         provider: "openai",
@@ -1392,7 +1864,6 @@ test("a failed preference write drops the send and the next send retries it", as
       message: "Follow-up",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     })
   );
   expect(sendMessage).toHaveBeenCalledTimes(1);
@@ -1416,7 +1887,6 @@ test("a failed preference write drops the send and the next send retries it", as
       message: "Follow-up",
       mentions: [],
       currentMessageFiles: [],
-      deepResearch: false,
     })
   );
   expect(setPreferredResponse).toHaveBeenCalledTimes(2);
@@ -1424,4 +1894,348 @@ test("a failed preference write drops the send and the next send retries it", as
   expect(sendMessage).toHaveBeenLastCalledWith(
     expect.objectContaining({ message: "Follow-up", parentMessageId: 13 })
   );
+});
+
+const sentTurn = { user_message_id: 11, reserved_assistant_message_id: 12 };
+
+/** How each run of the session ended, as the sidebar watcher sees it. */
+function recordRunEndings(): { endings: string[]; stop: () => void } {
+  const endings: string[] = [];
+  const stop = useChatSessionStore.subscribe((state, prev) => {
+    const session = state.sessions.get("session");
+    const before = prev.sessions.get("session");
+    if (session && before && isWorking(before) && !isWorking(session)) {
+      const ended = endedRunStatus(session);
+      if (ended) endings.push(ended);
+    }
+  });
+  return { endings, stop };
+}
+
+test.each<{
+  name: string;
+  send: () => AsyncGenerator<PacketType>;
+  ended: "failed" | "done";
+}>([
+  {
+    name: "an INIT_FAILED body",
+    send: async function* () {
+      yield {
+        error: "Failed to initialize the chat",
+        error_code: "INIT_FAILED",
+        is_retryable: true,
+        stack_trace: "",
+        details: {},
+      };
+    },
+    ended: "failed",
+  },
+  {
+    name: "an HTTP rejection",
+    send: async function* () {
+      yield* [];
+      throw new ChatSendRejectedError("Bad request");
+    },
+    ended: "failed",
+  },
+  {
+    name: "an HTTP server error",
+    send: async function* () {
+      yield* [];
+      throw new Error("HTTP error! status: 502");
+    },
+    ended: "failed",
+  },
+  {
+    name: "a stream error packet",
+    send: async function* () {
+      yield sentTurn;
+      yield {
+        error: "Provider failed",
+        error_code: "API_ERROR",
+        is_retryable: true,
+        stack_trace: "",
+        details: {},
+      };
+    },
+    ended: "failed",
+  },
+  {
+    name: "a dropped stream",
+    send: async function* () {
+      yield sentTurn;
+      throw new Error("network error");
+    },
+    ended: "failed",
+  },
+  {
+    name: "a complete answer",
+    send: async function* () {
+      yield sentTurn;
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    },
+    ended: "done",
+  },
+])("a run that ends with $name shows $ended", async ({ send, ended }) => {
+  jest.spyOn(console, "log").mockImplementation(() => {});
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  jest.mocked(sendMessage).mockImplementationOnce(send);
+  const runs = recordRunEndings();
+  const { result } = renderChatController();
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+  runs.stop();
+  expect(runs.endings).toEqual([ended]);
+});
+
+test("a run the user cancels records no outcome", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  const stopped = Promise.withResolvers<void>();
+  global.fetch = jest.fn(async () => {
+    stopped.resolve();
+    return new Response(null, { status: 200 });
+  });
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    await stopped.promise;
+    yield {
+      placement: { turn_index: 0 },
+      obj: { type: "stop", stop_reason: StopReason.USER_CANCELLED },
+    };
+  });
+  const runs = recordRunEndings();
+  const { result } = renderChatController();
+  let sent: Promise<void> | undefined;
+  act(() => {
+    sent = result.current.onSubmit({
+      message: "Question",
+      mentions: [],
+      currentMessageFiles: [],
+    });
+  });
+  await waitFor(() =>
+    expect(
+      useChatSessionStore.getState().sessions.get("session")?.chatState
+    ).toBe("streaming")
+  );
+  await act(async () => {
+    await result.current.stopGenerating();
+    await sent;
+  });
+  runs.stop();
+  expect(runs.endings).toEqual([]);
+});
+
+test("Stop preserves a rejection when it releases the composer first", async () => {
+  const reject = Promise.withResolvers<void>();
+  jest.spyOn(console, "log").mockImplementation(() => {});
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  jest
+    .mocked(sendMessage)
+    .mockReset()
+    .mockImplementationOnce(async function* () {
+      await reject.promise;
+      yield* rejectedSend();
+    });
+  const { result } = renderChatController();
+  let send: Promise<void> | undefined;
+  act(() => {
+    send = result.current.onSubmit({
+      message: "Rejected question",
+      mentions: [],
+      currentMessageFiles: [],
+    });
+  });
+  await waitFor(() => expect(sendMessage).toHaveBeenCalled());
+
+  await act(async () => {
+    const stop = result.current.stopGenerating();
+    reject.resolve();
+    await stop;
+    expect(
+      useChatSessionStore.getState().sessions.get("session")
+    ).toMatchObject({
+      chatState: "input",
+      uncaughtError: {
+        error: "Rejected before save",
+        errorCode: "BAD_REQUEST",
+      },
+    });
+    await send;
+  });
+});
+
+const mockSessionId = "4f4e5958-feca-8aaa-bbbb-000000000001";
+
+test.each([null, "session", mockSessionId])(
+  "keeps mock chat submissions scoped while the store points at %s",
+  async (storeId) => {
+    const llmManager = createLlmManager();
+    llmManager.hasTemperatureOverride = true;
+    llmManager.temperature = 0.4;
+    global.fetch = jest.fn(async () => new Response(null, { status: 200 }));
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: storeId,
+    });
+    if (storeId) useChatSessionStore.getState().createSession(storeId);
+    jest.mocked(sendMessage).mockImplementation(async function* () {
+      yield {
+        user_message_id: 11,
+        responses: [{ message_id: 12, model_name: "Mock LLM" }],
+      };
+      yield {
+        placement: { turn_index: 0, tab_index: 0, model_index: 0 },
+        obj: { type: "stop" },
+      };
+    });
+    const restoreInputBar = jest.fn();
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager,
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: mockSessionId,
+        searchParams: new ReadonlyURLSearchParams("chatId=" + mockSessionId),
+        resetInputBar: jest.fn(),
+        restoreInputBar,
+      })
+    );
+    const onAccepted = jest.fn();
+    const draft = {
+      onAccepted,
+      message: "Local message",
+      additionalContext: "Browser contents",
+      mentions: [],
+      currentMessageFiles: [],
+    };
+    const previousUrl = window.location.href;
+    window.history.replaceState(
+      null,
+      "",
+      "/nrf/side-panel?chatId=" + mockSessionId
+    );
+    keepUnsavedChrome(mockSessionId, "chrome");
+    try {
+      await act(async () => result.current.onSubmit(draft));
+      expect(unsavedChrome(mockSessionId)).toBe("chrome");
+    } finally {
+      clearUnsavedChrome(mockSessionId);
+      window.history.replaceState(null, "", previousUrl);
+    }
+
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(llmManager.persistOverrides).not.toHaveBeenCalled();
+    expect(onAccepted).toHaveBeenCalledTimes(storeId === mockSessionId ? 1 : 0);
+    if (storeId === mockSessionId) {
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      const sent = jest.mocked(sendMessage).mock.calls[0]![0];
+      expect(sent).toMatchObject({
+        chatSessionId: mockSessionId,
+        origin: "webapp",
+        toolOptions: {
+          allowed: [],
+          preferred: null,
+          internal_search_filters: null,
+        },
+      });
+      expect(sent.modelProvider).toBeUndefined();
+      expect(sent.modelVersion).toBeUndefined();
+      expect(sent.modelConfigurationId).toBeUndefined();
+      expect(sent.temperature).toBeUndefined();
+      expect(sent.llmOverrides).toBeUndefined();
+      expect(sent.browser).toBeUndefined();
+      expect(sent.chromeContext).toBeUndefined();
+      expect(sent.additionalContext).toBeUndefined();
+    } else {
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(restoreInputBar).toHaveBeenCalledWith({
+        message: draft.message,
+        mentions: [],
+        files: [],
+      });
+    }
+  }
+);
+
+test("mock chats reject uploads and mentions before changing the draft", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: mockSessionId,
+  });
+  useChatSessionStore.getState().createSession(mockSessionId);
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+  const onAccepted = jest.fn();
+  try {
+    const { result } = renderChatController(jest.fn(), mockSessionId);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+      expect(mockBeginUpload).not.toHaveBeenCalled();
+      await result.current.onSubmit({
+        onAccepted,
+        message: "Draft",
+        currentMessageFiles: [],
+        mentions: [{ type: "skill", name: "demo", index: 0 }],
+      });
+    });
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("textOnly");
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
+
+test("a URL-triggered submit cannot start a live turn from a read-only fixture", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?projectId=9860000001");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  const restoreInputBar = jest.fn();
+  try {
+    const { result } = renderChatController(restoreInputBar, null);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+    });
+    expect(mockBeginUpload).not.toHaveBeenCalled();
+    await act(async () =>
+      result.current.onSubmit({
+        message: "draft",
+        currentMessageFiles: [],
+        mentions: [],
+      })
+    );
+    expect(restoreInputBar).toHaveBeenCalledWith({
+      message: "draft",
+      files: [],
+      mentions: [],
+    });
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
 });

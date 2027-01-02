@@ -91,7 +91,6 @@ def test_unanswered_queries_report_every_cycle_until_finish(sink: Mock) -> None:
         emitter.llm_step_started()
     observation.failed(RuntimeError("private failure"))
     observation.finish()
-    # Stop-button completion freezes the count while workers wind down.
     emitter.llm_step_started()
     observation.finish()
     sink.assert_called_once()

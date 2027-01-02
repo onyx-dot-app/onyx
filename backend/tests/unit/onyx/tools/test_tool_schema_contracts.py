@@ -1,17 +1,15 @@
 """Owned tools author strict schemas; external schemas keep their contracts."""
 
+from unittest.mock import MagicMock
+
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_DESCRIPTION,
-    GENERATE_REPORT_TOOL_DESCRIPTION,
-    RESEARCH_AGENT_TOOL_DESCRIPTION,
-)
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition
 from onyx.tools.interface import Tool
-from onyx.tools.tool_implementations.custom.openapi_parsing import MethodSpec
+from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
@@ -19,10 +17,13 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import (
     KnowledgeGraphTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
+from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.open_url.open_url_tool import (
+    OPEN_URL_SHAPES,
+    OpenURLTool,
+)
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.web_search.models import WebSearchProvider
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 
 
@@ -31,6 +32,9 @@ def _builtin_definition(tool_class: type[Tool]) -> ToolDefinition:
     tool = tool_class.__new__(tool_class)
     if isinstance(tool, OpenURLTool):
         tool._web_fetch_disabled = False
+        tool.shape = OPEN_URL_SHAPES[ToolFamily.OPENAI]
+    if isinstance(tool, WebSearchTool):
+        tool._provider = MagicMock(spec=WebSearchProvider, supports_site_filter=True)
     return tool.tool_definition()
 
 
@@ -63,16 +67,12 @@ def _check_closed_objects(schema: JsonValue) -> None:
                 FileReaderTool,
                 ImageGenerationTool,
                 KnowledgeGraphTool,
-                MemoryTool,
+                BioTool,
                 OpenURLTool,
-                PythonTool,
                 SearchTool,
                 WebSearchTool,
             )
         ],
-        GENERATE_PLAN_TOOL_DESCRIPTION,
-        GENERATE_REPORT_TOOL_DESCRIPTION,
-        RESEARCH_AGENT_TOOL_DESCRIPTION,
     ],
     ids=lambda definition: definition.name,
 )
@@ -126,14 +126,12 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
             _strict_parameters(query={**_STRING, "description": "What to search for"}),
         ),
         (
-            MemoryTool,
+            BioTool,
             _strict_parameters(
-                memory={
+                new_information={
                     **_STRING,
-                    "description": "The text of the memory to add or update. "
-                    "Should be a concise, standalone statement that captures the "
-                    "key information. For example: 'User prefers dark mode' or "
-                    "'User's favorite frontend framework is React'.",
+                    "description": "The information to save, correct or forget, "
+                    'in plain words, such as "The user is vegetarian".',
                 }
             ),
         ),
@@ -188,12 +186,6 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
                     "images or from prior generate_image tool responses. Use null "
                     "for a fresh, unrelated generation.",
                 ),
-            ),
-        ),
-        (
-            PythonTool,
-            _strict_parameters(
-                code={**_STRING, "description": "Python source code to execute"}
             ),
         ),
     ],

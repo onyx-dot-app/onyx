@@ -5,6 +5,7 @@ import pytest
 import requests
 
 from onyx.connectors.capability_checks import models
+from onyx.connectors.capability_checks.generic_row import generic_row_error
 from onyx.connectors.capability_checks.models import (
     MAX_RESPONSE_EXCERPT_CHARS,
     CheckErrorDetail,
@@ -14,10 +15,12 @@ from onyx.connectors.capability_checks.models import (
     credential_strings,
 )
 from onyx.connectors.exceptions import (
+    ConnectorValidationError,
     InsufficientPermissionsError,
     SourceApiError,
     UnexpectedValidationError,
 )
+from onyx.utils.url import SSRFException
 
 
 def _http_error(status: int, url: str, body: str) -> requests.HTTPError:
@@ -230,3 +233,35 @@ def test_a_source_api_error_without_a_response_gives_its_cause() -> None:
         request="GET api.example.com/v1/items",
         response_excerpt="Down.",
     )
+
+
+def _wrapped_refusal() -> Exception:
+    try:
+        raise SSRFException(
+            "Access to internal/private IP address '10.0.0.5' is not allowed."
+        )
+    except SSRFException as refusal:
+        try:
+            raise UnexpectedValidationError("The probe failed.") from refusal
+        except UnexpectedValidationError as wrapped:
+            return wrapped
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SSRFException(
+            "Access to internal/private IP address '10.0.0.5' is not allowed."
+        ),
+        _wrapped_refusal(),
+    ],
+    ids=["refusal", "wrapped_refusal"],
+)
+def test_an_address_the_security_settings_refuse_is_a_settings_error(
+    error: Exception,
+) -> None:
+    row_error = generic_row_error(error)
+
+    assert check_error_kind(error) == CheckErrorKind.INVALID
+    assert type(row_error) is ConnectorValidationError
+    assert row_error.summary == "Address blocked by security settings"

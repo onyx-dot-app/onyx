@@ -81,7 +81,6 @@ def build_search_provider_from_config(
     config = config or {}
     num_results = int(config.get("num_results") or DEFAULT_MAX_RESULTS)
 
-    # SearXNG does not require an API key
     if provider_type == WebSearchProviderType.SEARXNG:
         searxng_base_url = config.get("searxng_base_url")
         if not searxng_base_url:
@@ -91,7 +90,6 @@ def build_search_provider_from_config(
             num_results=num_results,
         )
 
-    # All other providers require an API key
     if not api_key:
         raise ValueError(f"API key is required for {provider_type.value} provider.")
 

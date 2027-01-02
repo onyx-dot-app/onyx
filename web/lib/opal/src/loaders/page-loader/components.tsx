@@ -5,10 +5,6 @@ import { OnyxLoader, Text } from "@opal/components";
 import { useOpalStrings } from "@opal/strings";
 import { PageCenter } from "@opal/layouts/page-center/components";
 
-// ---------------------------------------------------------------------------
-// PageLoader
-// ---------------------------------------------------------------------------
-
 interface PageLoaderProps {
   /** Label beneath the mark, markdown() opt-in. Defaults to the Opal loading label. */
   text?: string | RichStr;

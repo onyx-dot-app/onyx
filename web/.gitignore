@@ -44,9 +44,10 @@ next-env.d.ts
 /test-results
 /output/
 
-# generated clients ... in particular, the API to the Onyx backend itself!
-/src/lib/generated
 .jest-cache
 
 # Generated from the installed PDF.js package before dev and production builds.
 /public/pdfjs/
+
+# Generated from the installed chart.js, d3, morphdom and Tabler icon font packages before dev and production builds.
+/public/widget-libs/

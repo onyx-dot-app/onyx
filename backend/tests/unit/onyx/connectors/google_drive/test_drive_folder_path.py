@@ -21,9 +21,7 @@ _FILE: dict[str, Any] = {
     "parents": [_FOLDER_ID],
 }
 _MEMBER = "member@example.com"
-# Got the folder by a share: sees the folder, not its parent or the drive.
 _SHAREE = "sharee@example.com"
-# Sees nothing in the drive.
 _OUTSIDER = "outsider@example.com"
 _FULL_PATH = ["Team Drive", "Hiring"]
 

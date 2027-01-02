@@ -29,6 +29,13 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus
 
 
+@pytest.fixture(autouse=True)
+def free_claim_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "ee.onyx.server.license.api.claim_cooldown_is_active", lambda: False
+    )
+
+
 class TestNormalizeLicenseFile:
     """Reduces a .lic file to the bare base64 blob."""
 
@@ -250,13 +257,17 @@ class TestClaimUsesTheCheckoutSession:
         with pytest.raises(OnyxError):
             claim_license(_=MagicMock(), db_session=MagicMock())
 
+        mock_reclaim.assert_called_once()
         mock_post.assert_not_called()
 
 
 _DOWNGRADE_STEPS: list[str] = [
+    "delete_all_personal_index_data__no_commit",
     "make_all_cc_pairs_public__no_commit",
     "remove_custom_user_groups__no_commit",
     "disable_paid_features__no_commit",
+    "send_connector_deletion_check",
+    "finish_user_delete",
     "invalidate_provider_listing_cache",
     "reset_enterprise_settings",
     "clear_chat_retention",
@@ -275,6 +286,7 @@ def downgrade_steps() -> Generator[MagicMock, None, None]:
             steps.attach_mock(mock, name)
         steps.make_all_cc_pairs_public__no_commit.return_value = [1, 2]
         steps.remove_custom_user_groups__no_commit.return_value = 3
+        steps.delete_all_personal_index_data__no_commit.return_value = True
         yield steps
 
 
@@ -311,10 +323,13 @@ class TestDowngradeToCommunity:
         assert response.connectors_made_public == 2
         assert response.user_groups_removed == 3
         assert [call[0] for call in downgrade_steps.mock_calls] == [
+            "delete_all_personal_index_data__no_commit",
             "make_all_cc_pairs_public__no_commit",
             "remove_custom_user_groups__no_commit",
             "disable_paid_features__no_commit",
             "commit",
+            "send_connector_deletion_check",
+            "finish_user_delete",
             "invalidate_provider_listing_cache",
             "reset_enterprise_settings",
             "clear_chat_retention",

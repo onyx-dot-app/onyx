@@ -345,7 +345,6 @@ def test_a_successful_attempt_completes_the_rows_it_claimed(
     )
     db_session.commit()
 
-    # The next run of the pair observes the outcome.
     next_attempt = IndexAttempt(
         connector_credential_pair_id=pair_id, from_beginning=False, status="in_progress"
     )
@@ -391,7 +390,6 @@ def test_a_stopped_attempt_returns_its_rows_to_the_queue(
         EventInboxCheckpoint(has_more=True),
     )
 
-    # Released and then re-claimed by the new attempt in the same pass.
     assert [document.id for document in documents] == ["doc-1"]
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 1
@@ -435,7 +433,6 @@ def test_the_newer_of_two_changes_to_one_document_wins(
 
     assert [document.semantic_identifier for document in documents] == ["new"]
     assert failures == []
-    # Both rows settle: the document is indexed from the newer one.
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 2
     }
@@ -499,7 +496,6 @@ def test_a_rejected_row_settles_even_if_the_run_is_abandoned(
     )
     first = next(generator)
     assert isinstance(first, ConnectorFailure)
-    # Abandon it here, the way docfetching does once the failure ratio trips.
     generator.close()
 
     # Not left claimed by an attempt that stopped reading: a row nothing
@@ -755,7 +751,6 @@ def test_a_retried_untimestamped_change_does_not_overwrite_a_newer_one(
     )
     db_session.commit()
 
-    # It fails and returns to the queue.
     _drain(
         _connector(pair_id, attempt_id, batch_size=10),
         EventInboxCheckpoint(has_more=True),

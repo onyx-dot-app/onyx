@@ -20,7 +20,7 @@ from onyx.auth.users import current_user
 from onyx.cache.redis_backend import RedisCacheBackend
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, VectorQuantization
-from onyx.db.models import SearchSettings, User
+from onyx.db.models import User
 from onyx.document_index.opensearch.client import (
     OpenSearchClient,
     OpenSearchIndexClient,
@@ -95,15 +95,17 @@ def index_with_vectors(
                 client._client,
                 (
                     {
-                        "_index": name,
+                        "_index": client._index_name,
                         "_id": str(i),
                         "content_vector": [rng.uniform(-1, 1) for _ in range(DIM)],
                     }
                     for i in range(CHUNKS)
                 ),
             )
-            client._client.indices.forcemerge(index=name, max_num_segments=1)
-            client._client.indices.flush(index=name)
+            client._client.indices.forcemerge(
+                index=client._index_name, max_num_segments=1
+            )
+            client._client.indices.flush(index=client._index_name)
         yield name
     finally:
         with OpenSearchIndexClient(index_name=name) as client:
@@ -121,7 +123,6 @@ def _index_vector_bytes(index_name: str) -> int:
 def test_float_index_counts_float_vectors(index_with_vectors: str) -> None:
     float_bytes: int = CHUNKS * DIM * 4
     vector_bytes: int = _index_vector_bytes(index_with_vectors)
-    # The float32 vectors plus the HNSW graph.
     assert float_bytes <= vector_bytes < 2 * float_bytes
 
 
@@ -284,7 +285,6 @@ def test_vectors_without_a_file_cache_are_full() -> None:
 
 
 def test_nodes_with_the_same_name_keep_their_own_issues() -> None:
-    # OpenSearch does not require unique node names.
     full = _node("data", disk_percent=95)
     empty = _node("data", disk_percent=10)
     empty.node_id = "other"
@@ -358,7 +358,6 @@ def test_issues_group_nodes_and_put_critical_first() -> None:
 def test_unassigned_replicas_on_one_data_node_are_no_issue() -> None:
     # A replica can never be placed on a single node; the default index has one.
     assert evaluate_cluster_issues("yellow", 2, [_node("node-1")]) == []
-    # The cluster's count decides, not the nodes that answered.
     [issue] = evaluate_cluster_issues("yellow", 2, [_node("node-1")], 2)
     assert issue.kind == ClusterIssueKind.UNASSIGNED_SHARDS
 
@@ -383,16 +382,16 @@ def status_api(
     )
     monkeypatch.setattr(
         service_status_api,
-        "get_current_search_settings",
-        lambda _db: SearchSettings(
-            index_name="test_missing_index",
-            model_name="test-model",
-            model_dim=DIM,
-            vector_quantization=VectorQuantization.NONE,
-        ),
-    )
-    monkeypatch.setattr(
-        service_status_api, "get_secondary_search_settings", lambda _db: None
+        "onyx_index_refs",
+        lambda _db: [
+            OnyxIndexRef(
+                index_name="test_missing_index",
+                is_current=True,
+                model_name="test-model",
+                model_dim=DIM,
+                vector_quantization=VectorQuantization.NONE,
+            )
+        ],
     )
     calls: list[int] = []
 
@@ -426,7 +425,6 @@ def test_status_endpoint_caches_and_refreshes(
     # A missing current index is left out instead of failing the page.
     assert first.json()["indexes"] == []
 
-    # Within the shared window, reads and early refreshes reuse the result.
     assert browser.get(STATUS_URL).json()["checked_at"] == first.json()["checked_at"]
     assert browser.get(f"{STATUS_URL}?refresh=true").json() == first.json()
     assert calls == [1]

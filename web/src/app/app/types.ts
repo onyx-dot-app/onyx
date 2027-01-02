@@ -1,12 +1,14 @@
-import {
-  OnyxDocument,
-  SearchOnyxDocument,
-  StreamStopReason,
-} from "@/lib/search/types";
+import { OnyxDocument, StreamStopReason } from "@/lib/search/types";
 import { Packet, type PublishedFile } from "./services/streamingModels";
+import type { AnswerAgent } from "@/lib/agents/types";
+import type { ChatMessageDetail } from "@onyx-ai/shared/api";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ComposedMention, RecordedMention } from "@/lib/chat/types";
+import type {
+  ComposedMention,
+  RecordedMention,
+  RunStatus,
+} from "@/lib/chat/types";
 
 export type FeedbackType = "like" | "dislike";
 
@@ -17,7 +19,6 @@ export interface QueuedMessage {
 
 /**
  * Maximum number of messages that can be queued while a response streams.
- * Shared by both the main chat and Craft input bars / stores.
  */
 export const MAX_QUEUED_MESSAGES = 5;
 
@@ -78,10 +79,6 @@ export interface ChatSearchResponse {
   next_page: number | null;
 }
 
-// The number of messages to buffer on the client side.
-export const BUFFER_COUNT = 35;
-
-// Citation number -> Document ID (allows O(1) lookup when rendering citations)
 export type CitationMap = { [citation_num: number]: string };
 
 export enum ChatFileType {
@@ -92,14 +89,6 @@ export enum ChatFileType {
   USER_KNOWLEDGE = "user_knowledge",
 }
 
-export const isTextFile = (fileType: ChatFileType) =>
-  [
-    ChatFileType.PLAIN_TEXT,
-    ChatFileType.TABULAR,
-    ChatFileType.USER_KNOWLEDGE,
-    ChatFileType.DOCUMENT,
-  ].includes(fileType);
-
 export interface FileDescriptor {
   id: string;
   type: ChatFileType;
@@ -108,14 +97,6 @@ export interface FileDescriptor {
   user_file_id?: string | null;
   // FE only
   isUploading?: boolean;
-}
-
-export interface FileDescriptorWithHighlights extends FileDescriptor {
-  match_highlights: string[];
-}
-
-export interface LLMRelevanceFilterPacket {
-  relevant_chunk_indices: number[];
 }
 
 export interface ToolCallMetadata {
@@ -141,30 +122,17 @@ export interface ChatSession {
   current_alternate_model: string;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
-}
-
-export interface SearchSession {
-  search_session_id: string;
-  documents: SearchOnyxDocument[];
-  messages: BackendMessage[];
-  description: string;
+  /** When the user pinned the chat to the sidebar. Absent from an older API. */
+  pinned_at?: string | null;
 }
 
 export interface Message {
   // Null means no saved SDK outcome; absent means an older API.
-  responseStatus?:
-    | "running"
-    | "suspended"
-    | "complete"
-    | "limit"
-    | "cancelled"
-    | "error"
-    | null;
+  responseStatus?: RunStatus | null;
   is_generating?: boolean;
   messageId?: number;
   nodeId: number; // Unique identifier for tree structure (can be negative for temp messages)
   message: string;
-  // agent_results is the hidden question node of an automatic follow-up response.
   type: "user" | "assistant" | "agent_results" | "system" | "error"; // TODO: rename "assistant" to "agent" — https://linear.app/onyx-app/issue/ENG-3766
   retrievalType?: RetrievalType;
   researchType?: ResearchType;
@@ -174,7 +142,6 @@ export interface Message {
   // recorded mentions replace them.
   mentions?: ComposedMention[];
   toolCall: ToolCallMetadata | null;
-  // for rebuilding the message tree - these now use nodeId
   parentNodeId: number | null;
   childrenNodeIds?: number[];
   latestChildNodeId?: number | null;
@@ -187,11 +154,13 @@ export interface Message {
   overridden_model?: string;
   stopReason?: StreamStopReason | null;
 
-  // Multi-model answer generation
   preferredResponseId?: number | null;
   modelDisplayName?: string | null;
+  /** The agent that wrote a saved answer, also one the viewer cannot load. */
+  agent?: AnswerAgent | null;
+  /** One answer of a multi-model turn. A regeneration is never one. */
+  isMultiModelResponse?: boolean;
 
-  // new gen
   packets: Packet[];
   packetCount?: number; // Tracks packet count for React memo comparison (avoids reading from mutated array)
 
@@ -206,11 +175,16 @@ export interface Message {
   documents?: OnyxDocument[] | null;
   citations?: CitationMap;
 
-  // feedback state
   currentFeedback?: FeedbackType | null;
 
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
+
+  /** The chat saved a summary of its older messages under this response. */
+  contextCompacted?: boolean;
+
+  // ISO timestamp; set by the client until the saved message loads.
+  timeSent?: string;
 }
 
 /** A live stream and the response rows it writes. A multi-model turn lists
@@ -235,7 +209,6 @@ export interface BackendChatSession {
 
   owner_name: string | null;
   packets: Packet[][];
-  // Set while a run is in flight and resumable via the resume-stream endpoint
   current_stream?: ChatStream | null;
   is_processing?: boolean;
   // True for sessions pinned to an incognito record mode.
@@ -248,7 +221,6 @@ export interface BackendChatSession {
   published_files?: PublishedFile[] | null;
   // The owner's saved tools and search filters; null means the agent's tools.
   tool_options?: ChatToolOptions | null;
-  // The status route's `approvals_version` for the requests this load shows.
   approvals_version?: string;
 }
 
@@ -268,7 +240,16 @@ export function toChatSession(backend: BackendChatSession): ChatSession {
   };
 }
 
-export interface BackendMessage {
+export interface BackendMessage
+  extends
+    Partial<Pick<ChatMessageDetail, "context_compacted">>,
+    Pick<
+      ChatMessageDetail,
+      | "persona_id"
+      | "persona_name"
+      | "persona_icon_name"
+      | "persona_uploaded_image_id"
+    > {
   response_status?: Message["responseStatus"];
   message_id: number;
   message_type: string;
@@ -277,7 +258,6 @@ export interface BackendMessage {
   latest_child_message: number | null;
   message: string;
   rephrased_query: string | null;
-  // Backend sends context_docs as a flat array of documents
   context_docs: OnyxDocument[] | null;
   time_sent: string;
   overridden_model: string;
@@ -285,7 +265,6 @@ export interface BackendMessage {
   chat_session_id: string;
   citations: CitationMap | null;
   files: FileDescriptor[];
-  // Absent from older servers.
   mentions?: RecordedMention[];
   tool_call: ToolCallFinalResult | null;
   current_feedback: string | null;
@@ -293,15 +272,13 @@ export interface BackendMessage {
   processing_duration_seconds?: number;
 
   sub_questions: SubQuestionDetail[];
-  // Keeping existing properties
   comments: any;
   parentMessageId: number | null;
   refined_answer_improvement: boolean | null;
   is_agentic: boolean | null;
-  // Multi-model answer generation
   preferred_response_id: number | null;
   model_display_name: string | null;
-  // Non-null when the model errored during generation
+  is_multi_model_response: boolean;
   error: string | null;
   error_info?: StreamingError | null;
 }
@@ -309,7 +286,6 @@ export interface BackendMessage {
 export interface MessageResponseIDInfo {
   user_message_id: number | null;
   reserved_assistant_message_id: number; // TODO: rename to agent — https://linear.app/onyx-app/issue/ENG-3766
-  // Absent from older servers.
   mentions?: RecordedMention[];
 }
 
@@ -365,36 +341,20 @@ export interface RateLimitDetails {
   scope?: string;
   reset_at?: string; // ISO timestamp
   retry_after_seconds?: number;
-  // Set when the budget that ran out limits one model; other models still run.
+  // The requested model when the budget covers selected models.
   model?: string;
+  shared_model_budget?: boolean;
+  // Which limit refused (such as llm_cost_cents) and whose plan it is in. A
+  // tenant usage limit sends them; a token budget does not.
+  limit_type?: string;
+  policy?: string;
 }
 
-export interface InputPrompt {
-  id: number;
-  prompt: string;
-  content: string;
-  active: boolean;
-  is_public: boolean;
-}
+// The plan whose refusals say so; the web adds the way to sales.
+export const PLAYGROUND_LIMIT_POLICY = "playground";
+// A feature the playground does not offer.
+export const PLAYGROUND_RESTRICTED_ERROR_CODE = "PLAYGROUND_RESTRICTED";
 
-export interface EditPromptModalProps {
-  onClose: () => void;
-
-  promptId: number;
-  editInputPrompt: (
-    promptId: number,
-    values: CreateInputPromptRequest
-  ) => Promise<void>;
-}
-export interface CreateInputPromptRequest {
-  prompt: string;
-  content: string;
-}
-
-export interface AddPromptModalProps {
-  onClose: () => void;
-  onSubmit: (promptData: CreateInputPromptRequest) => void;
-}
 /**
  * // Start of Selection
  */

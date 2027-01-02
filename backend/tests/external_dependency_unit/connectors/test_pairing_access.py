@@ -17,7 +17,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
 
-# Any id works: an admin sees every group, and a basic user sees none.
 _GROUP_ID = 1
 
 
@@ -48,11 +47,11 @@ def backfill_complete(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 @pytest.fixture
-def ee_business_tier(
+def ee_enterprise_tier(
     enable_ee: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> MagicMock:
-    get_tier = MagicMock(return_value=Tier.BUSINESS)
+    get_tier = MagicMock(return_value=Tier.ENTERPRISE)
     monkeypatch.setattr(tier, "get_tier", get_tier)
     return get_tier
 
@@ -95,7 +94,7 @@ def _error_code(
     return exc_info.value.error_code
 
 
-@pytest.mark.usefixtures("tenant_context", "ee_business_tier")
+@pytest.mark.usefixtures("tenant_context", "ee_enterprise_tier")
 def test_restricted_needs_the_workspace_setting(
     db_session: Session, admin: User, group_restrictions_allowed: MagicMock
 ) -> None:
@@ -109,7 +108,7 @@ def test_restricted_needs_the_workspace_setting(
 
 @pytest.mark.usefixtures(
     "tenant_context",
-    "ee_business_tier",
+    "ee_enterprise_tier",
     "group_restrictions_allowed",
     "backfill_complete",
 )
@@ -122,7 +121,7 @@ def test_restricted_needs_a_data_access_group(db_session: Session, admin: User) 
 
 
 @pytest.mark.usefixtures(
-    "tenant_context", "ee_business_tier", "group_restrictions_allowed"
+    "tenant_context", "ee_enterprise_tier", "group_restrictions_allowed"
 )
 @pytest.mark.parametrize("current_access_type", [None, AccessType.PRIVATE])
 def test_restricted_needs_the_cc_pair_ids_backfill(
@@ -143,7 +142,6 @@ def test_restricted_needs_the_cc_pair_ids_backfill(
         )
         is OnyxErrorCode.FEATURE_NOT_AVAILABLE
     )
-    # A pair that is already restricted can still change its groups.
     _validate(
         db_session,
         admin,
@@ -177,10 +175,10 @@ def test_data_access_groups_must_be_visible(
 
 
 @pytest.mark.usefixtures("tenant_context")
-def test_sync_needs_the_business_tier(
-    db_session: Session, admin: User, ee_business_tier: MagicMock
+def test_sync_needs_the_enterprise_tier(
+    db_session: Session, admin: User, ee_enterprise_tier: MagicMock
 ) -> None:
-    ee_business_tier.return_value = Tier.COMMUNITY
+    ee_enterprise_tier.return_value = Tier.COMMUNITY
 
     assert (
         _error_code(db_session, admin, AccessType.SYNC)
@@ -190,7 +188,7 @@ def test_sync_needs_the_business_tier(
     _validate(db_session, admin, AccessType.PUBLIC)
 
 
-@pytest.mark.usefixtures("tenant_context", "ee_business_tier")
+@pytest.mark.usefixtures("tenant_context", "ee_enterprise_tier")
 def test_sync_needs_a_sync_source(db_session: Session, admin: User) -> None:
     assert (
         _error_code(db_session, admin, AccessType.SYNC, source=DocumentSource.WEB)

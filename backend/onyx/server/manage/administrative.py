@@ -12,19 +12,16 @@ from onyx.configs.app_configs import GENERATIVE_MODEL_ACCESS_CHECK_FREQ
 from onyx.configs.constants import (
     KV_GEN_AI_KEY_CHECK_TIME,
     PUBLIC_API_TAGS,
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryTask,
 )
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     get_connector_credential_pair_for_user,
-    lock_connector_credential_pair_row,
-    update_connector_credential_pair_from_id,
 )
+from onyx.db.deletion_attempt import mark_cc_pair_deleting__no_commit
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
-    ConnectorCredentialPairStatus,
     Permission,
 )
 from onyx.db.feedback import (
@@ -33,18 +30,15 @@ from onyx.db.feedback import (
     update_document_hidden_for_user,
 )
 from onyx.db.index_attempt import (
-    cancel_indexing_attempts_for_ccpair,
     get_index_attempt_errors_across_connectors,
 )
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.factory import get_default_llm
 from onyx.llm.utils import test_llm
-from onyx.redis.redis_connector import RedisConnector
 from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     PaginatedReturn,
@@ -77,7 +71,6 @@ def get_most_boosted_docs(
         BoostDoc(
             document_id=doc.id,
             semantic_id=doc.semantic_id,
-            # source=doc.source,
             link=doc.link or "",
             boost=doc.boost,
             hidden=doc.hidden,
@@ -143,7 +136,6 @@ def validate_existing_genai_api_key(
     if error:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, error)
 
-    # Mark check as successful
     curr_time = datetime.now(tz=timezone.utc)
     kv_store.store(KV_GEN_AI_KEY_CHECK_TIME, curr_time.timestamp())
 
@@ -173,28 +165,9 @@ def create_deletion_attempt_for_connector_id(
         logger.error(error)
         raise OnyxError(OnyxErrorCode.CONNECTOR_NOT_FOUND, error)
 
-    # Held through the status commit, so attempt creation (which takes the
-    # same lock) runs before this cancel or sees DELETING.
-    lock_connector_credential_pair_row(db_session, cc_pair.id)
-    # A new deletion starts its own revoke-and-wait; a retry keeps its wait.
-    if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
-        RedisConnector(tenant_id, cc_pair.id).stop.clear_timeout()
-
-    # Cancel any scheduled indexing attempts
-    cancel_indexing_attempts_for_ccpair(
-        cc_pair_id=cc_pair.id, db_session=db_session, include_secondary_index=True
-    )
-
-    # mark as deleting
-    update_connector_credential_pair_from_id(
-        db_session=db_session,
-        cc_pair_id=cc_pair.id,
-        status=ConnectorCredentialPairStatus.DELETING,
-    )
-
+    mark_cc_pair_deleting__no_commit(db_session, tenant_id, cc_pair.id)
     db_session.commit()
 
-    # run the beat task to pick up this deletion from the db immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION,
         priority=OnyxCeleryPriority.HIGH,
@@ -206,12 +179,6 @@ def create_deletion_attempt_for_connector_id(
         "create_deletion_attempt_for_connector_id - running check_for_connector_deletion: cc_pair=%s",
         cc_pair.id,
     )
-
-    if cc_pair.connector.source == DocumentSource.FILE:
-        connector = cc_pair.connector
-        file_store = get_default_file_store()
-        for file_id in connector.connector_specific_config.get("file_locations", []):
-            file_store.delete_file(file_id)
 
 
 @router.get("/admin/indexing/failed-documents")

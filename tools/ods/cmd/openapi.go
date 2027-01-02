@@ -41,7 +41,6 @@ Examples:
   ods openapi all                       # Generate schema and client`,
 	}
 
-	// Add subcommands
 	cmd.AddCommand(NewOpenAPISchemaCommand())
 	cmd.AddCommand(NewOpenAPIClientCommand())
 	cmd.AddCommand(NewOpenAPIAllCommand())

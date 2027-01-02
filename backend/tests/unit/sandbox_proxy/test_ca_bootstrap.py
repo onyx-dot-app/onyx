@@ -101,7 +101,6 @@ def test_load_rejects_expired_cert(tmp_path: Path) -> None:
 
 def test_load_rejects_not_yet_valid_cert(tmp_path: Path) -> None:
     now = dt.datetime.now(dt.timezone.utc)
-    # 1 hour ahead is well outside the 5-minute skew tolerance.
     cert_pem, key_pem = _build_cert(
         not_valid_before=now + dt.timedelta(hours=1),
         not_valid_after=now + dt.timedelta(days=365),

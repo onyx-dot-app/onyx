@@ -117,8 +117,6 @@ def test_a_resolved_running_run_that_then_fails_opens_again(
     _error(db_session, running, "doc-a")
     failed_group = [CCPairRunStatusGroup.FAILED]
     assert _resolve_runs(db_session, admin, pair, running.id) == 1
-    # Minutes apart, as time_finished is the app's clock and resolved_at the
-    # database's, which can disagree by more than the test's own gaps.
     now = datetime.now(timezone.utc)
     _backdate_resolution(db_session, running.id, now - timedelta(minutes=2))
 

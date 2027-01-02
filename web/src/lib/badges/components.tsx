@@ -3,16 +3,12 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Badge, type BadgeProps } from "@opal/components";
-import { SvgOrganization, SvgUsers } from "@opal/icons";
+import { SvgOrganization } from "@opal/icons";
 import type { IconFunctionComponent, RichStr, StatusColor } from "@opal/types";
 import { Tier } from "@/lib/tiers/types";
 
 // The app's standard badges. Each is the small (size 4) Badge: callers pick
 // the kind, never the colour, icon or size, so every use reads the same.
-
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
 
 /** Where a feature is in its life: a lowercase label in a status colour. */
 export type Lifecycle =
@@ -27,7 +23,6 @@ const LIFECYCLE_BADGES: Record<
   Lifecycle,
   {
     color: StatusColor;
-    // The label's key under `common.badges.lifecycle`.
     copyKey:
       | "alpha"
       | "beta"
@@ -57,20 +52,6 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
   }, [t, lifecycle]);
 }
 
-export interface LifecycleBadgeProps {
-  lifecycle: Lifecycle;
-  tooltip?: string | RichStr;
-}
-
-/** A lifecycle badge on its own. */
-export function LifecycleBadge({ lifecycle, tooltip }: LifecycleBadgeProps) {
-  return <Badge {...useLifecycleBadge(lifecycle)} tooltip={tooltip} />;
-}
-
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
-
 /** A short fact about an item in a list, such as the default provider. */
 export type Label = "default";
 
@@ -78,8 +59,7 @@ const LABEL_BADGES: Record<
   Label,
   {
     color: StatusColor;
-    // The label's key under `common.badges.labels`.
-    copyKey: "default";
+    copyKey: Label;
   }
 > = {
   default: { color: "info", copyKey: "default" },
@@ -104,46 +84,55 @@ export function LabelBadge({ label, tooltip }: LabelBadgeProps) {
   return <Badge {...useLabelBadge(label)} tooltip={tooltip} />;
 }
 
-// ---------------------------------------------------------------------------
-// Model type
-// ---------------------------------------------------------------------------
+/** A deployment role a model can hold, as the backend's `ModelRole`. */
+export type ModelRoleName =
+  | "chat"
+  | "image_generation"
+  | "image_processing"
+  | "chat_naming"
+  | "search_selection"
+  | "memory_dreaming"
+  | "auto_approval"
+  | "stt"
+  | "tts";
 
-/** What a language model can do beyond chat. */
-export type ModelType = "decision" | "vision";
-
-const MODEL_TYPE_BADGES: Record<
-  ModelType,
-  {
-    // The label's key under `common.badges.modelTypes`.
-    copyKey: "decision" | "vision";
-  }
+/** The role's key under `common.badges.defaultRoles`. */
+const DEFAULT_ROLE_COPY_KEYS: Record<
+  ModelRoleName,
+  | "chat"
+  | "imageGeneration"
+  | "imageProcessing"
+  | "chatNaming"
+  | "searchSelection"
+  | "memoryDreaming"
+  | "autoApproval"
+  | "stt"
+  | "tts"
 > = {
-  decision: { copyKey: "decision" },
-  vision: { copyKey: "vision" },
+  chat: "chat",
+  image_generation: "imageGeneration",
+  image_processing: "imageProcessing",
+  chat_naming: "chatNaming",
+  search_selection: "searchSelection",
+  memory_dreaming: "memoryDreaming",
+  auto_approval: "autoApproval",
+  stt: "stt",
+  tts: "tts",
 };
 
-/** A model type badge's props, for a `tag` or `badge` slot. */
-export function useModelTypeBadge(modelType: ModelType): BadgeProps {
-  const t = useTranslations("common.badges.modelTypes");
-  return useMemo(() => {
-    const { copyKey } = MODEL_TYPE_BADGES[modelType];
-    return { title: t(copyKey), color: "default", size: 4 };
-  }, [t, modelType]);
+/** The blue tags that say which defaults a model holds, e.g. "Default Chat". */
+export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
+  const t = useTranslations("common.badges.defaultRoles");
+  return useMemo(
+    () =>
+      roles.map((role) => ({
+        title: t(DEFAULT_ROLE_COPY_KEYS[role]),
+        color: "info",
+        size: 4,
+      })),
+    [t, roles]
+  );
 }
-
-export interface ModelTypeBadgeProps {
-  modelType: ModelType;
-  tooltip?: string | RichStr;
-}
-
-/** A model type badge on its own. */
-export function ModelTypeBadge({ modelType, tooltip }: ModelTypeBadgeProps) {
-  return <Badge {...useModelTypeBadge(modelType)} tooltip={tooltip} />;
-}
-
-// ---------------------------------------------------------------------------
-// Plan
-// ---------------------------------------------------------------------------
 
 const PLAN_BADGES: Record<
   Tier,
@@ -151,11 +140,10 @@ const PLAN_BADGES: Record<
     color: StatusColor;
     icon: IconFunctionComponent | undefined;
     // The plan's key under `common.plans`; the UI calls COMMUNITY "Free".
-    copyKey: "free" | "business" | "enterprise";
+    copyKey: "free" | "enterprise";
   }
 > = {
   [Tier.COMMUNITY]: { color: "default", icon: undefined, copyKey: "free" },
-  [Tier.BUSINESS]: { color: "success", icon: SvgUsers, copyKey: "business" },
   [Tier.ENTERPRISE]: {
     color: "pending",
     icon: SvgOrganization,
@@ -180,7 +168,6 @@ export function usePlanBadges(): Record<Tier, PlanBadgeTag> {
     };
     return {
       [Tier.COMMUNITY]: badge(Tier.COMMUNITY),
-      [Tier.BUSINESS]: badge(Tier.BUSINESS),
       [Tier.ENTERPRISE]: badge(Tier.ENTERPRISE),
     };
   }, [t]);

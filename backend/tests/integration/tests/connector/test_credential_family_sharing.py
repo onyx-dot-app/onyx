@@ -13,7 +13,6 @@ from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.credential import CredentialManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# Saving a Google credential checks that its key is a service-account key.
 _SERVICE_ACCOUNT_KEY = json.dumps(
     {
         "type": "service_account",
@@ -43,7 +42,6 @@ def _similar_credentials(
 
 
 def test_confluence_credential_is_listed_for_jira(admin_user: DATestUser) -> None:
-    # Precondition.
     confluence_credential = CredentialManager.create(
         user_performing_action=admin_user,
         source=DocumentSource.CONFLUENCE,
@@ -58,13 +56,11 @@ def test_confluence_credential_is_listed_for_jira(admin_user: DATestUser) -> Non
         credential_json={"slack_bot_token": "fake-bot-token"},
     )
 
-    # Under test.
     jira_credentials = {
         credential["id"]: credential
         for credential in _similar_credentials(DocumentSource.JIRA, admin_user)
     }
 
-    # Postcondition.
     assert slack_credential.id not in jira_credentials
     listed = jira_credentials[confluence_credential.id]
     assert listed["source"] == DocumentSource.CONFLUENCE.value
@@ -73,7 +69,6 @@ def test_confluence_credential_is_listed_for_jira(admin_user: DATestUser) -> Non
 
 
 def test_gmail_credential_is_listed_for_google_drive(admin_user: DATestUser) -> None:
-    # Precondition.
     gmail_credential = CredentialManager.create(
         user_performing_action=admin_user,
         source=DocumentSource.GMAIL,
@@ -84,13 +79,11 @@ def test_gmail_credential_is_listed_for_google_drive(admin_user: DATestUser) -> 
         },
     )
 
-    # Under test.
     drive_credentials = {
         credential["id"]: credential
         for credential in _similar_credentials(DocumentSource.GOOGLE_DRIVE, admin_user)
     }
 
-    # Postcondition.
     listed = drive_credentials[gmail_credential.id]
     assert set(listed["credential_json"]) == {
         "google_service_account_key",
@@ -112,7 +105,6 @@ def test_gmail_credential_is_listed_for_google_drive(admin_user: DATestUser) -> 
 def test_google_credential_rejects_a_bad_service_account_key(
     admin_user: DATestUser, service_account_key: str
 ) -> None:
-    # Under test.
     response = client.post(
         f"{API_SERVER_URL}/manage/credential",
         json={
@@ -130,13 +122,11 @@ def test_google_credential_rejects_a_bad_service_account_key(
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     assert response.status_code == OnyxErrorCode.INVALID_INPUT.status_code
     assert response.json()["error_code"] == OnyxErrorCode.INVALID_INPUT.code
 
 
 def test_sharepoint_credential_is_listed_for_teams(admin_user: DATestUser) -> None:
-    # Precondition.
     sharepoint_credential = CredentialManager.create(
         user_performing_action=admin_user,
         source=DocumentSource.SHAREPOINT,
@@ -148,13 +138,11 @@ def test_sharepoint_credential_is_listed_for_teams(admin_user: DATestUser) -> No
         },
     )
 
-    # Under test.
     teams_credentials = {
         credential["id"]: credential
         for credential in _similar_credentials(DocumentSource.TEAMS, admin_user)
     }
 
-    # Postcondition.
     listed = teams_credentials[sharepoint_credential.id]
     assert set(listed["credential_json"]) == {
         "authentication_method",

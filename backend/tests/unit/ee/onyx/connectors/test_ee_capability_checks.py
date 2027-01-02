@@ -27,7 +27,6 @@ class _NamedCheck(CapabilityCheck):
 
 def test_slack_perm_sync_capabilities_exclude_group_sync() -> None:
     """Verifies Slack applicability: doc sync yes, group sync no (by design)."""
-    # Under test and postcondition.
     assert get_applicable_perm_sync_capabilities(DocumentSource.SLACK) == {
         CredentialCapability.DOC_PERMISSION_SYNC
     }
@@ -35,7 +34,6 @@ def test_slack_perm_sync_capabilities_exclude_group_sync() -> None:
 
 def test_google_drive_has_both_perm_sync_capabilities() -> None:
     """Verifies a both-capability source resolves from the sync registry."""
-    # Under test and postcondition.
     assert get_applicable_perm_sync_capabilities(DocumentSource.GOOGLE_DRIVE) == {
         CredentialCapability.DOC_PERMISSION_SYNC,
         CredentialCapability.EXTERNAL_GROUP_SYNC,
@@ -46,7 +44,6 @@ def test_censoring_only_source_has_no_perm_sync_capabilities() -> None:
     """
     Verifies Salesforce (query-time censoring only) maps to no capabilities.
     """
-    # Under test and postcondition.
     assert get_applicable_perm_sync_capabilities(DocumentSource.SALESFORCE) == set()
 
 
@@ -56,7 +53,6 @@ def test_probeless_sync_source_gets_no_fallback() -> None:
     ``validate_perm_sync`` dispatch is a no-op, so no fallback is synthesized
     and no verdict can pass on the basis of a no-op probe.
     """
-    # Under test and postcondition.
     assert get_perm_sync_capability_checks(DocumentSource.GMAIL) == []
 
 
@@ -66,10 +62,8 @@ def test_slack_registers_named_doc_sync_checks_only() -> None:
     checks (no fallback), and nothing under EXTERNAL_GROUP_SYNC, which is not
     applicable for Slack by design.
     """
-    # Under test.
     checks = get_perm_sync_capability_checks(DocumentSource.SLACK)
 
-    # Postcondition.
     assert checks
     assert {check.capability for check in checks} == {
         CredentialCapability.DOC_PERMISSION_SYNC
@@ -93,10 +87,8 @@ def test_fallback_synthesis_respects_applicability(
         lambda _source: {CredentialCapability.DOC_PERMISSION_SYNC},
     )
 
-    # Under test.
     checks = get_perm_sync_capability_checks(DocumentSource.BOX)
 
-    # Postcondition.
     assert [check.capability for check in checks] == [
         CredentialCapability.DOC_PERMISSION_SYNC
     ]
@@ -130,7 +122,6 @@ def test_named_checks_ignore_the_probe_allowlist(
         [named_check],
     )
 
-    # Under test and postcondition.
     assert get_perm_sync_capability_checks(DocumentSource.SLACK) == [named_check]
 
 
@@ -138,7 +129,6 @@ def test_unregistered_sync_source_gets_shared_fallback_checks() -> None:
     """
     Verifies fallback synthesis for a sync-capable source with no named checks.
     """
-    # Under test.
     checks = get_perm_sync_capability_checks(DocumentSource.BOX)
 
     # Postcondition.
@@ -180,7 +170,6 @@ def test_registered_checks_clobber_only_their_capability(
         [named_check],
     )
 
-    # Under test.
     checks = get_perm_sync_capability_checks(DocumentSource.BOX)
 
     # Postcondition.
@@ -203,13 +192,11 @@ def test_registered_checks_clobber_only_their_capability(
 
 def test_censoring_only_source_gets_no_fallback_checks() -> None:
     """Verifies no fallback is synthesized when neither capability applies."""
-    # Under test and postcondition.
     assert get_perm_sync_capability_checks(DocumentSource.SALESFORCE) == []
 
 
 def test_fallback_check_calls_validate_perm_sync() -> None:
     """Verifies the synthesized fallback wraps ``validate_perm_sync``."""
-    # Precondition.
     connector = MagicMock(spec=BaseConnector)
     context = CapabilityCheckContext(
         source=DocumentSource.BOX,
@@ -218,10 +205,8 @@ def test_fallback_check_calls_validate_perm_sync() -> None:
     )
     check = get_perm_sync_capability_checks(DocumentSource.BOX)[0]
 
-    # Under test.
     check.run(context)
 
-    # Postcondition.
     connector.validate_perm_sync.assert_called_once_with()
 
 
@@ -230,10 +215,8 @@ def test_confluence_named_checks_shadow_the_fallback() -> None:
     Verifies Confluence registers named checks for both sync capabilities, so
     no ``validate_perm_sync`` fallback is synthesized.
     """
-    # Under test.
     checks = get_perm_sync_capability_checks(DocumentSource.CONFLUENCE)
 
-    # Postcondition.
     assert {check.capability for check in checks} == {
         CredentialCapability.DOC_PERMISSION_SYNC,
         CredentialCapability.EXTERNAL_GROUP_SYNC,

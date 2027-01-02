@@ -33,7 +33,12 @@
   session detail response. To resume, the caller calls
   `GET /chat/chat-session/{id}/resume-stream?stream_id=<id>&cursor=0`. A 404
   means that nothing can be served at that cursor: no run with that stream ID,
-  or a buffer that is gone or has a gap there. A 200 stream starts with a
+  or a buffer that is gone or has a gap there. Only the owner can resume,
+  unless the call adds `is_shared=True`, as `get-chat-session` does: then any
+  reader of a public shared chat can, and the stream is redacted as a shared
+  read. A private chat with `is_shared=True` returns 404. The tail asks again
+  every 2 seconds whether a shared reader may still read (`reader_allowed`)
+  and ends the stream once the owner made the chat private. A 200 stream starts with a
   `StreamCursor` line. While the turn is in
   preparation, the session reports `is_processing: true` but `current_stream`
   is null, and resume returns 404. Before the next send,
@@ -81,11 +86,27 @@ send-chat-message -> chat/process_message.py:_stream_chat_turn   prepare, start_
        -> pending replay lines -> flush on the same EventDispatcher worker (50 ms or 32 KiB)
             -> StreamBufferWriter                   zlib chunks in the cache
 
-resume-stream: get_processing_stream_id (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
+resume-stream: get_processing_stream (must match stream_id) -> read_stream_chunks(cursor, 32 per read)
   before the response starts (404 when it finds no buffer or a gap)
   -> StreamCursor line, then blocks + StreamCursor line per batch
-  -> poll until done or the owner lapses, with heartbeats
+  -> poll until done, with heartbeats; the turn releases the chat before its final
+     flush, so after the owner lapses it waits up to 10 s for done (a dead writer)
+
+background subagent run (chat/agent_stream.py:BackgroundRunStream, from ChatRunStore.register)
+  -> its own ResponsePresenter -> StreamBufferWriter(agent session ID, stream_id = ms at start)
+       flushed every 250 ms by its own ticker; a resumed run first replays its saved output
+  -> pointer chatagentstream_{response_id} = {stream_id, activity_tool}
+  -> its own AgentEnd: OverallStop + mark_done; ChatRunStore.release closes it and drops the pointer
+agents/{agent_id}/stream: the same tailing (_tail_stream_buffer) while the pointer names the stream
 ```
+
+A background run's events never reach its parent's stream (only foreground
+children forward to the parent, `EventDelivery.forwards_to_parent`), so each
+execution writes its own buffer in the shared cache, and any pod serves it.
+`GET /chat/chat-session/{id}/agents` returns each live agent's `stream_id`
+and `activity_tool` (the tool it last started) from the pointer, and
+`GET .../agents/{agent_id}/history` returns its saved conversation with the
+live `stream`, read before the messages.
 
 `chat/execution.py:start_chat_turn` publishes the ID lines and starts the turn
 on its own threads, then returns the reader. `_stream_chat_turn` closes the
@@ -96,12 +117,17 @@ It turns a failure in setup or start into one `StreamingError` line.
 writes: `Packet`, `MessageResponseIDInfo`, `MultiModelMessageResponseIDInfo`,
 `CreateChatSessionID` and `StreamingError`. Only `Packet` has a placement.
 The two ID lines also carry `mentions`, what the saved question tagged with
-`@` as its turn recorded it ([[skills]]). Each mention has a `type`; `skill`
-is the only kind. A queued or interrupting turn sends them in the first line
+`/` or `@` as its turn recorded it ([[skills]]). Each mention has a `type`: `skill`,
+`integration` or `agent` (an agent that the question named, its `persona_id`
+and `name`). A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
-same field on the question. A shared view empties `mentions` on question
-details and on replayed `user_message` packets. Packets and ID lines carry
-only the record of a pick (type, name and version id), never its skill text. A
+same field on the question. A shared view keeps only the `agent` mentions on
+question details and on replayed `user_message` packets, so a viewer sees
+whose answer each named answer is, and a shared resume (`is_shared=True`)
+does the same on live `user_message` packets and ID lines
+(`server/query_and_chat/chat_backend.py:_shared_mentions`,
+`_redact_shared_lines`); skill and integration mentions are removed. Packets and ID lines carry
+only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
 `backend/onyx/server/query_and_chat/streaming_models.py:StreamCursor`, first and after each batch. It
@@ -124,7 +150,7 @@ saved. A non-streaming caller still gets the error as an HTTP status.
 
 **`Placement`.** `turn_index` is the rendering block. `tab_index` separates
 parallel tool calls in one block. `sub_turn_index` is set for packets from a
-tool that runs its own loop, such as the research agent. `model_index` is the
+tool that runs its own loop, such as the research agent of a saved deep research response. `model_index` is the
 model column. It is `None` on packets that no `Emitter` tagged, such as
 heartbeats. `chat/renderer.py:ResponseLayout.next_section` hands out turn and
 sub-turn indexes.
@@ -147,29 +173,67 @@ notifications, so no v1 data is lost. v1 stays the default.
 validated against. Families are control (`stop`, `section_end`, `error`,
 `chat_heartbeat`), reasoning, answer (`message_start`, `message_delta`),
 citations, one family per tool, tool approval, tool question, and deep research.
+The visuals tools' packets carry the stable identity in their type, never a
+model-facing name: `widget_guide_start` (`modules`) for a guide call of
+either family's name, and `show_widget_start` (`title`, `widget_code`,
+`complete`) for `show_widget`, built from the call arguments, so replay gives
+the same packet. `complete` is false for a call that stopped while the model
+wrote it. Neither tool has a result packet; the step ends with `section_end`.
 `tool_approval_request` and `tool_approval_resolved`
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
 requests that `ToolApprovals` opened (`PendingToolInput.approval`). A
-background agent's request shows at the card of the root response's call that
-started the agent, with `agent_name` set
+background agent's request or question shows at the card of the root
+response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
+`app_name` is the action's integration name, live (`chat/tool_approvals.py`)
+and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
+A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:_redact_shared_packet`,
+for `get_chat_session` and a shared `resume-stream`): the viewer may
+not have access to the integration.
+`can_approve_for_chat` is false for an action that asks each time
+(`integrations/policy.py:always_asks`): the other-request action of an app,
+a new scheduled task of an agent (`onyx:scheduled_tasks.create`), an
+agent's update that turns a paused task on (`onyx:scheduled_tasks.resume`), and
+a publish of a published artifact's data requests (`onyx:pages.data_requests`): the
+card offers no approval for the chat, no saved grant skips its card, and the
+decision route saves such an approval as a single one. An exec_command or
+write_stdin call also sends both packets, from its progress, for an app
+request of its command that the egress proxy holds
+(`CommandApprovalRequest`, `CommandApprovalResolved`;
+[[sandbox-egress-proxy#chat-command-approvals]]): `can_approve_for_command`,
+`app_name` and `expires_at` (the proxy's wait deadline,
+`action_approval.wait_deadline`) are set. These packets go through the stream
+buffer, so a client that reconnects to a live stream gets them again from its
+cursor. Saved-session replay does not rebuild them, because they have no
+`approval_request` row.
 `tool_approval_resolved` carries an `outcome`
 (`chat/renderer.py:approval_outcome`): `approved`,
 `approved_for_chat` (a session grant decided it, from this request or an
-earlier one), `rejected` (also a user Stop of a live turn), `disabled` (an
+earlier one), `approved_for_command` (a command grant; command requests
+only), `rejected` (also a user Stop of a live turn), `disabled` (an
 approval of a tool that the policy now disables, or a request deleted with its
-tool's server), or `cancelled` for a call that stopped waiting without a
-decision. Requests have no deadline. A turn whose run has nothing left but
-approval waits ends its stream with its requests, then
+tool's server), `cancelled` for a call that stopped waiting without a
+decision. The Auto Approve Model's approval is `approved` with
+`auto_approved: true` and a `reason` field (null: the decision model gives
+none), so a client that does not know
+the flag shows a usual approval. An auto-approved call sends its request and
+its resolution together, live from a `ToolAutoApproval` progress update and on
+replay from its `AUTO_MODEL` row. Tool requests have no deadline. A command request expires after
+`SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS` (180 s by default) and resolves as
+`cancelled` in the same stream; it never suspends the turn. A turn whose run has
+nothing left but tool approval waits ends its stream with its requests, then
 `stop(awaiting_user)` (`chat/presentation.py:overall_stop` maps
 `SUSPENDED`); after the decisions the response continues in a new stream,
 under a new stream ID, that clients follow from cursor 0: it replays the saved
 response, then the decisions and the rest live
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A `replay_end` packet
 (`ReplayEnd`, top-level placement) ends the replayed prefix, also when the
-resume fails before its run starts
-(`chat/presentation.py:ResponsePresenter.replay`). The replay sends every saved
+resume fails before its run starts or is cancelled (`ChatTurnExecution._publish`
+sends it and the replay before it after a Stop, as it sends resolutions)
+(`chat/presentation.py:ResponsePresenter.replay`). A background agent's stream
+writes its saved output to the buffer before it saves the stream pointer that
+readers find it by (`chat/agent_stream.py:BackgroundRunStream`). The replay sends every saved
 resolution, so a decision that the run then applies sends its resolution again
 live; clients read resolutions by `approval_id`. The replay also shows the
 requests of the background agents that the response started, with their
@@ -192,9 +256,32 @@ when it has no decision, so clients read outcomes from the server and never
 from a stop. A turn-level Stop drops packets after it, except
 `tool_approval_resolved` (`chat/execution.py:ChatTurnExecution._publish`), so
 each request's resolution precedes the `stop` packet. For a code mode
-program's call, the events carry `nested_call`, and
-the packet sits on the `execute_code` or `wait_code` card with the nested
-call's name and arguments. Every client gets them
+program's call, the events carry `nested_call`, and the packet sits on that
+call, at the run or wait card's placement with `sub_turn_index` = the call's
+index (`chat/renderer.py:CodeModeRenderer._request_placement`), with the
+nested call's name. The index comes from the nested call's ID
+(`tools/tool_implementations/code_mode/models.py:nested_call_index`). The
+program's call keeps its request's ID (`CodeModeCall.approval_id`, and
+`CodeModeCall.question_request_ids` for its questions and forms), so replay
+places the saved request on the same call, found in any observation of the
+response, since a wait call can report a call whose request belongs to the
+call that started the program
+(`chat/presentation.py:_program_calls_by_request`). A parked program has
+saved no result that names its waiting call: the parked cell in the
+checkpoint records the call and its request
+(`db/chat_response.py:_waiting_program_calls`, read into
+`SavedToolApproval.waiting_call` and `SavedToolQuestion.waiting_call`), so
+the reload starts that call with its
+tool, as the live stream did, and shows its request on it. The load reads
+only the parked code cells; a checkpoint that this version cannot read names
+no call, and its requests show on the program. A result saved
+before calls kept it shows the request on the card. Clients keep a call's
+approval packets when a later observation reports the call
+(`web/src/lib/timeline/chat/transformers.ts:expandCodeModeSteps`). A
+continued response's resolution goes on the call where the replay showed
+its request. A request's `arguments` is the tool's approval payload
+(`Tool.approval_details`), or the call's arguments when the tool gives none.
+Every client gets them
 ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]); web, mobile,
 the widget and the CLI mirror them. A question call
 (`chat/renderer.py:QuestionToolRenderer`) sends only `tool_question_request`
@@ -205,8 +292,13 @@ replay rules. Saved-session replay sends the request,
 and its resolution once decided, for each request of an ended or suspended
 response from its `approval_request` row, and a suspended response ends with
 `stop(awaiting_user)` ([[mcp-and-custom-tools#chat-approval-records-replay]]). `ToolCallArgumentDelta` streams the code of the tools in
-`chat/renderer.py:CODE_ARGUMENT_TOOLS` (`run_python`, `execute_code`) while the
-model writes it, with the tool name as `tool_type`. Native model reasoning streams
+`chat/renderer.py:CODE_ARGUMENT_TOOLS` (the code mode run tool of
+every shape), and the string arguments of the tools in `chat/renderer.py:TEXT_ARGUMENT_TOOLS`
+(the image prompt of `generate_image`, and the `title` and `widget_code` of
+`show_widget`), while the model writes them, with the tool name as `tool_type`; the code
+mode run tool of every shape is `execute_code` (backend
+`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). Web and mobile draw the visual from the deltas until `show_widget_start` supplies the saved code. The image step shows
+the prompt until the revised prompts arrive. Native model reasoning streams
 as reasoning packets.
 
 Each call's streamed arguments report at most once per
@@ -247,10 +339,10 @@ final `code_mode_delta` with `replace_stdout` replaces live output that stopped
 at the output limit, so live output matches replay. The final delta also
 lists `stored_keys`, the keys the program saved with `store()`, and
 `tool_call_count`, the calls the cell started so far (the model's text reports
-the same count). Each `execute_code` and `wait_code` call is its own code
+the same count). Each call of the run or wait tool is its own code
 mode tab. `code_mode_start` carries `cell_id` and `observation` from the call
-arguments (`None` and 0 for `execute_code`, the cell id and 1 for
-`wait_code`, whose `code` is empty), so live and replay send the same start.
+arguments (`None` and 0 for the run tool, `execute_code`, the cell id and
+1 for the wait tool, `wait` or `poll`, whose `code` is empty), so live and replay send the same start.
 The final delta of a saved observation carries the exact `cell_id` and
 `observation`; a call that failed or was cancelled before it saved one leaves
 them `None`. Its `status` adds `running` (the cell still runs; the final delta
@@ -269,12 +361,23 @@ follows the observation's packets and section end in a new tab. The sandbox
 tools ([[code-execution]]) start with `exec_command_start`, `write_stdin_start`
 or `apply_patch_start`, stream the command output in `exec_output_delta`, and
 end with `exec_end` or `apply_patch_end`. A tool with its own end packet
-(`chat/renderer.py:OWN_END_PACKETS`: the sandbox tools and `publish_files`,
-each with its end packet type) always sends its own start packet. When its arguments are not valid, for
+(`chat/renderer.py:OWN_END_PACKETS`: the sandbox tools, each with its end
+packet type; and every call that shows the publish card,
+`publish_card_files`) always sends its own start packet. The renderer
+picks the end packet with the start packet, so an `artifact` call
+gets the publish card only for a publish (a missing or null `action`, as
+`parse_tool_arguments` reads it), and a failed list or read ends
+on the generic card. When its arguments are not valid, for
 example cut off or of a wrong type, the start packet has empty values (a file
 tool's patch is empty, with no file header), so the end packet never lands on a
 generic card (`ToolRenderer.start`). A failed call ends with that end packet's
-`error`. An `edit` or `write` call also
+`error`. A failed `postgres_query` call (an error result with no details, and
+not a denied approval) sends `postgres_tool_documents` with no documents and
+`error` set, live and on replay (`ToolRenderer._result_packets`): the result
+text for the tool's own rejection, or an empty string for any other failure,
+whose text is a raw exception (`tools/interface.py:UNEXPECTED_FAILURE_PREFIX`).
+The web step then reads as failed, with the text as its body when there is one (`web/src/lib/timeline/chat/transformers.ts:isFailurePacket`); a client that does not
+know the field shows a query with no rows. An `edit` or `write` call also
 renders as a patch card: `chat/renderer.py` builds `apply_patch_start.patch`
 from its arguments (`patch.display_patch`: an update of the old lines to the
 new ones, or an added file), live and on replay, and its `apply_patch_end`
@@ -284,18 +387,29 @@ that the model got (cut to its character budget), which replaces the streamed
 preview. When the output went to a file in the sandbox VM, it is the head and
 tail of the output with a plain note instead ([[code-execution]]); `session_id` is set while the command runs, and `error` (with no
 output) when the call failed. A replayed call sends the start and `exec_end`
-only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `publish_files`
-call starts with `publish_files_start`: `files`, the `{path, title}` entries
-as the model wrote them, and `description`. It ends with
+only (`chat/renderer.py:ToolRenderer._sandbox_packets`). A `library_create_library_file`, `library_replace_library_file`, `publish_page` or
+`publish_page_version` call, or an `artifact` publish without `path` (its `file_path` and `title`, or each of its
+`file_paths`, as the entries), starts with `publish_files_start`: `files`, the `{path, title}` entries
+as the model wrote them, and `description`. An `artifact` publish with `path`
+copies a stored file as a version (an update) and shows the generic card
+(`chat/renderer.py:publish_card_files`). It ends with
 `publish_files_end`:
 `files`, one `PublishedFile` per entry in the same order, or `error` and no
-files when the call published none (it publishes all or none). A
+files when the call published none (it publishes all or none). A publish to
+a published artifact (`publish_page`, `publish_page_version`) also sets `page`, the
+version that it made: `page_id`, `name`, `title`, `version_number` and `url`
+(`tools/tool_implementations/sandbox/models.py:PublishedPageVersion`). `page`
+is null for every other publish. An editor's publish of another user's page
+has `page` and no files, because the file stays in the owner's chat, so a
+client that reads only `files` shows a publish of nothing. A
 `PublishedFile` has `file_id` (download it from `/chat/file/{file_id}`; each
 publish gives a new one), `artifact_id` and `version` (every publish of one
 `path` in the chat is a version of one artifact, numbered from 1; both are
 null in details saved without them, and such a file is an artifact of its
-own), `name` (the file name, which the download keeps), `title` (null when the
-model gave none), `path` (absolute and normalized in the VM),
+own), `chat_id` (the root chat that owns the artifact, which a replace from
+another chat keeps; null in details saved without it), `name` (the file name,
+which the download keeps), `title` (null when the model gave none; a replace
+without one keeps the newest version's title), `path` (absolute and normalized in the VM),
 `display_path` (the path to show: relative
 to the chat's working directory, or the whole path outside it; derived from
 `path`), `size` in bytes, `mime_type` and `thumbnail_file_id` (a JPEG of the
@@ -341,14 +455,17 @@ its background task end ([[#pure-asgi-middleware]]).
    (`web/src/app/app/services/streamingModels.ts`,
    `mobile/src/chat/streamingModels.ts`), the
    renderer dispatch
-   (`web/src/app/app/message/messageComponents/renderMessageComponent.tsx:findRenderer`,
+   (`web/src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:findRenderer`,
    `mobile/src/components/chat/renderers/findRenderer.ts`), the widget
    (`widget/src/services/stream-parser.ts`), the Onyx CLI
    (`cli/internal/parser/parser.go`, `cli/internal/models/events.go`), the
    load-test parser (`tools/loadtest/onyx_client/stream_parser.py`) and the
    public developer docs (`documentation/developers/`). To find the current
    set, run `git grep -l reasoning_delta`. A
-   missing entry is a silent break.
+   missing entry is a silent break. `context_compaction` and `quiet_end` are on
+   web only: the other clients ignore them, so they show no compaction divider,
+   and they show the read-only steps of a chat agent that ended quietly after
+   the named agents' answers.
 2. `old-bytes-across-deploy` **A rename or framing change meets old bytes.**
    `server/query_and_chat/chat_backend.py:resume_chat_stream` yields the
    buffered blocks without re-encoding, so a
@@ -358,7 +475,7 @@ its background task end ([[#pure-asgi-middleware]]).
    in the field keep the old vocabulary much longer. Accept the old name or
    framing, or add the new one beside it.
 3. `unknown-packet-renders-nothing` **An unknown packet renders nothing.**
-   `web/src/app/app/message/messageComponents/renderMessageComponent.tsx:findRenderer`
+   `web/src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:findRenderer`
    returns `null` when no predicate matches. Keep that path for
    new families: an unguarded cast can throw instead.
 4. `emitter-sets-model-index` **`chat/emitter.py:Emitter.emit` sets a producer's
@@ -422,7 +539,7 @@ its background task end ([[#pure-asgi-middleware]]).
    here changes reloads too. An accepted human instruction gets a `user_message`
    packet in its own section before the next model step. The packet carries
    the `mentions` that the instruction's acceptance recorded, live and on
-   replay, empty in a shared view. Its placement orders
+   replay; a shared view keeps only its `agent` mentions. Its placement orders
    the user bubble relative to assistant and tool output, both live and on replay.
 8. `no-answer-end-packet` **The answer stream has no end packet, and errors are
    separate lines.** `AgentResponseDelta` ends at `OverallStop`. Each model's
@@ -444,7 +561,8 @@ its background task end ([[#pure-asgi-middleware]]).
    `backend/onyx/server/query_and_chat/streaming_models.py:PacketException` in
    its tab (`chat/renderer.py:ToolRenderer.complete`) only when the tool
    raised `ToolExecutionException` with `emit_error_packet=True`; other tool
-   errors go only to the model. Its `exception` field is excluded from
+   errors go only to the model. A call on the generic card that failed without
+   details gets a `custom_tool_delta` with `response_type: "error"` instead. Its `exception` field is excluded from
    serialization, so the client gets a bare `error` packet with no message.
 9. `tab-packets-interleave` **Tabs finish in any order.** Parallel calls run
    on their own threads, so packets of different tabs interleave and results
@@ -479,7 +597,15 @@ its background task end ([[#pure-asgi-middleware]]).
     not packets. A client may keep a `StreamCursor.next_cursor` only together
     with every packet before it, and must send the matching `stream_id`, or it
     replays a cursor from another response. The first read fixes the restore
-    boundary; `replay_complete` marks the end of the backlog. Lines that the
+    boundary; `replay_complete` marks the end of the backlog. On a stream that
+    continues a suspended response (`ProcessingStream.resumed`) it also waits
+    for the end of the replay: `ChatDelivery` ends a chunk at `ReplayEnd` and
+    `StreamBufferWriter.end_replay` records that chunk count in the buffer
+    meta, and `server/query_and_chat/chat_backend.py:_tail_stream_buffer` reads no further than it
+    until it is sent. The resume writes its replay after the stream is named,
+    so without this wait a reader that attaches first would restore an empty
+    backlog and show the saved output again as live output. A buffer that ends
+    before the replay end completes the replay at its end. Lines that the
     writer has not flushed cannot be read.
 12. `stream-end-is-not-idle` **The end of a stream does not mean the session
     is idle.** The body stays open after `OverallStop` until each response's
@@ -519,7 +645,9 @@ its background task end ([[#pure-asgi-middleware]]).
     polls while `has_startable_input` or `has_active_subagents` is true, and
     checks `current_stream` and `latest_response_id` (the newest response on
     the selected branch) to follow automatic replies, including replies that
-    finish between polls. An automatic reply's
+    finish between polls. The same branch read supplies `latest_response_status`.
+    A continuation can finish between polls and keep its response ID.
+    An automatic reply's
     `MessageResponseIDInfo` has no `user_message_id`; session history returns
     its hidden parent with `message_type: "agent_results"`.
     Other clients wait for the session to become idle. Mobile's
@@ -560,7 +688,7 @@ its background task end ([[#pure-asgi-middleware]]).
 ## Known issues
 
 - Only the web client knows `publish_files_start` and `publish_files_end`, so
-  the mobile, widget and CLI clients show nothing for a `publish_files` call
+  the mobile, widget and CLI clients show nothing for a publishing call
   ([[#unknown-packet-renders-nothing]]).
 - The web enum keeps `MESSAGE_END`. The mobile enum keeps `MESSAGE_END` and
   `TOP_LEVEL_BRANCHING`. The backend sends neither. Mobile drops
@@ -579,7 +707,8 @@ its background task end ([[#pure-asgi-middleware]]).
   continues the run. `resume_chat_stream` sends heartbeats until the session
   admission lease lapses (the `chat/chat_processing_checker.py:ChatTurnAdmission`
   owner key: 60 s after publish, 120 s during preparation), not the response
-  owner lease in `ChatRunStore`. It then ends with no done marker and no error line. The client
+  owner lease in `ChatRunStore`, and then waits 10 s more for a done marker
+  (`_WRITER_FINAL_FLUSH_GRACE_S`). It then ends with no done marker and no error line. The client
   must reload the saved session.
 - **The parse fallback cannot recover a packet.** When a line fails to parse,
   `handleSSEStream` and the mobile buffer extract flat `{...}` objects. Every

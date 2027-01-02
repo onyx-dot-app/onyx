@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectorGroupRestrictionsStatus } from "@onyx-ai/shared/api";
 import type { CredentialRef } from "@/lib/credentials/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -149,22 +150,18 @@ export function useFederatedConnector(
         const connectorData: FederatedConnectorDetail =
           await connectorResponse.json();
 
-        // Extract source type from the federated source string (remove 'federated_' prefix)
         const extractedSourceType = connectorData.source.replace(
           /^federated_/,
           ""
         ) as ConfigurableSources;
 
-        // Now fetch credential schema and set state in parallel
         const schemaPromise = fetch(
           `/api/federated/sources/federated_${extractedSourceType}/credentials/schema`
         );
 
-        // Set the data we already have
         setConnectorData(connectorData);
         setSourceType(extractedSourceType);
 
-        // Wait for schema fetch to complete
         const schemaResponse = await schemaPromise;
 
         if (!schemaResponse.ok) {
@@ -196,10 +193,6 @@ export function useFederatedConnector(
     isLoading,
     error,
   };
-}
-
-interface ConnectorGroupRestrictionsStatus {
-  enabled: boolean;
 }
 
 /**
@@ -451,10 +444,8 @@ export function useHierarchyBreakdown(ccPairId: number) {
   );
 }
 
-// A throughput chart polls this often.
 export const THROUGHPUT_POLL_MS = 30_000;
 
-// A window drag resizes every frame, and each new bar count is a fetch.
 const RESIZE_SETTLE_MS = 200;
 
 interface ChartBins {

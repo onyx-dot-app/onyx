@@ -1,11 +1,12 @@
 import useSWR from "swr";
+import { modelTitle } from "@/lib/languageModels/names";
 import type { SelectOption } from "@opal/components";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
-  GroupSpendingLimitCards,
+  GroupSpendingLimitsResponse,
   SpendingLimitsResponse,
 } from "@/lib/spendingLimits/types";
 
@@ -19,7 +20,7 @@ export function useSpendingLimits() {
 
 /** Pass null to skip the fetch, e.g. for a caller who can't read the group. */
 export function useGroupSpendingLimits(groupId: number | null) {
-  return useSWR<GroupSpendingLimitCards>(
+  return useSWR<GroupSpendingLimitsResponse>(
     groupId === null ? null : SWR_KEYS.groupSpendingLimits(groupId),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
@@ -36,13 +37,12 @@ export function useModelOptions(): SelectOption[] {
       .filter(
         (model) =>
           model.id !== undefined &&
-          model.is_visible &&
+          model.is_enabled &&
           model.supports_chat !== false
       )
       .map((model) => ({
         value: String(model.id),
-        title: model.effectiveDisplayName,
-        description: provider.name ?? provider.provider,
+        title: `${modelTitle(model)} · ${provider.name || provider.provider}`,
         icon: getModelIcon(provider.provider, model.name),
       }))
   );

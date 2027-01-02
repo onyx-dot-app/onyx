@@ -107,7 +107,8 @@
           "microphonePermission": false,
           "cameraPermission": false
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

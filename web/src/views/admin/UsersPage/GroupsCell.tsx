@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserGroupInfo } from "@onyx-ai/shared/api";
 import {
   useState,
   useRef,
@@ -8,14 +9,19 @@ import {
   useEffect,
 } from "react";
 import { useTranslations } from "next-intl";
-import { Hoverable } from "@opal/core";
 import { clickOnKeyDown } from "@opal/utils";
 import { SvgEdit } from "@opal/icons";
-import { Button, Badge, Text, useCreateModal } from "@opal/components";
+import {
+  Button,
+  Badge,
+  Text,
+  useCreateModal,
+  Hoverable,
+} from "@opal/components";
 import { Tooltip } from "@opal/components";
 import EditUserModal from "./EditUserModal";
 import { useCanManageGroups } from "@/lib/permissions/hooks";
-import type { UserRow, UserGroupInfo } from "./types";
+import type { UserRow } from "./types";
 
 interface GroupsCellProps {
   groups: UserGroupInfo[];
@@ -40,7 +46,7 @@ export default function GroupsCell({
   const t = useTranslations("admin.users");
   const editModal = useCreateModal();
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
-  // below Business the editor is empty, so show pills but don't open it
+  // below Enterprise the editor is empty, so show pills but don't open it
   const canManageGroups = useCanManageGroups();
   const editable = Boolean(user.id) && canManageGroups;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -56,8 +62,8 @@ export default function GroupsCell({
     if (tags.length === 0) return;
 
     const containerWidth = container.clientWidth;
-    const gap = 4; // gap-1
-    const counterWidth = 32; // "+N" Badge approximate width
+    const gap = 4;
+    const counterWidth = 32;
 
     let used = 0;
     let count = 0;
@@ -79,7 +85,6 @@ export default function GroupsCell({
     setVisibleCount(Math.max(1, count));
   }, [groups]);
 
-  // Reset to measurement phase when groups change
   useLayoutEffect(() => {
     setVisibleCount(null);
   }, [groups]);
@@ -146,8 +151,6 @@ export default function GroupsCell({
   return (
     <>
       <Hoverable.Root group="tags">
-        {/* The cell holds its own edit button, so it stays a div with button
-        semantics rather than a <button> wrapping a <button>. */}
         <div
           className={`relative flex justify-between items-center w-full min-w-0 ${
             editable ? "cursor-pointer" : ""
@@ -172,8 +175,6 @@ export default function GroupsCell({
               </Text>
             </div>
           ) : (
-            /* Suppressed, not dropped: dropping the tooltip remounts the row,
-            which re-attaches the ref the overflow measurement reads. */
             <Tooltip
               side="bottom"
               align="start"

@@ -17,10 +17,6 @@ import UsersTable from "./UsersTable";
 import InviteUsersModal from "./InviteUsersModal";
 import { useClosePrivateSkillsToastOnLeave } from "./UserActionModals";
 
-// ---------------------------------------------------------------------------
-// Users page content
-// ---------------------------------------------------------------------------
-
 function UsersContent() {
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
@@ -66,10 +62,6 @@ function UsersContent() {
     </>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 export default function UsersPage() {
   const t = useTranslations("admin.users");

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.user_group import fetch_user_groups
 from onyx.auth.permissions import resolve_effective_permissions
-from onyx.db.enums import ConnectorManageRole, Permission
+from onyx.db.enums import CCPairRole, ConnectorManageRole, Permission
 from onyx.db.models import (
     ConnectorCredentialPair,
     PermissionGrant,
@@ -21,11 +21,10 @@ from onyx.db.models import (
     UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.users import lock_group_membership
+from onyx.db.permissions import lock_group_membership
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# (user_group_id, cc_pair_id)
 ManageRowKey = tuple[int, int]
 
 
@@ -35,14 +34,21 @@ def lock_cc_pairs_for_manage_access__no_commit(
     """Take the group-membership lock, then row-lock the pairs (in id order) and
     return the ids that exist. Every manage-row writer takes the membership lock
     before it reads the current rows, the legacy group PATCH included, so a
-    concurrent write cannot slip between a check and its write."""
+    concurrent write cannot slip between a check and its write.
+
+    A personal index pair (role other than STANDARD) has no manage access,
+    and is neither returned nor locked: the Community downgrade locks those
+    pairs before the membership lock."""
     lock_group_membership(db_session)
     if not cc_pair_ids:
         return set()
     return set(
         db_session.scalars(
             select(ConnectorCredentialPair.id)
-            .where(ConnectorCredentialPair.id.in_(cc_pair_ids))
+            .where(
+                ConnectorCredentialPair.id.in_(cc_pair_ids),
+                ConnectorCredentialPair.role == CCPairRole.STANDARD,
+            )
             .order_by(ConnectorCredentialPair.id)
             .with_for_update()
         )

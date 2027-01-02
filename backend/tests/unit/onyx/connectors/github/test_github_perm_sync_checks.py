@@ -129,9 +129,6 @@ def test_checks_do_not_apply_without_permission_sync() -> None:
     ).applicable
 
 
-# --- github_repository_visibility ---
-
-
 def test_visibility_is_incomplete_for_an_internal_repository_without_an_organization() -> (
     None
 ):
@@ -176,9 +173,6 @@ def test_visibility_is_incomplete_when_rate_limited() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- github_repository_collaborators ---
-
-
 def test_collaborators_are_read_for_the_first_private_repository() -> None:
     gateway = _gateway()
 
@@ -186,7 +180,6 @@ def test_collaborators_are_read_for_the_first_private_repository() -> None:
 
     assert result.status == CapabilityCheckStatus.PASSED
     assert result.summary == "1 collaborator in acme/docs"
-    # A probe reads one page of logins, not the whole group.
     gateway.list_repository_collaborators.assert_called_once_with(
         repo_full_name="acme/docs", limit=100
     )
@@ -215,9 +208,6 @@ def test_collaborators_name_push_access_and_the_missing_scope() -> None:
     assert result.error_type == "InsufficientPermissionsError"
     assert "`read:org`" in result.message
     assert "write (push) access" in result.message
-
-
-# --- github_organization_members ---
 
 
 def test_members_are_read_for_an_internal_repository() -> None:
@@ -267,9 +257,6 @@ def test_members_name_the_fine_grained_permission_on_a_denial() -> None:
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert "`members=read`" in result.message
-
-
-# --- github_user_emails ---
 
 
 def test_emails_warn_when_no_user_has_a_public_email() -> None:

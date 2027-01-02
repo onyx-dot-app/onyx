@@ -2,19 +2,15 @@
 
 import "@opal/components/divider/styles.css";
 import { useState, useCallback } from "react";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import type { OrientationVariants, RichStr } from "@opal/types";
 import { Button, FoldButton, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgChevronDown } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
-import { Interactive, type InteractiveStatelessInteraction } from "@opal/core";
+import { Surface, Container, type SurfaceInteraction } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface DividerSharedProps {
   ref?: React.Ref<HTMLDivElement>;
@@ -98,7 +94,7 @@ type DividerFoldableProps = Omit<
    * title the keyboard stopped on). Unset, the header follows the pointer,
    * open or folded.
    */
-  interaction?: InteractiveStatelessInteraction;
+  interaction?: SurfaceInteraction;
   /**
    * Attributes for the header element, for an owner that addresses it
    * (a dropdown gives it an id, a role and `aria-expanded`, so the
@@ -127,10 +123,6 @@ type DividerProps =
   | DividerTitledProps
   | DividerDescribedProps
   | DividerFoldableProps;
-
-// ---------------------------------------------------------------------------
-// Divider
-// ---------------------------------------------------------------------------
 
 function Divider(props: DividerProps) {
   if (props.foldable) {
@@ -206,10 +198,6 @@ function Divider(props: DividerProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// FoldableDivider (internal)
-// ---------------------------------------------------------------------------
-
 function FoldableDivider({
   title,
   open: controlledOpen,
@@ -234,13 +222,13 @@ function FoldableDivider({
 
   return (
     <>
-      <Interactive.Stateless
+      <Surface
         variant="default"
         prominence="tertiary"
         interaction={interaction}
         onClick={toggle}
       >
-        <Interactive.Container
+        <Container
           rounding={2}
           size="fit"
           width="full"
@@ -295,10 +283,8 @@ function FoldableDivider({
               )}
             </div>
           </div>
-        </Interactive.Container>
-      </Interactive.Stateless>
-      {/* The content stays mounted, so the fold closes as smoothly as it
-          opens; closed, it is inert and hidden from assistive tech. */}
+        </Container>
+      </Surface>
       <Fold open={isOpen} keepMounted>
         {children}
       </Fold>

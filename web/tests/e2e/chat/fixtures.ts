@@ -7,7 +7,7 @@
  * - ChatPage page object (with inputBar sub-object)
  */
 
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";

@@ -87,7 +87,6 @@ def test_raw_seed_walks_up_to_the_source_root(
         node_ids=set(),
     )
 
-    # The sibling d and the other source's node are not ancestors.
     assert result == {tree[n] for n in ("source", "root", "a", "b", "c")}
 
 

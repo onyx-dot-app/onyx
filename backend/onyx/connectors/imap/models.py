@@ -13,9 +13,7 @@ class Header(str, Enum):
     SUBJECT_HEADER = "subject"
     FROM_HEADER = "from"
     TO_HEADER = "to"
-    DELIVERED_TO_HEADER = (
-        "Delivered-To"  # Used in mailing lists instead of the "to" header.
-    )
+    DELIVERED_TO_HEADER = "Delivered-To"
     DATE_HEADER = "date"
     MESSAGE_ID_HEADER = "Message-ID"
 

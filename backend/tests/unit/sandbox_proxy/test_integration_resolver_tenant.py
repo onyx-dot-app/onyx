@@ -8,8 +8,8 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from onyx.db.enums import IntegrationKind
-from onyx.external_apps.matching.engine import GatedTarget
 from onyx.integrations.models import CallCredentials
+from onyx.sandbox_proxy.matching import GatedTarget
 from onyx.sandbox_proxy.resolvers.integration import IntegrationResolver
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR

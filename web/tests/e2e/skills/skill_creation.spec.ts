@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { SkillsLibraryPage } from "@tests/e2e/pages/SkillsLibraryPage";
 
 test("SKILL.md populates the create editor after confirmation", async ({

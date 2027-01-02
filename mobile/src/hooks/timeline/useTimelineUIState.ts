@@ -1,5 +1,3 @@
-// Timeline UI state machine + derived show/style booleans. Pure port of web's useTimelineUIState.
-
 import { useMemo } from "react";
 
 import { TransformedStep, TurnGroup } from "@/chat/timeline/transformers";

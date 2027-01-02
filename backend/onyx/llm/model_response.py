@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 from uuid import uuid4
 
 from pydantic import (
+    AliasPath,
     BaseModel,
     Field,
     JsonValue,
@@ -25,6 +26,7 @@ from onyx.llm.models import (
     TextDeltaEvent,
     ThinkingContent,
     ThinkingDeltaEvent,
+    ThinkingStartEvent,
     ToolCall,
     ToolCallDeltaEvent,
     ToolCallEndEvent,
@@ -72,11 +74,11 @@ class ChatCompletionDeltaToolCall(BaseModel):
     @field_validator("type", mode="before")
     @classmethod
     def normalize_type(cls, value: JsonValue) -> JsonValue:
-        # LiteLLM continuation fragments can omit the function type.
         return "function" if value is None else value
 
 
 class Delta(BaseModel):
+    thinking_started: bool = False
     content: str | None = None
     reasoning_content: str | None = None
     thinking_blocks: list[AnyThinkingBlock] | None = None
@@ -141,7 +143,6 @@ class _ProviderUsage(BaseModel):
             cached = self.prompt_tokens_details.cached_tokens
         created = self.cache_creation_input_tokens
         if created is None and self.prompt_tokens_details is not None:
-            # These are aliases for the same writes, not separate token buckets.
             created = self.prompt_tokens_details.cache_write_tokens
             if created is None:
                 created = self.prompt_tokens_details.cache_creation_tokens
@@ -157,6 +158,10 @@ class _ProviderUsage(BaseModel):
 
 
 class _ProviderDelta(BaseModel):
+    thinking_started: bool = Field(
+        default=False,
+        validation_alias=AliasPath("provider_specific_fields", "thinking_started"),
+    )
     content: str | None = None
     reasoning_content: str | None = None
     thinking_blocks: list[AnyThinkingBlock] | None = None
@@ -165,6 +170,7 @@ class _ProviderDelta(BaseModel):
     def to_delta(self) -> Delta:
         return Delta(
             content=self.content,
+            thinking_started=self.thinking_started,
             reasoning_content=self.reasoning_content,
             thinking_blocks=self.thinking_blocks,
             tool_calls=self.tool_calls or [],
@@ -550,6 +556,8 @@ class MessageAccumulator:
         self.chunk_count += 1
         delta = chunk.choice.delta
         events: list[GenerationEvent] = []
+        if delta.thinking_started:
+            events.append(ThinkingStartEvent(content_index=len(self.message.content)))
         if delta.reasoning_content or delta.thinking_blocks:
             thinking_index = next(
                 (
@@ -646,7 +654,6 @@ class MessageAccumulator:
                 id=call.id, name=call.name, arguments={}, arguments_complete=False
             )
             pending = _PendingToolCall(len(self.message.content), block)
-            # Recovery already parsed and normalized these arguments.
             self.calls[len(self.calls)] = pending
             self.message.content.append(block)
             events.append(
@@ -728,7 +735,6 @@ class MessageAccumulator:
                     sent_tool_choice,
                 )
             recovered_calls = recovered.tool_calls if recovered is not None else []
-            # Like the complete path, XML that holds no call stays in the answer.
             tail = (
                 content_filter.flush(keep_blocks=not self.calls and not recovered_calls)
                 if content_filter is not None

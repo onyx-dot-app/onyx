@@ -1,4 +1,4 @@
-import { Interactive, type InteractiveStatelessProps } from "@opal/core";
+import { Surface, Container, type SurfacePlainProps } from "@opal/core";
 import type {
   DistributiveOmit,
   IconFunctionComponent,
@@ -10,10 +10,6 @@ import { Section } from "@opal/layouts/general/components";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
 import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * The right slot holds one thing: a free `rightIcon`, or the dropdown
@@ -35,7 +31,7 @@ type RowActionTrailingProps =
     };
 
 type RowActionProps = DistributiveOmit<
-  InteractiveStatelessProps,
+  SurfacePlainProps,
   "children" | "type" | "passive" | "group" | "prominence"
 > &
   RowActionTrailingProps & {
@@ -60,10 +56,6 @@ type RowActionProps = DistributiveOmit<
     /** Applies disabled styling and suppresses clicks. */
     disabled?: boolean;
   };
-
-// ---------------------------------------------------------------------------
-// RowAction
-// ---------------------------------------------------------------------------
 
 /**
  * The value or action at the end of a row: icon and title on the left, a
@@ -100,7 +92,7 @@ function RowAction({
   const TrailingIcon = chevron ? ChevronIcon : rightIcon;
 
   const row = (
-    <Interactive.Stateless
+    <Surface
       type={isStatic || interactiveProps.href ? undefined : "button"}
       passive={isStatic}
       disabled={disabled}
@@ -109,12 +101,10 @@ function RowAction({
       prominence="internal"
       {...interactiveProps}
     >
-      <Interactive.Container
+      <Container
         type={isStatic || interactiveProps.href ? undefined : "button"}
         size="lg"
         width={width}
-        // 8px: concentric with a table row's 12px corners at the cell's 4px
-        // inset.
         rounding={2}
       >
         <Section
@@ -135,8 +125,8 @@ function RowAction({
           </Section>
           {iconWrapper(TrailingIcon, "lg", false)}
         </Section>
-      </Interactive.Container>
-    </Interactive.Stateless>
+      </Container>
+    </Surface>
   );
 
   return (

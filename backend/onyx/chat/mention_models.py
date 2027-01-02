@@ -1,9 +1,11 @@
-"""What a user tags in a chat message with `@`.
+"""What a user tags in a chat message with `/`.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
-apart from the record. Each kind is one member of the union on `type`;
-skills are the only kind.
+apart from the record. Each kind is one member of the union on `type`: a
+skill, or an integration, whose `<integration>` message is built from its
+record each time history loads. An agent mention names an agent that runs as a
+subagent for the message.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -14,19 +16,23 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from onyx.skills.models import SkillName
+from onyx.db.enums import IntegrationKind
+from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
+# Each agent that a message names runs as a model run of its own, at once.
+MAX_AGENT_MENTIONS: Final = 5
 
 
 class SkillMention(BaseModel):
-    """A custom skill the user picked for a message, by name. Extra fields are
-    ignored, so a resend can pass back a recorded mention."""
+    """A skill the user picked for a message, by its name
+    (``onyx.skills.naming``). Extra fields are ignored, so a resend can pass
+    back a recorded mention."""
 
     model_config = ConfigDict(frozen=True)
 
     type: Literal["skill"] = "skill"
-    name: SkillName
+    name: SkillAddressName
 
 
 class RecordedSkillMention(BaseModel):
@@ -38,27 +44,83 @@ class RecordedSkillMention(BaseModel):
     type: Literal["skill"] = "skill"
     name: str
     version_id: UUID
+    # The skill's folder in the plugin version; "" for a standalone skill.
+    path: str = ""
+
+
+class IntegrationMention(BaseModel):
+    """An integration the user picked for a message, by its id. `name` is the
+    `/name` text of the message, kept so that a queued message shows its tile
+    again; acceptance records the integration's own name. Other extra fields
+    are ignored, so a resend can pass back a recorded mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["integration"] = "integration"
+    integration_id: int
+    name: str | None = None
+
+
+class RecordedIntegrationMention(BaseModel):
+    """An integration the user picked for a message, with its name and kind
+    when the message was accepted. Clients see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["integration"] = "integration"
+    integration_id: int
+    name: str
+    kind: IntegrationKind
+    # The names of its MCP servers, which start the names of its tools.
+    server_names: list[str] = []
+
+
+class AgentMention(BaseModel):
+    """An agent that the user named with `@`: it runs as
+    a subagent for the message, and the chat's agent stays the one that
+    answers. Extra fields are ignored, so a resend can pass back a recorded
+    mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["agent"] = "agent"
+    persona_id: int
+    name: str | None = None
+
+
+class RecordedAgentMention(AgentMention):
+    name: str
 
 
 class PickedSkillMessage(BaseModel):
-    """The `<skill>` message that a pick of a skill version gave the model:
-    the version's SKILL.md, cut to the prompt limit. A message keeps these
-    apart from its records, so that only the history the model gets loads
-    them."""
+    """The `<skill>` message that a pick of a skill gave the model: the
+    SKILL.md at the skill's version and path, cut to the prompt limit. A
+    message keeps these apart from its records, so that only the history the
+    model gets loads them."""
 
     model_config = ConfigDict(frozen=True)
 
     version_id: UUID
+    path: str = ""
     content: str
-    # Counted once, when the pick is accepted.
     token_count: int
 
 
-Mention = Annotated[SkillMention, Field(discriminator="type")]
-# The mentions of one message, as a request sends them and a queued message
-# stores them.
+Mention = Annotated[
+    SkillMention | IntegrationMention | AgentMention, Field(discriminator="type")
+]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
-RecordedMention = Annotated[RecordedSkillMention, Field(discriminator="type")]
+# What a saved prompt keeps: its `/` menu offers no agents.
+PromptMention = Annotated[
+    SkillMention | IntegrationMention, Field(discriminator="type")
+]
+PromptMentions = Annotated[
+    list[PromptMention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)
+]
+RecordedMention = Annotated[
+    RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
+    Field(discriminator="type"),
+]
 
 
 class AcceptedPicks(BaseModel):

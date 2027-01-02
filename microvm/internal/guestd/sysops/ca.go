@@ -28,7 +28,7 @@ type CAPaths struct {
 	Anchor string
 	// Bundle is the system bundle (/etc/ssl/sandbox/ca-bundle.crt links to it).
 	Bundle string
-	// NSSDB is the sandbox user's Chromium NSS database. Empty: skipped.
+	// NSSDB is the browser user's Chromium NSS database. Empty: skipped.
 	NSSDB string
 	// Certutil is the NSS tool. Empty: /usr/bin/certutil.
 	Certutil string
@@ -41,7 +41,7 @@ type CAPaths struct {
 var DefaultCAPaths = CAPaths{
 	Anchor:   "/usr/local/share/ca-certificates/craft-egress-ca.crt",
 	Bundle:   "/etc/ssl/certs/ca-certificates.crt",
-	NSSDB:    "/home/sandbox/.pki/nssdb",
+	NSSDB:    "/home/onyx-browser/.pki/nssdb",
 	Certutil: "/usr/bin/certutil",
 	Nickname: "craft-egress-ca",
 }
@@ -113,8 +113,7 @@ func InstallEgressCA(p CAPaths, caPEM []byte) error {
 }
 
 var (
-	caMu sync.Mutex
-	// caBroken is set when a failed install could not be undone.
+	caMu     sync.Mutex
 	caBroken error
 )
 
@@ -150,8 +149,6 @@ func containsDER(list [][]byte, der []byte) bool {
 // writeFile is writeFileAtomic; tests replace it to fail a write.
 var writeFile = writeFileAtomic
 
-// writeFileAtomic writes a new file next to path and renames it over path.
-// A link at path is replaced, not followed.
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {

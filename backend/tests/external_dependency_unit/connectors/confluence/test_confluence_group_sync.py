@@ -1,5 +1,6 @@
 from typing import Any
 
+import pytest
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import ExternalUserGroup
@@ -10,9 +11,9 @@ from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
 from onyx.db.models import Connector, ConnectorCredentialPair, Credential
 from shared_configs.contextvars import get_current_tenant_id
 from tests.daily.connectors.confluence.models import ExternalUserGroupSet
+from tests.utils.secret_names import TestSecret
 
-# In order to get these tests to run, use the credentials from Bitwarden.
-# Search up "ENV vars for local and Github tests", and find the Confluence relevant key-value pairs.
+pytestmark = pytest.mark.secrets(TestSecret.CONFLUENCE_ACCESS_TOKEN)
 
 _EXPECTED_CONFLUENCE_GROUPS = [
     ExternalUserGroupSet(

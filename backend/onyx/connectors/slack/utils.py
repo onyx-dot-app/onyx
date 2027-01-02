@@ -177,7 +177,6 @@ class SlackTextCleaner:
                     not _SLACK_USER_ID_PATTERN.fullmatch(user_id)
                     or lookups >= _MAX_USER_LOOKUPS_PER_MESSAGE
                 ):
-                    # replace_tags_basic handles the tag
                     return match.group(0)
                 lookups += 1
             try:
@@ -223,7 +222,6 @@ class SlackTextCleaner:
     def replace_special_mentions(message: str) -> str:
         """Simply replaces @channel, @here, and @everyone so we don't tag
         a bunch of people in Slack when we don't want to"""
-        # Find user IDs in the message
         message = message.replace("<!channel>", "@channel")
         message = message.replace("<!here>", "@here")
         message = message.replace("<!everyone>", "@everyone")

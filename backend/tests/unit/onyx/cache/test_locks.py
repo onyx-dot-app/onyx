@@ -215,7 +215,6 @@ def test_async_lock_releases_late_acquire_after_cancellation(
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        # release_calls also counts this test's own release of holder.
         releases_before = fake.release_calls
         fake.release()
         for _ in range(200):

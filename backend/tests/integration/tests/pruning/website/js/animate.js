@@ -1,5 +1,4 @@
 jQuery(document).ready(function ($) {
-  //animate effect
   $(".e_flash").hover(
     function () {
       $(this).addClass("animated flash");
@@ -107,7 +106,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Fading entrances
   $(".e_fadeIn").hover(
     function () {
       $(this).addClass("animated fadeIn");
@@ -189,7 +187,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Fading exits
   $(".e_fadeOut").hover(
     function () {
       $(this).addClass("animated fadeOut");
@@ -263,7 +260,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Bouncing entrances
   $(".e_bounceIn").hover(
     function () {
       $(this).addClass("animated bounceIn");
@@ -305,7 +301,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Bouncing exits
   $(".e_bounceOut").hover(
     function () {
       $(this).addClass("animated bounceOut");
@@ -347,7 +342,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Rotating entrances
   $(".e_rotateIn").hover(
     function () {
       $(this).addClass("animated rotateIn");
@@ -389,7 +383,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Rotating exits
   $(".e_rotateOut").hover(
     function () {
       $(this).addClass("animated rotateOut");
@@ -431,7 +424,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //Lightspeed
   $(".e_lightSpeedIn").hover(
     function () {
       $(this).addClass("animated lightSpeedIn");
@@ -449,7 +441,6 @@ jQuery(document).ready(function ($) {
     },
   );
 
-  //specials
   $(".e_hinge").hover(
     function () {
       $(this).addClass("animated hinge");

@@ -1,4 +1,3 @@
-import datetime
 from collections.abc import Sequence
 from typing import NamedTuple
 from uuid import UUID
@@ -11,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from onyx.configs.constants import USER_FILE_PROCESSING_MAX_ATTEMPTS
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Persona, Project__UserFile, User, UserFile
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.file_store.models import ChatFileInput, FileDescriptor, UserFileMetadata
 from onyx.utils.logger import setup_logger
 
@@ -31,12 +31,8 @@ def fetch_chunk_counts_for_user_files(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of user_file_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [
         (user_file_id, chunk_counts.get(user_file_id, 0))
         for user_file_id in user_file_ids
@@ -47,7 +43,6 @@ def calculate_user_files_token_count(file_ids: list[UUID], db_session: Session) 
     """Calculate total token count for specified files"""
     total_tokens = 0
 
-    # Get tokens from individual files
     if file_ids:
         file_tokens = (
             db_session.query(func.sum(UserFile.token_count))
@@ -97,22 +92,6 @@ def fetch_persona_ids_for_user_files(
     }
 
 
-def update_last_accessed_at_for_user_files(
-    user_file_ids: list[UUID],
-    db_session: Session,
-) -> None:
-    """Update `last_accessed_at` to now (UTC) for the given user files."""
-    if not user_file_ids:
-        return
-    now = datetime.datetime.now(datetime.timezone.utc)
-    (
-        db_session.query(UserFile)
-        .filter(UserFile.id.in_(user_file_ids))
-        .update({UserFile.last_accessed_at: now}, synchronize_session=False)
-    )
-    db_session.commit()
-
-
 def get_user_file_by_id(
     user_file_id: UUID | str, db_session: Session
 ) -> UserFile | None:
@@ -132,15 +111,16 @@ def get_user_file_by_pk(db_session: Session, user_file_id: UUID) -> UserFile | N
     return db_session.get(UserFile, user_file_id)
 
 
-def lock_user_file_statuses_nowait(
-    db_session: Session, user_file_ids: Sequence[UUID]
+def lock_user_file_statuses(
+    db_session: Session, user_file_ids: Sequence[UUID], *, nowait: bool
 ) -> Sequence[Row[tuple[UUID, UserFileStatus]]]:
-    """Lock the given rows and return their (id, status). Raises OperationalError
-    when another transaction holds a lock on any of them."""
+    """Lock the given rows and return their (id, status). With nowait, raises
+    OperationalError when another transaction holds a lock on any of them;
+    otherwise waits for it."""
     stmt = (
         select(UserFile.id, UserFile.status)
         .where(UserFile.id.in_(user_file_ids))
-        .with_for_update(nowait=True)
+        .with_for_update(nowait=nowait)
     )
     return db_session.execute(stmt).all()
 
@@ -234,13 +214,6 @@ def get_owned_file_ids(
     )
 
 
-def get_file_ids_by_user_file_ids(
-    user_file_ids: list[UUID], db_session: Session
-) -> list[str]:
-    user_files = db_session.query(UserFile).filter(UserFile.id.in_(user_file_ids)).all()
-    return [user_file.file_id for user_file in user_files]
-
-
 def fetch_user_files_with_access_relationships(
     user_file_ids: list[str],
     db_session: Session,
@@ -252,8 +225,8 @@ def fetch_user_files_with_access_relationships(
     When eager_load_groups is True, Persona.groups is also loaded so that
     callers can extract user-group names without a second DB round-trip."""
     persona_sub_options = [
-        selectinload(Persona.users),
-        selectinload(Persona.user),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
     ]
     if eager_load_groups:
         persona_sub_options.append(selectinload(Persona.groups))
@@ -261,7 +234,7 @@ def fetch_user_files_with_access_relationships(
     return (
         db_session.query(UserFile)
         .options(
-            joinedload(UserFile.user),
+            joinedload(UserFile.user).options(*SKIP_USER_PERMISSIONS),
             selectinload(UserFile.assistants).options(*persona_sub_options),
         )
         .filter(UserFile.id.in_(user_file_ids))

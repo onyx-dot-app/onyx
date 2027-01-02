@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -15,7 +15,7 @@ STORED_URL = "https://proxy.example.com/v1/embeddings"
 OTHER_URL = "https://attacker.example.com/v1/embeddings"
 
 
-def _put_provider(user: DATestUser, **fields: Any) -> httpx.Response:
+def _put_provider(user: DATestUser, **fields: Any) -> httpx2.Response:
     return client.put(
         f"{EMBEDDING_URL}/embedding-provider",
         json={"provider_type": PROVIDER_TYPE, **fields},
@@ -49,12 +49,10 @@ def test_stored_key_is_not_sent_to_a_new_url(stored_provider: DATestUser) -> Non
     masked_key: str = _get_provider(user)["api_key"]
     assert masked_key != STORED_KEY
 
-    # The admin UI leaves an untouched key out of the request.
     kept_key = _put_provider(user, api_key_changed=False, api_url=OTHER_URL)
     assert kept_key.status_code == 400
     assert "Enter the API key again" in kept_key.json()["detail"]
 
-    # Older callers echo the masked key back.
     echoed_mask = _put_provider(user, api_key=masked_key, api_url=OTHER_URL)
     assert echoed_mask.status_code == 400
     assert "Enter the API key again" in echoed_mask.json()["detail"]

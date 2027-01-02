@@ -8,10 +8,8 @@ import {
   isToolPacket,
   isActualToolCallPacket,
   isDisplayPacket,
-  isSearchToolPacket,
 } from "./packetUtils";
 
-// Helper to create a mock packet with a specific type
 function createPacket(
   type: PacketType,
   placement?: Partial<Placement>
@@ -146,17 +144,13 @@ describe("packetUtils", () => {
       expect(isActualToolCallPacket(packet)).toBe(false);
     });
 
-    // Test that isActualToolCallPacket is consistent with isToolPacket
-    // (i.e., it's a subset of tool packets minus reasoning)
     test("isActualToolCallPacket is isToolPacket minus reasoning packets", () => {
-      // All actual tool call types should also be tool packets
       actualToolCallTypes.forEach((packetType) => {
         const packet = createPacket(packetType);
         expect(isToolPacket(packet, false)).toBe(true);
         expect(isActualToolCallPacket(packet)).toBe(true);
       });
 
-      // Reasoning packets should be tool packets but NOT actual tool calls
       const reasoningPacket1 = createPacket(PacketType.REASONING_START);
       const reasoningPacket2 = createPacket(PacketType.REASONING_DELTA);
 
@@ -182,28 +176,6 @@ describe("packetUtils", () => {
     test("returns false for other packet types", () => {
       const packet = createPacket(PacketType.SEARCH_TOOL_START);
       expect(isDisplayPacket(packet)).toBe(false);
-    });
-  });
-
-  describe("isSearchToolPacket", () => {
-    test("returns true for SEARCH_TOOL_START", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_START);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns true for SEARCH_TOOL_QUERIES_DELTA", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_QUERIES_DELTA);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns true for SEARCH_TOOL_DOCUMENTS_DELTA", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_DOCUMENTS_DELTA);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns false for other packet types", () => {
-      const packet = createPacket(PacketType.PYTHON_TOOL_START);
-      expect(isSearchToolPacket(packet)).toBe(false);
     });
   });
 });

@@ -5,12 +5,9 @@ description: "Access wiki articles from MediaWiki"
 
 ## How it works
 
-The MediaWiki connector indexes pages from any public MediaWiki site, for example a company wiki or a Fandom wiki.
-You choose the pages to index by category, by page name, or both. Each wiki page becomes one document.
-The page categories are stored as document metadata.
+The MediaWiki connector indexes pages from any public MediaWiki site, for example a company wiki or a Fandom wiki. You choose the pages to index by category, by page name, or both. Each wiki page becomes one document. The page categories are stored as document metadata.
 
-The connector reads the wiki through its public API. It does not need a credential. On each poll,
-the connector re-indexes pages that changed since the last run.
+The connector reads the wiki through its public API. It does not need a credential. On each poll, the connector re-indexes pages that changed since the last run.
 
 <Note>
   To index Wikipedia, use the [Wikipedia connector](/admins/connectors/official/wikipedia) instead.
@@ -25,7 +22,6 @@ the connector re-indexes pages that changed since the last run.
     - **Language Code**: the language code of the wiki, for example `en`. The default is `en`.
     - **MediaWiki Site URL**: the URL of the wiki, for example `https://wiki.example.com`.
   </Step>
-
   <Step title="Choose what to index">
     - **Categories to Index**: category names to index, with or without the `Category:` prefix. The connector indexes every page in each category.
     - **Pages**: names of individual pages to index.
@@ -33,12 +29,9 @@ the connector re-indexes pages that changed since the last run.
 
     Enter at least one category or page.
   </Step>
-
   <Step title="Choose document access">
-    Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**.
-    **Specific Groups** needs the Business or Enterprise tier on Onyx Cloud, or the Enterprise Edition when self-hosted.
+    Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**. **Specific Groups** needs Onyx Cloud or Enterprise Edition.
   </Step>
-
   <Step title="Start indexing">
     Select **Create Connector** to start indexing.
   </Step>

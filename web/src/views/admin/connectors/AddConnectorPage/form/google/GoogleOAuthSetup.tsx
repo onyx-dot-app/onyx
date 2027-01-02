@@ -10,9 +10,14 @@ import { Button, InputSingleUpload, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { markdown } from "@opal/utils";
 import { parseOauthAppCredentialJson } from "@/lib/credentials/utils";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { ValidSources } from "@/lib/connectors/types/source";
+import {
+  keepConnectorReturnForSignIn,
+  useConnectorReturn,
+} from "@/lib/connectors/returnTo";
 
 interface GoogleOAuthSetupProps {
   source: ValidSources.GoogleDrive | ValidSources.Gmail;
@@ -27,6 +32,7 @@ interface GoogleOAuthSetupProps {
 export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
   const t = useTranslations("admin.connectorsList");
   const navigation = useNavigation();
+  const returnTo = useConnectorReturn();
   const { isGlobalHolder } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
@@ -80,7 +86,12 @@ export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
             appCredential: oauthAppCredential,
           });
       if (authUrl) {
-        navigation.load(authUrl);
+        keepConnectorReturnForSignIn(
+          isGmail ? "gmail" : "google-drive",
+          returnTo
+        );
+        if (handOffSignIn(authUrl)) setIsAuthenticating(false);
+        else navigation.load(authUrl);
       } else {
         toast.error(errorMsg);
         setIsAuthenticating(false);

@@ -46,7 +46,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("driver name = %v", driver["name"])
 	}
 
-	// Each rule carries the title and the score GitHub ranks alerts by.
 	rules := map[string]map[string]any{}
 	for _, r := range driver["rules"].([]any) {
 		rm := r.(map[string]any)
@@ -90,7 +89,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("low level = %q, want note", levels["GHSA-low"])
 	}
 
-	// Location present when manifest is set.
 	for _, r := range results {
 		rm := r.(map[string]any)
 		if rm["ruleId"] == "GHSA-crit" {
@@ -179,7 +177,6 @@ func TestRenderReportRouting(t *testing.T) {
 		t.Fatalf("renderReport: %v", err)
 	}
 
-	// stdout is pure SARIF.
 	var doc map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
 		t.Fatalf("stdout is not valid SARIF JSON: %v\n%s", err, stdout.String())
@@ -233,8 +230,6 @@ func TestRenderReportRejectsUnknownFormat(t *testing.T) {
 }
 
 func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
-	// A realistic blocking finding carries an ecosystem (blockingFindings copies
-	// the full finding), which the runbook threads into the example command.
 	blocking := Finding{ID: "GHSA-crit", Ecosystem: "npm", Package: "a", Version: "1.0.0", Severity: SeverityCritical}
 	res := &Result{Findings: []Finding{blocking}, Blocking: []Finding{blocking}}
 
@@ -253,7 +248,6 @@ func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
 		t.Errorf("runbook header missing:\n%s", out)
 	}
 
-	// No blocking findings -> no runbook.
 	nonBlocking := &Result{Findings: []Finding{{ID: "GHSA-low", Severity: SeverityLow, Ecosystem: "npm", Package: "c"}}}
 	var buf bytes.Buffer
 	if err := renderText(&buf, nonBlocking); err != nil {

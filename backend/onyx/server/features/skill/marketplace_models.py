@@ -16,6 +16,7 @@ from onyx.skills.marketplace.models import (
     MarketplaceEntryStatus,
     MarketplaceReasonCode,
 )
+from onyx.skills.models import PluginUnusedPart
 from onyx.utils.github import GitHubRevision, GitHubSource, parse_github_source
 
 
@@ -86,11 +87,13 @@ class MarketplacePreviewEntry(BaseModel):
     status: MarketplaceEntryStatus
     reason: str | None
     reason_code: MarketplaceReasonCode | None = None
+    unused_parts: list[PluginUnusedPart] = Field(default_factory=list)
     description: str | None = None
     version: str | None = None
     skills: list[MarketplacePreviewSkill] = Field(default_factory=list)
     needs: list[PluginNeedView] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    source: str | None = None
 
 
 class MarketplacePreviewResponse(BaseModel):
@@ -102,8 +105,6 @@ class MarketplacePreviewResponse(BaseModel):
     name: str | None
     reason: str | None
     entries: list[MarketplacePreviewEntry]
-    # The caller already has this source as a personal marketplace, or the
-    # organization has it as a company marketplace.
     added_personal: bool = False
     added_company: bool = False
 
@@ -115,7 +116,6 @@ class MarketplaceSummary(BaseModel):
     repository: str
     folder: str | None
     ref: str | None
-    # None for a personal marketplace, which has no default.
     default_installation_policy: PluginInstallationPolicy | None
     # False for a member who sees a company marketplace read-only.
     can_manage: bool
@@ -134,6 +134,7 @@ class MarketplaceEntryView(BaseModel):
     status: MarketplaceEntryStatus
     reason: str | None
     reason_code: MarketplaceReasonCode | None = None
+    unused_parts: list[PluginUnusedPart] = Field(default_factory=list)
     plugin_id: UUID | None
 
 

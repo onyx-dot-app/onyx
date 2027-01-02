@@ -36,12 +36,13 @@ from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
+from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
+    Integration,
     User,
 )
 from onyx.llm.cancellation import CancellationSignal
@@ -77,7 +78,7 @@ from tests.external_dependency_unit.chat.test_parked_agent_handoff import (
     ACTION,
     _gated,
 )
-from tests.external_dependency_unit.chat.test_wait_agents import (
+from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM,
     _wait_until,
 )
@@ -86,6 +87,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
 
@@ -140,11 +142,13 @@ class ApprovalTurns:
     waits for approval. Reads and decisions use their own sessions, since
     turns read the user on their threads."""
 
-    def __init__(self, user: User, chat_session_id: UUID, integration_id: int) -> None:
+    def __init__(
+        self, user: User, chat_session_id: UUID, integration_id: int, action_id: int
+    ) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
         self.sent: list[str] = []
-        self.tool = _gated(integration_id, self.sent)
+        self.tool = _gated(integration_id, action_id, self.sent)
         # The tool limits and search filters that each turn built its tools with.
         self.tool_limits: list[tuple[ToolOptions | None, BaseFilters | None]] = []
 
@@ -237,9 +241,7 @@ def turns(
         name=f"continuations_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     chat = ChatSession(
         id=uuid4(),
         user_id=user.id,
@@ -250,7 +252,12 @@ def turns(
     db_session.commit()
     chat_id, integration_id = chat.id, integration.id
     try:
-        yield ApprovalTurns(user, chat_id, integration_id)
+        yield ApprovalTurns(
+            user,
+            chat_id,
+            integration_id,
+            stored_action_id(db_session, integration_id, ACTION),
+        )
     finally:
         try:
             assert chat_turn_work.wait_idle(timeout=30)
@@ -396,6 +403,39 @@ def test_a_continuation_keeps_the_tools_and_search_filters_of_its_request(
     assert turns.tool_limits == [limits, limits]
 
 
+def test_an_approved_call_does_not_run_a_tool_that_took_its_name(
+    turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch, db_session: Session
+) -> None:
+    """Another integration's tool took the approved tool's name, as when two
+    integrations swap names while the call waits: the continuation runs
+    neither tool."""
+    stops = turns.start(monkeypatch, Script(turns.tool))
+    assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+    [request] = turns.requests()
+    other, _ = make_mcp_integration(db_session, tools=[ACTION])
+    other_sent: list[str] = []
+    swapped = _gated(
+        other.id, stored_action_id(db_session, other.id, ACTION), other_sent
+    )
+    monkeypatch.setattr(
+        "onyx.chat.execution.construct_tools", lambda **_kwargs: [swapped]
+    )
+    try:
+        turns.decide(request)
+
+        _wait_until(
+            lambda: (
+                turns.response_status(request.chat_message_id) == RunStatus.COMPLETE
+            ),
+            "the response completes",
+        )
+        assert other_sent == []
+        assert turns.sent == []
+    finally:
+        assert chat_turn_work.wait_idle(timeout=30)
+        delete_integrations(db_session, [other.id])
+
+
 def test_a_parked_response_saves_no_request_context(
     turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -466,13 +506,45 @@ def test_the_latest_page_reaches_back_to_a_waiting_reply(
         assert len(older.messages) <= 2
 
 
+def test_a_shared_replay_does_not_name_the_integration(
+    turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner's replay names the integration of a waiting request; a shared
+    view does not, as the viewer may not have access to it."""
+    stops = turns.start(monkeypatch, Script(turns.tool))
+    assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+    [request] = turns.requests()
+    with get_session_with_current_tenant() as session:
+        session.get_one(
+            ChatSession, turns.chat_session_id
+        ).shared_status = ChatSessionSharedStatus.PUBLIC
+        session.commit()
+        name = session.get_one(Integration, request.integration_id).name
+
+        def app_names(is_shared: bool) -> list[str | None]:
+            detail = get_chat_session(
+                turns.chat_session_id,
+                is_shared=is_shared,
+                user=turns.user,
+                db_session=session,
+            )
+            return [
+                packet.obj.app_name
+                for packets in detail.packets
+                for packet in packets
+                if isinstance(packet.obj, ToolApprovalRequest)
+            ]
+
+        assert app_names(is_shared=False) == [name]
+        assert app_names(is_shared=True) == [None]
+
+
 def test_two_decided_roots_are_not_agents(
     turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two parked roots whose requests are decided wait to continue as
     roots; the status does not report them as active agents."""
     first, second = _park_both(turns, monkeypatch, Script(turns.tool))
-    # The roots stay parked: no decision continues them.
     monkeypatch.setattr(
         "onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages",
         MagicMock(),

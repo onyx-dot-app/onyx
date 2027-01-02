@@ -181,7 +181,6 @@ def test_deletion_stop_timeout_cancels_the_prune(
 ) -> None:
     _set_status(db_session, cc_pair, ConnectorCredentialPairStatus.DELETING)
     redis_connector = _queue_prune(db_session, cc_pair)
-    # The deletion beat already signaled stop, and its wait timed out.
     redis_connector.stop.set_fence(True)
     redis_connector.redis.set(redis_connector.stop.deadline_key, time.time() - 1)
 
@@ -263,7 +262,6 @@ def test_a_new_deletion_starts_its_own_wait(
     status: ConnectorCredentialPairStatus,
     keeps_the_wait: bool,
 ) -> None:
-    # A wait left by an earlier deletion, e.g. one resumed by older code.
     _set_status(db_session, cc_pair, status)
     redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
     redis_connector.stop.set_timeout()

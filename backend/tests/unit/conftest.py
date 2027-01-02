@@ -30,6 +30,8 @@ def _no_remote_catalog_fetch() -> Generator[None, None, None]:
     """
     from onyx.llm import model_catalog
 
+    # A preceding database test can populate the cache before this patch.
+    model_catalog.reset_remote_cache()
     with patch.object(
         model_catalog,
         "_fetch_provider_file",

@@ -13,15 +13,20 @@ import * as Yup from "yup";
 import { TextFormField } from "@/components/Field";
 import { toast } from "@opal/layouts";
 import { Spinner } from "@/components/Spinner";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
+import { useAuthTypeMetadata } from "@/lib/auth/hooks";
+import { showsForgotPassword } from "@/lib/auth/utils";
 import { useTranslations } from "next-intl";
 
 const ForgotPasswordPage: React.FC = () => {
   const t = useTranslations("auth");
   const tPlaceholders = useTranslations("common.placeholders");
   const [isWorking, setIsWorking] = useState(false);
+  const { authTypeMetadata, isLoading } = useAuthTypeMetadata();
 
-  if (!NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED) {
+  if (isLoading) {
+    return <Spinner />;
+  }
+  if (!showsForgotPassword(authTypeMetadata)) {
     redirect("/auth/login");
   }
 

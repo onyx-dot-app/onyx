@@ -16,10 +16,7 @@ import { useEscapeInterrupt } from "@/hooks/useEscapeInterrupt";
 type ChatSidePanelPlacement =
   | { reserve?: undefined; covers?: undefined; className?: string }
   | {
-      // Pixels the page beside the panel gives up to it while it is open:
-      // also the panel's width beside the page
       reserve: number;
-      // The panel fills the row, over the page
       covers: boolean;
       className?: undefined;
     };
@@ -31,23 +28,20 @@ type ChatSidePanelProps = ChatSidePanelPlacement & {
   // Moves focus into the panel when it opens; a host that places focus
   // itself turns this off
   focusOnOpen?: boolean;
-  // What the panel shows, such as its active tab. An element outside the
-  // panel that switches it becomes the element that closing focuses.
   shows?: string;
   children: ReactNode;
 };
 
-// Closed, beside the page, or over it
 type PanelShape = "closed" | "beside" | "covers";
 
 /**
- * A chat side panel (Sources, Files) that slides open. A closed panel is
- * inert and hidden once it has slid shut: not focusable and not announced.
+ * A chat side panel (Sources, Files). A closed panel is inert and hidden
+ * once it has shut: not focusable and not announced.
  * Escape in it calls `onEscape`, and closing returns focus to the element
  * that had it when the panel opened, or that last switched what it shows.
- * The width slides only on a change of shape (open, close, beside or over
- * the page); a change of width within a shape, such as the row's or a drag
- * of the edge, applies at once.
+ * The width slides on open, close and a switch to or from covering the
+ * page, at the sidebar's fold duration. A change of reserve alone, such as a
+ * window resize, applies in one frame.
  */
 export function ChatSidePanel({
   open,
@@ -135,13 +129,13 @@ export function ChatSidePanel({
           ? cn(
               "visible",
               sliding &&
-                "transition-[width] ease-in-out duration-300 motion-reduce:transition-none",
+                "transition-[width] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none",
               reserve === undefined && "w-100"
             )
           : cn(
               "w-0 invisible",
               sliding &&
-                "transition-[width,visibility] ease-in-out duration-300 motion-reduce:transition-none"
+                "transition-[width,visibility] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none"
             ),
         className
       )}
@@ -151,7 +145,20 @@ export function ChatSidePanel({
           : undefined
       }
     >
-      {children}
+      {reserve !== undefined ? (
+        // At the reserve's width and on the panel's end edge, so an open or
+        // close slide reveals the content instead of laying it out again on
+        // each frame. A slide to or from covering the page changes its width.
+        // The same element in each shape, so the content stays mounted.
+        <div
+          className="absolute inset-y-0 end-0"
+          style={{ width: covers ? "100%" : reserve }}
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
   if (reserve === undefined) return panel;
@@ -160,7 +167,7 @@ export function ChatSidePanel({
       className={cn(
         "h-full",
         sliding &&
-          "transition-[width] ease-in-out duration-300 motion-reduce:transition-none"
+          "transition-[width] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none"
       )}
       style={{ width: open ? reserve : 0 }}
     >

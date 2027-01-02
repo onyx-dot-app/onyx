@@ -143,7 +143,6 @@ describe("useUpload", () => {
   });
 
   it("stays silent when an in-flight attachment is removed before the transfer rejects", async () => {
-    // rejecting the transport promise mimics controller.abort()
     mockTransportResult = Promise.reject(new Error("aborted"));
 
     const { result } = renderHook(() => useUpload(), { wrapper });
@@ -154,7 +153,6 @@ describe("useUpload", () => {
     });
     expect(useUserFileStore.getState().tasksById["tmp-1"]).toBeUndefined();
 
-    // drain microtasks: catch sees no task → no toast
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });

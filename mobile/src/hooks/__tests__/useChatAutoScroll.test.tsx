@@ -221,7 +221,6 @@ describe("useChatAutoScroll", () => {
     // mid-animation scroll frames (still far from bottom) must NOT re-show the button
     act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(false);
-    // arriving at the bottom clears the guard, and following resumes on the next flush
     act(() => result.current.onScroll(scrollEvent(400)));
     scrollToEnd.mockClear();
     act(() => rerender({ enabled: true, contentSignature: "1" }));
@@ -259,8 +258,6 @@ describe("useChatAutoScroll", () => {
     expect(scrollToEnd).not.toHaveBeenCalled();
   });
 
-  // Re-enabling auto-scroll while at the bottom should catch up to the latest (and hide the button),
-  // not blindly hide a button that reflects real content grown below while auto-scroll was off.
   it("catches up to the bottom when auto-scroll is re-enabled while pinned", () => {
     const { result, rerender, scrollToEnd } = setup({
       enabled: false,

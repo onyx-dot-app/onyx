@@ -44,7 +44,6 @@ const F2 = indexRun({
   minutesAgo: 12,
   errorMsg: "Batch failure.",
 });
-// Open errors: two finished, and the newest run of all still running with errors.
 const E1 = indexRun({
   id: 201,
   status: "completed_with_errors",
@@ -67,7 +66,6 @@ const R1 = indexRun({ id: 301, status: "in_progress", minutesAgo: 1 });
 const S1 = indexRun({ id: 401, status: "success", minutesAgo: 15 });
 const C1 = indexRun({ id: 501, status: "canceled", minutesAgo: 18 });
 const Q1 = indexRun({ id: 601, status: "not_started", minutesAgo: 0 });
-// Resolved: a failure and a run whose errors were all closed.
 const RF = indexRun({
   id: 701,
   status: "failed",
@@ -162,8 +160,6 @@ async function toggleResolved(user: User) {
   await user.click(screen.getByRole("button", { name: /^Resolved$/ }));
 }
 
-// ── AC-1: levels ──────────────────────────────────────────────────────────
-
 describe("AC-1: six levels, Errors by default", () => {
   it.each<[string, ActivityScope]>([
     ["connector page", PAIR],
@@ -232,8 +228,6 @@ describe("AC-1: six levels, Errors by default", () => {
     expect(cardFor(Q1)).toBeNull();
   });
 });
-
-// ── AC-2 and AC-3: sections ───────────────────────────────────────────────
 
 describe("AC-2: sections in spec order", () => {
   it("AC-2: Errors lists N Failures then N Errors, newest first, the running run with errors last", async () => {
@@ -329,11 +323,8 @@ describe("AC-3: the Resolved toggle", () => {
   });
 });
 
-// ── AC-11: header counts ──────────────────────────────────────────────────
-
 describe("AC-11: header counts", () => {
   function expectCounts() {
-    // Open failures 2, open errors 3 (the running run with errors included).
     expect(screen.getAllByText("2", { exact: true }).length).toBeGreaterThan(0);
     expect(screen.getAllByText("3", { exact: true }).length).toBeGreaterThan(0);
   }
@@ -362,8 +353,6 @@ describe("AC-11: header counts", () => {
     expectCounts();
   });
 });
-
-// ── AC-7: Resolve all ─────────────────────────────────────────────────────
 
 async function openResolveAll(user: User) {
   const button = await screen.findByRole("button", { name: /^Resolve All$/ });
@@ -484,8 +473,6 @@ describe("AC-7: Resolve all on the Running level", () => {
   );
 });
 
-// ── AC-8: Connectors filter ───────────────────────────────────────────────
-
 describe("AC-8: Connectors filter", () => {
   const INBOX_FAILURE = indexRun({
     id: 901,
@@ -566,8 +553,6 @@ describe("AC-8: Connectors filter", () => {
     expect(request!.body?.cc_pair_ids).toEqual([SUPPORT_INBOX.id]);
   });
 });
-
-// ── Width ─────────────────────────────────────────────────────────────────
 
 describe("Side panel width", () => {
   it("is 400 px wide", async () => {
@@ -653,7 +638,6 @@ describe("AC-9: default visibility", () => {
 });
 
 // ── AC-10: empty state ────────────────────────────────────────────────────
-
 describe("AC-10: empty panel", () => {
   const LAST_HOUR = { since: minutesAgo(60), until: minutesAgo(-1) };
   const OLD = indexRun({
@@ -702,8 +686,6 @@ describe("AC-10: empty panel", () => {
     expect(screen.queryByText("Past Activities")).toBeNull();
   });
 });
-
-// ── Chart links (5.2) ─────────────────────────────────────────────────────
 
 function subtree(card: HTMLElement): HTMLElement[] {
   return [card, ...Array.from(card.querySelectorAll<HTMLElement>("*"))];

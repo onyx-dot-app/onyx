@@ -40,8 +40,9 @@ export interface QueryControllerValue {
   ) => Promise<void>;
   /** Re-run the current search query with updated server-side filters */
   refineSearch: (filters: BaseFilters) => Promise<void>;
-  /** Reset all state to initial values */
-  reset: () => void;
+  /** Reset all state to initial values. `appMode`, when given, becomes the
+   * idle mode where `setAppMode` would allow it. */
+  reset: (appMode?: AppMode) => void;
 }
 
 export const QueryControllerContext = createContext<QueryControllerValue>({

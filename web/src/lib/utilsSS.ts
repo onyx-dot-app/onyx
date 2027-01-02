@@ -23,7 +23,6 @@ export class UrlBuilder {
     try {
       this.url = new URL(baseUrl);
     } catch {
-      // Handle relative URLs by prepending a base
       this.url = new URL(baseUrl, "http://placeholder.com");
     }
   }
@@ -41,7 +40,6 @@ export class UrlBuilder {
   }
 
   toString(): string {
-    // Extract just the path and query parts for relative URLs
     if (this.url.origin === "http://placeholder.com") {
       return `${this.url.pathname}${this.url.search}`;
     }

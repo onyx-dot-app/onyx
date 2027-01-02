@@ -20,10 +20,6 @@ import {
 import type { MultiSelectFieldProps } from "../types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// MultiSelectField
-// ---------------------------------------------------------------------------
-
 /**
  * MultiSelectField — the multi-arity implementation behind the family's two
  * public components. Internal to Opal; app code uses `InputMultiSelect`
@@ -44,7 +40,7 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
 function MultiSelectField(props: MultiSelectFieldProps) {
   const autoId = useId();
   const fieldId = `multi-select-${autoId}`;
-  const disabled = useInputDisabled(props.disabled);
+  const disabled = useInputDisabled(props.disabled, props.readingAid);
   return (
     // Tab walks the rows from either trigger: the field keeps focus.
     <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
@@ -63,6 +59,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     variant = "primary",
     disabled = false,
     tooltip,
+    loading = false,
     icon,
     onClear,
     minRows,
@@ -91,8 +88,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     getTriggerProps,
   } = useDropdownContext();
 
-  // A button trigger has no input: its combobox element takes the focus
-  // and the keyboard.
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -186,7 +181,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
           onSelectOption(real);
         }
       } else if (selectedValues.has(option.value)) {
-        // A free-form tag's own row: toggle it off.
         onRemoveTag(option.value);
       }
       // Stay open for further picks; reset the filter.
@@ -203,7 +197,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     ]
   );
 
-  // The create row: commit the raw text as a free-form tag.
   const handleCreate = useCallback(
     (text: string) => {
       const trimmed = text.trim();
@@ -220,6 +213,8 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
 
   return (
     <TagField
+      // The field has applied the read-only region; `disabled` decides.
+      readingAid
       tags={showTags ? iconTags : []}
       onRemoveTag={onRemoveTag}
       readOnly={!typeIn}
@@ -237,6 +232,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
       variant={hasInvalidTag ? "error" : variant}
       disabled={disabled}
       tooltip={tooltip}
+      loading={loading}
       icon={icon}
       onClear={onClear}
       minRows={minRows}

@@ -51,8 +51,6 @@ _PLAN_CALLS_PER_SECOND: dict[ZoomPlanTier, dict[ZoomRateLimitTier, int]] = {
 # tune. Widening it would leave the counts unchanged and halve the real rate.
 _RATE_LIMIT_PERIOD_SECONDS = 1.0
 
-# rate_limit_builder sleeps 2 seconds by default and doubles from there, which
-# overshoots a window that always frees within one second.
 _PACING_POLL_SECONDS = 0.05
 
 # Zoom can send a Retry-After of an hour, so each sleep is capped and the
@@ -70,8 +68,6 @@ _MAX_NO_ANSWER_SLEEPS = 4
 # integrations spend from the same allowance.
 DEFAULT_RATE_LIMIT_SHARE = 0.5
 
-# A percent, not a fraction: the admin form's NumberInput sets no step, so
-# HTML's default of 1 marks 0.25 invalid.
 MIN_RATE_LIMIT_PERCENT = 1
 MAX_RATE_LIMIT_PERCENT = 100
 
@@ -90,7 +86,6 @@ class ZoomRateLimitSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     plan_tier: ZoomPlanTier = ZoomPlanTier.PRO
-    # A share of nothing divides by zero when the pacing window is worked out.
     share: float = Field(default=DEFAULT_RATE_LIMIT_SHARE, gt=0, le=1)
 
 
@@ -191,7 +186,6 @@ class ZoomRateLimiter:
     def _wait(
         self,
         description: str,
-        tier: ZoomRateLimitTier,
         kind: _RetryKind,
         sleeps_so_far: dict[_RetryKind, int],
         response: requests.Response | None,
@@ -203,10 +197,9 @@ class ZoomRateLimiter:
 
         sleep_seconds = _retry_sleep_seconds(response, sleeps_so_far[kind])
         logger.notice(
-            "Zoom %s for %s (%s tier). Waiting %.1fs before retrying.",
+            "Zoom %s for %s. Waiting %.1fs before retrying.",
             reason,
             description,
-            tier.value,
             sleep_seconds,
         )
         time.sleep(sleep_seconds)
@@ -219,17 +212,30 @@ class ZoomRateLimiter:
         tier: ZoomRateLimitTier,
         send: Callable[[], requests.Response],
     ) -> requests.Response:
+        return self._send_with_retries(
+            f"{description} ({tier.value} tier)", lambda: self._pacers[tier](send)
+        )
+
+    def call_unpaced(
+        self, description: str, send: Callable[[], requests.Response]
+    ) -> requests.Response:
+        """For a request to a host that is not Zoom's API, such as the storage
+        host of a transcript: the same retries, but no slot of the budget."""
+        return self._send_with_retries(description, send)
+
+    def _send_with_retries(
+        self, description: str, send: Callable[[], requests.Response]
+    ) -> requests.Response:
         # Counted per kind of answer, so a run of server errors does not spend
         # the patience a later 429 deserves, and the other way round.
         sleeps_so_far = dict.fromkeys(_RetryKind, 0)
 
         while True:
             try:
-                response = self._pacers[tier](send)
+                response = send()
             except _NO_ANSWER_ERRORS as e:
                 if not self._wait(
                     description,
-                    tier,
                     _RetryKind.NO_ANSWER,
                     sleeps_so_far,
                     None,
@@ -243,7 +249,6 @@ class ZoomRateLimiter:
                 break
             if not self._wait(
                 description,
-                tier,
                 kind,
                 sleeps_so_far,
                 response,

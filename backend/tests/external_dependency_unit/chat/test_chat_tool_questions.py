@@ -23,7 +23,10 @@ from onyx.chat.process_message import (
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import delete_messages_and_files_from_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.db.enums import (
+    QuestionAnsweredVia,
+    QuestionOutcome,
+)
 from onyx.db.models import ChatSession, QuestionRequest, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -43,6 +46,7 @@ from onyx.server.query_and_chat.chat_backend import (
 )
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
+    MessageOrigin,
     QuestionAnswersResponse,
     SendMessageRequest,
 )
@@ -50,12 +54,13 @@ from onyx.server.query_and_chat.streaming_models import (
     Packet,
     PacketObj,
 )
-from onyx.tools.constants import QUESTION_TOOL_NAMES, REQUEST_USER_INPUT_TOOL_NAME
+from onyx.tools.constants import REQUEST_USER_INPUT_TOOL_NAME
 from onyx.tools.tool_implementations.question.models import (
     MAX_QUESTIONS_BYTES,
     ToolQuestionAnswer,
 )
-from tests.external_dependency_unit.chat.test_wait_agents import (
+from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
+from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -134,15 +139,18 @@ class QuestionTurns:
         *,
         models: list[LLMOverride] | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> list[PacketObj]:
         """Send a message; returns the turn's packets."""
-        monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: {})
+        monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
         model = ScriptedLLM(asker.generate)
         monkeypatch.setattr(
             "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
         )
         request = SendMessageRequest(
-            message="Email the team", chat_session_id=self.chat_session_id
+            message="Email the team",
+            chat_session_id=self.chat_session_id,
+            origin=origin,
         )
         return [
             packet.obj
@@ -218,7 +226,9 @@ def _card(
     return ChatQuestionAnswersRequest(
         answers=[
             ToolQuestionAnswer(
-                question_id="scope", option_label=option_label, user_note=user_note
+                question_id="scope",
+                option_labels=[option_label] if option_label else [],
+                user_note=user_note,
             )
         ]
     )
@@ -250,6 +260,32 @@ def test_only_single_model_interactive_turns_offer_the_question_tool(
     )
 
 
+@pytest.mark.parametrize(
+    ("origin", "thread", "offered"),
+    [
+        (MessageOrigin.SLACKBOT, "1.0", True),
+        (MessageOrigin.SLACKBOT, None, False),
+        (MessageOrigin.DISCORDBOT, None, False),
+    ],
+    ids=["slack-thread", "slack-slash-command", "discord"],
+)
+def test_of_the_bots_only_slack_threads_offer_the_question_tool(
+    turns: QuestionTurns,
+    monkeypatch: pytest.MonkeyPatch,
+    origin: MessageOrigin,
+    thread: str | None,
+    offered: bool,
+) -> None:
+    """A question can take a reply, which needs a thread. Discord has no way to
+    answer."""
+    with get_session_with_current_tenant() as session:
+        session.get_one(ChatSession, turns.chat_session_id).slack_thread_id = thread
+        session.commit()
+    asker = Asker(calls=0)
+    turns.start(monkeypatch, asker, origin=origin)
+    assert asker.offered() is offered
+
+
 def test_a_card_answer_must_answer_each_question_with_its_options(
     turns: QuestionTurns, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -278,7 +314,7 @@ def test_a_complete_response_lists_the_questions_that_wait(
 ) -> None:
     """A non-streaming caller gets the waiting questions, as it gets the
     approval requests that wait."""
-    monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: {})
+    monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
     model = ScriptedLLM(Asker().generate)
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
@@ -323,7 +359,7 @@ def test_the_query_hook_processes_typed_answers(
         assert saved.answers == [
             {
                 "question_id": "scope",
-                "option_label": "Company",
+                "option_labels": ["Company"],
                 "user_note": "[redacted] Ana's phone is 555",
             }
         ]

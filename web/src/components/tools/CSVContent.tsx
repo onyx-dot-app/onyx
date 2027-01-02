@@ -1,5 +1,4 @@
 import { parseCsv } from "@/lib/csv";
-// CsvContent
 import { IconLoader } from "@opal/loaders";
 import React, { useState, useEffect } from "react";
 import {
@@ -27,17 +26,6 @@ const CsvContent: React.FC<ContentComponentProps> = ({
   // Keyed by file id; safe because chat file ids are unique.
   const cacheKey = fileDescriptor.id;
   const cached = csvCache.get(cacheKey);
-
-  useEffect(() => {
-    if (cached) {
-      setHeaders(cached.headers);
-      setData(cached.data);
-      setIsFetching(false);
-      return;
-    }
-
-    fetchCSV(fileDescriptor.id);
-  }, [fileDescriptor.id]);
 
   const fetchCSV = async (id: string) => {
     setIsFetching(true);
@@ -90,6 +78,17 @@ const CsvContent: React.FC<ContentComponentProps> = ({
       setIsFetching(false);
     }
   };
+
+  useEffect(() => {
+    if (cached) {
+      setHeaders(cached.headers);
+      setData(cached.data);
+      setIsFetching(false);
+      return;
+    }
+
+    fetchCSV(fileDescriptor.id);
+  }, [fileDescriptor.id]);
 
   if (isFetching) {
     return (

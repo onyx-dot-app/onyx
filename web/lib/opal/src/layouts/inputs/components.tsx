@@ -17,10 +17,7 @@ import {
   InputRowProvider,
   useRowHover,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 interface LabelProps extends WithoutStyles<
   Omit<React.LabelHTMLAttributes<HTMLLabelElement>, "htmlFor">
@@ -33,20 +30,17 @@ interface LabelProps extends WithoutStyles<
 }
 
 function Label({ label, disabled, ref, ...props }: LabelProps) {
+  const ancestorDims = useAncestorDims();
   return (
     <label
       ref={ref}
       className="opal-input-label"
       htmlFor={label}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       {...props}
     />
   );
 }
-
-// ---------------------------------------------------------------------------
-// InputRow
-// ---------------------------------------------------------------------------
 
 interface InputRowProps {
   withLabel: boolean;
@@ -86,10 +80,6 @@ function InputRow({
     </InputRowProvider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Shared types
-// ---------------------------------------------------------------------------
 
 interface InputLayoutProps {
   /**
@@ -143,12 +133,10 @@ function InputMessage({ error, warning, fieldName }: InputMessageProps) {
   return fieldName ? <FormikInputError name={fieldName} /> : null;
 }
 
-// ---------------------------------------------------------------------------
-// Vertical
-// ---------------------------------------------------------------------------
-
 interface VerticalProps extends InputLayoutProps {
   subDescription?: string | RichStr;
+  /** A small muted title, as on a row that shows a saved value. */
+  mutedTitle?: boolean;
   /**
    * Content at the right of the title row. Text or markdown renders as
    * secondary text; any other node renders as given, e.g. a button.
@@ -163,6 +151,7 @@ function Vertical({
   ref,
   children,
   subDescription,
+  mutedTitle = false,
   rightChildren,
   title,
   tag,
@@ -171,13 +160,17 @@ function Vertical({
   error,
   warning,
 }: VerticalProps) {
+  const ancestorDims = useAncestorDims();
   const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
 
+  const titleFont = mutedTitle ? "secondary-body" : "main-ui-action";
+  const titleColor = mutedTitle ? "text-03" : undefined;
   const titleRow = rightChildren ? (
     <ContentAction
-      font="main-ui-action"
+      font={titleFont}
+      titleColor={titleColor}
       title={title}
       description={description}
       suffix={suffix}
@@ -197,7 +190,8 @@ function Vertical({
     />
   ) : (
     <Content
-      font="main-ui-action"
+      font={titleFont}
+      titleColor={titleColor}
       title={title}
       description={description}
       suffix={suffix}
@@ -211,8 +205,7 @@ function Vertical({
       gap={1}
       alignItems="start"
       className="opal-input-layout"
-      data-disabled={disabled || undefined}
-      // The row's hover opens the input's tooltip (`disabledTooltip`).
+      data-disabled={(disabled && !ancestorDims) || undefined}
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
     >
@@ -241,10 +234,6 @@ function Vertical({
     </InputRow>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Horizontal
-// ---------------------------------------------------------------------------
 
 interface HorizontalProps extends InputLayoutProps {
   /** Align input to the center (middle) of the label/description. */
@@ -283,6 +272,7 @@ function Horizontal({
   error,
   warning,
 }: HorizontalProps) {
+  const ancestorDims = useAncestorDims();
   const rowHover = useRowHover();
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
@@ -293,8 +283,7 @@ function Horizontal({
       gap={1}
       alignItems="start"
       className="opal-input-layout"
-      data-disabled={disabled || undefined}
-      // The row's hover opens the input's tooltip (`disabledTooltip`).
+      data-disabled={(disabled && !ancestorDims) || undefined}
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
     >
@@ -329,10 +318,6 @@ function Horizontal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// FormikInputError
-// ---------------------------------------------------------------------------
-
 interface FormikInputErrorProps {
   name: string;
 }
@@ -365,10 +350,6 @@ function FormikInputErrorInner({ name }: FormikInputErrorProps) {
   else return null;
 }
 
-// ---------------------------------------------------------------------------
-// InputErrorText
-// ---------------------------------------------------------------------------
-
 type InputErrorType = "error" | "warning";
 
 interface InputErrorTextProps {
@@ -399,17 +380,9 @@ function InputErrorText({
   );
 }
 
-// ---------------------------------------------------------------------------
-// InputDivider
-// ---------------------------------------------------------------------------
-
 function InputDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
-
-// ---------------------------------------------------------------------------
-// InputPadder
-// ---------------------------------------------------------------------------
 
 type InputPadderProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   ref?: React.Ref<HTMLDivElement>;
@@ -419,9 +392,17 @@ function InputPadder({ ref, ...props }: InputPadderProps) {
   return <div ref={ref} {...props} className="p-2 w-full" />;
 }
 
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
+type InputColumnsProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
+  ref?: React.Ref<HTMLDivElement>;
+};
+
+/**
+ * Vertical inputs side by side: each child is a column of equal width, 0.25rem
+ * from the next, with the titles on one line.
+ */
+function InputColumns({ ref, ...props }: InputColumnsProps) {
+  return <div ref={ref} {...props} className="opal-input-columns" />;
+}
 
 export {
   Label,
@@ -438,4 +419,6 @@ export {
   InputDivider,
   InputPadder,
   type InputPadderProps,
+  InputColumns,
+  type InputColumnsProps,
 };

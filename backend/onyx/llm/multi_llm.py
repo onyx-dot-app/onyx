@@ -1,13 +1,17 @@
 import copy
+import hashlib
 import json
 import math
 import os
+import re
+import string
 import time
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast, get_type_hints
 
+import httpx
 from pydantic import BaseModel, JsonValue, TypeAdapter
 from readerwriterlock import rwlock
 
@@ -24,29 +28,34 @@ from onyx.configs.model_configs import (
 )
 from onyx.llm.api_surfaces import (
     OPENAI_COMPATIBLE_SURFACES,
+    UNVERSIONED_BASE_PROVIDERS,
     LlmApiSurface,
     resolve_api_surface,
+    uses_anthropic_messages_route,
 )
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
-    cancellation_scope,
     check_cancelled,
-    current_cancellation,
+    generation_scope,
     isolated_context,
+    wait_before_retry,
 )
-from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
-from onyx.llm.cost import compute_cost_cents
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
+    is_injectable_env_key,
     map_custom_config_to_model_kwargs,
 )
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
+    litellm_exception_to_error_msg,
     litellm_exception_to_safe_error,
+    rejects_image_input,
 )
 from onyx.llm.interfaces import (
     LLM,
@@ -58,15 +67,20 @@ from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
     PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
+    anthropic_identity_binds_thinking_to_conversation,
     anthropic_identity_is_always_thinking,
+    anthropic_identity_streams_tool_input_eagerly,
     anthropic_identity_turns_thinking_off_between_tools,
     anthropic_omits_sampling_params,
     anthropic_supports_thinking,
     anthropic_uses_adaptive_thinking,
+    bedrock_hosts_openai_gpt,
     find_model_obj,
     gemini_lowest_thinking_level_is_low,
     get_model_map,
+    glm_lowest_reasoning_level_is_low,
     is_claude_model,
+    is_mistral_family_name,
     is_true_openai_model,
     model_is_reasoning_model,
     model_prefers_auto_tool_choice,
@@ -75,6 +89,7 @@ from onyx.llm.model_capabilities import (
     openai_chat_variant_rejects_reasoning,
     openai_model_rejects_reasoning_effort,
     openai_model_supports_reasoning_none,
+    qwen_highest_effort_is_xhigh,
     resolve_reasoning_param_style,
 )
 from onyx.llm.model_capabilities import (
@@ -119,7 +134,10 @@ from onyx.llm.prompt_cache.providers.openai import (
     without_cache_breakpoint_flags,
 )
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
-from onyx.llm.well_known_providers.constants import VERTEX_LOCATION_KWARG
+from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
+    VERTEX_LOCATION_KWARG,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import (
     llm_generation_span,
@@ -131,9 +149,8 @@ from onyx.tracing.llm_utils import (
 from onyx.utils.encryption import mask_env_value_for_logging
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
+from onyx.utils.retry_after import parse_retry_after_seconds
 
-# OpenAI reasoning effort mapping
-# Note: OpenAI API does not support "auto" - valid values are: none, minimal, low, medium, high, xhigh
 OPENAI_REASONING_EFFORT: dict[ReasoningEffort, str] = {
     ReasoningEffort.AUTO: "medium",  # Default to medium when auto is requested
     ReasoningEffort.OFF: "none",
@@ -179,9 +196,6 @@ if TYPE_CHECKING:
     from litellm import ModelResponse as LiteLLMModelResponse
     from litellm.exceptions import BadRequestError
 
-
-LEGACY_MAX_TOKENS_KWARG = "max_tokens"
-STANDARD_MAX_TOKENS_KWARG = "max_completion_tokens"
 
 # Azure api-versions that route to the modern /openai/v1/* surface. Mirrors
 # LiteLLM's BaseAzureLLM._is_azure_v1_api_version.
@@ -369,36 +383,6 @@ def _event_with_request_params(
     )
 
 
-class _DeadlineCancellationSignal(CancellationSignal):
-    def __init__(self, parent: CancellationSignal, timeout: float) -> None:
-        super().__init__()
-        self.parent = parent
-        self.deadline = time.monotonic() + timeout
-
-    def check(self) -> None:
-        self.parent.check()
-        if time.monotonic() >= self.deadline:
-            raise LLMTimeoutError("Model generation exceeded its total timeout")
-        super().check()
-
-
-@contextmanager
-def _generation_scope(context: GenerationContext) -> Iterator[CancellationSignal]:
-    parent = context.cancellation or current_cancellation() or CancellationSignal()
-    if context.total_timeout_s is None:
-        with cancellation_scope(parent):
-            parent.check()
-            yield parent
-        return
-    signal = _DeadlineCancellationSignal(parent, context.total_timeout_s)
-    with (
-        parent.on_cancel(lambda: signal.cancel(parent.reason or "requested")),
-        cancellation_scope(signal),
-    ):
-        parent.check()
-        yield signal
-
-
 @contextmanager
 def _provider_scope(
     context: GenerationContext, llm: LLM
@@ -407,7 +391,7 @@ def _provider_scope(
     from openai import APIError
 
     try:
-        with _generation_scope(context) as signal:
+        with generation_scope(context) as signal:
             yield signal
     except ContextWindowExceededError as error:
         raise LLMContextLimitError("Model input exceeds its context limit") from error
@@ -416,9 +400,11 @@ def _provider_scope(
     except RateLimitError as error:
         raise LLMRateLimitError(str(error)) from error
     except APIError as error:
-        # LiteLLM provider exceptions share the OpenAI SDK base class.
         info = litellm_exception_to_safe_error(error, llm)
-        raise ClassifiedLLMError(
+        error_type = (
+            LLMImageInputError if rejects_image_input(error) else ClassifiedLLMError
+        )
+        raise error_type(
             client_error_msg=info.message,
             error_code=info.error_code,
             is_retryable=info.is_retryable,
@@ -452,6 +438,44 @@ def _as_onyx_llm_error(error: Exception) -> Exception:
         return error
     mapped.__cause__ = cause
     return mapped
+
+
+# The wait before the retry after a rate limit, when the provider gives no
+# Retry-After: it doubles on each attempt. No wait is longer than the cap.
+RATE_LIMIT_BACKOFF_BASE_S = 2.0
+RATE_LIMIT_BACKOFF_MAX_S = 30.0
+
+
+def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
+    """The provider's Retry-After in seconds, or an exponential backoff."""
+    import httpx
+    from litellm.exceptions import RateLimitError
+
+    cause = rate_limit.__cause__
+    retry_after: str | None = None
+    if isinstance(cause, RateLimitError):
+        if isinstance(cause.response, httpx.Response):
+            retry_after = cause.response.headers.get("retry-after")
+        # Some LiteLLM mappings (Anthropic) raise without the provider
+        # response and set its headers on this attribute only.
+        provider_headers = getattr(  # ods: ignore[getattr]
+            cause, "litellm_response_headers", None
+        )
+        if retry_after is None and isinstance(provider_headers, Mapping):
+            retry_after = httpx.Headers(provider_headers).get("retry-after")
+    delay = parse_retry_after_seconds(retry_after)
+    if delay is None:
+        delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
+    return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
+
+
+def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
+    """A 429 for an exhausted quota fails the same way on each try."""
+    # A display override of the message must not hide the quota code.
+    code = litellm_exception_to_error_msg(
+        rate_limit, None, custom_error_msg_mappings=None
+    )[1]
+    return code == "BUDGET_EXCEEDED"
 
 
 def _consume_stream_until_deadline[T](stream: Iterable[T], deadline: float) -> list[T]:
@@ -519,12 +543,42 @@ def _normalize_content(raw: JsonValue) -> str:
     return str(raw)
 
 
+# A bound thinking block whose earlier messages changed fails the request
+# unless it is dropped. Anthropic takes the setting only under the beta header.
+_DROP_MISMATCHED_THINKING = {"prefix_mismatch_behavior": "drop_block"}
+_THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+_ANTHROPIC_BETA_HEADER = "anthropic-beta"
+
+
+def _with_anthropic_beta(headers: JsonValue, beta: str) -> dict[str, JsonValue]:
+    if not isinstance(headers, dict):
+        raise ValueError("Provider headers must be a JSON object")
+    betas = [
+        value.strip()
+        for value in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
+        if value.strip()
+    ]
+    if beta not in betas:
+        betas.append(beta)
+    return {**headers, _ANTHROPIC_BETA_HEADER: ",".join(betas)}
+
+
 # Providers not in this set forward the unknown `thinking_blocks` key verbatim,
 # so strip it for them.
 _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.BEDROCK,
     LlmProviderNames.BEDROCK_CONVERSE,
+    LlmProviderNames.VERTEX_AI,
+}
+
+# The Claude platforms whose Messages API takes `eager_input_streaming` on a
+# tool of a model that supports it: the Claude API, Bedrock, Vertex AI and
+# Azure AI Foundry. Gateways that serve the Messages API are left out.
+# Bedrock's Converse route drops the field.
+_EAGER_INPUT_STREAMING_PROVIDERS = {
+    LlmProviderNames.ANTHROPIC,
+    LlmProviderNames.BEDROCK,
     LlmProviderNames.VERTEX_AI,
 }
 
@@ -562,7 +616,6 @@ def _strip_tool_content_from_messages(
         tool_calls = msg.get("tool_calls")
 
         if role == "assistant" and tool_calls:
-            # Convert structured tool calls to text representation
             tool_call_lines = []
             calls = _PROVIDER_TOOL_CALLS.validate_python(tool_calls)
             for call in calls:
@@ -586,9 +639,20 @@ def _strip_tool_content_from_messages(
             result.append(new_msg)
 
         elif role == "tool":
-            # Convert tool response to user message with text content
             tool_call_id = msg.get("tool_call_id", "")
-            content = _normalize_content(msg.get("content"))
+            raw_content = msg.get("content")
+            parts = raw_content if isinstance(raw_content, list) else []
+            # The images of a tool result stay, after its text.
+            images: list[JsonValue] = [
+                part
+                for part in parts
+                if isinstance(part, dict) and part.get("type") == "image_url"
+            ]
+            content = _normalize_content(
+                [part for part in parts if part not in images]
+                if isinstance(raw_content, list)
+                else raw_content
+            )
             tool_result_text = f"[Tool Result] id={tool_call_id}\n{content}"
             # Merge into previous user message if it is also a converted
             # tool result to avoid consecutive user messages (Bedrock requires
@@ -601,7 +665,29 @@ def _strip_tool_content_from_messages(
                 and result[-1]["role"] == "user"
                 and "[Tool Result]" in previous_content
             ):
-                result[-1]["content"] = previous_content + "\n\n" + tool_result_text
+                previous = result[-1]["content"]
+                if isinstance(previous, str) and not images:
+                    result[-1]["content"] = previous + "\n\n" + tool_result_text
+                else:
+                    result[-1]["content"] = [
+                        *(
+                            previous
+                            if isinstance(previous, list)
+                            else [{"type": "text", "text": previous}]
+                        ),
+                        {"type": "text", "text": "\n\n" + tool_result_text},
+                        *images,
+                    ]
+            elif images:
+                result.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": tool_result_text},
+                            *images,
+                        ],
+                    }
+                )
             else:
                 result.append({"role": "user", "content": tool_result_text})
 
@@ -633,22 +719,78 @@ def _fix_tool_user_message_ordering(
     return result
 
 
-_MISTRAL_FAMILY_MARKERS: frozenset[str] = frozenset(
-    prefix for prefix, vendor in MODEL_PREFIX_TO_VENDOR.items() if vendor == "mistral"
-)
+_MISTRAL_TOOL_CALL_ID = re.compile(r"[a-zA-Z0-9]{9}")
+_MISTRAL_TOOL_CALL_ID_ALPHABET = string.ascii_letters + string.digits
 
 
-def _is_mistral_family_name(identity_names: list[str]) -> bool:
-    """Whether any model/deployment identity name looks like a Mistral-family
-    model (mistral, mixtral, codestral, ...). The provider name alone is not
-    enough: Mistral models are frequently served behind Azure or
-    OpenAI-compatible endpoints (e.g. vLLM), where only the configured names
-    carry the signal."""
-    return any(
-        marker in name.lower()
-        for name in identity_names
-        for marker in _MISTRAL_FAMILY_MARKERS
+def _mistral_tool_call_id(original: str, attempt: int) -> str:
+    value = int.from_bytes(
+        hashlib.sha256(f"{attempt}:{original}".encode()).digest(), "big"
     )
+    chars: list[str] = []
+    for _ in range(9):
+        value, index = divmod(value, len(_MISTRAL_TOOL_CALL_ID_ALPHABET))
+        chars.append(_MISTRAL_TOOL_CALL_ID_ALPHABET[index])
+    return "".join(chars)
+
+
+def _normalize_mistral_tool_call_ids(
+    messages: list[dict[str, JsonValue]],
+) -> list[dict[str, JsonValue]]:
+    """Map tool call IDs that Mistral rejects to 9-character alphanumeric IDs.
+
+    History can hold IDs from another provider (a chat that switched models)
+    or IDs that Onyx made. The mapping depends only on the IDs in the request,
+    so tool calls and their results stay paired and the prompt prefix stays
+    stable between turns.
+    """
+    originals: list[str] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        if isinstance(tool_calls, list):
+            for call in tool_calls:
+                call_id = call.get("id") if isinstance(call, dict) else None
+                if isinstance(call_id, str):
+                    originals.append(call_id)
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_call_id, str):
+            originals.append(tool_call_id)
+
+    taken = {
+        call_id for call_id in originals if _MISTRAL_TOOL_CALL_ID.fullmatch(call_id)
+    }
+    mapping: dict[str, str] = {}
+    for call_id in originals:
+        if call_id in taken or call_id in mapping:
+            continue
+        attempt = 0
+        new_id = _mistral_tool_call_id(call_id, attempt)
+        while new_id in taken:
+            attempt += 1
+            new_id = _mistral_tool_call_id(call_id, attempt)
+        taken.add(new_id)
+        mapping[call_id] = new_id
+    if not mapping:
+        return messages
+
+    def remap_call(call: JsonValue) -> JsonValue:
+        if not isinstance(call, dict):
+            return call
+        call_id = call.get("id")
+        if not isinstance(call_id, str) or call_id not in mapping:
+            return call
+        return {**call, "id": mapping[call_id]}
+
+    result: list[dict[str, JsonValue]] = []
+    for msg in messages:
+        tool_calls = msg.get("tool_calls")
+        tool_call_id = msg.get("tool_call_id")
+        if isinstance(tool_calls, list):
+            msg = {**msg, "tool_calls": [remap_call(call) for call in tool_calls]}
+        if isinstance(tool_call_id, str) and tool_call_id in mapping:
+            msg = {**msg, "tool_call_id": mapping[tool_call_id]}
+        result.append(msg)
+    return result
 
 
 _JSON_SCHEMA_LITERAL_KEYS = frozenset({"const", "default", "enum", "examples"})
@@ -814,6 +956,28 @@ def _warn_dropped_env_only_keys(
     )
 
 
+def prepare_request_messages(
+    request: GenerationRequest, config: LLMConfig
+) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
+    messages, request_prefix = serialize_request(request, config)
+    # request_prefix counts the request's messages, which cache_split_stats
+    # walks. cacheable_prefix counts the provider messages; it is smaller
+    # when the leading system messages are merged into one.
+    cacheable_prefix = request_prefix
+    if not get_provider_adapter(config).caches_leading_system_messages_separately():
+        messages, cacheable_prefix = merge_leading_system_messages(
+            messages, cacheable_prefix
+        )
+    if cacheable_prefix:
+        messages = process_with_prompt_cache(
+            llm_config=config,
+            cacheable_prefix=messages[:cacheable_prefix],
+            suffix=messages[cacheable_prefix:],
+            continuation=False,
+        )
+    return messages, cache_split_stats(request, request_prefix)
+
+
 class LitellmLLM(LLM):
     """Generate assistant messages and expose provider responses for gateways."""
 
@@ -826,6 +990,7 @@ class LitellmLLM(LLM):
         api_base: str | None = None,
         api_version: str | None = None,
         deployment_name: str | None = None,
+        base_model: str | None = None,
         custom_llm_provider: str | None = None,
         temperature: float | None = None,
         custom_config: dict[str, str] | None = None,
@@ -850,6 +1015,7 @@ class LitellmLLM(LLM):
         self._model_configuration_id = model_configuration_id
         self._api_key = api_key
         self._deployment_name = deployment_name
+        self._base_model = base_model
         self._api_base = api_base
         self._api_version = api_version
         self._custom_llm_provider = custom_llm_provider
@@ -863,8 +1029,10 @@ class LitellmLLM(LLM):
         self._supports_reasoning = supports_reasoning
 
         self._api_surface = resolve_api_surface(model_provider, custom_config)
+        self._anthropic_messages_route = uses_anthropic_messages_route(
+            model_provider, custom_config, deployment_name or model_name
+        )
 
-        # Create a dictionary for model-specific arguments if it's None
         model_kwargs = dict(model_kwargs or {})
 
         custom_config_mapping = map_custom_config_to_model_kwargs(
@@ -877,13 +1045,26 @@ class LitellmLLM(LLM):
         # Keys with no LiteLLM kwarg equivalent. Injected into os.environ during
         # the call on deployments that allow it; dropped (with a warning at call
         # time) otherwise. UI-only form-state keys are neither injected nor
-        # warned about.
-        self._env_only_custom_config: dict[str, str] = {
+        # warned about. Only provider credential names are ever injected.
+        env_only_custom_config = {
             k: v
             for k, v in (custom_config or {}).items()
             if k not in custom_config_mapping.consumed_keys
             and k not in UI_ONLY_CONFIG_KEYS
         }
+        self._env_only_custom_config: dict[str, str] = {
+            k: v for k, v in env_only_custom_config.items() if is_injectable_env_key(k)
+        }
+        refused_env_keys = sorted(
+            env_only_custom_config.keys() - self._env_only_custom_config.keys()
+        )
+        if refused_env_keys:
+            logger.warning(
+                "Ignoring custom_config key(s) for provider %s that may not be "
+                "set as environment variables: %s",
+                model_provider,
+                refused_env_keys,
+            )
 
         # LM Studio: LiteLLM defaults to "fake-api-key" when no key is provided,
         # which LM Studio rejects. Ensure we always pass an explicit key (or empty
@@ -915,7 +1096,12 @@ class LitellmLLM(LLM):
                 model_kwargs.setdefault("api_key", "not-needed")
             if self._api_base is not None:
                 base = self._api_base.rstrip("/")
-                self._api_base = base if base.endswith("/v1") else f"{base}/v1"
+                if (
+                    not base.endswith("/v1")
+                    and model_provider not in UNVERSIONED_BASE_PROVIDERS
+                ):
+                    base = f"{base}/v1"
+                self._api_base = base
                 model_kwargs["api_base"] = self._api_base
         elif self._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES:
             # Base stays bare; LiteLLM appends /v1/messages itself.
@@ -923,7 +1109,6 @@ class LitellmLLM(LLM):
             if self._api_base is not None:
                 self._api_base = self._api_base.rstrip("/")
 
-        # This is needed for Ollama to do proper function calling
         if model_provider == LlmProviderNames.OLLAMA_CHAT and api_base is not None:
             model_kwargs["api_base"] = api_base
         # Deployment config merges under anything already in model_kwargs, so a
@@ -939,10 +1124,17 @@ class LitellmLLM(LLM):
             )
 
         self._model_kwargs = copy.deepcopy(model_kwargs)
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            sends_to_configured_base_url,
+        )
+
+        self._guards_requests = bool(self._api_base) or sends_to_configured_base_url(
+            model_kwargs
+        )
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()
             identities: list[str] = resolve_model_identity_names(
-                model_name, deployment_name
+                model_name, deployment_name, base_model
             )
             known: list[dict[str, Any] | None] = [
                 find_model_obj(model_map, model_provider, name) for name in identities
@@ -979,42 +1171,22 @@ class LitellmLLM(LLM):
         2. The API key is one of Onyx's managed default keys
         """
 
-        from onyx.server.usage_limits import is_usage_limits_enabled
+        # Imported here to avoid circular imports.
+        from onyx.server.usage_limits import record_managed_llm_cost
 
-        if not is_usage_limits_enabled():
-            return
-
-        from onyx.server.usage_limits import is_onyx_managed_api_key
-
-        if not is_onyx_managed_api_key(self._api_key):
-            return
-        # Import here to avoid circular imports
-        from onyx.db.engine.sql_engine import get_session_with_current_tenant
-        from onyx.db.usage import UsageType, increment_usage
-
-        provider = self._custom_llm_provider or self._model_provider
-
-        try:
-            with get_session_with_current_tenant() as db_session:
-                input_cents, output_cents = compute_cost_cents(
-                    model=self._model_version,
-                    served_model=routed_model,
-                    provider=provider,
-                    model_configuration_id=self._model_configuration_id,
-                    prompt_tokens=usage.prompt_tokens,
-                    completion_tokens=usage.completion_tokens,
-                    cache_read_tokens=usage.cache_read_input_tokens,
-                    cache_creation_tokens=usage.cache_creation_input_tokens,
-                    db_session=db_session,
-                )
-                cost_cents = input_cents + output_cents
-                if cost_cents <= 0:
-                    return
-                increment_usage(db_session, UsageType.LLM_COST, cost_cents)
-                db_session.commit()
-        except Exception as e:
-            # Log but don't fail the LLM call if tracking fails
-            logger.warning("Failed to track LLM cost: %s", e)
+        record_managed_llm_cost(
+            key_provider=self._model_provider,
+            api_key=self._api_key,
+            custom_config=self._custom_config,
+            cost_provider=self._custom_llm_provider or self._model_provider,
+            model=self._model_version,
+            served_model=routed_model or self.config.catalog_model,
+            model_configuration_id=self._model_configuration_id,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_input_tokens,
+            cache_creation_tokens=usage.cache_creation_input_tokens,
+        )
 
     def _completion(
         self,
@@ -1038,6 +1210,7 @@ class LitellmLLM(LLM):
         from litellm.exceptions import BadRequestError
 
         from onyx.llm.litellm_singleton import litellm
+        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
 
         # One snapshot of the setting for the whole call. A caller that made a
         # decision on it (invoke's stream choice) passes its own value so the
@@ -1045,11 +1218,10 @@ class LitellmLLM(LLM):
         if env_injection_enabled is None:
             env_injection_enabled = _env_injection_enabled()
 
-        #########################
-        # Flags that modify the final arguments
-        #########################
         model_identity_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         is_claude = is_claude_model(model_identity_names)
         uses_adaptive_thinking = any(
@@ -1067,8 +1239,6 @@ class LitellmLLM(LLM):
                 for name in model_identity_names
             )
         )
-        # All OpenAI models will use responses API for consistency
-        # Responses API is needed to get reasoning packets from OpenAI models
         is_openai_model = any(
             is_true_openai_model(self.config.model_provider, name)
             for name in model_identity_names
@@ -1088,7 +1258,6 @@ class LitellmLLM(LLM):
         # Kwargs the provider requires, which the retry ladder must never strip.
         required_kwarg_keys: frozenset[str] = frozenset()
 
-        # Model name
         is_openai_compatible_proxy = self._api_surface in OPENAI_COMPATIBLE_SURFACES
         model_provider = (
             f"{self.config.model_provider}/responses"
@@ -1098,7 +1267,6 @@ class LitellmLLM(LLM):
 
         model_bare = self.config.deployment_name or self.config.model_name
         if self._api_surface is LlmApiSurface.OPENAI_RESPONSES:
-            # Drives LiteLLM's completions -> responses bridge.
             model = f"responses/{model_bare}"
         elif self._api_surface is not None:
             model = model_bare
@@ -1129,21 +1297,23 @@ class LitellmLLM(LLM):
         ):
             tools = None
 
-        # If no tools are provided, tool_choice should be None
         if not tools:
             tool_choice = None
 
         # Temperature
         # Some models (e.g. Claude Opus 4.7/4.8) reject a non-default
-        # temperature with a 400 invalid_request_error. For those models we
-        # must omit the param entirely.
+        # temperature with a 400 invalid_request_error, and Bedrock's Converse
+        # rejects the field at any value for GPT-5+. For those models we must
+        # omit the param entirely.
         # LiteLLM's drop_params is not reliable here because the upstream
         # provider config can still claim the param is supported.
         # https://github.com/BerriAI/litellm/issues/26444
         # TODO(acaprau): Consider removing this once the above is resolved,
         # although this assumes users have upgraded their litellm if relevant.
         omits_sampling_params = any(
-            anthropic_omits_sampling_params(name) for name in model_identity_names
+            anthropic_omits_sampling_params(name)
+            or bedrock_hosts_openai_gpt(self.config.model_provider, name)
+            for name in model_identity_names
         )
         if not omits_sampling_params:
             optional_kwargs["temperature"] = 1 if is_reasoning else self._temperature
@@ -1203,6 +1373,7 @@ class LitellmLLM(LLM):
             model_identity_names,
             self._api_surface,
         )
+        drops_mismatched_thinking = False
 
         # Always-thinking Claude models accept no off spelling, so off there
         # means the least reasoning they take rather than the API's default.
@@ -1218,6 +1389,7 @@ class LitellmLLM(LLM):
             and reasoning_style is ReasoningParamStyle.LITELLM_EFFORT
             and any(
                 gemini_lowest_thinking_level_is_low(name)
+                or glm_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):
@@ -1233,11 +1405,8 @@ class LitellmLLM(LLM):
             )
         )
 
-        # Note, there is a reasoning_effort parameter in LiteLLM but it is completely jank and does not work for any
-        # of the major providers. Not setting it sets it to OFF.
         if (
             is_reasoning
-            # The default of this parameter not set is surprisingly not the equivalent of an Auto but is actually Off
             and (
                 reasoning_effort != ReasoningEffort.OFF or sends_explicit_reasoning_none
             )
@@ -1291,7 +1460,21 @@ class LitellmLLM(LLM):
                     optional_kwargs["output_config"] = {
                         "effort": ANTHROPIC_ADAPTIVE_REASONING_EFFORT[reasoning_effort],
                     }
-                    optional_kwargs["thinking"] = {"type": "adaptive"}
+                    drops_mismatched_thinking = (
+                        self.config.model_provider == LlmProviderNames.ANTHROPIC
+                        and anthropic_identity_binds_thinking_to_conversation(
+                            model_identity_names
+                        )
+                    )
+                    # Newer Claude models hide both summaries and tool progress by default.
+                    optional_kwargs["thinking"] = {
+                        "type": "adaptive",
+                        "display": "summarized",
+                    }
+                    if drops_mismatched_thinking:
+                        optional_kwargs["thinking"]["block_binding"] = (
+                            _DROP_MISMATCHED_THINKING
+                        )
                 else:
                     budget_tokens: int | None = ANTHROPIC_REASONING_EFFORT_BUDGET.get(
                         reasoning_effort
@@ -1320,8 +1503,18 @@ class LitellmLLM(LLM):
                             )
 
             else:
-                # Hope for the best from LiteLLM
-                if reasoning_effort in [
+                if (
+                    reasoning_effort in (ReasoningEffort.HIGH, ReasoningEffort.XHIGH)
+                    and is_openai_compatible_proxy
+                    and any(
+                        qwen_highest_effort_is_xhigh(name)
+                        for name in model_identity_names
+                    )
+                ):
+                    # Only for endpoints that pass the effort on unchanged:
+                    # LiteLLM turns xhigh into no thinking for Ollama.
+                    optional_kwargs["reasoning_effort"] = ReasoningEffort.XHIGH.value
+                elif reasoning_effort in [
                     ReasoningEffort.LOW,
                     ReasoningEffort.MEDIUM,
                     ReasoningEffort.HIGH,
@@ -1414,12 +1607,12 @@ class LitellmLLM(LLM):
             optional_kwargs["thinking"] = {"type": off_type}
 
         if tools:
-            # OpenAI will error if parallel_tool_calls is True and tools are not specified
             optional_kwargs["parallel_tool_calls"] = parallel_tool_calls
 
         if structured_response_format:
             optional_kwargs["response_format"] = structured_response_format
 
+        allowed_openai_params: list[JsonValue] = []
         if not (is_claude or is_ollama or is_mistral) or is_openai_compatible_proxy:
             # Litellm bug: tool_choice is dropped silently if not specified here for OpenAI
             # However, this param breaks Anthropic and Mistral models,
@@ -1427,19 +1620,35 @@ class LitellmLLM(LLM):
             # routed through Bifrost's OpenAI-compatible endpoint.
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
-            optional_kwargs["allowed_openai_params"] = ["tool_choice"]
-            # drop_params removes reasoning_effort for any model LiteLLM does
-            # not list as a reasoning model, e.g. Gemini behind a gateway.
+            allowed_openai_params.append("tool_choice")
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
-                optional_kwargs["allowed_openai_params"].append("reasoning_effort")
+                allowed_openai_params.append("reasoning_effort")
+        if "thinking" in optional_kwargs:
+            # Thinking support follows the model's identity. LiteLLM checks the
+            # routed name, and drops thinking for an aliased deployment.
+            allowed_openai_params.append("thinking")
+        if allowed_openai_params:
+            optional_kwargs["allowed_openai_params"] = allowed_openai_params
 
-        # Passthrough kwargs
+        # LiteLLM's Anthropic transforms judge the model behind an aliased
+        # deployment by base_model, as they judge the model's own name.
+        if (
+            self.config.model_provider == LlmProviderNames.ANTHROPIC
+            and self.config.base_model
+            and model_identity_names == [self.config.base_model]
+        ):
+            optional_kwargs["base_model"] = self.config.base_model
+
         passthrough_kwargs = build_litellm_passthrough_kwargs(
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
 
-        # Match LiteLLM's api_base-over-base_url precedence, including custom config.
+        if drops_mismatched_thinking:
+            passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
+                passthrough_kwargs.get("extra_headers") or {}, _THINKING_BINDING_BETA
+            )
+
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of
         # the encrypted-reasoning entry, and joins the retry ladder with it.
@@ -1511,7 +1720,7 @@ class LitellmLLM(LLM):
                 is_claude
                 and (
                     self._model_provider in _THINKING_BLOCK_PROVIDERS
-                    or self._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES
+                    or self._anthropic_messages_route
                 )
             ):
                 unreplayable.add("thinking_blocks")
@@ -1543,10 +1752,11 @@ class LitellmLLM(LLM):
             is_mistral_model = (
                 is_mistral
                 or self._custom_llm_provider == LlmProviderNames.MISTRAL
-                or _is_mistral_family_name(model_identity_names)
+                or is_mistral_family_name(model_identity_names)
             )
             if is_mistral_model:
                 messages = _fix_tool_user_message_ordering(messages)
+                messages = _normalize_mistral_tool_call_ids(messages)
 
             if (
                 tools
@@ -1554,6 +1764,23 @@ class LitellmLLM(LLM):
                 and any("gemini" in name.lower() for name in model_identity_names)
             ):
                 tools = _gemini_compatible_tools(tools)
+
+            # Without the field, Claude's API holds a tool's input until it
+            # validates it, so the browser gets a visual's or a program's code
+            # in one piece at the end. Every request sends it, so a streaming
+            # and a non-streaming request share one cached tool prefix.
+            if (
+                tools
+                and anthropic_identity_streams_tool_input_eagerly(model_identity_names)
+                and (
+                    self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS
+                    or (
+                        self._model_provider == AZURE_AI_PROVIDER_NAME
+                        and self._anthropic_messages_route
+                    )
+                )
+            ):
+                tools = [{**tool, "eager_input_streaming": True} for tool in tools]
 
             # Only pass tool_choice when tools are present — some providers (e.g. Fireworks)
             # reject requests where tool_choice is explicitly null.
@@ -1639,7 +1866,7 @@ class LitellmLLM(LLM):
                 selected_tools = tools
                 strict_attempt = False
                 try:
-                    with env_ctx:
+                    with env_ctx, guard_litellm_requests(self._guards_requests):
                         from litellm.integrations.anthropic_cache_control_hook import (
                             targets_openai_api,
                         )
@@ -1801,8 +2028,6 @@ class LitellmLLM(LLM):
     def redact_error(self, text: str) -> str:
         config = self.config
         credentials = collect_credential_values(config.api_key, config.custom_config)
-        # custom_config can map a key to model_kwargs["api_key"] under a name
-        # that is_sensitive_custom_config_key does not match.
         effective_key = self._model_kwargs.get("api_key")
         if isinstance(effective_key, str):
             credentials.append(effective_key)
@@ -1818,6 +2043,7 @@ class LitellmLLM(LLM):
             api_base=self._api_base,
             api_version=self._api_version,
             deployment_name=self._deployment_name,
+            base_model=self._base_model,
             custom_config=self._custom_config,
             supports_images=self._supports_images,
             max_input_tokens=self._max_input_tokens,
@@ -1831,15 +2057,22 @@ class LitellmLLM(LLM):
     def _uses_isolated_client(self) -> bool:
         """Providers whose sync calls need a fresh per-call HTTPHandler instead of
         litellm's shared module_level_client (see threading notes in invoke())."""
-        return any(
-            is_true_openai_model(self.config.model_provider, name)
-            for name in resolve_model_identity_names(
-                self.config.model_name, self.config.deployment_name
+        return (
+            any(
+                is_true_openai_model(self.config.model_provider, name)
+                for name in resolve_model_identity_names(
+                    self.config.model_name,
+                    self.config.deployment_name,
+                    self.config.base_model,
+                )
             )
-        ) or self.config.model_provider in (
-            LlmProviderNames.ANTHROPIC,
-            LlmProviderNames.BEDROCK,
-            LlmProviderNames.BEDROCK_CONVERSE,
+            or self._anthropic_messages_route
+            or self.config.model_provider
+            in (
+                LlmProviderNames.ANTHROPIC,
+                LlmProviderNames.BEDROCK,
+                LlmProviderNames.BEDROCK_CONVERSE,
+            )
         )
 
     def invoke_raw(
@@ -1868,6 +2101,12 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm import ModelResponse as LiteLLMModelResponse
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
+            collect_litellm_responses,
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import (
             from_litellm_model_response,
             served_model_from_litellm_response,
@@ -1916,33 +2155,42 @@ class LitellmLLM(LLM):
 
         client = None
         if self._uses_isolated_client():
-            client = HTTPHandler(timeout=read_timeout)
-
-        try:
-            raw_response = self._completion(
-                prompt=prompt,
-                tools=tools,
-                tool_choice=tool_choice,
-                stream=use_stream,
-                structured_response_format=structured_response_format,
-                read_timeout_s=read_timeout,
-                max_tokens=max_tokens,
-                parallel_tool_calls=True,
-                reasoning_effort=reasoning_effort,
-                user_identity=user_identity,
-                client=client,
-                operation=operation,
-                manage_tool_strictness=manage_tool_strictness,
-                env_injection_enabled=env_injection_enabled,
-                deadline=deadline,
+            client = HTTPHandler(
+                timeout=read_timeout,
+                client=litellm_http_client(read_timeout, guarded=self._guards_requests),
             )
+
+        opened: list[httpx.Response] = []
+        try:
+            with collect_litellm_responses(opened):
+                raw_response = self._completion(
+                    prompt=prompt,
+                    tools=tools,
+                    tool_choice=tool_choice,
+                    stream=use_stream,
+                    structured_response_format=structured_response_format,
+                    read_timeout_s=read_timeout,
+                    max_tokens=max_tokens,
+                    parallel_tool_calls=True,
+                    reasoning_effort=reasoning_effort,
+                    user_identity=user_identity,
+                    client=client,
+                    operation=operation,
+                    manage_tool_strictness=manage_tool_strictness,
+                    env_injection_enabled=env_injection_enabled,
+                    deadline=deadline,
+                )
             if use_stream:
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
                 from litellm import stream_chunk_builder
 
-                chunks = _consume_stream_until_deadline(
-                    cast(LiteLLMCustomStreamWrapper, raw_response), deadline
-                )
+                with (
+                    guard_litellm_requests(self._guards_requests),
+                    collect_litellm_responses(opened),
+                ):
+                    chunks = _consume_stream_until_deadline(
+                        cast(LiteLLMCustomStreamWrapper, raw_response), deadline
+                    )
                 # stream_chunk_builder returns None for an empty stream. Without
                 # this the cast would hide it until an AttributeError downstream.
                 built = stream_chunk_builder(chunks)
@@ -1973,14 +2221,14 @@ class LitellmLLM(LLM):
             routed_model: str | None = self._routed_model(model_response.model)
             if routed_model:
                 record_llm_routed_model(routed_model)
-            # Track LLM cost for Onyx-managed API keys
             if model_response.usage:
                 self._track_llm_cost(model_response.usage, routed_model)
 
             return model_response
         finally:
+            close_litellm_responses(opened)
             if client is not None:
-                client.close()
+                client.client.close()
 
     def stream_raw(
         self,
@@ -2006,11 +2254,18 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm.exceptions import APIConnectionError as LiteLLMAPIConnectionError
         from litellm.exceptions import InternalServerError as LiteLLMInternalServerError
+        from litellm.exceptions import RateLimitError as LiteLLMRateLimitError
         from litellm.exceptions import (
             ServiceUnavailableError as LiteLLMServiceUnavailableError,
         )
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            close_litellm_responses,
+            collect_litellm_responses,
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import from_litellm_model_response_stream
 
         retryable_exceptions = (
@@ -2018,6 +2273,9 @@ class LitellmLLM(LLM):
             LiteLLMAPIConnectionError,
             LiteLLMServiceUnavailableError,
             LiteLLMInternalServerError,
+            LiteLLMRateLimitError,
+            # _completion maps a 429 of the initial request to this error.
+            LLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
         yielded_any: bool = False
@@ -2041,10 +2299,8 @@ class LitellmLLM(LLM):
         #    - If callers abandon this generator without fully consuming it (e.g.,
         #      early return, exception, or break), the finally block won't execute
         #      until the generator is garbage collected
-        #    - This is acceptable because:
-        #      a) CPython's refcounting typically finalizes generators promptly
-        #      b) Each HTTPHandler has its own isolated connection pool
-        #      c) httpx has built-in connection timeouts as a fallback
+        #    - The finally block closes the per-call client and each response
+        #      that a shared client opened (see collect_litellm_responses)
         #    - If abandoned streams become problematic, consider using contextlib
         #      or explicit stream.close() at call sites
         #
@@ -2054,30 +2310,36 @@ class LitellmLLM(LLM):
         #    - Per-request HTTPHandler eliminates cross-thread interference
         for attempt in range(max_attempts):
             check_cancelled()
+            opened: list[httpx.Response] = []
             client = None
             if self._uses_isolated_client():
-                client = HTTPHandler(timeout=stall_timeout_s)
-
-            try:
-                # stream=True fixes the third-party return union to an iterator.
-                response = cast(
-                    "LiteLLMCustomStreamWrapper",
-                    self._completion(
-                        prompt=prompt,
-                        tools=tools,
-                        tool_choice=tool_choice,
-                        stream=True,
-                        structured_response_format=structured_response_format,
-                        read_timeout_s=stall_timeout_s,
-                        max_tokens=max_tokens,
-                        parallel_tool_calls=True,
-                        reasoning_effort=reasoning_effort,
-                        user_identity=user_identity,
-                        client=client,
-                        operation=operation,
-                        manage_tool_strictness=manage_tool_strictness,
+                client = HTTPHandler(
+                    timeout=stall_timeout_s,
+                    client=litellm_http_client(
+                        stall_timeout_s, guarded=self._guards_requests
                     ),
                 )
+
+            try:
+                with collect_litellm_responses(opened):
+                    response = cast(
+                        "LiteLLMCustomStreamWrapper",
+                        self._completion(
+                            prompt=prompt,
+                            tools=tools,
+                            tool_choice=tool_choice,
+                            stream=True,
+                            structured_response_format=structured_response_format,
+                            read_timeout_s=stall_timeout_s,
+                            max_tokens=max_tokens,
+                            parallel_tool_calls=True,
+                            reasoning_effort=reasoning_effort,
+                            user_identity=user_identity,
+                            client=client,
+                            operation=operation,
+                            manage_tool_strictness=manage_tool_strictness,
+                        ),
+                    )
 
                 routed_model: str | None = None
                 stream_started = time.monotonic()
@@ -2093,7 +2355,11 @@ class LitellmLLM(LLM):
                 while True:
                     check_cancelled()
                     try:
-                        chunk = next(iterator)
+                        with (
+                            guard_litellm_requests(self._guards_requests),
+                            collect_litellm_responses(opened),
+                        ):
+                            chunk = next(iterator)
                     except StopIteration:
                         check_cancelled()
                         break
@@ -2118,7 +2384,6 @@ class LitellmLLM(LLM):
                     if chunk_routed and chunk_routed != routed_model:
                         routed_model = chunk_routed
                         record_llm_routed_model(routed_model)
-                    # Track LLM cost when usage info is available (typically in the last chunk)
                     if model_response.usage:
                         self._track_llm_cost(model_response.usage, routed_model)
 
@@ -2145,8 +2410,14 @@ class LitellmLLM(LLM):
                         type(e).__name__,
                     )
                     return
-                if yielded_any or attempt >= max_attempts - 1:
-                    raise _as_onyx_llm_error(e)
+                mapped = _as_onyx_llm_error(e)
+                rate_limit = mapped if isinstance(mapped, LLMRateLimitError) else None
+                if (
+                    yielded_any
+                    or attempt >= max_attempts - 1
+                    or (rate_limit is not None and _is_quota_error(rate_limit))
+                ):
+                    raise mapped
                 logger.warning(
                     "Retrying pre-chunk stream for model %s after %s on attempt %d/%d",
                     self.config.model_name,
@@ -2154,9 +2425,12 @@ class LitellmLLM(LLM):
                     attempt + 1,
                     max_attempts,
                 )
+                if rate_limit is not None:
+                    wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
+                close_litellm_responses(opened)
                 if client is not None:
-                    client.close()
+                    client.client.close()
 
     def _prepare_tools(
         self, request: GenerationRequest
@@ -2166,7 +2440,9 @@ class LitellmLLM(LLM):
         choice = request.options.tool_choice
         allowed = request.allowed_tool_names
         model_names = resolve_model_identity_names(
-            self.config.model_name, self.config.deployment_name
+            self.config.model_name,
+            self.config.deployment_name,
+            self.config.base_model,
         )
         if allowed is not None:
             if unknown := allowed - {tool.name for tool in tools}:
@@ -2193,34 +2469,11 @@ class LitellmLLM(LLM):
             choice = ToolChoiceOptions.AUTO
         return tools, choice
 
-    def _prepare_request(
-        self, request: GenerationRequest
-    ) -> tuple[list[ChatCompletionMessage], dict[str, str]]:
-        config = self.config
-        messages, request_prefix = serialize_request(request, config)
-        # request_prefix counts the request's messages, which cache_split_stats
-        # walks. cacheable_prefix counts the provider messages; it is smaller
-        # when the leading system messages are merged into one.
-        cacheable_prefix = request_prefix
-        if not get_provider_adapter(config).caches_leading_system_messages_separately():
-            messages, cacheable_prefix = merge_leading_system_messages(
-                messages, cacheable_prefix
-            )
-        if cacheable_prefix:
-            messages, _ = process_with_prompt_cache(
-                llm_config=config,
-                cacheable_prefix=messages[:cacheable_prefix],
-                suffix=messages[cacheable_prefix:],
-                continuation=False,
-                with_metadata=False,
-            )
-        return messages, cache_split_stats(request, request_prefix)
-
     def invoke(
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> AssistantMessage:
         context = context or GenerationContext()
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2273,7 +2526,7 @@ class LitellmLLM(LLM):
         context = context or GenerationContext()
         operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
-        messages, cache_stats = self._prepare_request(request)
+        messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
         with (
@@ -2417,6 +2670,9 @@ def temporary_env_and_lock(
     concurrently with each other and only block while a writer has env vars
     injected.
     """
+    refused = sorted(key for key in env_variables if not is_injectable_env_key(key))
+    if refused:
+        raise RuntimeError(f"Bug: refusing to set environment variables {refused}")
     lock = _env_rwlock.gen_wlock() if env_variables else _env_rwlock.gen_rlock()
     timeout = -1 if deadline is None else max(0, deadline - time.monotonic())
     if not lock.acquire(timeout=timeout):
@@ -2436,7 +2692,6 @@ def temporary_env_and_lock(
         )
         start_time = time.monotonic()
         logger.debug("Acquired env write lock in temporary_env_and_lock")
-        # Store original values (None if key didn't exist)
         original_values: dict[str, str | None] = {
             key: os.environ.get(key) for key in env_variables
         }

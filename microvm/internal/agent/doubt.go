@@ -17,8 +17,7 @@ import (
 // rules.
 type doubt struct {
 	reason string
-	// uids are the jailer UIDs that the doubt holds in the pool.
-	uids []uint32
+	uids   []uint32
 }
 
 // checkDoubt fails if sandbox id is in doubt. Before it fails, it scans
@@ -67,10 +66,6 @@ func (m *Manager) doubtError(id string) error {
 			"This clears when that process exits. Or fix or remove %s and restart the agent", id, reason, path)
 }
 
-// rescan lists the Firecracker processes again. A live process that the
-// agent does not track puts its sandbox in doubt and reserves its UID. A
-// doubt with no live process clears: its leftover chroot is removed and its
-// UIDs are freed.
 func (m *Manager) rescan(ctx context.Context) error {
 	if m.adopter == nil {
 		return errors.New("no process scanner")
@@ -126,7 +121,6 @@ func (m *Manager) rescan(ctx context.Context) error {
 	return nil
 }
 
-// reserveLocked holds uid in the pool for d, if no one holds it yet.
 func (m *Manager) reserveLocked(d *doubt, uid uint32) {
 	for _, u := range d.uids {
 		if u == uid {

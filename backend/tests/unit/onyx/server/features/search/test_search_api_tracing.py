@@ -15,6 +15,9 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.models import ToolResult
 from onyx.server.features.search.api import search
 from onyx.server.features.search.models import SearchRequest
@@ -58,6 +61,7 @@ def search_dependencies() -> Generator[MagicMock, None, None]:
     search_tool_cls.NAME = SearchTool.NAME
 
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
         patch(f"{_API}.check_model_spend_limits"),
@@ -74,7 +78,6 @@ def _run_search(user: MagicMock, persona_id: int | None = None) -> Any:
     return search(
         request=SearchRequest(query=_QUERY, persona_id=persona_id),
         user=user,
-        db_session=MagicMock(),
     )
 
 
@@ -146,7 +149,48 @@ def test_search_failure_is_recorded_on_the_tool_span(
     error = tool_span.error
     assert error is not None
     assert error["message"] == "RuntimeError: search failed"
-    # The exception text is deliberately left out: nothing redacts credentials
-    # out of a provider error on this path.
     assert "index unreachable" not in error["message"]
     assert error["data"] is None
+
+
+@pytest.mark.parametrize(
+    ("managed", "expected_code"),
+    [
+        (False, OnyxErrorCode.CREDENTIAL_INVALID),
+        (True, OnyxErrorCode.LLM_PROVIDER_ERROR),
+    ],
+)
+def test_search_provider_auth_error(
+    processor: CaptureProcessor,
+    user: MagicMock,
+    search_dependencies: MagicMock,
+    managed: bool,
+    expected_code: OnyxErrorCode,
+) -> None:
+    search_dependencies.llm.config.api_key = "managed" if managed else "customer"
+    search_dependencies.search.side_effect = ClassifiedLLMError(
+        client_error_msg="sensitive provider response",
+        error_code="AUTH_ERROR",
+        is_retryable=False,
+    )
+
+    with (
+        patch("onyx.server.usage_limits._ONYX_MANAGED_API_KEYS", {"managed"}),
+        patch("onyx.utils.fleet_query_telemetry.emit_telemetry") as emit,
+        pytest.raises(OnyxError) as exc,
+    ):
+        _run_search(user)
+
+    assert exc.value.error_code == expected_code
+    emit.assert_called_once()
+    event, data = emit.call_args.args
+    assert event == "query"
+    assert data["outcome"] == "failure"
+    assert data["error_source"] == "llm"
+    if not managed:
+        assert data["error_code"] == "auth"
+    assert "sensitive provider response" not in exc.value.detail
+    assert ("API key" in exc.value.detail) == (not managed)
+    (tool_span,) = processor.ended_spans
+    assert tool_span.error is not None
+    assert tool_span.error["message"] == "ClassifiedLLMError: search failed"

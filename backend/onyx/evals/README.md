@@ -82,7 +82,7 @@ Nonempty `force_tools` inputs are rejected. Use `preferred_tool` for model guida
 
 #### Model Configuration
 
-- `model`: Model version to use (e.g., "gpt-6-sol", "claude-3-5-sonnet")
+- `model`: Model version to use (e.g., "gpt-6-sol", "claude-sonnet-5-6")
 - `model_provider`: Model provider (e.g., "openai", "anthropic")
 - `temperature`: Temperature for the model (default: 0.0)
 
@@ -102,14 +102,14 @@ Example with tool and model configuration:
       "message": "Search the web for recent news about AI"
     },
     "expected_tools": ["WebSearchTool"],
-    "model": "claude-3-5-sonnet",
+    "model": "claude-sonnet-5-6",
     "model_provider": "anthropic"
   },
   {
     "input": {
-      "message": "Calculate 2 + 2"
+      "message": "Draw a picture of a cat"
     },
-    "expected_tools": ["PythonTool"],
+    "expected_tools": ["ImageGenerationTool"],
     "temperature": 0.5
   }
 ]
@@ -161,7 +161,6 @@ The following built-in tool types can be used:
 - `SearchTool`: Internal document search
 - `WebSearchTool`: Internet/web search
 - `ImageGenerationTool`: Image generation
-- `PythonTool`: Python code execution
 - `OpenURLTool`: Open and read URLs
 
 ### Braintrust Dashboard

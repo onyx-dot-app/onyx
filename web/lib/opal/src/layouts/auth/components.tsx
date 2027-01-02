@@ -16,10 +16,6 @@ import { SvgArrowRightCircle } from "@opal/icons";
 
 const ICON_SIZE_PX = 44;
 
-// ---------------------------------------------------------------------------
-// Root — screen-centering wrapper for auth pages
-// ---------------------------------------------------------------------------
-
 interface RootProps {
   children: React.ReactNode;
 }
@@ -27,10 +23,6 @@ interface RootProps {
 function Root({ children }: RootProps) {
   return <div className="opal-auth-root">{children}</div>;
 }
-
-// ---------------------------------------------------------------------------
-// Card — logo + header + content + optional bottom prompt
-// ---------------------------------------------------------------------------
 
 interface CardProps {
   icon: IconFunctionComponent;
@@ -77,10 +69,6 @@ function Card({
   );
 }
 
-// ---------------------------------------------------------------------------
-// FormBody — Formik Form wrapper with standard auth-page layout classes
-// ---------------------------------------------------------------------------
-
 interface FormBodyProps {
   children: React.ReactNode;
 }
@@ -91,10 +79,6 @@ function FormBody({ children }: FormBodyProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// OrSeparator: caller-supplied label flanked by two divider lines
-// ---------------------------------------------------------------------------
-
 interface OrSeparatorProps {
   title: string | RichStr;
 }
@@ -103,10 +87,6 @@ function OrSeparator({ title }: OrSeparatorProps) {
   return <EndOfList title={title} />;
 }
 
-// ---------------------------------------------------------------------------
-// Fields — consistent-gap container for form inputs
-// ---------------------------------------------------------------------------
-
 interface FieldsProps {
   children: React.ReactNode;
 }
@@ -114,10 +94,6 @@ interface FieldsProps {
 function Fields({ children }: FieldsProps) {
   return <div className="opal-auth-fields">{children}</div>;
 }
-
-// ---------------------------------------------------------------------------
-// Submit — full-width submit button
-// ---------------------------------------------------------------------------
 
 interface SubmitProps {
   children: string;
@@ -151,10 +127,6 @@ function Submit({
     </Button>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Message — restrictive wrapper over MessageCard for auth pages
-// ---------------------------------------------------------------------------
 
 type MessageType = "default" | "warning" | "success";
 

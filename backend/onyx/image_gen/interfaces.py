@@ -23,6 +23,8 @@ class ImageGenerationProviderCredentials(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
+    # The model behind an aliased deployment; decides model capabilities.
+    base_model: str | None = None
     custom_config: dict[str, str] | None = None
 
 

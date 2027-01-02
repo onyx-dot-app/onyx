@@ -2,7 +2,7 @@ import { type Locator, type Page, expect } from "@playwright/test";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
 /** The "Connect Integrations" dialog of chat: one row per integration with
- * Connect or Reconnect. The API key form opens over it. */
+ * Connect. The API key form opens over it. */
 export class IntegrationConnectDialog {
   readonly page: Page;
   readonly dialog: Locator;
@@ -23,13 +23,6 @@ export class IntegrationConnectDialog {
   connectButton(name: string): Locator {
     return this.dialog.getByRole("button", {
       name: `Connect ${name}`,
-      exact: true,
-    });
-  }
-
-  reconnectButton(name: string): Locator {
-    return this.dialog.getByRole("button", {
-      name: `Reconnect ${name}`,
       exact: true,
     });
   }
@@ -56,7 +49,6 @@ export class IntegrationConnectDialog {
       this.row(name).getByText("Connected", { exact: true })
     ).toBeVisible();
     await expect(this.connectButton(name)).toBeHidden();
-    await expect(this.reconnectButton(name)).toBeHidden();
   }
 
   async close(): Promise<void> {

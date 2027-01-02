@@ -30,13 +30,11 @@ HTML_MIME = "text/html"
 CSV_MIME = "text/csv"
 TSV_MIME = "text/tab-separated-values"
 
-# What files.export accepts for each Google-native type.
 EXPORT_FORMATS: dict[str, frozenset[str]] = {
     DOC_MIME: frozenset({TEXT_MIME, MARKDOWN_MIME, HTML_MIME, PDF_MIME, DOCX_MIME}),
     SHEET_MIME: frozenset({CSV_MIME, TSV_MIME}),
     SLIDES_MIME: frozenset({PPTX_MIME, TEXT_MIME, PDF_MIME}),
 }
-# Google refuses to export more than this.
 EXPORT_SIZE_LIMIT_BYTES = 10 * 1024 * 1024
 
 _WORDS = (

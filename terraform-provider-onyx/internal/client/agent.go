@@ -39,7 +39,6 @@ type AgentWrite struct {
 	DatetimeAware               bool             `json:"datetime_aware"`
 	ReplaceBaseSystemPrompt     bool             `json:"replace_base_system_prompt"`
 	IsPublic                    *bool            `json:"is_public"`
-	IsFeatured                  *bool            `json:"is_featured"`
 	IconName                    *string          `json:"icon_name"`
 	DisplayPriority             *int64           `json:"display_priority"`
 	StarterMessages             []StarterMessage `json:"starter_messages"`
@@ -84,8 +83,7 @@ type Agent struct {
 	SystemPrompt                *string               `json:"system_prompt"`
 	TaskPrompt                  *string               `json:"task_prompt"`
 	IsPublic                    bool                  `json:"is_public"`
-	IsListed                    bool                  `json:"is_listed"`
-	IsFeatured                  bool                  `json:"is_featured"`
+	InstallationPolicy          string                `json:"installation_policy"`
 	BuiltinAgent                bool                  `json:"builtin_persona"`
 	DatetimeAware               bool                  `json:"datetime_aware"`
 	ReplaceBaseSystemPrompt     bool                  `json:"replace_base_system_prompt"`
@@ -180,15 +178,14 @@ func (c *Client) LookupAgent(ctx context.Context, id int64) (*Agent, bool, error
 	if IsNotFound(err) {
 		return nil, false, nil
 	}
-	listed, listErr := c.agentIsListed(ctx, id)
-	if listErr == nil && !listed {
+	found, listErr := c.agentInAdminList(ctx, id)
+	if listErr == nil && !found {
 		return nil, false, nil
 	}
 	return nil, false, err
 }
 
-// agentIsListed reports whether the agent listing still holds the id.
-func (c *Client) agentIsListed(ctx context.Context, id int64) (bool, error) {
+func (c *Client) agentInAdminList(ctx context.Context, id int64) (bool, error) {
 	var agents []Agent
 	if err := c.doJSON(ctx, http.MethodGet, "/admin/persona", nil, &agents); err != nil {
 		return false, err
@@ -219,16 +216,15 @@ func (c *Client) DeleteAgent(ctx context.Context, id int64) error {
 	return c.doJSON(ctx, http.MethodDelete, fmt.Sprintf("/persona/%d", id), nil, nil)
 }
 
-type isListedRequest struct {
-	IsListed bool `json:"is_listed"`
+type installationPolicyRequest struct {
+	InstallationPolicy string `json:"installation_policy"`
 }
 
-// SetAgentListed shows or hides an agent in the assistant list. This is its
-// own endpoint: neither create nor update carries the flag, and a new agent is
-// always listed.
-func (c *Client) SetAgentListed(ctx context.Context, id int64, isListed bool) error {
-	path := fmt.Sprintf("/admin/persona/%d/listed", id)
-	return c.doJSON(ctx, http.MethodPatch, path, isListedRequest{IsListed: isListed}, nil)
+// SetAgentInstallationPolicy sets how users with access get a public agent.
+// This is its own endpoint and needs organization-wide agent management.
+func (c *Client) SetAgentInstallationPolicy(ctx context.Context, id int64, policy string) error {
+	path := fmt.Sprintf("/admin/persona/%d/installation-policy", id)
+	return c.doJSON(ctx, http.MethodPatch, path, installationPolicyRequest{InstallationPolicy: policy}, nil)
 }
 
 type displayPriorityRequest struct {

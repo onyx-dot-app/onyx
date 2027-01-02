@@ -29,7 +29,6 @@ export default function AnonymousPage({
         console.error("Failed to login as anonymous user", response);
         throw new Error("Failed to login as anonymous user");
       }
-      // Redirect to the chat page and force a refresh
       navigation.load("/app");
     } catch (error) {
       console.error("Error logging in as anonymous user:", error);

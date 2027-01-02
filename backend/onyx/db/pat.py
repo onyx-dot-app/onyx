@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, contains_eager
 
@@ -36,6 +36,21 @@ class PatAuthResult(NamedTuple):
     pat_type: PatType
 
 
+def active_pat_query(
+    hashed_token: str, now: datetime
+) -> Select[tuple[PersonalAccessToken]]:
+    return (
+        select(PersonalAccessToken)
+        .join(PersonalAccessToken.user)
+        .where(PersonalAccessToken.hashed_token == hashed_token)
+        .where(User.is_active)  # ty: ignore[invalid-argument-type]
+        .where(
+            (PersonalAccessToken.expires_at.is_(None))
+            | (PersonalAccessToken.expires_at > now)
+        )
+    )
+
+
 async def resolve_pat(
     hashed_token: str, async_db_session: AsyncSession
 ) -> PatAuthResult | None:
@@ -53,14 +68,8 @@ async def resolve_pat(
     pat = (
         (
             await async_db_session.execute(
-                select(PersonalAccessToken)
-                .join(PersonalAccessToken.user)
-                .options(contains_eager(PersonalAccessToken.user))
-                .where(PersonalAccessToken.hashed_token == hashed_token)
-                .where(User.is_active)  # ty: ignore[invalid-argument-type]
-                .where(
-                    (PersonalAccessToken.expires_at.is_(None))
-                    | (PersonalAccessToken.expires_at > now)
+                active_pat_query(hashed_token, now).options(
+                    contains_eager(PersonalAccessToken.user)
                 )
             )
         )
@@ -202,7 +211,6 @@ def revoke_pat(
     if not pat:
         return False
 
-    # Revoke by setting expires_at to NOW() and marking as revoked for audit trail
     pat.expires_at = now
     pat.is_revoked = True
     db_session.flush()

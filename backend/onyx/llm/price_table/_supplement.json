@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-maintained entries for live models missing from the models.dev feed (it prunes deprecated generations, sometimes aggressively). Only models still callable on the named provider belong here — retired models must not be re-added. For a model the feed still lists, an entry overrides only `supports_decisions` and `status`: set `\"status\": \"deprecated\"` to retire a model the vendor removed before the feed did. The sync job ignores files prefixed with '_'. Bedrock entries get cross-region inference-profile aliases generated at load time.",
+  "_comment": "Hand-maintained entries for live models missing from the models.dev feed (it prunes deprecated generations, sometimes aggressively). Only models still callable on the named provider belong here — retired models must not be re-added. For a model the feed still lists, an entry overrides only `supports_decisions` and `status`: set `\"status\": \"deprecated\"` to retire an image model the vendor removed before the feed did, or `\"status\": \"retired\"` once the vendor shut a chat model down, so that no model list offers it. The sync job ignores files prefixed with '_'. Bedrock entries get cross-region inference-profile aliases generated at load time.",
   "typesafe": {
     "models": {
       "jev-latest": {
@@ -41,6 +41,7 @@
       },
       "gpt-5-chat": {
         "name": "GPT-5 Chat",
+        "status": "retired",
         "cost": {"input": 1.25, "output": 10.0, "cache_read": 0.125},
         "limit": {"context": 128000, "output": 16384},
         "modalities": {"input": ["text", "image"], "output": ["text"]},
@@ -49,6 +50,7 @@
       },
       "gpt-5-chat-latest": {
         "name": "GPT-5 Chat (latest)",
+        "status": "retired",
         "cost": {"input": 1.25, "output": 10.0, "cache_read": 0.125},
         "limit": {"context": 128000, "output": 16384},
         "modalities": {"input": ["text", "image"], "output": ["text"]},
@@ -57,6 +59,7 @@
       },
       "gpt-5.1-chat-latest": {
         "name": "GPT-5.1 Chat (latest)",
+        "status": "retired",
         "cost": {"input": 1.25, "output": 10.0, "cache_read": 0.125},
         "limit": {"context": 128000, "output": 16384},
         "modalities": {"input": ["text", "image"], "output": ["text"]},
@@ -67,6 +70,64 @@
         "name": "DALL-E 3",
         "mode": "image_generation",
         "cost": {"image_input": 0.04}
+      },
+      "gpt-3.5-turbo": {
+        "status": "retired"
+      },
+      "gpt-4": {
+        "status": "retired"
+      },
+      "gpt-4-turbo": {
+        "status": "retired"
+      },
+      "gpt-4.1-nano": {
+        "status": "retired"
+      },
+      "gpt-4o-mini-search-preview": {
+        "status": "retired"
+      },
+      "gpt-4o-search-preview": {
+        "status": "retired"
+      },
+      "gpt-5": {
+        "status": "retired"
+      },
+      "gpt-5-mini": {
+        "status": "retired"
+      },
+      "gpt-5-nano": {
+        "status": "retired"
+      },
+      "gpt-5-pro": {
+        "status": "retired"
+      },
+      "o1": {
+        "status": "retired"
+      },
+      "o1-pro": {
+        "status": "retired"
+      },
+      "o3": {
+        "status": "retired"
+      },
+      "o3-mini": {
+        "status": "retired"
+      },
+      "o3-pro": {
+        "status": "retired"
+      },
+      "o4-mini": {
+        "status": "retired"
+      }
+    }
+  },
+  "anthropic": {
+    "models": {
+      "claude-sonnet-4-5": {
+        "status": "retired"
+      },
+      "claude-sonnet-4-5-20250929": {
+        "status": "retired"
       }
     }
   },
@@ -92,6 +153,18 @@
   },
   "bedrock": {
     "models": {
+      "amazon.titan-image-generator-v1": {
+        "status": "deprecated"
+      },
+      "stability.sd3-large-v1:0": {
+        "status": "deprecated"
+      },
+      "stability.stable-image-core-v1:0": {
+        "status": "deprecated"
+      },
+      "stability.stable-image-ultra-v1:0": {
+        "status": "deprecated"
+      },
       "anthropic.claude-sonnet-4-20250514-v1:0": {
         "name": "Claude Sonnet 4",
         "cost": {"input": 3.0, "output": 15.0, "cache_read": 0.3, "cache_write": 3.75},
@@ -112,6 +185,9 @@
   },
   "vertex_ai": {
     "models": {
+      "claude-sonnet-4-5@20250929": {
+        "status": "retired"
+      },
       "gemini-3-pro-image-preview": {
         "status": "deprecated"
       },

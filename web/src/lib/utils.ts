@@ -4,7 +4,8 @@ import {
   SvgSpreadsheetFile,
   SvgAudioFile,
   SvgVideoFile,
-  SvgPowerpointFile,
+  SvgPresentation,
+  SvgBrowser,
   SvgCodeFile,
   SvgFileText,
 } from "@opal/icons";
@@ -26,6 +27,22 @@ export const truncateString = (str: string, maxLength: number) => {
  * Converts bare email addresses to mailto: links.
  * Preserves existing protocols, relative paths, and anchors.
  */
+// A host before any path: a name with a dot, or localhost, with an optional port.
+const BARE_HOST_REGEX =
+  /^(localhost|[^/?#\s:@]+\.[^/?#\s:@]+)(:\d+)?([/?#]|$)/i;
+
+/** A relative path such as `outputs/report.pdf`: no scheme, host or leading `/`. */
+export function isBareRelativeHref(href: string): boolean {
+  return (
+    !URI_SCHEME_REGEX.test(href) &&
+    !href.startsWith("/") &&
+    !href.startsWith("#") &&
+    !href.startsWith("?") &&
+    !BARE_EMAIL_REGEX.test(href) &&
+    !BARE_HOST_REGEX.test(href)
+  );
+}
+
 export function ensureHrefProtocol(
   href: string | undefined
 ): string | undefined {
@@ -83,19 +100,9 @@ export function transformLinkUri(href: string): string | null {
   }
 }
 
-export function isSubset(parent: string[], child: string[]): boolean {
-  const parentSet = new Set(parent);
-  return Array.from(new Set(child)).every((item) => parentSet.has(item));
-}
-
-export function trinaryLogic<T>(
-  a: boolean | undefined,
-  b: boolean,
-  ifTrue: T,
-  ifFalse: T
-): T {
-  const condition = a !== undefined ? a : b;
-  return condition ? ifTrue : ifFalse;
+/** The one value that every item has, or undefined when they differ. */
+export function sharedValue<T>(values: readonly T[]): T | undefined {
+  return values.every((value) => value === values[0]) ? values[0] : undefined;
 }
 
 // A convenience function to prevent propagation of click events to items higher up in the DOM tree.
@@ -136,8 +143,6 @@ export const IMAGE_EXTENSIONS = [
   "svg",
   "bmp",
 ] as const;
-
-export type ImageExtension = (typeof IMAGE_EXTENSIONS)[number];
 
 /**
  * Checks whether a provided extension string corresponds to an image extension.
@@ -239,8 +244,9 @@ export function getFileIcon(
   if (/\.(mp4|webm|mov|m4v|avi|mkv|wmv|mpeg|mpg)$/i.test(fileName))
     return SvgVideoFile;
   if (isImageFile(fileName)) return SvgImage;
-  if (/\.pptx?$/i.test(fileName)) return SvgPowerpointFile;
-  if (/\.pdf$/i.test(fileName)) return SvgFileText;
+  if (/\.pptx?$/i.test(fileName)) return SvgPresentation;
+  if (/\.(pdf|mdx?|markdown)$/i.test(fileName)) return SvgFileText;
+  if (/\.html?$/i.test(fileName)) return SvgBrowser;
   if (isCodeFile(fileName)) return SvgCodeFile;
   return SvgFileText;
 }

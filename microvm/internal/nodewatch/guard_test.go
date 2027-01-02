@@ -19,7 +19,6 @@ import (
 	"time"
 )
 
-// fakeNode is a Node with annotations that counts patches.
 type fakeNode struct {
 	ann      map[string]string
 	patches  int
@@ -88,7 +87,6 @@ func TestScaleDownGuardBlocksWhileVMsRun(t *testing.T) {
 	if f.node.patches != 1 || f.node.reads != 2 {
 		t.Fatalf("no change, but %d reads %d patches", f.node.reads, f.node.patches)
 	}
-	// Someone removes the annotation while VMs run: the next check sets it again.
 	f.node.ann = nil
 	f.g.Once(ctx)
 	if !f.blocked() || f.node.patches != 2 {
@@ -102,7 +100,6 @@ func TestScaleDownGuardBlocksWhileVMsRun(t *testing.T) {
 	if !f.blocked() {
 		t.Fatal("annotation removed inside the grace")
 	}
-	// A VM inside the grace restarts the idle time.
 	f.vms = 2
 	f.g.Once(ctx)
 	f.vms = 0
@@ -124,7 +121,6 @@ func TestScaleDownGuardBlocksWhileVMsRun(t *testing.T) {
 	}
 }
 
-// readHook runs fn at each Node read, for a VM that starts during the read.
 type readHook struct {
 	*fakeNode
 	fn func()
@@ -146,7 +142,6 @@ func TestScaleDownGuardKeepsAnnotationForVMStartedDuringRead(t *testing.T) {
 	if !f.blocked() || f.node.patches != 0 {
 		t.Fatalf("removed for a new VM: %v after %d patches", f.node.ann, f.node.patches)
 	}
-	// The idle time starts again.
 	f.g.Node = f.node
 	f.vms = 0
 	f.g.Once(ctx)
@@ -161,7 +156,6 @@ func TestScaleDownGuardAfterRestart(t *testing.T) {
 	ctx := context.Background()
 	ours := map[string]string{ScaleDownDisabledKey: "true", GuardOwnerKey: "true"}
 
-	// VMs were adopted: the annotation is already there.
 	f := newGuard(t, maps.Clone(ours))
 	f.vms = 1
 	f.g.Once(ctx)
@@ -221,7 +215,6 @@ func TestScaleDownGuardRetriesFailedPatch(t *testing.T) {
 	}
 }
 
-// syncNode is a fakeNode for Run, which reads it from another goroutine.
 type syncNode struct {
 	mu sync.Mutex
 	fakeNode

@@ -25,7 +25,6 @@ from onyx.utils.text_processing import (
 # growth instead of wall time keeps the tests stable on slow, shared runners.
 _GROWTH = 8
 _MAX_GROWTH_RATIO = 32.0
-# Below this, the large run is too fast for any quadratic regression to matter.
 _NOISE_FLOOR_SECONDS = 0.01
 # Stall guard per call. SIGALRM interrupts a stalled parser (sre and the
 # Python loop both check signals), so a regression fails instead of hanging.

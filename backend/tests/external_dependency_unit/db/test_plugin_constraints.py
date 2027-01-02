@@ -89,7 +89,6 @@ def test_database_refuses_invalid_plugins(db_session: Session, owner: User) -> N
         db_session.add_all([existing, existing_version])
         db_session.flush()
 
-        # Not published and no author.
         _refused(
             db_session,
             lambda: db_session.add_all(
@@ -97,7 +96,6 @@ def test_database_refuses_invalid_plugins(db_session: Session, owner: User) -> N
             ),
             "ck_private_plugin_has_owner",
         )
-        # No marketplace.
         _refused(
             db_session,
             lambda: db_session.add_all(
@@ -105,7 +103,6 @@ def test_database_refuses_invalid_plugins(db_session: Session, owner: User) -> N
             ),
             "marketplace_id",
         )
-        # A second plugin with the same name in one marketplace.
         _refused(
             db_session,
             lambda: db_session.add_all(
@@ -114,7 +111,6 @@ def test_database_refuses_invalid_plugins(db_session: Session, owner: User) -> N
             "uq_plugin_marketplace_name",
         )
 
-        # A second skill with the same name in one version.
         db_session.add(
             PluginSkill(
                 plugin_version_id=existing_version.id,
@@ -134,7 +130,6 @@ def test_database_refuses_invalid_plugins(db_session: Session, owner: User) -> N
             ),
             "uq_plugin_skill_version_name",
         )
-        # A frontmatter with no name, or a name that is not a string.
         for frontmatter in ({"description": "d"}, {"name": 7, "description": "d"}):
             _refused(
                 db_session,
@@ -156,7 +151,6 @@ def test_database_refuses_invalid_marketplaces(
 ) -> None:
     try:
         _user_uploads(db_session, owner)
-        # The migration added the one Organization library of the tenant.
         _refused(
             db_session,
             lambda: db_session.add(
@@ -168,13 +162,11 @@ def test_database_refuses_invalid_marketplaces(
             ),
             "uq_plugin_marketplace_organization_library",
         )
-        # A second "My uploads" for one user.
         _refused(
             db_session,
             lambda: _user_uploads(db_session, owner),
             "uq_plugin_marketplace_user_uploads_owner",
         )
-        # "My uploads" with no owner, and a library with an owner.
         _refused(
             db_session,
             lambda: db_session.add(

@@ -75,7 +75,6 @@ def test_every_prefix_parses_and_the_whole_matches_json_loads(document: str) -> 
 
     for end in range(len(document) + 1):
         partial = parse_partial_object(document[:end])
-        # Text strings stay valid: no half of a surrogate pair.
         json.dumps(partial, ensure_ascii=False).encode("utf-8")
         for key, value in partial.items():
             # A string field only grows toward its final value.
@@ -125,7 +124,6 @@ def test_appended_text_rebuilds_each_string_field(
 @example("[1, 2]")
 @example('"text"')
 @example("42")
-# Each prefix is a partial literal or number, not a partial object.
 @example("null")
 @example("true")
 @example("false")

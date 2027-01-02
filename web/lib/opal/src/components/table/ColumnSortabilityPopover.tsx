@@ -13,10 +13,6 @@ import { SvgArrowUpDown, SvgSortOrder, SvgCheck } from "@opal/icons";
 import { Popover } from "@opal/components/popover/components";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Popover UI
-// ---------------------------------------------------------------------------
-
 interface SortingPopoverProps<TData extends RowData = RowData> {
   table: Table<TData>;
   sorting: SortingState;
@@ -148,10 +144,6 @@ function SortingPopover<TData extends RowData>({
     </Popover>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Column definition factory
-// ---------------------------------------------------------------------------
 
 interface CreateSortingColumnOptions {
   footerText?: string;

@@ -97,7 +97,6 @@ class EvalMessage(BaseModel):
         default_factory=list
     )  # Expected tools for this turn
     require_all_tools: bool = False  # If True, ALL expected tools must be called
-    # Per-message model configuration overrides
     model: str | None = None
     model_provider: str | None = None
     temperature: float | None = None
@@ -130,9 +129,7 @@ class EvalConfigurationOptions(BaseModel):
     search_permissions_email: str
     dataset_name: str
     no_send_logs: bool = False
-    # Optional override for Braintrust project (defaults to BRAINTRUST_PROJECT env var)
     braintrust_project: str | None = None
-    # Optional experiment name for the eval run (shows in Braintrust UI)
     experiment_name: str | None = None
 
     def get_configuration(self, db_session: Session) -> EvalConfiguration:

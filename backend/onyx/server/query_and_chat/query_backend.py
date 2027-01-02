@@ -23,6 +23,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -70,9 +71,13 @@ def admin_search(
             include_hidden=True,
         )
 
+    matching_chunks = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.filters",
+        "recheck_admin_search_chunks",
+        matching_chunks,
+    )(db_session, matching_chunks, user)
     documents = SearchDoc.from_chunks_or_sections(matching_chunks)
 
-    # Deduplicate documents by id
     deduplicated_documents: list[SearchDoc] = []
     seen_documents: set[str] = set()
     for document in documents:
@@ -101,7 +106,6 @@ def get_tags(
     value_prefix = match_pattern
     require_both_to_match = False
 
-    # split on = to allow the user to type in "author=bob"
     EQUAL_PAT = "="
     if match_pattern and EQUAL_PAT in match_pattern:
         split_pattern = match_pattern.split(EQUAL_PAT)

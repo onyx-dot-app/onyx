@@ -1,294 +1,506 @@
 "use client";
 
 import { useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  LineItemButton,
-  Text,
-  type DropdownMenuItem,
-} from "@opal/components";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
+import { Section } from "@opal/layouts";
 import {
-  SvgCheckCircle,
-  SvgShare,
+  SvgCheckSquare,
+  SvgPackage,
+  SvgSliders,
   SvgUploadCloud,
-  SvgXCircle,
 } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
-import useUserSkills from "@/hooks/useUserSkills";
+import { PageLoader } from "@opal/loaders";
+import { SvgGitHub } from "@opal/logos";
+import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
+import { pluginSearchText } from "@/lib/customize/plugins";
+import { originCounts } from "@/lib/customize/sources";
 import {
-  PLUGIN_GROUPS,
-  groupPlugins,
-  type PluginGroup,
-} from "@/lib/customize/plugins";
-import { pluginHref } from "@/lib/customize/paths";
-import type { SkillStatusFilter } from "@/lib/customize/skills";
+  usePanel,
+  usePluginEntries,
+  useSkillActions,
+} from "@/lib/customize/hooks";
+import { placeItem } from "@/lib/customize/placement";
 import {
-  memberPluginEntries,
-  pluginSwitch,
-  type MemberPluginEntry,
-} from "@/lib/plugins/directory";
+  createPluginHref,
+  marketplacesHref,
+  pluginAdminPageHref,
+  pluginHref,
+  pluginsHref,
+  uploadPluginVersionHref,
+  CUSTOMIZE_SUBVIEW_PARAMS,
+} from "@/lib/customize/paths";
+import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import {
-  useSkillEnablement,
-  type SkillEnablement,
-  useRefreshSkillLists,
+  usePluginDelete,
+  usePluginEnablement,
+  usePluginUserCounts,
+  useRefreshPluginLists,
+  useReviewRequests,
 } from "@/lib/skills/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
+import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
-import { canShareSkill } from "@/lib/skills/sharing";
-import type { Skill } from "@/lib/skills/types";
+import { isPartlySupported } from "@/lib/plugins/support";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
+  CustomizeCatalog,
   CustomizeEmpty,
-  CustomizeGroup,
-  CustomizeRowActions,
-  StatusFilter,
+  useCatalogQuery,
+  type PlacedCard,
 } from "@/sections/customize/CustomizeList";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import { skillIcon } from "@/sections/customize/skillIcon";
+import MarketplacesPages, {
+  marketplacesViewParam,
+  parseMarketplacesView,
+  type MarketplacesView,
+} from "@/sections/marketplaces/MarketplacesPages";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
-import UploadPluginFlow from "@/sections/modals/plugins/UploadPluginFlow";
+import {
+  PluginPolicyPage,
+  PluginRequestsPage,
+} from "@/sections/plugins/PluginAdminPages";
+import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
+import AdminSkillsTable, {
+  NO_ADMIN_SKILLS_FILTERS,
+  type AdminSkillsFilters,
+} from "@/sections/skills/AdminSkillsTable";
+import { useCanCreatePlugins, useUnsupportedParts } from "@/lib/plugins/hooks";
 
-interface PluginRowProps {
-  entry: MemberPluginEntry;
-  group: PluginGroup;
-  enablement: SkillEnablement;
-  onSwitch: (entry: MemberPluginEntry, enabled: boolean) => void;
-  onShare: (entry: MemberPluginEntry) => void;
-}
-
-function PluginRow({
-  entry,
-  group,
-  enablement,
-  onSwitch,
-  onShare,
-}: PluginRowProps) {
+/** The Plugins tab is the catalog of plugins to install. The admin panel
+ * lists every plugin the admin sees in one table. A plugin, the marketplaces,
+ * the upload and the admin panel's requests and policy are subpages. */
+export default function CustomizePluginsPage() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
-  const [skill] = entry.skills;
-  const { blocked } = pluginSwitch(entry);
-  const enabled = skill ? enablement.enabledOf(skill) : false;
-  const busy = skill ? enablement.isPending(skill.id) : false;
-  const canToggle = blocked === null;
-  const canShare = skill !== undefined && canShareSkill(skill);
-  const source =
-    entry.marketplace !== null
-      ? t("skills.source.marketplace", {
-          name: entry.marketplace.name,
-          scope: entry.marketplace.personal ? "personal" : "company",
-        })
-      : group === "mine"
-        ? t("skills.source.mine")
-        : group === "organization"
-          ? t("skills.source.organization")
-          : group === "private" && entry.ownerEmail
-            ? t("skills.source.privateTo", { email: entry.ownerEmail })
-            : entry.ownerEmail
-              ? t("skills.source.sharedBy", { email: entry.ownerEmail })
-              : t("skills.source.shared");
-  const heldBy = skill?.name_held_by ?? [];
-  const contents =
-    !enabled && heldBy.length > 0
-      ? t("plugins.nameHeld", { names: heldBy.join(", ") })
-      : skill?.kind !== "plugin"
-        ? t("plugins.contents", { skills: entry.skills.length })
-        : skill.needed_count > 0
-          ? t("plugins.integrations", {
-              available: skill.available_count,
-              needed: skill.needed_count,
-            })
-          : (entry.description ?? "");
-  const menu: DropdownMenuItem[] = [
-    ...(canToggle
-      ? [
-          {
-            kind: "action" as const,
-            id: "toggle",
-            icon: enabled ? SvgXCircle : SvgCheckCircle,
-            title: enabled ? t("skills.menu.turnOff") : t("skills.menu.turnOn"),
-            disabled: busy,
-            onSelect: () => onSwitch(entry, !enabled),
-          },
-        ]
-      : []),
-    ...(canShare
-      ? [
-          {
-            kind: "action" as const,
-            id: "share",
-            icon: SvgShare,
-            title: t("skills.menu.share"),
-            onSelect: () => onShare(entry),
-          },
-        ]
-      : []),
-  ];
-  return (
-    <LineItemButton
-      icon={skill ? skillIcon(skill) : undefined}
-      title={entry.name}
-      titleMaxLines={1}
-      description={
-        contents
-          ? t("skills.subtitle", { source, description: contents })
-          : source
-      }
-      descriptionMaxLines={1}
-      badge={
-        !enabled
-          ? { title: t("skills.tag.off") }
-          : blocked === "required"
-            ? { title: t("skills.tag.required"), color: "info" }
-            : undefined
-      }
-      aria-label={t("skills.open", { name: entry.name })}
-      onClick={() => navigation.go(pluginHref(entry.id))}
-      rightChildren={
-        <CustomizeRowActions
-          turnOn={
-            !enabled && canToggle
-              ? {
-                  label: t("skills.menu.turnOn"),
-                  disabled: busy,
-                  onClick: () => onSwitch(entry, true),
-                }
-              : undefined
-          }
-          menuLabel={t("skills.menu.label", { name: entry.name })}
-          menu={menu}
-        />
+  const panel = usePanel();
+  const params = useParams<{ pluginId?: string }>();
+  const openId = params.pluginId ?? null;
+  const adminCopy = useTranslations("admin.plugins");
+  const marketplaceCopy = useTranslations("plugins.marketplaces");
+  const requestsCopy = useTranslations("plugins.requests");
+  const policyCopy = useTranslations("plugins.policy");
+  const onMarketplaceAdded = useMarketplaceAdded();
+  const marketplaceList = useMarketplaces();
+  const locale = useLocale();
+  const { isAdmin } = useUser();
+  const canCreate = useCanCreatePlugins();
+  const revalidate = useRefreshPluginLists();
+  const { skills, entries } = usePluginEntries(panel);
+  // The share dialog, as Share or as Move or Request for organization.
+  const [sharing, setSharing] = useState<{
+    skill: CustomSkill;
+    toOrganization: boolean;
+  } | null>(null);
+  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
+  const deletion = usePluginDelete({ noun: "plugin" });
+  const placementCopy = useTranslations("customize.catalog.placement");
+  const unsupportedParts = useUnsupportedParts();
+  const format = useFormatter();
+  const [adminFilters, setAdminFilters] = useState<AdminSkillsFilters>(
+    NO_ADMIN_SKILLS_FILTERS
+  );
+  const searchParams = useSearchParams();
+  const marketplacesView = parseMarketplacesView(
+    searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces)
+  );
+  const creating = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.create) !== null;
+  // The publish requests and Default Access take an organization-wide plugin
+  // manager, and only the admin panel has these pages.
+  const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
+    Permission.MANAGE_PLUGINS
+  );
+  const hasAdminPages = panel === "admin" && isOrganizationManager;
+  const requestCount = useReviewRequests(hasAdminPages).data?.length ?? 0;
+  const userCounts = usePluginUserCounts(hasAdminPages);
+  const showsRequests =
+    hasAdminPages &&
+    searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.requests) !== null;
+  const showsPolicy =
+    hasAdminPages && searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null;
+  const [query, setQuery] = useCatalogQuery("plugins");
+  const pluginsCrumb = useListCrumb("plugins");
+  const openPlugin = (id: string) =>
+    navigation.go(pluginHref(id, undefined, panel));
+  function openMarketplaces(view: MarketplacesView) {
+    navigation.go(marketplacesHref(panel, marketplacesViewParam(view)));
+  }
+  const uploadPlugin = () => navigation.go(createPluginHref(panel));
+  const addMarketplace = () => openMarketplaces({ kind: "add" });
+
+  const enablement = usePluginEnablement(skills.refresh, (skill) => {
+    if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
+  });
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (skill, toOrganization) => setSharing({ skill, toOrganization }),
+    onDelete: deletion.ask,
+  });
+  // Manage for a user who may change the organization's marketplaces, even
+  // before one exists, or who owns one.
+  const marketplacesLabel = t(
+    isOrganizationManager ||
+      marketplaceList.marketplaces?.some(
+        (marketplace) => marketplace.can_manage
+      )
+      ? "plugins.manageMarketplaces"
+      : "plugins.viewMarketplaces"
+  );
+  const addMenu = canCreate && (
+    <AddSkillMenu
+      upload="plugin"
+      onUploadPlugin={uploadPlugin}
+      onAddMarketplace={addMarketplace}
+      // The admin header has its own Marketplaces button.
+      marketplaces={
+        panel === "customize"
+          ? {
+              label: marketplacesLabel,
+              onOpen: () => openMarketplaces({ kind: "list" }),
+            }
+          : undefined
       }
     />
   );
-}
-
-export default function CustomizePluginsPage() {
-  const t = useTranslations("customize");
-  const locale = useLocale();
-  const { user } = useUser();
-  const revalidate = useRefreshSkillLists();
-  const skills = useUserSkills();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<SkillStatusFilter>("all");
-  const [sharing, setSharing] = useState<MemberPluginEntry | null>(null);
-  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
-  const [uploading, setUploading] = useState(false);
-
-  const userEmail = user?.email ?? null;
-  const entries = memberPluginEntries(
-    (skills.data?.customs ?? []).filter((skill) => skill.member_visible),
-    userEmail,
-    locale
-  );
-  const enablement = useSkillEnablement(
-    skills.data?.customs ?? [],
-    skills.refresh,
-    (skill) => {
-      if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
-    }
-  );
-  const groups = groupPlugins(entries, { userEmail, query, status, locale });
-  const shownCount = PLUGIN_GROUPS.reduce(
-    (count, group) => count + groups[group].length,
-    0
-  );
-
-  const controls = (
-    <>
-      <StatusFilter
-        value={status}
-        onChange={setStatus}
-        allLabel={t("plugins.filter.all")}
-      />
-      <AddSkillMenu upload="plugin" />
-    </>
-  );
-
-  return (
-    <CustomizeLayout
-      tab="plugins"
-      query={query}
-      onQueryChange={setQuery}
-      controls={controls}
-      loading={skills.isLoading}
-      error={skills.error ? t("plugins.loadFailed") : false}
+  // The admin panel also lists the marketplaces that no one adds, so its
+  // Marketplaces page has rows with no GitHub marketplace. Without the
+  // plugins it lists the GitHub marketplaces only.
+  const pluginCounts =
+    panel !== "admin" || skills.error
+      ? undefined
+      : skills.isLoading
+        ? "loading"
+        : originCounts(entries.map((entry) => entry.skill));
+  const showMarketplaces =
+    panel === "admin" ||
+    marketplaceList.isLoading ||
+    (marketplaceList.marketplaces?.length ?? 0) > 0 ||
+    marketplaceList.error !== undefined;
+  const manageMarketplaces = showMarketplaces && (
+    <Button
+      prominence="tertiary"
+      icon={SvgPackage}
+      aria-label={t("plugins.manageMarketplaces")}
+      tooltip={t("plugins.manageMarketplaces")}
+      onClick={() => openMarketplaces({ kind: "list" })}
     >
-      <Text as="p" font="secondary-body" color="text-03">
-        {t("plugins.intro")}
-      </Text>
-      {shownCount === 0 ? (
-        <CustomizeEmpty
-          illustration={SvgNoResult}
-          title={
-            entries.length > 0
-              ? t("plugins.noMatches.title")
-              : t("plugins.empty.title")
-          }
-          description={
-            entries.length > 0
-              ? t("skills.noMatches.description")
-              : t("plugins.empty.description")
-          }
-          action={
-            entries.length > 0 ? (
-              <Button
-                prominence="secondary"
-                onClick={() => {
-                  setQuery("");
-                  setStatus("all");
-                }}
-              >
-                {t("plugins.noMatches.clear")}
-              </Button>
-            ) : (
-              <Button icon={SvgUploadCloud} onClick={() => setUploading(true)}>
-                {t("plugins.empty.upload")}
-              </Button>
-            )
-          }
-        />
-      ) : (
-        PLUGIN_GROUPS.map((group) => (
-          <CustomizeGroup key={group} title={t(`skills.groups.${group}`)}>
-            {groups[group].map((entry) => (
-              <PluginRow
-                key={entry.id}
-                entry={entry}
-                group={group}
-                enablement={enablement}
-                onSwitch={(target, enabled) => {
-                  const [skill] = target.skills;
-                  if (skill) void enablement.setEnabled(skill, enabled);
-                }}
-                onShare={setSharing}
-              />
-            ))}
-          </CustomizeGroup>
-        ))
-      )}
+      {marketplaceCopy("page.title")}
+    </Button>
+  );
 
-      <SkillSwitchModal enablement={enablement} />
-      <UploadPluginFlow open={uploading} onClose={() => setUploading(false)} />
+  const requestsButton = hasAdminPages && (
+    <Button
+      prominence="tertiary"
+      icon={SvgCheckSquare}
+      onClick={() => navigation.go(pluginAdminPageHref("requests"))}
+    >
+      {requestsCopy("button", { count: requestCount })}
+    </Button>
+  );
+  const policyButton = hasAdminPages && (
+    <Button
+      prominence="tertiary"
+      icon={SvgSliders}
+      onClick={() => navigation.go(pluginAdminPageHref("policy"))}
+    >
+      {policyCopy("button")}
+    </Button>
+  );
+
+  const modals = (
+    <>
       {turnedOn && (
         <PluginTurnOnModal
           plugin={turnedOn}
           onClose={() => setTurnedOn(null)}
         />
       )}
-      {sharing && sharing.skills[0] && (
+      {sharing && (
         <ShareSkillModal
           mode="edit"
-          skillId={sharing.skills[0].id}
-          fallbackTitle={sharing.name}
+          skillId={sharing.skill.id}
+          fallbackTitle={sharing.skill.name}
+          toOrganization={sharing.toOrganization}
           open
           onClose={() => setSharing(null)}
           onSaved={revalidate}
         />
       )}
-    </CustomizeLayout>
+    </>
+  );
+
+  if (openId) return <MemberPluginDetailPage key={openId} pluginId={openId} />;
+  // A saved link can open a creation view after the user lost create:plugins.
+  if (creating && canCreate)
+    return (
+      <UploadPluginFlow
+        onClose={() => navigation.go(pluginsHref(panel))}
+        page={{ trail: [pluginsCrumb] }}
+      />
+    );
+  if (marketplacesView)
+    return (
+      <MarketplacesPages
+        view={marketplacesView}
+        list={marketplaceList}
+        onView={openMarketplaces}
+        onOpenPlugin={openPlugin}
+        onAdded={(marketplace) => {
+          onMarketplaceAdded(marketplace);
+          openMarketplaces({ kind: "detail", id: marketplace.id });
+        }}
+        pluginCounts={pluginCounts}
+        onViewPlugins={
+          panel === "admin"
+            ? (source) => {
+                setAdminFilters({ ...NO_ADMIN_SKILLS_FILTERS, source });
+                navigation.go(pluginsHref(panel));
+              }
+            : undefined
+        }
+      />
+    );
+
+  if (showsRequests) return <PluginRequestsPage onReviewed={revalidate} />;
+  if (showsPolicy) return <PluginPolicyPage />;
+
+  const emptyState = (
+    <CustomizeEmpty
+      illustration={SvgNoResult}
+      title={t("plugins.empty.title")}
+      description={t("plugins.empty.description")}
+      action={
+        <Section
+          flexDirection="row"
+          justifyContent="center"
+          gap={2}
+          height="auto"
+          wrap
+        >
+          {canCreate && (
+            <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
+              {t("plugins.empty.upload")}
+            </Button>
+          )}
+          {/* Only once the list loads empty: no flash for users who already
+              have marketplaces. */}
+          {canCreate && marketplaceList.marketplaces?.length === 0 && (
+            <Button
+              prominence="secondary"
+              icon={SvgGitHub}
+              onClick={addMarketplace}
+            >
+              {marketplaceCopy("add.menuItem")}
+            </Button>
+          )}
+        </Section>
+      }
+    />
+  );
+
+  if (panel === "admin") {
+    return (
+      <CustomizeLayout
+        tab="plugins"
+        controls={
+          <>
+            {requestsButton}
+            {manageMarketplaces}
+            {policyButton}
+            {addMenu}
+          </>
+        }
+      >
+        {skills.isLoading ? (
+          <PageLoader />
+        ) : skills.error ? (
+          <MessageCard
+            variant="error"
+            outerPadding={1}
+            innerPadding={1}
+            title={t("plugins.loadFailed")}
+          />
+        ) : entries.length === 0 ? (
+          emptyState
+        ) : (
+          <Section gap={1} alignItems="stretch" height="auto">
+            {userCounts.failed && (
+              <MessageCard
+                variant="warning"
+                title={adminCopy("usersLoadFailed")}
+              />
+            )}
+            <AdminSkillsTable
+              skills={entries.map((entry) => entry.skill)}
+              search={{
+                value: query,
+                onChange: setQuery,
+                placeholder: t("search"),
+              }}
+              filters={adminFilters}
+              onFiltersChange={setAdminFilters}
+              enablement={enablement}
+              noun="plugin"
+              emptyState={(filtered) =>
+                // The table is empty either because the search or a filter
+                // matches no plugin or because there are none.
+                entries.length > 0 ? (
+                  <CustomizeEmpty
+                    illustration={SvgNoResult}
+                    title={t("plugins.noMatches.title")}
+                    description={t("plugins.noMatches.description")}
+                    action={
+                      <Button
+                        prominence="secondary"
+                        onClick={() => {
+                          setQuery("");
+                          if (filtered)
+                            setAdminFilters(NO_ADMIN_SKILLS_FILTERS);
+                        }}
+                      >
+                        {filtered
+                          ? t("plugins.noMatches.clearAll")
+                          : t("plugins.noMatches.clear")}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  emptyState
+                )
+              }
+              label={adminCopy("title")}
+              userCounts={userCounts.counts}
+              onOpen={(skill) => openPlugin(skill.id)}
+              onShare={(skill) => setSharing({ skill, toOrganization: false })}
+              onUploadVersion={(skill) =>
+                navigation.go(uploadPluginVersionHref(skill.id, panel))
+              }
+              onOpenVersions={(skill) =>
+                navigation.go(pluginHref(skill.id, "versions", panel))
+              }
+            />
+          </Section>
+        )}
+        {modals}
+      </CustomizeLayout>
+    );
+  }
+
+  function placedPlugin(skill: Skill): PlacedCard | null {
+    // An in-flight enable or disable moves the row at once.
+    const shown = { ...skill, enabled: enablement.enabledOf(skill) };
+    const placement = placeItem({ kind: "plugin", skill: shown });
+    if (!placement) return null;
+    const actions = skillActions(skill, placement);
+    const menu = [
+      actions.share,
+      actions.move,
+      actions.admin,
+      actions.marketplace,
+      actions.disable,
+      actions.delete,
+    ].filter((item) => item !== null);
+    const unsupported =
+      skill.plugin && isPartlySupported(skill.plugin)
+        ? unsupportedParts(skill.plugin)
+        : null;
+    // The line starts with what the plugin holds.
+    const contents = (
+      [
+        ["skills", skill.plugin?.skills.length ?? 0],
+        ["integrations", skill.plugin?.needs.length ?? 0],
+        ["hooks", skill.plugin?.hooks.length ?? 0],
+      ] as const
+    )
+      .filter(([, count]) => count > 0)
+      .map(([part, count]) => t(`plugins.contents.${part}`, { count }));
+    return {
+      placement,
+      searchText: pluginSearchText({ skill }),
+      linePrefix:
+        contents.length > 0
+          ? contents.reduce((start, end) =>
+              placementCopy("join", { start, end })
+            )
+          : undefined,
+      card: {
+        id: skill.id,
+        icon: skillIcon(skill),
+        title: skill.name,
+        description: skill.description || undefined,
+        badge: unsupported ? t("skills.partlySupported") : undefined,
+        badgeTooltip: unsupported
+          ? t("skills.partlySupportedTooltip", {
+              parts: format.list(unsupported),
+            })
+          : undefined,
+        href: pluginHref(skill.id),
+        control: (
+          <RowControl
+            id={skill.id}
+            name={skill.name}
+            verb="enable"
+            placement={placement}
+            onPrimary={
+              placement.primary === "enable"
+                ? () => void enablement.setEnabled(skill, true)
+                : undefined
+            }
+            menu={
+              menu.length > 0 && (
+                <MoreMenu
+                  label={t("catalog.state.menuLabel", { name: skill.name })}
+                  items={menu}
+                  disabled={enablement.isPending(skill.id)}
+                />
+              )
+            }
+            disabled={enablement.isPending(skill.id)}
+          />
+        ),
+      },
+    };
+  }
+
+  const rows = entries.flatMap(({ skill }) => {
+    const placed = placedPlugin(skill);
+    return placed ? [placed] : [];
+  });
+  return (
+    <CustomizeCatalog
+      tab="plugins"
+      query={query}
+      onQueryChange={setQuery}
+      rows={rows}
+      empty={entries.length === 0}
+      emptyState={emptyState}
+      loading={skills.isLoading}
+      error={skills.error ? t("plugins.loadFailed") : false}
+      adminLink={isAdmin}
+      controls={
+        addMenu ||
+        (showMarketplaces && (
+          <Button
+            prominence="tertiary"
+            icon={SvgPackage}
+            onClick={() => openMarketplaces({ kind: "list" })}
+          >
+            {marketplacesLabel}
+          </Button>
+        ))
+      }
+    >
+      {modals}
+      {deletion.modal}
+    </CustomizeCatalog>
   );
 }

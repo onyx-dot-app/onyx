@@ -46,8 +46,6 @@ def _connector_imports(module_path: pathlib.Path) -> set[str]:
     for module in _imported_modules(module_path):
         parts = module.split(".")
         if parts[:2] != ["onyx", "connectors"] or len(parts) < 4:
-            # Fewer than 4 parts is a top-level helper such as
-            # `onyx.connectors.models`, which is shared infrastructure.
             continue
         if parts[2] not in ALLOWED_CONNECTOR_SUBPACKAGES:
             offenders.add(module)

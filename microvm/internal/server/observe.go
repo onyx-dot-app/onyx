@@ -50,7 +50,6 @@ func (o *Observer) ServerOptions() []grpc.ServerOption {
 	}
 }
 
-// call is what one audit line reports.
 type call struct {
 	method      string
 	passthrough bool
@@ -134,7 +133,6 @@ func (o *Observer) finish(c *call, err error, d time.Duration) {
 	o.Log.LogAttrs(context.Background(), slog.LevelInfo, "rpc", attrs...)
 }
 
-// fromMsg reads the identifying fields of a request. It reads no other field.
 func (c *call) fromMsg(msg any, tenant func(string) string) {
 	if m, ok := msg.(sandboxMsg); ok && c.sandboxID == "" {
 		c.sandboxID = clip(m.GetSandboxId())
@@ -246,8 +244,6 @@ func knownMethod(known map[string]bool, name string) string {
 	return "unknown"
 }
 
-// hostAgentMethod returns the method name of "/<HostAgent service>/Method",
-// or "unknown".
 func hostAgentMethod(full string) string {
 	name, ok := strings.CutPrefix(full, "/"+pb.HostAgent_ServiceDesc.ServiceName+"/")
 	if !ok {
@@ -256,7 +252,6 @@ func hostAgentMethod(full string) string {
 	return knownMethod(hostAgentMethods, name)
 }
 
-// reasonOf returns the ErrorReason name of an agent error, or "".
 func reasonOf(err error) string {
 	if err == nil {
 		return ""

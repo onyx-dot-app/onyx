@@ -10,6 +10,7 @@ function lint(filename: string, source: string): string[] {
   const cwd = mkdtempSync(join(tmpdir(), "onyx-oxlint-test-"));
   try {
     const rules = [
+      "no-late-network-wait-in-tests",
       "no-networkidle-in-tests",
       "no-real-time-wait-in-tests",
       "no-test-timeout-override",
@@ -111,5 +112,33 @@ beforeEach(() => {}, 60000);
     "7 require-test-skip-reason",
     "8 require-test-skip-reason",
     "9 no-test-timeout-override",
+  ]);
+});
+
+test("flags request and response waits that start after the action", () => {
+  expect(
+    lint(
+      "tests/e2e/example.spec.ts",
+      `test("case", async ({ page }) => {
+  await page.getByRole("button").click();
+  await page.waitForResponse("**/api/a");
+  const request = await this.page.waitForRequest(/api/);
+  const response = page.waitForResponse("**/api/b");
+  await page.getByRole("button").click();
+  await response;
+  await Promise.all([page.waitForRequest("**/api/c"), page.click("a")]);
+  await page.waitForResponse("**/api/d").then((r) => r.json());
+  await page?.waitForResponse("**/api/e");
+  await page.waitForRequest("**/api/f").catch(() => null).finally(() => {});
+  await response.then((r) => r.json());
+});
+`
+    )
+  ).toEqual([
+    "3 no-late-network-wait-in-tests",
+    "4 no-late-network-wait-in-tests",
+    "9 no-late-network-wait-in-tests",
+    "10 no-late-network-wait-in-tests",
+    "11 no-late-network-wait-in-tests",
   ]);
 });

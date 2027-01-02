@@ -1,4 +1,3 @@
-import "@opal/components/cards/shared.css";
 import "@opal/components/cards/card/styles.css";
 import type {
   CardColor,
@@ -14,10 +13,8 @@ import {
   CardFold,
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
+import { Border } from "@opal/core/interactive/border/components";
 
 /** What React accepts as the value of a `data-*` attribute. */
 type DataAttributeValue = string | number | boolean | null | undefined;
@@ -190,10 +187,6 @@ type CardExpandableProps = CardBaseProps & {
 
 type CardProps = CardPlainProps | CardExpandableProps;
 
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
-
 /**
  * A container with configurable background, border, padding, and rounding.
  *
@@ -230,6 +223,7 @@ type CardProps = CardPlainProps | CardExpandableProps;
  * ```
  */
 function Card(props: CardProps) {
+  const ancestorDims = useAncestorDims();
   const {
     padding: paddingProp = 4,
     rounding: roundingProp = 3,
@@ -249,24 +243,23 @@ function Card(props: CardProps) {
   if (!rest.expandable) {
     const { expandable: _expandable, height = "fit", ...domProps } = rest;
     return (
-      <div
-        ref={ref}
-        {...domProps}
-        className={cn("opal-card", className)}
-        style={{ ...paddingStyle, borderRadius: radius }}
-        data-height={height}
-        data-color={color}
-        data-border={border}
-        data-opal-status-border={borderColor}
-        data-shadow={shadow}
-        data-disabled={disabled || undefined}
-      >
-        {children}
-      </div>
+      <Border border={border} borderColor={borderColor}>
+        <div
+          ref={ref}
+          {...domProps}
+          className={cn("opal-card", className)}
+          style={{ ...paddingStyle, borderRadius: radius }}
+          data-height={height}
+          data-color={color}
+          data-shadow={shadow}
+          data-disabled={(disabled && !ancestorDims) || undefined}
+        >
+          {children}
+        </div>
+      </Border>
     );
   }
 
-  // Expandable mode
   const {
     expandable: _expandable,
     expanded = false,
@@ -290,17 +283,17 @@ function Card(props: CardProps) {
       {...domProps}
       className={cn("opal-card-expandable", className)}
       data-shadow={shadow}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
-      <div
-        className="opal-card-expandable-header"
-        style={headerStyle}
-        data-color={color}
-        data-border={border}
-        data-opal-status-border={borderColor}
-      >
-        {children}
-      </div>
+      <Border border={border} borderColor={borderColor}>
+        <div
+          className="opal-card-expandable-header"
+          style={headerStyle}
+          data-color={color}
+        >
+          {children}
+        </div>
+      </Border>
       {expandedContent !== undefined && (
         <CardFold
           expanded={showContent}
@@ -316,9 +309,5 @@ function Card(props: CardProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { Card, type CardProps };

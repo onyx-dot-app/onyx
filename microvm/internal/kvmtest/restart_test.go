@@ -36,14 +36,10 @@ func getenv(k, def string) string {
 	return def
 }
 
-// startContainer runs the agent binary in a privileged container with the
-// host PID and cgroup namespaces, as the DaemonSet does.
 func startContainer(t *testing.T, e env, name string) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
 	image := getenv("KVM_AGENT_IMAGE", "debian:trixie-slim")
-	// The kit root drive has no egress CA, and an agent with no CA source
-	// refuses CA-free templates. Any CA certificate will do.
 	certDir := filepath.Join(e.DataDir, "restart-certs")
 	if err := os.MkdirAll(certDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -115,7 +111,6 @@ func TestRestartKVM(t *testing.T) {
 	startContainer(t, e, "ha1")
 	c := dialAgent(t, ctx, e, "ha1")
 
-	// 20 VMs, plus one whose journal record will be unreadable.
 	n := e.VMs
 	ids := make([]string, n+1)
 	vms := make([]*pb.VM, n+1)
@@ -189,7 +184,6 @@ func TestRestartKVM(t *testing.T) {
 	if aliveCount != n+1 || !alive(orphanPID) {
 		t.Fatalf("VMs died with the agent container")
 	}
-	// Make the doubt VM's record unreadable.
 	if err := os.WriteFile(filepath.Join(e.DataDir, "journal", doubt.GetSandboxId()+".json"), []byte("{corrupt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +309,6 @@ func TestRestartKVM(t *testing.T) {
 	if raw, _ := os.ReadFile(filepath.Join(e.DataDir, "journal", doubt.GetSandboxId()+".json")); string(raw) != "{corrupt" {
 		t.Errorf("record of a sandbox in doubt changed: %q", raw)
 	}
-	// Clean up the doubt VM by hand (the agent leaves it alone on purpose).
 	if err := l.Remove(ctx, agent.Candidate{ID: doubt.GetSandboxId(), PID: int(doubt.GetPid())}); err != nil {
 		t.Errorf("remove doubt VM: %v", err)
 	}

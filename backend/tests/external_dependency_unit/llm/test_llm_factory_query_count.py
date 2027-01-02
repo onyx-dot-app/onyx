@@ -6,12 +6,12 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import ModelRole
 from onyx.db.llm import (
     fetch_all_accessible_llm_providers,
-    fetch_default_model,
+    fetch_role_model,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import Persona
@@ -38,7 +38,7 @@ def _query_counts(
     filler_model_count: int,
 ) -> dict[str, int]:
     user = make_test_user("llm-factory-queries")
-    previous = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    previous = fetch_role_model(db_session, ModelRole.CHAT)
     previous_default = (
         None if previous is None else (previous.llm_provider_id, previous.name)
     )
@@ -48,20 +48,20 @@ def _query_counts(
             provider="openai",
             api_key="test",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-factory", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-factory", is_enabled=True),
                 ModelConfigurationUpsertRequest(
                     name=_CHOSEN,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=_CHOSEN_MAX_INPUT_TOKENS,
                 ),
                 ModelConfigurationUpsertRequest(
                     name=_DATED,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=_DATED_MAX_INPUT_TOKENS,
                 ),
                 *(
                     ModelConfigurationUpsertRequest(
-                        name=f"gpt-factory-filler-{index}", is_visible=True
+                        name=f"gpt-factory-filler-{index}", is_enabled=True
                     )
                     for index in range(filler_model_count)
                 ),
@@ -70,15 +70,15 @@ def _query_counts(
         db_session,
     )
     try:
-        update_default_model(
-            db_session, provider.id, "gpt-factory", LLMModelFlowType.CHAT
-        )
+        set_role_model(db_session, ModelRole.CHAT, provider.id, "gpt-factory")
         ids = {mc.name: mc.id for mc in provider.model_configurations}
         builds: dict[str, tuple[Callable[[], object], int | None]] = {
             "default": (get_default_llm, None),
             "persona_default": (
                 lambda: get_llm_for_persona(
-                    Persona(id=-1, default_model_configuration_id=ids[_CHOSEN]), user
+                    Persona(id=-1, default_model_configuration_id=ids[_CHOSEN]),
+                    user,
+                    None,
                 ),
                 _CHOSEN_MAX_INPUT_TOKENS,
             ),
@@ -86,6 +86,7 @@ def _query_counts(
                 lambda: get_llm_for_persona(
                     Persona(id=-1, default_model_configuration_id=None),
                     user,
+                    None,
                     LLMOverride(model_provider=provider.name, model_version=_CHOSEN),
                 ),
                 _CHOSEN_MAX_INPUT_TOKENS,
@@ -94,6 +95,7 @@ def _query_counts(
                 lambda: get_llm_for_persona(
                     Persona(id=-1, default_model_configuration_id=None),
                     user,
+                    None,
                     LLMOverride(model_configuration_id=ids[_CHOSEN]),
                 ),
                 _CHOSEN_MAX_INPUT_TOKENS,
@@ -102,6 +104,7 @@ def _query_counts(
                 lambda: get_llm_for_persona(
                     Persona(id=-1, default_model_configuration_id=None),
                     user,
+                    None,
                     LLMOverride(model_provider=provider.name, model_version=_DATED),
                 ),
                 _DATED_MAX_INPUT_TOKENS,
@@ -124,7 +127,7 @@ def _query_counts(
     finally:
         db_session.rollback()
         if previous_default is not None:
-            update_default_model(db_session, *previous_default, LLMModelFlowType.CHAT)
+            set_role_model(db_session, ModelRole.CHAT, *previous_default)
         remove_llm_provider(db_session, provider.id)
 
 

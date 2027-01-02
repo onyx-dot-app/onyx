@@ -72,7 +72,6 @@ def telemetry_sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 def _install_turn(monkeypatch: pytest.MonkeyPatch, turn: Any) -> None:
-    # Both streaming entry points delegate to ``_stream_chat_turn``.
     monkeypatch.setattr(process_message, "_stream_chat_turn", turn)
 
 
@@ -188,7 +187,6 @@ def test_non_streaming_emits_query_record(
 def test_stream_failure_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # ``_stream_chat_turn`` sends each error as a final ``StreamingError``.
     def failing_turn(**_: Any) -> AnswerStream:
         yield _packet()
         yield StreamingError(
@@ -249,5 +247,4 @@ def test_deep_research_reports_its_own_mode(
     telemetry_sink.assert_called_once()
     data = telemetry_sink.call_args.args[1]
     assert (data["mode"], data["outcome"]) == ("deep_research", "success")
-    # Its orchestration is not a chat loop, so it reports no cycle count.
     assert data["llm_cycles"] is None

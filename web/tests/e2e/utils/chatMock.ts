@@ -168,7 +168,6 @@ export interface MockPublishedFile {
   name: string;
   title: string | null;
   path: string;
-  // The path the backend shows, relative to the chat's working directory
   displayPath: string;
   size: number;
   mimeType: string;
@@ -179,7 +178,7 @@ export interface MockPublishedFile {
   thumbnailFileId?: string;
 }
 
-/** The packets of one publish_files call, the same live and on replay. */
+/** The packets of one publishing call, the same live and on replay. */
 export function publishFilesPackets(
   turnIndex: number,
   files: MockPublishedFile[]
@@ -209,6 +208,7 @@ export function publishFilesPackets(
           artifact_id: file.artifactId,
           version: file.version,
           thumbnail_file_id: file.thumbnailFileId ?? null,
+          chat_id: null,
         })),
         error: null,
       },
@@ -260,7 +260,7 @@ export interface CodeModeCellStreamOptions {
   toolOutput: string;
   message: string;
   /**
-   * "wait": a wait_code call reports the call's end and the program's end.
+   * "wait": a wait call reports the call's end and the program's end.
    * "response_end": the answer arrives while the cell runs, and the closing
    * record reports the rest.
    */
@@ -385,8 +385,6 @@ export function buildMockCodeModeCellStream({
         final_documents: null,
       },
     },
-    // The closing record of a running cell follows the answer, live and on
-    // reload.
     ...(waits ? [] : closing),
     { placement: answer, obj: { type: "stop", stop_reason: "finished" } },
     { message_id: agentMessageId, citations: {}, files: [] },
@@ -427,8 +425,6 @@ export function buildMockSearchStream(options: SearchMockOptions): string {
     updated_at: null,
   }));
 
-  // Turn 0: search tool
-  // Turn 1: answer + citations
   const packets: Record<string, unknown>[] = [
     {
       user_message_id: userMessageId,

@@ -35,7 +35,6 @@ def test_refuses_many_entries_before_zipfile_builds_them() -> None:
     finally:
         tracemalloc.stop()
 
-    # zipfile alone uses about 100 MiB for this archive.
     assert peak < 1024 * 1024
 
 

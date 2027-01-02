@@ -15,6 +15,23 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.app_configs import WEB_DOMAIN, WEBHOOK_PUBLIC_URL
+from onyx.configs.sandbox_configs import (
+    ONYX_SERVER_URL,
+    SANDBOX_FIRECRACKER_ENABLED,
+    SANDBOX_NAMESPACE,
+    SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS,
+    SANDBOX_PROXY_HEALTHZ_PORT,
+    SANDBOX_PROXY_INTERNAL_CIDRS,
+    SANDBOX_PROXY_LISTEN_HOST,
+    SANDBOX_PROXY_LISTEN_PORT,
+    SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS,
+    SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
+    SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH,
+    SANDBOX_PROXY_RELAY_TLS_KEY_PATH,
+    SANDBOX_PROXY_RELAY_TLS_PORT,
+    SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA,
+)
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.certificate_authority.bootstrap import (
@@ -47,23 +64,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CacheSandboxPlacementLookup,
 )
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
-from onyx.server.features.build.configs import (
-    ONYX_SERVER_URL,
-    SANDBOX_NAMESPACE,
-    SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS,
-    SANDBOX_PROXY_HEALTHZ_PORT,
-    SANDBOX_PROXY_INTERNAL_CIDRS,
-    SANDBOX_PROXY_LISTEN_HOST,
-    SANDBOX_PROXY_LISTEN_PORT,
-    SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS,
-    SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
-    SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH,
-    SANDBOX_PROXY_RELAY_TLS_KEY_PATH,
-    SANDBOX_PROXY_RELAY_TLS_PORT,
-    SANDBOX_PROXY_SSL_VERIFY_UPSTREAM_TRUSTED_CA,
-    SANDBOX_RUNTIME,
-    SandboxRuntime,
-)
+from onyx.tracing.setup import setup_tracing, shutdown_tracing
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
@@ -275,15 +276,17 @@ def _build_destination_policy() -> DestinationPolicyConfig:
         raise ValueError(
             "SANDBOX_PROXY_INTERNAL_CIDRS is required for IPv6 sandbox networking"
         )
-    return parse_destination_policy(ONYX_SERVER_URL, cidrs)
+    return parse_destination_policy(
+        ONYX_SERVER_URL, cidrs, (WEB_DOMAIN, WEBHOOK_PUBLIC_URL)
+    )
 
 
 def _relay_tls_config() -> RelayTLSConfig | None:
     if not SANDBOX_PROXY_RELAY_TLS_PORT:
         return None
-    if SANDBOX_RUNTIME is not SandboxRuntime.FIRECRACKER:
+    if not SANDBOX_FIRECRACKER_ENABLED:
         raise ValueError(
-            "SANDBOX_PROXY_RELAY_TLS_PORT needs SANDBOX_RUNTIME=firecracker"
+            "SANDBOX_PROXY_RELAY_TLS_PORT needs SANDBOX_RUNTIME=firecracker or auto"
         )
     paths = (
         SANDBOX_PROXY_RELAY_TLS_CERT_PATH,
@@ -336,6 +339,9 @@ def main() -> int:
 
     SqlEngine.set_app_name(_DB_APP_NAME)
     SqlEngine.init_engine(pool_size=_DB_POOL_SIZE, max_overflow=_DB_MAX_OVERFLOW)
+    # After the engine: tracing reads its provider settings from the database.
+    # The Auto Approve Model's calls record their generation spans.
+    setup_tracing()
 
     # Bind healthz before the blocking CA bootstrap and informer sync below, so
     # the probe endpoint answers from t=0 — reporting 503 (not connection-refused)
@@ -381,7 +387,7 @@ def main() -> int:
                 placement=CacheSandboxPlacementLookup(cache_factory),
                 replay_guard=CacheReplayGuard(cache_factory),
             )
-            if SANDBOX_RUNTIME is SandboxRuntime.FIRECRACKER
+            if SANDBOX_FIRECRACKER_ENABLED
             else None
         )
         gate = GateAddon(
@@ -416,6 +422,8 @@ def main() -> int:
 
         asyncio.run(_async_main(), loop_factory=UpstreamEventLoop)
     finally:
+        # Requests have ended: flush the Auto Approve Model's usage records.
+        shutdown_tracing()
         lookup.stop()
         if healthz_server is not None:
             healthz_server.shutdown()

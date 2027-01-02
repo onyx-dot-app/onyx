@@ -32,7 +32,12 @@ A window with a start share keeps its share past an idle time. It stores its
 share in Redis whenever the share changes, for STORED_SHARE_TTL_SECONDS. A
 window with no state, for example in a new run, starts from the stored share
 and grows slowly from it. With no stored share, it starts from its start
-share and grows with the recovery above.
+share, and that share is its ceiling. It also grows slowly, because a fast
+growth from a cold start passes the rate of the service in a few minutes.
+
+A pause is a separate key whose TTL is the time left in the pause. A service
+that answers with a wait time (Retry-After) asks every caller to stop, so each
+caller reads the pause before it sends a request.
 
 One try does a small, bounded amount of work, whatever the number of
 requests in the window. Each request in the log carries the units of the log
@@ -53,18 +58,12 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The refused share is measured over the requests of about this long.
 REFUSAL_WINDOW_SECONDS = 30.0
 # A cut needs this share of refused requests, and at least this many. One
 # stray refusal among many requests does not cut.
 CUT_THRESHOLD = 0.02
 MIN_REFUSALS_TO_CUT = 10
-# A refused share from this one up is a storm: the cut can be hard.
 STORM_SHARE = 0.10
-# A cut multiplies the share by GENTLE_CUT, or in a storm by the lower of
-# HARD_CUT and the share of requests that the service accepted. The cut does
-# not go below (1 - CUT_MARGIN) of the accepted share, and it takes at least
-# (1 - SMALLEST_CUT) off the share.
 GENTLE_CUT = 0.8
 HARD_CUT = 0.5
 CUT_MARGIN = 0.1
@@ -87,17 +86,11 @@ GROW_STEP = 0.05
 SLOW_GROW_STEP = 0.005
 SLOW_ZONE = 0.8
 GROW_INTERVAL_SECONDS = 10.0
-# Bulk callers leave this share of each window to priority callers.
 PRIORITY_RESERVE = 0.05
-# A waiter that has not tried again for this long leaves the queue, for
-# example when its process died. A waiting caller tries at least every
-# WAITER_STALE_SECONDS / 2.
 WAITER_STALE_SECONDS = 20.0
 # While Redis cannot be reached, log one warning in each interval.
 _UNREACHABLE_WARNING_INTERVAL_SECONDS = 60.0
-# The adaptive state outlives an idle window by this long.
 _META_TTL_SECONDS = 600
-# A stored share outlives its last change by this long.
 STORED_SHARE_TTL_SECONDS = 7 * 24 * 3600
 # Bulk waiters sort after every priority waiter: the place of a waiter is the
 # time of its first try in ms, plus this for a bulk waiter.
@@ -111,11 +104,8 @@ _MAX_SCAN = 128
 class WindowStart(int, Enum):
     """Where a window's share came from, when a try found it with no state."""
 
-    # The window had state, or it does not store its share.
     NONE = 0
-    # The share that the window stored.
     STORED = 1
-    # No share was stored: the window's start share.
     COLD = 2
 
 
@@ -132,8 +122,6 @@ class AcquireResult(BaseModel):
     # For each window, True when the request did not fit it. Empty when Redis
     # cannot be reached.
     blocked: list[bool] = []
-    # For each window, where its share came from when this try found it with
-    # no state.
     starts: list[WindowStart] = []
     # The number of waiters in the queue of each window after this try.
     queued: list[int] = []
@@ -143,11 +131,8 @@ class RefusalResult(BaseModel):
     # The share of its limit that the window allows, from MIN_BUDGET_FACTOR
     # to 1.
     share: float
-    # True when this report cut the share.
     applied: bool
-    # True when the cut was a storm cut.
     hard: bool
-    # The refused share of the requests of this epoch, with this report.
     refused_share: float
     # True when the refused requests took their units before the last cut.
     # Such a report does not count toward a cut.
@@ -356,6 +341,11 @@ for i = 1, n do
       factor = start_share
       starts[i] = 2
       redis.call('HSET', meta, 'factor', tostring(factor), 'grown_at', now)
+      if factor < 1 then
+        -- The service accepted no share yet: the start share is the
+        -- ceiling, so the window grows slowly from it.
+        redis.call('HSET', meta, 'ceiling', tostring(factor))
+      end
     end
     redis.call('PEXPIRE', meta, math.max(period, meta_ttl))
   end
@@ -476,7 +466,6 @@ return result()
 """
 )
 
-# Removes a waiter from the queue and the seen set of each window.
 _LEAVE_SCRIPT = """
 for i = 1, #KEYS, 2 do
   redis.call('ZREM', KEYS[i], ARGV[1])
@@ -574,6 +563,12 @@ return {math.floor(factor * 1000 + 0.5), applied,
         math.floor(accepted * 1000 + 0.5), math.floor(ceiling * 1000 + 0.5)}
 """
 )
+
+# The day budget keeps the units of each hour for the current hour and the
+# 24 hours before it, plus one hour of margin.
+_DAY_KEY_TTL_SECONDS = 26 * 3600
+_SECONDS_PER_HOUR = 3600
+_DAY_HOURS = 24
 
 
 _last_unreachable_warning = 0.0
@@ -767,6 +762,85 @@ class RedisRateWindows:
             accepted_share=accepted / 1000,
             ceiling=ceiling / 1000,
         )
+
+    def pause(self, key: str, seconds: float) -> float:
+        """Pauses every caller that reads ``key`` for ``seconds`` from now. A
+        pause that ends later stays. Returns the seconds until the pause
+        ends. The pause is the TTL of the key, so Redis keeps the time and
+        clock skew between pods has no effect. PEXPIRE with GT needs Redis
+        7.0 or later."""
+        if seconds <= 0:
+            return self.pause_left(key)
+        ms = max(1, int(seconds * 1000))
+        try:
+            # no-direct-redis: allow the pause is shared by every indexing and sync worker
+            with self._redis.pipeline() as pipe:
+                left_ms = (
+                    pipe.set(key, 1, px=ms, nx=True)
+                    .pexpire(key, ms, gt=True)
+                    .pttl(key)
+                    .execute()[-1]
+                )
+        except RedisError as error:
+            _warn_redis_unreachable(error)
+            return 0.0
+        return max(0, int(left_ms)) / 1000
+
+    def pause_left(self, key: str) -> float:
+        """The seconds until the pause of ``key`` ends, or 0 with no pause.
+        When Redis cannot be reached, there is no pause."""
+        try:
+            # no-direct-redis: allow the pause is shared by every indexing and sync worker
+            left_ms = self._redis.pttl(key)
+        except RedisError as error:
+            _warn_redis_unreachable(error)
+            return 0.0
+        return max(0, left_ms) / 1000
+
+    def try_take_from_day(self, key: str, cost: int, limit: int) -> float:
+        """Takes ``cost`` units from a budget of ``limit`` units in any 24
+        hours and returns 0, or takes nothing and returns the seconds until
+        the next hour. When Redis cannot be reached, the request is not
+        limited.
+
+        The key is a hash of the units of each hour, so its size does not
+        grow with the number of requests. The day counts the current hour and
+        the 24 hours before it, so no unit leaves before it is 24 hours old.
+        One request always fits an empty day. Redis gives the hour, so clock
+        skew between pods has no effect.
+
+        The call adds its units and reads the day in one MULTI. When the day
+        is then over the limit, it takes its units back. So the budget never
+        admits more than the limit. Near the limit, two calls can both take
+        their units back when one of them would fit. That call tries again
+        after a short wait, which costs little."""
+        try:
+            # no-direct-redis: allow the budget is shared by every indexing and sync worker
+            now, _ = self._redis.time()
+            hour = now // _SECONDS_PER_HOUR
+            field = str(hour)
+            with self._redis.pipeline() as pipe:
+                hours: dict[bytes, bytes] = (
+                    pipe.hincrby(key, field, cost)
+                    .expire(key, _DAY_KEY_TTL_SECONDS)
+                    .hgetall(key)
+                    .execute()[-1]
+                )
+            total = 0
+            stale: list[bytes] = []
+            for name, units in hours.items():
+                if int(name) < hour - _DAY_HOURS:
+                    stale.append(name)
+                else:
+                    total += int(units)
+            if stale:
+                self._redis.hdel(key, *stale)
+            if total - cost > 0 and total > limit:
+                self._redis.hincrby(key, field, -cost)
+                return float((hour + 1) * _SECONDS_PER_HOUR - now)
+        except RedisError as error:
+            _warn_redis_unreachable(error)
+        return 0.0
 
     def delete(self, window: RateWindow) -> None:
         """Removes the window's state. For tests."""

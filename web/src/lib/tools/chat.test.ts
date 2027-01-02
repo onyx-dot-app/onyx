@@ -2,11 +2,7 @@ import { effectiveChatPreference } from "@/lib/tools/chat";
 import type { ToolSnapshot } from "@/lib/tools/types";
 
 const search = { id: 1, in_code_tool_id: "SearchTool" } as ToolSnapshot;
-const action = {
-  type: "action",
-  integration_id: 7,
-  action: "create_issue",
-} as const;
+const action = { type: "action", integration_id: 7, action_id: 31 } as const;
 
 test("a built-in tool of the agent wins", () => {
   expect(

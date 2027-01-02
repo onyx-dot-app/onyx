@@ -88,15 +88,12 @@ func (l *Launcher) procRoot() string {
 	return l.ProcFS
 }
 
-// procFile is the path of a file in /proc/<pid>/.
 func (l *Launcher) procFile(pid int, name string) string {
 	return filepath.Join(l.procRoot(), strconv.Itoa(pid), name)
 }
 
-// gone reports whether a /proc read error means that the process exited.
 func gone(err error) bool { return errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) }
 
-// matchLayout reports whether pid is a Firecracker in our layout, and its VM id.
 func (l *Launcher) matchLayout(pid int) (string, bool, error) {
 	comm, err := os.ReadFile(l.procFile(pid, "comm"))
 	if err != nil {
@@ -204,7 +201,6 @@ func (l *Launcher) Remove(ctx context.Context, c agent.Candidate) error {
 			}
 		}
 	}
-	// No process: stop the scope (it kills anything left in it) and remove the files.
 	argv := l.Cmd.SystemctlArgv("stop", jailer.ScopeUnit(c.ID))
 	if out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput(); err != nil &&
 		!strings.Contains(string(out), "not loaded") {
@@ -213,7 +209,6 @@ func (l *Launcher) Remove(ctx context.Context, c agent.Candidate) error {
 	return os.RemoveAll(l.Cmd.Layout.ChrootDir(c.ID))
 }
 
-// procUID returns the real UID of pid.
 func (l *Launcher) procUID(pid int) (uint32, error) {
 	raw, err := os.ReadFile(l.procFile(pid, "status"))
 	if err != nil {
@@ -228,13 +223,11 @@ func (l *Launcher) procUID(pid int) (uint32, error) {
 	return 0, fmt.Errorf("no Uid line in %s", l.procFile(pid, "status"))
 }
 
-// procStart returns the start time of pid (field 22 of /proc/<pid>/stat).
 func (l *Launcher) procStart(pid int) (uint64, error) {
 	raw, err := os.ReadFile(l.procFile(pid, "stat"))
 	if err != nil {
 		return 0, err
 	}
-	// comm (field 2) is in parentheses and can hold spaces.
 	s := string(raw)
 	i := strings.LastIndexByte(s, ')')
 	if i < 0 {

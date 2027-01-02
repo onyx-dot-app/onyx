@@ -34,6 +34,7 @@ from typing import Any, NamedTuple, TypeGuard
 import httpx
 import jwt
 from fastapi_users import exceptions as fastapi_users_exceptions
+from httpx_oauth.oauth2 import BaseOAuth2
 
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -290,12 +291,15 @@ def _decode_id_token_claims(raw_id_token: str) -> dict[str, Any]:
 
 
 async def _fetch_userinfo(
-    userinfo_endpoint: str, access_token: str
+    oauth_client: BaseOAuth2[Any], userinfo_endpoint: str, access_token: str
 ) -> dict[str, Any] | None:
-    async with httpx.AsyncClient(timeout=10) as client:
+    """Fetch through the login client's own HTTP client, which carries the SSRF
+    guard of an admin-configured provider."""
+    async with oauth_client.get_httpx_client() as client:
         response = await client.get(
             userinfo_endpoint,
             headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10,
         )
         if response.status_code >= 400:
             logger.warning(
@@ -394,7 +398,9 @@ async def _capture_oauth_login_claims(
         access_token = token.get("access_token")
         if userinfo_endpoint and access_token:
             try:
-                userinfo = await _fetch_userinfo(userinfo_endpoint, access_token)
+                userinfo = await _fetch_userinfo(
+                    oauth_client, userinfo_endpoint, access_token
+                )
             except Exception as e:
                 logger.warning("OAuth claims capture: userinfo fetch failed: %s", e)
 

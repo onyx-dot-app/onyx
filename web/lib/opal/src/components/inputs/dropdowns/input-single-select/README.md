@@ -16,8 +16,8 @@ placeholder shows).
 With `defaultOption` the select never reads as empty: an empty `value` resolves
 to it, and re-picking the selected option does nothing, like a native
 `<select>`. `onValueChange` never receives `""`.
-`placeholder` stays required: it is the field's accessible name even when the
-default keeps the trigger filled.
+`placeholder` stays required: it is the field's accessible name, unless
+`aria-label` sets one, even when the default keeps the trigger filled.
 
 `options` is a list of loose options and dividers in any order, like
 `<option>`s beside `<optgroup>`s: a divider is `{ title?, options }` and renders
@@ -59,7 +59,7 @@ highlight. Typing in the search field never highlights a row; only walking
 the list does. Highlighting is modal: while the keyboard drives it the
 pointer's hover is suppressed, and the first pointer movement over the list
 hands control back to the pointer. A title stop has no highlight of its own yet: its hover and
-press come from the Divider's `Interactive`.
+press come from the Divider's `Surface`.
 
 Foldable groups start closed, except the one holding the selection; with
 nothing selected, every group starts closed.
@@ -103,19 +103,23 @@ leave the keyboard order.
 
 ## Props
 
-| Prop            | Type                                | Default | Description                                                     |
-| --------------- | ----------------------------------- | ------- | --------------------------------------------------------------- |
-| `value`         | `string`                            | —       | Current value (controlled)                                      |
-| `onValueChange` | `(value: string) => void`           | —       | Fires on a pick, and with `""` on an unpick                     |
-| `options`       | `SelectOptions` | `[]`    | Loose options and dividers, in order                        |
-| `search`    | `boolean`                           | `false` | A search field at the top of the list filters the rows          |
-| `onSearchChange` | `(query: string) => void`      | —       | The search text as it changes, `""` when the list closes        |
-| `onReachEnd`   | `(shown: SelectOption[]) => void`   | —       | The rows scrolled near their end, with the unfolded rows on show |
-| `defaultOption` | `string`                            | —       | Option value an empty `value` resolves to; never empties then   |
-| `placeholder`   | `string`                            | —       | Shown while empty; always the accessible name (required)        |
-| `isError`       | `boolean`                           | —       | External error state (overrides internal validation)            |
-| `rightChildren` | `React.ReactNode`                   | —       | Extra trigger-side controls                                     |
-| `tooltip`       | `string \| RichStr`                 | —       | Shown on hover, in any state                                    |
+| Prop               | Type                              | Default       | Description                                                                                                                                                                                                                                   |
+| ------------------ | --------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`            | `string`                          | —             | Current value (controlled)                                                                                                                                                                                                                    |
+| `onValueChange`    | `(value: string) => void`         | —             | Fires on a pick, and with `""` on an unpick                                                                                                                                                                                                   |
+| `options`          | `SelectOptions`                   | `[]`          | Loose options and dividers, in order                                                                                                                                                                                                          |
+| `search`           | `boolean`                         | `false`       | A search field at the top of the list filters the rows                                                                                                                                                                                        |
+| `onSearchChange`   | `(query: string) => void`         | —             | The search text as it changes, `""` when the list closes                                                                                                                                                                                      |
+| `onReachEnd`       | `(shown: SelectOption[]) => void` | —             | The rows scrolled near their end, with the unfolded rows on show                                                                                                                                                                              |
+| `emptyText`        | `string`                          | Opal's        | What the open list says when it has no options at all, such as why                                                                                                                                                                            |
+| `defaultOption`    | `string`                          | —             | Option value an empty `value` resolves to; never empties then                                                                                                                                                                                 |
+| `placeholder`      | `string`                          | —             | Shown while empty; the accessible name without `aria-label` (required)                                                                                                                                                                        |
+| `aria-label`       | `string`                          | `placeholder` | The accessible name, such as the setting row's title                                                                                                                                                                                          |
+| `isError`          | `boolean`                         | —             | External error state (overrides internal validation)                                                                                                                                                                                          |
+| `aria-describedby` | `string`                          | —             | The id of the caller's own message, such as the error text that goes with `isError`                                                                                                                                                           |
+| `loading`          | `boolean`                         | `false`       | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before the chevron, and the field stays usable. Use it, not `disabled`, for a field's own short save. The chosen option's text also shimmers. |
+| `rightChildren`    | `React.ReactNode`                 | —             | Extra trigger-side controls                                                                                                                                                                                                                   |
+| `tooltip`          | `string \| RichStr`               | —             | Shown on hover, in any state                                                                                                                                                                                                                  |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the field, and its `disabledTooltip` replaces `tooltip` while disabled.

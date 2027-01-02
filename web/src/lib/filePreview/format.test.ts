@@ -2,10 +2,21 @@ import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
 
 test.each([
   ["script.py", "text/x-python", { kind: "code", language: "python" }],
-  // HTML and SVG show their source, never a rendered page or image
-  ["page.html", "text/html", { kind: "code", language: "html" }],
-  ["logo.svg", "image/svg+xml", { kind: "code", language: "xml" }],
-  ["logo.svg", "application/octet-stream", { kind: "code", language: "xml" }],
+  [
+    "page.html",
+    "text/html",
+    { kind: "code", language: "html", render: "html" },
+  ],
+  [
+    "logo.svg",
+    "image/svg+xml",
+    { kind: "code", language: "xml", render: "svg" },
+  ],
+  [
+    "logo.svg",
+    "application/octet-stream",
+    { kind: "code", language: "xml", render: "svg" },
+  ],
   ["chart.png", "image/png", { kind: "image" }],
   ["report.pdf", "application/octet-stream", { kind: "pdf" }],
   ["data.csv", "text/plain", { kind: "csv" }],
@@ -18,7 +29,7 @@ test.each([
   ],
   ["notes.md", "text/plain", { kind: "markdown" }],
   ["notes", "text/markdown; charset=utf-8", { kind: "markdown" }],
-  ["letter.docx", "application/octet-stream", { kind: "docx" }],
+  ["letter.docx", "application/octet-stream", { kind: "office" }],
   // Legacy Word files have no previewer
   ["letter.doc", "application/msword", { kind: "unsupported" }],
   [
@@ -27,7 +38,6 @@ test.each([
     { kind: "code", language: "plaintext" },
   ],
   ["config.json", "application/json", { kind: "code", language: "json" }],
-  // A data extension wins over a plain text type
   ["config.json", "text/plain", { kind: "code", language: "json" }],
   ["feed.xml", "text/plain", { kind: "code", language: "xml" }],
   // An extension wins over any MIME type, not only a plain text one
@@ -35,11 +45,16 @@ test.each([
   ["data.csv", "application/pdf", { kind: "csv" }],
   ["report.pdf", "image/png", { kind: "pdf" }],
   ["notes.txt", "text/plain", { kind: "code", language: "plaintext" }],
-  ["deck.pptx", "application/octet-stream", { kind: "pptx" }],
+  ["deck.pptx", "application/octet-stream", { kind: "office" }],
   [
     "renamed",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    { kind: "pptx" },
+    { kind: "office" },
+  ],
+  [
+    "renamed",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    { kind: "office" },
   ],
   // Legacy PowerPoint files have no previewer
   ["deck.ppt", "application/vnd.ms-powerpoint", { kind: "unsupported" }],

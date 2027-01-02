@@ -9,7 +9,15 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable, Coroutine, Iterator, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Coroutine,
+    Generator,
+    Iterable,
+    Iterator,
+    MutableMapping,
+    Sequence,
+)
 from concurrent.futures import (
     FIRST_COMPLETED,
     Future,
@@ -24,6 +32,7 @@ from pydantic import GetCoreSchemaHandler
 from pydantic.types import T
 from pydantic_core import core_schema
 
+from onyx.connectors.models import ConnectorStopSignal
 from onyx.server.metrics.adaptive_pool_metrics import (
     record_pool_cut,
     record_pool_grow,
@@ -32,6 +41,17 @@ from onyx.server.metrics.adaptive_pool_metrics import (
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+
+def _log_function_failure(label: str, key: object, error: Exception) -> None:
+    """Logs the failure of one function of a parallel run. A stop signal is
+    no failure: a connector raises it to end its run on a stop or a cancel,
+    so it gets one INFO line and no traceback."""
+    if isinstance(error, ConnectorStopSignal):
+        logger.info("%s %s stopped: %s", label, key, error)
+        return
+    logger.error("%s %s failed due to %s", label, key, error, exc_info=error)
+
 
 R = TypeVar("R")
 KT = TypeVar("KT")  # Key type
@@ -285,6 +305,25 @@ class CallableProtocol(Protocol):
     def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
+def _completed_with_poll(
+    futures: Iterable[Future[Any]], poll: Callable[[], None], poll_seconds: float
+) -> Iterator[Future[Any]]:
+    """Each future as it completes, like as_completed, calling ``poll`` on the
+    calling thread about every ``poll_seconds`` while futures still run."""
+    pending = set(futures)
+    next_poll = time.monotonic() + poll_seconds
+    while pending:
+        done, pending = wait(
+            pending,
+            timeout=max(next_poll - time.monotonic(), 0.0),
+            return_when=FIRST_COMPLETED,
+        )
+        if time.monotonic() >= next_poll:
+            poll()
+            next_poll = time.monotonic() + poll_seconds
+        yield from done
+
+
 def run_functions_tuples_in_parallel(
     functions_with_args: Sequence[tuple[CallableProtocol, tuple[Any, ...]]],
     allow_failures: bool = False,
@@ -293,6 +332,8 @@ def run_functions_tuples_in_parallel(
     timeout_callback: (
         Callable[[int, CallableProtocol, tuple[Any, ...]], Any] | None
     ) = None,
+    poll: Callable[[], None] | None = None,
+    poll_seconds: float = 30.0,
 ) -> list[Any]:
     """
     Executes multiple functions in parallel and returns a list of the results for each function.
@@ -313,10 +354,19 @@ def run_functions_tuples_in_parallel(
             for each timed-out function. If provided, its return value is used as the result.
             If not provided and allow_failures is False, TimeoutError is raised.
             If not provided and allow_failures is True, None is returned for timed-out functions.
+        poll: Optional call made on the calling thread about every ``poll_seconds``
+            while the functions run, e.g. to renew a lease. Its error is raised
+            after the functions already running finish. After a failure, the
+            functions not started yet are cancelled and the poll goes on until
+            the running ones finish. Not used with ``timeout``.
 
     Returns:
         list: A list of results from each function, in the same order as the input functions.
     """
+    if poll is not None and timeout is not None:
+        raise ValueError("poll cannot be combined with timeout")
+    if poll is not None and poll_seconds <= 0:
+        raise ValueError("poll_seconds must be positive")
     workers = (
         min(max_workers, len(functions_with_args))
         if max_workers is not None
@@ -330,9 +380,6 @@ def run_functions_tuples_in_parallel(
     executor = ThreadPoolExecutor(max_workers=workers)
 
     try:
-        # The primary reason for propagating contextvars is to allow acquiring a db session
-        # that respects tenant id. Context.run is expected to be low-overhead, but if we later
-        # find that it is increasing latency we can make using it optional.
         future_to_index = {
             executor.submit(contextvars.copy_context().run, func, *args): i
             for i, (func, args) in enumerate(functions_with_args)
@@ -342,18 +389,16 @@ def run_functions_tuples_in_parallel(
             # Wait for completion or timeout
             done, not_done = wait(future_to_index.keys(), timeout=timeout)
 
-            # Process completed futures
             for future in done:
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
                 except Exception as e:
-                    logger.exception("Function at index %s failed due to %s", index, e)
+                    _log_function_failure("Function at index", index, e)
                     results.append((index, None))
                     if not allow_failures:
                         raise
 
-            # Process timed-out futures
             for future in not_done:
                 index = future_to_index[future]
                 func, args = functions_with_args[index]
@@ -374,16 +419,33 @@ def run_functions_tuples_in_parallel(
                 # Attempt to cancel (only effective if not yet started)
                 future.cancel()
         else:
-            for future in as_completed(future_to_index):
+            completed = (
+                as_completed(future_to_index)
+                if poll is None
+                else _completed_with_poll(future_to_index, poll, poll_seconds)
+            )
+            failure: Exception | None = None
+            for future in completed:
+                if future.cancelled():
+                    continue
                 index = future_to_index[future]
                 try:
                     results.append((index, future.result()))
                 except Exception as e:
-                    logger.exception("Function at index %s failed due to %s", index, e)
+                    _log_function_failure("Function at index", index, e)
                     results.append((index, None))
 
-                    if not allow_failures:
+                    if allow_failures:
+                        continue
+                    if poll is None:
                         raise
+                    # The calls not started yet never run; the poll goes on
+                    # while the running ones finish.
+                    failure = failure or e
+                    for other in future_to_index:
+                        other.cancel()
+            if failure is not None:
+                raise failure
     finally:
         # When timeout is used, don't wait for timed-out threads to complete
         # (they will continue running in the background)
@@ -392,6 +454,27 @@ def run_functions_tuples_in_parallel(
 
     results.sort(key=lambda x: x[0])
     return [result for index, result in results]
+
+
+def run_calls_in_parallel(
+    calls: Sequence[Callable[[], R]],
+    max_workers: int | None = None,
+    poll: Callable[[], None] | None = None,
+    poll_seconds: float = 30.0,
+) -> list[R]:
+    """Runs the calls on a thread pool and returns their results in the order
+    of ``calls``. The caller's contextvars ride along. The first failure is
+    raised. Give each call its arguments with ``functools.partial``, so that
+    the type checker reads them. ``poll`` runs on the calling thread about
+    every ``poll_seconds`` while the calls run. When ``poll`` raises, its error
+    surfaces only after the calls already running finish."""
+    results = run_functions_tuples_in_parallel(
+        [(call, ()) for call in calls],
+        max_workers=max_workers,
+        poll=poll,
+        poll_seconds=poll_seconds,
+    )
+    return cast(list[R], results)
 
 
 class BoundedParallelRunner(Generic[R]):
@@ -495,7 +578,7 @@ def run_functions_in_parallel(
             try:
                 results[result_id] = future.result()
             except Exception as e:
-                logger.exception("Function with ID %s failed due to %s", result_id, e)
+                _log_function_failure("Function with ID", result_id, e)
                 results[result_id] = None
 
                 if not allow_failures:
@@ -644,7 +727,6 @@ class _Timers:
             timer_id = next(self._ids)
             self._callbacks[timer_id] = lambda: context.run(callback)
             heapq.heappush(self._due, (time.monotonic() + delay, timer_id))
-            # A forked child has the parent's thread object, but not the thread.
             if self._thread is None or not self._thread.is_alive():
                 self._thread = start_thread_with_context(
                     self._run, name="call-later", daemon=True
@@ -767,8 +849,6 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_index: dict[Future[tuple[int, R | None]], int] = (  # ty: ignore[invalid-assignment]
             {
-                # The caller's context rides along, as in the rest of this
-                # module: the tenant id and the log prefix live in contextvars.
                 executor.submit(
                     contextvars.copy_context().run, _next_or_none, ind, gen
                 ): ind
@@ -797,7 +877,7 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
 
 def drain(
     items: Sequence[_T], listing: Callable[[_T], Iterator[R]], workers: int
-) -> Iterator[R]:
+) -> Generator[R, None, None]:
     """Every item listed, ``workers`` at a time, each worker taking the next
     item off a shared queue so a slow item holds back only its own worker."""
     if workers <= 1 or len(items) <= 1:
@@ -816,27 +896,6 @@ def drain(
 
     yield from parallel_yield(
         [worker() for _ in range(min(workers, len(items)))], max_workers=workers
-    )
-
-
-def parallel_yield_from_funcs(
-    funcs: list[Callable[..., R]],
-    max_workers: int = 10,
-) -> Iterator[R]:
-    """
-    Runs the list of functions with thread-level parallelism, yielding
-    results as available. The asynchronous nature of this yielding means
-    that stopping the returned iterator early DOES NOT GUARANTEE THAT NO
-    FURTHER ITEMS WERE PRODUCED by the input funcs. Only use this function
-    if you are consuming all elements from the functions OR it is acceptable
-    for some extra function code to run and not have the result(s) yielded.
-    """
-
-    def func_wrapper(func: Callable[[], R]) -> Iterator[R]:
-        yield func()
-
-    yield from parallel_yield(
-        [func_wrapper(func) for func in funcs], max_workers=max_workers
     )
 
 
@@ -883,7 +942,6 @@ ADAPTIVE_MAX_WORKERS = 128
 # in this time does not cut again: it comes from requests that were in flight
 # before the cut.
 ADAPTIVE_COOLDOWN_SECONDS = 5.0
-# Growth is paced by time, not by finished tasks.
 ADAPTIVE_GROW_INTERVAL_SECONDS = 0.25
 # How long the pool waits for a task to end before it reads the limit again.
 ADAPTIVE_POLL_SECONDS = 0.25
@@ -950,7 +1008,6 @@ class AdaptiveConcurrency:
     ) -> Literal["cut", "grow"] | None:
         """Applies one observation under the lock, and returns the change."""
         if hits and now < self._cooldown_until:
-            # The burst that caused the last cut. The cut already covers it.
             return None
         if hits:
             self._limit = max(1, self._limit // 2)
@@ -1028,11 +1085,9 @@ class AdaptiveTaskPool:
 
     def drain(self) -> None:
         """Stop new starts. Safe to call from a task."""
-        self._draining.set()
-
-    def _next_task(self) -> AdaptiveTask | None:
+        # Under the lock that each start holds, so no start follows a drain.
         with self._lock:
-            return self._pending.popleft() if self._pending else None
+            self._draining.set()
 
     def _collect(
         self, done: collections.abc.Iterable[Future[list[AdaptiveTask]]]
@@ -1056,7 +1111,6 @@ class AdaptiveTaskPool:
         ) as executor:
             while True:
                 while failure is None and not self._draining.is_set():
-                    # A task that already failed stops this start.
                     finished = {future for future in running if future.done()}
                     if finished:
                         running -= finished
@@ -1068,14 +1122,16 @@ class AdaptiveTaskPool:
                     self._concurrency.observe(in_flight=len(running))
                     if len(running) >= self._concurrency.limit:
                         break
-                    task = self._next_task()
-                    if task is None:
-                        break
-                    running.add(
-                        executor.submit(
-                            _run_adaptive_task, contextvars.copy_context(), task
+                    with self._lock:
+                        if self._draining.is_set() or not self._pending:
+                            break
+                        running.add(
+                            executor.submit(
+                                _run_adaptive_task,
+                                contextvars.copy_context(),
+                                self._pending.popleft(),
+                            )
                         )
-                    )
                 if not running:
                     if (
                         failure is not None

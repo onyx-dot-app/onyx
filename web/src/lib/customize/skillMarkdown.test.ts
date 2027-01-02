@@ -1,5 +1,6 @@
 import {
   composeSkillMarkdown,
+  markdownBody,
   parseSkillMarkdown,
 } from "@/lib/customize/skillMarkdown";
 
@@ -17,12 +18,14 @@ test("the composed text reads back to the same fields", () => {
   });
 });
 
-test("plain and single-quoted values read as text", () => {
-  expect(
-    parseSkillMarkdown(
-      "---\nname: hi\ndescription: 'it''s a test'\n---\n\nbody"
-    )
-  ).toEqual({
+test.each([
+  ["plain fences", "---\nname: hi\ndescription: 'it''s a test'\n---\n\nbody"],
+  [
+    "spaces after the fences, as the server reads them",
+    "--- \nname: hi\ndescription: 'it''s a test'\n---\t\n\nbody",
+  ],
+])("plain and single-quoted values read as text, with %s", (_, text) => {
+  expect(parseSkillMarkdown(text)).toEqual({
     ok: true,
     name: "hi",
     description: "it's a test",
@@ -65,4 +68,13 @@ test("the instructions keep their indentation", () => {
     "---\nname: hi\ndescription: d\n---\n\n    SELECT 1;\n"
   );
   expect(parsed.ok && parsed.instructions).toBe("    SELECT 1;");
+});
+
+test("the body of a markdown file is the text after its front matter", () => {
+  expect(markdownBody("---\nname: hi\n---\n# Steps\n")).toBe("# Steps\n");
+  expect(markdownBody("# Steps\n\n---\n")).toBe("# Steps\n\n---\n");
+  // A byte order mark and spaces after a fence do not keep it in view.
+  expect(markdownBody("\uFEFF--- \nname: hi\n---\t\n# Steps\n")).toBe(
+    "# Steps\n"
+  );
 });

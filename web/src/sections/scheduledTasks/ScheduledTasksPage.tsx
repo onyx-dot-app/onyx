@@ -1,292 +1,303 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { Button, SelectButton, SelectCard, Text } from "@opal/components";
+import { useSearchableGrid } from "@opal/hooks";
 import {
-  Button,
-  Dropdown,
-  InputTypeIn,
-  Table,
-  Text,
-  Tooltip,
-  type TableColumn,
-} from "@opal/components";
-import { IllustrationContent, Section, SettingsLayouts } from "@opal/layouts";
-import { SvgFilter, SvgPlus } from "@opal/icons";
-import { SvgLongWait, SvgNoResult } from "@opal/illustrations";
-import { useScreenSize } from "@opal/hooks";
+  CardGrid,
+  Content,
+  ContentAction,
+  Section,
+  SettingsLayouts,
+} from "@opal/layouts";
+import { SvgClock, SvgPlus } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import UnseenMarker from "@/app/craft/components/UnseenMarker";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SearchableListBody } from "@/lib/common/components";
+import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
 import {
-  TASK_REFRESH_INTERVAL_MS,
   useScheduledTaskFormat,
+  useScheduledTasks,
 } from "@/lib/scheduledTasks/hooks";
 import {
-  NEW_SCHEDULED_TASK_PATH,
+  newScheduledTaskFromTemplateHref,
   scheduledTaskHref,
 } from "@/lib/scheduledTasks/paths";
-import type {
-  ScheduledTaskListItem,
-  ScheduledTaskListResponse,
-} from "@/lib/scheduledTasks/types";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
+import {
+  SCHEDULED_TASK_TEMPLATE_CATEGORIES,
+  SCHEDULED_TASK_TEMPLATE_IDS,
+  SCHEDULED_TASK_TEMPLATES,
+  templateIntegration,
+  type ScheduledTaskTemplateCategory,
+  type ScheduledTaskTemplateId,
+} from "@/lib/scheduledTasks/templates";
+import { isPausedForGonePage } from "@/lib/scheduledTasks/utils";
+import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import {
-  RunStatusBadge,
+  LastRunBadge,
   TaskStatusBadge,
 } from "@/sections/scheduledTasks/StatusBadges";
 
-type TaskFilter = "all" | "ACTIVE" | "PAUSED" | "unviewed";
-
-function isTaskFilter(value: string): value is TaskFilter {
+/** The schedule of a card, on the line under its title and description. */
+function ScheduleLine({ children }: { children: string }) {
   return (
-    value === "all" ||
-    value === "ACTIVE" ||
-    value === "PAUSED" ||
-    value === "unviewed"
-  );
-}
-
-function matchesFilter(task: ScheduledTaskListItem, filter: TaskFilter) {
-  if (filter === "all") return true;
-  if (filter === "unviewed") return task.unviewed_run_count > 0;
-  return task.status === filter;
-}
-
-export default function ScheduledTasksPage() {
-  const t = useTranslations("scheduledTasks.list");
-  const tTasks = useTranslations("scheduledTasks");
-  const locale = useLocale();
-  const navigation = useNavigation();
-  const { isMobile } = useScreenSize();
-  const timeFormat = useScheduledTaskFormat();
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<TaskFilter>("all");
-  const { data, error, isLoading } = useSWR<ScheduledTaskListResponse>(
-    SWR_KEYS.chatScheduledTasks,
-    errorHandlingFetcher,
-    // Runs end and next runs move in the background.
-    { refreshInterval: TASK_REFRESH_INTERVAL_MS }
-  );
-  const tasks = data?.items ?? [];
-  const search = query.trim().toLocaleLowerCase(locale);
-  const shown = tasks.filter(
-    (task) =>
-      matchesFilter(task, filter) &&
-      task.name.toLocaleLowerCase(locale).includes(search)
-  );
-
-  const detailColumns: TableColumn<ScheduledTaskListItem>[] = [
-    {
-      kind: "display",
-      id: "schedule",
-      title: t("columns.schedule"),
-      width: { weight: 22 },
-      cell: (row) => (
-        <Text as="p" font="main-ui-body" color="text-03" maxLines={1}>
-          {timeFormat.schedule(
-            row.editor_mode,
-            row.cron_expression,
-            row.next_run_at
-          )}
+    <Section
+      flexDirection="row"
+      alignItems="start"
+      height="fit"
+      gap={0}
+      padding={[0, 2, 2, 2]}
+    >
+      {/* The width of the icon and its gap, so the line starts where the
+          title starts, in each reading direction. */}
+      <Section width={1.5} height="fit" shrink={false} />
+      <Section grow={1} basis={0} alignItems="stretch" height="fit">
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          maxLines={1}
+          overflowTooltip
+        >
+          {children}
         </Text>
-      ),
-    },
-    {
-      kind: "display",
-      id: "lastRun",
-      title: t("columns.lastRun"),
-      width: { weight: 18 },
-      cell: (row) =>
-        row.last_run ? (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            height="auto"
-            gap={1}
-          >
-            <RunStatusBadge status={row.last_run.status} />
-            <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
-              {timeFormat.relative(row.last_run.started_at)}
-            </Text>
-          </Section>
-        ) : (
-          <Text as="p" font="main-ui-body" color="text-03">
-            {t("never")}
-          </Text>
-        ),
-    },
-    {
-      kind: "display",
-      id: "nextRun",
-      title: t("columns.nextRun"),
-      width: { weight: 14 },
-      cell: (row) =>
-        row.next_run_at && row.status === "ACTIVE" ? (
-          <Tooltip tooltip={timeFormat.absolute(row.next_run_at)} side="top">
-            <Text as="p" font="main-ui-body" color="text-03" maxLines={1}>
-              {timeFormat.relative(row.next_run_at)}
-            </Text>
-          </Tooltip>
-        ) : (
-          <Text as="p" font="main-ui-body" color="text-03">
-            {t("notScheduled")}
-          </Text>
-        ),
-    },
-  ];
-  const columns: TableColumn<ScheduledTaskListItem>[] = [
-    {
-      kind: "data",
-      field: "name",
-      title: t("columns.name"),
-      weight: 30,
-      truncate: true,
-      cell: (name, row) => (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          height="auto"
-          gap={1.5}
-        >
-          {row.unviewed_run_count > 0 && (
-            <UnseenMarker
-              label={tTasks("unviewedResults")}
-              className="shrink-0"
-            />
-          )}
-          <Text as="p" font="main-ui-action" color="text-04" maxLines={1}>
-            {name}
-          </Text>
-        </Section>
-      ),
-    },
-    ...(isMobile ? [] : detailColumns),
-    {
-      kind: "display",
-      id: "status",
-      title: t("columns.status"),
-      width: { weight: 16 },
-      cell: (row) => (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          height="auto"
-          gap={1}
-        >
-          <TaskStatusBadge status={row.status} />
-          <ScheduledTaskMenu task={row} />
-        </Section>
-      ),
-    },
-  ];
+      </Section>
+    </Section>
+  );
+}
+
+/** A suggestion: it opens the new-task form filled in. */
+function TemplateCard({ id }: { id: ScheduledTaskTemplateId }) {
+  const t = useTranslations("scheduledTasks");
+  const navigation = useNavigation();
+  const fmt = useScheduledTaskFormat();
+  return (
+    <SelectCard
+      state="empty"
+      padding={2}
+      rounding={4}
+      aria-label={t(`templates.${id}.title`)}
+      data-customize-item=""
+      {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
+      data-testid={`scheduled-task-template-${id}`}
+    >
+      <Section gap={0} alignItems="stretch" height="fit">
+        <ContentAction
+          font="main-ui-action"
+          icon={SCHEDULED_TASK_TEMPLATES[id].icon}
+          title={t(`templates.${id}.title`)}
+          description={t(`templates.${id}.description`)}
+          gapping={0}
+          titleMaxLines={1}
+          descriptionMaxLines={1}
+          padding={2}
+          rightChildren={
+            // The card is the tab stop; the button only repeats
+            // its action.
+            <Button
+              rightIcon={SvgPlus}
+              prominence="tertiary"
+              tabIndex={-1}
+              {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
+            >
+              {t("home.row.add")}
+            </Button>
+          }
+        />
+        <ScheduleLine>
+          {fmt.schedule({
+            editor_state: {
+              mode: "daily_weekly",
+              payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
+            },
+            human_readable_schedule: "",
+          })}
+        </ScheduleLine>
+      </Section>
+    </SelectCard>
+  );
+}
+
+/** The Scheduled window's page: the user's tasks, then suggestions by
+ * category. */
+export default function ScheduledTasksPage() {
+  const t = useTranslations("scheduledTasks");
+  const navigation = useNavigation();
+  const fmt = useScheduledTaskFormat();
+  const { data, error, isLoading } = useScheduledTasks();
+  const [searchQuery, setSearchQuery] = useState("");
+  const query = searchQuery.trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    itemSelector: CUSTOMIZE_ITEM_SELECTOR,
+  });
+  const { gridRef } = search;
+
+  const tasks = (data?.items ?? []).filter((task) =>
+    task.name.toLowerCase().includes(query)
+  );
+  const suggestions = SCHEDULED_TASK_TEMPLATE_IDS.filter((id) =>
+    [
+      t(`templates.${id}.title`),
+      t(`templates.${id}.description`),
+      templateIntegration(id)?.name ?? "",
+    ].some((text) => text.toLowerCase().includes(query))
+  );
+  const [category, setCategory] = useState<ScheduledTaskTemplateCategory>(
+    SCHEDULED_TASK_TEMPLATE_CATEGORIES[0]
+  );
+  const shown = query
+    ? suggestions
+    : suggestions.filter(
+        (id) => SCHEDULED_TASK_TEMPLATES[id].category === category
+      );
 
   return (
     <SettingsLayouts.Root
-      width="lg"
       loading={isLoading}
-      error={error ? t("loadFailed") : false}
+      // A failed refresh keeps the tasks already shown.
+      error={!!error && !data}
+      data-testid="ScheduledTasksPage"
     >
-      <SettingsLayouts.Header title={t("title")} description={t("description")}>
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="center"
-          height="auto"
-          gap={0.5}
-        >
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            width="auto"
-            height="auto"
-            gap={0.5}
-          >
-            <Section height="auto" basis={16}>
-              <InputTypeIn
-                icon="search"
-                value={query}
-                placeholder={t("search")}
-                aria-label={t("search")}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </Section>
-            <Dropdown align="end" width={60}>
-              <Dropdown.Trigger asChild>
-                <Button
-                  prominence="tertiary"
-                  icon={SvgFilter}
-                  interaction={filter === "all" ? "rest" : "hover"}
-                  aria-label={t("filter.label")}
-                  tooltip={t("filter.label")}
-                />
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("filter.label")}
-                items={[
-                  { kind: "option", value: "all", title: t("filter.all") },
-                  {
-                    kind: "option",
-                    value: "ACTIVE",
-                    title: tTasks("taskStatus", { status: "ACTIVE" }),
-                  },
-                  {
-                    kind: "option",
-                    value: "PAUSED",
-                    title: tTasks("taskStatus", { status: "PAUSED" }),
-                  },
-                  {
-                    kind: "option",
-                    value: "unviewed",
-                    title: t("filter.unviewed"),
-                  },
-                ]}
-                value={filter}
-                onSelect={(option) => {
-                  if (isTaskFilter(option.value)) setFilter(option.value);
-                }}
-              />
-            </Dropdown>
-          </Section>
-          <Button
-            icon={SvgPlus}
-            {...navigation.linkTo(NEW_SCHEDULED_TASK_PATH)}
-            data-testid="new-scheduled-task"
-          >
-            {t("new")}
-          </Button>
-        </Section>
-      </SettingsLayouts.Header>
+      <ScheduledTasksHeader
+        search={search}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+      />
       <SettingsLayouts.Body>
-        {tasks.length === 0 ? (
-          <CustomizeEmpty
-            illustration={SvgLongWait}
-            title={t("empty.title")}
-            description={t("empty.description")}
-          />
-        ) : (
-          <Table
-            label={t("title")}
-            items={shown}
-            columns={columns}
-            getRowId={(row) => row.id}
-            pageSize={false}
-            onRowClick={(row) => navigation.go(scheduledTaskHref(row.id))}
-            getRowLabel={(row) => t("open", { name: row.name })}
-            emptyState={
-              <IllustrationContent
-                illustration={SvgNoResult}
-                title={t("noMatches.title")}
-                description={t("noMatches.description")}
-              />
-            }
-          />
-        )}
+        {/* The arrow keys move between the rows in here. It has a box, so
+            the pointer reaches it and ends keyboard mode. */}
+        <Section ref={gridRef} gap={8} alignItems="stretch" height="auto">
+          <SearchableListBody
+            query={searchQuery}
+            hasMatches={tasks.length > 0 || suggestions.length > 0}
+            item={t("home.empty")}
+            emptyDescription={t("home.noTasks")}
+          >
+            {tasks.length > 0 && (
+              <Section
+                gap={3}
+                height="fit"
+                alignItems="stretch"
+                justifyContent="start"
+                role="region"
+                aria-label={t("home.sections.mine")}
+              >
+                <Content
+                  font="main-content-emphasis"
+                  title={t("home.sections.mine")}
+                />
+                <Section gap={2} alignItems="stretch" height="fit">
+                  {tasks.map((task) => (
+                    <SelectCard
+                      key={task.id}
+                      state="filled"
+                      padding={2}
+                      rounding={4}
+                      aria-label={task.name}
+                      data-customize-item=""
+                      onClick={() => navigation.go(scheduledTaskHref(task.id))}
+                    >
+                      <Section gap={0} alignItems="stretch" height="fit">
+                        <ContentAction
+                          font="main-ui-action"
+                          icon={SvgClock}
+                          title={task.name}
+                          description={task.prompt}
+                          titleMaxLines={1}
+                          descriptionMaxLines={1}
+                          padding={2}
+                          rightChildren={
+                            <Section
+                              flexDirection="row"
+                              alignItems="center"
+                              width="fit"
+                              height="fit"
+                              gap={0.5}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {task.last_run && (
+                                <LastRunBadge run={task.last_run} />
+                              )}
+                              {(task.status !== "ACTIVE" ||
+                                isPausedForGonePage(task)) && (
+                                <TaskStatusBadge
+                                  status={task.status}
+                                  pageGone={isPausedForGonePage(task)}
+                                />
+                              )}
+                              <ScheduledTaskMenu task={task} placement="card" />
+                            </Section>
+                          }
+                        />
+                        <ScheduleLine>
+                          {task.status === "ACTIVE" &&
+                          task.next_run_at &&
+                          !isPausedForGonePage(task)
+                            ? t("home.row.nextRun", {
+                                schedule: fmt.schedule(task),
+                                time: fmt.relative(task.next_run_at),
+                              })
+                            : fmt.schedule(task)}
+                        </ScheduleLine>
+                      </Section>
+                    </SelectCard>
+                  ))}
+                </Section>
+              </Section>
+            )}
+            {suggestions.length > 0 && (
+              <Section
+                gap={3}
+                height="fit"
+                alignItems="stretch"
+                justifyContent="start"
+                role="region"
+                aria-label={t("home.sections.suggested")}
+              >
+                <Content
+                  font="main-content-emphasis"
+                  title={t("home.sections.suggested")}
+                  description={t("home.sections.suggestedDescription")}
+                />
+                {/* A search shows its matches from every category. */}
+                {!query && (
+                  // On a narrow screen the pills scroll sideways, as one row.
+                  <div className="overflow-x-auto">
+                    <Section
+                      flexDirection="row"
+                      justifyContent="start"
+                      width="fit"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {SCHEDULED_TASK_TEMPLATE_CATEGORIES.map((item) => (
+                        <SelectButton
+                          key={item}
+                          size="lg"
+                          rounding="full"
+                          variant="select-heavy"
+                          state={item === category ? "selected" : "empty"}
+                          aria-pressed={item === category}
+                          onClick={() => setCategory(item)}
+                        >
+                          {t(`home.categories.${item}`)}
+                        </SelectButton>
+                      ))}
+                    </Section>
+                  </div>
+                )}
+                <CardGrid>
+                  {shown.map((id) => (
+                    <TemplateCard key={id} id={id} />
+                  ))}
+                </CardGrid>
+              </Section>
+            )}
+          </SearchableListBody>
+        </Section>
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

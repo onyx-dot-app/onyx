@@ -20,7 +20,6 @@ pytestmark = pytest.mark.secrets(
 TEAM_READERS = {"test@danswerai.onmicrosoft.com", "raunak@onyx.app"}
 
 TEAMS_THREAD = [
-    # Posted in "Public Channel"
     TeamsThread(
         thread="This is the first message in Onyx-Testing ...This is a reply!This is a second reply.Third.4th.5",
         readers=TEAM_READERS,
@@ -33,18 +32,15 @@ TEAMS_THREAD = [
         thread="Hello, world! Nice to meet you all.",
         readers=TEAM_READERS,
     ),
-    # Posted in "Private Channel (Raunak is excluded)"
     TeamsThread(
         thread="This is a test post. Raunak should not be able to see this!",
         readers={"test@danswerai.onmicrosoft.com"},
     ),
-    # Posted in "Private Channel (Raunak is a member)"
     TeamsThread(
         thread="This is a test post in a private channel that Raunak does have access to! Hello, Raunak!"
         "Hello, world! I am just a member in this chat, but not an owner.",
         readers={"test@danswerai.onmicrosoft.com", "raunak@onyx.app"},
     ),
-    # Posted in "Private Channel (Raunak owns)"
     TeamsThread(
         thread="This is a test post in a private channel that Raunak is an owner of! Whoa!"
         "Hello, world! I am an owner of this chat. The power!",
@@ -153,7 +149,6 @@ def test_load_from_checkpoint_with_perm_sync(
         include_permissions=True,  # Uses load_from_checkpoint_with_perm_sync
     ).documents
 
-    # We should have at least some documents
     assert len(docs) > 0, "Expected to find at least one document"
     readers_by_group = _readers_by_group(teams_connector)
 

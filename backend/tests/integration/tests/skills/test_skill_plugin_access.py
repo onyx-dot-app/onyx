@@ -8,7 +8,7 @@ import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -48,14 +48,11 @@ def _user(prefix: str) -> DATestUser:
     return UserManager.create(name=f"{prefix}_{uuid4().hex[:8]}")
 
 
-# --- Requests ----------------------------------------------------------------
-
-
 def _patch(
     user: DATestUser, skill_id: UUID | str, body: dict[str, Any]
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}",
+        f"{API_SERVER_URL}/plugins/{skill_id}",
         json=body,
         headers=user.headers,
     )
@@ -63,33 +60,34 @@ def _patch(
 
 def _bulk(user: DATestUser, body: dict[str, Any]) -> SkillBulkResponse:
     response = client.post(
-        f"{API_SERVER_URL}/skills/bulk", json=body, headers=user.headers
+        f"{API_SERVER_URL}/plugins/bulk", json=body, headers=user.headers
     )
     response.raise_for_status()
     return SkillBulkResponse.model_validate(response.json())
 
 
 def _transfer(
-    user: DATestUser, skill_id: UUID | str, new_owner_id: str
-) -> httpx.Response:
+    user: DATestUser,
+    skill_id: UUID | str,
+    new_owner_id: str,
+    name: str | None = None,
+) -> httpx2.Response:
+    body: dict[str, str] = {"new_owner_user_id": new_owner_id}
+    if name is not None:
+        body["name"] = name
     return client.post(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/transfer-ownership",
-        json={"new_owner_user_id": new_owner_id},
+        f"{API_SERVER_URL}/plugins/{skill_id}/transfer-ownership",
+        json=body,
         headers=user.headers,
     )
 
 
-def _delete(user: DATestUser, skill_id: UUID | str) -> httpx.Response:
-    return client.delete(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}", headers=user.headers
-    )
+def _delete(user: DATestUser, skill_id: UUID | str) -> httpx2.Response:
+    return client.delete(f"{API_SERVER_URL}/plugins/{skill_id}", headers=user.headers)
 
 
 def _publish(user: DATestUser, skill: SkillResponse) -> SkillResponse:
     return SkillManager.share(skill, user, is_public=True)
-
-
-# --- Database reads ----------------------------------------------------------
 
 
 def _plugin(skill_id: UUID | str) -> Plugin:
@@ -140,9 +138,6 @@ def _choice(
             )
         ).one_or_none()
         return (row[0], row[1]) if row is not None else None
-
-
-# --- Shares ------------------------------------------------------------------
 
 
 def test_share_writes_plugin_shares(admin_user: DATestUser) -> None:
@@ -224,11 +219,7 @@ def test_bulk_share_writes_plugin_rows(admin_user: DATestUser) -> None:
         plugin = _plugin(skill.id)
         assert plugin.marketplace_id == ORGANIZATION_LIBRARY_ID
         assert plugin.published_version_id == plugin.current_version_id
-    # Bulk adds to the shares a skill has.
     assert _user_share_created_at(first.id, other.id) is not None
-
-
-# --- Publishing --------------------------------------------------------------
 
 
 def test_publish_moves_plugin_to_organization_library(owner: DATestUser) -> None:
@@ -245,7 +236,6 @@ def test_publish_moves_plugin_to_organization_library(owner: DATestUser) -> None
     assert after.name == skill.name
     assert after.author_user_id == UUID(owner.id)
 
-    # Publishing a published plugin changes nothing.
     _publish(owner, skill)
     again = _plugin(skill.id)
     assert (again.marketplace_id, again.name, again.published_version_id) == (
@@ -270,7 +260,7 @@ def test_publish_with_a_used_name_returns_conflict(owner: DATestUser) -> None:
     assert _plugin(second.id).marketplace_id == user_uploads_id(owner.id)
 
 
-def test_create_public_with_a_used_name_takes_a_free_name(owner: DATestUser) -> None:
+def test_create_public_with_a_used_name_is_refused(owner: DATestUser) -> None:
     other = _user("create_public_other")
     name = unique_name("created-public")
     first = SkillManager.create_custom(other, name=name, auto_enable=False)
@@ -279,7 +269,7 @@ def test_create_public_with_a_used_name_takes_a_free_name(owner: DATestUser) -> 
     headers = dict(owner.headers)
     headers.pop("Content-Type", None)
     response = client.post(
-        f"{API_SERVER_URL}/skills/custom/batch",
+        f"{API_SERVER_URL}/plugins/skill-bundles",
         headers=headers,
         files=[
             ("bundles", (f"{name}.zip", build_minimal_bundle(name), "application/zip"))
@@ -288,15 +278,31 @@ def test_create_public_with_a_used_name_takes_a_free_name(owner: DATestUser) -> 
     )
     response.raise_for_status()
     result = response.json()
-    assert result["not_imported"] == []
-    [item] = result["imported"]
-    assert item["skill"]["name"] == name
-    assert item["skill"]["public_permission"] == "VIEWER"
+    assert result["imported"] == []
+    [refused] = result["not_imported"]
+    assert f"'{name}'" in refused["reason"]
 
-    plugin = _plugin(item["skill"]["id"])
-    assert plugin.marketplace_id == ORGANIZATION_LIBRARY_ID
-    assert plugin.name == f"{name}-2"
-    assert plugin.published_version_id == plugin.current_version_id
+    editor = client.post(
+        f"{API_SERVER_URL}/plugins/editor",
+        headers=headers,
+        files={
+            "name": (None, name, None),
+            "description": (None, "Editor description", None),
+            "instructions_markdown": (None, "Editor instructions.", None),
+            "auto_enable": (None, "false", None),
+            "sharing": (None, '{"public_permission":"VIEWER"}', None),
+        },
+    )
+    assert editor.status_code == 409
+    assert editor.json()["error_code"] == "CONFLICT"
+    assert editor.json()["taken_name"] == name
+    with get_session_with_current_tenant() as db_session:
+        held = db_session.scalars(
+            select(Plugin.name).where(
+                Plugin.marketplace_id == user_uploads_id(owner.id)
+            )
+        ).all()
+    assert name not in held
 
 
 def test_published_skill_cannot_be_made_private(owner: DATestUser) -> None:
@@ -357,9 +363,6 @@ def test_organization_editor_is_refused(owner: DATestUser) -> None:
     )
 
 
-# --- Install setting ---------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("policy", "plugin_policy"),
     [
@@ -399,12 +402,8 @@ def test_install_setting_writes_plugin_policy(
         assert (policy_value.value if policy_value else None) == plugin_policy
 
 
-# --- User choices ------------------------------------------------------------
-
-
 def test_enable_and_disable_write_the_user_choice(owner: DATestUser) -> None:
     skill = SkillManager.create_custom(owner, name=unique_name("choice"))
-    # The auto-enable on create writes the choice with enabled_at.
     created = _choice(skill.id, owner.id)
     assert created is not None and created[0] is True and created[1] is not None
 
@@ -427,21 +426,28 @@ def test_enable_and_disable_write_the_user_choice(owner: DATestUser) -> None:
     assert bulk_enabled[1] is not None and bulk_enabled[1] > enabled[1]
 
 
-def test_replacing_a_same_named_skill_turns_the_other_plugin_off(
+def test_turning_on_a_same_named_skill_keeps_the_other_plugin_on(
     owner: DATestUser,
 ) -> None:
     name = unique_name("same-choice")
     first = SkillManager.create_custom(owner, name=name)
-    second = SkillManager.create_custom(owner, name=name, auto_enable=False)
+    other = _user("same_choice_other")
+    second = SkillManager.create_custom(other, name=name, auto_enable=False)
+    SkillManager.share(
+        second,
+        other,
+        user_shares=[
+            SkillUserShareRequest(
+                user_id=UUID(owner.id), permission=SkillSharePermission.VIEWER
+            )
+        ],
+    )
 
-    SkillManager.set_enabled(second, owner, enabled=True, replace_conflict=True)
+    SkillManager.set_enabled(second, owner, enabled=True)
     first_choice = _choice(first.id, owner.id)
     second_choice = _choice(second.id, owner.id)
-    assert first_choice is not None and first_choice[0] is False
+    assert first_choice is not None and first_choice[0] is True
     assert second_choice is not None and second_choice[0] is True
-
-
-# --- Transfer ----------------------------------------------------------------
 
 
 def test_transfer_moves_private_plugin_to_new_owner(owner: DATestUser) -> None:
@@ -476,11 +482,29 @@ def test_transfer_with_a_used_name_returns_conflict(owner: DATestUser) -> None:
     response = _transfer(owner, skill.id, new_owner.id)
     assert response.status_code == 409
     assert response.json()["error_code"] == "CONFLICT"
+    assert response.json()["taken_name"] == name
     assert name in response.json()["detail"]
     assert SkillManager.get_for_user(str(skill.id), owner).owner is not None
     plugin = _plugin(skill.id)
     assert plugin.author_user_id == UUID(owner.id)
     assert plugin.marketplace_id == user_uploads_id(owner.id)
+
+    again = _transfer(owner, skill.id, new_owner.id, name=name)
+    assert again.status_code == 409
+    assert again.json()["taken_name"] == name
+
+    reserved = _transfer(owner, skill.id, new_owner.id, name="onyx")
+    assert reserved.status_code == 400
+    assert reserved.json()["error_code"] == "INVALID_INPUT"
+    assert _plugin(skill.id).author_user_id == UUID(owner.id)
+
+    new_name = f"{name}-theirs"
+    _transfer(owner, skill.id, new_owner.id, name=new_name).raise_for_status()
+    plugin = _plugin(skill.id)
+    assert plugin.author_user_id == UUID(new_owner.id)
+    assert plugin.marketplace_id == user_uploads_id(new_owner.id)
+    assert plugin.name == new_name
+    assert SkillManager.get_for_user(str(skill.id), new_owner).name == new_name
 
 
 def test_transfer_keeps_a_published_plugin_published(owner: DATestUser) -> None:
@@ -497,6 +521,12 @@ def test_transfer_keeps_a_published_plugin_published(owner: DATestUser) -> None:
 # --- Delete ------------------------------------------------------------------
 
 
+PUBLISHED_DELETE_REFUSAL = (
+    "This skill is published to the organization. Only an "
+    "organization-wide skill manager can delete it."
+)
+
+
 def test_only_a_manager_can_delete_a_published_skill(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
@@ -508,14 +538,13 @@ def test_only_a_manager_can_delete_a_published_skill(
 
     response = _delete(owner, single.id)
     assert response.status_code == 403
-    assert "Only an admin" in response.json()["detail"]
+    assert response.json()["detail"] == PUBLISHED_DELETE_REFUSAL
     result = _bulk(owner, {"action": "delete", "skill_ids": [str(bulk.id)]})
     assert result.succeeded == []
-    assert "Only an admin" in result.failed[0].detail
+    assert result.failed[0].detail == PUBLISHED_DELETE_REFUSAL
     assert _plugin_or_none(single.id) is not None
     assert _plugin_or_none(bulk.id) is not None
 
-    # The owner still deletes a private skill.
     _delete(owner, private.id).raise_for_status()
     assert _plugin_or_none(private.id) is None
 

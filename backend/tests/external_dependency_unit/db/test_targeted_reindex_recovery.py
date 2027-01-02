@@ -96,6 +96,25 @@ def test_old_request_just_started_is_not_reaped(
     assert job.status == IndexingStatus.IN_PROGRESS
 
 
+def test_long_job_with_recent_progress_is_not_reaped(
+    db_session: Session, job: TargetedReindexJob
+) -> None:
+    """A pair that runs past the timeout while its batches keep landing is
+    alive."""
+    old = datetime.now(timezone.utc) - timedelta(days=1)
+    job.requested_at = old
+    job.status = IndexingStatus.IN_PROGRESS
+    for attempt in job.index_attempts:
+        attempt.status = IndexingStatus.IN_PROGRESS
+        attempt.time_started = old
+        attempt.last_progress_time = datetime.now(timezone.utc)
+    db_session.commit()
+    validate_active_indexing_attempts(MagicMock())
+    db_session.expire_all()
+    db_session.refresh(job)
+    assert job.status == IndexingStatus.IN_PROGRESS
+
+
 def test_reaped_job_stops_and_keeps_failed_state(db_session: Session) -> None:
     pairs = [make_cc_pair(db_session), make_cc_pair(db_session)]
     result = create_targeted_reindex_job(

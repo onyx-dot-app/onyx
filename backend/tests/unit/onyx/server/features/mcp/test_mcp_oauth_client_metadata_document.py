@@ -41,6 +41,7 @@ def test_mcp_oauth_client_metadata_document_is_public_and_cacheable(
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
+        "application_type": "web",
     }
 
     metadata_route = next(

@@ -4,7 +4,6 @@ from typing import NamedTuple
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.enums import UsageCredentialType
 
-# Context variable for the current tenant id
 CURRENT_TENANT_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar(
         "current_tenant_id", default=None if MULTI_TENANT else POSTGRES_DEFAULT_SCHEMA
@@ -18,22 +17,18 @@ SESSION_TENANT_OVERRIDE_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("session_tenant_override", default=None)
 )
 
-# set by every route in the API server
 INDEXING_REQUEST_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("indexing_request_id", default=None)
 )
 
-# set by every route in the API server
 ONYX_REQUEST_ID_CONTEXTVAR: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "onyx_request_id", default=None
 )
 
-# Used to store cc pair id and index attempt id in multithreaded environments
 INDEX_ATTEMPT_INFO_CONTEXTVAR: contextvars.ContextVar[tuple[int, int] | None] = (
     contextvars.ContextVar("index_attempt_info", default=None)
 )
 
-# Set by endpoint context middleware — used for per-endpoint DB pool attribution
 CURRENT_ENDPOINT_CONTEXTVAR: contextvars.ContextVar[str | None] = (
     contextvars.ContextVar("current_endpoint", default=None)
 )
@@ -62,6 +57,7 @@ class UsageCredentialIdentity(NamedTuple):
     credential_id: str | None = None
     credential_name: str | None = None
     credential_display: str | None = None
+    oauth_client_id: str | None = None
 
 
 CURRENT_USAGE_CREDENTIAL_CONTEXTVAR: contextvars.ContextVar[
@@ -69,13 +65,18 @@ CURRENT_USAGE_CREDENTIAL_CONTEXTVAR: contextvars.ContextVar[
 ] = contextvars.ContextVar("current_usage_credential", default=None)
 
 
-def get_current_tenant_id() -> str:
+def get_optional_tenant_id() -> str | None:
+    """An unset context selects the default schema only on single-tenant deployments."""
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
+    if tenant_id is None and not MULTI_TENANT:
+        return POSTGRES_DEFAULT_SCHEMA
+    return tenant_id
+
+
+def get_current_tenant_id() -> str:
+    tenant_id = get_optional_tenant_id()
     if tenant_id is None:
         import traceback
-
-        if not MULTI_TENANT:
-            return POSTGRES_DEFAULT_SCHEMA
 
         stack_trace = traceback.format_stack()
         error_message = (

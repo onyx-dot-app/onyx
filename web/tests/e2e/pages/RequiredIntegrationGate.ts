@@ -6,17 +6,21 @@ export class RequiredIntegrationGate {
   readonly gate: Locator;
   readonly continueButton: Locator;
   readonly adminDescription: Locator;
+  readonly adminPanelLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.gate = page.getByRole("dialog", { name: "Connect your work tools" });
+    this.gate = page.getByRole("main", { name: "Connect your work tools" });
     this.continueButton = this.gate.getByRole("button", {
       name: "Continue",
       exact: true,
     });
     this.adminDescription = this.gate.getByText(
-      "Members must connect these integrations before they can use Onyx. You can continue without them because you are an admin."
+      "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel."
     );
+    this.adminPanelLink = this.gate.getByRole("link", {
+      name: "Open Admin Panel",
+    });
   }
 
   async gotoApp(): Promise<void> {
@@ -85,8 +89,15 @@ export class RequiredIntegrationGate {
     name: string,
     fields: Record<string, string>
   ): Promise<void> {
-    await this.row(name).getByRole("button").click();
+    await this.row(name)
+      .getByRole("button", { name: `Connect ${name}`, exact: true })
+      .click();
     await new IntegrationCredentialsDialog(this.page).submit(fields);
+  }
+
+  async openAdminPanel(): Promise<void> {
+    await this.adminPanelLink.click();
+    await this.page.waitForURL("**/admin/integrations");
   }
 
   async continue(): Promise<void> {

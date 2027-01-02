@@ -66,7 +66,6 @@ def decide_search_scope(
     the caller supplies both so a backoff sequence can advance to the next source
     when the queries stay on topic, or re-search when they shift.
     """
-    # With fewer than two sources there is nothing to scope between.
     if len(connected_sources) < 2:
         return None
 

@@ -1740,12 +1740,16 @@ type RestoreSessionRequest struct {
 	SessionId   string            `protobuf:"bytes,5,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Request     *PresignedRequest `protobuf:"bytes,6,opt,name=request,proto3" json:"request,omitempty"`
 	// Exact archive size and hex SHA-256 (from CaptureSessionResponse).
-	SizeBytes     int64          `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Sha256        string         `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	Roots         []string       `protobuf:"bytes,9,rep,name=roots,proto3" json:"roots,omitempty"`
-	Limits        *ArchiveLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SizeBytes int64          `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256    string         `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Roots     []string       `protobuf:"bytes,9,rep,name=roots,proto3" json:"roots,omitempty"`
+	Limits    *ArchiveLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Passed to the guest daemon's RestoreSessionHeader.browser_profile: the
+	// session holds the browser profile, which the daemon keeps private to
+	// the browser user from the time it appears (root commands are trusted).
+	BrowserProfile bool `protobuf:"varint,11,opt,name=browser_profile,json=browserProfile,proto3" json:"browser_profile,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RestoreSessionRequest) Reset() {
@@ -1846,6 +1850,13 @@ func (x *RestoreSessionRequest) GetLimits() *ArchiveLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *RestoreSessionRequest) GetBrowserProfile() bool {
+	if x != nil {
+		return x.BrowserProfile
+	}
+	return false
 }
 
 type RestoreSessionResponse struct {
@@ -2312,7 +2323,7 @@ type TemplateInfo struct {
 	// Guest kernel release.
 	GuestKernel        string `protobuf:"bytes,5,opt,name=guest_kernel,json=guestKernel,proto3" json:"guest_kernel,omitempty"`
 	FirecrackerVersion string `protobuf:"bytes,6,opt,name=firecracker_version,json=firecrackerVersion,proto3" json:"firecracker_version,omitempty"`
-	// Source image of the root drive, for example "onyxdotapp/sandbox:v5.1.0".
+	// Source image of the root drive, for example "onyxdotapp/craft-runtime:v5.1.0".
 	ImageRef     string `protobuf:"bytes,7,opt,name=image_ref,json=imageRef,proto3" json:"image_ref,omitempty"`
 	ImageDigest  string `protobuf:"bytes,8,opt,name=image_digest,json=imageDigest,proto3" json:"image_digest,omitempty"`
 	RootfsSha256 string `protobuf:"bytes,9,opt,name=rootfs_sha256,json=rootfsSha256,proto3" json:"rootfs_sha256,omitempty"`
@@ -3320,7 +3331,7 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\n" +
 	"capture_id\x18\x01 \x01(\tR\tcaptureId\"6\n" +
 	"\x16DiscardCaptureResponse\x12\x1c\n" +
-	"\tdiscarded\x18\x01 \x01(\bR\tdiscarded\"\xfa\x02\n" +
+	"\tdiscarded\x18\x01 \x01(\bR\tdiscarded\"\xa3\x03\n" +
 	"\x15RestoreSessionRequest\x12\x1d\n" +
 	"\n" +
 	"sandbox_id\x18\x01 \x01(\tR\tsandboxId\x12\x18\n" +
@@ -3337,7 +3348,8 @@ const file_hostagent_v1_hostagent_proto_rawDesc = "" +
 	"\x06sha256\x18\b \x01(\tR\x06sha256\x12\x14\n" +
 	"\x05roots\x18\t \x03(\tR\x05roots\x129\n" +
 	"\x06limits\x18\n" +
-	" \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\"\xac\x01\n" +
+	" \x01(\v2!.craft.hostagent.v1.ArchiveLimitsR\x06limits\x12'\n" +
+	"\x0fbrowser_profile\x18\v \x01(\bR\x0ebrowserProfile\"\xac\x01\n" +
 	"\x16RestoreSessionResponse\x12\x14\n" +
 	"\x05files\x18\x01 \x01(\x03R\x05files\x12 \n" +
 	"\vdirectories\x18\x02 \x01(\x03R\vdirectories\x12%\n" +

@@ -2,10 +2,7 @@ import "@opal/components/buttons/link-button/styles.css";
 import type { RichStr } from "@opal/types";
 import { Tooltip, type TooltipSide } from "@opal/components/tooltip/components";
 import SvgExternalLink from "@opal/icons/external-link";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 interface LinkButtonProps {
   /** Visible label. Always rendered as underlined link text. */
@@ -37,10 +34,6 @@ interface LinkButtonProps {
   tooltipSide?: TooltipSide;
 }
 
-// ---------------------------------------------------------------------------
-// LinkButton
-// ---------------------------------------------------------------------------
-
 /**
  * A bare, anchor-styled link with an optional trailing external-link glyph.
  * Renders as `<a>` when given `href`, or `<button>` when given `onClick`. Intended
@@ -48,7 +41,7 @@ interface LinkButtonProps {
  * surfaces that need hover backgrounds or prominence tiers (use `Button`
  * for those).
  *
- * Deliberately does NOT use `Interactive.Stateless` / `Interactive.Container`
+ * Deliberately does NOT use `Surface` / `Container`
  * — those come with height/rounding/padding and a colour matrix that are
  * wrong for an inline text link. Styling is kept to: underlined label,
  * optional external-link icon, a subtle color shift on hover, and disabled
@@ -64,6 +57,7 @@ function LinkButton({
   tooltip,
   tooltipSide = "top",
 }: LinkButtonProps) {
+  const ancestorDims = useAncestorDims();
   const inner = (
     <>
       <span className="opal-link-label font-secondary-body">{children}</span>
@@ -96,7 +90,7 @@ function LinkButton({
       target={target}
       rel={target === "_blank" ? "noopener noreferrer" : undefined}
       aria-disabled={disabled || undefined}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       onClick={handleAnchorClick}
     >
       {inner}
@@ -107,7 +101,7 @@ function LinkButton({
       className="opal-link-button"
       onClick={handleButtonClick}
       disabled={disabled}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       {inner}
     </button>

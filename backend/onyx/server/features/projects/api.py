@@ -25,12 +25,11 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.chat import get_owned_chat_session
+from onyx.db.chat import get_owned_chat_session, lock_live_chat_session
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, UserFileStatus
 from onyx.db.incognito import mark_incognito_user_files_deleting
 from onyx.db.models import User
-from onyx.db.persona import get_personas_by_ids
 from onyx.db.projects import (
     check_project_ownership,
     create_user_project__no_commit,
@@ -43,12 +42,14 @@ from onyx.db.projects import (
     get_owned_user_project,
     get_project_token_count,
     get_user_projects,
+    set_user_project_order__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.projects.models import (
     CategorizedFilesSnapshot,
     ChatSessionRequest,
+    ProjectOrderRequest,
     TokenCountResponse,
     UserFileSnapshot,
     UserProjectSnapshot,
@@ -66,8 +67,6 @@ router = APIRouter(prefix="/user/projects")
 
 _TEMP_IDS = TypeAdapter(list[str])
 
-# `user_project.name` and `user_project.description` are both varchar(255). Longer
-# values make Postgres reject the write, which surfaces as a 500.
 _MAX_PROJECT_FIELD_LENGTH = 255
 
 
@@ -170,6 +169,32 @@ def get_projects(
     return [UserProjectSnapshot.from_model(project) for project in projects]
 
 
+@router.put("/order", tags=PUBLIC_API_TAGS)
+def set_project_order(
+    body: ProjectOrderRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[UserProjectSnapshot]:
+    """Replace the order of your projects, and get them back in the new order.
+
+    Send the ids of all your projects, first to last. A project that the list
+    leaves out loses its place: it comes after the listed ones, oldest first.
+    An empty list clears the order. Onyx never changes the order by itself, and
+    a new project comes last.
+
+    A repeated id, or the id of a project that is not yours, returns 400 and
+    changes nothing.
+    """
+    try:
+        projects = set_user_project_order__no_commit(
+            body.project_ids, user.id, db_session
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+    db_session.commit()
+    return [UserProjectSnapshot.from_model(project) for project in projects]
+
+
 @router.post("/create", tags=PUBLIC_API_TAGS)
 def create_project(
     name: str,
@@ -248,7 +273,6 @@ def upload_user_files(
             except json.JSONDecodeError:
                 parsed_temp_id_map = None
 
-        # Use our consolidated function that handles indexing properly
         categorized_files_result = upload_files_to_user_files_with_indexing(
             files=files,
             project_id=project_id,
@@ -325,7 +349,6 @@ def unlink_user_file_from_project(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Remove the association if it exists
     if user_file in project.user_files:
         project.user_files.remove(user_file)
         user_file.needs_project_sync = True
@@ -425,7 +448,6 @@ def upsert_project_instructions(
 class ProjectPayload(BaseModel):
     project: UserProjectSnapshot
     files: list[UserFileSnapshot] | None = None
-    persona_id_to_is_featured: dict[int, bool] | None = None
 
 
 @router.get("/{project_id}/details", tags=PUBLIC_API_TAGS)
@@ -436,20 +458,7 @@ def get_project_details(
 ) -> ProjectPayload:
     project = get_project(project_id, user, db_session)
     files = get_files_in_project(project_id, user, db_session)
-    persona_ids = [
-        session.persona_id
-        for session in project.chat_sessions
-        if session.persona_id is not None
-    ]
-    personas = get_personas_by_ids(persona_ids, db_session)
-    persona_id_to_is_featured = {
-        persona.id: persona.is_featured for persona in personas
-    }
-    return ProjectPayload(
-        project=project,
-        files=files,
-        persona_id_to_is_featured=persona_id_to_is_featured,
-    )
+    return ProjectPayload(project=project, files=files)
 
 
 class UpdateProjectRequest(BaseModel):
@@ -492,11 +501,9 @@ def delete_project(
     if project is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
 
-    # Unlink chat sessions from this project
     for chat in project.chat_sessions:
         chat.project_id = None
 
-    # Unlink many-to-many user files association (Project__UserFile)
     for uf in list(project.user_files):
         project.user_files.remove(uf)
 
@@ -521,7 +528,6 @@ def delete_user_file(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Check associations with projects and assistants (personas)
     project_names = [project.name for project in user_file.projects]
     assistant_names = [assistant.name for assistant in user_file.assistants]
 
@@ -613,9 +619,9 @@ def move_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     if not check_project_ownership(project_id, user_id, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
     chat_session.project_id = project_id
@@ -630,9 +636,9 @@ def remove_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     chat_session.project_id = None
     db_session.commit()
     return Response(status_code=204)
@@ -697,7 +703,6 @@ def get_project_total_token_count(
 ) -> TokenCountResponse:
     """Return sum of token_count for all user files in the given project for the current user."""
 
-    # Verify the project belongs to the current user
     user_id = user.id
     project = get_owned_user_project(project_id, user_id, db_session)
     if project is None:

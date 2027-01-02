@@ -29,7 +29,6 @@ def forget_sandbox_keys(tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
 @pytest.fixture
 def shared_cache() -> Generator[CacheBackend, None, None]:
     cache = get_shared_cache_backend()
-    # The node directory is cluster-wide: start every test with no nodes.
     cache.delete(registry._NODES_KEY)
     yield cache
     cache.delete(registry._NODES_KEY)
@@ -68,6 +67,9 @@ def add_node(shared_cache: CacheBackend) -> Generator[AddNode, None, None]:
         shared_cache.delete(registry._NODE_ADDRESS_KEY_PREFIX + node_id)
         shared_cache.delete(registry._NODE_PLACEMENTS_PREFIX + node_id)
         shared_cache.delete(registry._NODE_LAST_REPORT_PREFIX + node_id)
+        shared_cache.delete(registry._NODE_INFO_PREFIX + node_id)
+        shared_cache.delete(registry._NODE_REGISTRATION_PREFIX + node_id)
+        shared_cache.delete(registry._NODE_DRAINING_PREFIX + node_id)
         shared_cache.delete_prefix(f"{reconcile._ORPHAN_MARK_PREFIX}{node_id}:")
 
 
@@ -111,3 +113,23 @@ def new_file_copy_pool(
     yield new
     for pool in pools:
         pool.shutdown()
+
+
+Idle = Callable[[], bool]
+
+
+@pytest.fixture
+def idle(monkeypatch: pytest.MonkeyPatch, new_file_copy_pool: NewFileCopyPool) -> Idle:
+    """Whether every copy that the test started has ended. The test starts
+    with a new pod pool; a pool that it makes for another pod counts too.
+    A fixture that cleans up what copies use waits for this first."""
+    pools: list[FileCopyPool] = []
+    init = FileCopyPool.__init__
+
+    def tracked(pool: FileCopyPool) -> None:
+        init(pool)
+        pools.append(pool)
+
+    monkeypatch.setattr(FileCopyPool, "__init__", tracked)
+    new_file_copy_pool()
+    return lambda: all(pool.idle() for pool in pools)

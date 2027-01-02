@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-// JSX props whose string values render as user-facing copy.
 const USER_FACING_PROPS = new Set([
   "label",
   "placeholder",

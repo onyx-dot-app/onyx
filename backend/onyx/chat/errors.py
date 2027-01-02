@@ -12,6 +12,9 @@ from onyx.llm.model_capabilities import is_true_openai_model
 from onyx.llm.models import AssistantMessage, ToolChoiceOptions
 from onyx.server.query_and_chat.streaming_models import StreamingError
 
+# An empty reply that the provider gave no reason for.
+EMPTY_LLM_RESPONSE_CODE = "EMPTY_LLM_RESPONSE"
+
 
 class EmptyLLMResponseError(ClassifiedLLMError):
     """Raised when the streamed LLM response completes without a usable answer."""
@@ -23,7 +26,7 @@ class EmptyLLMResponseError(ClassifiedLLMError):
         model: str,
         tool_choice: ToolChoiceOptions | None,
         client_error_msg: str,
-        error_code: str = "EMPTY_LLM_RESPONSE",
+        error_code: str = EMPTY_LLM_RESPONSE_CODE,
         is_retryable: bool = True,
         finish_reason: str | None = None,
     ) -> None:
@@ -72,9 +75,6 @@ def build_empty_llm_response_error(
     model = llm.config.model_name
     finish_reason = message.stop_reason
 
-    # A refusal/content-filter stop is a deliberate model decision (HTTP 200
-    # with no content), not a transport failure — retrying the same request
-    # against the same model will not help.
     if finish_reason in _REFUSAL_FINISH_REASONS:
         model_suggestion = (
             " (e.g. Claude Opus 4.8)" if provider == LlmProviderNames.ANTHROPIC else ""
@@ -96,9 +96,12 @@ def build_empty_llm_response_error(
 
     # OpenAI quota exhaustion has reached us as a streamed "stop" with zero content.
     # When the stream is completely empty and there is no reasoning/tool output, surface
-    # the likely account-level cause instead of a generic tool-calling error.
+    # the likely account-level cause instead of a generic tool-calling error. A
+    # reply that used output tokens (such as hidden reasoning) was billed, so its
+    # empty stop is the model's own choice, not a quota stop.
     if (
         not message.thinking
+        and (message.usage is None or message.usage.completion_tokens == 0)
         and provider == LlmProviderNames.OPENAI
         and is_true_openai_model(provider, model)
     ):
@@ -189,13 +192,15 @@ def chat_error(
         )
     elif info.finish_reason is not None:
         details["finish_reason"] = info.finish_reason
-    return StreamingError(
+    packet = StreamingError(
         error=info.message,
         stack_trace=stack,
         error_code=info.error_code,
         is_retryable=info.is_retryable,
         details=details,
     )
+    packet._from_llm = True
+    return packet
 
 
 def unhandled_stream_error(error: Exception) -> StreamingError:

@@ -3,7 +3,7 @@
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import React, { useRef, useState, useEffect, useMemo } from "react";
-import { InputTypeIn } from "@opal/components";
+import { InputTypeIn, Hoverable } from "@opal/components";
 import { ProjectFile } from "@/lib/projects/providers";
 import type { IconProps } from "@opal/types";
 import { getFileExtension, isImageExtension } from "@/lib/utils";
@@ -22,7 +22,6 @@ import {
   SvgTrash,
   SvgXCircle,
 } from "@opal/icons";
-import { Hoverable } from "@opal/core";
 import { AttachmentItemButton, Text } from "@opal/components";
 import useFilter from "@/hooks/useFilter";
 import { Button } from "@opal/components";
@@ -55,7 +54,6 @@ function getDescription(file: ProjectFile, labels: FileStatusLabels): string {
     return labels.processing;
   if (s === UserFileStatus.UPLOADING) return labels.uploading;
   if (s === UserFileStatus.DELETING) return labels.deleting;
-  // SKIPPED files are stored but not indexed, and are ready to use.
   if (s === UserFileStatus.COMPLETED || s === UserFileStatus.SKIPPED)
     return typeLabel;
   return file.status ?? typeLabel;
@@ -139,14 +137,12 @@ function FileAttachment({
 }
 
 export interface UserFilesModalProps {
-  // Modal content
   title: string;
   description: string;
   recentFiles: ProjectFile[];
   handleUploadChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   selectedFileIds?: string[];
 
-  // FileAttachment related
   onView?: (file: ProjectFile) => void;
   onDelete?: (file: ProjectFile) => void;
   onPickRecent?: (file: ProjectFile) => void;
@@ -204,7 +200,6 @@ export default function UserFilesModal({
 
   return (
     <>
-      {/* Hidden file input */}
       {handleUploadChange && (
         <input
           ref={fileInputRef}
@@ -226,7 +221,6 @@ export default function UserFilesModal({
           preventAccidentalClose={false}
         >
           <Modal.Header icon={SvgFiles} title={title} description={description}>
-            {/* Search bar section */}
             <Section flexDirection="row" gap={2}>
               <InputTypeIn
                 ref={searchInputRef}
@@ -257,7 +251,6 @@ export default function UserFilesModal({
             gap={2}
             alignItems="center"
           >
-            {/* File display section */}
             {filtered.length === 0 ? (
               <Text color="text-03">{t("emptyState.description")}</Text>
             ) : (
@@ -309,7 +302,6 @@ export default function UserFilesModal({
           </Modal.Body>
 
           <Modal.Footer>
-            {/* Left side: file count and controls */}
             {onPickRecent && (
               <Section flexDirection="row" justifyContent="start" gap={2}>
                 <Text as="p" color="text-03">
@@ -332,7 +324,6 @@ export default function UserFilesModal({
               </Section>
             )}
 
-            {/* Right side: Done button */}
             <Button prominence="secondary" onClick={() => toggle(false)}>
               {t("doneButton.label")}
             </Button>

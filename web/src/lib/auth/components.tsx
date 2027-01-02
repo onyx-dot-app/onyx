@@ -8,7 +8,11 @@ import { getExtensionContext } from "@/lib/extension/utils";
 import { Modal } from "@opal/components";
 import { Button, Text } from "@opal/components";
 import { SvgLogOut, SvgCheckCircle, SvgXCircle } from "@opal/icons";
-import { SessionEndReason, type FastApiUsersErrorBody } from "@/lib/auth/types";
+import {
+  CLOUD_SIGNUP_CODE_REQUIRED,
+  SessionEndReason,
+  type FastApiUsersErrorBody,
+} from "@/lib/auth/types";
 import { SvgGoogle } from "@opal/logos";
 import { useCaptcha } from "@/lib/hooks/useCaptcha";
 import { verifyCaptchaForOAuth } from "@/lib/auth/svc";
@@ -17,7 +21,7 @@ import { Formik } from "formik";
 import * as Yup from "yup";
 import { requestEmailVerification } from "@/lib/auth/svc";
 import { useUser } from "@/providers/UserProvider";
-import { LOGIN_PATH, loginPath } from "@/lib/auth/paths";
+import { authErrorPath, LOGIN_PATH, loginPath } from "@/lib/auth/paths";
 import {
   validateInternalRedirect,
   passwordHasUppercase,
@@ -25,12 +29,12 @@ import {
   passwordHasDigit,
   passwordHasSpecialChar,
   passwordMeetsLengthRequirements,
+  showsForgotPassword,
 } from "@/lib/auth/utils";
 import { AuthLayouts, Content, InputVertical, toast } from "@opal/layouts";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
 import { markdown } from "@opal/utils";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
 
 interface AuthenticationShellProps {
   children: React.ReactNode;
@@ -184,10 +188,6 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// PasswordRequirements
-// ---------------------------------------------------------------------------
-
 interface PasswordRequirementsProps {
   password: string;
 }
@@ -254,10 +254,6 @@ export function PasswordRequirements({ password }: PasswordRequirementsProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// EmailPasswordForm
-// ---------------------------------------------------------------------------
 
 interface FormValues {
   email: string;
@@ -369,6 +365,11 @@ export function EmailPasswordForm({
           .json()
           .catch(() => ({}));
         const errorDetail = errorBody.detail;
+        if (errorDetail === CLOUD_SIGNUP_CODE_REQUIRED) {
+          // A page, not a toast: it says how to get a workspace.
+          navigation.go(authErrorPath(errorDetail));
+          return;
+        }
         let errorMsg = tCommon("errors.unknown.message");
         if (response.status === 429) {
           errorMsg = t("emailPasswordForm.tooManyRequests.error");
@@ -422,6 +423,8 @@ export function EmailPasswordForm({
         errorMsg = t("emailPasswordForm.noPassword.error");
       } else if (errorDetail === "PASSWORD_LOGIN_DISABLED") {
         errorMsg = t("emailPasswordForm.passwordLoginDisabled.error");
+      } else if (errorDetail === "EMAIL_DOMAIN_NOT_ALLOWED") {
+        errorMsg = t("emailPasswordForm.emailDomainNotAllowed.error");
       } else if (typeof errorDetail === "string") {
         errorMsg = errorDetail;
       }
@@ -459,7 +462,7 @@ export function EmailPasswordForm({
                   title={t("emailPasswordForm.password.label")}
                   withLabel="password"
                   rightChildren={
-                    NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED &&
+                    showsForgotPassword(authTypeMetadata) &&
                     !isSignup &&
                     !errors.email &&
                     !!values.email

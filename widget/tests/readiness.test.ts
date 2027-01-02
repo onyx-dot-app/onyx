@@ -296,7 +296,6 @@ describe("widget readiness", () => {
     expect(widget["messages"]).toHaveLength(0);
     expect(widget["inputValue"]).toBe("retry me");
     expect(widget["error"]).toBe("offline");
-    // The static markup of the rendered template and the ones in it
     const markup = (value: unknown): string =>
       isTemplateResult(value, TemplateResultType.HTML)
         ? value.strings.join("") + value.values.map(markup).join("")
@@ -651,7 +650,6 @@ describe("widget readiness", () => {
           _onUnconfirmed: () => void,
           attachable?: (stream: ChatStream) => boolean
         ) => {
-          // The new chat's baseline read offers no stream.
           if (!attachable || attempts.length > 0) return idle();
           // The sent response's stream 2 still saves; another client
           // started stream 4.
@@ -753,7 +751,6 @@ describe("widget readiness", () => {
           yield { obj: approval("a") };
           throw new TypeError("network error");
         }
-        // Stream 5 is gone (404).
         if (from.streamId === 5) return "noBuffer" as const;
         yield { obj: { user_message_id: 1, reserved_assistant_message_id: 2 } };
         yield { obj: approval("a") };

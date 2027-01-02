@@ -35,6 +35,7 @@ const body: SendMessageBody = {
   file_descriptors: [],
   deep_research: false,
   origin: "mobile",
+  timezone: "UTC",
 };
 const requests = [
   {

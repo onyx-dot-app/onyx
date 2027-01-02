@@ -81,6 +81,7 @@ def test_scoped_directory_redacts_privileged_fields(
         _db_session: object,
         email_filter_string: str | None,
         include_api_key_users: bool,
+        with_permissions: bool,  # noqa: ARG001
     ) -> list[User]:
         assert email_filter_string is None
         return (

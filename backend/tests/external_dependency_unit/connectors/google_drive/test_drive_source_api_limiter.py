@@ -15,6 +15,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.google_drive import parallel_listing, source_operations
 from onyx.connectors.google_drive.quota import DriveQuotaApi
 from onyx.connectors.google_drive.source_operations import GoogleDriveHttpError
+from onyx.connectors.google_utils import google_utils
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.source_api_limiter import (
     RedisSourceApiLimiter,
@@ -37,9 +38,8 @@ _CORPUS = {
     "folders_per_container": 2,
     "shortcut_fraction": 0.0,
 }
-# 20 list calls in each 2 s window.
 _WINDOW_SECONDS = 2
-_PROJECT_UNITS_PER_MINUTE = 60_000
+_PROJECT_UNITS_PER_MINUTE = 36_000
 _UNITS_PER_WINDOW = _PROJECT_UNITS_PER_MINUTE * _WINDOW_SECONDS // 60
 
 
@@ -80,8 +80,6 @@ def _list(
     mock.reset_stats()
     requests_before = _counted_requests()
     refusals_before = _counted_requests(RequestOutcome.RATE_LIMITED)
-    # A folder read that Google refuses fails its call. The call then runs
-    # again from its checkpoint, as the next attempt does.
     listing = list_with_resume(connector, retry_failed_calls=True)
     assert listing.failures == []
     assert len(listing.file_ids) == len(set(listing.file_ids))
@@ -103,6 +101,11 @@ def test_the_limiter_keeps_the_listing_under_the_quota(
     own_mock_drive: MockDrive, tenant_id: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(parallel_listing, "LISTING_PAGE_SIZE", 10)
+    # Match the 429 retry wait to the shortened 2s mock quota window: the
+    # production 3s buffer + 3s jitter sleeps across 2-3.5 windows and scatters
+    # workers enough for the unlimited run to dip below 10 refusals.
+    monkeypatch.setattr(google_utils, "_RATE_LIMIT_BUFFER_SECONDS", 1.0)
+    monkeypatch.setattr(google_utils, "_RATE_LIMIT_JITTER_SECONDS", 0.5)
     own_mock_drive.set_corpus(_CORPUS)
     expected = own_mock_drive.content_file_ids()
     own_mock_drive.patch_config(
@@ -117,7 +120,6 @@ def test_the_limiter_keeps_the_listing_under_the_quota(
 
     pool_cuts_before = _metric("onyx_adaptive_pool_cuts_total", pool="drive_listing")
     unlimited_ids, unlimited_refusals = _list(own_mock_drive, None)
-    # The listing pool answered the refusals with fewer workers.
     assert (
         _metric("onyx_adaptive_pool_cuts_total", pool="drive_listing")
         > pool_cuts_before
@@ -139,7 +141,6 @@ def test_the_limiter_keeps_the_listing_under_the_quota(
         "onyx_source_api_limiter_wait_seconds_total", source="google_drive", api="drive"
     )
     limited_ids, limited_refusals = _list(own_mock_drive, limiter)
-    # The calls waited for the budget, and the gauge shows the budget.
     assert (
         _metric(
             "onyx_source_api_limiter_wait_seconds_total",
@@ -195,7 +196,6 @@ def test_a_batch_spends_each_request_and_reports_refused_files(
     some files of the batch for the project's rate, and the gateway reports
     them in one report with their count. The refused files go again in a new
     batch, which spends for them."""
-    # Two tries with no wait.
     monkeypatch.setattr(
         source_operations,
         "_retry_transient_batch_calls",

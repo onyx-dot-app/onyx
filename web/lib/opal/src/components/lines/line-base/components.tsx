@@ -2,13 +2,9 @@
 
 import "@opal/components/lines/line-base/styles.css";
 import { Section } from "@opal/layouts/general/components";
-import { Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /** The statuses a line can show. */
 type LineStatus = Extract<
@@ -27,7 +23,7 @@ type LineVariant =
   | "default"
   | `${Exclude<LineStatus, "default">}-${LineWeight}`;
 
-/** The props every line shares: `Line` and `Log`. */
+/** The props of a log line (`LogLine`). */
 type LineBaseProps = {
   /** Colours the icon; a heavy variant also tints the line and its body. */
   variant?: LineVariant;
@@ -74,15 +70,11 @@ const VARIANTS: Record<
   "error-light": { status: "error", weight: "light" },
 };
 
-// ---------------------------------------------------------------------------
-// LineRoot
-// ---------------------------------------------------------------------------
-
 interface LineRootProps {
   variant: LineVariant;
   padding: 0 | 1;
-  /** `card`: rounded and padded as a card, with a neutral fill. */
-  flavour?: "step" | "card";
+  /** Rounded and padded as a card (`Line`), with a neutral fill. */
+  card?: boolean;
   /** Card only: fills it with `background-tint-00`. */
   filled?: boolean;
   /** Card only: a folded card fills on hover, since its header toggles it. */
@@ -94,13 +86,12 @@ interface LineRootProps {
 function LineRoot({
   variant,
   padding,
-  flavour = "step",
+  card = false,
   filled = false,
   clickable = false,
   children,
 }: LineRootProps) {
   const { status, weight } = VARIANTS[variant];
-  // The status colour for the icon and the title (see styles.css).
   const style: React.CSSProperties & Record<"--opal-line-status-fg", string> = {
     "--opal-line-status-fg": CONTENT_STATUS_COLORS[status].fg,
   };
@@ -111,7 +102,7 @@ function LineRoot({
       data-opal-line-weight={weight}
       data-opal-line-padding={padding}
       style={style}
-      data-opal-line-flavour={flavour}
+      data-opal-line-flavour={card ? "card" : undefined}
       data-opal-line-filled={filled}
       data-opal-line-clickable={clickable}
     >
@@ -119,10 +110,6 @@ function LineRoot({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// LineRow
-// ---------------------------------------------------------------------------
 
 interface LineRowProps {
   padding: 0 | 1;
@@ -143,14 +130,11 @@ function LineRow({
     <Section
       flexDirection="row"
       justifyContent="start"
-      // 1.75rem of content plus the padding on both sides.
       height={1.75 + (padding * 2) / 4}
       padding={padding}
       gap={0}
       className="opal-line-row"
     >
-      {/* Everything but `rightChildren` takes another 0.25rem, so a button
-          there sits nearer the edge with a larger hover area around it. */}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -170,10 +154,6 @@ function LineRow({
   );
 }
 
-// ---------------------------------------------------------------------------
-// LineSurface
-// ---------------------------------------------------------------------------
-
 interface LineSurfaceProps {
   /**
    * Called on a click on the row. A click in the body, on a link, or one that
@@ -190,15 +170,13 @@ interface LineSurfaceProps {
  */
 function LineSurface({ onClick, children }: LineSurfaceProps) {
   return (
-    <Interactive.Stateless
+    <Surface
       variant="default"
       prominence="tertiary"
       onClick={(event: React.MouseEvent) => {
         const target = event.target;
         if (target instanceof Element) {
           if (target.closest("a")) return;
-          // This line's own body, not that of a line around it (a step
-          // inside a card's body).
           const body = target.closest(".opal-line-body");
           if (body && event.currentTarget.contains(body)) return;
         }
@@ -206,12 +184,10 @@ function LineSurface({ onClick, children }: LineSurfaceProps) {
         onClick();
       }}
     >
-      <Interactive.Container rounding={2} size="fit" width="full">
-        {/* The container centres a flex child; this one fills it and may
-            shrink, so the line truncates instead of overflowing. */}
+      <Container rounding={2} size="fit" width="full">
         <div className="w-full min-w-0">{children}</div>
-      </Interactive.Container>
-    </Interactive.Stateless>
+      </Container>
+    </Surface>
   );
 }
 

@@ -4,10 +4,10 @@ import { useNavigation } from "@opal/navigation";
 import { AuthTypeMetadata } from "@/lib/auth/types";
 import LoginText from "@/app/auth/login/LoginText";
 import CloudSSOSignIn from "@/app/auth/login/CloudSSOSignIn";
+import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import ProviderSignInButton from "@/app/auth/login/ProviderSignInButton";
 import { SignInButton, EmailPasswordForm } from "@/lib/auth/components";
-import { shouldAutoStartSso } from "@/lib/auth/utils";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
+import { shouldAutoStartSso, showsForgotPassword } from "@/lib/auth/utils";
 import { useSendAuthRequiredMessage } from "@/lib/extension/hooks";
 import { Button, MessageCard } from "@opal/components";
 import { AuthLayouts } from "@opal/layouts";
@@ -44,6 +44,7 @@ export default function LoginPage({
   const ssoProviders = authTypeMetadata?.ssoProviders ?? [];
   // Kill switch off: hide password login/signup. Backend refuses regardless.
   const passwordAuthEnabled = authTypeMetadata?.passwordAuthEnabled !== false;
+  const magicLinkEnabled = authTypeMetadata?.magicLinkEnabled === true;
   const autoStartSso = shouldAutoStartSso(authTypeMetadata, autoRedirectToSso);
   const orDivider = t("login.orDivider.text");
 
@@ -63,17 +64,21 @@ export default function LoginPage({
           )}
           <CloudSSOSignIn nextUrl={effectiveNextUrl} />
           <AuthLayouts.OrSeparator title={orDivider} />
-          {/* Password sign-in is never hidden on cloud: it is the only route
-              that does not need a workspace resolved first. */}
-          <EmailPasswordForm
-            label="submit"
-            shouldVerify={true}
-            nextUrl={effectiveNextUrl}
-          />
-          {NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED && (
-            <Button {...navigation.linkTo("/auth/forgot-password")}>
-              {t("login.resetPasswordButton.label")}
-            </Button>
+          {magicLinkEnabled ? (
+            <MagicLinkSignIn nextUrl={effectiveNextUrl} />
+          ) : (
+            <>
+              <EmailPasswordForm
+                label="submit"
+                shouldVerify={true}
+                nextUrl={effectiveNextUrl}
+              />
+              {showsForgotPassword(authTypeMetadata) && (
+                <Button {...navigation.linkTo("/auth/forgot-password")}>
+                  {t("login.resetPasswordButton.label")}
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}
@@ -100,6 +105,12 @@ export default function LoginPage({
           )}
           {passwordAuthEnabled && (
             <EmailPasswordForm label="submit" nextUrl={effectiveNextUrl} />
+          )}
+          {magicLinkEnabled && (
+            <>
+              <AuthLayouts.OrSeparator title={orDivider} />
+              <MagicLinkSignIn nextUrl={effectiveNextUrl} />
+            </>
           )}
         </div>
       )}

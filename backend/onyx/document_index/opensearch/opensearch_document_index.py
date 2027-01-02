@@ -1,9 +1,7 @@
-import contextvars
 import json
-import threading
+import time
 import uuid
-from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterable
 from typing import Any
 
 from opensearchpy.helpers.errors import BulkIndexError
@@ -22,7 +20,6 @@ from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
 from onyx.connectors.models import convert_metadata_list_of_strings_to_dict
 from onyx.context.search.enums import QueryType
 from onyx.context.search.models import (
-    CCPairAccessMode,
     IndexFilters,
     InferenceChunk,
     InferenceChunkUncleaned,
@@ -34,6 +31,10 @@ from onyx.document_index.chunk_content_enrichment import (
     generate_enriched_content_for_chunk_text,
 )
 from onyx.document_index.interfaces import (
+    ContentMatchCount,
+    ContentMatchDateField,
+    ContentMatchKey,
+    ContentMatchRequest,
     DocumentIndex,
     DocumentInsertionRecord,
     DocumentSectionRequest,
@@ -44,6 +45,7 @@ from onyx.document_index.interfaces import (
     TenantState,
 )
 from onyx.document_index.opensearch.client import (
+    SEARCH_TIMEOUT_ERRORS,
     OpenSearchClient,
     OpenSearchDocumentMissingError,
     OpenSearchIndexClient,
@@ -52,7 +54,11 @@ from onyx.document_index.opensearch.client import (
     is_cluster_block_error,
 )
 from onyx.document_index.opensearch.cluster_settings import OPENSEARCH_CLUSTER_SETTINGS
-from onyx.document_index.opensearch.constants import OpenSearchSearchType
+from onyx.document_index.opensearch.constants import (
+    DEFAULT_MAX_CHUNK_SIZE,
+    DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW,
+    OpenSearchSearchType,
+)
 from onyx.document_index.opensearch.schema import (
     ACCESS_CONTROL_LIST_FIELD_NAME,
     CC_PAIR_IDS_FIELD_NAME,
@@ -72,6 +78,7 @@ from onyx.document_index.opensearch.schema import (
     get_opensearch_doc_chunk_id,
 )
 from onyx.document_index.opensearch.search import (
+    CONTENT_MATCH_DATE_FIELD_NAMES,
     DocumentQuery,
     get_min_max_normalization_pipeline_name_and_config,
     get_normalization_pipeline_name_and_config,
@@ -100,38 +107,7 @@ _PORT_ORPHAN_DELETE_BATCH_SIZE = 1000
 # (1024 on Cloud).
 _MAX_CHUNK_KEYS_PER_FETCH = 100
 
-# Chunk IDs logged per direction when the cc-pair access shadow comparison
-# finds a disagreement.
-CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE = 5
-CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S = 2
-# Shadow comparisons run off the request thread. When all workers are busy, a
-# comparison is skipped rather than queued.
-_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT = 4
-_cc_pair_access_shadow_executor = ThreadPoolExecutor(
-    max_workers=_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT,
-    thread_name_prefix="cc_pair_access_shadow",
-)
-_cc_pair_access_shadow_slots = threading.BoundedSemaphore(
-    _CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT
-)
-
-
-def _submit_cc_pair_access_shadow_check(check: Callable[[], None]) -> None:
-    if not _cc_pair_access_shadow_slots.acquire(blocking=False):
-        return
-
-    def _run() -> None:
-        try:
-            check()
-        finally:
-            _cc_pair_access_shadow_slots.release()
-
-    try:
-        _cc_pair_access_shadow_executor.submit(contextvars.copy_context().run, _run)
-    except Exception:
-        _cc_pair_access_shadow_slots.release()
-        raise
-
+_CONTENT_COUNT_PAGE_SIZE = 1000
 
 # Per-process cache of indices we've already verified/created/applied the
 # mapping for. Used for the multi-tenant cloud codepath, which attempts to
@@ -204,7 +180,6 @@ def convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
     return InferenceChunkUncleaned(
         chunk_id=chunk.chunk_index,
         blurb=chunk.blurb,
-        # Includes extra content prepended/appended during indexing.
         content=chunk.content,
         # When we read a string and turn it into a dict the keys will be
         # strings, but in this case they need to be ints.
@@ -317,7 +292,6 @@ def _convert_onyx_chunk_to_opensearch_document(
         # instance variable. One source of truth -> less chance of a very bad
         # bug in prod.
         tenant_id=TenantState(tenant_id=chunk.tenant_id, multitenant=MULTI_TENANT),
-        # Store ancestor hierarchy node IDs for hierarchy-based filtering.
         ancestor_hierarchy_node_ids=chunk.ancestor_hierarchy_node_ids or None,
     )
 
@@ -572,8 +546,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             if not group:
                 raise RuntimeError("Bug: group is empty.")
 
-            # An error midway can leave a doc with its chunks deleted and not
-            # all of its new chunks indexed.
             chunk_batch: list[DocumentChunk] = [
                 _convert_onyx_chunk_to_opensearch_document(chunk) for chunk in group
             ]
@@ -626,7 +598,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 # Most likely the deletion has not propagated through the index
                 # yet ("version_conflict_engine_exception ... document already
                 # exists"). Refresh the index and try one more time. We do not
-                # refresh after every delete because this may become expensive.
+                # refresh after each of these deletes because this may become
+                # expensive.
                 logger.warning(
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
@@ -687,7 +660,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_id=document_id,
             tenant_state=self._tenant_state,
         )
-
+        # delete_by_query only matches refreshed chunks. Refresh first so that
+        # chunks written just before this delete do not survive it.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def delete_documents(self, document_ids: list[str]) -> int:
@@ -697,6 +672,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_ids=document_ids,
             tenant_state=self._tenant_state,
         )
+        # As in delete: chunks written just before must not survive.
+        self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
     def get_documents_with_any_chunk(self, document_ids: list[str]) -> set[str]:
@@ -859,7 +836,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     source_values[0] if len(source_values) == 1 else source_values
                 )
             if update_request.created_at is not None:
-                # Stored as epoch seconds
                 properties_to_update[CREATED_AT_FIELD_NAME] = int(
                     datetime_to_utc(update_request.created_at).timestamp()
                 )
@@ -956,12 +932,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(chunk_requests),
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(
-            filters,
-            document_ids=sorted(
-                {chunk_request.document_id for chunk_request in chunk_requests}
-            ),
-        )
         results: list[InferenceChunk] = []
         for chunk_request in chunk_requests:
             search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = []
@@ -997,53 +967,50 @@ class OpenSearchDocumentIndex(DocumentIndex):
             results.extend(inference_chunks)
         return results
 
-    def _log_cc_pair_access_shadow_disagreement(
-        self, filters: IndexFilters, document_ids: list[str] | None = None
-    ) -> None:
-        """In shadow mode, logs sample chunks where the old ACL filter and the
-        cc-pair access filter disagree, within this retrieval's other filters
-        and, if given, its document IDs. It runs two filter-only ID queries in
-        the background, so the retrieval never waits for it. Results never
-        depend on it, so errors are logged and not raised."""
-        cc_pair_access = filters.cc_pair_access
+    def leading_chunks_retrieval(
+        self,
+        filters: IndexFilters,
+        max_chunk_index: int,
+    ) -> list[InferenceChunk]:
+        # Without it, the query would read the start of every document.
+        if not filters.attached_document_ids:
+            raise ValueError("Set attached_document_ids to choose the documents.")
+        # The other knowledge filters are joined to it with OR and would add
+        # documents outside the list.
         if (
-            cc_pair_access is None
-            or cc_pair_access.mode != CCPairAccessMode.SHADOW
-            or filters.access_control_list is None
+            filters.hierarchy_node_ids
+            or filters.document_set
+            or filters.persona_id_filter is not None
+            or filters.project_id_filter is not None
         ):
-            return
-
-        def _check() -> None:
-            try:
-                for visible_to_old_filter_only in (True, False):
-                    chunk_ids = self._client.search_for_document_ids(
-                        body=DocumentQuery.get_cc_pair_access_shadow_query(
-                            tenant_state=self._tenant_state,
-                            index_filters=filters,
-                            cc_pair_access=cc_pair_access,
-                            visible_to_old_filter_only=visible_to_old_filter_only,
-                            num_hits=CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE,
-                            timeout_s=CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S,
-                            document_ids=document_ids,
-                        ),
-                        search_type=OpenSearchSearchType.CC_PAIR_ACCESS_SHADOW,
-                    )
-                    if chunk_ids:
-                        logger.warning(
-                            "cc-pair access shadow: tenant=%s chunks visible only "
-                            "to the %s filter (sample of up to %d): %s",
-                            self._tenant_state.tenant_id,
-                            "old" if visible_to_old_filter_only else "cc-pair",
-                            CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE,
-                            chunk_ids,
-                        )
-            except Exception:
-                logger.exception("cc-pair access shadow comparison failed")
-
-        try:
-            _submit_cc_pair_access_shadow_check(_check)
-        except Exception:
-            logger.exception("cc-pair access shadow comparison could not start")
+            raise ValueError("Only attached_document_ids may choose the documents.")
+        if (
+            len(filters.attached_document_ids) * (max_chunk_index + 1)
+            > DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW
+        ):
+            raise ValueError("Too many chunks requested for one query.")
+        query_body = DocumentQuery.get_from_document_id_query(
+            document_id=None,
+            tenant_state=self._tenant_state,
+            index_filters=filters,
+            include_hidden=False,
+            max_chunk_size=DEFAULT_MAX_CHUNK_SIZE,
+            min_chunk_index=0,
+            max_chunk_index=max_chunk_index,
+        )
+        search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = self._client.search(
+            body=query_body,
+            search_pipeline_id=None,
+            search_type=OpenSearchSearchType.DOC_ID_RETRIEVAL,
+        )
+        return cleanup_content_for_chunks(
+            [
+                convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
+                    search_hit.document_chunk, None, {}
+                )
+                for search_hit in search_hits
+            ]
+        )
 
     def hybrid_retrieval(
         self,
@@ -1062,7 +1029,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         # TODO(andrei): This could be better, the caller should just make this
         # decision when passing in the query param. See the above comment in the
         # function signature.
@@ -1107,8 +1073,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 search_type=OpenSearchSearchType.HYBRID,
             )
 
-        # Good place for a breakpoint to inspect the search hits if you have
-        # "explain" enabled.
         inference_chunks_uncleaned: list[InferenceChunkUncleaned] = [
             convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
                 search_hit.document_chunk, search_hit.score, search_hit.match_highlights
@@ -1225,7 +1189,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_keyword_search_query(
             query_text=query,
             num_hits=num_to_retrieve,
@@ -1265,6 +1228,64 @@ class OpenSearchDocumentIndex(DocumentIndex):
         )
         return KeywordTermCounts(total=len(terms), distinct=len(set(terms)))
 
+    def match_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        date_field: ContentMatchDateField,
+        descending: bool,
+        after: ContentMatchKey | None,
+        limit: int,
+    ) -> list[ContentMatchKey]:
+        body = DocumentQuery.get_content_match_query(
+            request=request,
+            tenant_state=self._tenant_state,
+            date_field=date_field,
+            descending=descending,
+            after=after,
+            limit=limit,
+        )
+        return self._client.search_for_document_date_keys(
+            body=body,
+            date_field_name=CONTENT_MATCH_DATE_FIELD_NAMES[date_field],
+            search_type=OpenSearchSearchType.CONTENT_MATCH,
+        )
+
+    def count_phrase_terms(self, phrase: str) -> int:
+        return len(self._client.analyze(phrase, field=CONTENT_FIELD_NAME))
+
+    def count_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        max_count: int,
+        deadline: float | None = None,
+    ) -> ContentMatchCount:
+        count = 0
+        after_document_id: str | None = None
+        while True:
+            try:
+                page = self._client.search_for_document_id_page(
+                    body=DocumentQuery.get_content_count_query(
+                        request=request,
+                        tenant_state=self._tenant_state,
+                        after_document_id=after_document_id,
+                        page_size=_CONTENT_COUNT_PAGE_SIZE,
+                    ),
+                    search_type=OpenSearchSearchType.CONTENT_COUNT,
+                )
+            except SEARCH_TIMEOUT_ERRORS:
+                # Keep the pages already counted; with none, the call fails.
+                if after_document_id is None:
+                    raise
+                return ContentMatchCount(count=count, is_complete=False)
+            count += len(page.document_ids)
+            if len(page.document_ids) < _CONTENT_COUNT_PAGE_SIZE:
+                return ContentMatchCount(count=count, is_complete=True)
+            if count >= max_count or (
+                deadline is not None and time.monotonic() >= deadline
+            ):
+                return ContentMatchCount(count=count, is_complete=False)
+            after_document_id = page.after_document_id
+
     def semantic_retrieval(
         self,
         query_embedding: Embedding,
@@ -1278,7 +1299,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_semantic_search_query(
             query_embedding=query_embedding,
             num_hits=num_to_retrieve,
@@ -1322,7 +1342,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_random_search_query(
             tenant_state=self._tenant_state,
             index_filters=filters,
@@ -1471,6 +1490,13 @@ class OpenSearchIndexPair(DocumentIndex):
             chunk_requests, filters, batch_retrieval
         )
 
+    def leading_chunks_retrieval(
+        self,
+        filters: IndexFilters,
+        max_chunk_index: int,
+    ) -> list[InferenceChunk]:
+        return self._primary.leading_chunks_retrieval(filters, max_chunk_index)
+
     def hybrid_retrieval(
         self,
         query: str,
@@ -1502,6 +1528,29 @@ class OpenSearchIndexPair(DocumentIndex):
 
     def count_keyword_terms(self, query: str) -> KeywordTermCounts:
         return self._primary.count_keyword_terms(query)
+
+    def match_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        date_field: ContentMatchDateField,
+        descending: bool,
+        after: ContentMatchKey | None,
+        limit: int,
+    ) -> list[ContentMatchKey]:
+        return self._primary.match_documents_by_content(
+            request, date_field, descending, after, limit
+        )
+
+    def count_documents_by_content(
+        self,
+        request: ContentMatchRequest,
+        max_count: int,
+        deadline: float | None = None,
+    ) -> ContentMatchCount:
+        return self._primary.count_documents_by_content(request, max_count, deadline)
+
+    def count_phrase_terms(self, phrase: str) -> int:
+        return self._primary.count_phrase_terms(phrase)
 
     def semantic_retrieval(
         self,

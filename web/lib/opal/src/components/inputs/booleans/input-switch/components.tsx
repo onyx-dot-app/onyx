@@ -3,6 +3,7 @@
 import "@opal/components/inputs/booleans/input-switch/styles.css";
 import React, { useState } from "react";
 import { cn } from "@opal/utils";
+import { IconLoader } from "@opal/loaders/icon-loader/components";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import {
   InputTooltip,
@@ -24,6 +25,12 @@ type InputSwitchProps = WithoutStyles<
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the control is running, such as saving its value. The
+   * spinner shows in the thumb and the track has its disabled look, so nothing
+   * beside the switch moves; the control stays fully usable.
+   */
+  loading?: boolean;
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
@@ -34,6 +41,7 @@ function InputSwitch({
   ref,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   checked: controlledChecked,
   defaultChecked,
   onCheckedChange,
@@ -49,7 +57,11 @@ function InputSwitch({
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-    if (disabled) return;
+    if (disabled) {
+      // As a native disabled button: the click reaches no parent handler.
+      event.stopPropagation();
+      return;
+    }
 
     const newChecked = !checked;
 
@@ -62,7 +74,7 @@ function InputSwitch({
     // The mocks pad the track by 1px vertically and 2px horizontally; the
     // wrapper carries that so the button stays the exact track size.
     <InputTooltip tooltip={tooltip}>
-      <div className="opal-switch">
+      <div className="opal-switch" aria-busy={loading || undefined}>
         <button
           // Spread first: type/role/aria-checked/disabled/onClick are this
           // control's contract and must not be overridable through the spread.
@@ -78,7 +90,9 @@ function InputSwitch({
           tabIndex={disabled ? -1 : props.tabIndex}
           className={cn(
             "peer inline-flex h-4.5 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-hidden",
-            disabled
+            // A loading switch has the disabled track, but it is not disabled.
+            loading && !disabled && "switch-loading",
+            disabled || loading
               ? checked
                 ? "switch-disabled-checked"
                 : "switch-disabled"
@@ -90,14 +104,18 @@ function InputSwitch({
         >
           <span
             className={cn(
-              "pointer-events-none block h-3.5 w-3.5 rounded-full ring-0 transition-transform",
+              "pointer-events-none flex h-3.5 w-3.5 items-center justify-center rounded-full ring-0 transition-transform",
               // rtl: the knob travels toward the inline end, so RTL negates.
               checked
                 ? "translate-x-[15px] rtl:-translate-x-[15px]"
                 : "translate-x-px rtl:-translate-x-px",
               disabled ? "switch-thumb-disabled" : "switch-thumb"
             )}
-          />
+          >
+            {loading && (
+              <IconLoader size={10} className="switch-thumb-loader" />
+            )}
+          </span>
         </button>
       </div>
     </InputTooltip>

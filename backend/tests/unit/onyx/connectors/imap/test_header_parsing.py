@@ -32,9 +32,6 @@ def _msg(
     return email.message_from_string("\n".join(headers) + f"\n\n{body}\n")
 
 
-# --- #15169: quoted display names ------------------------------------------
-
-
 def test_quoted_display_name_with_comma_is_one_address() -> None:
     assert _parse_singular_addr(
         raw_header='"Lastname, Firstname" <user@example.com>'
@@ -51,9 +48,6 @@ def test_several_real_addresses_still_parse_separately() -> None:
 
 def test_unquoted_single_address_is_unchanged() -> None:
     assert _parse_addrs(raw_header="plain@example.com") == [("", "plain@example.com")]
-
-
-# --- #15168: missing Message-ID --------------------------------------------
 
 
 def test_missing_message_id_does_not_raise() -> None:

@@ -26,8 +26,6 @@ _BATCH_PATH_PREFIX = "iab"
 # Backfill batches live apart, so a backfill never deletes or reissues the
 # leftover batches a normal attempt resumes from, and vice versa.
 _BACKFILL_BATCH_PATH_PREFIX = "iab_backfill"
-# Stub batches wait for the conversion stage. Stub batch N becomes document
-# batch N.
 _STUB_BATCH_PATH_PREFIX = "isb"
 _BACKFILL_STUB_BATCH_PATH_PREFIX = "isb_backfill"
 
@@ -114,7 +112,6 @@ class DocumentBatchStorage(ABC):
 
     def _serialize_documents(self, documents: list[Document]) -> str:
         """Serialize documents to JSON string."""
-        # Use mode='json' to properly serialize datetime and other complex types
         return json.dumps([doc.model_dump(mode="json") for doc in documents], indent=2)
 
     def _deserialize_documents(self, data: str) -> list[Document]:
@@ -156,7 +153,6 @@ class DocumentBatchStorage(ABC):
             elif isinstance(value, str):
                 normalized_metadata[key] = value
             else:
-                # Convert bool, int, float, None to string
                 converted_keys.append(f"{key}={type(value).__name__}")
                 normalized_metadata[key] = str(value)
 
@@ -255,7 +251,6 @@ class FileStoreDocumentBatchStorage(DocumentBatchStorage):
         """Reads a batch file of any item type, or None when it is missing."""
         file_name = self._get_batch_file_name(batch_num)
         try:
-            # Check if file exists
             if not self.file_store.has_file(
                 file_id=file_name,
                 file_origin=FileOrigin.OTHER,
@@ -504,8 +499,6 @@ def get_document_batch_storage(
     cc_pair_id: int, index_attempt_id: int, *, is_backfill: bool
 ) -> DocumentBatchStorage:
     """Factory function to get the configured document batch storage implementation."""
-    # The get_default_file_store will now correctly use S3BackedFileStore
-    # or other configured stores based on environment variables
     file_store = get_default_file_store()
     return FileStoreDocumentBatchStorage(
         cc_pair_id, index_attempt_id, file_store, is_backfill

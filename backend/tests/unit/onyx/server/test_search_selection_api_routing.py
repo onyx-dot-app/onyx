@@ -29,6 +29,7 @@ def public_search_dependencies(primary: MagicMock) -> Iterator[MagicMock]:
     with (
         patch.multiple(
             api,
+            get_session_with_current_tenant=MagicMock(),
             get_default_llm=MagicMock(return_value=primary),
             check_model_spend_limits=MagicMock(),
             llm_from_provider=MagicMock(return_value=primary),
@@ -67,7 +68,7 @@ def test_public_search_keeps_rewrites_primary_and_resolves_selection_lazily(
         ) as resolver,
         patch.object(api, "check_llm_cost_limit_for_provider") as cost,
     ):
-        result = api.search(SearchRequest(query="runbook"), MagicMock(), MagicMock())
+        result = api.search(SearchRequest(query="runbook"), MagicMock())
         assert result.results == []
         assert constructor.call_args.kwargs["llm"] is primary
         resolver.assert_not_called()
@@ -93,7 +94,6 @@ def test_public_search_explicit_model_bypasses_selection_default() -> None:
         api.search(
             SearchRequest(query="runbook", provider="custom", model="chosen"),
             MagicMock(),
-            MagicMock(),
         )
         assert constructor.call_args.kwargs["llm"] is primary
         assert constructor.call_args.kwargs.get("selection_llm_factory") is None
@@ -113,7 +113,6 @@ def test_public_search_defers_unused_primary_provider_check_to_tool() -> None:
         api.search(
             SearchRequest(query="runbook", skip_query_expansion=True),
             MagicMock(),
-            MagicMock(),
         )
         assert constructor.call_args.kwargs["primary_llm_cost_checked"] is False
         assert constructor.call_args.kwargs["selection_llm_factory"]() is selection
@@ -128,7 +127,6 @@ def test_raw_search_runs_retrieval_only_with_the_callers_window() -> None:
         api.raw_search(
             RawSearchRequest(query="runbook", context_chunks=2),
             MagicMock(),
-            MagicMock(),
         )
         kwargs = constructor.call_args.kwargs
         assert kwargs["retrieval_only"] is True
@@ -136,6 +134,20 @@ def test_raw_search_runs_retrieval_only_with_the_callers_window() -> None:
         assert kwargs["primary_llm_cost_checked"] is False
         cost.assert_not_called()
         cast(MagicMock, api.check_model_spend_limits).assert_not_called()
+
+
+def _search_reads() -> dict[str, MagicMock]:
+    """Stand-ins for the database reads of stream_search_query."""
+    return {
+        "get_session_with_current_tenant": MagicMock(),
+        "require_document_set_access": MagicMock(),
+        "get_current_search_settings": MagicMock(),
+        "get_default_document_index": MagicMock(),
+        "EmbeddingModel": MagicMock(),
+        "build_access_filters_for_user": MagicMock(),
+        "get_forced_document_set_names": MagicMock(return_value=None),
+        "get_federated_retrieval_functions": MagicMock(return_value=[]),
+    }
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -149,8 +161,7 @@ def test_ee_search_expansion_uses_primary_and_selection_uses_its_own_default(
         patch.multiple(
             process_search_query,
             get_default_llm=MagicMock(return_value=primary),
-            get_current_search_settings=MagicMock(),
-            get_default_document_index=MagicMock(),
+            **_search_reads(),
             _run_single_search=MagicMock(return_value=[]),
             merge_individual_chunks=MagicMock(return_value=[section]),
         ),
@@ -181,7 +192,6 @@ def test_ee_search_expansion_uses_primary_and_selection_uses_its_own_default(
                     num_docs_fed_to_llm_selection=2,
                 ),
                 MagicMock(is_anonymous=True),
-                MagicMock(),
             )
         )
     assert response.llm_selected_doc_ids == ["doc-1"]
@@ -213,10 +223,10 @@ def test_ee_endpoint_checks_selection_provider_only_when_selection_runs(
         ) as resolver,
         patch.object(search_backend, "check_token_rate_limits") as quota,
         patch.object(search_backend, "check_llm_cost_limit_for_provider") as cost,
+        patch.object(search_backend, "get_session_with_current_tenant"),
         patch.multiple(
             process_search_query,
-            get_current_search_settings=MagicMock(),
-            get_default_document_index=MagicMock(),
+            **_search_reads(),
             _run_single_search=MagicMock(return_value=[]),
             expand_keywords=MagicMock(return_value=[]),
             merge_individual_chunks=MagicMock(
@@ -237,7 +247,6 @@ def test_ee_endpoint_checks_selection_provider_only_when_selection_runs(
                 run_query_expansion=run_query_expansion,
             ),
             MagicMock(is_anonymous=True),
-            MagicMock(),
         )
         quota.assert_called_once()
         if has_results:
@@ -262,7 +271,7 @@ def test_ee_no_llm_operations_resolve_no_models_or_provider_budgets() -> None:
         patch.object(search_backend, "gather_search_stream"),
     ):
         search_backend.handle_send_search_message(
-            SendSearchQueryRequest(search_query="runbook"), MagicMock(), MagicMock()
+            SendSearchQueryRequest(search_query="runbook"), MagicMock()
         )
     primary.assert_not_called()
     selection.assert_not_called()
@@ -274,8 +283,7 @@ def test_ee_pipeline_with_no_llm_work_resolves_no_clients() -> None:
     with (
         patch.multiple(
             process_search_query,
-            get_current_search_settings=MagicMock(),
-            get_default_document_index=MagicMock(),
+            **_search_reads(),
             _run_single_search=MagicMock(return_value=[]),
             merge_individual_chunks=MagicMock(return_value=[]),
         ),
@@ -286,7 +294,6 @@ def test_ee_pipeline_with_no_llm_work_resolves_no_clients() -> None:
             process_search_query.stream_search_query(
                 SendSearchQueryRequest(search_query="runbook"),
                 MagicMock(is_anonymous=True),
-                MagicMock(),
             )
         )
     assert response.all_executed_queries == ["runbook"]
@@ -301,13 +308,13 @@ def test_ee_flow_classification_uses_primary_not_background_or_selection() -> No
         patch.object(search_backend, "get_default_llm", return_value=primary),
         patch.object(search_backend, "get_search_selection_llm") as selection,
         patch.object(search_backend, "check_llm_cost_limit_for_provider") as cost,
+        patch.object(search_backend, "get_session_with_current_tenant"),
         patch.object(
             search_backend, "classify_is_search_flow", return_value=True
         ) as classify,
     ):
         result = search_backend.search_flow_classification(
             SearchFlowClassificationRequest(user_query="runbook"),
-            MagicMock(),
             MagicMock(),
         )
     assert result.is_search_flow is True
@@ -321,8 +328,7 @@ def test_ee_selection_provider_limit_still_returns_docs() -> None:
     with (
         patch.multiple(
             process_search_query,
-            get_current_search_settings=MagicMock(),
-            get_default_document_index=MagicMock(),
+            **_search_reads(),
             _run_single_search=MagicMock(return_value=[]),
             merge_individual_chunks=MagicMock(return_value=[MagicMock()]),
         ),
@@ -341,7 +347,6 @@ def test_ee_selection_provider_limit_still_returns_docs() -> None:
                     search_query="runbook", num_docs_fed_to_llm_selection=1
                 ),
                 MagicMock(is_anonymous=True),
-                MagicMock(),
                 primary_llm=MagicMock(),
                 selection_llm_factory=MagicMock(side_effect=error),
             )
@@ -364,7 +369,6 @@ def test_ee_stream_reports_lazy_selection_limit_as_error_packet() -> None:
             SendSearchQueryRequest(
                 search_query="runbook", stream=True, num_docs_fed_to_llm_selection=1
             ),
-            MagicMock(),
             MagicMock(),
         )
 

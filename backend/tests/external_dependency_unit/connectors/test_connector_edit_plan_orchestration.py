@@ -502,17 +502,16 @@ def test_stored_plan_is_scoped_to_its_pair_and_base_state(
     assert load_edit_plan(stored.plan_id, slack_pair.id + 1) is None
     assert load_edit_plan(uuid4(), slack_pair.id) is None
 
-    # A rename is not part of the base state.
     slack_pair.name = "renamed"
     db_session.commit()
     ensure_base_state_matches(
-        stored, fetch_current_pair_state(db_session, slack_pair.id)
+        stored.base_state_hash, fetch_current_pair_state(db_session, slack_pair.id)
     )
 
     slack_pair.connector.connector_specific_config = {"channels": ["other"]}
     db_session.commit()
     with pytest.raises(OnyxError) as exc:
         ensure_base_state_matches(
-            stored, fetch_current_pair_state(db_session, slack_pair.id)
+            stored.base_state_hash, fetch_current_pair_state(db_session, slack_pair.id)
         )
     assert exc.value.error_code == OnyxErrorCode.EDIT_PLAN_STALE

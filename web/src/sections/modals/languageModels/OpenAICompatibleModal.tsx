@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -36,12 +35,10 @@ interface OpenAICompatibleModalValues extends BaseLLMFormValues {
 
 interface OpenAICompatibleModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function OpenAICompatibleModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: OpenAICompatibleModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
@@ -51,18 +48,19 @@ function OpenAICompatibleModalInternals({
     t("openAiCompatible.apiBaseField.learnMore")
   );
 
-  const isFetchDisabled = !formikProps.values.api_base;
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchOpenAICompatibleModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key || undefined,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -77,25 +75,17 @@ function OpenAICompatibleModalInternals({
         subDescription={t("openAiCompatible.apiKeyField.description")}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -115,7 +105,6 @@ export default function OpenAICompatibleModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.OPENAI_COMPATIBLE,
     existingLlmProvider
   ) as OpenAICompatibleModalValues;
@@ -153,11 +142,6 @@ export default function OpenAICompatibleModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
@@ -165,7 +149,6 @@ export default function OpenAICompatibleModal({
     >
       <OpenAICompatibleModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
       />
     </ModalWrapper>
   );

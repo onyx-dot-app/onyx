@@ -7,7 +7,6 @@ Centralized constants for LLM providers, vendors, and display names.
 from enum import Enum
 
 
-# Provider names
 class LlmProviderNames(str, Enum):
     """
     Canonical string identifiers for LLM providers.
@@ -16,6 +15,8 @@ class LlmProviderNames(str, Enum):
     OPENAI = "openai"
     TYPESAFE = "typesafe"
     ZOOM_AI = "zoom_ai"
+    AZURE_SPEECH = "azure_speech"
+    ELEVENLABS = "elevenlabs"
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
     BEDROCK = "bedrock"
@@ -33,6 +34,7 @@ class LlmProviderNames(str, Enum):
     NEBIUS_TOKENFACTORY = "nebius_tokenfactory"
     PORTKEY = "portkey"
     VERCEL_AI_GATEWAY = "vercel_ai_gateway"
+    TRUEFOUNDRY = "truefoundry"
 
     def __str__(self) -> str:
         """Needed so things like:
@@ -41,6 +43,11 @@ class LlmProviderNames(str, Enum):
         """
         return self.value
 
+
+# Providers that serve only speech to text and text to speech, never chat.
+VOICE_ONLY_PROVIDER_NAMES: frozenset[str] = frozenset(
+    {LlmProviderNames.AZURE_SPEECH.value, LlmProviderNames.ELEVENLABS.value}
+)
 
 # Models per provider in the user-facing listing and per page of
 # /llm/provider/{id}/models. Bounds the response for providers that sync
@@ -53,6 +60,8 @@ APPROX_CHARS_PER_TOKEN = 4
 WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.TYPESAFE,
     LlmProviderNames.ZOOM_AI,
+    LlmProviderNames.AZURE_SPEECH,
+    LlmProviderNames.ELEVENLABS,
     LlmProviderNames.OPENAI,
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.VERTEX_AI,
@@ -67,13 +76,15 @@ WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.NEBIUS_TOKENFACTORY,
     LlmProviderNames.PORTKEY,
     LlmProviderNames.VERCEL_AI_GATEWAY,
+    LlmProviderNames.TRUEFOUNDRY,
 ]
 
 
-# Proper capitalization for known providers and vendors
 PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.TYPESAFE: "TypeSafe AI",
     LlmProviderNames.ZOOM_AI: "Zoom AI Services",
+    LlmProviderNames.AZURE_SPEECH: "Azure Speech",
+    LlmProviderNames.ELEVENLABS: "ElevenLabs",
     LlmProviderNames.OPENAI: "OpenAI",
     LlmProviderNames.ANTHROPIC: "Anthropic",
     LlmProviderNames.GOOGLE: "Google",
@@ -91,6 +102,7 @@ PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.NEBIUS_TOKENFACTORY: "Nebius TokenFactory",
     LlmProviderNames.PORTKEY: "Portkey",
     LlmProviderNames.VERCEL_AI_GATEWAY: "Vercel AI Gateway",
+    LlmProviderNames.TRUEFOUNDRY: "TrueFoundry",
     "groq": "Groq",
     "anyscale": "Anyscale",
     "deepseek": "DeepSeek",
@@ -111,7 +123,6 @@ PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     "gemini": "Gemini",
     "stability": "Stability",
     "writer": "Writer",
-    # Custom provider display names (used in the custom provider picker)
     "aiml": "AI/ML",
     "assemblyai": "AssemblyAI",
     "aws_polly": "AWS Polly",
@@ -151,7 +162,6 @@ PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     "zai": "ZAI",
 }
 
-# Map vendors to their brand names (used for provider_display_name generation)
 VENDOR_BRAND_NAMES: dict[str, str] = {
     "anthropic": "Claude",
     "openai": "GPT",
@@ -170,7 +180,6 @@ VENDOR_BRAND_NAMES: dict[str, str] = {
     "writer": "Palmyra",
 }
 
-# Aggregator providers that host models from multiple vendors
 AGGREGATOR_PROVIDERS: set[str] = {
     LlmProviderNames.BEDROCK,
     LlmProviderNames.BEDROCK_CONVERSE,
@@ -185,6 +194,7 @@ AGGREGATOR_PROVIDERS: set[str] = {
     LlmProviderNames.NEBIUS_TOKENFACTORY,
     LlmProviderNames.PORTKEY,
     LlmProviderNames.VERCEL_AI_GATEWAY,
+    LlmProviderNames.TRUEFOUNDRY,
 }
 
 # Providers whose model catalog lists the models they release. Only these
@@ -197,9 +207,7 @@ AUTO_UPDATE_PROVIDERS: frozenset[str] = frozenset(
     }
 )
 
-# Dynamic providers fetch models directly from source APIs (not LiteLLM).
 
-# A subset of AGGREGATOR_PROVIDERS.
 DYNAMIC_LLM_PROVIDERS: frozenset[str] = frozenset(
     {
         LlmProviderNames.OPENROUTER,
@@ -208,6 +216,7 @@ DYNAMIC_LLM_PROVIDERS: frozenset[str] = frozenset(
         LlmProviderNames.LM_STUDIO,
         LlmProviderNames.BIFROST,
         LlmProviderNames.OPENAI_COMPATIBLE,
+        LlmProviderNames.TRUEFOUNDRY,
     }
 )
 
@@ -225,8 +234,6 @@ SOURCE_API_CONTEXT_LIMIT_PROVIDERS: frozenset[str] = DYNAMIC_LLM_PROVIDERS | fro
     }
 )
 
-# Model family name mappings for display name generation
-# Used by Bedrock display name generator
 BEDROCK_MODEL_NAME_MAPPINGS: dict[str, str] = {
     "claude": "Claude",
     "llama": "Llama",
@@ -239,7 +246,6 @@ BEDROCK_MODEL_NAME_MAPPINGS: dict[str, str] = {
     "deepseek": "DeepSeek",
 }
 
-# Used by Ollama display name generator
 OLLAMA_MODEL_NAME_MAPPINGS: dict[str, str] = {
     "llama": "Llama",
     "qwen": "Qwen",
@@ -271,37 +277,31 @@ OLLAMA_MODEL_NAME_MAPPINGS: dict[str, str] = {
 # - LiteLLM model_prices_and_context_window.json
 # - AWS Bedrock documentation and announcement blogs
 BEDROCK_MODEL_TOKEN_LIMITS: dict[str, int] = {
-    # Anthropic Claude models (new naming: claude-{tier}-{version})
     "claude-opus-4": 200000,
     "claude-sonnet-4": 200000,
     "claude-haiku-4": 200000,
-    # Anthropic Claude models (old naming: claude-{version})
     "claude-4": 200000,
     "claude-3-7": 200000,
     "claude-3-5": 200000,
     "claude-3": 200000,
     "claude-v2": 100000,
     "claude-instant": 100000,
-    # Amazon Nova models (from LiteLLM)
     "nova-premier": 1000000,
     "nova-pro": 300000,
     "nova-lite": 300000,
     "nova-2-lite": 1000000,  # Nova 2 Lite has 1M context
     "nova-2-sonic": 128000,
     "nova-micro": 128000,
-    # Amazon Titan models (from LiteLLM: all text models are 42K)
     "titan-text-premier": 42000,
     "titan-text-express": 42000,
     "titan-text-lite": 42000,
     "titan-tg1": 8000,
-    # Meta Llama models (Llama 3 base = 8K, Llama 3.1+ = 128K)
     "llama4": 128000,
     "llama3-3": 128000,
     "llama3-2": 128000,
     "llama3-1": 128000,
     "llama3-8b": 8000,
     "llama3-70b": 8000,
-    # Mistral models (Large 2+ = 128K, original Large/Small = 32K)
     "mistral-large-3": 128000,
     "mistral-large-2407": 128000,  # Mistral Large 2
     "mistral-large-2402": 32000,  # Original Mistral Large
@@ -313,29 +313,19 @@ BEDROCK_MODEL_TOKEN_LIMITS: dict[str, int] = {
     "ministral": 128000,
     "magistral": 128000,
     "voxtral": 32000,
-    # Cohere models
     "command-r-plus": 128000,
     "command-r": 128000,
-    # DeepSeek models
     "deepseek": 64000,
-    # Google Gemma models
     "gemma-3": 128000,
     "gemma-2": 8000,
     "gemma": 8000,
-    # Qwen models
     "qwen3": 128000,
     "qwen2": 128000,
-    # NVIDIA models
     "nemotron": 128000,
-    # Writer Palmyra models
     "palmyra": 128000,
-    # Moonshot Kimi
     "kimi": 128000,
-    # Minimax
     "minimax": 128000,
-    # OpenAI (via Bedrock)
     "gpt-oss": 128000,
-    # AI21 models (from LiteLLM: Jamba 1.5 = 256K, Jamba Instruct = 70K)
     "jamba-1-5": 256000,
     "jamba-instruct": 70000,
     "jamba": 256000,  # Default to newer version
@@ -352,46 +342,33 @@ HYPHENATED_MODEL_NAMES: set[str] = {
 # General model prefix to vendor mapping (used as fallback when enrichment data is missing)
 # This covers common model families across all providers
 MODEL_PREFIX_TO_VENDOR: dict[str, str] = {
-    # Google
     "gemini": "google",
     "gemma": "google",
     "palm": "google",
-    # Anthropic
     "claude": "anthropic",
-    # OpenAI
     "gpt": "openai",
     "o1": "openai",
     "o3": "openai",
     "o4": "openai",
     "chatgpt": "openai",
-    # Meta
     "llama": "meta",
     "codellama": "meta",
-    # Mistral
     "mistral": "mistral",
     "mixtral": "mistral",
     "codestral": "mistral",
     "ministral": "mistral",
     "pixtral": "mistral",
     "magistral": "mistral",
-    # Cohere
     "command": "cohere",
     "aya": "cohere",
-    # Amazon
     "nova": "amazon",
     "titan": "amazon",
-    # AI21
     "jamba": "ai21",
-    # DeepSeek
     "deepseek": "deepseek",
-    # Alibaba/Qwen
     "qwen": "alibaba",
     "qwq": "alibaba",
-    # Microsoft
     "phi": "microsoft",
-    # NVIDIA
     "nemotron": "nvidia",
-    # xAI
     "grok": "xai",
 }
 

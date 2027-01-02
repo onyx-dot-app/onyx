@@ -61,9 +61,15 @@ export class AdminSkillsPage {
     return this.page.getByRole("row", { name: `Open ${name}`, exact: true });
   }
 
+  /** The table's search; plugin skills can push a skill past page 1. */
+  get search(): Locator {
+    return this.page.getByRole("searchbox", { name: "Search skills..." });
+  }
+
   async openSharing(name: string): Promise<void> {
+    await this.search.fill(name);
     await this.page
-      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .getByRole("button", { name: `More actions for ${name}`, exact: true })
       .click();
     await this.page
       .getByRole("menuitem", { name: "Share", exact: true })
@@ -71,16 +77,19 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeVisible();
   }
 
-  /** Adds a group in Group Access and gives it a policy, then saves. */
+  /** Adds a group from the add field, gives it a policy in its access menu,
+   * then saves. */
   async setGroupPolicy(group: string, policy: RegExp): Promise<void> {
     await this.page
       .getByRole("dialog")
-      .getByRole("combobox", { name: "Add a group" })
-      .click();
+      .getByPlaceholder("Add users, groups, and accounts")
+      .fill(group);
     await this.page.getByRole("option", { name: group }).click();
+    // The list stays open for more picks and covers the rows.
+    await this.page.keyboard.press("Escape");
     await this.page
       .getByRole("dialog")
-      .getByRole("combobox", { name: `Setting for ${group}` })
+      .getByRole("button", { name: `Update access for ${group}` })
       .click();
     await this.page.getByRole("option", { name: policy }).click();
     await this.page
@@ -90,11 +99,8 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeHidden();
   }
 
-  async expectCardText(name: string, text: string): Promise<void> {
-    await expect(this.card(name).getByText(text)).toBeVisible();
-  }
-
   async filterByGroup(group: string): Promise<void> {
+    await this.search.fill("");
     await this.page.getByRole("combobox", { name: "Filter by group" }).click();
     await this.page.getByRole("option", { name: group }).click();
   }

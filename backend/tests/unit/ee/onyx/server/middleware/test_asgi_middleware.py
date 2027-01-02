@@ -139,7 +139,7 @@ async def test_gating_sends_denial_or_preserves_send(
     denied: bool,
 ) -> None:
     monkeypatch.setattr(
-        tier_gate, "get_tier", lambda _: Tier.COMMUNITY if denied else Tier.ENTERPRISE
+        tier_gate, "get_tier", lambda: Tier.COMMUNITY if denied else Tier.ENTERPRISE
     )
     metadata = MagicMock(
         status=ApplicationStatus.GATED_ACCESS if denied else ApplicationStatus.ACTIVE,

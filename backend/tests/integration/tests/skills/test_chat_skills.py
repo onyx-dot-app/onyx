@@ -2,27 +2,29 @@
 skills tools, and the SKILL.md of each skill that a message picked, saved when
 the message is accepted and sent after it on every later turn."""
 
+import io
 import json
+import os
 import threading
 import time
-from collections.abc import Callable, Generator
+import zipfile
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
 import pytest
 
 from onyx.agents.models import MessageDelivery
-from onyx.chat.mention_models import RecordedMention, SkillMention
+from onyx.chat.mention_models import RecordedMention, RecordedSkillMention, SkillMention
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import SkillSharePermission
-from onyx.db.models import ChatMessage
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TASK_KEY,
-    RESEARCH_AGENT_TOOL_NAME,
+from onyx.db.enums import (
+    PluginInstallationPolicy,
+    PluginPublishingPolicy,
+    SkillSharePermission,
 )
+from onyx.db.models import ChatMessage
 from onyx.server.features.skill.models import (
     SkillPatchRequest,
     SkillResponse,
@@ -35,13 +37,17 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from onyx.skills.bundle import build_skill_md
-from onyx.skills.chat import MAX_SKILL_PROMPT_BYTES
+from onyx.skills.chat import truncate_catalog_description
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    tool_call_reply,
+)
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
+from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import (
     DATestChatSession,
     DATestUser,
@@ -84,15 +90,12 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
     chat_session_id = ChatSessionManager.create(user_performing_action=admin_user).id
     mock_llm.conversation(
         "chat",
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="call_read", name="skills_read", arguments={"name": skill.name}
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="call_read", name="skills_read", arguments={"name": skill.name}
+            ),
             conditions=RequestConditions(
-                offers=sorted(_SKILLS_TOOLS),
-                prompt_contains=[f"- {skill.name}: {description}"],
+                prompt_contains=[f"- {skill.name}: {description}"]
             ),
         ),
         Reply(
@@ -110,8 +113,9 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Notes grouped by area."
     _, answer_request = mock_llm.requests_in("chat")
-    # `skills_read` returns the whole SKILL.md, as Codex reads the file.
-    assert answer_request.tool_result("call_read") == skill_md
+    assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
+    if CODE_MODE_ENABLED:
+        return
     tool_packets = [
         packet["obj"]
         for packet in response.packets
@@ -125,7 +129,104 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
         (StreamingType.CUSTOM_TOOL_START.value, "skills_read"),
         (StreamingType.CUSTOM_TOOL_DELTA.value, "skills_read"),
     ]
-    assert tool_packets[1]["data"] == {"skill": skill.name}
+    # The step shows the text that the model read.
+    assert tool_packets[1]["response_type"] == "text"
+    assert tool_packets[1]["data"] == answer_request.tool_result("call_read")
+
+
+def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """A plugin can keep skills outside skills/<name>/ and list their folders
+    in 'skills' in plugin.json. A description over 1,024 characters is kept
+    and cut only in the catalog. The skill's name is `plugin:skill`; its bare
+    name is not a skill."""
+    name = f"nested-skill-{uuid4().hex[:8]}"
+    plugin_name = f"engineering-{uuid4().hex[:8]}"
+    full_name = f"{plugin_name}:{name}"
+    description = f"Triage bugs {uuid4().hex}. " + "Read the logs first. " * 80
+    skill_md = build_skill_md(
+        name=name,
+        description=description,
+        instructions_markdown=f"Find the failing step. Marker {uuid4().hex}.",
+    )
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json",
+            json.dumps(
+                {
+                    "name": plugin_name,
+                    "skills": ["./skills/engineering/"],
+                }
+            ),
+        )
+        bundle_zip.writestr(f"skills/engineering/{name}/SKILL.md", skill_md)
+
+    preview = SkillManager.inspect_plugin_upload(admin_user, bundle.getvalue())
+    assert [(skill.path, skill.name) for skill in preview.skills] == [
+        (f"skills/engineering/{name}", name)
+    ]
+    assert preview.warnings == []
+    assert preview.skills[0].warnings == []
+    upload = SkillManager.upload_plugin(admin_user, bundle.getvalue())
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    try:
+        assert upload.enabled
+        listed = client.get(
+            f"{API_SERVER_URL}/plugins/chat-skills", headers=admin_user.headers
+        )
+        listed.raise_for_status()
+        assert {
+            (skill["name"], skill["folder"], skill["source"])
+            for skill in listed.json()
+            if skill["plugin_id"] == str(upload.plugin.id)
+        } == {(full_name, f"{plugin_name}--{name}", None)}
+        mock_llm.conversation(
+            "chat",
+            tool_call_reply(
+                ToolCall(id="call_bare", name="skills_read", arguments={"name": name}),
+                conditions=RequestConditions(
+                    prompt_contains=[
+                        f"- {full_name}: {truncate_catalog_description(description)}"
+                    ]
+                ),
+            ),
+            tool_call_reply(
+                ToolCall(
+                    id="call_read", name="skills_read", arguments={"name": full_name}
+                ),
+                conditions=RequestConditions(has_results_for=["call_bare"]),
+            ),
+            Reply(
+                text="Bugs triaged.",
+                conditions=RequestConditions(has_results_for=["call_read"]),
+            ),
+        )
+
+        response = ChatSessionManager.send_message(
+            chat_session_id=chat_session.id,
+            message="Triage the bugs.",
+            user_performing_action=admin_user,
+        )
+
+        unknown = f"No skill is named '{name}'"
+        assert response.error is None, f"Unexpected stream error: {response.error}"
+        assert response.full_message == "Bugs triaged."
+        _, _, answer_request = mock_llm.requests_in("chat")
+        assert unknown in (answer_request.tool_result("call_bare") or "")
+        read = answer_request.tool_result("call_read") or ""
+        assert full_name in read
+        assert skill_md.split("---", 2)[2].strip().splitlines()[-1] in read
+    finally:
+        ChatSessionManager.hard_delete(chat_session, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)
+
+
+def _as_read(text: str) -> str:
+    """`text` as a read shows it to the model: the tool result itself, or
+    in code mode, the program's result value."""
+    return repr(text) if CODE_MODE_ENABLED else text
 
 
 def _mentioned(mentions: list[RecordedMention]) -> list[tuple[str, str]]:
@@ -161,8 +262,8 @@ def test_picked_skill_pins_its_version_to_its_question(
                 prompt_contains=[_injected(skill.name, skill_md)]
             ),
         ),
-        Reply(
-            tool_calls=[read],
+        tool_call_reply(
+            read,
             conditions=RequestConditions(
                 prompt_contains=[_injected(skill.name, edited)]
             ),
@@ -199,8 +300,7 @@ def test_picked_skill_pins_its_version_to_its_question(
     assert _texts_after(second_request, second_question) == [
         _injected(skill.name, edited)
     ]
-    # `skills_read` reads the version the user runs now.
-    assert read_result.tool_result(read.id) == edited
+    assert _as_read(edited) in (read_result.tool_result(read.id) or "")
     user_messages = [
         message
         for message in ChatSessionManager.get_chat_history(chat_session, admin_user)
@@ -263,8 +363,62 @@ def test_two_picked_skills_follow_their_question_in_picked_order(
         if message["message_type"] == MessageType.USER.value
     ]
     assert [set(mention) for mention in raw_question["mentions"]] == [
-        {"type", "name", "version_id"}
+        {"type", "name", "version_id", "path"}
     ] * 2
+
+
+def test_two_picks_from_one_plugin_give_two_skill_messages(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    plugin_name = f"kit-{uuid4().hex[:8]}"
+    markers = {skill: f"Marker {uuid4().hex}." for skill in ("review", "lint")}
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json", json.dumps({"name": plugin_name})
+        )
+        for skill, marker in markers.items():
+            bundle_zip.writestr(
+                f"skills/{skill}/SKILL.md",
+                build_skill_md(
+                    name=skill,
+                    description=f"The {skill} step.",
+                    instructions_markdown=marker,
+                ),
+            )
+    upload = SkillManager.upload_plugin(admin_user, bundle.getvalue())
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    question = f"Use @{plugin_name}:review and @{plugin_name}:lint."
+    mock_llm.conversation("chat", Reply(text="Answer."))
+    try:
+        response = ChatSessionManager.send_message(
+            chat_session_id=chat_session.id,
+            message=question,
+            user_performing_action=admin_user,
+            mentions=[
+                SkillMention(name=f"{plugin_name}:review"),
+                SkillMention(name=f"{plugin_name}:lint"),
+            ],
+        )
+
+        assert response.error is None, f"Unexpected stream error: {response.error}"
+        assert [
+            (mention.name, mention.path)
+            for mention in response.mentions
+            if isinstance(mention, RecordedSkillMention)
+        ] == [
+            (f"{plugin_name}:review", "skills/review"),
+            (f"{plugin_name}:lint", "skills/lint"),
+        ]
+        (request,) = mock_llm.requests_in("chat")
+        review, lint = _texts_after(request, question, count=2)
+        assert review.startswith(f"<skill>\n<name>{plugin_name}:review</name>\n")
+        assert markers["review"] in review and markers["lint"] not in review
+        assert lint.startswith(f"<skill>\n<name>{plugin_name}:lint</name>\n")
+        assert markers["lint"] in lint
+    finally:
+        ChatSessionManager.hard_delete(chat_session, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)
 
 
 def test_regenerated_answer_uses_the_version_its_question_recorded(
@@ -312,111 +466,6 @@ def test_regenerated_answer_uses_the_version_its_question_recorded(
     ]
 
 
-def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
-    admin_user: DATestUser, mock_llm: MockLLMScript
-) -> None:
-    # Longer than the injected part, with a marker past it.
-    instructions = "Check each section.\n" * 1000 + f"Marker {uuid4().hex}."
-    skill = SkillManager.create_from_editor(
-        admin_user,
-        name=f"chat-skill-{uuid4().hex[:8]}",
-        description="Review a long document.",
-        instructions_markdown=instructions,
-    )
-    # The cut measures the whole file; its text is ASCII, so a byte is a
-    # character.
-    skill_md = _skill_md(skill, "Review a long document.", instructions)
-    read_rest = ToolCall(
-        id="call_read_rest",
-        name="skills_read",
-        arguments={"name": skill.name, "start_char": MAX_SKILL_PROMPT_BYTES},
-    )
-    research = ToolCall(
-        id="call_research",
-        name=RESEARCH_AGENT_TOOL_NAME,
-        arguments={RESEARCH_AGENT_TASK_KEY: f"Apply the {skill.name} skill."},
-    )
-    child_read = ToolCall(
-        id="call_child_read", name="skills_read", arguments={"name": skill.name}
-    )
-    mock_llm.conversation(
-        "clarification",
-        # Config can turn clarification off.
-        Reply(
-            tool_calls=[ToolCall(id="call_plan", name=GENERATE_PLAN_TOOL_NAME)],
-            required=False,
-        ),
-        conditions=RequestConditions(offers=[GENERATE_PLAN_TOOL_NAME]),
-    )
-    mock_llm.conversation(
-        "plan",
-        Reply(text="1. Apply the skill."),
-        conditions=RequestConditions(has_tools=False),
-    )
-    catalog_entry = f"- {skill.name}: Review a long document."
-    mock_llm.conversation(
-        "orchestrator",
-        Reply(tool_calls=[read_rest, research]),
-        Reply(
-            tool_calls=[ToolCall(id="call_report", name=GENERATE_REPORT_TOOL_NAME)],
-            conditions=RequestConditions(has_results_for=[read_rest.id, research.id]),
-        ),
-        conditions=RequestConditions(
-            offers=[RESEARCH_AGENT_TOOL_NAME, *sorted(_SKILLS_TOOLS)],
-            prompt_contains=[catalog_entry],
-        ),
-    )
-    mock_llm.conversation(
-        "research_agent",
-        Reply(tool_calls=[child_read]),
-        Reply(
-            tool_calls=[
-                ToolCall(id="call_child_report", name=GENERATE_REPORT_TOOL_NAME)
-            ],
-            conditions=RequestConditions(has_results_for=[child_read.id]),
-        ),
-        conditions=RequestConditions(
-            offers=[*sorted(_SKILLS_TOOLS), GENERATE_REPORT_TOOL_NAME],
-            does_not_offer=[RESEARCH_AGENT_TOOL_NAME],
-            prompt_contains=[catalog_entry],
-        ),
-    )
-    mock_llm.conversation(
-        "intermediate_report",
-        Reply(text="Intermediate findings."),
-        conditions=RequestConditions(
-            tool_choice="none", has_results_for=[child_read.id]
-        ),
-    )
-    mock_llm.conversation(
-        "final_report",
-        Reply(text="Final report."),
-        conditions=RequestConditions(has_tools=False, has_results_for=[read_rest.id]),
-    )
-    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
-
-    response = ChatSessionManager.send_message(
-        chat_session_id=chat_session.id,
-        message=f"Use @{skill.name} on the report.",
-        user_performing_action=admin_user,
-        mentions=[SkillMention(name=skill.name)],
-        deep_research=True,
-    )
-
-    assert response.error is None, f"Unexpected stream error: {response.error}"
-    assert response.full_message == "Final report."
-    first_step, next_step = mock_llm.requests_in("orchestrator")
-    # The question shows the start of the skill and where the rest begins.
-    assert (
-        f'name="{skill.name}" and start_char={MAX_SKILL_PROMPT_BYTES}'
-        in first_step.prompt_text
-    )
-    assert next_step.tool_result(read_rest.id) == skill_md[MAX_SKILL_PROMPT_BYTES:]
-    assert skill_md[:MAX_SKILL_PROMPT_BYTES] in first_step.prompt_text
-    _, child_next_step = mock_llm.requests_in("research_agent")
-    assert child_next_step.tool_result(child_read.id) == skill_md
-
-
 def test_message_text_alone_mentions_no_skill(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
@@ -429,8 +478,6 @@ def test_message_text_alone_mentions_no_skill(
         chat_session_id=chat_session.id,
         message=question,
         user_performing_action=admin_user,
-        # A name the user cannot use is ignored, not an error.
-        mentions=[SkillMention(name=f"missing-{uuid4().hex[:8]}")],
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
@@ -440,6 +487,32 @@ def test_message_text_alone_mentions_no_skill(
     assert skill_md not in request.prompt_text
     history = ChatSessionManager.get_chat_history(chat_session, admin_user)
     assert all(not message.mentions for message in history)
+
+
+def test_a_pick_of_a_skill_the_user_cannot_use_is_refused(
+    admin_user: DATestUser,
+) -> None:
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    missing = f"missing-{uuid4().hex[:8]}"
+
+    response = client.post(
+        f"{API_SERVER_URL}/chat/send-chat-message",
+        json=SendMessageRequest(
+            message="Write it.",
+            chat_session_id=chat_session.id,
+            mentions=[SkillMention(name=missing)],
+            stream=False,
+        ).model_dump(mode="json"),
+        headers=admin_user.headers,
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == (
+        f"The skill /{missing} is not available to you. Remove it, or ask an "
+        "admin for access."
+    )
+    history = ChatSessionManager.get_chat_history(chat_session, admin_user)
+    assert all(message.message != "Write it." for message in history)
 
 
 @pytest.mark.parametrize(
@@ -525,7 +598,9 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
             stream := client.get(
                 f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
                 headers=admin_user.headers,
-            ).json()["current_stream"]
+            )
+            .raise_for_status()
+            .json()["current_stream"]
         ) is None or stream["stream_id"] == first.assistant_message_id:
             assert time.monotonic() < deadline, "The queued message did not start"
             time.sleep(0.2)
@@ -549,7 +624,7 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
     ]
     # The ID packet carries the record of the pick, without what the message
     # stores.
-    assert set(id_info["mentions"][0]) == {"type", "name", "version_id"}
+    assert set(id_info["mentions"][0]) == {"type", "name", "version_id", "path"}
 
     deadline = time.monotonic() + 60
     while True:
@@ -604,15 +679,20 @@ def _send_during_response(
         return held.result(timeout=120)
 
 
+def _paused_list_reply(gate: str) -> Reply:
+    """A first step that lists the skills, as the server offers
+    `skills_list`, and pauses at `gate` until a send arrives."""
+    reply = tool_call_reply(ToolCall(id="call_list", name="skills_list"))
+    reply.text = "Checking."
+    reply.pause_after_first_chunk = gate
+    return reply
+
+
 def _paused_then_answers(gate: str) -> tuple[Reply, Reply]:
     """A first step that pauses at `gate` until a send arrives, then the
     answer."""
     return (
-        Reply(
-            text="Checking.",
-            tool_calls=[ToolCall(id="call_list", name="skills_list")],
-            pause_after_first_chunk=gate,
-        ),
+        _paused_list_reply(gate),
         Reply(
             text="Answer with the skill.",
             conditions=RequestConditions(has_results_for=["call_list"]),
@@ -653,8 +733,7 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
     assert [(m["type"], m["name"]) for m in accepted["mentions"]] == [
         ("skill", skill.name)
     ]
-    # Clients get the record of the pick.
-    assert set(accepted["mentions"][0]) == {"type", "name", "version_id"}
+    assert set(accepted["mentions"][0]) == {"type", "name", "version_id", "path"}
     _, next_step, later_request = mock_llm.requests_in("chat")
     for request in (next_step, later_request):
         assert _texts_after(request, sent) == [_injected(skill.name, skill_md)]
@@ -687,15 +766,9 @@ def test_a_send_picks_a_skill_created_while_its_response_runs(
     chat_session = ChatSessionManager.create(user_performing_action=admin_user)
     mock_llm.conversation(
         "chat",
-        Reply(
-            text="Checking.",
-            tool_calls=[ToolCall(id="call_list", name="skills_list")],
-            pause_after_first_chunk=gate,
-        ),
-        Reply(
-            tool_calls=[
-                ToolCall(id="call_read", name="skills_read", arguments={"name": name})
-            ],
+        _paused_list_reply(gate),
+        tool_call_reply(
+            ToolCall(id="call_read", name="skills_read", arguments={"name": name}),
             conditions=RequestConditions(has_results_for=["call_list"]),
         ),
         Reply(
@@ -719,7 +792,7 @@ def test_a_send_picks_a_skill_created_while_its_response_runs(
     _, read_step, answer_step = mock_llm.requests_in("chat")
     assert _texts_after(read_step, sent) == [_injected(name, skill_md)]
     assert f"- {name}: {description}" in (read_step.tool_result("call_list") or "")
-    assert answer_step.tool_result("call_read") == skill_md
+    assert _as_read(skill_md) in (answer_step.tool_result("call_read") or "")
 
 
 def test_deleted_picked_skill_keeps_its_text_in_later_turns(
@@ -808,29 +881,6 @@ def test_shared_chat_does_not_show_the_owners_skills(
 
     assert mentions(admin_user, is_shared=False) == [[], [skill.name], [skill.name]]
     assert mentions(viewer, is_shared=True) == [[], [], []]
-
-
-@pytest.fixture
-def usage_only_incognito(admin_user: DATestUser) -> Generator[None, None, None]:
-    security_url = f"{API_SERVER_URL}/admin/security"
-    response = client.get(security_url, headers=admin_user.headers)
-    response.raise_for_status()
-    previous = {
-        key: response.json()[key]
-        for key in ("incognito_availability", "incognito_record_mode")
-    }
-    client.put(
-        security_url,
-        json={
-            "incognito_availability": "everyone",
-            "incognito_record_mode": "usage_only",
-        },
-        headers=admin_user.headers,
-    ).raise_for_status()
-    yield
-    client.put(
-        security_url, json=previous, headers=admin_user.headers
-    ).raise_for_status()
 
 
 def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
@@ -927,20 +977,14 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
         assert _texts_after(request, question) == [_injected(skill.name, skill_md)]
 
 
-def test_user_without_custom_skills_gets_no_skills_tools(
+def test_user_without_custom_skills_gets_only_the_deep_research_skill(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     # The admin's skills from other tests are not visible to this user.
-    _create_skill(admin_user)
+    skill, _, _ = _create_skill(admin_user)
     user = UserManager.create(name=f"no-skills-{uuid4().hex[:8]}")
     chat_session_id = ChatSessionManager.create(user_performing_action=user).id
-    mock_llm.conversation(
-        "chat",
-        Reply(
-            text="Plain answer.",
-            conditions=RequestConditions(does_not_offer=sorted(_SKILLS_TOOLS)),
-        ),
-    )
+    mock_llm.conversation("chat", Reply(text="Plain answer."))
 
     response = ChatSessionManager.send_message(
         chat_session_id=chat_session_id,
@@ -951,4 +995,112 @@ def test_user_without_custom_skills_gets_no_skills_tools(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Plain answer."
     (request,) = mock_llm.requests_in("chat")
-    assert "<skills_instructions>" not in request.prompt_text
+    # Deep research needs no sandbox, so every signed-in chat lists it.
+    assert "<skills_instructions>" in request.prompt_text
+    assert "onyx:deep-research:run" in request.prompt_text
+    assert skill.name not in request.prompt_text
+    # Code mode declares program functions inside `execute_code`.
+    declared_tools = json.dumps(request.body.get("tools", []))
+    assert all(name in declared_tools for name in _SKILLS_TOOLS)
+
+
+def _for_everyone(user: DATestUser) -> dict[str, bool]:
+    response = client.get(f"{API_SERVER_URL}/plugins/chat-skills", headers=user.headers)
+    response.raise_for_status()
+    return {skill["name"]: skill["for_everyone"] for skill in response.json()}
+
+
+def _share(skill: SkillResponse, admin: DATestUser, sharing: dict[str, object]) -> None:
+    response = client.patch(
+        f"{API_SERVER_URL}/plugins/{skill.id}/share",
+        json=sharing,
+        headers=admin.headers,
+    )
+    response.raise_for_status()
+
+
+def test_chat_skills_tell_which_skills_every_user_has(
+    admin_user: DATestUser,
+) -> None:
+    skill, _, _ = _create_skill(admin_user)
+    assert _for_everyone(admin_user)[skill.name] is False
+    assert _for_everyone(admin_user)["onyx:deep-research:run"] is True
+
+    # Published, but each user turns it on.
+    _share(skill, admin_user, {"public_permission": SkillSharePermission.VIEWER.value})
+    assert _for_everyone(admin_user)[skill.name] is False
+
+    _share(
+        skill,
+        admin_user,
+        {"installation_policy": PluginInstallationPolicy.DEFAULT.value},
+    )
+    assert _for_everyone(admin_user)[skill.name] is True
+
+    # User groups need EE.
+    if os.environ.get("RUN_EE_TESTS", "").lower() != "true":
+        return
+    group = UserGroupManager.create(admin_user, name=f"off-{uuid4().hex[:8]}")
+    lowered = {
+        "group_id": group.id,
+        "installation_policy": PluginInstallationPolicy.AVAILABLE.value,
+    }
+    _share(skill, admin_user, {"group_settings": [lowered]})
+    assert _for_everyone(admin_user)[skill.name] is False
+
+
+def _plugin_bundle(plugin_name: str, skill_names: list[str]) -> bytes:
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json",
+            json.dumps({"name": plugin_name, "skills": ["./skills/"]}),
+        )
+        for name in skill_names:
+            bundle_zip.writestr(
+                f"skills/{name}/SKILL.md",
+                build_skill_md(
+                    name=name,
+                    description=f"Skill {name}.",
+                    instructions_markdown="Do the work.",
+                ),
+            )
+    return bundle.getvalue()
+
+
+def test_a_skill_that_one_version_lacks_is_not_for_everyone(
+    admin_user: DATestUser,
+) -> None:
+    owner = UserManager.create(name=f"draft-owner-{uuid4().hex[:8]}")
+    plugin_name = f"drafts-{uuid4().hex[:8]}"
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    upload = SkillManager.upload_plugin(
+        owner, _plugin_bundle(plugin_name, ["first", "dropped"])
+    )
+    try:
+        SkillManager.publish(upload.plugin.id, owner)
+        _share(
+            upload.plugin,
+            admin_user,
+            {"installation_policy": PluginInstallationPolicy.DEFAULT.value},
+        )
+        # Version 2 adds `second` and drops `dropped`. Its owner runs it; the
+        # organization keeps running version 1.
+        SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+        SkillManager.upload_plugin(
+            owner, _plugin_bundle(plugin_name, ["first", "second"])
+        )
+
+        def flags(user: DATestUser) -> dict[str, bool]:
+            return {
+                name.split(":")[-1]: everyone
+                for name, everyone in _for_everyone(user).items()
+                if name.startswith(plugin_name)
+            }
+
+        member = UserManager.create(name=f"member-{uuid4().hex[:8]}")
+        assert flags(owner) == {"first": True, "second": False}
+        assert flags(member) == {"first": True, "dropped": False}
+    finally:
+        SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)

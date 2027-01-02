@@ -6,22 +6,25 @@ import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import type { IntegrationCreate } from "@/lib/integrations/types";
 
 /**
- * An MCP server owns its access: a server for the organization reaches each
- * member, and a personal server reaches only its owner until the owner
- * shares it.
+ * An MCP server reaches the members that an admin gives it to: an Available
+ * server reaches each member, and an Off server reaches nobody it is not
+ * given to.
  */
 test.describe("MCP server access", () => {
   test.describe.configure({ mode: "serial" });
 
   const suffix = Date.now().toString();
   const organizationName = `PW Org MCP ${suffix}`;
-  const personalName = `PW Personal MCP ${suffix}`;
+  const offName = `PW Off MCP ${suffix}`;
   const createdIds: number[] = [];
   let member: { email: string; password: string } | null = null;
 
-  function server(name: string, forOrganization: boolean): IntegrationCreate {
+  function server(
+    name: string,
+    state: IntegrationCreate["state"]
+  ): IntegrationCreate {
     return {
-      for_organization: forOrganization,
+      state,
       name,
       description: "access test",
       auth_mode: "individual",
@@ -42,12 +45,12 @@ test.describe("MCP server access", () => {
       storageState: "admin_auth.json",
     });
     const adminClient = new OnyxApiClient(adminContext.request);
-    for (const [name, forOrganization] of [
-      [organizationName, true],
-      [personalName, false],
+    for (const [name, state] of [
+      [organizationName, "available"],
+      [offName, "off"],
     ] as const) {
       createdIds.push(
-        (await adminClient.createIntegration(server(name, forOrganization))).id
+        (await adminClient.createIntegration(server(name, state))).id
       );
     }
     member = {
@@ -67,7 +70,7 @@ test.describe("MCP server access", () => {
     await adminContext.close();
   });
 
-  test("a member sees the organization server and not a personal one", async ({
+  test("a member sees an Available server and not an Off one", async ({
     page,
   }) => {
     await page.context().clearCookies();
@@ -81,13 +84,13 @@ test.describe("MCP server access", () => {
       (integration) => integration.name
     );
     expect(names).toContain(organizationName);
-    expect(names).not.toContain(personalName);
+    expect(names).not.toContain(offName);
 
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
     await customize.search(suffix);
     await customize.expectIntegrationVisible(organizationName);
-    await customize.expectIntegrationAbsent(personalName);
+    await customize.expectIntegrationAbsent(offName);
   });
 
   test("a member without manage:actions cannot add an integration", async ({
@@ -96,7 +99,7 @@ test.describe("MCP server access", () => {
     await page.context().clearCookies();
     await apiLogin(page, member!.email, member!.password);
     const response = await page.request.post("/api/admin/integrations", {
-      data: server(`PW Denied MCP ${suffix}`, false),
+      data: server(`PW Denied MCP ${suffix}`, "off"),
     });
     expect(response.status()).toBe(403);
   });

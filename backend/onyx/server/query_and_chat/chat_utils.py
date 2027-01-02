@@ -11,7 +11,6 @@ from onyx.file_processing.extract_file_text import (
 from onyx.file_processing.file_types import (
     SPREADSHEET_MIME_TYPES,
     OnyxMimeTypes,
-    is_sandbox_only_file,
 )
 from onyx.file_processing.zip_limits import ZipSizeLimitError
 from onyx.file_store.models import ChatFileType
@@ -24,6 +23,16 @@ MAX_PREVIEW_CHARS_PER_SHEET = 500_000
 MAX_PREVIEW_CHARS_TOTAL = 2_000_000
 # Previews parse inside the request, so they get a tighter decompression budget.
 MAX_PREVIEW_DECOMPRESSED_BYTES = 100 * 1024 * 1024
+_TEXT_APPLICATION_MIME_TYPES = frozenset(
+    {
+        "application/javascript",
+        "application/x-ndjson",
+        "application/ndjson",
+        "application/csv",
+        "application/sql",
+        "application/toml",
+    }
+)
 
 
 class SpreadsheetSheetPreview(BaseModel):
@@ -44,21 +53,6 @@ def is_spreadsheet_mime_type(mime_type: str | None) -> bool:
     return (
         mime_type is not None
         and _normalize_mime_type(mime_type) in SPREADSHEET_MIME_TYPES
-    )
-
-
-def is_code_interpreter_staged_mime_type(mime_type: str | None) -> bool:
-    return (
-        mime_type is not None
-        and _normalize_mime_type(mime_type)
-        in OnyxMimeTypes.CODE_INTERPRETER_STAGED_MIME_TYPES
-    )
-
-
-def is_code_interpreter_staged_file(file_name: str, mime_type: str | None) -> bool:
-    """Code files are staged by extension: browsers send no reliable mime type."""
-    return is_sandbox_only_file(file_name) or is_code_interpreter_staged_mime_type(
-        mime_type
     )
 
 
@@ -135,3 +129,25 @@ def mime_type_to_chat_file_type(mime_type: str | None) -> ChatFileType:
         return ChatFileType.DOC
 
     return ChatFileType.PLAIN_TEXT
+
+
+def is_text_mime_type(mime_type: str) -> bool:
+    """Whether a file of this MIME type holds text that a model can read as
+    it is: `text/*`, JSON, XML, YAML and similar."""
+    normalized = _normalize_mime_type(mime_type)
+    return (
+        normalized.startswith("text/")
+        or normalized in OnyxMimeTypes.TEXT_MIME_TYPES
+        or normalized in _TEXT_APPLICATION_MIME_TYPES
+        or normalized.endswith(("+json", "+xml"))
+    )
+
+
+def tool_output_chat_file_type(mime_type: str) -> ChatFileType:
+    """The type of a file that a tool saved in a chat. Unlike
+    `mime_type_to_chat_file_type`, which keeps its fallback for uploads, a
+    type that is not text is BINARY, so no reader decodes audio as text."""
+    file_type = mime_type_to_chat_file_type(mime_type)
+    if file_type is ChatFileType.PLAIN_TEXT and not is_text_mime_type(mime_type):
+        return ChatFileType.BINARY
+    return file_type

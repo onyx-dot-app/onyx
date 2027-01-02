@@ -136,8 +136,9 @@ func TestAccUserGroupKeepsConnectorLinksWhenTheRosterChanges(t *testing.T) {
 	userID := testAccCurrentUserID(t)
 	name := acctest.RandomWithPrefix("tf-acc-group-links")
 
-	// mock_connector short-circuits the connector's real settings check, so the
-	// pair needs no live source. See the cc_pair tests.
+	// mock_connector is a test fixture, and test mode skips the connector's
+	// real settings check, so the pair needs no live source. See the cc_pair
+	// tests.
 	dependencies := `
 resource "onyx_connector" "links" {
   name                      = "` + name + `-connector"
@@ -203,7 +204,6 @@ resource "onyx_user_group" "links" {
 				),
 			},
 			{
-				// And removing one again.
 				Config: dependencies + `
 resource "onyx_user_group" "links" {
   name = "` + name + `"

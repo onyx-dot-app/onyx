@@ -80,7 +80,6 @@ export interface LineItemProps extends Omit<
    * (e.g. Radix Select.Item) to avoid nested focus targets.
    */
   interactive?: boolean;
-  // line-item variants
   strikethrough?: boolean;
   disabled?: boolean;
   danger?: boolean;
@@ -88,7 +87,6 @@ export interface LineItemProps extends Omit<
   muted?: boolean;
   skeleton?: boolean;
 
-  // modifier (makes the background more pronounced when selected).
   emphasized?: boolean;
 
   selected?: boolean;
@@ -277,8 +275,6 @@ export default function LineItem({
         {children ? (
           <>
             <Section flexDirection="row" gap={2}>
-              {/* The variant class sets the color (and hover/selected states),
-                  so it sits on a wrapper and the text inherits it. */}
               <div className={cn("w-full min-w-0", textClassNames[variant])}>
                 {typeof children === "string" ? (
                   <Text
@@ -378,8 +374,6 @@ export default function LineItem({
     </>
   );
 
-  // A non-interactive row sits inside another interactive primitive, which
-  // already carries the semantics and the keyboard handling.
   const content = interactive ? (
     <div role="button" tabIndex={0} {...rowProps}>
       {body}

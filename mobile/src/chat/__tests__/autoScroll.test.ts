@@ -9,7 +9,6 @@ import {
 } from "@/chat/autoScroll";
 import { Message } from "@/chat/interfaces";
 
-// A long chat scrolled to various positions. contentHeight 1000, viewport 600 → max offset 400.
 function metrics(offsetY: number): ScrollMetrics {
   return { offsetY, contentHeight: 1000, viewportHeight: 600 };
 }

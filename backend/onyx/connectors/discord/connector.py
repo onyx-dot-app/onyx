@@ -6,12 +6,14 @@ from typing import Any, cast
 from discord import Client
 from discord.channel import TextChannel, Thread
 from discord.enums import MessageType
-from discord.errors import LoginFailure
+from discord.errors import DiscordServerError, LoginFailure
 from discord.flags import Intents
+from discord.http import Route
 from discord.message import Message as DiscordMessage
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import CredentialInvalidError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
@@ -27,12 +29,48 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
 
 _DISCORD_DOC_ID_PREFIX = "DISCORD_"
 _SNIPPET_LENGTH = 30
+_SERVICE_UNAVAILABLE_STATUS = 503
+_SERVICE_UNAVAILABLE_TRIES = 5
+
+
+def _retry_service_unavailable(discord_client: Client) -> None:
+    """Makes the client repeat a request that Discord answers with 503. The
+    library itself repeats only 500, 502, 504 and 524. The connector only
+    reads, so a repeat is safe."""
+    send = discord_client.http.request
+
+    async def request(route: Route, **kwargs: Any) -> Any:
+        for attempt in range(1, _SERVICE_UNAVAILABLE_TRIES):
+            try:
+                return await send(route, **kwargs)
+            except DiscordServerError as e:
+                if e.status != _SERVICE_UNAVAILABLE_STATUS:
+                    raise
+                retry_after = parse_retry_after_seconds(
+                    e.response.headers.get("Retry-After")
+                )
+                delay = (
+                    bound_server_wait(retry_after, "discord")
+                    if retry_after is not None
+                    else 2 ** (attempt - 1)
+                )
+                logger.warning(
+                    "Discord answered 503, retrying in %s seconds: path=%s attempt=%s",
+                    delay,
+                    route.path,
+                    attempt,
+                )
+                await asyncio.sleep(delay)
+        return await send(route, **kwargs)
+
+    discord_client.http.request = request  # ty: ignore[invalid-assignment]
 
 
 def _convert_message_to_document(
@@ -55,18 +93,13 @@ def _convert_message_to_document(
         metadata["Channel"] = channel_name
         semantic_substring += f" in Channel: #{channel_name}"
 
-    # Single messages dont have a title
     title = ""
 
-    # If there is a thread, add more detail to the metadata, title, and semantic identifier
     if isinstance(message.channel, Thread):
-        # Threads do have a title
         title = message.channel.name
 
-        # If its a thread, update the metadata, title, and semantic_substring
         metadata["Thread"] = title
 
-        # Add more detail to the semantic identifier if available
         semantic_substring += f" in Thread: {title}"
 
     snippet: str = (
@@ -82,7 +115,6 @@ def _convert_message_to_document(
         source=DocumentSource.DISCORD,
         semantic_identifier=semantic_identifier,
         doc_updated_at=message.edited_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=message.created_at,
         title=title,
         sections=(cast(list[TextSection | ImageSection], sections)),
@@ -117,7 +149,6 @@ async def _fetch_documents_from_channel(
     start_time: datetime | None,
     end_time: datetime | None,
 ) -> AsyncIterable[Document]:
-    # Discord's epoch starts at 2015-01-01
     discord_epoch = datetime(2015, 1, 1, tzinfo=timezone.utc)
     if start_time and start_time < discord_epoch:
         start_time = discord_epoch
@@ -132,7 +163,6 @@ async def _fetch_documents_from_channel(
         after=start_time,
         before=end_time,
     ):
-        # Skip messages that are not the default type
         if channel_message.type != MessageType.default:
             continue
 
@@ -151,7 +181,6 @@ async def _fetch_documents_from_channel(
             after=start_time,
             before=end_time,
         ):
-            # Skip messages that are not the default type
             if thread_message.type != MessageType.default:
                 continue
 
@@ -172,7 +201,6 @@ async def _fetch_documents_from_channel(
             after=start_time,
             before=end_time,
         ):
-            # Skip messages that are not the default type
             if thread_message.type != MessageType.default:
                 continue
 
@@ -194,7 +222,6 @@ def _manage_async_retrieval(
     start: datetime | None = None,
     end: datetime | None = None,
 ) -> Iterable[Document]:
-    # parse requested_start_date_string to datetime
     pull_date: datetime | None = (
         datetime.strptime(requested_start_date_string, "%Y-%m-%d").replace(
             tzinfo=timezone.utc
@@ -203,7 +230,6 @@ def _manage_async_retrieval(
         else None
     )
 
-    # Set start_time to the later of start and pull_date, or whichever is provided
     start_time = max(filter(None, [start, pull_date])) if start or pull_date else None
 
     end_time: datetime | None = end
@@ -212,6 +238,7 @@ def _manage_async_retrieval(
         intents = Intents.default()
         intents.message_content = True
         async with Client(intents=intents) as discord_client:
+            _retry_service_unavailable(discord_client)
             start_task = asyncio.create_task(discord_client.start(token))
             ready_task = asyncio.create_task(discord_client.wait_until_ready())
 
@@ -268,7 +295,6 @@ class DiscordConnector(PollConnector, LoadConnector):
         self,
         server_ids: list[str] | None = None,
         channel_names: list[str] | None = None,
-        # YYYY-MM-DD
         start_date: str | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
     ):
@@ -346,11 +372,8 @@ if __name__ == "__main__":
     import time
 
     end = time.time()
-    # 1 day
     start = end - 24 * 60 * 60 * 1
-    # "1,2,3"
     server_ids: str | None = os.environ.get("server_ids", None)
-    # "channel1,channel2"
     channel_names: str | None = os.environ.get("channel_names", None)
 
     connector = DiscordConnector(

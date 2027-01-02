@@ -8,10 +8,10 @@ from contextlib import closing
 from pydantic import BaseModel, ConfigDict
 
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX, read_catalog_bundle
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import FileStore
-from onyx.skills.built_in import BUILT_IN_SKILLS
+from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.skills.bundle import (
     SKILL_BUNDLE_LAYOUT,
     SKILL_MD_NAME,
@@ -23,10 +23,9 @@ from onyx.skills.bundle import (
 )
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
-    SKILL_NAME_MAX_LENGTH,
-    SKILL_NAME_PATTERN,
     BundleLayout,
 )
+from onyx.skills.naming import name_error
 
 
 class SkillValidationResult(BaseModel):
@@ -37,8 +36,13 @@ class SkillValidationResult(BaseModel):
     detail: str | None = None
 
 
-def read_stored_bundle_bytes(bundle_file_id: str, file_store: FileStore) -> bytes:
-    with closing(file_store.read_file(bundle_file_id)) as bundle_stream:
+def read_stored_bundle_bytes(
+    bundle_file_id: str, file_store: FileStore | None
+) -> bytes:
+    if bundle_file_id.startswith(BUNDLE_PREFIX):
+        return read_catalog_bundle(bundle_file_id)
+    store = file_store or get_default_file_store()
+    with closing(store.read_file(bundle_file_id)) as bundle_stream:
         return read_bundle_file(bundle_stream, max_bytes=STORED_ZIP_MAX_BYTES)
 
 
@@ -48,7 +52,9 @@ def load_stored_custom_skill_bundle(
     layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
 ) -> NormalizedSkillBundle:
     bundle_bytes = read_stored_bundle_bytes(bundle_file_id, file_store)
-    return normalize_stored_bundle(bundle_bytes, layout)
+    # A read keeps the saved bytes: rewriting an older CRLF bundle on each
+    # load costs a ZIP rebuild and changes nothing that runs.
+    return normalize_stored_bundle(bundle_bytes, layout, skill_md_to_lf=False)
 
 
 def _is_missing_file_error(exc: Exception) -> bool:
@@ -73,19 +79,11 @@ def validate_stored_custom_skill(
     bundle_file_id: str | None,
     file_store: FileStore,
 ) -> SkillValidationResult:
-    """Validate the stored bundle of one plugin version. ``name`` is the name
-    in the version's frontmatter."""
-    if len(name) > SKILL_NAME_MAX_LENGTH or not SKILL_NAME_PATTERN.fullmatch(name):
+    """Validate the stored bundle of one plugin version. ``name`` is the
+    skill's plugin name; the push writes it into the SKILL.md frontmatter."""
+    if (error := name_error(name, f"stored skill name '{name}'")) is not None:
         return SkillValidationResult(
-            is_valid=False,
-            normalized_bundle=None,
-            detail="persisted skill name does not match the canonical grammar",
-        )
-    if name in BUILT_IN_SKILLS:
-        return SkillValidationResult(
-            is_valid=False,
-            normalized_bundle=None,
-            detail="persisted skill name is reserved for a built-in skill",
+            is_valid=False, normalized_bundle=None, detail=error
         )
     if bundle_file_id is None:
         return SkillValidationResult(
@@ -128,7 +126,7 @@ def validate_stored_custom_skill(
     try:
         with open_bundle_zip(normalized.content) as bundle_zip:
             raw_skill_md = bundle_zip.read(SKILL_MD_NAME)
-        document = parse_skill_document(
+        parse_skill_document(
             raw_skill_md,
             directory_name=normalized.source_directory,
         )
@@ -147,13 +145,6 @@ def validate_stored_custom_skill(
             is_valid=False,
             normalized_bundle=None,
             detail=f"stored bundle is invalid: {detail}",
-        )
-
-    if document.metadata.name != name:
-        return SkillValidationResult(
-            is_valid=False,
-            normalized_bundle=None,
-            detail="SKILL.md name does not match the persisted skill name",
         )
 
     return SkillValidationResult(

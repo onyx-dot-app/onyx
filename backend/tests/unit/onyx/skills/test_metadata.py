@@ -8,7 +8,9 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.metadata import (
     frontmatter_for_jsonb,
     parse_skill_document,
+    parse_skill_md_frontmatter,
     serialize_skill_md,
+    with_skill_md_name,
 )
 
 
@@ -43,9 +45,20 @@ def test_parse_skill_document_rejects_invalid_names(name: str) -> None:
         )
 
 
-def test_parse_skill_document_validates_description_length() -> None:
-    with pytest.raises(OnyxError, match="field 'description'.*1024"):
-        parse_skill_document(_skill_md(f"name: reports\ndescription: {'x' * 1025}"))
+def test_parse_skill_document_accepts_a_long_description() -> None:
+    document = parse_skill_document(
+        _skill_md(f"name: reports\ndescription: {'x' * 5000}")
+    )
+    assert document.metadata.description == "x" * 5000
+
+
+def test_parse_skill_document_accepts_a_long_compatibility() -> None:
+    document = parse_skill_document(
+        _skill_md(
+            f"name: reports\ndescription: Use this skill.\ncompatibility: {'x' * 900}"
+        )
+    )
+    assert document.metadata.compatibility == "x" * 900
 
 
 @pytest.mark.parametrize("description", ["", " "])
@@ -179,3 +192,24 @@ def test_frontmatter_for_jsonb_drops_only_an_integer_json_cannot_write() -> None
         "license": "MIT",
         "small": 7,
     }
+
+
+def test_with_skill_md_name_keeps_the_body_as_is() -> None:
+    body = "\n    indented code\n\nText.  \n\n"
+    skill_md = f"---\nname: zeta\ndescription: Desc\n---{body}"
+
+    renamed = with_skill_md_name(skill_md, "zeta-2")
+
+    assert renamed == f"---\nname: zeta-2\ndescription: Desc\n---{body}"
+
+
+def test_with_skill_md_name_keeps_a_large_hex_integer() -> None:
+    big = "0x" + "f" * 4000
+    skill_md = f"---\nname: zeta\ndescription: Desc\nbig: {big}\n---\n\nBody.\n"
+
+    renamed = with_skill_md_name(skill_md, "zeta-2")
+
+    frontmatter, body = parse_skill_md_frontmatter(renamed.encode())
+    assert frontmatter["name"] == "zeta-2"
+    assert frontmatter["big"] == int(big, 16)
+    assert body == "\nBody.\n"

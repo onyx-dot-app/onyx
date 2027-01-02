@@ -37,6 +37,8 @@ _ADMIN_CALL_ID = "call_pg_history_admin"
 _BASIC_CALL_ID = "call_pg_history_basic"
 _SCOPED_CALL_ID = "call_pg_scoped_count"
 _PAGING_PROGRAM_ID = "call_pg_paging_program"
+_CONTENT_COUNT_CALL_ID = "call_pg_content_count"
+_CONTENT_LIST_CALL_ID = "call_pg_content_list"
 
 
 def _search_tool_id(admin_user: DATestUser) -> int:
@@ -111,68 +113,75 @@ def test_postgres_tool_counts_documents(
     assert "2 matching documents." in _tool_result(mock_llm, "count", _COUNT_CALL_ID)
 
 
-def test_postgres_tool_chat_history_is_user_scoped(
-    admin_user: DATestUser, basic_user: DATestUser, mock_llm: MockLLMScript
+def test_postgres_tool_matches_document_content(
+    admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    CCPairManager.create_from_scratch(
-        source=DocumentSource.INGESTION_API, user_performing_action=admin_user
+    tag = uuid4().hex[:8]
+
+    api_key = APIKeyManager.create(user_performing_action=admin_user)
+    cc_pair = CCPairManager.create_from_scratch(
+        source=DocumentSource.INGESTION_API,
+        user_performing_action=admin_user,
     )
     search_tool_id = _search_tool_id(admin_user)
-    secret = f"zanzibar-{uuid4().hex[:8]}"
-    codeword_message = f"Note this codeword for later: {secret}"
-    history_query: dict[str, str | bool] = {
-        "table": "chat_message",
-        "content_contains": secret,
-    }
-    ask = "Search my past chat messages for the codeword."
+    contents = [
+        f"Notes on the {tag} rollout plan for next quarter",
+        f"The plan for {tag} is not a rollout yet",
+    ]
+    for i, content in enumerate(contents):
+        DocumentManager.seed_doc_with_content(
+            cc_pair=cc_pair,
+            content=content,
+            api_key=api_key,
+            document_id=f"pgtool-{tag}-{i}",
+        )
 
+    content_filter: dict[str, str | bool] = {
+        "table": "document",
+        "content_contains": f"{tag} rollout",
+        "title_contains": f"pgtool-{tag}",
+    }
     mock_llm.conversation(
-        "past",
-        Reply(
-            text="Noted.",
-            conditions=RequestConditions(prompt_contains=[codeword_message]),
+        "content",
+        tool_call_reply(
+            ToolCall(
+                id=_CONTENT_COUNT_CALL_ID,
+                name=_TOOL_NAME,
+                arguments={**content_filter, "count": True},
+            ),
+            ToolCall(
+                id=_CONTENT_LIST_CALL_ID, name=_TOOL_NAME, arguments=content_filter
+            ),
+            tool_choice="auto",
         ),
-    )
-    mock_llm.conversation(
-        "history",
-        _tool_call(_ADMIN_CALL_ID, history_query),
-        _answer_after(_ADMIN_CALL_ID),
-        _tool_call(_BASIC_CALL_ID, history_query),
-        _answer_after(_BASIC_CALL_ID),
-        # The tool is offered on every turn, so keep the codeword turn out.
-        conditions=RequestConditions(prompt_contains=[ask]),
+        _answer_after(_CONTENT_COUNT_CALL_ID),
     )
     persona = PersonaManager.create(
-        user_performing_action=admin_user, tool_ids=[search_tool_id], is_public=True
+        user_performing_action=admin_user, tool_ids=[search_tool_id]
     )
-
-    # The admin has a past conversation containing the secret.
-    past_session = ChatSessionManager.create(
+    chat_session = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
     )
-    ChatSessionManager.send_message(
-        chat_session_id=past_session.id,
-        message=codeword_message,
+    response = ChatSessionManager.send_message(
+        chat_session_id=chat_session.id,
+        message="Which test documents mention the rollout?",
         user_performing_action=admin_user,
     )
 
-    for user in (admin_user, basic_user):
-        session = ChatSessionManager.create(
-            persona_id=persona.id, user_performing_action=user
-        )
-        response = ChatSessionManager.send_message(
-            chat_session_id=session.id,
-            message=ask,
-            user_performing_action=user,
-        )
-        assert response.error is None, f"Unexpected stream error: {response.error}"
-
-    # The owner finds their own past message.
-    assert codeword_message in _tool_result(mock_llm, "history", _ADMIN_CALL_ID)
-    # Another user gets a scoped (empty) result — no error, no leaked content.
-    basic_result = _tool_result(mock_llm, "history", _BASIC_CALL_ID)
-    assert "0 matching chat messages." in basic_result
-    assert secret not in basic_result
+    assert response.error is None, f"Unexpected stream error: {response.error}"
+    # With code mode on, one program runs both calls and its output comes back
+    # under the first call's id.
+    results = [
+        result
+        for request in mock_llm.requests_in("content")
+        for call_id in (_CONTENT_COUNT_CALL_ID, _CONTENT_LIST_CALL_ID)
+        if (result := request.tool_result(call_id)) is not None
+    ]
+    output = "\n".join(results)
+    # The count ends its line with "." and the listing with ":".
+    assert "1 matching documents" in output
+    assert f"pgtool-{tag}-0" in output
+    assert f"pgtool-{tag}-1" not in output
 
 
 def test_postgres_tool_respects_agent_document_sets(

@@ -5,6 +5,26 @@ export const SYSTEM_NODE_ID = -3;
 
 export type MessageTreeState = Map<number, Message>; // key is nodeId
 
+// Keep live edits to surviving messages and restore the anchor's pre-send links.
+export function messageTreeAfterRejectedSend(
+  before: MessageTreeState,
+  live: MessageTreeState,
+  anchorNodeId: number | null
+): MessageTreeState {
+  const restored = new Map([...live].filter(([nodeId]) => before.has(nodeId)));
+  if (anchorNodeId === null) return restored;
+  const previousAnchor = before.get(anchorNodeId);
+  const liveAnchor = restored.get(anchorNodeId);
+  if (previousAnchor && liveAnchor) {
+    restored.set(anchorNodeId, {
+      ...liveAnchor,
+      childrenNodeIds: previousAnchor.childrenNodeIds,
+      latestChildNodeId: previousAnchor.latestChildNodeId,
+    });
+  }
+  return restored;
+}
+
 export function getMessageByMessageId(
   messages: MessageTreeState,
   messageId: number
@@ -103,10 +123,8 @@ export function upsertMessages(
   }
 
   messagesToAddClones.forEach((message) => {
-    // Add/update the message itself
     newMessages.set(message.nodeId, message);
 
-    // Update parent's children if the message has a parent
     if (message.parentNodeId !== null) {
       // When adding multiple messages, only make the *first* one added potentially the latest,
       // unless `makeLatestChildMessage` is true for all.
@@ -121,8 +139,6 @@ export function upsertMessages(
     }
   });
 
-  // Explicitly set the last message of the batch as the latest if requested,
-  // overriding previous updates within the loop if necessary.
   if (makeLatestChildMessage && messagesToAddClones.length > 0) {
     const lastMessage = messagesToAddClones[messagesToAddClones.length - 1];
     if (!lastMessage) {
@@ -276,18 +292,15 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
     return chain;
   }
 
-  // Find the root message
   let root: Message | undefined;
   if (messages.has(SYSTEM_NODE_ID)) {
     root = messages.get(SYSTEM_NODE_ID);
   } else {
-    // Use Array.from to fix linter error
     const potentialRoots = Array.from(messages.values()).filter(
       (message) =>
         message.parentNodeId === null || !messages.has(message.parentNodeId!)
     );
     if (potentialRoots.length > 0) {
-      // Prefer non-system message if multiple roots found somehow
       root =
         potentialRoots.find((m) => m.type !== "system") || potentialRoots[0];
     }
@@ -300,7 +313,6 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
   }
 
   let currentMessage: Message | undefined = root;
-  // The root itself (like SYSTEM_MESSAGE) might not be part of the visible chain
   if (root.nodeId !== SYSTEM_NODE_ID && root.type !== "system") {
     // Need to clone message for safety? If MessageTreeState guarantees immutability maybe not.
     // Let's assume Message objects within the map are treated as immutable.
@@ -346,6 +358,7 @@ export const buildEmptyMessage = (params: BuildEmptyMessageParams): Message => {
     toolCall: null,
     parentNodeId: params.parentNodeId,
     packets: [],
+    timeSent: new Date().toISOString(),
   };
 };
 

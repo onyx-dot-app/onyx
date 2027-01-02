@@ -29,10 +29,9 @@ const (
 type fakeGuest struct {
 	mu sync.Mutex
 	// vms by vsock path (fakeProc has none, so all VMs share key "").
-	active map[string]pb.ManagedSlot
-	uuids  map[string]map[pb.ManagedSlot]string
-	busy   map[string]map[pb.ManagedSlot]bool
-	// pathUUID maps an image path to its UUID (what the drive holds).
+	active   map[string]pb.ManagedSlot
+	uuids    map[string]map[pb.ManagedSlot]string
+	busy     map[string]map[pb.ManagedSlot]bool
 	pathUUID map[string]string
 	ops      []string
 	key      string
@@ -40,7 +39,6 @@ type fakeGuest struct {
 	keepReaders bool
 	// mountGate, if set, blocks Mount until closed.
 	mountGate chan struct{}
-	// onReplace runs inside ReplaceDrive.
 	onReplace func()
 	failMount error
 }
@@ -106,7 +104,6 @@ func (g *fakeGuest) Mount(_ context.Context, t GuestTarget, key, mount string, s
 	return GuestMount{Active: slot, Changed: true, PreviousInUse: g.keepReaders}, nil
 }
 
-// guestProc is a fakeProc that can change its drives.
 type guestProc struct {
 	*fakeProc
 	id string
@@ -221,7 +218,6 @@ func TestSwapManagedAlternatesSlots(t *testing.T) {
 		t.Fatalf("journal after swap 1: %+v", r.Managed)
 	}
 
-	// The next swap goes back to slot A.
 	sf.g.ops = nil
 	res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)})
 	if res[0].Err != nil || res[0].Active != slotA {
@@ -241,7 +237,6 @@ func TestSwapManagedAlternatesSlots(t *testing.T) {
 		t.Fatalf("in use %v", in)
 	}
 
-	// The active image again: nothing changes.
 	sf.g.ops = nil
 	res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)})
 	if res[0].Err != nil || res[0].Changed || res[0].Active != slotA || strings.Join(sf.g.ops, ",") != "status" {
@@ -322,7 +317,6 @@ func TestSwapManagedRefusals(t *testing.T) {
 	if strings.Join(sf.g.ops, ",") != "status" {
 		t.Fatalf("busy slot touched: %v", sf.g.ops)
 	}
-	// The reader closed its file.
 	sf.g.busy["vm-1"][slotA] = false
 	sf.g.keepReaders = false
 	if res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)}); res[0].Err != nil {
@@ -446,7 +440,6 @@ func TestSwapManagedNamedMount(t *testing.T) {
 	if r.Managed.Active != "a" || r.Managed.B != "" || r.Mounts["user-uploads"].B != "" {
 		t.Fatalf("other mounts changed: %+v %+v", r.Managed, r.Mounts["user-uploads"])
 	}
-	// The copy that Create returned does not see the swap (the map is copied).
 	if st, _ := vm.Mount("spaces"); st.Active != slotA {
 		t.Fatalf("Create's VM copy changed: %+v", st)
 	}
@@ -466,7 +459,6 @@ func TestSwapManagedNamedMount(t *testing.T) {
 		t.Fatalf("from record %+v", rec)
 	}
 
-	// A mount the template does not have.
 	res = sf.m.SwapManaged(ctx, "photos", img, []SwapTarget{sf.target(sb1)})
 	wantReason(t, res[0].Err, pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED)
 }

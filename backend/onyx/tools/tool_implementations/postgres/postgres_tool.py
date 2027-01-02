@@ -1,6 +1,8 @@
 """Postgres query tool: structured, ACL-safe queries over a small allowlist
 of metadata tables, as an alternative to semantic search for questions about
-metadata, counting, structure, or the user's own chat history.
+metadata, counting or structure. The past-chat tools
+(`memory/past_chat_tools.py`) read the user's past chats, behind the user's
+Search Past Chats preference.
 
 The LLM supplies fully-typed filter arguments (no NL-to-filter translation, so
 `run()` makes no LLM call). All queries go through the restricted query layer
@@ -11,49 +13,54 @@ and a statement timeout.
 import base64
 import hashlib
 import json
+import secrets
 from collections.abc import Callable
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID
 
 from sqlalchemy.orm import Session
 from typing_extensions import override
 
-from onyx.access.hierarchy_access import get_user_external_group_ids
+from onyx.access.hierarchy_access import (
+    get_user_external_group_ids,
+    recheck_hierarchy_nodes_for_user,
+)
+from onyx.access.personal_index_gate import personal_index_recheck_needed
 from onyx.agents.tools import ToolInvocation
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.db.chat import translate_db_search_doc_to_saved_search_doc
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HierarchyNodeType
-from onyx.db.models import (
-    ChatMessage,
-    ChatSession,
-    Document,
-    HierarchyNode,
-    User,
-)
+from onyx.db.models import Document, HierarchyNode, User
 from onyx.db.postgres_tool import (
     POSTGRES_TOOL_DEFAULT_LIMIT,
     POSTGRES_TOOL_MAX_LIMIT,
     DocumentGroupBy,
     PostgresToolQueryTimeoutError,
-    count_chat_messages_by_month_for_tool,
-    count_chat_messages_for_tool,
-    count_chat_sessions_by_month_for_tool,
-    count_chat_sessions_for_tool,
     count_documents_for_tool,
     count_documents_grouped_for_tool,
     count_hierarchy_nodes_for_tool,
-    count_search_docs_for_tool,
-    query_chat_messages_for_tool,
-    query_chat_sessions_for_tool,
+    query_document_ids_to_recheck_for_tool,
     query_documents_for_tool,
     query_hierarchy_nodes_for_tool,
-    query_search_docs_for_tool,
+    query_hierarchy_nodes_to_recheck_for_tool,
+    tool_transaction,
+    try_count_documents_for_tool,
 )
-from onyx.db.postgres_tool_models import DocumentCursor, DocumentScope, GroupCount
+from onyx.db.postgres_tool_models import (
+    DocumentCursor,
+    DocumentOrder,
+    DocumentScope,
+    GroupCount,
+)
+from onyx.db.search_settings import get_current_search_settings
+from onyx.document_index.factory import get_default_document_index
+from onyx.llm.cancellation import check_cancelled
 from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.prompts.tool_prompts import POSTGRES_QUERY_DESCRIPTION
+from onyx.server.features.hierarchy.constants import HIERARCHY_NODE_SEARCH_READ_AHEAD
 from onyx.tools.constants import POSTGRES_TOOL_NAME
 from onyx.tools.interface import CITATIONS_PER_TOOL_CALL, Tool
 from onyx.tools.models import (
@@ -63,15 +70,23 @@ from onyx.tools.models import (
     ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.postgres.content import (
+    CONTENT_FILTER_AVAILABLE,
+    MAX_COUNT,
+    ContentCursor,
+    ContentFilter,
+    ContentPath,
+    date_field_for_order,
+)
 from onyx.tools.tool_implementations.postgres.models import (
     PostgresQueryArgs,
     PostgresToolTable,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
-
-_MESSAGE_SNIPPET_CHARS = 300
 
 # Programs get the same text the model sees; listed documents take citation
 # numbers from the block that code mode reserves for the call.
@@ -86,10 +101,12 @@ _CODE_MODE_RESULT = CodeModeResultSpec(
     ),
 )
 
-# The knowledge scope applies to documents and folders. Chat history is the
-# user's own and is never scoped.
-_SCOPED_TABLES = frozenset(
-    {PostgresToolTable.DOCUMENT, PostgresToolTable.HIERARCHY_NODE}
+# The most documents or nodes that a count sends to the personal index
+# re-check.
+_COUNT_RECHECK_LIMIT = POSTGRES_TOOL_MAX_LIMIT
+_CHECKED_NOT_COUNTED_NOTE = (
+    "Documents that need an access check with the source are not counted. "
+    "List the documents to see them."
 )
 _SCOPE_NOTE = "Results are limited to this agent's knowledge and this chat's filters."
 _NO_SOURCES_MESSAGE = (
@@ -112,44 +129,39 @@ _FILTER_FIELDS_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
             "updated_before",
             "owned_by",
             "parent_hierarchy_node_id",
+            "content_contains",
         }
     ),
     PostgresToolTable.HIERARCHY_NODE: frozenset(
         {"source_type", "name_contains", "parent_id", "node_type"}
     ),
-    PostgresToolTable.CHAT_SESSION: frozenset(
-        {"description_contains", "created_after", "created_before"}
-    ),
-    PostgresToolTable.CHAT_MESSAGE: frozenset(
-        {
-            "chat_session_id",
-            "content_contains",
-            "message_type",
-            "sent_after",
-            "sent_before",
-        }
-    ),
-    PostgresToolTable.SEARCH_DOC: frozenset({"chat_message_id", "cited_only"}),
 }
 
 _GROUP_BY_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
     PostgresToolTable.DOCUMENT: frozenset({"source", "owner"}),
-    PostgresToolTable.CHAT_SESSION: frozenset({"month"}),
-    PostgresToolTable.CHAT_MESSAGE: frozenset({"month"}),
 }
 
-_DATE_FIELDS = frozenset(
+_DATE_FIELDS = frozenset({"updated_after", "updated_before"})
+
+# Filters that take one value or a list of values, any of which may match.
+_ANY_OF_FIELDS = frozenset(
     {
-        "updated_after",
-        "updated_before",
-        "created_after",
-        "created_before",
-        "sent_after",
-        "sent_before",
+        "source_type",
+        "title_contains",
+        "owned_by",
+        "parent_hierarchy_node_id",
+        "name_contains",
+        "parent_id",
+        "node_type",
+        "content_contains",
     }
 )
+_MAX_ANY_OF_VALUES = 20
+_MAX_CONTENT_PHRASE_CHARS = 200
 
-_GENERAL_FIELDS = frozenset({"table", "count", "group_by", "limit", "cursor"})
+_GENERAL_FIELDS = frozenset(
+    {"table", "count", "group_by", "limit", "cursor", "order_by"}
+)
 
 
 def _prop(
@@ -161,49 +173,41 @@ def _prop(
     return prop
 
 
+def _any_of_prop(
+    item_type: str, description: str, enum: list[str] | None = None
+) -> dict[str, Any]:
+    value = _prop(item_type, "One value.", enum)
+    return {
+        "anyOf": [value, {"type": "array", "items": value}],
+        "description": f"{description} One value, or a list that matches any of its values (up to {_MAX_ANY_OF_VALUES}).",
+    }
+
+
 # fmt: off
 _PARAMETER_SCHEMA: dict[str, dict[str, Any]] = {
     "table": _prop("string", "Which table to query.", [t.value for t in PostgresToolTable]),
     "count": _prop("boolean", "Return only the number of matching rows (default false)."),
-    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'; chat_session/chat_message: 'month'.", ["source", "owner", "month"]),
+    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'. Not with content_contains.", ["source", "owner"]),
     "limit": _prop("integer", f"Max rows to return (default {POSTGRES_TOOL_DEFAULT_LIMIT}, max {POSTGRES_TOOL_MAX_LIMIT}). For document listings, the page size."),
-    "cursor": _prop("string", "document listings only: the next_cursor value from the previous page, to get the next page. Use the same filters as that call."),
-    "source_type": _prop("string", "document/hierarchy_node: connector source id, e.g. 'confluence', 'google_drive', 'slack', 'web'."),
-    "title_contains": _prop("string", "document: case-insensitive title substring, matched literally (% and _ are not wildcards; do not escape them)."),
+    "cursor": _prop("string", "document listings only: the next_cursor value from the previous page, to get the next page. Use the same filters and order_by as that call."),
+    "order_by": _prop("string", "document listings only: row order (default 'updated_desc', newest first). With limit, gives the first N in that order in one call, e.g. the 10 oldest docs. Docs with no value sort last.", [o.value for o in DocumentOrder]),
+    # Every source id validation accepts, so the model picks one, not a guess.
+    "source_type": _any_of_prop("string", "document/hierarchy_node: connector source id.", [s.value for s in DocumentSource]),
+    "title_contains": _any_of_prop("string", "document: case-insensitive title substring, matched literally (% and _ are not wildcards; do not escape them)."),
     "updated_after": _prop("string", "document: ISO date lower bound on when the doc changed at its source. Docs with unknown source timestamps never match date filters."),
     "updated_before": _prop("string", "document: ISO date upper bound, exclusive (use the next day's date to include a whole day)."),
-    "owned_by": _prop("string", "document: owner exactly as shown in a row's owners= field (usually a display name, sometimes an email; exact match). group_by=owner lists the stored values."),
-    "parent_hierarchy_node_id": _prop("integer", "document: only docs directly inside this folder/space node."),
-    "name_contains": _prop("string", "hierarchy_node: case-insensitive name substring."),
-    "parent_id": _prop("integer", "hierarchy_node: list child nodes of this node."),
-    "node_type": _prop("string", "hierarchy_node: e.g. 'folder', 'shared_drive', 'source'."),
-    "description_contains": _prop("string", "chat_session: case-insensitive substring of the conversation title."),
-    "created_after": _prop("string", "chat_session: ISO date lower bound."),
-    "created_before": _prop("string", "chat_session: ISO date upper bound, exclusive."),
-    "chat_session_id": _prop("string", "chat_message: only messages in this session (UUID)."),
-    "content_contains": _prop("string", "chat_message: case-insensitive substring of the message text."),
-    "message_type": _prop("string", "chat_message: filter by author.", ["user", "assistant"]),
-    "sent_after": _prop("string", "chat_message: ISO date lower bound."),
-    "sent_before": _prop("string", "chat_message: ISO date upper bound, exclusive."),
-    "chat_message_id": _prop("integer", "search_doc (required): the past chat message whose sources to fetch."),
-    "cited_only": _prop("boolean", "search_doc: true (default) = only docs the answer actually cited, in citation order; false = everything retrieved."),
+    "owned_by": _any_of_prop("string", "document: owner exactly as shown in a row's owners= field (usually a display name, sometimes an email; exact match). group_by=owner lists the stored values."),
+    "parent_hierarchy_node_id": _any_of_prop("integer", "document: only docs directly inside this folder/space node."),
+    "name_contains": _any_of_prop("string", "hierarchy_node: case-insensitive name substring."),
+    "parent_id": _any_of_prop("integer", "hierarchy_node: list child nodes of this node."),
+    "node_type": _any_of_prop("string", "hierarchy_node: e.g. 'folder', 'shared_drive', 'source'."),
+    "content_contains": _any_of_prop("string", "document: documents whose text contains this word or phrase (with the default analyzer, matches are whole-word and case-insensitive, and word forms such as plurals match; the start of the title, the indexed metadata and any AI-generated summaries are matched together with the text as one string; Salesforce is searched only under public connectors; each indexed section of a document is matched on its own, so a phrase that crosses two sections can be missed). Slow on documents: use it only when the user wants an exhaustive list or count by content, add date, source or folder filters when you can, and use search to answer questions about what documents say. Document listings with it order by date only."),
 }
 # fmt: on
-
-_CHAT_HISTORY_TABLES = frozenset(
-    {
-        PostgresToolTable.CHAT_SESSION,
-        PostgresToolTable.CHAT_MESSAGE,
-        PostgresToolTable.SEARCH_DOC,
-    }
-)
 
 _NOUN_BY_TABLE: dict[PostgresToolTable, str] = {
     PostgresToolTable.DOCUMENT: "documents",
     PostgresToolTable.HIERARCHY_NODE: "hierarchy nodes",
-    PostgresToolTable.CHAT_SESSION: "chat sessions",
-    PostgresToolTable.CHAT_MESSAGE: "chat messages",
-    PostgresToolTable.SEARCH_DOC: "documents",
 }
 
 
@@ -254,26 +258,54 @@ def _parse_filter_value(field: str, value: Any) -> Any:
                 f"Invalid node_type {value!r}. "
                 f"Examples: 'folder', 'shared_drive', 'source'."
             )
-    if field == "message_type":
-        if value not in (MessageType.USER.value, MessageType.ASSISTANT.value):
-            raise _reject("'message_type' must be 'user' or 'assistant'.")
-        return MessageType(value)
-    if field == "chat_session_id":
-        try:
-            return UUID(str(value))
-        except ValueError:
-            raise _reject(f"'chat_session_id' must be a UUID. Got: {value!r}.")
-    if field == "cited_only":
-        if not isinstance(value, bool):
-            raise _reject("'cited_only' must be a boolean.")
-        return value
-    if field in ("parent_hierarchy_node_id", "parent_id", "chat_message_id"):
+    if field in ("parent_hierarchy_node_id", "parent_id"):
         if isinstance(value, bool) or not isinstance(value, int):
             raise _reject(f"'{field}' must be an integer.")
         return value
     if not isinstance(value, str):
         raise _reject(f"'{field}' must be a string.")
     return value
+
+
+def _parse_any_of(field: str, value: Any) -> list[Any]:
+    """One value or a list of values, deduplicated in order."""
+    values = value if isinstance(value, list) else [value]
+    if not values:
+        raise _reject(f"'{field}' must not be an empty list.")
+    if len(values) > _MAX_ANY_OF_VALUES:
+        raise _reject(
+            f"'{field}' takes at most {_MAX_ANY_OF_VALUES} values. Split the "
+            "query or narrow the list."
+        )
+    parsed = [_parse_filter_value(field, item) for item in values]
+    return list(dict.fromkeys(parsed))
+
+
+def _validate_document_content_filter(
+    phrases: list[str], group_by: str | None, order_by: DocumentOrder
+) -> None:
+    if not CONTENT_FILTER_AVAILABLE:
+        raise _reject(
+            "'content_contains' is not available for documents on this "
+            "deployment. Use search to find documents by what they say."
+        )
+    if group_by is not None:
+        raise _reject(
+            "'group_by' does not work with a document content_contains filter."
+        )
+    if date_field_for_order(order_by) is None:
+        raise _reject(
+            "Document listings with content_contains order by date only: use "
+            "'updated_desc', 'updated_asc', 'created_desc' or 'created_asc'."
+        )
+    for phrase in phrases:
+        if not phrase.strip():
+            raise _reject("'content_contains' values must not be blank.")
+        if len(phrase) > _MAX_CONTENT_PHRASE_CHARS:
+            raise _reject(
+                f"'content_contains' values for documents take at most "
+                f"{_MAX_CONTENT_PHRASE_CHARS} characters. Use a shorter phrase."
+            )
 
 
 def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
@@ -324,6 +356,18 @@ def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
                 "'cursor' must be the next_cursor string from a previous page."
             )
 
+    order_by = DocumentOrder.UPDATED_DESC
+    if "order_by" in llm_kwargs:
+        if table != PostgresToolTable.DOCUMENT or count:
+            raise _reject("'order_by' applies only to document listings (count=false).")
+        try:
+            order_by = DocumentOrder(llm_kwargs["order_by"])
+        except ValueError:
+            raise _reject(
+                f"Invalid order_by {llm_kwargs['order_by']!r}. Valid values: "
+                f"{[o.value for o in DocumentOrder]}."
+            )
+
     limit = llm_kwargs.get("limit", POSTGRES_TOOL_DEFAULT_LIMIT)
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise _reject("'limit' must be an integer.")
@@ -336,21 +380,24 @@ def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
         "group_by": group_by,
         "limit": limit,
         "cursor": cursor,
+        "order_by": order_by,
     }
 
     for field in set(llm_kwargs) & allowed:
-        parsed[field] = _parse_filter_value(field, llm_kwargs[field])
+        value = llm_kwargs[field]
+        parsed[field] = (
+            _parse_any_of(field, value)
+            if field in _ANY_OF_FIELDS
+            else _parse_filter_value(field, value)
+        )
 
-    if table == PostgresToolTable.SEARCH_DOC and parsed.get("chat_message_id") is None:
-        raise _reject(
-            "Table 'search_doc' requires 'chat_message_id' — the past chat "
-            "message whose sources you want. Find it with a chat_message query."
+    if table == PostgresToolTable.DOCUMENT and "content_contains" in parsed:
+        _validate_document_content_filter(
+            parsed["content_contains"], group_by, order_by
         )
 
     return PostgresQueryArgs(**parsed)
 
-
-# ============================== Cursors ==============================
 
 _INVALID_CURSOR_MESSAGE = (
     "'cursor' is not a valid next_cursor value. Start again without a cursor."
@@ -359,32 +406,102 @@ _INVALID_CURSOR_MESSAGE = (
 
 def _document_query_key(args: PostgresQueryArgs, scope: DocumentScope) -> str:
     """Identifies the filters and scope that a cursor belongs to."""
+    filters = _table_filters(args)
+    # Cursors issued before documents took content_contains have no such key.
+    if filters.get("content_contains") is None:
+        filters.pop("content_contains", None)
+    # Cursors issued before scopes took required document sets have no such key.
+    scope_values = scope.model_dump(mode="json")
+    if not scope.required_document_set_names:
+        scope_values.pop("required_document_set_names")
     query = {
-        "filters": _table_filters(args),
-        "scope": scope.model_dump(mode="json"),
+        "filters": filters,
+        "order_by": args.order_by.value,
+        "scope": scope_values,
     }
     encoded = json.dumps(query, sort_keys=True, default=str).encode()
     return hashlib.sha256(encoded).hexdigest()[:16]
 
 
-def _encode_cursor(cursor: DocumentCursor, query_key: str) -> str:
+def _encode_cursor(
+    cursor: DocumentCursor, query_key: str, content_path: ContentPath | None = None
+) -> str:
+    value = cursor.sort_value
     payload = {
-        "u": cursor.updated_at.isoformat() if cursor.updated_at else None,
+        "u": value.isoformat() if isinstance(value, datetime) else value,
         "i": cursor.document_id,
         "q": query_key,
     }
+    if content_path is not None:
+        payload["p"] = content_path.value
     token = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
     return token.rstrip("=")
 
 
-def _decode_cursor(token: str, query_key: str) -> DocumentCursor:
+# A cursor names the last row of its page: its title or date and its id.
+# When the re-check dropped that row, the cursor stays on the server and the
+# model gets a random key for it.
+_STORED_CURSOR_PREFIX = "s."
+_STORED_CURSOR_TTL_S = 60 * 60
+
+
+def _stored_cursor_key(key: str) -> str:
+    return f"postgres_tool_cursor:{key}"
+
+
+# The cursors to store, written after the tool's session closes: the Postgres
+# cache backend takes a second pooled connection.
+_cursors_to_store: ContextVar[dict[str, str] | None] = ContextVar(
+    "postgres_tool_cursors_to_store", default=None
+)
+
+
+def _cursor_for_model(token: str, row_shown: bool) -> str:
+    if row_shown:
+        return token
+    to_store = _cursors_to_store.get()
+    if to_store is None:
+        raise RuntimeError("A stored cursor needs _run to write it")
+    key = secrets.token_urlsafe(16)
+    to_store[key] = token
+    return _STORED_CURSOR_PREFIX + key
+
+
+def _store_cursors(to_store: dict[str, str]) -> None:
+    cache = get_cache_backend()
+    for key, token in to_store.items():
+        cache.set(_stored_cursor_key(key), token, ex=_STORED_CURSOR_TTL_S)
+
+
+def _cursor_from_model(token: str) -> str:
+    if not token.startswith(_STORED_CURSOR_PREFIX):
+        return token
+    stored = get_cache_backend().get(
+        _stored_cursor_key(token.removeprefix(_STORED_CURSOR_PREFIX))
+    )
+    if stored is None:
+        raise _reject("This cursor expired. Start again without a cursor.")
+    return stored.decode()
+
+
+def _cursor_row_shown(
+    cursor_document_id: str, shown: list[tuple[Document, DocumentSource]]
+) -> bool:
+    """Whether the document the cursor names is a row the model sees. A
+    content cursor can name a document that was scanned and not listed."""
+    return any(doc.id == cursor_document_id for doc, _ in shown)
+
+
+def _decode_cursor(token: str, query_key: str, order: DocumentOrder) -> DocumentCursor:
     try:
         padded = token + "=" * (-len(token) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded.encode()))
-        cursor = DocumentCursor(
-            updated_at=(datetime.fromisoformat(payload["u"]) if payload["u"] else None),
-            document_id=payload["i"],
-        )
+        value = payload["u"]
+        if value is not None and order.is_date:
+            value = datetime.fromisoformat(value)
+        elif value is not None and not isinstance(value, str):
+            raise TypeError("A title cursor value must be a string.")
+        cursor = DocumentCursor(sort_value=value, document_id=payload["i"])
         cursor_query_key = payload["q"]
     except (ValueError, TypeError, KeyError) as e:
         raise _reject(_INVALID_CURSOR_MESSAGE) from e
@@ -397,7 +514,39 @@ def _decode_cursor(token: str, query_key: str) -> DocumentCursor:
     return cursor
 
 
-# ============================ Row formatting ============================
+def _decode_content_cursor(
+    token: str, query_key: str, order: DocumentOrder
+) -> ContentCursor:
+    cursor = _decode_cursor(token, query_key, order)
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        path = ContentPath(json.loads(base64.urlsafe_b64decode(padded.encode()))["p"])
+    except (ValueError, KeyError) as e:
+        raise _reject(_INVALID_CURSOR_MESSAGE) from e
+    if isinstance(cursor.sort_value, str):
+        raise _reject(_INVALID_CURSOR_MESSAGE)
+    return ContentCursor(
+        path=path, sort_value=cursor.sort_value, document_id=cursor.document_id
+    )
+
+
+def _rechecked_rows(
+    db_session: Session, user: User, rows: list[tuple[Document, DocumentSource]]
+) -> list[tuple[Document, DocumentSource]]:
+    """The personal index re-check (EE): a document whose grant needs a check
+    at the source (the user's user pair, a checked synced grant) is listed
+    only when the source still grants it to the user. The selection runs on
+    the tool's session (its snapshot). The re-check cache and the token
+    reads open their own short sessions, as every other re-check caller."""
+    if not rows:
+        return rows
+    document_ids = [doc.id for doc, _ in rows]
+    kept = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.run",
+        "recheck_document_ids",
+        set(document_ids),
+    )(user, document_ids, None, db_session=db_session)
+    return [(doc, source) for doc, source in rows if doc.id in kept]
 
 
 def _date_or_unknown(value: datetime | None) -> str:
@@ -478,32 +627,12 @@ def _format_hierarchy_node_row(node: HierarchyNode) -> str:
     )
 
 
-def _format_chat_session_row(session: ChatSession) -> str:
-    return (
-        f"- {session.description or 'Untitled'} | "
-        f"created={_date_or_unknown(session.time_created)} | "
-        f"link=/chat/{session.id}"
-    )
-
-
-def _format_chat_message_row(message: ChatMessage) -> str:
-    snippet = " ".join(message.message.split())
-    if len(snippet) > _MESSAGE_SNIPPET_CHARS:
-        snippet = snippet[:_MESSAGE_SNIPPET_CHARS] + "…"
-    return (
-        f"- [{message.message_type.value}] {snippet} | "
-        f"message_id={message.id} | sent={_date_or_unknown(message.time_sent)} | "
-        f"session_link=/chat/{message.chat_session_id}"
-    )
-
-
 def _format_count(count: int, noun: str) -> str:
     return f"{count} matching {noun}."
 
 
 def _format_group_counts(groups: list[GroupCount], noun: str, group_by: str) -> str:
     if not groups and group_by == DocumentGroupBy.OWNER.value:
-        # Owner groups leave out documents with no recorded owner.
         return (
             f"No matching {noun} have a recorded owner. Use count=true without "
             f"group_by for the total."
@@ -521,14 +650,36 @@ def _format_group_counts(groups: list[GroupCount], noun: str, group_by: str) -> 
     return header + "\n" + "\n".join(lines)
 
 
+_ORDER_LABELS: dict[DocumentOrder, str] = {
+    DocumentOrder.UPDATED_DESC: "newest first",
+    DocumentOrder.UPDATED_ASC: "oldest first",
+    DocumentOrder.CREATED_DESC: "newest created first",
+    DocumentOrder.CREATED_ASC: "oldest created first",
+    DocumentOrder.TITLE_ASC: "by title A-Z",
+    DocumentOrder.TITLE_DESC: "by title Z-A",
+}
+
+
 def _format_document_page(
     lines: list[str],
     *,
     total: int | None,
     continued: bool,
     next_cursor: str | None,
+    order: DocumentOrder,
+    partial: bool = False,
+    total_is_lower_bound: bool = False,
 ) -> str:
-    """`total` is set on a first page that has more pages after it."""
+    """`total` is set on a first page that has more pages after it, when the
+    count finished in time. `partial` marks a page cut short by the time
+    budget: its cursor only shows that more documents remain to check."""
+    if not lines and next_cursor is not None:
+        # The personal index re-check left out every row of this page.
+        return (
+            "No documents you can open on this page. More documents match. "
+            "To get the next page, call again with the same filters, order_by "
+            f"and cursor set to this next_cursor value.\nnext_cursor: {next_cursor}"
+        )
     if not lines:
         if continued:
             return "No more matching documents."
@@ -540,15 +691,23 @@ def _format_document_page(
             else f"{len(lines)} matching documents:"
         )
         return header + "\n" + "\n".join(lines)
-    header = (
-        f"The next {len(lines)} matching documents, newest first:"
-        if continued
-        else f"Showing {len(lines)} of {total} matching documents, newest first:"
-    )
+    label = _ORDER_LABELS[order]
+    if continued:
+        header = f"The next {len(lines)} matching documents, {label}:"
+    elif partial:
+        header = f"The first {len(lines)} matching documents, {label}:"
+    elif total is None:
+        header = (
+            f"The first {len(lines)} matching documents, {label} (more match; "
+            "use count=true for the total):"
+        )
+    else:
+        of = f"at least {total}" if total_is_lower_bound else str(total)
+        header = f"Showing {len(lines)} of {of} matching documents, {label}:"
     footer = (
-        "More documents match. To get the next page, call again with the same "
-        "filters and cursor set to this next_cursor value.\n"
-        f"next_cursor: {next_cursor}"
+        f"{'More documents may match' if partial else 'More documents match'}. "
+        "To get the next page, call again with the same filters, order_by and "
+        f"cursor set to this next_cursor value.\nnext_cursor: {next_cursor}"
     )
     return header + "\n" + "\n".join(lines) + "\n" + footer
 
@@ -567,19 +726,10 @@ def _format_rows(lines: list[str], noun: str, effective_limit: int) -> str:
 
 
 class PostgresTool(Tool):
+    rank = ToolRank.POSTGRES_QUERY
     NAME = POSTGRES_TOOL_NAME
     DISPLAY_NAME = "Knowledge Base Query"
-    DESCRIPTION = (
-        "Run an exact, structured query over Onyx's metadata tables instead of "
-        "semantic search. Use it to count or exhaustively list documents by "
-        "metadata (source, title substring, update date, owner, folder), to "
-        "browse source folder structure, to find the user's past conversations "
-        "or messages, and to look up which documents a past answer cited. Not "
-        "for questions about document content or meaning — use search for "
-        "those. Results are permission-scoped to the current user. Document "
-        "listings come in pages: pass each page's next_cursor back as cursor "
-        "to go through every matching document."
-    )
+    DESCRIPTION = POSTGRES_QUERY_DESCRIPTION
 
     # Built per turn with internal search; it has no tool row.
     id = None
@@ -587,19 +737,12 @@ class PostgresTool(Tool):
     def __init__(
         self,
         user: User,
-        current_chat_session_id: UUID | None,
         scope: DocumentScope,
     ) -> None:
         self._user = user
-        # The agent's search knowledge, applied to documents and folders.
         self._scope = scope
-        # The in-flight conversation: excluded from chat-history queries, which
-        # would otherwise top-hit the question the user just asked.
-        self._current_chat_session_id = current_chat_session_id
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -636,17 +779,20 @@ class PostgresTool(Tool):
         context: ToolContext,
     ) -> ToolResult:
         args = _parse_args(dict(invocation.arguments))
-        # Every anonymous visitor shares one user row, so ownership scoping
-        # cannot separate their chat histories.
-        if self._user.is_anonymous and args.table in _CHAT_HISTORY_TABLES:
-            raise _reject(
-                "Chat history is unavailable to anonymous users. Only the "
-                "'document' and 'hierarchy_node' tables can be queried."
-            )
-
+        # Cache reads and writes run outside the tool's session (see
+        # _cursors_to_store).
+        if args.cursor is not None:
+            args = args.model_copy(update={"cursor": _cursor_from_model(args.cursor)})
+        to_store: dict[str, str] = {}
+        reset = _cursors_to_store.set(to_store)
         try:
-            with get_session_with_current_tenant() as db_session:
-                return self._execute(db_session, args, context, invocation.call_index)
+            with (
+                get_session_with_current_tenant() as db_session,
+                tool_transaction(db_session),
+            ):
+                result = self._execute(db_session, args, context, invocation.call_index)
+            _store_cursors(to_store)
+            return result
         except PostgresToolQueryTimeoutError as e:
             raise ToolCallException(
                 message=f"postgres_query timed out: {e}",
@@ -656,6 +802,8 @@ class PostgresTool(Tool):
                     "filter) or use count=true."
                 ),
             ) from e
+        finally:
+            _cursors_to_store.reset(reset)
 
     def _execute(
         self,
@@ -665,29 +813,15 @@ class PostgresTool(Tool):
         call_index: int,
     ) -> ToolResult:
         noun = _NOUN_BY_TABLE[args.table]
-
-        if args.table in _SCOPED_TABLES:
-            if self._scope.source_types == []:
-                return ToolResult(content=_NO_SOURCES_MESSAGE)
-            if self._scope.matches_no_documents:
-                return ToolResult(content=_USER_FILES_ONLY_MESSAGE)
-            result = self._execute_scoped(db_session, args, noun, context, call_index)
-            if self._scope.is_unrestricted:
-                return result
-            return result.model_copy(
-                update={"content": f"{_SCOPE_NOTE}\n{result.content}"}
-            )
-        if args.table == PostgresToolTable.SEARCH_DOC:
-            return self._execute_search_doc(db_session, args, context, call_index)
-
-        exclude_id = self._current_chat_session_id
-        if args.table == PostgresToolTable.CHAT_SESSION:
-            return ToolResult(
-                content=self._execute_chat_session(db_session, args, noun, exclude_id)
-            )
-        return ToolResult(
-            content=self._execute_chat_message(db_session, args, noun, exclude_id)
-        )
+        # The agent's knowledge scope applies to every table.
+        if self._scope.source_types == []:
+            return ToolResult(content=_NO_SOURCES_MESSAGE)
+        if self._scope.matches_no_documents:
+            return ToolResult(content=_USER_FILES_ONLY_MESSAGE)
+        result = self._execute_scoped(db_session, args, noun, context, call_index)
+        if self._scope.is_unrestricted:
+            return result
+        return result.model_copy(update={"content": f"{_SCOPE_NOTE}\n{result.content}"})
 
     def _execute_scoped(
         self,
@@ -711,8 +845,22 @@ class PostgresTool(Tool):
     ) -> ToolResult:
         user_email = self._user.email
         external_group_ids = get_user_external_group_ids(db_session, self._user)
-        filters: dict[str, Any] = {**_table_filters(args), "scope": self._scope}
+        table_filters = _table_filters(args)
+        phrases: list[str] | None = table_filters.pop("content_contains")
+        if phrases is not None:
+            return self._execute_document_content(
+                db_session,
+                args,
+                phrases,
+                table_filters,
+                external_group_ids,
+                context,
+                call_index,
+            )
+        filters: dict[str, Any] = {**table_filters, "scope": self._scope}
         if args.count and args.group_by is not None:
+            # A group count cannot run the personal index re-check per group:
+            # it counts only the documents granted with no check.
             groups = count_documents_grouped_for_tool(
                 db_session,
                 user_email,
@@ -720,26 +868,42 @@ class PostgresTool(Tool):
                 DocumentGroupBy(args.group_by),
                 user_id=self._user.id,
                 prior_emails=self._user.prior_emails,
+                needs_source_check=False,
                 **filters,
             )
-            return ToolResult(content=_format_group_counts(groups, noun, args.group_by))
+            content = _format_group_counts(groups, noun, args.group_by)
+            if personal_index_recheck_needed(db_session):
+                content += "\n" + _CHECKED_NOT_COUNTED_NOTE
+            return ToolResult(content=content)
         if args.count:
-            return ToolResult(
-                content=_format_count(
-                    count_documents_for_tool(
-                        db_session,
-                        user_email,
-                        external_group_ids,
-                        user_id=self._user.id,
-                        prior_emails=self._user.prior_emails,
-                        **filters,
-                    ),
-                    noun,
-                )
+            total, lower_bound = self._add_checked_documents(
+                db_session,
+                external_group_ids,
+                filters,
+                count_documents_for_tool(
+                    db_session,
+                    user_email,
+                    external_group_ids,
+                    user_id=self._user.id,
+                    prior_emails=self._user.prior_emails,
+                    needs_source_check=False,
+                    **filters,
+                ),
             )
+            if lower_bound:
+                return ToolResult(
+                    content=(
+                        f"At least {total} matching {noun}. More than "
+                        f"{_COUNT_RECHECK_LIMIT} {noun} need an access check "
+                        "with the source to count; add filters for an exact count."
+                    )
+                )
+            return ToolResult(content=_format_count(total, noun))
         query_key = _document_query_key(args, self._scope)
         after = (
-            _decode_cursor(args.cursor, query_key) if args.cursor is not None else None
+            _decode_cursor(args.cursor, query_key, args.order_by)
+            if args.cursor is not None
+            else None
         )
         page = query_documents_for_tool(
             db_session,
@@ -747,36 +911,187 @@ class PostgresTool(Tool):
             external_group_ids,
             user_id=self._user.id,
             prior_emails=self._user.prior_emails,
+            order=args.order_by,
             after=after,
             limit=args.limit,
             **filters,
         )
         total = None
+        total_is_lower_bound = False
         if after is None and page.next_cursor is not None:
-            total = count_documents_for_tool(
+            outright = try_count_documents_for_tool(
                 db_session,
                 user_email,
                 external_group_ids,
                 user_id=self._user.id,
                 prior_emails=self._user.prior_emails,
+                needs_source_check=False,
                 **filters,
             )
+            if outright is not None:
+                total, total_is_lower_bound = self._add_checked_documents(
+                    db_session, external_group_ids, filters, outright
+                )
+        shown = _rechecked_rows(db_session, self._user, page.rows)
         next_cursor = (
-            _encode_cursor(page.next_cursor, query_key)
+            _cursor_for_model(
+                _encode_cursor(page.next_cursor, query_key),
+                _cursor_row_shown(page.next_cursor.document_id, shown),
+            )
             if page.next_cursor is not None
             else None
         )
         return _citable_rows_result(
-            [_document_to_search_doc(doc, source) for doc, source in page.rows],
+            [_document_to_search_doc(doc, source) for doc, source in shown],
             lambda lines: _format_document_page(
                 lines,
                 total=total,
+                total_is_lower_bound=total_is_lower_bound,
                 continued=after is not None,
                 next_cursor=next_cursor,
+                order=args.order_by,
             ),
             context,
             call_index,
         )
+
+    def _execute_document_content(
+        self,
+        db_session: Session,
+        args: PostgresQueryArgs,
+        phrases: list[str],
+        filters: dict[str, Any],
+        external_group_ids: list[str],
+        context: ToolContext,
+        call_index: int,
+    ) -> ToolResult:
+        document_index = get_default_document_index(
+            get_current_search_settings(db_session), None
+        )
+        # Built first: its time budget covers the phrase checks too.
+        content_filter = ContentFilter(
+            db_session=db_session,
+            document_index=document_index,
+            user=self._user,
+            external_group_ids=external_group_ids,
+            filters=filters,
+            scope=self._scope,
+            phrases=phrases,
+        )
+        for phrase in phrases:
+            check_cancelled()
+            if document_index.count_phrase_terms(phrase) == 0:
+                raise _reject(
+                    f"'content_contains' value {phrase!r} has no searchable words "
+                    "(only common words such as 'the' or 'and'). Use a more "
+                    "specific phrase."
+                )
+        if args.count:
+            count = content_filter.count()
+            note = (
+                "\n" + _CHECKED_NOT_COUNTED_NOTE
+                if content_filter.left_out_checked_documents
+                else ""
+            )
+            if count.is_complete:
+                return ToolResult(
+                    content=_format_count(count.count, "documents") + note
+                )
+            return ToolResult(
+                content=(
+                    f"At least {count.count} matching documents. Counting by "
+                    f"content stops at {MAX_COUNT} documents or when it takes "
+                    "too long; add date, source or folder filters for an exact count."
+                    + note
+                )
+            )
+        query_key = _document_query_key(args, self._scope)
+        after = (
+            _decode_content_cursor(args.cursor, query_key, args.order_by)
+            if args.cursor is not None
+            else None
+        )
+        page = content_filter.list_page(args.order_by, after, args.limit)
+        shown = _rechecked_rows(db_session, self._user, page.rows)
+        next_cursor = (
+            _cursor_for_model(
+                _encode_cursor(
+                    DocumentCursor(
+                        sort_value=page.next_cursor.sort_value,
+                        document_id=page.next_cursor.document_id,
+                    ),
+                    query_key,
+                    page.next_cursor.path,
+                ),
+                _cursor_row_shown(page.next_cursor.document_id, shown),
+            )
+            if page.next_cursor is not None
+            else None
+        )
+
+        def _format(lines: list[str]) -> str:
+            if page.is_partial and not lines:
+                return (
+                    "No matches yet: matching by content took too long to search "
+                    "further. More documents may match. Call again with the same "
+                    "filters and cursor set to this next_cursor value, or add "
+                    f"date, source or folder filters.\nnext_cursor: {next_cursor}"
+                )
+            text = _format_document_page(
+                lines,
+                total=None,
+                continued=after is not None,
+                next_cursor=next_cursor,
+                order=args.order_by,
+                partial=page.is_partial,
+            )
+            if not page.is_partial:
+                return text
+            return (
+                "Matching by content took too long to fill this page, so it may "
+                "show fewer documents than asked for. Continue with the cursor "
+                "below, or add date, source or folder filters.\n" + text
+            )
+
+        return _citable_rows_result(
+            [_document_to_search_doc(doc, source) for doc, source in shown],
+            _format,
+            context,
+            call_index,
+        )
+
+    def _add_checked_documents(
+        self,
+        db_session: Session,
+        external_group_ids: list[str],
+        filters: dict[str, Any],
+        outright: int,
+    ) -> tuple[int, bool]:
+        """``outright`` counts the documents granted with no personal index
+        re-check. A listing shows a document that needs the check once the
+        source confirms it, so the total adds the same documents and agrees
+        with the listing. Returns the total, and whether more documents than
+        the check limit need the check (the total is then a lower bound)."""
+        if not personal_index_recheck_needed(db_session):
+            return outright, False
+        to_recheck = query_document_ids_to_recheck_for_tool(
+            db_session,
+            self._user.email,
+            external_group_ids,
+            user_id=self._user.id,
+            prior_emails=self._user.prior_emails,
+            limit=_COUNT_RECHECK_LIMIT,
+            **filters,
+        )
+        if not to_recheck:
+            return outright, False
+        checked = to_recheck[:_COUNT_RECHECK_LIMIT]
+        kept = fetch_ee_implementation_or_noop(
+            "onyx.personal_index.recheck.run",
+            "recheck_document_ids",
+            set(checked),
+        )(self._user, checked, None, db_session=db_session)
+        return outright + len(kept), len(to_recheck) > _COUNT_RECHECK_LIMIT
 
     def _execute_hierarchy_node(
         self, db_session: Session, args: PostgresQueryArgs, noun: str
@@ -785,132 +1100,52 @@ class PostgresTool(Tool):
         external_group_ids = get_user_external_group_ids(db_session, self._user)
         filters: dict[str, Any] = {**_table_filters(args), "scope": self._scope}
         if args.count:
-            return _format_count(
-                count_hierarchy_nodes_for_tool(
-                    db_session,
-                    user_email,
-                    external_group_ids,
-                    user_id=self._user.id,
-                    **filters,
-                ),
-                noun,
+            total = count_hierarchy_nodes_for_tool(
+                db_session,
+                user_email,
+                external_group_ids,
+                user_id=self._user.id,
+                **filters,
             )
+            if not personal_index_recheck_needed(db_session):
+                return _format_count(total, noun)
+            # The listing shows a node that needs the re-check once the
+            # source confirms it. The count adds the same nodes, so that it
+            # agrees with the listing.
+            to_recheck = query_hierarchy_nodes_to_recheck_for_tool(
+                db_session,
+                user_email,
+                external_group_ids,
+                user_id=self._user.id,
+                limit=_COUNT_RECHECK_LIMIT,
+                **filters,
+            )
+            confirmed, _notices = recheck_hierarchy_nodes_for_user(
+                db_session, self._user, to_recheck[:_COUNT_RECHECK_LIMIT]
+            )
+            total += len(confirmed)
+            if len(to_recheck) > _COUNT_RECHECK_LIMIT:
+                return (
+                    f"At least {total} matching {noun}. More than "
+                    f"{_COUNT_RECHECK_LIMIT} {noun} need an access check "
+                    "with the source to count; add filters for an exact count."
+                )
+            return _format_count(total, noun)
+        limit = min(args.limit, POSTGRES_TOOL_MAX_LIMIT)
         nodes = query_hierarchy_nodes_for_tool(
             db_session,
             user_email,
             external_group_ids,
             user_id=self._user.id,
-            limit=args.limit,
+            limit=limit,
+            # The re-check can hide nodes: read ahead so that hidden ones do
+            # not use up the rows.
+            read_ahead=HIERARCHY_NODE_SEARCH_READ_AHEAD,
             **filters,
         )
-        return _format_rows(
-            [_format_hierarchy_node_row(n) for n in nodes],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_chat_session(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        noun: str,
-        exclude_id: UUID | None,
-    ) -> str:
-        filters: dict[str, Any] = {
-            **_table_filters(args),
-            "exclude_chat_session_id": exclude_id,
-        }
-        if args.count and args.group_by is not None:
-            groups = count_chat_sessions_by_month_for_tool(
-                db_session, self._user.id, **filters
-            )
-            return _format_group_counts(groups, noun, args.group_by)
-        if args.count:
-            return _format_count(
-                count_chat_sessions_for_tool(db_session, self._user.id, **filters),
-                noun,
-            )
-        sessions = query_chat_sessions_for_tool(
-            db_session, self._user.id, limit=args.limit, **filters
+        nodes, _notices = recheck_hierarchy_nodes_for_user(
+            db_session, self._user, nodes
         )
         return _format_rows(
-            [_format_chat_session_row(s) for s in sessions],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_chat_message(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        noun: str,
-        exclude_id: UUID | None,
-    ) -> str:
-        filters: dict[str, Any] = {
-            **_table_filters(args),
-            "exclude_chat_session_id": exclude_id,
-        }
-        if args.count and args.group_by is not None:
-            groups = count_chat_messages_by_month_for_tool(
-                db_session, self._user.id, **filters
-            )
-            return _format_group_counts(groups, noun, args.group_by)
-        if args.count:
-            return _format_count(
-                count_chat_messages_for_tool(db_session, self._user.id, **filters),
-                noun,
-            )
-        messages = query_chat_messages_for_tool(
-            db_session, self._user.id, limit=args.limit, **filters
-        )
-        return _format_rows(
-            [_format_chat_message_row(m) for m in messages],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_search_doc(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        context: ToolContext,
-        call_index: int,
-    ) -> ToolResult:
-        chat_message_id = args.chat_message_id
-        if chat_message_id is None:
-            raise _reject("Table 'search_doc' requires 'chat_message_id'.")
-        noun = "cited documents" if args.cited_only else "retrieved documents"
-        if args.count:
-            return ToolResult(
-                content=_format_count(
-                    count_search_docs_for_tool(
-                        db_session,
-                        self._user.id,
-                        chat_message_id,
-                        cited_only=args.cited_only,
-                    ),
-                    noun,
-                )
-            )
-        db_docs = query_search_docs_for_tool(
-            db_session,
-            self._user.id,
-            chat_message_id,
-            cited_only=args.cited_only,
-            limit=args.limit,
-        )
-        if not db_docs:
-            return ToolResult(
-                content=(
-                    f"No {noun} for chat message {chat_message_id}. The "
-                    f"message may not exist, may not be yours, or cited nothing."
-                )
-            )
-        return _citable_rows_result(
-            [translate_db_search_doc_to_saved_search_doc(d) for d in db_docs],
-            lambda lines: _format_rows(
-                lines, noun, min(args.limit, POSTGRES_TOOL_MAX_LIMIT)
-            ),
-            context,
-            call_index,
+            [_format_hierarchy_node_row(n) for n in nodes[:limit]], noun, limit
         )

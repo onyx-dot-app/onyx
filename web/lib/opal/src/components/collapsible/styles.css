@@ -1,9 +1,5 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   Collapsible — a header that opens and closes the body under it
-   ============================================================================ */
-
 .opal-collapsible {
   @apply flex flex-col w-full;
 }
@@ -16,7 +12,6 @@
   @apply cursor-not-allowed;
 }
 
-/* The header's content takes the row's free width. */
 .opal-collapsible-header-content {
   @apply flex-1 min-w-0;
 }

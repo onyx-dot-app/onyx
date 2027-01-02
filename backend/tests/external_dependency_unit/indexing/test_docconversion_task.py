@@ -34,6 +34,7 @@ from onyx.configs.constants import (
 from onyx.connectors.interfaces import Resolver
 from onyx.connectors.models import (
     ConnectorFailure,
+    ConnectorStopSignal,
     Document,
     DocumentFailure,
     HierarchyNode,
@@ -41,8 +42,9 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocumentStub,
 )
-from onyx.db.enums import HierarchyNodeType, IndexingStatus
-from onyx.db.hierarchy import ensure_source_node_exists
+from onyx.db.enums import AccessType, CCPairRole, HierarchyNodeType, IndexingStatus
+from onyx.db.hierarchy import ensure_source_node_exists, upsert_hierarchy_nodes_batch
+from onyx.db.index_attempt import get_index_attempt_errors
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -85,8 +87,9 @@ class _FakeConnector(Resolver):
 
     listing_payload_type = _Payload
 
-    def __init__(self, folder_id: str) -> None:
+    def __init__(self, folder_id: str, cc_pair_id: int) -> None:
         self.folder_id = folder_id
+        self.cc_pair_id = cc_pair_id
         self.calls: list[tuple[list[str], bool]] = []
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:  # noqa: ARG002
@@ -118,6 +121,11 @@ class _FakeConnector(Resolver):
                 yield doc
             elif payload.outcome == "raise":
                 raise ConnectionResetError(104, "Connection reset by peer")
+            elif payload.outcome == "stop":
+                RedisConnector(get_current_tenant_id(), self.cc_pair_id).stop.set_fence(
+                    True
+                )
+                raise ConnectorStopSignal("Stop signal while waiting for the budget")
             elif payload.outcome == "failure":
                 yield ConnectorFailure(
                     failed_document=DocumentFailure(document_id=target.document_id),
@@ -143,7 +151,9 @@ class _Run:
         db_session.commit()
         self.attempt_id = attempt.id
         self.tag = uuid4().hex[:8]
-        self.connector = _FakeConnector(folder_id=f"folder_{self.tag}")
+        self.connector = _FakeConnector(
+            folder_id=f"folder_{self.tag}", cc_pair_id=pair.id
+        )
         self.app = MagicMock()
         self.stubs = get_stub_batch_storage(pair.id, self.attempt_id, is_backfill=False)
         self.docs = get_document_batch_storage(
@@ -244,18 +254,15 @@ def run(
 def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -> None:
     doc_ids = run.store_stub_batch(0, ["document", "failure", "document", "nothing"])
     run.store_stub_batch(1, ["document"])
-    # The lister's dispatch sends the two stored batches.
     assert run.dispatch() == [0, 1]
     assert run.pending(BatchStage.DOCCONVERSION) == 2
 
     run.convert(0)
 
-    # The stub batch became a document batch with the same number.
     assert run.stubs.get_batch(0, _Payload) is None
     stored = run.docs.get_batch(0)
     assert stored is not None
     assert [doc.id for doc in stored] == [doc_ids[0], doc_ids[2]]
-    # Each document has the node that the conversion yielded as its parent.
     folder = run.db_session.scalar(
         select(DBHierarchyNode).where(
             DBHierarchyNode.raw_node_id == run.connector.folder_id
@@ -266,7 +273,6 @@ def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -
 
     attempt = run.attempt()
     assert (attempt.stub_batches_sent, attempt.stub_batches_converted) == (2, 1)
-    # The docprocessing task counts the batch as complete, not conversion.
     assert (attempt.completed_batches or 0) == 0
     errors = run.db_session.scalars(
         select(IndexAttemptError).where(
@@ -287,6 +293,39 @@ def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -
         and send["expires"] == DOCCONVERSION_TASK_EXPIRES_SECONDS
         for send in conversions
     )
+
+
+def test_a_user_pair_conversion_only_claims_a_stored_node(run: _Run) -> None:
+    """A personal index USER pair sees only part of the tree: its conversion
+    adds its claim to a stored folder and does not rename it for others."""
+    upsert_hierarchy_nodes_batch(
+        run.db_session,
+        [
+            HierarchyNode(
+                raw_node_id=run.connector.folder_id,
+                raw_parent_id=None,
+                display_name="Name from the admin listing",
+                node_type=HierarchyNodeType.FOLDER,
+            )
+        ],
+        DocumentSource.MOCK_CONNECTOR,
+    )
+    run.pair.access_type = AccessType.PERSONAL
+    run.pair.role = CCPairRole.USER
+    run.db_session.commit()
+    run.store_stub_batch(0, ["document"])
+    run.dispatch()
+
+    run.convert(0)
+
+    run.db_session.expire_all()
+    folder = run.db_session.scalar(
+        select(DBHierarchyNode).where(
+            DBHierarchyNode.raw_node_id == run.connector.folder_id
+        )
+    )
+    assert folder is not None
+    assert folder.display_name == "Name from the admin listing"
 
 
 def test_a_worker_builds_the_connector_once_for_an_attempt(run: _Run) -> None:
@@ -443,6 +482,36 @@ def test_a_stopped_attempt_converts_nothing(run: _Run, how: str) -> None:
     assert run.sends(OnyxCeleryTask.DOCPROCESSING_TASK) == []
 
 
+def test_a_stop_signal_during_conversion_logs_once_and_is_no_failure(
+    run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stop during a wait for the source budget is normal. The batch is
+    dropped with one INFO line and no traceback, and no failure is stored."""
+    logged: list[tuple[str, str]] = []
+
+    class _Logger:
+        def __getattr__(self, level: str) -> Any:
+            def record(message: str, *args: Any, **_kwargs: Any) -> None:
+                logged.append((level, message % args if args else message))
+
+            return record
+
+    monkeypatch.setattr(run_docconversion, "logger", _Logger())
+    run.store_stub_batch(0, ["document", "stop", "document"])
+    run.dispatch()
+
+    run.convert(0)
+
+    levels = [level for level, _ in logged]
+    assert "exception" not in levels and "error" not in levels
+    dropped = [text for level, text in logged if "Conversion dropped" in text]
+    assert len(dropped) == 1 and "(stop signal)" in dropped[0]
+    assert ("info", dropped[0]) in logged
+    assert get_index_attempt_errors(run.attempt_id, run.db_session) == []
+    assert run.docs.get_batch(0) is None
+    assert run.sends(OnyxCeleryTask.DOCPROCESSING_TASK) == []
+
+
 def test_a_second_run_of_a_converted_batch_does_nothing(run: _Run) -> None:
     run.store_stub_batch(0, ["document"])
     run.dispatch()
@@ -479,10 +548,8 @@ def test_the_window_bounds_the_batches_in_conversion(
         run.store_stub_batch(batch_num, ["document"])
 
     assert run.dispatch() == [0, 1]
-    # The window is full: the lister's next dispatch sends nothing.
     assert run.dispatch() == []
 
-    # A task that ends sends the next batch.
     run.convert(0)
     conversions = run.sends(OnyxCeleryTask.DOCCONVERSION_TASK)
     assert [send["kwargs"]["batch_num"] for send in conversions] == [0, 1, 2]
@@ -542,7 +609,6 @@ def test_batches_whose_documents_fail_fail_the_conversion(
         run.store_stub_batch(batch_num, ["failure"] * 4)
     run.dispatch()
 
-    # One failure in eleven documents is under the share.
     run.convert(0)
     assert run.attempt().total_failures_batch_level == 0
     for batch_num in range(1, 4):
@@ -591,7 +657,6 @@ def test_a_batch_that_another_run_converts_is_not_converted_again(run: _Run) -> 
     finally:
         release_conversion_batch_claim(r, run.attempt_id, 0, "another run")
 
-    # With the claim gone, the batch converts, and the run releases its claim.
     run.convert(0)
     assert len(run.sends(OnyxCeleryTask.DOCPROCESSING_TASK)) == 1
     assert not conversion_batch_is_claimed(r, run.attempt_id, 0)

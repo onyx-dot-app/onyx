@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.cache.factory import get_cache_backend
@@ -34,7 +34,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
 
 
 def _answer_deltas(
-    response: httpx.Response, *, include_heartbeats: bool = False
+    response: httpx2.Response, *, include_heartbeats: bool = False
 ) -> Iterator[str]:
     response.raise_for_status()
     for line in response.iter_lines():
@@ -89,7 +89,7 @@ def test_resume_replays_and_tails_in_flight_run(
         tool_options=ToolOptions(allowed=[]),
     )
     try:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,
@@ -129,6 +129,80 @@ def test_resume_replays_and_tails_in_flight_run(
         assert _get_session_detail(session.id, admin_user).current_stream is None
     finally:
         mock_llm.release_gate("resume")
+
+
+def test_shared_reader_resumes_only_a_public_chat(
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+) -> None:
+    answer = "Shared first part. Shared final part."
+    mock_llm.conversation(
+        "shared-resume",
+        Reply(text=answer, pause_after_first_chunk="shared-resume"),
+        conditions=RequestConditions(prompt_contains=["shared-resume-contract"]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    request = SendMessageRequest(
+        chat_session_id=session.id,
+        message="Explain shared-resume-contract.",
+        parent_message_id=None,
+        tool_options=ToolOptions(allowed=[]),
+    )
+    resume_url = f"/chat/chat-session/{session.id}/resume-stream?cursor=0"
+    try:
+        with (
+            httpx2.Client(
+                base_url=streaming_api,
+                headers=admin_user.headers,
+                cookies=admin_user.cookies,
+                timeout=30,
+            ) as owner,
+            httpx2.Client(
+                base_url=streaming_api,
+                headers=basic_user.headers,
+                cookies=basic_user.cookies,
+                timeout=30,
+            ) as reader,
+        ):
+            with owner.stream(
+                "POST", "/chat/send-chat-message", json=request.model_dump(mode="json")
+            ) as original:
+                sent = _answer_deltas(original)
+                first = next(sent)
+                current = _get_session_detail(session.id, admin_user).current_stream
+                assert current is not None
+                _wait_for_buffer(get_cache_backend(), session.id, current.stream_id)
+
+                # A private chat has no shared readers.
+                with reader.stream("GET", f"{resume_url}&is_shared=True") as refused:
+                    assert refused.status_code == 404
+                status_url = f"/chat/chat-session/{session.id}/shared-status"
+                assert reader.get(status_url).status_code == 404
+
+                shared = owner.patch(
+                    f"/chat/chat-session/{session.id}",
+                    json={"sharing_status": "public"},
+                )
+                shared.raise_for_status()
+                # A reader sees that the shared chat's answer runs.
+                running = reader.get(status_url)
+                running.raise_for_status()
+                assert running.json()["is_processing"] is True
+                # The share link does not make the reader an owner.
+                with reader.stream("GET", resume_url) as not_owner:
+                    assert not_owner.status_code == 404
+                with reader.stream("GET", f"{resume_url}&is_shared=True") as resumed:
+                    replay = _answer_deltas(resumed)
+                    assert next(replay) == first
+                    mock_llm.release_gate("shared-resume")
+                    replayed_text = first + "".join(replay)
+                original_text = first + "".join(sent)
+
+        assert replayed_text == original_text == answer
+    finally:
+        mock_llm.release_gate("shared-resume")
 
 
 def test_resume_after_completion_returns_404(
@@ -188,7 +262,7 @@ def test_evicted_resume_buffer_preserves_completion_and_next_turn(
         tool_options=ToolOptions(allowed=[]),
     )
     try:
-        with httpx.Client(
+        with httpx2.Client(
             base_url=streaming_api,
             headers=admin_user.headers,
             cookies=admin_user.cookies,

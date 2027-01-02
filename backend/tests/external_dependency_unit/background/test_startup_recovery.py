@@ -24,10 +24,6 @@ from onyx.db.models import UserFile
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _IMPL_MODULE = "onyx.background.celery.tasks.user_file_processing.tasks"
 
 
@@ -95,11 +91,6 @@ def _cleanup_user_files(db_session: Session) -> Generator[list[UserFile], None, 
         if existing:
             db_session.delete(existing)
     db_session.commit()
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 class TestRecoverProcessingFiles:

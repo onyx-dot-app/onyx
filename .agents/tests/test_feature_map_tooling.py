@@ -17,7 +17,6 @@ _MAP_DIR = Path(__file__).resolve().parents[2] / ".agents/feature-map"
 
 
 def _load(name: str) -> ModuleType:
-    # `stale_docs` imports its sibling `check_feature_map`, as it does when run as a script.
     if str(_MAP_DIR) not in sys.path:
         sys.path.insert(0, str(_MAP_DIR))
     spec = importlib.util.spec_from_file_location(name, _MAP_DIR / f"{name}.py")
@@ -524,7 +523,6 @@ def test_brief_gives_size_and_branch_growth(fmap: FixtureMap, renamed: bool) -> 
 
 def test_ownership_alone_does_not_brief(fmap: FixtureMap) -> None:
     runner = fmap.root / "backend/onyx/tools/tool_runner.py"
-    # A change outside the cited `ToolRunner.run`.
     runner.write_text("import os\n\n" + _CODE["backend/onyx/tools/tool_runner.py"])
     assert _reminder(fmap, ["backend/onyx/tools/tool_runner.py"]) == ""
     text = _reminder(
@@ -626,7 +624,6 @@ def test_symbols_come_from_uncommitted_edits_before_branch_commits(
         "class ToolRunner:\n    def run(self):\n        return 1\n"
     )
     _git(fmap.root, "commit", "-qam", "change run")
-    # Committed on the branch: compared with the branch base.
     assert "`first-wins`" in _reminder(fmap, [runner])
     (fmap.root / runner).write_text(
         "import os\n\nclass ToolRunner:\n    def run(self):\n        return 1\n"
@@ -655,7 +652,6 @@ def test_brief_names_each_key_once_per_session(
     assert "Not mapped" in first
     assert stale_docs.reminder_text(changed, "s1", fmap.map_dir, fmap.root) == ""
 
-    # A later change to another contract of the same document is still briefed.
     runner.write_text(_RUN_CHANGED + stop.replace("pass", "return 2"))
     second = stale_docs.reminder_text(changed, "s1", fmap.map_dir, fmap.root)
     entry = _entry(second, "tools-framework")
@@ -747,7 +743,6 @@ def test_pr_lists_documents_the_pr_edited(fmap: FixtureMap) -> None:
     assert "edited in this PR" in entry
     assert "`unresolved-silent`" in entry
     assert "Owns:" not in entry
-    # The turn brief skips the same document.
     assert "- citations " not in _reminder(
         fmap, [_UTILS, f".agents/feature-map/{_CIT}"]
     )
@@ -1112,10 +1107,8 @@ def test_cited_resolves_a_dynamic_route(fmap: FixtureMap) -> None:
         (_DYNAMIC_ROUTE, False),
         ("app/tasks/[id]/", False),
         ("web/src/app/tasks/[idd]/page.tsx", True),
-        # A shortened path under a documented root is checked too.
         ("app/tasks/[idd]/page.tsx", True),
         ("web/src/app/[...path]/route.ts", True),
-        # Placeholders that match nothing are not paths.
         ("connectors/<source>/", False),
         ("web/src/app/{slug}/page.tsx", False),
         ("backend/onyx/...", False),

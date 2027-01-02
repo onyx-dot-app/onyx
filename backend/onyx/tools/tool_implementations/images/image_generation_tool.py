@@ -10,6 +10,9 @@ from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import IMAGE_MODEL_NAME, IMAGE_MODEL_PROVIDER
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import UsageType
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType
 from onyx.file_store.utils import (
     build_frontend_file_url,
@@ -20,7 +23,6 @@ from onyx.image_gen.factory import get_image_generation_provider
 from onyx.image_gen.generation import (
     generate_images_with_provider,
     is_image_generation_configured,
-    resolve_image_size,
 )
 from onyx.image_gen.interfaces import (
     ImageGenerationProviderCredentials,
@@ -29,6 +31,8 @@ from onyx.image_gen.interfaces import (
 )
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolDefinition, ToolResult
+from onyx.prompts.tool_prompts import GENERATE_IMAGE_DESCRIPTION
+from onyx.server.usage_limits import check_usage_and_raise, is_usage_type_limited
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -43,6 +47,7 @@ from onyx.tools.models import (
     ToolContext,
     ToolExecutionException,
 )
+from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.images.models import (
     FinalImageGenerationResponse,
     ImageGenerationArguments,
@@ -51,16 +56,17 @@ from onyx.tools.tool_implementations.images.models import (
 )
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Check cancellation while provider requests are in progress.
 CANCELLATION_POLL_INTERVAL = 5.0
 
 
 class ImageGenerationTool(Tool):
+    rank = ToolRank.IMAGE_GENERATION
     NAME = "generate_image"
-    DESCRIPTION = "Generate an image based on a prompt. Do not use unless the user specifically requests an image."
+    DESCRIPTION = GENERATE_IMAGE_DESCRIPTION
     DISPLAY_NAME = "Image Generation"
 
     def __init__(
@@ -71,12 +77,16 @@ class ImageGenerationTool(Tool):
         model: str = IMAGE_MODEL_NAME,
         provider: str = IMAGE_MODEL_PROVIDER,
         num_imgs: int = 1,
+        user_id: UUID | None = None,
     ) -> None:
         self.model = model
         self._chat_session_id = chat_session_id
+        # The user whose images count toward the playground's per-user limit.
+        self._user_id = user_id
         self.provider = provider
         self.num_imgs = num_imgs
 
+        self._credentials = image_generation_credentials
         self.img_provider = get_image_generation_provider(
             provider, image_generation_credentials
         )
@@ -87,9 +97,7 @@ class ImageGenerationTool(Tool):
     def id(self) -> int:
         return self._id
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def name(self) -> str:
@@ -129,14 +137,13 @@ class ImageGenerationTool(Tool):
         shape: ImageShape,
         reference_images: list[ReferenceImage] | None = None,
     ) -> ImageGenerationResponse:
-        size = resolve_image_size(self.model, shape)
-        logger.debug("Generating image with model: %s, size: %s", self.model, size)
         try:
             generated = generate_images_with_provider(
                 provider=self.img_provider,
                 model=self.model,
+                credentials=self._credentials,
                 prompt=prompt,
-                size=size,
+                shape=shape,
                 n=1,
                 reference_images=reference_images,
             )
@@ -249,7 +256,39 @@ class ImageGenerationTool(Tool):
 
         return reference_images
 
+    def _check_image_limit(self) -> None:
+        """On the playground, refuse once the user has used their trial images.
+        The refusal goes back to the model as the tool's answer, so it tells
+        the user instead of the turn failing.
+
+        The limit is soft on purpose. Nothing is reserved: image calls in one
+        model step run in parallel, and a user can run two turns at once, so
+        calls that start together all pass at four images and a user can end
+        a few images over the limit. That is accepted: a trial user should see
+        the tool make several images at once, and a few extra images cost
+        cents. Do not make the calls sequential or add a reservation to make
+        the count exact."""
+        if self._user_id is None or not is_usage_type_limited(
+            UsageType.IMAGE_GENERATIONS
+        ):
+            return
+        with get_session_with_current_tenant() as db_session:
+            try:
+                check_usage_and_raise(
+                    db_session=db_session,
+                    usage_type=UsageType.IMAGE_GENERATIONS,
+                    tenant_id=get_current_tenant_id(),
+                    pending_amount=self.num_imgs,
+                    user_id=self._user_id,
+                )
+            except OnyxError as error:
+                raise ToolCallException(
+                    message=f"Image limit reached: {error.detail}",
+                    llm_facing_message=error.detail,
+                ) from error
+
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        self._check_image_limit()
         arguments = parse_tool_arguments(ImageGenerationArguments, invocation.arguments)
         prompt = arguments.prompt
         shape = arguments.shape
@@ -294,9 +333,7 @@ class ImageGenerationTool(Tool):
                         )
 
         invocation.cancellation.check()
-        # Save files and create GeneratedImage objects
         file_ids = save_files(
-            urls=[],
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,
         )

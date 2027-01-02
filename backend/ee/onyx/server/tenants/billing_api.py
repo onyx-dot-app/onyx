@@ -63,8 +63,9 @@ _stripe_publishable_key_cache: str | None = None
 _stripe_key_lock = asyncio.Lock()
 
 
+# Sync, so the blocking control-plane read runs on a worker thread.
 @router.get("/billing-information")
-async def billing_information(
+def billing_information(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> BillingInformation | SubscriptionStatusResponse:
     logger.info("Fetching billing information")
@@ -189,7 +190,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
             _stripe_publishable_key_cache = key
             return StripePublishableKeyResponse(publishable_key=key)
 
-        # Fall back to S3 bucket
         if not STRIPE_PUBLISHABLE_KEY_URL:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR,
@@ -202,7 +202,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
                 response.raise_for_status()
                 key = response.text.strip()
 
-                # Validate key format
                 if not key.startswith("pk_"):
                     raise OnyxError(
                         OnyxErrorCode.INTERNAL_ERROR,

@@ -153,7 +153,6 @@ function metric(
   };
 }
 
-// The header's figures: 125 batches, 9.860s ± 2.140s on average, 21.400s at most.
 const TOTAL = metric("BATCH_TOTAL", {
   event_count: 125,
   avg_duration_ms: 9860,

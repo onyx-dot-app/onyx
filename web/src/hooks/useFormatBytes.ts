@@ -30,7 +30,7 @@ export function byteSizeFormat(bytes: number): ByteSizeFormat {
     options: {
       style: "unit",
       unit: BYTE_UNITS[unit],
-      unitDisplay: "short",
+      unitDisplay: unit === 0 ? "long" : "short",
       maximumFractionDigits: 1,
     },
   };

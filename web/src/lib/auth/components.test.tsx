@@ -16,6 +16,21 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn(), refresh: jest.fn() }),
 }));
 
+const mockLoad = jest.fn();
+const mockGo = jest.fn();
+jest.mock("@opal/navigation", () => {
+  const actual =
+    jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation");
+  return {
+    ...actual,
+    useNavigation: () => ({
+      ...actual.useNavigation(),
+      load: mockLoad,
+      go: mockGo,
+    }),
+  };
+});
+
 jest.mock("@opal/layouts/toast/store", () => ({
   toast: { error: jest.fn(), success: jest.fn() },
 }));
@@ -90,6 +105,7 @@ describe("Email/Password Login Workflow", () => {
     const body = fetchSpy.mock.calls[0][1].body;
     expect(body.toString()).toContain("username=test%40example.com");
     expect(body.toString()).toContain("password=password123");
+    await waitFor(() => expect(mockLoad).toHaveBeenCalledWith("/app"));
   });
 
   test("submits with a password that would fail signup constraints", async () => {
@@ -118,6 +134,7 @@ describe("Email/Password Login Workflow", () => {
         expect.anything()
       );
     });
+    await waitFor(() => expect(mockLoad).toHaveBeenCalledWith("/app"));
   });
 
   test("shows error toast when login fails", async () => {
@@ -196,6 +213,9 @@ describe("Email/Password Signup Workflow", () => {
         expect.objectContaining({ method: "POST" })
       );
     });
+    await waitFor(() =>
+      expect(mockLoad).toHaveBeenCalledWith("/app?new_team=true")
+    );
   });
 
   test("rejects a password that fails signup constraints", async () => {
@@ -242,6 +262,34 @@ describe("Email/Password Signup Workflow", () => {
         "An account already exists with the specified email."
       );
     });
+  });
+
+  test("sends a Cloud sign-up without a sign-up link to the page that explains it", async () => {
+    const user = setupUser();
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: async () => ({ detail: "CLOUD_SIGNUP_CODE_REQUIRED" }),
+    } as Response);
+
+    render(<EmailPasswordForm label="create" />);
+
+    await user.type(
+      screen.getByPlaceholderText(/email@yourcompany.com/i),
+      "newuser@example.com"
+    );
+    await user.type(screen.getByTestId("password"), "Securepassword1");
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() =>
+      expect(mockGo).toHaveBeenCalledWith(
+        "/auth/error?error=CLOUD_SIGNUP_CODE_REQUIRED"
+      )
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    // No login attempt follows a refused sign-up.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   test("shows rate limit error toast when too many requests", async () => {

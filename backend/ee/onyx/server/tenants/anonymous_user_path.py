@@ -14,7 +14,6 @@ def get_anonymous_user_path(tenant_id: str, db_session: Session) -> str | None:
 def modify_anonymous_user_path(
     tenant_id: str, anonymous_user_path: str, db_session: Session
 ) -> None:
-    # Enforce lowercase path at DB operation level
     anonymous_user_path = anonymous_user_path.lower()
 
     upsert_tenant_anonymous_user_path__no_commit(

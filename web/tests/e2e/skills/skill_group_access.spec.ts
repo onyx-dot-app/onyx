@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { createSkill, uniqueSkillName } from "@tests/e2e/utils/skills";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminSkillsPage } from "@tests/e2e/pages/AdminSkillsPage";
@@ -24,7 +24,6 @@ test.describe("skill group access", () => {
       await skills.goto();
       await skills.openSharing(name);
       await skills.setGroupPolicy(groupName, /^Required/);
-      await skills.expectCardText(name, `Groups: ${groupName}: Required`);
 
       await skills.filterByGroup(groupName);
       await skills.expectCardShown(name, true);

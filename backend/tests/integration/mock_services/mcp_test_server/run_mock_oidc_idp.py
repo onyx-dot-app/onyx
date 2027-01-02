@@ -144,7 +144,6 @@ class MockOidc:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         )
-        # code -> {code_challenge, redirect_uri, scope}
         self._codes: dict[str, dict[str, str]] = {}
 
     def validate_client_metadata(self, client_id: str, redirect_uri: str) -> None:
@@ -223,7 +222,6 @@ class MockOidc:
             "client_id": client_id,
             # Okta-style array scopes; JWTVerifier checks `scp`.
             "scp": scopes,
-            # Space-delimited form too, for verifiers that read `scope`.
             "scope": " ".join(scopes),
         }
         return jwt.encode(

@@ -1,0 +1,76 @@
+# Runs the `terraform test` suites of the modules in deployment/terraform.
+# Every suite uses mocked providers, so no job needs cloud credentials.
+name: Terraform Module Tests
+concurrency:
+  group: Terraform-Module-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "deployment/terraform/**"
+      - ".github/workflows/pr-terraform-module-tests.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  terraform-module-tests:
+    name: Terraform Module Tests (${{ matrix.cloud }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [aws, azure, gcp]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # ratchet:hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.16.6"
+          terraform_wrapper: false
+
+      - name: Run terraform test in each module
+        working-directory: deployment/terraform/modules/${{ matrix.cloud }}
+        env:
+          # The modules of one cloud share their providers.
+          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugins
+          TF_IN_AUTOMATION: "true"
+        run: |
+          set -euo pipefail
+          mkdir -p "${TF_PLUGIN_CACHE_DIR}"
+          mapfile -t suites < <(find . -path '*/.terraform' -prune -o -name '*.tftest.hcl' -print | sort)
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo "::error::Found no terraform test suite."
+            exit 1
+          fi
+          # A suite is in the module directory or in its tests directory.
+          mapfile -t modules < <(printf '%s\n' "${suites[@]%/*}" | sed 's|/tests$||' | sort -u)
+          failed=()
+          for module in "${modules[@]}"; do
+            echo "::group::${module}"
+            if ! { terraform -chdir="${module}" init -backend=false -input=false &&
+              terraform -chdir="${module}" test; }; then
+              failed+=("${module}")
+            fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -ne 0 ]; then
+            echo "::error::Failed modules: ${failed[*]}"
+            exit 1
+          fi

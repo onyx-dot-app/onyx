@@ -166,7 +166,7 @@ func TestRunGenerateCompose_errors(t *testing.T) {
 			wantPrefix: "Failed to read docker-compose.yml: ",
 		},
 		{
-			name: "missing embedded source",
+			name: "unreadable embedded source",
 			setup: func(t *testing.T) {
 				root, _ := composeGenerateRepo(t)
 				composeCapture(t, &os.Stdout, func() {
@@ -174,7 +174,11 @@ func TestRunGenerateCompose_errors(t *testing.T) {
 						t.Fatal(err)
 					}
 				})
-				if err := os.Remove(filepath.Join(root, "deployment", "data", "nginx", "run-nginx.sh")); err != nil {
+				source := filepath.Join(root, "deployment", "data", "nginx", "run-nginx.sh")
+				if err := os.Remove(source); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(source, 0o755); err != nil {
 					t.Fatal(err)
 				}
 			},

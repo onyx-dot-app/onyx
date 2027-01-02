@@ -1,4 +1,4 @@
-"""Relays the source-API and adaptive-pool metrics of a spawned indexing
+"""Relays the source-API, adaptive-pool and listing-pause metrics of a spawned indexing
 process to the worker that spawned it.
 
 A docfetching worker runs each connector in a spawned process
@@ -34,12 +34,19 @@ from onyx.server.metrics.adaptive_pool_metrics import (
     ADAPTIVE_POOL_IN_FLIGHT,
     ADAPTIVE_POOL_LIMIT,
 )
+from onyx.server.metrics.listing_backpressure_metrics import (
+    LISTING_BACKPRESSURE_PAUSED_SECONDS,
+    LISTING_BACKPRESSURE_PAUSES,
+)
 from onyx.server.metrics.source_api_metrics import (
     LIMITER_BUDGET,
     LIMITER_CUT_USERS,
     LIMITER_CUTS,
     LIMITER_LOCAL_WAITERS,
+    LIMITER_PAUSED_SECONDS,
+    LIMITER_PAUSES,
     LIMITER_REDIS_WAITERS,
+    LIMITER_UNITS,
     LIMITER_WAIT_SECONDS,
     SOURCE_API_REQUESTS,
 )
@@ -47,7 +54,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The worker sets this for the processes it spawns.
 RELAY_DIR_ENV = "ONYX_CHILD_METRICS_RELAY_DIR"
 RELAY_INTERVAL_SECONDS = 5.0
 # The gauges of a process that wrote no snapshot for this long no longer
@@ -65,8 +71,13 @@ RELAYED_COUNTERS: tuple[Counter, ...] = (
     SOURCE_API_REQUESTS,
     LIMITER_CUTS,
     LIMITER_WAIT_SECONDS,
+    LIMITER_UNITS,
+    LIMITER_PAUSES,
+    LIMITER_PAUSED_SECONDS,
     ADAPTIVE_POOL_CUTS,
     ADAPTIVE_POOL_GROWS,
+    LISTING_BACKPRESSURE_PAUSES,
+    LISTING_BACKPRESSURE_PAUSED_SECONDS,
 )
 RELAYED_GAUGES: tuple[tuple[Gauge, GaugeMerge], ...] = (
     (LIMITER_BUDGET, GaugeMerge.MIN),
@@ -90,7 +101,6 @@ def _samples(metric: Counter | Gauge) -> _Samples:
     samples: _Samples = []
     for family in metric.collect():
         for sample in family.samples:
-            # A counter also has a _created sample.
             if isinstance(metric, Counter) and not sample.name.endswith("_total"):
                 continue
             samples.append((dict(sample.labels), sample.value))
@@ -126,7 +136,6 @@ def _writer_has_ended(file_name: str) -> bool:
     except ProcessLookupError:
         return True
     except PermissionError:
-        # The process exists, and it belongs to another user.
         return False
     return False
 
@@ -193,11 +202,8 @@ class RelayReader:
         self._counters = {_family_name(c): c for c in counters}
         self._gauges = {_family_name(g): (g, merge) for g, merge in gauges}
         self._clock = clock
-        # Snapshot file -> (family, series) -> the count already added.
         self._added: dict[str, dict[tuple[str, tuple], float]] = {}
-        # Snapshot file -> family -> samples, for the processes that run now.
         self._live_gauges: dict[str, dict[str, _Samples]] = {}
-        # Family -> the series that this reader set.
         self._published: dict[str, dict[tuple, _Labels]] = {}
         self._stop = threading.Event()
 

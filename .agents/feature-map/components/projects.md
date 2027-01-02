@@ -12,6 +12,9 @@
 - **A user** creates a project, writes instructions, and adds files. Each chat
   started in the project, or moved into it, gets the instructions and files.
   The user does not upload them again.
+- **The sidebar lists projects** in the order the user gives them: the user
+  drags a project by its row to a new place. Nothing else moves a project,
+  so activity in one does not. A new project comes last.
 - **Small projects** behave as if the files were pasted into every message.
   The default assistant answers from them with no search. A custom agent
   keeps its own search setting.
@@ -64,13 +67,13 @@ prepare_chat_turn                        chat/process_message.py
   resolve_context_user_files             project files and custom agent files, apart
                                          (ContextUserFiles); a file in both is the agent's
   capture_user_file_metadata             db/user_file.py: copies rows before the DB session closes
-  custom prompt                          project + agent instructions, built inline
+  custom prompt                          prompt_utils.combine_chat_instructions
   calculate_reserved_tokens
   extract_context_files                  all-or-nothing fit check, after the session closes
      fits    -> file_texts, image_files  -> project message (context-assembly)
      too big -> use_as_search_filter     -> no file text in the prompt
   determine_search_params                project_id_filter, persona_id_filter, search usage
-create_chat_agent                        chat/execution.py: rejects deep research in a project
+prepare_chat_turn                        chat/process_message.py: refuses the deep_research option in a project
 ```
 
 **The fit check.** `extract_context_files` sums `token_count` for every file
@@ -83,7 +86,10 @@ leaves room for chat history.
 
 **Search usage.** `determine_search_params` sets the filters only when files
 overflow. For the default assistant in a project, search is on when files
-overflow, and off when the files fit or the project has no files. A custom
+overflow, and off when the files fit or the project has no files. In code
+mode the default assistant's project chat always searches its project, so
+its tools stay the same for the whole chat; whether the files fit decides
+only what the prompt carries. A custom
 agent keeps its own search setting. Overflow adds the project and agent
 filters to the agent's own knowledge; it does not add a tool the agent lacks.
 When this policy turns search off, preparation omits a configured and allowed Search preference for
@@ -120,7 +126,7 @@ get tool metadata.
    `chat/files.py:resolve_context_user_files` once. It returns the
    project's files and the custom agent's files apart (a file in both is the
    agent's), and the result feeds prompt loading, the `read_file` id list,
-   the Python tool's file staging and, in a turn with the sandbox, the
+   and, in a turn with the sandbox, the
    background copy into the chat's VM (`chat/files.py:place_chat_files`:
    the chat's attachments/project/ and attachments/agent/, [[code-execution]]). A
    path that collects project or agent files on its own can drop a source or
@@ -167,8 +173,19 @@ get tool metadata.
   a conflict. When the agent replaces the base system prompt, only
   the project instructions go in this message, so the agent text is not sent
   twice.
-- **No deep research in projects.** `chat/execution.py:create_chat_agent`
-  raises for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
+- **Only the user orders the projects.**
+  `user_project.display_priority` holds a project's place, lowest first; null
+  means not placed, and those come last by id
+  (`db/projects.py:get_user_projects`). `PUT /user/projects/order` takes the
+  whole list of ids and writes every place
+  (`set_user_project_order__no_commit`); a project the list leaves out loses
+  its place. In the sidebar, a project row is sortable under
+  `projectOrderDragId` and is also its chat list's drop target under
+  `chatListId` (`web/src/lib/sidebar/chatDrag.tsx`).
+  `chatCollisionDetection` keeps the two drags apart by the dragged id. The
+  list is never sorted by recency.
+- **No deep research in projects.** `chat/process_message.py:prepare_chat_turn`
+  refuses the `deep_research` option for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
   is active.
 
 ---

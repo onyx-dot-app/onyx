@@ -59,11 +59,11 @@ def assert_groups_config_are_editable(
 
 
 def assert_not_shared_with_default_group(
-    db_session: Session, group_ids: Collection[int]
+    db_session: Session, group_ids: Collection[int], *, can_be_public: bool = True
 ) -> None:
     """Keep a default group empty of everything but members, from any resource's own side.
     Basic holds the whole org and Admin every admin, so sharing with one is really "make
-    this public", which every resource already expresses with its own public flag."""
+    this public". A resource with no public flag passes `can_be_public=False`."""
     if not group_ids:
         return
 
@@ -78,7 +78,7 @@ def assert_not_shared_with_default_group(
             OnyxErrorCode.INVALID_INPUT,
             "Cannot share with the default system group(s): "
             + ", ".join(sorted(default_names))
-            + ". Make the resource public instead.",
+            + (". Make the resource public instead." if can_be_public else "."),
         )
 
 

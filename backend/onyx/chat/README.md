@@ -5,6 +5,39 @@ It is highly recommended for all engineers contributing to this flow to be famil
 
 > Note: it is assumed the reader is familiar with the Onyx product and features such as Projects, User files, Citations, etc. 
 
+## Prompt visualizer
+
+From the repository root, start the local developer tool with the backend environment:
+
+```sh
+.venv/bin/uvicorn scripts.prompt_visualizer.app:app --app-dir backend --port 8765 --reload --reload-dir backend
+```
+
+Open the [prompt visualizer](http://127.0.0.1:8765).
+
+**Default chat** starts a new conversation for a returning user in a connected workspace. The sample includes indexed documents, a web search provider, and interactive chat with delegation. In **Fixed context**, inspect the user's profile, saved preference for short checklists, and memory about maintaining the release checklist. Select **Conversation → History → Follow-up** to include an earlier exchange.
+
+**Instructions → Firecracker VMs** starts on for Default chat. Switch it off to compare the same request without the sandbox shell, browser, file editing, and artifact tools. The preview builds tool definitions locally.
+
+Switch **Code mode** at any stage to compare the same chat with code mode on or off. The walkthrough starts with it on to match the local development stack. Select **Final model input → Offered tools** to inspect the direct schemas and any functions exposed through code mode.
+
+Open **Sample flows** to explore a chat scenario.
+
+- **Chat setup** includes the default connected workspace, an empty workspace, a workspace with all sample chat tools, a personalized project, and a compacted attachment.
+- **Web research** follows ordinary chat after a web search. Its branches show a generated image, a child result with a citation, and the last cycle.
+- **MCP release lookup** adds five Release desk tools to the full sample chat tool set. Select **Before lookup** to inspect the available tools. Select **After lookup** to see the call and its result. The sample keeps your code mode selection. This coverage sample includes both the Lite file reader and full-deployment internal search. A live deployment offers the tools available in its configuration.
+
+Change **Model input → Provider** to compare the OpenAI and Claude tool shapes.
+Open **Assembly source** to see which lines ran. Select **Copy path link** to share your stage and settings.
+
+The visualizer uses the current checkout's chat builders with sample users, history, skills, files and tool results.
+The Release desk example uses fixed MCP discovery schemas and a sample lookup result.
+The compaction example supplies a sample summary. The final view stops at Onyx's provider message preparation,
+before LiteLLM sends the request. Tool definitions and transport options are separate from the displayed messages.
+
+The fixtures start after tool selection. A live turn also filters tools by integration availability,
+credentials and permissions. Approval and resume, live compaction decisions, and provider retries occur outside the walkthrough.
+
 ## System Prompt
 
 The system prompt is a default prompt that comes packaged with the system. Users can edit the default prompt and it will be persisted in the database.
@@ -20,9 +53,12 @@ the context instead (see "Reminders").
 
 ## Custom Agent Prompt
 
-The custom agent instructions are a separate user message in the fixed preamble, before project files and chronological history.
-They stay in the same position as the conversation grows. If the agent replaces the base system prompt, its system instructions
-use the system-message role; project instructions remain a separate user message.
+The custom agent instructions are a system message in the fixed preamble, after the base prompt, the user information and the
+agent-role block, and before project files and chronological history. They stay in the same position as the conversation grows. If the agent replaces
+the base system prompt, its system instructions come first; project instructions follow as a separate system message.
+
+System messages hold instructions and lead the prompt. Files, the compaction summary and the conversation go in user messages
+after them, because they hold data. Some chat templates, such as Qwen's on vLLM, reject a system message that is not first.
 
 ## How Files are handled
 
@@ -150,9 +186,24 @@ The earlier design kept custom instructions separate from the system prompt beca
 following in prior experiments. It also moved those instructions and project files near each new question to improve attention.
 
 The fixed preamble deliberately revises that placement decision: moving existing blocks breaks exact-prefix caching on each
-user turn. Instructions retain their separate user-message role, and focused reminders remain near generation. Cross-turn
-prefix tests verify stability, but model evaluations must also check instruction following and project-file recall in long chats.
-Do not infer answer quality from cache-hit rates alone.
+user turn. Focused reminders remain near generation. Cross-turn prefix tests verify stability, but model evaluations must also
+check instruction following and project-file recall in long chats. Do not infer answer quality from cache-hit rates alone.
+
+Custom instructions were a user message until December 2026. Live runs of both roles on six GPT-6 and Claude models showed a trade:
+
+- As a system message, models keep the instructions when the user asks to drop them: 67% to 100% of runs, against 11% to 39%.
+- Some models treat a maximum length as less strict when it is in a system message. With 12 limits of 30 to 150 words, GPT-6 Luna
+  stayed within 10% of the limit in 65% of replies, against 97% before, and GPT-6.1 Terra in 83%, against 93%. GPT-6.2 Astra and
+  the Haiku models did not change. The role is the cause: the gap stays when the limit is the only text in the prompt.
+- Word ranges, bullet counts and output formats did not change much.
+
+These fixes for the length limits were tried and not used:
+
+- Separate system messages, a firmer sentence, a generic trailing reminder, and "aim for 70% of the limit" gave little or no gain.
+- A copy of the instructions at the end helped GPT-6.1 Terra, but Claude Haiku 5.5 then missed word ranges.
+- Instructions in a tagged user message that the system prompt gives system authority helped a little, but a user who writes the
+  same tags could replace them on Claude Sonnet 5.5 in half of the runs.
+
 Different LLMs vary in this but some now have a section that cannot be set via the API layer called the "System Prompt" (OpenAI terminology) which contains
 information like the model cutoff date, identity, and some other basic non-changing information. The System prompt described above is in that convention called
 the "Developer Prompt". It seems the distribution of the System Prompt, by which I mean the style of wording and terms used can also affect the behavior. This
@@ -217,7 +268,7 @@ Storage jobs also use independent threads, so a slow save cannot block Stop chec
 Thread startup copies tenant and tracing context. There is no process-wide response admission limit or fixed worker pool.
 
 The shared agent SDK executes each response. `ResponsePresenter` translates accepted run events into chat packets.
-Each response worker constructs its tools and feature agent through `create_chat_agent` in `execution.py`.
+Each response worker constructs its tools through `construct_chat_tools` in `execution.py`. A new response builds its feature agent through `create_chat_agent`. The run store restores the root agent of a resumed response.
 Each `Emitter` adds response identity and model routing. `ChatDelivery` sends packets to the current reader and resumable stream buffer.
 A failed model reports its own error while other comparison responses continue.
 
@@ -266,10 +317,8 @@ The internal constant `CHAT_EXECUTION_TIMEOUT_S` sets the execution deadline to
 until model calls, tools, storage, and delivery drain. A disconnected browser
 only detaches its reader.
 
-`MAX_LLM_CYCLES` (default 30) caps the steps of a chat response. The last step offers
-no tools, so the model must answer. When code mode applies (`CODE_MODE_ENABLED` and at
-least one tool runs inside programs), the cap is `CODE_MODE_MAX_LLM_CYCLES`: a safety
-cap of 100, or `MAX_LLM_CYCLES` when that is higher.
+`MAX_LLM_CYCLES` caps each chat response at 100 steps by default in both modes.
+The final step requires an answer without tool calls.
 
 ## Deploying the shared runtime
 

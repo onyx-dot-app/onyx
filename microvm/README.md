@@ -76,7 +76,8 @@ with `--listen`, on an mTLS TCP listener for the api_server (D2):
 - Both listeners serve the same API.
 
 `Dial(sandbox_id, guest_port, generation)` is a bidirectional stream of byte frames to a vsock port of a
-running VM, for example the app preview (3010). Only the ports in `--dial-ports` (default `3010`) are
+running VM: the app preview (3010) or the browser service relay of the guest daemon (3011, see
+`cmd/guest-daemon/README.md`). Only the ports in `--dial-ports` (default `3010,3011`) are
 allowed (`PORT_NOT_ALLOWED`). Dial always refuses the guest daemon port (`--daemon-port`) with
 `PORT_NOT_ALLOWED`, also if `--dial-ports` names it: use the pass-through. The agent does not start with
 an empty `--dial-ports`. If nothing in the VM accepts the connection, the call fails with
@@ -85,7 +86,8 @@ an empty `--dial-ports`. If nothing in the VM accepts the connection, the call f
 have at most `--dial-max-streams` open Dial streams (default 64); more fail with `DIAL_LIMIT`
 (`RESOURCE_EXHAUSTED`). A failed write to the guest also ends the call with `GUEST_UNREACHABLE`. When the
 client ends its send side, the agent keeps reading until the guest closes, because Firecracker turns a
-host half-close into a full close.
+host half-close into a full close. Dial has no idle timeout: a browser viewer stream can be quiet for
+minutes.
 
 ### Guest daemon pass-through
 
@@ -489,9 +491,15 @@ Every file is root-owned, mode 0644, with one link.
 The agent takes the build output as files: `--rootfs-dir` is a directory with `rootfs.ext4` and
 `manifest.json`. Put it on the data dir file system, so the copy into the template is a reflink.
 
+CI checks the Firecracker and kernel version pins and runs `govulncheck` for Linux x86-64.
+The host agent build checks the pins and stages an untagged image.
+The release audit pulls it by digest, checks for reachable Go vulnerabilities and scans the image and the pins.
+The publisher pulls that digest, checks the agent and disk tools, then tags the checked image.
+Manual runs of `.github/workflows/sandbox-host-agent.yml` use the same audit.
+
 Delivery (`deployment/craft-fc/rootfs/README.md`):
 
-- CI converts `onyxdotapp/craft-runtime:<tag>` with no egress CA and publishes the output as
+- CI converts the runtime by digest without an egress CA and publishes the output as
   `onyxdotapp/craft-fc-artifacts:rootfs-<version>` (files only). An init container of the agent DaemonSet
   copies the two files into `<data-dir>/rootfs/` (Helm `craft.hostAgent.rootfs`). An air-gapped install
   mirrors the image like every other image. The nodes need no Docker and no network.
@@ -689,6 +697,13 @@ patch is logged once per failure streak and tried again; it never blocks VM work
 cordon) before it removes a node. This is a second guard only: the autoscaler removes a node with only
 DaemonSet pods seconds after the taint. Karpenter does not read this annotation.
 
+The guard only keeps nodes. To add nodes for VM demand, the chart value `craft.hostAgent.nodeDemand`
+runs a Deployment of pause pods on the KVM nodes (one per node, required pod anti-affinity, priority
+-1). Every 30 s the heavy worker (`backend/onyx/microvm/node_demand.py`) sets its replicas to
+`clamp(ceil((slots used + headroom) / max_vms), min, max)` over the live nodes that accept new VMs,
+never below the nodes that run VMs, plus one for each pause pod on a node that takes no new VM (stale, or draining with VMs; the worker lists the pause pods). A pending pause pod makes the autoscaler add a node. While a
+registered node's reports stopped, the replicas only go up. The node group maximum is the real cap.
+
 ### Managed drive
 
 Each VM has three managed mounts, each a read-only, noexec ext4 drive: `skills` (`/mnt/skills`),
@@ -704,9 +719,11 @@ with no restart. Firecracker cannot add a drive after boot, so every mount has t
 New drives go after the old ones, so older guest devices do not move. At Create, slot A of each mount
 has the template's empty ext4 placeholder and attach mounts it; slot B is never mounted by attach. A VM
 has only the mounts of its layout that its root drive's guest daemon serves (rootfs manifest
-`managed_mounts`, kept in the template manifest as `guest_mounts`; `TemplateInfo.managed_mounts`); attach
-puts an empty read-only tmpfs on a mount with no drive. A swap of another mount fails with
-`MANAGED_SWAP_UNSUPPORTED`. An image is not tied to a mount: `SwapManaged` names the mount
+`managed_mounts`, kept in the template manifest as `guest_mounts`; `TemplateInfo.managed_mounts`). A root
+drive that lists no managed mounts serves `skills` only. The current root drive serves `user-uploads` and
+`spaces`: skills go to the guest daemon's skills folder (`InstallSkill`), and the `skills` drives stay
+unmounted. Attach puts an empty read-only tmpfs on a mount with no drive. A swap of another
+mount fails with `MANAGED_SWAP_UNSUPPORTED`. An image is not tied to a mount: `SwapManaged` names the mount
 (`mount`, default `skills`).
 
 **Images.** `PutManagedImage` streams a zip (first message: SHA256 and size; then data, at most 4 MiB per
@@ -807,14 +824,27 @@ go mod tidy
 ## Tests
 
 - Unit tests: `go test -race ./...`. They use a fake VMM and run in CI.
-- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/sandbox`
+- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/craft-runtime`
   + `internal/kvmtest/testdata/kit`: `fc-init` and the prototype guest agent `fc-agent.py`) and the
   pinned guest kernel. The egress and pass-through tests use the proxy harness in
   `internal/kvmtest/testdata/harness`.
 - `check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE` (as root) prepares a host and runs them: the data
-  dir, the root drives, the agent image, then one test at a time. CI
-  (`.github/workflows/craft-fc-host-agent-kvm.yml`, nested KVM `m8i.2xlarge`) runs the smoke lane on pull
-  requests and the full lane nightly and on release tags. `TestSavesKVM` skips there (no S3 bucket).
+  dir, the root drives, the agent image, then one test at a time.
+- [Sandbox Host Agent KVM Tests](../.github/workflows/pr-sandbox-host-agent-kvm-tests.yml) runs on
+  a nested KVM host (`m8i.2xlarge`). Pull requests that change the KVM tests, the workflow,
+  Firecracker artifacts, root drive, egress, managed drives, templates, or the Python
+  registry, API or proxy run the full suite alongside the smoke tests.
+  Only the smoke tests count toward `sandbox-required`. Other changes under `microvm/`
+  run the smoke tests. Documentation-only changes skip both.
+  The full suite also runs nightly and on `v*.*.*` tags. Manual runs can select either suite.
+  Smoke tests use one host. The full suite runs four groups on separate hosts.
+  `kit` runs the VM count limit test. Outside pull requests it also runs the smoke tests.
+  `proxy` covers network access,
+  saves and root drive delivery. `template` covers template builds, managed drives
+  and out-of-memory handling. `admission` fills host memory to test VM admission.
+  Set `KVM_SHARD` to a group name to run it locally with the full lane.
+  Without this variable, the script runs the selected lane on one host.
+  `TestSavesKVM` skips in CI because it needs an S3 bucket.
 
 ```bash
 GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kvmtest

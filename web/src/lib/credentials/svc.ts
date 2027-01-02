@@ -77,15 +77,6 @@ export async function deleteCredential<T>(
   });
 }
 
-export async function forceDeleteCredential<T>(credentialId: number) {
-  return await fetch(`/api/manage/credential/force/${credentialId}`, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
-}
-
 /** The settings of a new connector-credential pair, as the backend reads them. */
 export function credentialPairMetadata(
   name: string,
@@ -100,13 +91,11 @@ export function credentialPairMetadata(
   return {
     name,
     access_type: accessType !== undefined ? accessType : "public",
-    // The backend takes one or the other: plain `groups` are Editors.
     ...(manageAccess !== undefined
       ? { groups: [], manage_access: manageAccess }
-      : { groups: groups || null }),
+      : { groups: groups ?? [] }),
     auto_sync_options: autoSyncOptions || null,
     processing_mode: processingMode || "REGULAR",
-    // Left out, a private connector gives data access to its groups.
     ...(dataAccess !== undefined && { data_access: dataAccess }),
   };
 }
@@ -205,8 +194,6 @@ export function updateCredentialSharing(
 
 const PRIVATE_KEY_FIELD_KEY = "private_key";
 
-// Localized message builders. Callers inside components pass translated
-// strings. The English defaults cover call sites that pass no messages.
 interface SubmitCredentialMessages {
   success: () => string;
   error: (detail: string) => string;

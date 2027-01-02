@@ -9,9 +9,11 @@ from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.bundle import (
     compute_bundle_manifest,
     custom_bundle_contents_from_stored,
+    diff_file_manifests,
     inspect_custom_bundle,
 )
 from onyx.skills.content import read_builtin_skill_instructions
+from onyx.skills.models import PluginFileEntry
 
 
 def _build_zip(entries: list[tuple[str, bytes]]) -> bytes:
@@ -70,3 +72,28 @@ def test_stored_contents_match_the_bundle() -> None:
     assert from_db == inspect_custom_bundle(zip_bytes)
     assert from_db.instructions_markdown == "# Instructions\n\nDo it."
     assert [entry.path for entry in from_db.files] == ["refs/b.md", "scripts/run.py"]
+
+
+def test_file_changes_compare_hashes_by_path() -> None:
+    def entry(path: str, sha: str, size: int = 1) -> PluginFileEntry:
+        return PluginFileEntry(path=path, size=size, sha256=sha)
+
+    old = [
+        entry("SKILL.md", "s1"),
+        entry("kept", "k"),
+        entry("edited", "e1"),
+        entry("gone", "g", 7),
+        entry("__MACOSX/x", "m"),
+    ]
+    new = [
+        entry("SKILL.md", "s2"),
+        entry("kept", "k"),
+        entry("edited", "e2", 3),
+        entry("new/file.py", "n", 4),
+    ]
+    assert [(c.path, c.status, c.size) for c in diff_file_manifests(old, new)] == [
+        ("SKILL.md", "modified", 1),
+        ("edited", "modified", 3),
+        ("gone", "removed", 7),
+        ("new/file.py", "added", 4),
+    ]

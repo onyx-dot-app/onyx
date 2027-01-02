@@ -46,6 +46,7 @@ from onyx.microvm.registry import (
     get_sandbox_placement,
     touch_sandbox_placement,
 )
+from onyx.server.features.sandbox.fair_use import is_idle_for_tenant
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -115,7 +116,6 @@ class VmStopOutcome(str, Enum):
     KEPT_NO_CHECKPOINT = "kept_no_checkpoint"
     # The node did not answer; nothing changed.
     NODE_UNREACHABLE = "node_unreachable"
-    # Another placement, stop or reconcile holds the sandbox lock.
     LOCKED = "locked"
 
 
@@ -272,7 +272,6 @@ def stop_sandbox_vm(
                 renew_lease=renew_lease,
             ):
                 return VmStopOutcome.KEPT_NO_CHECKPOINT
-            # The checkpoint can take a while: check liveness again.
             lock.extend(60)
             vm = _live_instance(
                 client_factory, node.address, sandbox_id, placement.generation
@@ -313,11 +312,6 @@ def stop_sandbox_vm(
         return VmStopOutcome.STOPPED
 
 
-def is_vm_idle(last_active: int, now: int) -> bool:
-    """P4: no activity in the record for the idle timeout."""
-    return now - last_active >= SANDBOX_FC_IDLE_TIMEOUT_SECONDS
-
-
 def evict_idle_sandbox_vm(
     shared_cache: CacheBackend,
     tenant_cache: CacheBackend,
@@ -335,7 +329,11 @@ def evict_idle_sandbox_vm(
     runs in it (P7). Without checkpoint support it decides and keeps the VM.
     On a draining node every VM counts as idle, so each is saved and stopped
     once nothing runs in it; the next wake places it on another node."""
-    if not draining and not is_vm_idle(last_active, now):
+    # P4: no activity in the record for the idle timeout (shorter for a
+    # non-paying sandbox under the fair-use limits).
+    if not draining and not is_idle_for_tenant(
+        tenant_id, sandbox_id, now - last_active, SANDBOX_FC_IDLE_TIMEOUT_SECONDS
+    ):
         return VmStopOutcome.NOT_IDLE
     if not checkpointer.supported:
         return VmStopOutcome.KEPT_NO_CHECKPOINT

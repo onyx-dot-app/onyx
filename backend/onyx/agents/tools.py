@@ -45,6 +45,16 @@ class InputMode(str, Enum):
     RESULT = "result"
 
 
+class InputKind(str, Enum):
+    """What answers a `RESULT` request and what the answer does."""
+
+    # The answer's result is the call's result: a question of the model.
+    QUESTION = "question"
+    # A form that a call opened while it ran (`InputRequests.ask`); the
+    # answer continues the call with its tool's `resume_with_input`.
+    FORM = "form"
+
+
 class InputDecision(str, Enum):
     APPROVE = "approve"
     DENY = "deny"
@@ -61,8 +71,19 @@ class PendingToolInput(BaseModel):
     # The run's ToolApprovals opened the request; only that owner answers or
     # withdraws it. The runtime sets it.
     approval: bool = False
-    # How the requester names the action, for display.
     display_name: str | None = None
+    # What the requester shows of the call; None shows the call's arguments.
+    display_arguments: dict[str, JsonValue] | None = None
+    app_name: str | None = None
+    can_approve_for_chat: bool = True
+    # Why the requester asks, for display: a plugin hook's reason.
+    reason: str | None = None
+    # For the request of a call that a tool makes for the model
+    # (`NestedInputRequest.nested_call`): the call's arguments are the result
+    # of its tool's `prepare_arguments`, so an approved call runs with them
+    # as they are. The runtime sets it.
+    arguments_prepared: bool = False
+    input_kind: InputKind = InputKind.QUESTION
 
 
 class HumanToolAnswer(BaseModel):
@@ -217,9 +238,17 @@ class NestedCallGate(Protocol):
     hook or the approval gate raises.
     """
 
-    def decide(self, call: ToolCall) -> ToolResult | NestedInputRequest | None:
+    @property
+    def run_id(self) -> str:
+        """The run whose calls the gate decides."""
+        ...
+
+    def decide(
+        self, call: ToolCall, *, arguments_prepared: bool = False
+    ) -> ToolResult | NestedInputRequest | None:
         """A result that replaces the call, a request that the call waits for,
-        or None to run it."""
+        or None to run it. `arguments_prepared`: the call's arguments are the
+        result of its tool's `prepare_arguments`; the request keeps this."""
         ...
 
     def withdraw(self, request: NestedInputRequest) -> None:
@@ -228,11 +257,35 @@ class NestedCallGate(Protocol):
         ...
 
 
+class InputRequests(Protocol):
+    """Opens the requests that a call makes while it runs, such as an MCP
+    server's form, through the run's `ToolApprovals`. A request is open at
+    once; the call returns it in a `NestedInputWait`, and the answer
+    continues the call with its tool's `resume_with_input`."""
+
+    def ask(
+        self,
+        request: BaseModel,
+        *,
+        nested_call: ToolCall | None = None,
+        arguments_prepared: bool = False,
+    ) -> NestedInputRequest | ToolResult:
+        """The open request, or the result of a call that cannot wait.
+        `nested_call` is the call that asks when a tool made it for the
+        model, such as a program's call."""
+        ...
+
+    def withdraw(self, request: NestedInputRequest) -> None:
+        """End an open request whose call stopped waiting without an
+        answer."""
+        ...
+
+
 class ToolInvocation:
     """Tool inputs and runtime services.
 
-    The update callback captures progress before returning; tools may then mutate
-    their local data. Callbacks that retain updates must take an isolated copy.
+    The update callback publishes the progress object itself: the tool must not
+    change it, or an object inside it, afterwards; it sends a new value instead.
     """
 
     def __init__(
@@ -249,14 +302,32 @@ class ToolInvocation:
         trace_metadata: Mapping[str, JsonValue] | None = None,
         nested_calls: NestedCallGate | None = None,
         run_work: "ExecutionWork | None" = None,
+        arguments_prepared: bool = False,
+        in_program: bool = False,
+        input_requests: InputRequests | None = None,
+        run_id: str | None = None,
+        approval_id: str | None = None,
     ) -> None:
         self.call_id = call_id
+        # The run that made the call, a program's call included; None outside
+        # a run.
+        self.run_id = run_id
         self.call_index = call_index
+        # A copy of the recorded call's arguments, or a merge of several
+        # calls'; the tool owns it.
         self.arguments = arguments
+        # `arguments` are the result of the tool's `prepare_arguments`, so the
+        # tool does not prepare them again.
+        self.arguments_prepared = arguments_prepared
+        # A code mode program made the call and reads its result as a value.
+        self.in_program = in_program
+        # The request that the user approved for this call; None when the
+        # call waited for no approval. A tool reads the approved card by it.
+        self.approval_id = approval_id
         self.cancellation = cancellation
         self.update = update
-        # The model's view of the conversation, after compaction, without result
-        # details. Read only.
+        # The model's view of the conversation, after compaction: the run's
+        # message objects, tool results with their details. Read only.
         self.messages = messages
         # Every recorded tool result of the conversation before this call, with
         # details and without compaction, oldest first: earlier steps, then this
@@ -268,6 +339,9 @@ class ToolInvocation:
         # Decides the calls that the tool makes for the model, such as a
         # program's tool calls; None when no hook or approval decides calls.
         self.nested_calls = nested_calls
+        # Opens the requests that the call makes while it runs; None outside a
+        # run's tool batch.
+        self.input_requests = input_requests
         # The run's work, which work that outlives this call joins; see
         # "Suspend and accept input" in agents/README.md for how it holds the run.
         self.run_work = run_work
@@ -322,11 +396,31 @@ class AgentTool:
         | None = None,
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
-        approval_required: Collection[str] = (),
-        inner_call_hint: Callable[[str], str | None] | None = None,
+        approval_tool: Callable[[str], object | None] | None = None,
+        # Takes the run's ID, the call's ID, its arguments and the run's
+        # cancellation.
+        prepare_arguments: Callable[
+            [str, str, dict[str, JsonValue], CancellationSignal],
+            dict[str, JsonValue] | ToolResult,
+        ]
+        | None = None,
+        binding: str | None = None,
     ) -> None:
         self.definition = definition
         self.execute = execute
+        # The identity of what the tool runs that outlives the turn, such as
+        # `integration_action:<id>`; None for a tool that its name names. A
+        # restored step runs a saved call only on a tool with the same
+        # binding, so a name that a later turn gives another action does not
+        # run that action.
+        self.binding = binding
+        # Gives the arguments that a call runs with for the model's
+        # arguments, or the result that replaces the call. The run calls it
+        # before the before_tool_call hook and the user's approval, which
+        # both get its arguments, and saves them, so an approved call runs
+        # with the arguments that the user saw. The model's history keeps
+        # the model's arguments.
+        self.prepare_arguments = prepare_arguments
         self.result_from_children = result_from_children
         # Continues a call that returned NestedInputWait, with the answers to
         # its requests in their order; it does not repeat `execute`.
@@ -342,12 +436,11 @@ class AgentTool:
         self.merge_arguments = merge_arguments
         self.interrupted_result = interrupted_result
         self.display_name = display_name
-        # Names of calls, this tool's own or those it makes for the model, that
-        # wait for the user's approval before they run.
-        self.approval_required = frozenset(approval_required)
-        # For a call of a name that is no offered tool: how to call it through
-        # this tool, when it is one of the tools that this tool's calls make.
-        self.inner_call_hint = inner_call_hint
+        # For a call's name, this tool's own call or one that it makes for the
+        # model: what the run's ToolApprovals asks the user's approval with,
+        # or None for a call that runs without approval. It reads the tool's
+        # current functions, so a function that joins the run is gated too.
+        self.approval_tool = approval_tool
 
     def snapshot(self) -> "AgentTool":
         definition = self.definition.model_copy(deep=True)
@@ -362,8 +455,9 @@ class AgentTool:
             merge_arguments=self.merge_arguments,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=self.approval_required,
-            inner_call_hint=self.inner_call_hint,
+            approval_tool=self.approval_tool,
+            prepare_arguments=self.prepare_arguments,
+            binding=self.binding,
         )
 
     @property

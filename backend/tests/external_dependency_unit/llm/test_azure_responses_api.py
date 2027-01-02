@@ -26,9 +26,8 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.nightly
 
-# Deployment that exists on the shared Azure test resource (the same resource
-# AZURE_API_URL points at; see tests/daily/embedding for its embedding use).
-_CHAT_DEPLOYMENT = "gpt-6-sol"
+# The chat deployment on the test resource identified by AZURE_API_URL.
+_CHAT_DEPLOYMENT = "gpt-6-luna"
 
 # A dated api-version, as admins configure for Azure chat completions. Before
 # the v1-surface fix this routed responses-bridge calls to the legacy surface.
@@ -87,7 +86,7 @@ def test_azure_responses_bridge_targets_v1_surface(
     messages: list[ChatCompletionMessage] = [
         UserMessage(content="Say hello in three words")
     ]
-    response = llm.invoke_raw(messages, max_tokens=32)
+    response = llm.invoke_raw(messages, max_tokens=256)
 
     assert response.choice.message.content
     _assert_v1_surface(urls, _resource_base(test_secrets[TestSecret.AZURE_API_URL]))
@@ -106,7 +105,7 @@ def test_azure_responses_bridge_streams_on_v1_surface(
     ]
     content = "".join(
         chunk.choice.delta.content or ""
-        for chunk in llm.stream_raw(messages, max_tokens=32)
+        for chunk in llm.stream_raw(messages, max_tokens=256)
     )
 
     assert content

@@ -143,7 +143,6 @@ _INTERNAL_HOSTS = [
     "internal.example",
     "imds.example",
     "metadata.google.internal",
-    # Full-width digits and a dot look-alike normalize to 127.0.0.1 under IDNA.
     "１２７.０.０.１",
     "127。0。0。1",
     "127%2E0%2E0%2E1",
@@ -182,7 +181,6 @@ def _tricky_url(draw: st.DrawFn) -> str:
         + draw(st.sampled_from(_PORTS))
         + draw(st.sampled_from(_TAILS))
     )
-    # Junk at any place, as an admin can paste it.
     for _ in range(draw(st.integers(0, 2))):
         at = draw(st.integers(0, len(url)))
         url = url[:at] + draw(st.sampled_from(_JUNK)) + url[at:]

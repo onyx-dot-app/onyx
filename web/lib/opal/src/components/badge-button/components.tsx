@@ -2,7 +2,7 @@
 
 import { Badge, type BadgeProps } from "@opal/components/badge/components";
 import { Tooltip } from "@opal/components/tooltip/components";
-import { Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 
 type BadgeButtonProps = Omit<BadgeProps, "ref"> & {
   onClick: () => void;
@@ -12,7 +12,7 @@ type BadgeButtonProps = Omit<BadgeProps, "ref"> & {
   pressed?: boolean;
 };
 
-/** A static `Badge` in an `Interactive` wrapper: a button, or a filter toggle with `pressed`. */
+/** A static `Badge` in a `Surface`: a button, or a filter toggle with `pressed`. */
 function BadgeButton({
   onClick,
   tooltip,
@@ -21,32 +21,23 @@ function BadgeButton({
   titleColor,
   ...badge
 }: BadgeButtonProps) {
-  // The focus ring follows the pill's corners.
   const container = (
-    <Interactive.Container
-      type="button"
-      size="fit"
-      rounding={size === 6 ? 2 : 1}
-    >
+    <Container type="button" size="fit" rounding={size === 6 ? 2 : 1}>
       <Badge
         {...badge}
         size={size}
         titleColor={pressed ? undefined : titleColor}
       />
-    </Interactive.Container>
+    </Container>
   );
   return (
     <Tooltip tooltip={tooltip} side="top">
       {pressed === undefined ? (
-        <Interactive.Stateless
-          prominence="tertiary"
-          aria-label={tooltip}
-          onClick={onClick}
-        >
+        <Surface prominence="tertiary" aria-label={tooltip} onClick={onClick}>
           {container}
-        </Interactive.Stateless>
+        </Surface>
       ) : (
-        <Interactive.Stateful
+        <Surface
           variant="select-light"
           state={pressed ? "selected" : "empty"}
           aria-label={tooltip}
@@ -54,7 +45,7 @@ function BadgeButton({
           onClick={onClick}
         >
           {container}
-        </Interactive.Stateful>
+        </Surface>
       )}
     </Tooltip>
   );

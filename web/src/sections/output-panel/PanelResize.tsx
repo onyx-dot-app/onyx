@@ -25,7 +25,6 @@ import {
 
 interface ResizeGesture {
   pointerId: number;
-  // Where the press began, and the pointer's last known position
   startX: number;
   clientX: number;
   proportion: number;
@@ -33,14 +32,11 @@ interface ResizeGesture {
 }
 
 interface UsePanelResizeOptions {
-  // The workspace that the panel shares with the chat
   workspaceRef: RefObject<HTMLElement | null>;
   workspaceWidth: number;
   // The panel's medium width now, within the limits
   mediumWidth: number;
-  // Saves a new proportion, when the drag or key press ends
   onResize: (proportion: number) => void;
-  // A change cancels a drag in progress (a size or layout change)
   resetKey: string;
 }
 
@@ -125,7 +121,6 @@ function usePanelResize({
   }
 
   return {
-    // The drag's proportion while it runs, else null
     previewProportion,
     dragging,
     handleProps: {
@@ -183,7 +178,6 @@ interface PanelResizeHandleProps {
   mediumWidth: number;
   // Shown and focusable only while the panel is open at medium size
   active: boolean;
-  // The handle's distance from the workspace's end edge
   insetInlineEnd: string;
   transitions: boolean;
   handleProps: ReturnType<typeof usePanelResize>["handleProps"];
@@ -214,7 +208,11 @@ export function PanelResizeHandle({
       )}
       aria-valuenow={Math.round(mediumWidth)}
       className={cn(
-        "absolute inset-y-0 z-30 w-2 cursor-col-resize touch-none hover:bg-background-tint-02 focus-visible:bg-background-tint-02 focus-visible:outline focus-visible:outline-1 focus-visible:outline-border-03",
+        // An 8px grab area; only the panel's edge line, at its start, shows
+        // the handle: blue while hovered, held or focused
+        "absolute inset-y-0 z-30 w-2 cursor-col-resize touch-none outline-none",
+        "before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:transition-colors before:duration-150",
+        "hover:before:bg-action-selection-05 active:before:bg-action-selection-05 focus-visible:before:bg-action-selection-05",
         transitions &&
           "transition-[inset-inline-end] duration-180 ease-out motion-reduce:transition-none",
         !active && "invisible pointer-events-none"
@@ -243,7 +241,7 @@ export function PanelSizeButton({
     <Button
       icon={full ? SvgFold : SvgMaximize2}
       prominence="tertiary"
-      size="sm"
+      size="md"
       aria-label={full ? restoreLabel : expandLabel}
       tooltip={full ? restoreLabel : expandLabel}
       onClick={onToggle}
@@ -277,29 +275,20 @@ function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
 }
 
 interface UseOutputPanelWorkspaceOptions {
-  // The workspace that the panel shares with the page
   workspaceRef: RefObject<HTMLElement | null>;
-  // The page beside the panel, inert while the panel covers it
   pageRef: RefObject<HTMLElement | null>;
-  // Takes focus from the page when the panel covers it
   coverFocusRef: RefObject<HTMLElement | null>;
   mode: OutputPanelMode;
-  // The saved share of the workspace at medium size
   proportion: number;
-  // Saves a proportion from a drag or a key press
   onResize: (proportion: number) => void;
-  // Restores a full panel to medium size
   onRestore: () => void;
   // Keeps measuring the workspace while the panel is closed
   measureWhileClosed?: boolean;
-  // The panel's session: a change cancels a drag, whose width belongs to the
-  // session it started in
   sessionId: string | null;
 }
 
 /**
- * The workspace of an output panel beside a page, shared by Craft's workspace
- * and the chat page. It measures the workspace for the panel's width, lets
+ * The workspace of an output panel beside a page. It measures the workspace for the panel's width, lets
  * the user resize the panel, makes the covered page inert and Escape restore
  * a full panel. A narrow workspace has no size button, so Escape does not
  * restore there.
@@ -359,11 +348,8 @@ export function useOutputPanelWorkspace({
 
   return {
     workspaceWidth,
-    // Too narrow for the page and the panel side by side
     narrow: saved.narrow,
-    // The panel covers the page: full size, or a narrow workspace
     covers,
-    // The medium panel's share and width, with a drag's preview
     proportion: shown.proportion,
     mediumWidth: shown.mediumWidth,
     dragging: resize.dragging,

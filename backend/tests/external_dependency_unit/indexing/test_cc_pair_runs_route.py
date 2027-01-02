@@ -288,7 +288,6 @@ def test_errors_filter_keeps_runs_with_open_or_resolved_doc_errors(
 
     unresolved = _runs(db_session, admin, cc_pair, errors=CCPairRunErrors.UNRESOLVED)
     resolved_only = _runs(db_session, admin, cc_pair, errors=CCPairRunErrors.RESOLVED)
-    # The activity panel's errors group: open errors on runs that did not fail.
     not_failed = _runs(
         db_session,
         admin,
@@ -373,7 +372,6 @@ def test_lists_a_model_switch_runs_and_marks_them(db_session: Session) -> None:
             db_session, admin, cc_pair, errors=CCPairRunErrors.UNRESOLVED
         )
 
-        # The retired model's run stays out of the feed.
         assert _order(feed) == [
             (CCPairRunKind.INDEXING, new_model.id),
             (CCPairRunKind.INDEXING, current.id),
@@ -478,7 +476,6 @@ def test_a_newer_run_of_the_kind_supersedes_a_failure(db_session: Session) -> No
     new_doc = _doc_sync(db_session, cc_pair, 4, PermissionSyncStatus.FAILED)
     failed = [CCPairRunStatusGroup.FAILED]
 
-    # The activity panel's failures and resolved groups.
     live = _runs(db_session, admin, cc_pair, status_groups=failed, superseded=False)
     closed = _runs(
         db_session,

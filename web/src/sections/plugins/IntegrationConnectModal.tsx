@@ -3,10 +3,13 @@
 import type { ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, Modal, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
-import { SvgKey } from "@opal/icons";
+import { ContentAction, Section } from "@opal/layouts";
+import { richNodes } from "@opal/utils";
+import { SvgCheckCircle, SvgKey, SvgPlug } from "@opal/icons";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import IntegrationConnectionRow from "@/sections/plugins/IntegrationConnectionRow";
+import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 
 interface IntegrationConnectModalProps {
   integrations: readonly MemberIntegration[];
@@ -23,6 +26,7 @@ export default function IntegrationConnectModal({
   onCloseAutoFocus,
 }: IntegrationConnectModalProps) {
   const t = useTranslations("plugins.chat.connectPrompt");
+  const stateCopy = useIntegrationStateCopy();
   return (
     <Modal open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content
@@ -38,14 +42,32 @@ export default function IntegrationConnectModal({
         />
         <Modal.Body padding={4} gap={3} alignItems="stretch">
           <Section gap={2} alignItems="stretch" height="auto">
-            {integrations.map((integration) => (
-              <Card key={integration.id} padding={1} border="solid">
-                <IntegrationConnectionRow
-                  integration={integration}
-                  returnPath={returnPath}
-                />
-              </Card>
-            ))}
+            {integrations.map((integration) => {
+              const { access } = integration;
+              const connected = access.state === "connected";
+              return (
+                <Card key={integration.id} padding={3} border="solid">
+                  <ContentAction
+                    icon={connected ? SvgCheckCircle : SvgPlug}
+                    color={connected ? "success" : "default"}
+                    title={integration.name}
+                    description={
+                      stateCopy.memberReason(access) === null
+                        ? stateCopy.memberLabel(access.state)
+                        : richNodes(<MemberReasonText access={access} />)
+                    }
+                    padding={0}
+                    rightChildren={
+                      <IntegrationConnectButton
+                        integration={integration}
+                        returnPath={returnPath}
+                        hideReason
+                      />
+                    }
+                  />
+                </Card>
+              );
+            })}
           </Section>
           <Text font="secondary-body" color="text-03">
             {t("hint")}

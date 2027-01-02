@@ -1,24 +1,28 @@
 from datetime import datetime, timezone
+from typing import Any
 
-from sqlalchemy import and_, delete, exists, func, select, update
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import exists, select, update
+from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DEFAULT_PRUNING_FREQ
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.event_inbox.source_registry import webhook_source_for
 from onyx.connectors.event_inbox.sources import load_event_sources
 from onyx.connectors.models import InputType
-from onyx.db.enums import IndexingMode
+from onyx.db.enums import (
+    CCPairRole,
+    ConnectorCredentialPairStatus,
+    IndexingMode,
+    PairingMode,
+)
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
     FederatedConnector,
-    IndexAttempt,
-    UserGroup__ConnectorCredentialPair,
+    User,
 )
 from onyx.server.documents.models import ConnectorBase, ObjectCreationIdResponse
-from onyx.server.models import StatusResponse
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -117,19 +121,6 @@ def discard_connector_if_unpaired(db_session: Session, connector_id: int) -> boo
         )
         db_session.rollback()
         return False
-
-
-def fetch_ingestion_connector_by_name(
-    connector_name: str, db_session: Session
-) -> Connector | None:
-    stmt = (
-        select(Connector)
-        .where(Connector.name == connector_name)
-        .where(Connector.source == DocumentSource.INGESTION_API)
-    )
-    result = db_session.execute(stmt)
-    connector = result.scalar_one_or_none()
-    return connector
 
 
 def create_connector(
@@ -232,40 +223,125 @@ def set_connector_check_frequency(
     db_session.commit()
 
 
+def fetch_template_names_for_integration(
+    db_session: Session, integration_id: int
+) -> list[str]:
+    """The personal index templates on the integration, deleted ones too:
+    their row stays until their last pair is gone."""
+    return list(
+        db_session.scalars(
+            select(Connector.name)
+            .where(
+                Connector.integration_id == integration_id,
+                Connector.pairing_mode == PairingMode.PER_USER,
+            )
+            .order_by(Connector.id)
+        )
+    )
+
+
+def write_template_settings__no_commit(
+    connector: Connector,
+    *,
+    connector_specific_config: dict[str, Any],
+    indexing_start: datetime | None,
+    name: str,
+    refresh_freq: int | None,
+    prune_freq: int | None,
+    check_freq: int | None,
+) -> None:
+    """Writes an edited template. Every user pair reads these values from the
+    one connector row.
+
+    Raises:
+        ValueError: A frequency is below its minimum.
+    """
+    connector.name = name
+    connector.connector_specific_config = connector_specific_config
+    connector.indexing_start = (
+        indexing_start.astimezone(timezone.utc).replace(tzinfo=None)
+        if indexing_start is not None
+        else None
+    )
+    connector.refresh_freq = refresh_freq
+    connector.prune_freq = prune_freq
+    connector.check_freq = check_freq
+    connector.validate_refresh_freq()
+    connector.validate_prune_freq()
+    connector.validate_check_freq()
+
+
+def fetch_template(
+    db_session: Session, connector_id: int, *, for_update: bool = False
+) -> Connector | None:
+    """The template, also when an admin deleted it. None when the connector
+    does not exist or is not a template. ``for_update`` row-locks it: connect,
+    template delete and settings changes take this lock, so a delete never
+    misses a pair that a connect creates."""
+    stmt = select(Connector).where(
+        Connector.id == connector_id,
+        Connector.pairing_mode == PairingMode.PER_USER,
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db_session.scalars(stmt).one_or_none()
+
+
+def fetch_live_template_pairs(
+    db_session: Session, connector_id: int
+) -> list[ConnectorCredentialPair]:
+    """The template's live user pairs: ACTIVE pairs that are not in an error
+    state first, the most recently indexed first. A template edit validates
+    on the first few, so one user's broken sign-in rarely decides it."""
+    healthy_first = (
+        (ConnectorCredentialPair.status == ConnectorCredentialPairStatus.ACTIVE)
+        & ~ConnectorCredentialPair.in_repeated_error_state
+    ).desc()
+    return list(
+        db_session.scalars(
+            select(ConnectorCredentialPair)
+            .where(
+                ConnectorCredentialPair.connector_id == connector_id,
+                ConnectorCredentialPair.role == CCPairRole.USER,
+                ConnectorCredentialPair.status
+                != ConnectorCredentialPairStatus.DELETING,
+            )
+            .order_by(
+                healthy_first,
+                ConnectorCredentialPair.last_successful_index_time.desc().nulls_last(),
+                ConnectorCredentialPair.id,
+            )
+        )
+    )
+
+
+def rename_template_user_pairs__no_commit(
+    db_session: Session, connector_id: int, template_name: str
+) -> None:
+    """Names each live user pair after the template and its user. A
+    DELETING pair keeps its name: the edit does not lock it, and the deletion
+    task holds its row."""
+    rows = db_session.execute(
+        select(ConnectorCredentialPair, User.email)  # ty: ignore[no-matching-overload]
+        .outerjoin(User, User.id == ConnectorCredentialPair.creator_id)
+        .where(
+            ConnectorCredentialPair.connector_id == connector_id,
+            ConnectorCredentialPair.role == CCPairRole.USER,
+            ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+        )
+    ).all()
+    for cc_pair, email in rows:
+        cc_pair.name = user_pair_name(template_name, email)
+
+
+def user_pair_name(template_name: str, user_email: str | None) -> str:
+    return f"{template_name} ({user_email})" if user_email else template_name
+
+
 def delete_connector_row__no_commit(db_session: Session, connector: Connector) -> None:
     """Marks the connector for deletion and nothing else. The caller has
     already removed what depends on it."""
     db_session.delete(connector)
-
-
-def delete_connector(
-    db_session: Session,
-    connector_id: int,
-) -> StatusResponse[int]:
-    """Only used in special cases (e.g. a connector is in a bad state and we need to delete it).
-    Be VERY careful using this, as it could lead to a bad state if not used correctly.
-    """
-    connector = fetch_connector_by_id(connector_id, db_session)
-    if connector is None:
-        return StatusResponse(
-            success=True, message="Connector was already deleted", data=connector_id
-        )
-
-    # Manage rows have no ON DELETE CASCADE, so the cc-pair delete below
-    # would fail on them.
-    db_session.execute(
-        delete(UserGroup__ConnectorCredentialPair).where(
-            UserGroup__ConnectorCredentialPair.cc_pair_id.in_(
-                select(ConnectorCredentialPair.id).where(
-                    ConnectorCredentialPair.connector_id == connector_id
-                )
-            )
-        )
-    )
-    db_session.delete(connector)
-    return StatusResponse(
-        success=True, message="Connector deleted successfully", data=connector_id
-    )
 
 
 def get_connector_credential_ids(
@@ -279,68 +355,8 @@ def get_connector_credential_ids(
     return [association.credential.id for association in connector.credentials]
 
 
-def fetch_latest_index_attempt_by_connector(
-    db_session: Session,
-    source: DocumentSource | None = None,
-) -> list[IndexAttempt]:
-    latest_index_attempts: list[IndexAttempt] = []
-
-    if source:
-        connectors = fetch_connectors(db_session, sources=[source])
-    else:
-        connectors = fetch_connectors(db_session)
-
-    if not connectors:
-        return []
-
-    for connector in connectors:
-        latest_index_attempt = (
-            db_session.query(IndexAttempt)
-            .join(ConnectorCredentialPair)
-            .filter(ConnectorCredentialPair.connector_id == connector.id)
-            .order_by(IndexAttempt.time_updated.desc())
-            .first()
-        )
-
-        if latest_index_attempt is not None:
-            latest_index_attempts.append(latest_index_attempt)
-
-    return latest_index_attempts
-
-
-def fetch_latest_index_attempts_by_status(
-    db_session: Session,
-) -> list[IndexAttempt]:
-    subquery = (
-        db_session.query(
-            IndexAttempt.connector_credential_pair_id,
-            IndexAttempt.status,
-            func.max(IndexAttempt.time_updated).label("time_updated"),
-        )
-        .group_by(IndexAttempt.connector_credential_pair_id)
-        .group_by(IndexAttempt.status)
-        .subquery()
-    )
-
-    alias = aliased(IndexAttempt, subquery)
-
-    query = db_session.query(IndexAttempt).join(
-        alias,
-        and_(
-            IndexAttempt.connector_credential_pair_id
-            == alias.connector_credential_pair_id,
-            IndexAttempt.status == alias.status,
-            IndexAttempt.time_updated == alias.time_updated,
-        ),
-    )
-
-    return query.all()
-
-
 _INTERNAL_ONLY_SOURCES = {
-    # Used by the ingestion API, not a user-created connector.
     DocumentSource.INGESTION_API,
-    # Backs the user library / build feature, not a connector users filter by.
     DocumentSource.CRAFT_FILE,
 }
 
@@ -395,7 +411,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             db_session.commit()
         return
 
-    # Create a new default connector if it doesn't exist
     connector = Connector(
         id=default_connector_id,
         name="Ingestion API",

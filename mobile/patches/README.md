@@ -31,3 +31,14 @@ SWM link above, re-cut it for the new version (`bun patch metro` → apply the c
 and re-check [metro#330](https://github.com/facebook/metro/issues/330) — if it's fixed in the metro your SDK
 pulls, drop this patch entirely. `src/node-haste/DependencyGraph.js` was byte-identical from 0.84.4 to
 0.84.5, so that re-cut needed no content change.
+
+## `react-native-webview@13.16.1.patch` — Android static HTML
+
+The app loads model-generated HTML. On Android, the library permits navigation if the JavaScript
+callback times out. It can also open a file picker, attach app cookies to downloads, or grant media
+access if the app already has permission. The patch blocks these paths and new windows in native
+code for all `source={{ html }}` views. The initial document loads through `loadDataWithBaseURL`.
+Views that load a URI keep the library defaults.
+
+On upgrade, check that navigation stays blocked when the JavaScript thread is busy. Test file inputs,
+downloads, new windows and media requests on Android before releasing a new native build.

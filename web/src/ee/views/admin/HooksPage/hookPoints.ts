@@ -3,8 +3,6 @@ import type { HookPointMeta } from "@/ee/views/admin/HooksPage/interfaces";
 
 export type HooksTranslate = ReturnType<typeof useTranslations<"admin.hooks">>;
 
-// Backend hook_point ids and their "admin.hooks.points" catalog entries. An id
-// this build does not know (a newer backend) falls back to the API's English.
 const HOOK_POINT_KEYS = {
   document_ingestion: "documentIngestion",
   document_push: "documentPush",

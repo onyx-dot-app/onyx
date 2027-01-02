@@ -1,3 +1,5 @@
+import io
+import json
 import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -11,9 +13,11 @@ import pytest
 import requests
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+from urllib3.response import HTTPResponse
 
 from onyx.db.enums import (
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration_connection import upsert_connection__no_commit
 from onyx.db.models import (
@@ -23,10 +27,31 @@ from onyx.db.models import (
 )
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.connections import ConnectionProblem, ResolvedConnection
+from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.integration_helpers import delete_integrations
+from tests.external_dependency_unit.mcp_test_servers import ConfirmServer, serve_asgi
+from tests.integration.mock_services.mcp_test_server.run_mcp_server_confirm import (
+    ConfirmRound,
+    confirm_app,
+)
 
 TOKEN_URL = "https://auth.example.test/token"
 AUTHORIZE_URL = "https://auth.example.test/authorize"
+
+
+@pytest.fixture
+def confirm_server() -> Generator[ConfirmServer, None, None]:
+    """A server whose tool confirms with forms. It listens on loopback, which
+    only the SSRF level Disabled allows."""
+    rounds: list[ConfirmRound] = []
+    with (
+        patch(
+            "onyx.server.features.mcp.ssrf.get_security_settings",
+            return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),
+        ),
+        serve_asgi(confirm_app(rounds)) as base,
+    ):
+        yield ConfirmServer(f"{base}/mcp", rounds)
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +84,7 @@ def new_oauth_client(
     pkce: bool | None = None,
     registration: dict[str, Any] | None = None,
     scopes: list[str] | None = None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
 ) -> IntegrationOAuthClient:
     """An unsaved OAuth client for the ``oauth_client`` argument of the
     integration factories. A manual client gets test endpoints."""
@@ -72,6 +98,7 @@ def new_oauth_client(
         pkce=pkce,
         registration=registration,
         scopes=scopes,
+        token_endpoint_auth_method=token_endpoint_auth_method,
     )
 
 
@@ -109,11 +136,16 @@ def expect_problem(result: ResolvedConnection | ConnectionProblem) -> Connection
     return result
 
 
-def token_response(body: dict[str, Any], status: int = 200) -> MagicMock:
-    response = MagicMock(spec=requests.Response)
+def token_response(body: dict[str, Any], status: int = 200) -> requests.Response:
+    # A real response: the token request reads a bounded, streamed body.
+    response = requests.Response()
     response.status_code = status
-    response.json.return_value = body
-    response.raise_for_status.return_value = None
+    response.headers["content-type"] = "application/json"
+    response.raw = HTTPResponse(
+        body=io.BytesIO(json.dumps(body).encode()),
+        status=status,
+        preload_content=False,
+    )
     return response
 
 
@@ -140,7 +172,6 @@ class FakeTokenEndpoint:
         # When set, each request waits for this event before it responds.
         self.release: threading.Event | None = None
         self.entered = threading.Event()
-        # Send the body form-encoded, as some MCP servers do.
         self.form_encoded = False
         self.requests: list[httpx.Request] = []
         self._lock = threading.Lock()

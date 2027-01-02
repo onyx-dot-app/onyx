@@ -23,7 +23,7 @@ import pytest
 
 from onyx.access.models import DocumentAccess
 from onyx.access.utils import prefix_user_email
-from onyx.configs.constants import PUBLIC_DOC_PAT
+from onyx.configs.constants import PUBLIC_DOC_PAT, DocumentSource
 from onyx.context.search.models import IndexFilters, InferenceChunk, InferenceSection
 from onyx.db.enums import VectorQuantization
 from onyx.document_index.interfaces import (
@@ -56,11 +56,6 @@ T = TypeVar("T")
 TENANT_ID = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 OWNER = "owner@example.com"
 OTHER_USER = "other@example.com"
-
-
-# ------------------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------------------
 
 
 def _wait_for(
@@ -167,11 +162,6 @@ def _new_index(name: str) -> OpenSearchDocumentIndex:
     return document_index
 
 
-# ------------------------------------------------------------------------------
-# Fixtures
-# ------------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def primary_and_secondary(
     tenant_context: None,  # noqa: ARG001
@@ -229,11 +219,6 @@ def _index_in_both(
     _index(secondary, chunks)
 
 
-# ------------------------------------------------------------------------------
-# Writes and reads
-# ------------------------------------------------------------------------------
-
-
 class TestPairRouting:
     def test_index_writes_the_primary_only(
         self,
@@ -279,11 +264,6 @@ class TestPairRouting:
             assert (
                 _wait_for_chunk_ids(document_index, doc_id, _owner_filters(), []) == []
             )
-
-
-# ------------------------------------------------------------------------------
-# Permission and metadata updates
-# ------------------------------------------------------------------------------
 
 
 class TestPairMetadataUpdates:
@@ -415,11 +395,6 @@ class TestPairMetadataUpdates:
             )
 
 
-# ------------------------------------------------------------------------------
-# Search-result expansion
-# ------------------------------------------------------------------------------
-
-
 class TestSectionExpansion:
     @pytest.mark.parametrize(
         "doc_id",
@@ -434,7 +409,12 @@ class TestSectionExpansion:
         doc_id: str,
     ) -> None:
         doc_id = f"{doc_id}#{uuid.uuid4().hex[:8]}"
-        _index(pair, _chunks(doc_id, 6))
+        chunks = _chunks(doc_id, 6)
+        # A user file has no pair rows by design, so the personal index
+        # re-check in censor_chunks_for_user keeps it without a pair row.
+        for chunk in chunks:
+            chunk.source_document.source = DocumentSource.USER_FILE
+        _index(pair, chunks)
         _wait_for_chunk_ids(pair, doc_id, _owner_filters(), list(range(6)))
         (center,) = pair.id_based_retrieval(
             chunk_requests=[

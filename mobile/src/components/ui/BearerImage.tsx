@@ -6,7 +6,6 @@ import { getBaseUrl } from "@/api/config";
 import { useAuthToken } from "@/hooks/useAuthToken";
 
 interface BearerImageProps {
-  // Bare API path, e.g. "/chat/file/123" or "/persona/1/avatar".
   path: string;
   size: number;
   radius?: number;

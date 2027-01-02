@@ -13,9 +13,9 @@ import { Tier } from "@/lib/tiers/types";
 import { useHookSpecs } from "@/ee/hooks/useHookSpecs";
 import { useHooks } from "@/ee/hooks/useHooks";
 import useFilter from "@/hooks/useFilter";
-import { useCreateModal, useModalClose } from "@opal/components";
+import { useCreateModal, useModalClose, Hoverable } from "@opal/components";
 import { Button, LinkButton, SelectCard, Text } from "@opal/components";
-import { Disabled, Hoverable } from "@opal/core";
+import { Disabled } from "@opal/core";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { Content, ContentIndent, IllustrationContent } from "@opal/layouts";
 import { Modal } from "@opal/components";
@@ -64,10 +64,6 @@ const HOOK_POINT_ICONS: Record<string, IconFunctionComponent> = {
 function getHookPointIcon(hookPoint: string): IconFunctionComponent {
   return HOOK_POINT_ICONS[hookPoint] ?? SvgShareWebhook;
 }
-
-// ---------------------------------------------------------------------------
-// Disconnect confirmation modal
-// ---------------------------------------------------------------------------
 
 interface DisconnectConfirmModalProps {
   hook: HookResponse;
@@ -175,10 +171,6 @@ function DeleteConfirmModal({ hook, onDelete }: DeleteConfirmModalProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Unconnected hook card
-// ---------------------------------------------------------------------------
-
 interface UnconnectedHookCardProps {
   spec: HookPointMeta;
   onConnect: () => void;
@@ -219,10 +211,6 @@ function UnconnectedHookCard({ spec, onConnect }: UnconnectedHookCardProps) {
     </SelectCard>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Connected hook card
-// ---------------------------------------------------------------------------
 
 interface ConnectedHookCardProps {
   hook: HookResponse;
@@ -460,10 +448,6 @@ function ConnectedHookCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function HooksPage() {
   const t = useTranslations("admin.hooks");
   const locale = useLocale();
@@ -580,7 +564,6 @@ export default function HooksPage() {
 
   return (
     <>
-      {/* Create modal */}
       <createModal.Provider>
         {!!connectSpec && (
           <HookFormModal
@@ -594,7 +577,6 @@ export default function HooksPage() {
         )}
       </createModal.Provider>
 
-      {/* Edit modal */}
       <editModal.Provider>
         {!!editHook && (
           <HookFormModal

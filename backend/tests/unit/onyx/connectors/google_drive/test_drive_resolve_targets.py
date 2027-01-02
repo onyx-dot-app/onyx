@@ -89,11 +89,9 @@ def test_listed_targets_convert_without_reindex() -> None:
         f"file-{i}" for i in range(20)
     )
     first_readers = {emails[0] for _, emails in calls}
-    # Reads spread over more than one user.
     assert len(first_readers) > 1
     for _, emails in calls:
         assert set(emails) == {*readers, "lister@example.com", "admin@example.com"}
-        # The listing user, then the admin, are the last fallbacks.
         assert emails[-2:] == ["lister@example.com", "admin@example.com"]
 
 

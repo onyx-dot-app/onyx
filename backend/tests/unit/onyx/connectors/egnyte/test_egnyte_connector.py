@@ -328,7 +328,6 @@ def test_reindex_reads_failed_files_by_id_under_their_folders() -> None:
         ("egnyte-group:/Shared/Sub/a.txt", "id:/Shared/Sub"),
         ("egnyte-group:/Shared/Sub/b.txt", "id:/Shared/Sub"),
     ]
-    # Each folder is listed once for both files.
     assert ops.list_folder_page.call_count == 2
 
 

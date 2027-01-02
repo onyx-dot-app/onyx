@@ -3,15 +3,37 @@
 import { useLayoutEffect, useState } from "react";
 
 /**
+ * Whether the width of the content is more than the width of the box, by the
+ * exact widths. The whole-pixel sizes round: for a box of 185.5px and a text
+ * of 185.9px they are equal, and an ellipsis shows.
+ */
+function cutByLessThanOnePixel(element: HTMLElement): boolean {
+  const range = document.createRange();
+  // An environment with no layout (jsdom) has no exact widths to read.
+  if (typeof range.getBoundingClientRect !== "function") return false;
+  range.selectNodeContents(element);
+  const style = getComputedStyle(element);
+  const room =
+    element.getBoundingClientRect().width -
+    parseFloat(style.paddingLeft) -
+    parseFloat(style.paddingRight) -
+    parseFloat(style.borderLeftWidth) -
+    parseFloat(style.borderRightWidth);
+  return range.getBoundingClientRect().width - room > 0.05;
+}
+
+/**
  * A cut adds at least an ellipsis of width or a hidden line of height. Glyphs
  * on a tight line (a `figure-*` font) poke a few pixels past the line box, and
- * sizes round to whole pixels, so smaller excesses are not overflow.
+ * sizes round to whole pixels, so smaller excesses of height are not overflow.
  */
-function overflows(element: HTMLElement): boolean {
+export function overflows(element: HTMLElement): boolean {
   const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
   const heightSlack = Number.isNaN(lineHeight) ? 1 : lineHeight / 2;
+  const excessWidth = element.scrollWidth - element.clientWidth;
   return (
-    element.scrollWidth - element.clientWidth > 1 ||
+    excessWidth > 1 ||
+    (excessWidth >= 0 && cutByLessThanOnePixel(element)) ||
     element.scrollHeight - element.clientHeight > heightSlack
   );
 }

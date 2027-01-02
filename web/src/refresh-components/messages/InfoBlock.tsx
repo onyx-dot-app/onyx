@@ -13,22 +13,20 @@ export interface InfoBlockProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const InfoBlockInner = React.forwardRef<HTMLDivElement, InfoBlockProps>(
-  (
+  function InfoBlockInner(
     { icon: Icon, title, description, iconClassName, className, ...props },
     ref
-  ) => {
+  ) {
     return (
       <div
         ref={ref}
         className={cn("flex flex-row items-start gap-1", className)}
         {...props}
       >
-        {/* Icon Container */}
         <div className="flex items-center justify-center p-0.5 size-5 shrink-0">
           <Icon className={cn("size-4 stroke-text-02", iconClassName)} />
         </div>
 
-        {/* Text Content */}
         <div className="flex flex-col flex-1 items-stretch min-w-0">
           <Text
             maxLines={1}

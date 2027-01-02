@@ -111,8 +111,6 @@ def test_ladder_strips_reasoning_then_all_best_effort_kwargs() -> None:
             raise _bad_request("temperature is not supported with this model")
         return _SENTINEL
 
-    # gpt-6.1-sol sets both a reasoning kwarg and temperature, exercising the
-    # full three-attempt ladder.
     result = _run(
         _make_llm(model_name="gpt-6.1-sol", model_provider="openai"),
         completion,
@@ -138,7 +136,7 @@ def test_rejected_sampling_params_retry_without_reasoning_tier() -> None:
     # A non-reasoning model sends temperature but no reasoning kwargs, so the
     # ladder has exactly one fallback step.
     result = _run(
-        _make_llm(model_name="gpt-4.1", model_provider="openai"),
+        _make_llm(model_name="gpt-4-turbo", model_provider="openai"),
         completion,
         ReasoningEffort.AUTO,
     )

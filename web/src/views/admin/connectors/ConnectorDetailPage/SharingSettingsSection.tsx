@@ -108,18 +108,17 @@ export default function SharingSettingsSection({
     usesGroups ? SWR_KEYS.ccPairDataAccess(ccPair.id) : null,
     errorHandlingFetcher
   );
-  // Below the Business tier groups do not exist, so neither request is sent
+  // Below the Enterprise tier groups do not exist, so neither request is sent
   // and admins alone manage the pair.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
-  const { data: userGroups } = useUserGroups(businessTier);
-  // Who manages a pair is management data: a reader is refused it.
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const { data: userGroups } = useUserGroups(enterpriseTier);
   const { data: manageRows, error: manageError } = useSWR<
     CCPairManageAccessRow[]
   >(
-    businessTier ? SWR_KEYS.ccPairManageAccess(ccPair.id) : null,
+    enterpriseTier ? SWR_KEYS.ccPairManageAccess(ccPair.id) : null,
     errorHandlingFetcher
   );
-  const manageKnown = !businessTier || manageRows !== undefined;
+  const manageKnown = !enterpriseTier || manageRows !== undefined;
   // The data-access tiles count from the groups list; the manage rows carry their own counts.
   const memberCountOf = (groupId: number): string | undefined => {
     const group = userGroups?.find((candidate) => candidate.id === groupId);
@@ -291,7 +290,6 @@ export default function SharingSettingsSection({
       )}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (

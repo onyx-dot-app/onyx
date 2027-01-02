@@ -8,10 +8,6 @@ import type { TextColor } from "@opal/components/text/components";
 import { Content } from "@opal/layouts";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /** Height on the Tailwind scale: `4` is 1rem, `5` is 1.25rem, `6` is 1.5rem. */
 type BadgeSize = 4 | 5 | 6;
 
@@ -42,6 +38,9 @@ type BadgeProps = {
   /** Height on the Tailwind scale. Default: `4`. */
   size?: BadgeSize;
 
+  /** `"filled"` (default) paints the status tint; `"ghost"` leaves the background transparent at rest. */
+  variant?: "filled" | "ghost";
+
   /**
    * A tooltip on every hover. It replaces the full-title tooltip, so a cut
    * title shows only this. Use it instead of wrapping the badge in a
@@ -49,10 +48,6 @@ type BadgeProps = {
    */
   tooltip?: string | RichStr;
 };
-
-// ---------------------------------------------------------------------------
-// Badge
-// ---------------------------------------------------------------------------
 
 /**
  * A small coloured label: an icon and a title in a tinted pill. The title
@@ -65,18 +60,20 @@ function Badge({
   color = "default",
   titleColor,
   size = 4,
+  variant = "filled",
   tooltip,
   ...rest
 }: BadgeProps) {
   const badge = (
     <div
       {...rest}
-      className={cn("opal-badge", BADGE_COLORS[color].bg)}
+      className={cn(
+        "opal-badge",
+        variant === "filled" && BADGE_COLORS[color].bg
+      )}
       data-size={size}
     >
       <Content
-        // The title font sets the height: a 12px line in the small badge,
-        // 16px in the large one.
         {...(size === 4
           ? { font: "figure-small-value" as const }
           : { font: "secondary-body" as const })}

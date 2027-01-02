@@ -65,7 +65,6 @@ describe("waitForTargetedReindexJobs", () => {
     const outcome = await settle(waitForTargetedReindexJobs([1, 2]));
 
     expect(outcome).toEqual({ finished: true, resolved: 5, still_failing: 1 });
-    // The ended job is not read again.
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 

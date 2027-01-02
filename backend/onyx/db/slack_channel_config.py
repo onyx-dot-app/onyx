@@ -49,7 +49,6 @@ def create_slack_channel_persona(
 
     search_tool = get_builtin_tool(db_session=db_session, tool_type=SearchTool)
 
-    # create/update persona associated with the Slack channel
     persona_name = _build_persona_name(channel_name)
     persona_id_to_update = existing_persona_id
     if persona_id_to_update is None:
@@ -74,7 +73,6 @@ def create_slack_channel_persona(
         document_set_ids=document_set_ids,
         starter_messages=None,
         is_public=True,
-        is_featured=False,
         db_session=db_session,
         commit=False,
     )
@@ -187,7 +185,6 @@ def update_slack_channel_config(
             f"Some or all categories with ids {standard_answer_category_ids} do not exist"
         )
 
-    # update the config
     slack_channel_config.persona_id = persona_id
     slack_channel_config.channel_config = channel_config
     slack_channel_config.standard_answer_categories = list(
@@ -219,8 +216,6 @@ def remove_slack_channel_config(
         existing_persona = db_session.scalar(
             select(Persona).where(Persona.id == existing_persona_id)
         )
-        # if the existing persona was one created just for use with this Slack channel,
-        # then clean it up
         if existing_persona and existing_persona.name.startswith(
             SLACK_BOT_PERSONA_PREFIX
         ):
@@ -279,7 +274,6 @@ def fetch_slack_channel_config_for_channel_or_default(
     if sc_config:
         return sc_config
 
-    # if none found, see if there is a default
     default_sc = db_session.scalar(
         select(SlackChannelConfig)
         .options(joinedload(SlackChannelConfig.persona))

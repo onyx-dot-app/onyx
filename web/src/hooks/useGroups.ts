@@ -75,7 +75,6 @@ export default function useGroups(
     errorHandlingFetcher
   );
 
-  // Every variant: callers that edit members share the page with count readers.
   const refreshGroups = () =>
     mutate(
       (key) =>

@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -9,6 +10,7 @@ from onyx.db.enums import (
     PersonaAccessLevel,
     PersonaSharePermission,
     PersonaSharingStatus,
+    PluginInstallationPolicy,
 )
 from onyx.db.models import (
     Document,
@@ -40,6 +42,8 @@ class PersonaGroupShare(BaseModel):
     group_id: int
     group_name: str
     permission: PersonaSharePermission
+    # Null: the group gets the agent's organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
 
 
 class PersonaOwnerGroupSnapshot(BaseModel):
@@ -50,7 +54,7 @@ class PersonaOwnerGroupSnapshot(BaseModel):
 def _user_shares_from_model(persona: Persona) -> list[PersonaUserShare]:
     return [
         PersonaUserShare(
-            user=MinimalUserSnapshot(id=share.user.id, email=share.user.email),
+            user=MinimalUserSnapshot.from_user_model(share.user),
             permission=share.permission,
         )
         for share in persona.user_shares
@@ -64,6 +68,7 @@ def _group_shares_from_model(persona: Persona) -> list[PersonaGroupShare]:
             group_id=share.user_group_id,
             group_name=share.user_group.name,
             permission=share.permission,
+            installation_policy=share.installation_policy,
         )
         for share in persona.group_shares
         if share.user_group is not None
@@ -133,7 +138,6 @@ class PromptSnapshot(BaseModel):
     system_prompt: str
     task_prompt: str
     datetime_aware: bool
-    # Not including persona info, not needed
 
     @classmethod
     def from_model(cls, persona: Persona) -> "PromptSnapshot":
@@ -151,15 +155,6 @@ class PromptSnapshot(BaseModel):
         )
 
 
-# More minimal request for generating a persona prompt
-class GenerateStarterMessageRequest(BaseModel):
-    name: str
-    description: str
-    instructions: str
-    document_set_ids: list[int]
-    generation_count: int
-
-
 class PersonaUpsertRequest(BaseModel):
     name: str
     description: str
@@ -169,27 +164,23 @@ class PersonaUpsertRequest(BaseModel):
     is_public: bool | None = None
     default_model_configuration_id: int | None = None
     starter_messages: list[StarterMessage] | None = None
-    # For Private Personas, who should be able to access these
     users: list[UUID] | None = None
     groups: list[int] | None = None
-    # Built-in tool ids. An old custom or MCP tool id adds its integration.
-    tool_ids: list[int]
+    # None keeps the stored tools, without checking that each is still
+    # available, so a change of other fields never fails on a tool that an
+    # admin turned off since.
+    tool_ids: list[int] | None = None
     # The integrations of the agent with their action settings. None keeps
     # the current links, except the links of integrations that have an
     # OpenAPI tool or an old MCP tool: tool_ids replaces those, so a link that
     # tool_ids does not select is removed.
     integrations: list[PersonaIntegrationLink] | None = None
     remove_image: bool | None = None
-    uploaded_image_id: str | None = None  # New field for uploaded image
-    icon_name: str | None = (
-        None  # New field that is custom chosen during agent creation/editing
-    )
+    uploaded_image_id: str | None = None
+    icon_name: str | None = None
     search_start_date: datetime | None = None
     label_ids: list[int] | None = None
-    # None preserves the stored value; non-admins can never change it
-    is_featured: bool | None = None
     display_priority: int | None = None
-    # Accept string UUIDs from frontend
     user_file_ids: list[str] | None = None
     # Hierarchy nodes (folders, spaces, channels) attached for scoped search.
     # None leaves the stored attachments alone; [] clears them. Without this a
@@ -199,31 +190,96 @@ class PersonaUpsertRequest(BaseModel):
     # Individual documents attached for scoped search; same None semantics
     document_ids: list[str] | None = None
 
-    # prompt fields
-    system_prompt: str
+    # None keeps the stored prompt; a new agent gets an empty one.
+    system_prompt: str | None
     replace_base_system_prompt: bool = False
-    task_prompt: str
+    task_prompt: str | None
     datetime_aware: bool
+    # None keeps the stored value.
+    allow_delegation: bool | None = None
+
+    @field_validator("integrations")
+    @classmethod
+    def _one_link_for_each_integration(
+        cls, value: list[PersonaIntegrationLink] | None
+    ) -> list[PersonaIntegrationLink] | None:
+        if value is not None:
+            ids = [link.integration_id for link in value]
+            if len(ids) != len(set(ids)):
+                raise ValueError("Each integration can appear only one time.")
+        return value
+
+
+class PersonaPatchRequest(BaseModel):
+    """A change to some fields of an agent. A field that the request does not
+    send keeps its stored value, also one that the sender cannot read, such
+    as a model the sender cannot use. Only the model, the knowledge cutoff
+    date, the conversation starters and the avatar can be sent as null, which
+    clears them."""
+
+    name: str | None = None
+    description: str | None = None
+    system_prompt: str | None = None
+    task_prompt: str | None = None
+    replace_base_system_prompt: bool | None = None
+    starter_messages: list[StarterMessage] | None = None
+    default_model_configuration_id: int | None = None
+    search_start_date: datetime | None = None
+    allow_delegation: bool | None = None
+    document_set_ids: list[int] | None = None
+    user_file_ids: list[str] | None = None
+    hierarchy_node_ids: list[int] | None = None
+    document_ids: list[str] | None = None
+    # Changes to the stored built-in tools and integration links, not lists
+    # to store: a save changes only the tools and the links that the sender
+    # changed, so it does not undo another editor's change to the others.
+    add_tool_ids: list[int] | None = None
+    remove_tool_ids: list[int] | None = None
+    # Links that the sender added or changed; the other stored links stay.
+    set_integrations: list[PersonaIntegrationLink] | None = None
+    remove_integration_ids: list[int] | None = None
+    label_ids: list[int] | None = None
+    uploaded_image_id: str | None = None
+    icon_name: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_only_for_clearable_fields(cls, data: object) -> object:
+        if isinstance(data, dict):
+            nulls = sorted(
+                str(key)
+                for key, value in data.items()
+                if value is None and key not in _CLEARABLE_PATCH_FIELDS
+            )
+            if nulls:
+                raise ValueError(f"These fields cannot be null: {', '.join(nulls)}.")
+        return data
+
+
+_CLEARABLE_PATCH_FIELDS = frozenset(
+    {
+        "default_model_configuration_id",
+        "search_start_date",
+        "starter_messages",
+        "uploaded_image_id",
+        "icon_name",
+    }
+)
 
 
 class MinimalPersonaSnapshot(BaseModel):
     """Minimal persona model optimized for ChatPage.tsx - only includes fields actually used"""
 
-    # Core fields used by ChatPage
     id: int
     name: str
     description: str
-    # Used for retrieval capability checking
     tools: list[ToolSnapshot]
     starter_messages: list[StarterMessage] | None
 
     # only show document sets in the UI that the assistant has access to
     document_sets: list[DocumentSetSummary]
-    # Counts for knowledge sources (used to determine if search tool should be enabled)
     hierarchy_node_count: int
     attached_document_count: int
-    # Unique sources from all knowledge (document sets + hierarchy nodes)
-    # Used to populate source filters in chat
     knowledge_sources: list[DocumentSource]
     default_model_configuration_id: int | None
 
@@ -231,19 +287,26 @@ class MinimalPersonaSnapshot(BaseModel):
     icon_name: str | None
 
     is_public: bool
-    is_listed: bool
+    # Always true, for the CLI and Terraform versions that read it: Onyx no
+    # longer unlists agents.
+    is_listed: Literal[True] = Field(
+        default=True,
+        deprecated="Onyx no longer unlists agents; this is always true.",
+    )
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
 
-    # Used for filtering
     labels: list["PersonaLabelSnapshot"]
 
-    # Used to display ownership
     owner: MinimalUserSnapshot | None
     owner_group: PersonaOwnerGroupSnapshot | None
-    # Computed for the requesting user when the list endpoint provides it
     user_permission: PersonaAccessLevel | None = None
+    # Whether a user or group share, or an owner group, gives other people
+    # the agent (`derive_persona_sharing_status`). Only the owner and editors
+    # see it, since who an agent is shared with is theirs to know; None for
+    # everyone else.
+    is_shared: bool | None = None
     # Per-action affordance map for the requesting user; empty on paths that don't
     # stamp it (fail-closed on the client). List endpoints stamp it so each card
     # doesn't refetch the full agent just to gate its icons.
@@ -258,10 +321,8 @@ class MinimalPersonaSnapshot(BaseModel):
         # explicitly opts in (owner / admin paths). See the DB-layer callers.
         include_owner_email: bool = False,
     ) -> "MinimalPersonaSnapshot":
-        # Collect unique sources from document sets, hierarchy nodes, and attached documents
         sources: set[DocumentSource] = set()
 
-        # Sources from document sets
         for doc_set in persona.document_sets:
             for cc_pair in doc_set.connector_credential_pairs:
                 sources.add(cc_pair.connector.source)
@@ -270,11 +331,9 @@ class MinimalPersonaSnapshot(BaseModel):
                 if non_fed is not None:
                     sources.add(non_fed)
 
-        # Sources from hierarchy nodes
         for node in persona.hierarchy_nodes:
             sources.add(node.source)
 
-        # Sources from attached documents (via their parent hierarchy node)
         for doc in persona.attached_documents:
             if doc.parent_hierarchy_node:
                 sources.add(doc.parent_hierarchy_node.source)
@@ -283,12 +342,11 @@ class MinimalPersonaSnapshot(BaseModel):
             sources.add(DocumentSource.USER_FILE)
 
         return MinimalPersonaSnapshot(
-            # Core fields actually used by ChatPage
             id=persona.id,
             name=persona.name,
             description=persona.description,
             tools=[
-                ToolSnapshot.from_model(tool)
+                ToolSnapshot.from_model(tool, with_headers=False)
                 for tool in persona.tools
                 if should_expose_tool_to_fe(tool)
             ],
@@ -304,9 +362,18 @@ class MinimalPersonaSnapshot(BaseModel):
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
+            is_shared=(
+                bool(
+                    persona.user_shares
+                    or persona.group_shares
+                    or persona.owner_group_id is not None
+                )
+                if user_permission
+                in (PersonaAccessLevel.OWNER, PersonaAccessLevel.EDITOR)
+                else None
+            ),
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             labels=[PersonaLabelSnapshot.from_model(label) for label in persona.labels],
             owner=(
@@ -329,13 +396,17 @@ class PersonaSnapshot(BaseModel):
     name: str
     description: str
     is_public: bool
-    is_listed: bool
+    # Always true, for the CLI and Terraform versions that read it: Onyx no
+    # longer unlists agents.
+    is_listed: Literal[True] = Field(
+        default=True,
+        deprecated="Onyx no longer unlists agents; this is always true.",
+    )
     uploaded_image_id: str | None
     icon_name: str | None
-    # Return string UUIDs to frontend for consistency
     user_file_ids: list[str]
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
     starter_messages: list[StarterMessage] | None
     tools: list[ToolSnapshot]
@@ -350,19 +421,17 @@ class PersonaSnapshot(BaseModel):
     sharing_status: PersonaSharingStatus
     document_sets: list[DocumentSetSummary]
     default_model_configuration_id: int | None = None
-    # Hierarchy nodes attached for scoped search
     hierarchy_nodes: list[HierarchyNodeSnapshot] = Field(default_factory=list)
-    # Individual documents attached for scoped search
     attached_documents: list[AttachedDocumentSnapshot] = Field(default_factory=list)
     # Per-action affordance map for the requesting user, stamped by the endpoint. Empty
     # where unstamped, so the client fails closed. Inherited by FullPersonaSnapshot.
     permissions: dict[str, bool] = Field(default_factory=dict)
 
-    # Embedded prompt fields (no longer separate prompt_ids)
     system_prompt: str | None = None
     replace_base_system_prompt: bool = False
     task_prompt: str | None = None
     datetime_aware: bool = True
+    allow_delegation: bool = False
 
     @classmethod
     def from_model(cls, persona: Persona) -> "PersonaSnapshot":
@@ -371,16 +440,15 @@ class PersonaSnapshot(BaseModel):
             name=persona.name,
             description=persona.description,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
             tools=[
-                ToolSnapshot.from_model(tool)
+                ToolSnapshot.from_model(tool, with_headers=False)
                 for tool in persona.tools
                 if should_expose_tool_to_fe(tool)
             ],
@@ -394,15 +462,12 @@ class PersonaSnapshot(BaseModel):
                 for doc in persona.attached_documents
             ],
             owner=(
-                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                MinimalUserSnapshot.from_user_model(persona.user)
                 if persona.user
                 else None
             ),
             owner_group=_owner_group_from_model(persona),
-            users=[
-                MinimalUserSnapshot(id=user.id, email=user.email)
-                for user in persona.users
-            ],
+            users=[MinimalUserSnapshot.from_user_model(user) for user in persona.users],
             groups=[user_group.id for user_group in persona.groups],
             user_shares=_user_shares_from_model(persona),
             group_shares=_group_shares_from_model(persona),
@@ -417,6 +482,7 @@ class PersonaSnapshot(BaseModel):
             replace_base_system_prompt=persona.replace_base_system_prompt,
             task_prompt=persona.task_prompt,
             datetime_aware=persona.datetime_aware,
+            allow_delegation=persona.allow_delegation,
         )
 
 
@@ -425,7 +491,6 @@ class PersonaSnapshot(BaseModel):
 class FullPersonaSnapshot(PersonaSnapshot):
     search_start_date: datetime | None = None
     integrations: list[PersonaIntegrationSnapshot] = Field(default_factory=list)
-    # Per-requesting-user context, set by the single-persona endpoint
     user_permission: PersonaAccessLevel | None = None
     admin_count: int = 0
     ownership_vacant: bool = False
@@ -446,25 +511,21 @@ class FullPersonaSnapshot(PersonaSnapshot):
             name=persona.name,
             description=persona.description,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
-            users=[
-                MinimalUserSnapshot(id=user.id, email=user.email)
-                for user in persona.users
-            ],
+            users=[MinimalUserSnapshot.from_user_model(user) for user in persona.users],
             groups=[user_group.id for user_group in persona.groups],
             user_shares=_user_shares_from_model(persona),
             group_shares=_group_shares_from_model(persona),
             public_permission=persona.public_permission,
             sharing_status=derive_persona_sharing_status(persona),
             tools=[
-                ToolSnapshot.from_model(tool)
+                ToolSnapshot.from_model(tool, with_headers=False)
                 for tool in persona.tools
                 if should_expose_tool_to_fe(tool)
             ],
@@ -478,7 +539,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
                 for doc in persona.attached_documents
             ],
             owner=(
-                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                MinimalUserSnapshot.from_user_model(persona.user)
                 if persona.user
                 else None
             ),
@@ -493,19 +554,12 @@ class FullPersonaSnapshot(PersonaSnapshot):
             replace_base_system_prompt=persona.replace_base_system_prompt,
             task_prompt=persona.task_prompt,
             datetime_aware=persona.datetime_aware,
+            allow_delegation=persona.allow_delegation,
         )
-
-
-class PromptTemplateResponse(BaseModel):
-    final_prompt_template: str
 
 
 class PersonaSharedNotificationData(BaseModel):
     persona_id: int
-
-
-class ImageGenerationToolStatus(BaseModel):
-    is_available: bool
 
 
 class PersonaLabelCreate(BaseModel):
@@ -534,3 +588,86 @@ class PersonaLabelSnapshot(BaseModel):
             id=label.id,
             name=label.name,
         )
+
+
+class AgentGroupSetting(BaseModel):
+    group_id: int
+    # Null removes the group's setting; the group keeps its share.
+    installation_policy: PluginInstallationPolicy | None
+
+
+class AgentInstallationPolicyRequest(BaseModel):
+    # Null keeps the organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
+    group_settings: list[AgentGroupSetting] = []
+
+
+class AgentPreferenceRequest(BaseModel):
+    enabled: bool
+
+
+class AgentUserState(BaseModel):
+    persona_id: int
+    installation_policy: PluginInstallationPolicy
+    active: bool
+    can_toggle: bool
+
+
+class PersonaUserShareRequest(BaseModel):
+    user_id: UUID
+    permission: PersonaSharePermission
+
+
+class PersonaGroupShareRequest(BaseModel):
+    group_id: int
+    permission: PersonaSharePermission
+
+
+# One request changes at most this many agents.
+AGENT_BULK_MAX = 500
+
+
+class AgentBulkSharing(BaseModel):
+    """An access change for many agents. A missing field leaves it as it is.
+    Shares are added, or change the level of an existing share; other shares
+    stay. Group install settings are set one agent at a time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    installation_policy: PluginInstallationPolicy | None = None
+    is_public: bool | None = None
+    public_permission: PersonaSharePermission | None = None
+    user_shares: list[PersonaUserShareRequest] = []
+    group_shares: list[PersonaGroupShareRequest] = []
+
+
+class AgentBulkShareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["share"]
+    sharing: AgentBulkSharing
+
+
+class AgentBulkActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["delete"]
+
+
+class AgentBulkFailure(BaseModel):
+    persona_id: int
+    detail: str
+
+
+class AgentBulkResponse(BaseModel):
+    succeeded: list[int]
+    failed: list[AgentBulkFailure]
+
+
+class PersonaSeed(PersonaUpsertRequest):
+    """An agent in an EE seed file."""
+
+    # The API sets this through its own route; a seed sets it on the row.
+    installation_policy: PluginInstallationPolicy | None = None

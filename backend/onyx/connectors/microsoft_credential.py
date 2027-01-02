@@ -31,14 +31,12 @@ class MicrosoftCredential(FamilyCredential):
     client_id: str
     directory_id: str
     client_secret: str | None = None
-    # Base64 PFX data and its password, for certificate authentication.
     private_key: str | None = None
     certificate_password: str | None = None
     # "client_secret" or "certificate"; the connectors parse and validate it.
     authentication_method: str | None = None
 
 
-# The fields every source stores under its own prefix.
 _PREFIXED_FIELDS = (
     "client_id",
     "directory_id",
@@ -95,7 +93,6 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
                 f"Keys of another Microsoft source: {', '.join(foreign_keys)}."
             )
         prefixed_keys = {f"{self._key_prefix}_{field}" for field in _PREFIXED_FIELDS}
-        # OneDrive also reads a prefixed authentication method.
         authentication_method = source_json.get(
             _AUTHENTICATION_METHOD_KEY,
             source_json.get(_ONEDRIVE_AUTHENTICATION_METHOD_KEY),
@@ -118,7 +115,6 @@ class MicrosoftCredentialCodec(FamilyCredentialCodec[MicrosoftCredential]):
         )
 
     def from_family(self, family_credential: MicrosoftCredential) -> dict[str, Any]:
-        # Absent stays absent: the connectors read these keys with .get().
         values = family_credential.model_dump(exclude_none=True)
         authentication_method = values.pop("authentication_method", None)
         source_json = {

@@ -207,7 +207,6 @@ def test_a_running_retry_leaves_the_indexing_count_and_bucket_alone(
     assert _ids(feed) == [retry.id, full.id]
     assert feed.status_counts[CCPairRunStatusGroup.RUNNING] == 1
 
-    # It is not the pair's own run: the overview, bucket and latest attempt skip it.
     assert count_pairs_indexing(db_session, [cc_pair.id]) == 0
     rows = get_indexing_connectors(
         page_num=0,
@@ -233,7 +232,6 @@ def test_a_retry_during_a_model_switch_is_listed_once(
     future = make_future_search_settings(db_session)
     made.settings_ids.append(future.id)
     job = made.job()
-    # The job makes one attempt per active search settings.
     current_retry = make_index_attempt(
         db_session, cc_pair, _minutes(0), IndexingStatus.FAILED, mark, job
     )

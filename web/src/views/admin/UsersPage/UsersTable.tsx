@@ -25,19 +25,16 @@ import type {
   StatusFilter,
   StatusCountMap,
 } from "./types";
-import UserAvatar from "@/refresh-components/avatars/UserAvatar";
-import type { User } from "@/lib/types";
-
-// ---------------------------------------------------------------------------
-// Column renderers
-// ---------------------------------------------------------------------------
+import { UserAvatar } from "@/lib/users/components";
+import { getUserName } from "@/lib/users/svc";
 
 function renderNameColumn(email: string, row: UserRow) {
+  const name = getUserName(row);
   return (
     <Content
       font="main-ui-action"
-      title={row.personal_name ?? email}
-      description={row.personal_name ? email : undefined}
+      title={name ?? email}
+      description={name ? email : undefined}
     />
   );
 }
@@ -69,10 +66,6 @@ function renderLastActiveColumn(value: string | null, locale: string) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
-
 interface ColumnLabels {
   name: string;
   groups: string;
@@ -93,15 +86,7 @@ function buildColumns(
       kind: "qualifier",
       content: "icon",
       avatar: true,
-      icon: (row) => {
-        const user = {
-          email: row.email,
-          personalization: row.personal_name
-            ? { name: row.personal_name }
-            : undefined,
-        } as User;
-        return (props) => <UserAvatar user={user} size={props.size} />;
-      },
+      icon: (row) => (props) => <UserAvatar user={row} size={props.size} />,
     },
     {
       kind: "data",
@@ -147,10 +132,6 @@ function buildColumns(
     },
   ];
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 const PAGE_SIZE = 8;
 
@@ -212,7 +193,6 @@ export default function UsersTable({
     [refresh, t, locale]
   );
 
-  // Client-side filtering
   const filteredUsers = useMemo(() => {
     let result = users;
 

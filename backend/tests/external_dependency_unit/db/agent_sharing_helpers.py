@@ -19,7 +19,6 @@ def create_test_persona(
     db_session: Session,
     owner: User | None,
     is_public: bool = False,
-    is_listed: bool = True,
     builtin_persona: bool = False,
     owner_group_id: int | None = None,
     public_permission: PersonaSharePermission = PersonaSharePermission.VIEWER,
@@ -35,7 +34,6 @@ def create_test_persona(
         task_prompt="",
         datetime_aware=True,
         builtin_persona=builtin_persona,
-        is_listed=is_listed,
     )
     db_session.add(persona)
     db_session.commit()
@@ -58,18 +56,15 @@ def share_persona_with_user(
 def create_test_user_group(
     db_session: Session,
     members: list[User],
-    curators: list[User] | None = None,
 ) -> UserGroup:
     group = UserGroup(name=f"agent-sharing-group-{uuid4().hex[:8]}")
     db_session.add(group)
     db_session.flush()
-    curator_ids = {user.id for user in (curators or [])}
     for member in members:
         db_session.add(
             User__UserGroup(
                 user_group_id=group.id,
                 user_id=member.id,
-                is_curator=member.id in curator_ids,
             )
         )
     db_session.commit()

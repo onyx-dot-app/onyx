@@ -11,7 +11,9 @@
 import {
   CODE_MODE_TOOL_TYPE,
   isCodeInterpreterToolType,
+  IMAGE_GENERATION_TOOL_TYPE,
   PacketType,
+  SHOW_WIDGET_TOOL_TYPE,
   StopReason,
   type Packet,
 } from "@/app/app/services/streamingModels";
@@ -37,9 +39,16 @@ function toolStart(packet: Packet): ToolStart | null {
     case PacketType.PYTHON_TOOL_START:
       return { toolType: "python", kind: "execute" };
     case PacketType.TOOL_CALL_ARGUMENT_DELTA:
-      // Streamed code arrives before the Python start packet.
-      return isCodeInterpreterToolType(obj.tool_type)
-        ? { toolType: "python", kind: "execute" }
+      // Streamed code, an image prompt or a visual arrives before its start
+      // packet.
+      if (isCodeInterpreterToolType(obj.tool_type)) {
+        return { toolType: "python", kind: "execute" };
+      }
+      if (obj.tool_type === SHOW_WIDGET_TOOL_TYPE) {
+        return { toolType: "show_widget", kind: "other" };
+      }
+      return obj.tool_type === IMAGE_GENERATION_TOOL_TYPE
+        ? { toolType: "image_generation", kind: "other" }
         : null;
     case PacketType.IMAGE_GENERATION_TOOL_START:
       return { toolType: "image_generation", kind: "other" };
@@ -47,6 +56,10 @@ function toolStart(packet: Packet): ToolStart | null {
       return { toolType: "custom", kind: "other" };
     case PacketType.FILE_READER_START:
       return { toolType: "file_reader", kind: "read" };
+    case PacketType.WIDGET_GUIDE_START:
+      return { toolType: "widget_guide", kind: "read" };
+    case PacketType.SHOW_WIDGET_START:
+      return { toolType: "show_widget", kind: "other" };
     case PacketType.MEMORY_TOOL_START:
       return { toolType: "memory", kind: "edit" };
     case PacketType.DEEP_RESEARCH_PLAN_START:
@@ -160,8 +173,6 @@ export function createChatEventAdapter(): ChatEventAdapter {
     const events = nested ? [] : closeEarlierTurns(turn);
 
     if (nested) {
-      // An agent's nested calls belong on its own page. A code mode
-      // program's nested calls are the timeline's steps.
       if (agentSections.has(section) || !codeModeSections.has(section)) {
         return events;
       }
@@ -224,7 +235,6 @@ export function createChatEventAdapter(): ChatEventAdapter {
             update: {
               sessionUpdate: "tool_call",
               toolCallId,
-              // The step's title comes from its tool type, in the UI's language.
               title: "",
               kind: start.kind,
               status: "in_progress",

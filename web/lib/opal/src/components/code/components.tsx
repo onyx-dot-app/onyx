@@ -2,17 +2,13 @@
 
 import { useState } from "react";
 import type { WithoutStyles } from "@opal/types";
-import { Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/components";
 import { Button } from "@opal/components/buttons/button/components";
 import { copyText } from "@opal/utils";
 import SvgCheck from "@opal/icons/check";
 import SvgCopy from "@opal/icons/copy";
 import "@opal/components/code/styles.css";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface CodeProps extends WithoutStyles<React.HTMLAttributes<HTMLElement>> {
   children: string;
@@ -21,10 +17,6 @@ interface CodeProps extends WithoutStyles<React.HTMLAttributes<HTMLElement>> {
   /** Tinted fill (`background-tint-01`) with no border. @default false */
   tint?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export function Code({
   children,

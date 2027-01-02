@@ -1,20 +1,17 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
 import { StopReason } from "@/app/app/services/streamingModels";
 import {
   FullChatState,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
+} from "@/lib/timeline/chat/message/messageComponents/types";
 import type { TransformedStep } from "@/lib/timeline/chat/transformers";
-import {
-  TimelineRendererComponent,
-  TimelineRendererOutput,
-} from "@/lib/timeline/chat/TimelineRendererComponent";
-import { TimelineStepComposer } from "@/lib/timeline/chat/TimelineStepComposer";
+import { TimelineRendererComponent } from "@/lib/timeline/chat/TimelineRendererComponent";
 import type {
   TimelineEntryStatus,
   TimelineStepPosition,
+  StepNote,
 } from "@/lib/timeline/types";
 
 export interface ChatStepProps {
@@ -24,6 +21,11 @@ export interface ChatStepProps {
   chatState: FullChatState;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
+  /** A short status on the step's row, such as what it waits for. */
+  note?: StepNote;
+  /** The step's title while it waits or stopped: the call's name as its
+   *  request names it. */
+  neutralTitle?: string;
 }
 
 /**
@@ -37,20 +39,9 @@ export const ChatStep = React.memo(function ChatStep({
   chatState,
   stopPacketSeen,
   stopReason,
+  note,
+  neutralTitle,
 }: ChatStepProps) {
-  const renderStep = useCallback(
-    (results: TimelineRendererOutput) => (
-      <TimelineStepComposer
-        results={results}
-        isLastStep={position.isLast}
-        isFirstStep={position.isFirst}
-        collapsible
-        status={status}
-      />
-    ),
-    [position.isFirst, position.isLast, status]
-  );
-
   return (
     <TimelineRendererComponent
       packets={step.packets}
@@ -59,16 +50,17 @@ export const ChatStep = React.memo(function ChatStep({
       animate={!stopPacketSeen}
       stopPacketSeen={stopPacketSeen}
       stopReason={stopReason}
-      // Every step starts closed. The card drops its steps when it closes,
-      // so reopening it closes them all again.
+      // Every step starts closed; the run card keeps its open state.
       defaultExpanded={false}
-      // Every step folds its body away, as in Craft: the renderer always
+      // Every step folds its body away: the renderer always
       // draws its full view, never a compact or masked one.
       renderTypeOverride={RenderType.FULL}
       isLastStep={position.isLast}
-    >
-      {renderStep}
-    </TimelineRendererComponent>
+      stepStatus={status}
+      stepNote={note}
+      stepNeutralTitle={neutralTitle}
+      stepId={step.key}
+    />
   );
 });
 

@@ -11,10 +11,16 @@ const ROW_INSET_REM = 0.8125;
 interface ColumnLabelsProps {
   title: string | RichStr;
   labels: [string | RichStr, string | RichStr];
+  /** A larger, darker title, for lists that share one section. */
+  emphasized?: boolean;
 }
 
 /** The heading of a list of row cards, with the column labels on its grid. */
-export default function ColumnLabels({ title, labels }: ColumnLabelsProps) {
+export default function ColumnLabels({
+  title,
+  labels,
+  emphasized = false,
+}: ColumnLabelsProps) {
   return (
     <Section flexDirection="row" gap={0} width="full" padding={0}>
       <Spacer orientation="horizontal" rem={ROW_INSET_REM} />
@@ -27,7 +33,11 @@ export default function ColumnLabels({ title, labels }: ColumnLabelsProps) {
         padding={0}
       >
         <Section alignItems="start" width="full" padding={0}>
-          <Text font="main-ui-action" color="text-03" as="h3">
+          <Text
+            font={emphasized ? "main-content-emphasis" : "main-ui-action"}
+            color={emphasized ? "text-04" : "text-03"}
+            as="h3"
+          >
             {title}
           </Text>
         </Section>

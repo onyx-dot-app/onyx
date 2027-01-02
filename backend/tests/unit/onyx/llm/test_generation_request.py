@@ -101,7 +101,7 @@ class RecordingProvider(LitellmLLM):
     "model_name,deployment_name,allowed,choice,expected_names,expected_choice",
     [
         ("ordinary", None, None, "auto", ["lookup", "other"], "auto"),
-        ("claude-sonnet-4-5", None, None, "lookup", ["lookup"], "auto"),
+        ("claude-sonnet-4-6", None, None, "lookup", ["lookup"], "auto"),
         ("qwen3", None, None, "lookup", ["lookup"], "auto"),
         ("alias", "glm-5", None, "lookup", ["lookup"], "auto"),
         (
@@ -113,7 +113,7 @@ class RecordingProvider(LitellmLLM):
             "lookup",
         ),
         (
-            "claude-sonnet-4-5",
+            "claude-sonnet-4-6",
             None,
             frozenset({"lookup"}),
             "required",
@@ -132,7 +132,7 @@ class RecordingProvider(LitellmLLM):
         ),
         ("ordinary", None, None, "required", ["lookup", "other"], "required"),
         ("ordinary", None, frozenset(), "none", ["lookup", "other"], "none"),
-        ("claude-sonnet-4-5", None, frozenset(), "none", ["lookup", "other"], "none"),
+        ("claude-sonnet-4-6", None, frozenset(), "none", ["lookup", "other"], "none"),
         ("ordinary", None, frozenset({"other"}), "auto", ["lookup", "other"], "auto"),
     ],
 )
@@ -297,7 +297,7 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         ],
     )
     with patch(
-        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=([], None)
+        "onyx.llm.multi_llm.process_with_prompt_cache", return_value=[]
     ) as prepare_cache:
         provider.invoke(request)
 
@@ -312,7 +312,6 @@ def test_invoke_applies_prompt_cache_to_contiguous_prefix() -> None:
         "later context",
     ]
     assert args["continuation"] is False
-    assert args["with_metadata"] is False
     assert provider.calls[0]["prompt"] == []
 
 
@@ -328,8 +327,8 @@ def test_invoke_skips_prompt_cache_without_a_cacheable_prefix() -> None:
     "model_provider,model_name,expected_system_contents",
     [
         ("hosted_vllm", "Pro", ["shared head\n\nuser info"]),
-        ("openai", "gpt-4o", ["shared head\n\nuser info"]),
-        ("anthropic", "claude-sonnet-4-5", ["shared head", "user info"]),
+        ("openai", "gpt-6-luna", ["shared head\n\nuser info"]),
+        ("anthropic", "claude-sonnet-4-6", ["shared head", "user info"]),
     ],
 )
 def test_invoke_merges_leading_system_messages_unless_cached_separately(
@@ -367,12 +366,12 @@ def test_serialize_request_reenables_formatting_for_openai_reasoning_models() ->
     assert cacheable_prefix == 0
     assert messages[0] == ProviderSystemMessage(content=CODE_BLOCK_MARKDOWN + "first")
     assert messages[1] == ProviderSystemMessage(content="second")
-    unchanged, _ = serialize_request(request, _config(model_name="gpt-4o"))
+    unchanged, _ = serialize_request(request, _config(model_name="gpt-6-luna"))
     assert unchanged[0] == ProviderSystemMessage(content="first")
 
 
-def test_serialize_request_flattens_tool_history_for_ollama() -> None:
-    request = GenerationRequest(
+def _tool_history_request() -> GenerationRequest:
+    return GenerationRequest(
         messages=[
             AssistantMessage(
                 content=[
@@ -384,8 +383,13 @@ def test_serialize_request_flattens_tool_history_for_ollama() -> None:
         ]
     )
 
+
+def test_serialize_request_flattens_tool_history_for_mistral_on_ollama() -> None:
     messages, _ = serialize_request(
-        request, _config(model_provider=LlmProviderNames.OLLAMA_CHAT)
+        _tool_history_request(),
+        _config(
+            model_provider=LlmProviderNames.OLLAMA_CHAT, model_name="mistral-small"
+        ),
     )
 
     assert messages == [
@@ -394,6 +398,20 @@ def test_serialize_request_flattens_tool_history_for_ollama() -> None:
         ),
         ProviderUserMessage(content="[Tool Result] id=call-1\nfound"),
     ]
+
+
+def test_serialize_request_keeps_tool_messages_for_other_ollama_models() -> None:
+    """A model that reads its earlier calls as text writes the next one as text."""
+    request = _tool_history_request()
+
+    messages, _ = serialize_request(
+        request,
+        _config(model_provider=LlmProviderNames.OLLAMA_CHAT, model_name="gpt-oss:20b"),
+    )
+    expected, _ = serialize_request(request, _config())
+
+    assert messages == expected
+    assert not any("[Tool Call]" in str(message.content) for message in messages)
 
 
 class StructuredToolArguments(BaseModel):
@@ -638,7 +656,7 @@ def test_bare_argument_recovery_uses_allowed_tools_without_changing_semantic_cho
 ):
     provider = RecordingProvider(
         _response(Message(content='{"query":"Onyx"}')),
-        config=_config(model_name="claude-sonnet-4-5"),
+        config=_config(model_name="claude-sonnet-4-6"),
     )
     request = GenerationRequest(
         tools=[

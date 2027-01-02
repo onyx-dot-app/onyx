@@ -33,12 +33,12 @@ from ee.onyx.server.billing.billing_cache import (
     invalidate_billing_cache as invalidate_indexing_trial_cache,
 )
 from ee.onyx.server.billing.models import (
+    SELF_SERVE_CLOSED_DETAIL,
     BillingInformationResponse,
     CreateCheckoutSessionRequest,
     CreateCheckoutSessionResponse,
     CreateCustomerPortalSessionRequest,
     CreateCustomerPortalSessionResponse,
-    EndTrialResponse,
     SeatUpdateRequest,
     SeatUpdateResponse,
     StripePublishableKeyResponse,
@@ -50,12 +50,11 @@ from ee.onyx.server.billing.service import (
 from ee.onyx.server.billing.service import (
     create_customer_portal_session as create_portal_service,
 )
-from ee.onyx.server.billing.service import end_trial as end_trial_service
 from ee.onyx.server.billing.service import (
     get_billing_information as get_billing_service,
 )
 from ee.onyx.server.billing.service import update_seat_count as update_seat_service
-from ee.onyx.utils.license import clear_claim_cooldown
+from ee.onyx.utils.license import clear_claim_cooldown, verify_license_signature
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
@@ -124,7 +123,6 @@ def _open_billing_circuit() -> None:
             "1",
             ex=BILLING_CIRCUIT_BREAKER_TTL_SECONDS,
         )
-        # Verify it was set
         exists = cache.exists(BILLING_CIRCUIT_BREAKER_KEY)
         logger.warning(
             "Billing circuit breaker opened (TTL=%ss, verified=%s). Stripe billing requests are disabled until manually reset.",
@@ -161,6 +159,18 @@ def _get_license_data(db_session: Session) -> str | None:
     return license_data
 
 
+def _names_a_tenant(license_data: str | None) -> bool:
+    """True for a signed license that names a tenant. Expiry is not checked:
+    renewal is for a lapsed license."""
+    if not license_data:
+        return False
+    try:
+        payload = verify_license_signature(license_data)
+    except ValueError:
+        return False
+    return bool(payload.tenant_id.strip())
+
+
 def _get_tenant_id() -> str | None:
     """Get tenant ID for cloud deployments."""
     if MULTI_TENANT:
@@ -174,10 +184,10 @@ async def create_checkout_session(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> CreateCheckoutSessionResponse:
-    """Create a Stripe checkout session for new subscription or renewal.
+    """Create a Stripe checkout session to renew a subscription.
 
-    For new customers, no license/tenant is required.
-    For renewals, existing license (self-hosted) or tenant_id (cloud) is used.
+    The existing license (self-hosted) or tenant_id (cloud) names the tenant.
+    The control plane refuses a request that names none.
 
     After checkout completion:
     - Self-hosted: Use /license/claim to retrieve the license
@@ -185,11 +195,12 @@ async def create_checkout_session(
     """
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
+    if tenant_id is None and not _names_a_tenant(license_data):
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
     billing_period = request.billing_period if request else "monthly"
     seats = request.seats if request else None
     email = request.email if request else None
 
-    # Validate that requested seats is not less than current used seats
     if seats is not None:
         used_seats = get_used_seats(tenant_id)
         if seats < used_seats:
@@ -241,7 +252,6 @@ async def create_customer_portal_session(
         license_data=license_data,
         return_url=return_url,
         tenant_id=tenant_id,
-        flow_type=request.flow_type if request else None,
     )
 
 
@@ -376,7 +386,6 @@ async def update_seats(
     if not MULTI_TENANT and not license_data:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "No license found")
 
-    # Validate that new seat count is not less than current used seats
     used_seats = get_used_seats(tenant_id)
     if request.new_seat_count < used_seats:
         raise OnyxError(
@@ -400,35 +409,6 @@ async def update_seats(
     # The follow-up claim carries this write's reissued license, so it must not
     # be turned away by a cooldown a sync moments earlier had started.
     clear_claim_cooldown()
-
-    return result
-
-
-@router.post("/end-trial")
-async def end_trial(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-) -> EndTrialResponse:
-    """End the current trial immediately and charge the customer's card.
-
-    Cloud-only. The control plane sets `trial_end="now"` on the Stripe
-    subscription; Stripe attempts to charge the attached payment method, and
-    the resulting webhook transitions the subscription to active.
-
-    Returns 402 (forwarded from the control plane) when no payment method is
-    attached. The frontend handles that by routing to the customer portal.
-    """
-    if not MULTI_TENANT:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "End-trial is only available for cloud deployments",
-        )
-
-    tenant_id = _get_tenant_id()
-    result = await end_trial_service(tenant_id=tenant_id)
-
-    # Bust the billing-info cache so the post-trial subscription state is
-    # visible on the next /billing-information read.
-    invalidate_billing_info_cache()
 
     return result
 
@@ -468,7 +448,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
             _stripe_publishable_key_cache = key
             return StripePublishableKeyResponse(publishable_key=key)
 
-        # Fall back to S3 bucket
         if not STRIPE_PUBLISHABLE_KEY_URL:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR,
@@ -481,7 +460,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
                 response.raise_for_status()
                 key = response.text.strip()
 
-                # Validate key format
                 if not key.startswith("pk_"):
                     raise OnyxError(
                         OnyxErrorCode.INTERNAL_ERROR,

@@ -12,11 +12,11 @@ import type { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import type { AgentIntegrationLink } from "@/lib/agents/types";
 import type {
   AdminIntegrationDetail,
-  InstallationPolicy,
+  IntegrationAvailability,
   IntegrationActionsResponse,
   IntegrationCreate,
   MemberIntegration,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 
 // type-only import: loading the enum at runtime would pull app modules into the test runner
@@ -91,8 +91,8 @@ export interface CreateAgentOptions {
  * **Tool Providers:**
  * - `createWebSearchProvider(type, name)` - Creates and activates a web search provider
  * - `deleteWebSearchProvider(id)` - Deletes a web search provider
- * - `createImageGenerationConfig(id, model, provider, isDefault)` - Creates an image generation config (enables image gen tool)
- * - `deleteImageGenerationConfig(id)` - Deletes an image generation config
+ * - `createImageGenerationModel(name, model, provider, isDefault)` - Creates a provider with a selected image model (enables image gen tool)
+ * - `deleteImageGenerationModel(providerId)` - Deletes that provider
  *
  * **Chat Sessions:**
  * - `createChatSession(description, personaId?)` - Creates a chat session with a description
@@ -606,8 +606,8 @@ export class OnyxApiClient {
           model_configurations: [
             {
               name: CI_OPENAI_MODEL,
-              custom_display_name: providerName,
-              is_visible: true,
+              display_name: providerName,
+              is_enabled: true,
             },
           ],
         },
@@ -641,7 +641,7 @@ export class OnyxApiClient {
           is_public: true,
           groups: [],
           personas: [],
-          model_configurations: [{ name: CI_OPENAI_MODEL, is_visible: true }],
+          model_configurations: [{ name: CI_OPENAI_MODEL, is_enabled: true }],
         },
       }
     );
@@ -702,8 +702,8 @@ export class OnyxApiClient {
           personas: [],
           model_configurations: MOCK_LLM_MODELS.map((model) => ({
             name: model.name,
-            custom_display_name: model.displayName,
-            is_visible: true,
+            display_name: model.displayName,
+            is_enabled: true,
             max_input_tokens: MOCK_LLM_MAX_INPUT_TOKENS,
             supports_image_input: true,
           })),
@@ -1262,11 +1262,21 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the admin policy of each named action. */
+  /** The admin view of the integration's actions. */
+  async getIntegrationActions(
+    integrationId: number
+  ): Promise<IntegrationActionsResponse> {
+    return await this.handleResponse<IntegrationActionsResponse>(
+      await this.get(`/admin/integrations/${integrationId}/actions`),
+      `Failed to read actions of integration ${integrationId}`
+    );
+  }
+
+  /** `actions` is by action id. */
   async setIntegrationActionPolicies(
     integrationId: number,
-    actions: Record<string, PolicyValue | null>,
-    defaultPolicy: PolicyValue | null = null
+    actions: Record<number, EffectivePolicy | null>,
+    defaultPolicy: EffectivePolicy | null = null
   ): Promise<void> {
     const response = await this.put(
       `/admin/integrations/${integrationId}/actions`,
@@ -1278,14 +1288,14 @@ export class OnyxApiClient {
     );
   }
 
-  /** Sets the company install setting of an integration. */
-  async setIntegrationInstallationPolicy(
+  /** Sets the company access of an integration. */
+  async setIntegrationAvailability(
     integrationId: number,
-    installationPolicy: InstallationPolicy
+    state: IntegrationAvailability
   ): Promise<void> {
     const response = await this.put(
-      `/admin/integrations/${integrationId}/installation-policy`,
-      { installation_policy: installationPolicy }
+      `/admin/integrations/${integrationId}/availability`,
+      { state }
     );
     await this.handleResponse(
       response,
@@ -1304,15 +1314,6 @@ export class OnyxApiClient {
     return await this.handleResponse<MemberIntegration>(
       response,
       `Failed to turn integration ${integrationId} ${enabled ? "on" : "off"}`
-    );
-  }
-
-  /** The integrations of the user of this client, with their states. */
-  async listMemberIntegrations(): Promise<MemberIntegration[]> {
-    const response = await this.get("/integrations");
-    return await this.handleResponse<MemberIntegration[]>(
-      response,
-      "Failed to list the integrations of the user"
     );
   }
 
@@ -1358,13 +1359,6 @@ export class OnyxApiClient {
     return await this.handleResponse(response, "Failed to list OpenAPI tools");
   }
 
-  async findToolByName(
-    name: string
-  ): Promise<{ id: number; name: string; description: string } | null> {
-    const tools = await this.listOpenApiTools();
-    return tools.find((tool) => tool.name === name) ?? null;
-  }
-
   async createAgent(
     name: string,
     description: string = "",
@@ -1372,6 +1366,7 @@ export class OnyxApiClient {
       isPublic?: boolean;
       groups?: number[];
       toolIds?: number[];
+      starterMessages?: string[];
     } = {}
   ): Promise<number> {
     const response = await this.post("/persona", {
@@ -1384,6 +1379,10 @@ export class OnyxApiClient {
       is_public: options.isPublic ?? true,
       groups: options.groups ?? [],
       tool_ids: options.toolIds ?? [],
+      starter_messages: (options.starterMessages ?? []).map((message) => ({
+        name: message,
+        message,
+      })),
     });
     const data = await this.handleResponse<{ id: number }>(
       response,
@@ -1409,7 +1408,14 @@ export class OnyxApiClient {
 
   async getAssistant(agentId: number): Promise<{
     id: number;
+    name: string;
+    description: string;
+    system_prompt: string | null;
+    task_prompt: string | null;
+    search_start_date: string | null;
     is_public: boolean;
+    icon_name: string | null;
+    installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE" | "NOT_AVAILABLE";
     users: Array<{ id: string }>;
     groups: number[];
     tools: Array<{
@@ -1426,67 +1432,6 @@ export class OnyxApiClient {
     );
   }
 
-  async updateAgentSharing(
-    agentId: number,
-    options: {
-      userIds?: string[];
-      groupIds?: number[];
-      isPublic?: boolean;
-      labelIds?: number[];
-    }
-  ): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/persona/${agentId}/share`,
-      {
-        data: {
-          user_ids: options.userIds,
-          group_ids: options.groupIds,
-          is_public: options.isPublic,
-          label_ids: options.labelIds,
-        },
-      }
-    );
-    await this.handleResponse(
-      response,
-      `Failed to update sharing for assistant ${agentId}`
-    );
-    this.log(
-      `Updated assistant sharing: ${agentId} (is_public=${String(
-        options.isPublic
-      )})`
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Agent / default-assistant provisioning
-  // ---------------------------------------------------------------------------
-
-  /** Create an agent (persona) with the given tools attached. Returns its id. */
-  async createAgentWithMcpTools(
-    name: string,
-    toolIds: number[],
-    options: CreateAgentOptions = {}
-  ): Promise<number> {
-    const response = await this.post("/persona", {
-      name,
-      description: options.description ?? `${name} (e2e)`,
-      system_prompt: options.instructions ?? "",
-      task_prompt: "",
-      datetime_aware: true,
-      document_set_ids: [],
-      is_public: options.isPublic ?? false,
-      users: options.userIds ?? [],
-      groups: options.groupIds ?? [],
-      tool_ids: toolIds,
-    });
-    const data = await this.handleResponse<{ id: number }>(
-      response,
-      `Failed to create agent ${name}`
-    );
-    this.log(`Created agent ${name} (ID: ${data.id})`);
-    return data.id;
-  }
-
   /** Read the default assistant's currently enabled tool ids + system prompt. */
   async getDefaultAssistantConfig(): Promise<{
     tool_ids: number[];
@@ -1498,6 +1443,35 @@ export class OnyxApiClient {
       response,
       "Failed to fetch default assistant configuration"
     );
+  }
+
+  /** Add built-in tools by code id, such as "SearchTool". Throws when one is
+   * not available, so a broken setup cannot hide a missing tool. */
+  async addBuiltInToolsToDefaultAssistant(codeIds: string[]): Promise<void> {
+    const response = await this.get("/tool");
+    const tools = await this.handleResponse<
+      Array<{ id: number; in_code_tool_id: string | null }>
+    >(response, "Failed to list tools");
+    const toolIds = codeIds.map((codeId) => {
+      const tool = tools.find((t) => t.in_code_tool_id === codeId);
+      if (!tool) throw new Error(`Tool ${codeId} is not available`);
+      return tool.id;
+    });
+    await this.addToolsToDefaultAssistant(toolIds);
+  }
+
+  /** Save the default assistant's prompt. Null restores the built-in one. */
+  async updateDefaultAssistant(update: {
+    system_prompt: string | null;
+  }): Promise<void> {
+    const response = await this.patch("/admin/default-assistant", update);
+    await this.handleResponse(response, "Failed to update default assistant");
+  }
+
+  /** Save only the given workspace settings. */
+  async updateSettings(update: Record<string, unknown>): Promise<void> {
+    const response = await this.patch("/admin/settings", update);
+    await this.handleResponse(response, "Failed to update settings");
   }
 
   /**
@@ -1516,33 +1490,24 @@ export class OnyxApiClient {
     this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
   }
 
-  async listAgents(options?: {
-    includeDeleted?: boolean;
-    getEditable?: boolean;
-  }): Promise<any[]> {
-    const params = new URLSearchParams();
-    if (options?.includeDeleted) {
-      params.set("include_deleted", "true");
-    }
-    if (options?.getEditable ?? true) {
-      params.set("get_editable", "true");
-    }
-    const query = params.toString();
-    const response = await this.get(
-      `/admin/persona${query ? `?${query}` : ""}`
-    );
-    return await this.handleResponse<any[]>(
-      response,
-      "Failed to list assistants"
-    );
+  /** Replaces the signed-in user's pinned agents with these, in this order. */
+  async setPinnedAgents(agentIds: number[]): Promise<void> {
+    const response = await this.patch("/user/pinned-assistants", {
+      ordered_assistant_ids: agentIds,
+    });
+    await this.handleResponse(response, "Failed to set pinned agents");
   }
 
-  async findAgentByName(
-    name: string,
-    options?: { includeDeleted?: boolean; getEditable?: boolean }
-  ): Promise<any | null> {
-    const assistants = await this.listAgents(options);
-    return assistants.find((assistant) => assistant.name === name) ?? null;
+  /** Sets an agent's organization setting. Agent managers only. */
+  async setAgentInstallationPolicy(
+    agentId: number,
+    installationPolicy: "REQUIRED" | "DEFAULT" | "AVAILABLE"
+  ): Promise<void> {
+    const response = await this.patch(
+      `/admin/persona/${agentId}/installation-policy`,
+      { installation_policy: installationPolicy }
+    );
+    await this.handleResponse(response, "Failed to set the agent policy");
   }
 
   async registerUser(email: string, password: string): Promise<{ id: string }> {
@@ -1642,65 +1607,71 @@ export class OnyxApiClient {
   }
 
   /**
-   * Creates an image generation configuration for testing.
-   * This enables the image generation tool in assistants.
+   * Creates an LLM provider whose only selected model is an image model,
+   * and makes that model the default image model. This enables the image
+   * generation tool in assistants.
    *
-   * API: POST /api/admin/image-generation/config
-   * Schema (ImageGenerationConfigCreate):
-   *   - image_provider_id: string (required) - unique key
-   *   - model_name: string (required) - e.g., "gpt-image-2.5-flare"
-   *   - provider: string - e.g., "openai"
-   *   - api_key: string
-   *   - is_default: boolean
+   * API: PUT /api/admin/llm/provider with `image_models`, then
+   * POST /api/admin/llm/defaults for the `image_generation` role.
    *
-   * @param imageProviderId - Unique identifier for the image generation config
+   * @param providerName - Unique name for the LLM provider
    * @param modelName - Model name (defaults to "gpt-image-2.5-flare")
-   * @param provider - Provider name (defaults to "openai")
-   * @param isDefault - Whether this should be the default config (defaults to true)
-   * @returns The image_provider_id
+   * @param provider - Provider type (defaults to "openai")
+   * @param isDefault - Whether to make it the default image model (defaults to true)
+   * @returns The LLM provider id, for cleanup
    */
-  async createImageGenerationConfig(
-    imageProviderId: string,
+  async createImageGenerationModel(
+    providerName: string,
     modelName: string = "gpt-image-2.5-flare",
     provider: string = "openai",
     isDefault: boolean = true
-  ): Promise<string> {
-    const response = await this.post("/admin/image-generation/config", {
-      image_provider_id: imageProviderId,
-      model_name: modelName,
-      provider: provider,
-      api_key: E2E_IMAGE_GEN_API_KEY,
-      is_default: isDefault,
-    });
-
-    await this.handleResponse(
+  ): Promise<number> {
+    const response = await this.request.put(
+      `${this.baseUrl}/admin/llm/provider?is_creation=true`,
+      {
+        data: {
+          name: providerName,
+          provider,
+          api_key: E2E_IMAGE_GEN_API_KEY,
+          api_key_changed: true,
+          is_public: true,
+          groups: [],
+          personas: [],
+          model_configurations: [],
+          image_models: [{ name: modelName, is_enabled: true }],
+        },
+      }
+    );
+    const { id } = await this.handleResponse<{ id: number }>(
       response,
-      "Failed to create image generation config"
+      "Failed to create image generation model"
     );
 
-    this.log(`Created image generation config: ${imageProviderId}`);
-    return imageProviderId;
+    if (isDefault) {
+      const defaultResponse = await this.post("/admin/llm/defaults", {
+        default_changes: {
+          image_generation: { provider_id: id, model_name: modelName },
+        },
+      });
+      await this.handleResponse(
+        defaultResponse,
+        "Failed to set the default image model"
+      );
+    }
+
+    this.log(`Created image generation model: ${modelName} (provider ${id})`);
+    return id;
   }
 
   /**
-   * Deletes an image generation configuration.
+   * Deletes the LLM provider of an image generation model. Deleting it
+   * clears the default image model it held.
    *
-   * @param imageProviderId - The image_provider_id to delete
+   * @param llmProviderId - The id that `createImageGenerationModel` returned
    */
-  async deleteImageGenerationConfig(imageProviderId: string): Promise<void> {
-    const response = await this.delete(
-      `/admin/image-generation/config/${imageProviderId}`
-    );
-
-    await this.handleResponseSoft(
-      response,
-      `Failed to delete image generation config ${imageProviderId}`
-    );
-
-    this.log(`Deleted image generation config: ${imageProviderId}`);
+  async deleteImageGenerationModel(llmProviderId: number): Promise<void> {
+    await this.deleteProvider(llmProviderId);
   }
-
-  // === Discord Bot Methods ===
 
   /**
    * Creates a Discord guild configuration.
@@ -1728,74 +1699,6 @@ export class OnyxApiClient {
   }
 
   /**
-   * Lists all Discord guild configurations.
-   *
-   * @returns Array of guild configs
-   */
-  async listDiscordGuilds(): Promise<
-    Array<{
-      id: number;
-      guild_id: string | null;
-      guild_name: string | null;
-      enabled: boolean;
-    }>
-  > {
-    const response = await this.get("/manage/admin/discord-bot/guilds");
-    return await this.handleResponse(response, "Failed to list Discord guilds");
-  }
-
-  /**
-   * Gets a specific Discord guild configuration.
-   *
-   * @param guildId - The internal guild config ID
-   * @returns The guild config or null if not found
-   */
-  async getDiscordGuild(guildId: number): Promise<{
-    id: number;
-    guild_id: string | null;
-    guild_name: string | null;
-    enabled: boolean;
-    default_persona_id: number | null;
-  } | null> {
-    const response = await this.get(
-      `/manage/admin/discord-bot/guilds/${guildId}`
-    );
-    if (response.status() === 404) {
-      return null;
-    }
-    return await this.handleResponse(
-      response,
-      `Failed to get Discord guild ${guildId}`
-    );
-  }
-
-  /**
-   * Updates a Discord guild configuration.
-   *
-   * @param guildId - The internal guild config ID
-   * @param updates - The fields to update
-   * @returns The updated guild config
-   */
-  async updateDiscordGuild(
-    guildId: number,
-    updates: { enabled?: boolean; default_persona_id?: number | null }
-  ): Promise<{
-    id: number;
-    guild_id: string | null;
-    guild_name: string | null;
-    enabled: boolean;
-  }> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/discord-bot/guilds/${guildId}`,
-      { data: updates }
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to update Discord guild ${guildId}`
-    );
-  }
-
-  /**
    * Deletes a Discord guild configuration.
    *
    * @param guildId - The internal guild config ID
@@ -1813,65 +1716,6 @@ export class OnyxApiClient {
     this.log(`Deleted Discord guild config: ${guildId}`);
   }
 
-  /**
-   * Lists channels for a Discord guild configuration.
-   *
-   * @param guildConfigId - The internal guild config ID
-   * @returns Array of channel configs
-   */
-  async listDiscordChannels(guildConfigId: number): Promise<
-    Array<{
-      id: number;
-      channel_id: string;
-      channel_name: string;
-      channel_type: string;
-      enabled: boolean;
-    }>
-  > {
-    const response = await this.get(
-      `/manage/admin/discord-bot/guilds/${guildConfigId}/channels`
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to list channels for guild ${guildConfigId}`
-    );
-  }
-
-  /**
-   * Updates a Discord channel configuration.
-   *
-   * @param guildConfigId - The internal guild config ID
-   * @param channelConfigId - The internal channel config ID
-   * @param updates - The fields to update
-   * @returns The updated channel config
-   */
-  async updateDiscordChannel(
-    guildConfigId: number,
-    channelConfigId: number,
-    updates: {
-      enabled?: boolean;
-      thread_only_mode?: boolean;
-      require_bot_invocation?: boolean;
-      persona_override_id?: number | null;
-    }
-  ): Promise<{
-    id: number;
-    channel_id: string;
-    channel_name: string;
-    enabled: boolean;
-  }> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/discord-bot/guilds/${guildConfigId}/channels/${channelConfigId}`,
-      { data: updates }
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to update channel ${channelConfigId}`
-    );
-  }
-
-  // === User Management Methods ===
-
   async deactivateUser(email: string): Promise<void> {
     const response = await this.request.patch(
       `${this.baseUrl}/manage/admin/deactivate-user`,
@@ -1879,15 +1723,6 @@ export class OnyxApiClient {
     );
     await this.handleResponse(response, `Failed to deactivate user ${email}`);
     this.log(`Deactivated user: ${email}`);
-  }
-
-  async activateUser(email: string): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/activate-user`,
-      { data: { user_email: email } }
-    );
-    await this.handleResponse(response, `Failed to activate user ${email}`);
-    this.log(`Activated user: ${email}`);
   }
 
   async deleteUser(email: string): Promise<void> {
@@ -1913,20 +1748,6 @@ export class OnyxApiClient {
     await this.handleResponse(response, `Failed to invite users`);
     this.log(`Invited users: ${emails.join(", ")}`);
   }
-
-  async setPersonalName(name: string): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/user/personalization`,
-      { data: { name } }
-    );
-    await this.handleResponse(
-      response,
-      `Failed to set personal name to ${name}`
-    );
-    this.log(`Set personal name: ${name}`);
-  }
-
-  // === Chat Session Methods ===
 
   /**
    * Creates a chat session with a specific description.
@@ -1967,26 +1788,6 @@ export class OnyxApiClient {
     );
     this.log(`Deleted chat session: ${chatId}`);
   }
-
-  /** Creates the worker user's empty Craft session through the real backend. */
-  async createCraftSession(name: string): Promise<string> {
-    const response = await this.post("/build/sessions", { name });
-    const session = await this.handleResponse<{ id: string }>(
-      response,
-      "Failed to create Craft session"
-    );
-    return session.id;
-  }
-
-  /** Removes the isolated Craft fixture session. */
-  async deleteCraftSession(sessionId: string): Promise<void> {
-    await this.handleResponseSoft(
-      await this.delete(`/build/sessions/${sessionId}`),
-      `Failed to delete Craft session ${sessionId}`
-    );
-  }
-
-  // === Project Methods ===
 
   /**
    * Creates a project with a specific name.

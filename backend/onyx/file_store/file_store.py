@@ -111,9 +111,10 @@ def record_uploaded_object(
     When the write or commit fails, calls delete_object unless a committed
     record points at the object, then raises the original error. Such a record
     can be an earlier save of the same file ID, a renamed record or another ID
-    that sanitizes to the same key."""
+    that sanitizes to the same key. A failed write or commit rolls back the
+    caller's `db_session`, and the cleanup lookup runs on it."""
     try:
-        with get_session_with_current_tenant_if_none(db_session) as db_session:
+        with get_session_with_current_tenant_if_none(db_session) as session:
             upsert_filerecord(
                 file_id=file_id,
                 display_name=display_name or file_id,
@@ -121,14 +122,18 @@ def record_uploaded_object(
                 file_type=file_type,
                 bucket_name=bucket_name,
                 object_key=object_key,
-                db_session=db_session,
+                db_session=session,
                 file_metadata=file_metadata,
                 file_size=file_size,
             )
-            db_session.commit()
+            session.commit()
     except Exception:
         try:
-            with get_session_with_current_tenant() as cleanup_session:
+            # The caller's session can stay bound to its connection after the
+            # rollback, so the lookup reuses it instead of waiting on the pool.
+            if db_session is not None:
+                db_session.rollback()
+            with get_session_with_current_tenant_if_none(db_session) as cleanup_session:
                 referenced = get_object_keys_with_records(
                     bucket_name, [object_key], cleanup_session
                 )
@@ -349,7 +354,6 @@ def ensure_bucket(s3_client: "S3Client", bucket_name: str) -> None:
         s3_client.create_bucket(
             Bucket=bucket_name,
             CreateBucketConfiguration={
-                # The stub wants the region Literal, and meta.region_name is a str.
                 "LocationConstraint": cast("BucketLocationConstraintType", region)
             },
         )
@@ -441,9 +445,12 @@ class FileStore(ABC):
         """
 
     @abstractmethod
-    def read_file_record(self, file_id: str) -> FileStoreModel:
+    def read_file_record(
+        self, file_id: str, db_session: Session | None = None
+    ) -> FileStoreModel:
         """
-        Read the file record by the ID
+        Read the file record by the ID. Uses `db_session` when given, else a
+        new session.
         """
 
     @abstractmethod
@@ -456,7 +463,12 @@ class FileStore(ABC):
         """
 
     @abstractmethod
-    def delete_file(self, file_id: str, error_on_missing: bool = True) -> None:
+    def delete_file(
+        self,
+        file_id: str,
+        error_on_missing: bool = True,
+        db_session: Session | None = None,
+    ) -> None:
         """
         Delete a file by its ID.
 
@@ -464,6 +476,8 @@ class FileStore(ABC):
         - file_id: ID of file to delete
         - error_on_missing: If False, silently return when the file record
           does not exist instead of raising.
+        - db_session: The session whose transaction deletes the record; the
+          delete commits it. A new session when None.
         """
 
     @abstractmethod
@@ -491,6 +505,25 @@ class FileStore(ABC):
         List all file IDs that start with the given prefix.
         """
 
+    def count_tenant_objects(self, tenant_id: str) -> int:  # noqa: ARG002
+        """Number of stored objects under one tenant's key prefix, read from the
+        object store itself, not from the file records. Reads the primary store
+        only, not a legacy store."""
+        raise NotImplementedError(
+            f"{type(self).__name__} cannot count a tenant's objects"
+        )
+
+    def delete_tenant_objects(  # noqa: ARG002
+        self, tenant_id: str, deadline: float
+    ) -> int:
+        """Delete the stored objects under one tenant's key prefix in the
+        primary store, not a legacy store, and return how many were deleted.
+        Starts no new page of deletes after `deadline` (a `time.monotonic()`
+        value). File records are left to the caller."""
+        raise NotImplementedError(
+            f"{type(self).__name__} cannot delete a tenant's objects"
+        )
+
     def is_transient_error(self, error: Exception) -> bool:  # noqa: ARG002
         """Whether a later attempt can succeed after this store raised `error`:
         the backing service throttled or failed for a moment. A denied access
@@ -498,7 +531,6 @@ class FileStore(ABC):
         return False
 
 
-# HTTP statuses of an object store that throttled or failed for a moment.
 TRANSIENT_STORAGE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -508,7 +540,6 @@ class PresignableFileStore(FileStore):
     presigned URLs. The hooks take the bucket, so a store for another bucket can
     reuse the signer."""
 
-    # The largest object one presigned PUT can write.
     _presign_max_upload_bytes = FILE_STORE_PRESIGN_MAX_UPLOAD_BYTES
 
     @abstractmethod
@@ -972,8 +1003,6 @@ class S3BackedFileStore(PresignableFileStore):
         else:
             file_content = content
 
-        # Upload to S3
-
         s3_client.put_object(
             Bucket=bucket_name,
             Key=s3_key,
@@ -1029,7 +1058,6 @@ class S3BackedFileStore(PresignableFileStore):
         if use_tempfile:
             # Stream directly to temp file to avoid holding entire file in memory
             temp_file = tempfile.NamedTemporaryFile(mode="w+b", delete=True)
-            # Stream in 8MB chunks to reduce memory footprint
             for chunk in response["Body"].iter_chunks(chunk_size=8 * 1024 * 1024):
                 temp_file.write(chunk)
             temp_file.seek(0)
@@ -1184,6 +1212,46 @@ class S3BackedFileStore(PresignableFileStore):
             )
         return file_records
 
+    def _tenant_key_prefix(self, tenant_id: str) -> str:
+        # The trailing slash keeps one tenant id from matching a longer one.
+        return f"{self._s3_prefix.strip('/')}/{tenant_id.strip('/')}/"
+
+    def count_tenant_objects(self, tenant_id: str) -> int:
+        paginator = self._get_s3_client().get_paginator("list_objects_v2")
+        return sum(
+            len(page.get("Contents", []))
+            for page in paginator.paginate(
+                Bucket=self._get_bucket_name(),
+                Prefix=self._tenant_key_prefix(tenant_id),
+            )
+        )
+
+    def delete_tenant_objects(self, tenant_id: str, deadline: float) -> int:
+        client = self._get_s3_client()
+        bucket_name = self._get_bucket_name()
+        paginator = client.get_paginator("list_objects_v2")
+        deleted = 0
+        # A page holds at most 1,000 keys, the most one delete_objects call takes.
+        for page in paginator.paginate(
+            Bucket=bucket_name, Prefix=self._tenant_key_prefix(tenant_id)
+        ):
+            if time.monotonic() >= deadline:
+                break
+            keys = [obj["Key"] for obj in page.get("Contents", [])]
+            if not keys:
+                continue
+            response = client.delete_objects(
+                Bucket=bucket_name,
+                Delete={"Objects": [{"Key": key} for key in keys], "Quiet": True},
+            )
+            if errors := response.get("Errors"):
+                raise RuntimeError(
+                    f"Could not delete {len(errors)} of {len(keys)} objects of "
+                    f"tenant {tenant_id}, first error: {errors[0].get('Code')}"
+                )
+            deleted += len(keys)
+        return deleted
+
     def _presign_bucket_name(self) -> str:
         return self._get_bucket_name()
 
@@ -1254,7 +1322,6 @@ class S3BackedFileStore(PresignableFileStore):
                 return None
             raise
         checksum = head.get("ChecksumSHA256")
-        # A multipart checksum ends in "-<parts>" and is not the content hash.
         sha256 = (
             base64.b64decode(checksum).hex()
             if checksum is not None and "-" not in checksum
@@ -1294,7 +1361,6 @@ def get_s3_file_store() -> S3BackedFileStore:
     Returns the S3 file store implementation.
     """
 
-    # Get bucket name - this is required
     bucket_name = S3_FILE_STORE_BUCKET_NAME
     if not bucket_name:
         raise RuntimeError(

@@ -23,7 +23,6 @@ from onyx.sandbox_proxy.relay_tls import (
     RelayTLSListener,
     loopback_for,
 )
-from onyx.server.features.build.configs import SandboxRuntime
 
 _RELAY_SAN = "onyx-craft-fc-relay.onyx-sandbox-runtime.svc"
 _PROXY_SAN = "localhost"
@@ -225,7 +224,6 @@ async def test_other_clients_never_reach_the_proxy_port(
     contexts = {
         "no client certificate": setup.client_context(None),
         "another CA": setup.client_context(setup.other_ca),
-        # From the relay CA, but not the pinned relay name.
         "wrong SAN": setup.client_context(
             setup.relay_ca, "onyx-craft-fc-client.onyx.svc"
         ),
@@ -275,11 +273,11 @@ def test_config_needs_firecracker_and_all_files(
     assert server._relay_tls_config() is None
 
     monkeypatch.setattr(server, "SANDBOX_PROXY_RELAY_TLS_PORT", 8443)
-    monkeypatch.setattr(server, "SANDBOX_RUNTIME", SandboxRuntime.POD)
-    with pytest.raises(ValueError, match="SANDBOX_RUNTIME=firecracker"):
+    monkeypatch.setattr(server, "SANDBOX_FIRECRACKER_ENABLED", False)
+    with pytest.raises(ValueError, match="SANDBOX_RUNTIME=firecracker or auto"):
         server._relay_tls_config()
 
-    monkeypatch.setattr(server, "SANDBOX_RUNTIME", SandboxRuntime.FIRECRACKER)
+    monkeypatch.setattr(server, "SANDBOX_FIRECRACKER_ENABLED", True)
     monkeypatch.setattr(server, "SANDBOX_PROXY_RELAY_TLS_CERT_PATH", "/c")
     monkeypatch.setattr(server, "SANDBOX_PROXY_RELAY_TLS_KEY_PATH", "")
     monkeypatch.setattr(server, "SANDBOX_PROXY_RELAY_TLS_CLIENT_CA_PATH", "/ca")

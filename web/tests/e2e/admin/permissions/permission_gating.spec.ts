@@ -4,19 +4,19 @@ import { Permission } from "@/lib/types";
 import { apiLogin, loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminAgentsPage } from "@tests/e2e/pages/AdminAgentsPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPage";
 import { IndexingStatusPage } from "@tests/e2e/admin/connector/IndexingStatusPage";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 import { AdminLanguageModelsPage } from "@tests/e2e/pages/AdminLanguageModelsPage";
+import { SettingsThirdPartyAccessPage } from "@tests/e2e/pages/SettingsThirdPartyAccessPage";
 
 /** After a timeout the context is closed, so an unguarded cleanup throws and
  *  replaces the real error. */
 async function cleanup(fn: () => Promise<void>): Promise<void> {
   try {
     await fn();
-  } catch {
-    // real failure already recorded
-  }
+  } catch {}
 }
 
 test.describe("Permission gating: ADD_AGENTS", () => {
@@ -35,43 +35,43 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     const { groupId, email, password } = testUserContext;
 
-    // Phase 1: Without permission — button should be disabled
+    // Phase 1: Without permission — the page shows no Add button
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    const customize = new CustomizePage(page);
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    const newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    const newAgentButton = customize.newAgentButton;
+    // The list has loaded, so a missing button is not a page still loading.
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
-    // Phase 2: Grant ADD_AGENTS — button should become enabled
     await page.context().clearCookies();
     await loginAs(page, "admin");
     await adminClient.setUserGroupPermissions(groupId, [Permission.ADD_AGENTS]);
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
     await expect(newAgentButton).toBeVisible();
     await expect(newAgentButton).toBeEnabled();
 
-    // Phase 3: Revoke ADD_AGENTS — button should be disabled again
     await page.context().clearCookies();
     await loginAs(page, "admin");
     await adminClient.setUserGroupPermissions(groupId, []);
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
-    // The disabled button is only a hint — assert the API itself rejects creation without
+    // The hidden button is only a hint — assert the API itself rejects creation without
     // ADD_AGENTS, so a hidden control over an open endpoint can't be a false green.
     const createResp = await page.request.post("/api/persona", {
       data: {
@@ -117,7 +117,6 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_AGENTS — /admin/agents should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -130,24 +129,18 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
       await page.waitForLoadState("networkidle");
 
       expect(page.url()).toContain(ADMIN_ROUTES.AGENTS.path);
-      await expect(page.getByRole("link", { name: "New Agent" })).toBeVisible({
-        timeout: 10000,
-      });
       const agentsPage = new AdminAgentsPage(page);
+      await expect(agentsPage.addAgentLink).toBeVisible({ timeout: 10000 });
       await agentsPage.search(agentName);
-      await expect(page.getByText(agentName)).toBeVisible();
+      await expect(agentsPage.row(agentName)).toBeVisible();
 
       // Row controls come from the server-stamped affordance map; a wrong projection
       // empties the overflow menu instead of erroring, so assert the items.
-      await expect(agentsPage.editButton(agentId)).toBeVisible({
-        timeout: 10000,
-      });
-      await agentsPage.expectActions(agentId, {
-        visible: ["Share", "Stats", "Delete"],
+      await agentsPage.expectActions(agentName, {
+        visible: ["Edit Agent", "Share", "Delete"],
         hidden: [],
       });
 
-      // Phase 3: Revoke MANAGE_AGENTS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -169,7 +162,7 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
 });
 
 test.describe("Permission gating: MANAGE_LLMS", () => {
-  test("Admin panel and /admin/language-models are gated behind MANAGE_LLMS", async ({
+  test("Admin panel and /admin/default-models are gated behind MANAGE_LLMS", async ({
     page,
     adminClient,
     testUserContext,
@@ -198,7 +191,6 @@ test.describe("Permission gating: MANAGE_LLMS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_LLMS — the page should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -212,12 +204,17 @@ test.describe("Permission gating: MANAGE_LLMS", () => {
 
       expect(page.url()).toContain(ADMIN_ROUTES.LLM_MODELS.path);
       await expect(
-        page.getByLabel("admin-page-title").getByText("Language Models")
+        page.getByLabel("admin-page-title").getByText("Default Models")
       ).toBeVisible({
         timeout: 10000,
       });
       const languageModelsPage = new AdminLanguageModelsPage(page);
-      await expect(languageModelsPage.providerCard(providerName)).toBeVisible();
+
+      await languageModelsPage.gotoAiProviders();
+      await expect(languageModelsPage.providerCard(providerName)).toBeVisible({
+        timeout: 10000,
+      });
+      await languageModelsPage.gotoDefaultModels();
 
       // Cost overrides are gated separately from the page, so reaching the page
       // is not evidence the panel loaded — assert the row, not just the heading.
@@ -226,7 +223,6 @@ test.describe("Permission gating: MANAGE_LLMS", () => {
       ).toBeVisible({ timeout: 10000 });
       await expect(languageModelsPage.costOverridesLoadError).toBeHidden();
 
-      // Phase 3: Revoke MANAGE_LLMS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -275,12 +271,10 @@ test.describe("Permission gating: MANAGE_CONNECTORS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Also verify /admin/connectors redirects
       await page.goto(ADMIN_ROUTES.CONNECTORS.path);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_CONNECTORS — /admin/indexing-status should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -302,7 +296,6 @@ test.describe("Permission gating: MANAGE_CONNECTORS", () => {
         indexingStatusPage.connectorRow(connectorName)
       ).toBeVisible();
 
-      // Also verify /admin/connectors is accessible
       await page.goto(ADMIN_ROUTES.CONNECTORS.path);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain(ADMIN_ROUTES.CONNECTORS.path);
@@ -348,7 +341,6 @@ test.describe("Permission gating: MANAGE_CONNECTORS", () => {
         page.getByText("Authenticate with Google Drive")
       ).toBeVisible({ timeout: 10000 });
 
-      // Phase 3: Revoke MANAGE_CONNECTORS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -413,12 +405,10 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Also verify /admin/documents/sets/new redirects
       await page.goto(`${ADMIN_ROUTES.DOCUMENT_SETS.path}/new`);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_DOCUMENT_SETS — pages should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -436,7 +426,6 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
       ).toBeVisible({ timeout: 10000 });
       await expect(page.getByText("New Document Set")).toBeVisible();
 
-      // Navigate to creation page to verify implied READ_CONNECTORS
       await page.goto(`${ADMIN_ROUTES.DOCUMENT_SETS.path}/new`);
       await page.waitForLoadState("networkidle");
 
@@ -445,12 +434,10 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
         page.getByLabel("admin-page-title").getByText("New Document Set")
       ).toBeVisible({ timeout: 10000 });
 
-      // Open the connector dropdown
       const connectorSearchInput = page.getByTestId("connector-search-input");
       await expect(connectorSearchInput).toBeVisible({ timeout: 10000 });
       await connectorSearchInput.click();
 
-      // Connector visible proves implied READ_CONNECTORS
       await expect(page.getByText(connectorName)).toBeVisible({
         timeout: 10000,
       });
@@ -463,7 +450,6 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
         page.getByText("Connectors not available", { exact: false })
       ).toBeHidden();
 
-      // Group selector loaded proves implied READ_USER_GROUPS
       await expect(
         page.getByText("Assign group access for this document set")
       ).toBeVisible({ timeout: 10000 });
@@ -489,7 +475,6 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
       // scope, so the picker is disabled until this is unticked.
       await publicToggleLabel.click();
 
-      // Open the group dropdown and verify the extra group is listed
       const groupSearchInput = page.getByTestId("groups-search-input");
       await expect(groupSearchInput).toBeVisible({ timeout: 10000 });
       await groupSearchInput.click();
@@ -499,7 +484,6 @@ test.describe("Permission gating: MANAGE_DOCUMENT_SETS", () => {
         timeout: 10000,
       });
 
-      // Phase 3: Revoke MANAGE_DOCUMENT_SETS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -543,7 +527,6 @@ test.describe("Permission gating: MANAGE_ACTIONS", () => {
 
     const mcpName = `E2E Manage MCP ${Date.now()}`;
     const { id: mcpIntegrationId } = await adminClient.createIntegration({
-      for_organization: true,
       name: mcpName,
       description: "E2E test MCP server",
       auth_mode: "individual",
@@ -634,7 +617,6 @@ test.describe("Permission gating: MANAGE_SERVICE_ACCOUNT_API_KEYS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_SERVICE_ACCOUNT_API_KEYS — /admin/service-accounts should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -654,14 +636,11 @@ test.describe("Permission gating: MANAGE_SERVICE_ACCOUNT_API_KEYS", () => {
       ).toBeVisible({ timeout: 10000 });
       await expect(page.getByText(accountName)).toBeVisible();
 
-      // Click "New Service Account" to open the creation modal
       await page.getByText("New Service Account").click();
       await expect(
         page.getByText("Create Service Account", { exact: true })
       ).toBeVisible({ timeout: 10000 });
 
-      // Open the groups search dropdown and verify the extra group is listed
-      // (proves implied READ_USER_GROUPS)
       const groupsSearchInput = page.getByTestId("groups-search-input");
       await expect(groupsSearchInput).toBeVisible({ timeout: 10000 });
       await groupsSearchInput.click();
@@ -682,7 +661,6 @@ test.describe("Permission gating: MANAGE_SERVICE_ACCOUNT_API_KEYS", () => {
         timeout: 10000,
       });
 
-      // Phase 3: Revoke MANAGE_SERVICE_ACCOUNT_API_KEYS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -735,7 +713,6 @@ test.describe("Permission gating: MANAGE_BOTS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_BOTS — both pages should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -745,19 +722,16 @@ test.describe("Permission gating: MANAGE_BOTS", () => {
       await page.context().clearCookies();
       await apiLogin(page, email, password);
 
-      // Verify Slack Bot page
       await page.goto(ADMIN_ROUTES.SLACK_BOTS.path);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain(ADMIN_ROUTES.SLACK_BOTS.path);
       await expect(
         page.getByLabel("admin-page-title").getByText("Slack Bot")
       ).toBeVisible({ timeout: 10000 });
-      // href Buttons render as links, not buttons
       await expect(
         page.getByRole("link", { name: "New Slack Bot" })
       ).toBeVisible();
 
-      // Verify Discord Bot page
       await page.goto(ADMIN_ROUTES.DISCORD_BOTS.path);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain(ADMIN_ROUTES.DISCORD_BOTS.path);
@@ -766,7 +740,6 @@ test.describe("Permission gating: MANAGE_BOTS", () => {
       ).toBeVisible({ timeout: 10000 });
       await expect(page.getByText("Add Server")).toBeVisible();
 
-      // Phase 3: Revoke MANAGE_BOTS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -792,7 +765,7 @@ test.describe("Permission gating: MANAGE_BOTS", () => {
 });
 
 test.describe("Permission gating: READ_QUERY_HISTORY", () => {
-  test("Admin panel /admin/performance/query-history is gated behind READ_QUERY_HISTORY", async ({
+  test("Admin panel /admin/query-history is gated behind READ_QUERY_HISTORY", async ({
     page,
     adminClient,
     testUserContext,
@@ -813,14 +786,13 @@ test.describe("Permission gating: READ_QUERY_HISTORY", () => {
       await adminClient.createChatSession(sessionDescription);
 
     try {
-      // Phase 1: Without READ_QUERY_HISTORY — /admin/performance/query-history should redirect to /app
+      // Phase 1: Without READ_QUERY_HISTORY — /admin/query-history should redirect to /app
       await page.context().clearCookies();
       await apiLogin(page, email, password);
       await page.goto(ADMIN_ROUTES.QUERY_HISTORY.path);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant READ_QUERY_HISTORY — /admin/performance/query-history should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -840,7 +812,6 @@ test.describe("Permission gating: READ_QUERY_HISTORY", () => {
       // The table fetches separately, so reaching the page isn't evidence it loaded.
       await expect(page.getByText("Error fetching query history")).toBeHidden();
 
-      // Phase 3: Revoke READ_QUERY_HISTORY — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);
@@ -861,7 +832,8 @@ test.describe("Permission gating: READ_QUERY_HISTORY", () => {
   });
 });
 
-test.describe("Permission gating: CREATE_USER_API_KEYS", () => {
+// @exclusive: edits the Basic default group, which holds every user.
+test.describe("Permission gating: CREATE_USER_API_KEYS @exclusive", () => {
   test("The Basic group grants Access Tokens by default and an admin can switch it off", async ({
     page,
     browser,
@@ -888,18 +860,12 @@ test.describe("Permission gating: CREATE_USER_API_KEYS", () => {
       // Phase 1: Basic grants it by default, so the section shows and the button is enabled
       await page.context().clearCookies();
       await apiLogin(page, email, password);
-      await page.goto("/app/settings/accounts-access");
-      await page.waitForLoadState("networkidle");
-
-      await expect(
-        page.getByText("Access Tokens", { exact: true })
-      ).toBeVisible({ timeout: 10000 });
-
-      const newTokenButton = page.getByRole("button", {
-        name: "New Access Token",
+      const thirdPartyAccessPage = new SettingsThirdPartyAccessPage(page);
+      await thirdPartyAccessPage.load();
+      await expect(thirdPartyAccessPage.newTokenButton).toBeVisible({
+        timeout: 10000,
       });
-      await expect(newTokenButton).toBeVisible({ timeout: 10000 });
-      await expect(newTokenButton).toBeEnabled();
+      await expect(thirdPartyAccessPage.newTokenButton).toBeEnabled();
 
       // Create a PAT via API so Phase 2 can test "token exists but no permission"
       const createResponse = await page.request.post("/api/user/pats", {
@@ -912,24 +878,18 @@ test.describe("Permission gating: CREATE_USER_API_KEYS", () => {
       const patData = await createResponse.json();
       createdPatId = patData.id;
 
-      // Phase 2: Switch it off on Basic. The section stays (a token exists) but the button is disabled
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(basicGroupId, []);
 
       await page.context().clearCookies();
       await apiLogin(page, email, password);
-      await page.goto("/app/settings/accounts-access");
-      await page.waitForLoadState("networkidle");
+      await thirdPartyAccessPage.load();
+      await expect(thirdPartyAccessPage.newTokenButton).toBeVisible({
+        timeout: 10000,
+      });
+      await expect(thirdPartyAccessPage.newTokenButton).toBeDisabled();
 
-      await expect(
-        page.getByText("Access Tokens", { exact: true })
-      ).toBeVisible({ timeout: 10000 });
-
-      await expect(newTokenButton).toBeVisible({ timeout: 10000 });
-      await expect(newTokenButton).toBeDisabled();
-
-      // Phase 3: Switch it back on and the button is enabled again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(basicGroupId, [
@@ -938,11 +898,11 @@ test.describe("Permission gating: CREATE_USER_API_KEYS", () => {
 
       await page.context().clearCookies();
       await apiLogin(page, email, password);
-      await page.goto("/app/settings/accounts-access");
-      await page.waitForLoadState("networkidle");
-
-      await expect(newTokenButton).toBeVisible({ timeout: 10000 });
-      await expect(newTokenButton).toBeEnabled();
+      await thirdPartyAccessPage.load();
+      await expect(thirdPartyAccessPage.newTokenButton).toBeVisible({
+        timeout: 10000,
+      });
+      await expect(thirdPartyAccessPage.newTokenButton).toBeEnabled();
     } finally {
       // Basic is shared with every other spec, so restore it from a context
       // that outlives this test's page if the test timed out.
@@ -989,7 +949,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
 
     const { groupId, email, password } = testUserContext;
 
-    // Admin creates test data for implied permission verification
     const connectorName = `E2E ManageGroups Connector ${Date.now()}`;
     const ccPairId = await adminClient.createFileConnector(
       connectorName,
@@ -1018,12 +977,10 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Also verify /admin/groups/create redirects
       await page.goto(`${ADMIN_ROUTES.GROUPS.path}/create`);
       await page.waitForLoadState("networkidle");
       expect(page.url()).toContain("/app");
 
-      // Phase 2: Grant MANAGE_USER_GROUPS — pages should be accessible
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, [
@@ -1033,7 +990,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
       await page.context().clearCookies();
       await apiLogin(page, email, password);
 
-      // Verify groups list page
       await page.goto(ADMIN_ROUTES.GROUPS.path);
       await page.waitForLoadState("networkidle");
 
@@ -1046,7 +1002,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
       ).toBeVisible();
       await expect(page.getByText(extraGroupName)).toBeVisible();
 
-      // Navigate to create page to verify implied permissions
       await page.goto(`${ADMIN_ROUTES.GROUPS.path}/create`);
       await page.waitForLoadState("networkidle");
 
@@ -1055,7 +1010,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
         page.getByLabel("admin-page-title").getByText("Create Group")
       ).toBeVisible({ timeout: 10000 });
 
-      // Open connectors & document sets popover and verify items (proves READ_CONNECTORS + READ_DOCUMENT_SETS)
       const connectorDocSetInput = page.getByPlaceholder(
         "Add connectors, document sets"
       );
@@ -1071,7 +1025,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
       // Dismiss the connectors popover before opening agents
       await page.keyboard.press("Escape");
 
-      // Open agents popover and verify item (proves READ_AGENTS)
       const agentsInput = page.getByPlaceholder("Add agents");
       await expect(agentsInput).toBeVisible({ timeout: 10000 });
       await agentsInput.click();
@@ -1079,7 +1032,6 @@ test.describe("Permission gating: MANAGE_USER_GROUPS", () => {
         timeout: 10000,
       });
 
-      // Phase 3: Revoke MANAGE_USER_GROUPS — should redirect again
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await adminClient.setUserGroupPermissions(groupId, []);

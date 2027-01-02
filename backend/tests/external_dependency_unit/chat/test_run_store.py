@@ -27,6 +27,7 @@ from onyx.agents.models import (
     InputSource,
     MessageDelivery,
     PreparedStep,
+    RunHooks,
     RunProgress,
     RunState,
     RunStatus,
@@ -48,7 +49,7 @@ from onyx.agents.tools import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import run_store
-from onyx.chat.agent import ChatAgent
+from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES
 from onyx.chat.history_store import get_chat_history_store
 from onyx.chat.models import (
@@ -69,16 +70,17 @@ from onyx.context.search.models import SearchDoc
 from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
     get_selected_branch,
+    lock_agent,
     root_response_id,
 )
 from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
+    resumable_parked_runs,
 )
 from onyx.db.chat_inputs import (
     agent_result_states,
-    lock_agent,
     next_queued_turn,
     pending_inputs,
     submit_human_message__no_commit,
@@ -112,6 +114,7 @@ from onyx.file_store.models import ExtractedContextFiles
 from onyx.file_store.postgres_file_store import PostgresBackedFileStore
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import LLM, GenerationContext
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
@@ -127,7 +130,12 @@ from onyx.server.query_and_chat.session_loading import (
 )
 from onyx.tools.interface import Tool
 from onyx.tools.models import ChatFile, FileReadResult, ToolContext
-from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_implementations.subagents.models import (
+    ChatConfiguration,
+)
+from onyx.tools.tool_implementations.subagents.shapes import (
+    AGENT_SHAPES,
+)
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
     SendMessageTool,
@@ -167,7 +175,8 @@ def open_question(chat_session_id: UUID, response_id: int) -> None:
 
 @pytest.fixture
 def branch(db_session: Session) -> Generator[tuple[UUID, int], None, None]:
-    chat = ChatSession(id=uuid4(), description="checkpoint test")
+    # Every chat that runs a turn has an agent; the store below runs as 0.
+    chat = ChatSession(id=uuid4(), description="checkpoint test", persona_id=0)
     db_session.add(chat)
     db_session.flush()
     question = ChatMessage(
@@ -226,6 +235,7 @@ def unpolled_store(
         cache=get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
         follow_up_steps=4,
         user=User(),
+        persona_id=0,
     )
 
 
@@ -239,6 +249,15 @@ def store(
     return unpolled_store(
         branch, root_response=root_response, visible_response_ids=visible_response_ids
     )
+
+
+def notify_inbox(owner: ChatRunStore) -> None:
+    """Make the next poll read the inbox, for a row that a test inserts itself.
+
+    The product notifies the store when it saves inbox work. Without this, an
+    earlier poll can already have used the last notification."""
+    owner._pending_dispatch = True
+    owner._next_input_poll = 0.0
 
 
 def text(reply: str) -> AssistantMessage:
@@ -266,7 +285,7 @@ def spawn_call(call_id: str, name: str, instruction: str) -> ToolCall:
     return ToolCall(
         id=call_id,
         name="spawn_agent",
-        arguments={"name": name, "instruction": instruction},
+        arguments={"task_name": name, "message": instruction},
     )
 
 
@@ -314,8 +333,7 @@ def fake_agent(
         agent_id=agent_id,
         state=state,
         tools=tools,
-        prepare_step=prepare_step,
-        after_tool_call=after_tool_call,
+        feature=RunHooks(prepare_step=prepare_step, after_tool_call=after_tool_call),
     )
 
 
@@ -347,7 +365,11 @@ def spawning_root(
     return fake_agent(
         replies(calls(spawn_call(name, name, instruction)), text(answer)),
         agent_id=str(branch[0]),
-        tools=[SpawnAgentTool(create_child, max_steps=max_steps).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(
+                create_child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=max_steps
+            ).bind(ToolContext)
+        ],
     )
 
 
@@ -369,15 +391,12 @@ def chat_agent(
     chat_files: list[ChatFile] | None = None,
     tools: Sequence[Tool] = (),
     code_mode: bool = False,
-) -> ChatAgent:
+) -> Agent:
     state = state or AgentState()
-    return ChatAgent(
+    return ChatFeature(
         create_subagent=create_subagent,
         code_mode=code_mode,
         messages=state.messages,
-        checkpoint=state.checkpoint,
-        agent_id=agent_id,
-        previous_run_id=previous_run_id,
         tools=list(tools),
         custom_agent_prompt=None,
         base_system_prompt=prompt,
@@ -393,7 +412,7 @@ def chat_agent(
         user_memory_context=None,
         llm=llm,
         chat_files=chat_files,
-    )
+    ).agent(state, agent_id=agent_id, previous_run_id=previous_run_id)
 
 
 def add_turn(
@@ -716,6 +735,7 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
             cache=get_cache_backend(),
             follow_up_steps=4,
             user=User(),
+            persona_id=0,
         )
         with pytest.raises(ValueError, match="unavailable on this branch"):
             unauthorized.read_run(run.id, "")
@@ -872,6 +892,47 @@ def test_transfer_rejects_input_missing_from_history_before_handoff(
         assert coordinator.close(timeout=10)
 
 
+@pytest.mark.parametrize("parked_program", [False, True])
+def test_checkpoint_saves_the_tool_family_only_with_a_parked_program(
+    branch: tuple[UUID, int], user_message: UserMessage, parked_program: bool
+) -> None:
+    """Only a parked program calls the host turn's sandbox shell by name, so
+    only its checkpoint limits the run to the host's tool family."""
+    owner = store(branch)
+    owner._tool_family = ToolFamily.CLAUDE
+    owner._sandbox_tools = True
+    coordinator = AgentCoordinator()
+    view = owner.bind(
+        coordinator, build_agent=never_restore("The test only reads the checkpoint")
+    )
+    agent = fake_agent(
+        lambda *_: calls(call("question", "ask")),
+        agent_id=str(branch[0]),
+        tools=[ask_tool()],
+    )
+    run = agent.start(messages=[user_message], max_steps=2, coordinator=view)
+
+    def files(checkpoint: ExecutionCheckpoint, *, session_id: UUID) -> list[str]:
+        dumps = persist_checkpoint_files(checkpoint, session_id=session_id)
+        # A parked program's dump, which only its checkpoint holds.
+        return [*dumps, f"missing-dump-{uuid4()}"] if parked_program else dumps
+
+    try:
+        assert run.wait_until_settled(timeout=10).status == RunStatus.SUSPENDED
+        assert run.wait_for_idle(timeout=10)
+        with patch("onyx.chat.run_store.persist_checkpoint_files", side_effect=files):
+            owner.handoff(run.id)
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            parked = resumable_parked_runs(session, branch[0])
+        assert [(run.response_id, run.tool_family) for run in parked] == [
+            (branch[1], ToolFamily.CLAUDE if parked_program else None)
+        ]
+    finally:
+        coordinator.close(timeout=1)
+
+
 @pytest.mark.parametrize("cancel_paused", [False, True])
 def test_competing_resume_claims_and_stale_writer(
     branch: tuple[UUID, int], cancel_paused: bool, user_message: UserMessage
@@ -927,7 +988,6 @@ def test_competing_resume_claims_and_stale_writer(
             release_checkpoint_claim__no_commit(session, branch[1], winners[0])
             session.commit()
     finally:
-        # The test leaves a published checkpoint, not a live remote worker.
         coordinator.close(timeout=1)
 
 
@@ -953,7 +1013,7 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
             patch.object(file_store, "read_file", wraps=file_store.read_file) as reads,
             patch.object(file_store, "save_file", wraps=file_store.save_file) as saves,
         ):
-            feature = chat_agent(
+            agent = chat_agent(
                 FakeModelClient(answering("done")),
                 prompt="Help",
                 chat_files=[
@@ -967,6 +1027,8 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
                     ChatFile(filename="generated.csv", content=generated_bytes),
                 ],
             )
+            feature = agent.feature
+            assert isinstance(feature, ChatFeature)
             captured = ExecutionCheckpoint(
                 agent_state=AgentState(),
                 run_state=RunState(
@@ -1006,9 +1068,9 @@ def test_checkpoint_files_use_durable_references_and_session_cleanup(
                 user_identity=None,
                 subagent_factory=lambda _depth: pytest.fail("No agent tools"),
             )
-            assert isinstance(rebuilt, ChatAgent)
+            assert isinstance(rebuilt.feature, ChatFeature)
             assert [tool.name for tool in rebuilt.tools] == [
-                tool.name for tool in feature.tools
+                tool.name for tool in agent.tools
             ]
             assert all(file.content is None for file in state.chat_files)
             assert state.chat_files[0].file_id == original_id
@@ -1295,8 +1357,6 @@ def test_root_start_failure_releases_reserved_response_for_retry(
 def test_resumed_child_keeps_its_original_response_tree(
     branch: tuple[UUID, int], db_session: Session, user_message: UserMessage
 ) -> None:
-    # Neither store polls: a polled store resumes a parked run once no approval
-    # request of it waits, and this child waits for an answer.
     owner = unpolled_store(branch)
     first, second = AgentCoordinator(), AgentCoordinator()
     child_ids: list[str] = []
@@ -1463,7 +1523,11 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             text("Agent started"),
         ),
         agent_id=str(branch[0]),
-        tools=[SpawnAgentTool(create_leaf, max_steps=4).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(
+                create_leaf, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=4
+            ).bind(ToolContext)
+        ],
     )
     first_view = first_owner.bind(first_coordinator, build_agent=no_restore)
     try:
@@ -1631,12 +1695,11 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
         ]
         assert later_owner.delegated_runs(later_agent.id) == {}
         if action == "cancel":
-            # An interrupted run reports no result.
             assert received == []
         else:
             assert len(received) == 1
             assert received[0].id == f"agent-result:{direct_child.run_id}"
-            notification = json.loads(received[0].text.split("\n", 1)[1])
+            notification = json.loads(received[0].text.splitlines()[2])
             assert notification["status"] == (
                 "cancelled" if cancel_child else "complete"
             )
@@ -1650,10 +1713,13 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             message for step in restored.steps for message in step.input_messages
         ] == received
         if not cancel_child:
-            metadata = later.snapshot().steps[-1].message.metadata
-            assert isinstance(metadata, ChatMessageMetadata)
-            assert metadata.sources[1].document_id == "child-source"
-            # A child's cited documents can be attached to its root response.
+            sources = {
+                number: document
+                for step in later.snapshot().steps
+                if isinstance(step.message.metadata, ChatMessageMetadata)
+                for number, document in step.message.metadata.sources.items()
+            }
+            assert sources[1].document_id == "child-source"
             db_session.execute(
                 update(ChatMessage__SearchDoc)
                 .where(ChatMessage__SearchDoc.chat_message_id == int(child.run_id))
@@ -1708,7 +1774,7 @@ def test_later_turn_sends_to_chat_child_through_another_coordinator(
         state: AgentState | None = None,
         agent_id: str | None = None,
         previous_run_id: str | None = None,
-    ) -> ChatAgent:
+    ) -> Agent:
         return chat_agent(
             llm,
             state=state,
@@ -1815,7 +1881,7 @@ def test_later_turn_sends_to_chat_child_through_another_coordinator(
 
         llm = FakeModelClient(later_reply)
 
-        def restore_child(history: SavedAgentContext, _depth: int) -> ChatAgent:
+        def restore_child(history: SavedAgentContext, _depth: int) -> Agent:
             restored_ids.append(history.agent_id)
             assert history.previous_run_id == child.run_id
             return make_agent(
@@ -1928,7 +1994,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
             state=state,
             agent_id=agent_id,
             previous_run_id=previous_run_id,
-            tools=[SendMessageTool(max_steps=2).bind(ToolContext)],
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         )
 
     def restore_child(history: SavedAgentContext, _depth: int) -> Agent:
@@ -1962,7 +2032,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
             text("Started"),
         ),
         agent_id=root_id,
-        tools=[SpawnAgentTool(child, max_steps=3).bind(ToolContext)],
+        tools=[
+            SpawnAgentTool(child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3).bind(
+                ToolContext
+            )
+        ],
     )
     try:
         first = first_root.start(
@@ -1978,7 +2052,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_ids.append(agents["/root/c"].id)
         first_coordinator.completion(c_first).result(timeout=10)
 
-        # Turn 2: the root messages C, which runs under the turn-2 root.
         later_question, later_response = add_turn(
             db_session, branch[0], branch[1], "Continue C"
         )
@@ -2014,7 +2087,11 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         later = fake_agent(
             later_reply,
             agent_id=root_id,
-            tools=[SendMessageTool(max_steps=2).bind(ToolContext)],
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         ).start(
             messages=[
                 UserMessage(id=f"chat:{later_question.id}", content="Continue C")
@@ -2025,7 +2102,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_second = dispatch_next_c_run(later_owner, c_first)
         later_coordinator.completion(c_second).result(timeout=10)
 
-        # X, still running from turn 1, now messages C.
         send_from_x.set()
         first_coordinator.completion(x_run).result(timeout=10)
         c_third = dispatch_next_c_run(first_owner, c_second)
@@ -2266,7 +2342,6 @@ def test_input_acceptance_failure_preserves_committed_history(
                 )
             )
         )
-        # Acceptance consumes the pending row in the transaction that saves the step.
         assert len(pending) == int(not commit_before_error)
         if commit_before_error:
             item = db_session.get(ChatResponseItem, f"{run.id}:1")
@@ -2329,7 +2404,11 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
     def create_child() -> Agent:
         return fake_agent(
             child_reply,
-            tools=[SpawnAgentTool(create_leaf, max_steps=3).bind(ToolContext)],
+            tools=[
+                SpawnAgentTool(
+                    create_leaf, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+                ).bind(ToolContext)
+            ],
         )
 
     root = spawning_root(
@@ -2399,8 +2478,8 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             ).latest_run_id
             == child.id
         )
-        # An idle child with an unread result answers it in a follow-up run.
         result_id = f"{AGENT_RESULT_MESSAGE_PREFIX}{leaf.latest_run_id}"
+        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(child.agent_id),
@@ -2412,7 +2491,7 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             )
         )
         db_session.commit()
-        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
+        notify_inbox(owner)
         owner.poll_control()
         latest_child = next(
             info for info in view.discover_agents() if info.id == child.agent_id
@@ -2508,7 +2587,7 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
             return calls(ToolCall(id="work", name="echo", arguments={"value": "x"}))
         return text("Parent answer")
 
-    def make_agent(agent_id: str | None = None) -> ChatAgent:
+    def make_agent(agent_id: str | None = None) -> Agent:
         return chat_agent(
             FakeModelClient(reply),
             agent_id=agent_id,
@@ -2553,7 +2632,6 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
         rebuilt_previous = rebuilt[rebuilt_index - 1]
         assert isinstance(rebuilt_previous, ToolResultMessage)
         assert rebuilt_previous.tool_call_id == "work"
-        # The child sees its instruction, not the parent's conversation.
         assert len(child_requests) == 1
         assert all(
             message.text != user_message.text for message in child_requests[0].messages
@@ -2610,9 +2688,11 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         return fake_agent(
             child_reply,
             tools=[
-                SpawnAgentTool(lambda: fake_agent(leaf_reply), max_steps=3).bind(
-                    ToolContext
-                ),
+                SpawnAgentTool(
+                    lambda: fake_agent(leaf_reply),
+                    AGENT_SHAPES[ToolFamily.OPENAI],
+                    max_steps=3,
+                ).bind(ToolContext),
                 InterruptAgentTool().bind(ToolContext),
             ],
         )
@@ -2643,7 +2723,9 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         root_reply,
         agent_id=str(branch[0]),
         tools=[
-            SpawnAgentTool(create_child, max_steps=3).bind(ToolContext),
+            SpawnAgentTool(
+                create_child, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+            ).bind(ToolContext),
             InterruptAgentTool().bind(ToolContext),
         ],
     )
@@ -2664,7 +2746,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         for call_id in ("root", "self"):
             rejected = child.steps[0].tools[call_id].result
             assert rejected is not None and rejected.is_error
-        # The interrupt does not reach the agents below the child.
         assert not coordinator.run(leaf_run_id).status.is_terminal
         release_leaf.set()
         assert (
@@ -2729,7 +2810,12 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
     root = spawning_root(
         branch,
         lambda: fake_agent(
-            child_reply, tools=[SendMessageTool(max_steps=2).bind(ToolContext)]
+            child_reply,
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=2).bind(
+                    ToolContext
+                )
+            ],
         ),
         name="research",
         instruction="Research",
@@ -2742,7 +2828,6 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
         assert first.wait_for_idle(timeout=10)
         assert sent.wait(10)
         monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
-        # One inbox scan leaves the message in the root's inbox and starts no root response.
         with patch("onyx.db.chat_inputs.pending_inputs", wraps=pending_inputs) as scan:
             owner.poll_control()
         scan.assert_called_once()
@@ -2957,11 +3042,13 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     A's latest run was started by B, not by its spawner root, so its follow-up
     must still restore A through the root.
     """
-    owner = store(branch)
+    # Only this thread polls, so a queued run is tracked before its id is read.
+    owner = unpolled_store(branch)
     coordinator = AgentCoordinator()
 
     def agent_info(path: str) -> AgentInfo:
         for _ in range(500):
+            owner.poll_control()
             info = next(
                 (info for info in owner.list_agents() if info.path == path), None
             )
@@ -3000,7 +3087,12 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
 
     def worker_agent() -> Agent:
         return fake_agent(
-            worker_reply, tools=[SendMessageTool(max_steps=3).bind(ToolContext)]
+            worker_reply,
+            tools=[
+                SendMessageTool(AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3).bind(
+                    ToolContext
+                )
+            ],
         )
 
     def spawned(request: GenerationRequest, name: str) -> bool:
@@ -3028,7 +3120,11 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     def research_agent() -> Agent:
         return fake_agent(
             research_reply,
-            tools=[SpawnAgentTool(worker_agent, max_steps=3).bind(ToolContext)],
+            tools=[
+                SpawnAgentTool(
+                    worker_agent, AGENT_SHAPES[ToolFamily.OPENAI], max_steps=3
+                ).bind(ToolContext)
+            ],
         )
 
     root = spawning_root(
@@ -3056,11 +3152,9 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
                 break
             threading.Event().wait(0.02)
         assert coordinator.run(message_run_id).wait_for_idle(timeout=10)
-        # The queued run answered under B's invocation, not its spawner's.
         sender_run_id = coordinator.completion(message_run_id).result(0).parent_run_id
         assert sender_run_id is not None
         assert coordinator.completion(sender_run_id).result(10).agent_id == worker.id
-        # A late unread result for A wakes it while its sender B is idle.
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(research.id),
@@ -3072,9 +3166,9 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
             )
         )
         db_session.commit()
+        notify_inbox(owner)
         follow_up_id = message_run_id
         for _ in range(500):
-            owner.poll_control()
             follow_up_id = agent_info("/root/research").latest_run_id
             if follow_up_id != message_run_id:
                 break
@@ -3156,7 +3250,11 @@ def test_spawning_stops_at_the_running_agent_cap(
         replies(calls(*spawns), text("Started")),
         agent_id=str(branch[0]),
         tools=[
-            SpawnAgentTool(lambda: fake_agent(blocked), max_steps=2).bind(ToolContext)
+            SpawnAgentTool(
+                lambda: fake_agent(blocked),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=2,
+            ).bind(ToolContext)
         ],
     )
     view = owner.bind(coordinator, build_agent=never_restore("No restore expected"))
@@ -3210,7 +3308,6 @@ def test_spawn_takes_the_chat_lock_before_its_parent_response(
             ) as sending,
             patch.object(run_store, "lock_agent", side_effect=signal_lock),
         ):
-            # The user's send holds the chat lock while the spawn starts.
             lock_agent(sending, str(branch[0]))
             run = root.start(messages=[user_message], max_steps=3, coordinator=view)
             assert spawn_locking.wait(10)

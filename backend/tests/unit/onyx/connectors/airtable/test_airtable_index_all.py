@@ -1,13 +1,17 @@
+from copy import deepcopy
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from onyx.background.celery.celery_utils import extract_ids_from_runnable_connector
+from onyx.configs.constants import DocumentSource
 from onyx.connectors.airtable.airtable_connector import (
     AirtableConnector,
     parse_airtable_url,
 )
 from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.interfaces import GenerateDocumentsOutput
 from onyx.connectors.models import Document
 
 
@@ -35,7 +39,6 @@ def _make_table_schema(
 
 
 def _make_record(record_id: str, fields: dict[str, Any]) -> dict[str, Any]:
-    # Airtable always returns createdTime on every record.
     return {
         "id": record_id,
         "createdTime": "2023-01-01T00:00:00.000Z",
@@ -124,7 +127,7 @@ def _setup_mock_api(
     return mock_api
 
 
-SAMPLE_BASES = [
+SAMPLE_BASES: list[dict[str, Any]] = [
     {
         "id": "appBASE1",
         "name": "Base One",
@@ -195,7 +198,6 @@ class TestIndexAll:
 
         docs = _collect_docs(connector)
 
-        # 2 records from Table A + 1 from Table B + 1 from Table C = 4
         assert len(docs) == 4
         doc_ids = {d.id for d in docs}
         assert doc_ids == {
@@ -306,7 +308,6 @@ class TestIndexAll:
         ]
         mock_api = _setup_mock_api(bases)
 
-        # Make the bad table raise an error when fetching records
         original_table_side_effect = mock_api.table.side_effect
 
         def table_with_failure(base_id: str, table_name_or_id: str) -> MagicMock:
@@ -354,7 +355,6 @@ class TestIndexAll:
         ]
         mock_api = _setup_mock_api(bases_data)
 
-        # Add a bad base that fails on tables()
         bad_base_info = _make_base_info("appBAD", "Bad Base")
         mock_api.bases.return_value = [
             bad_base_info,
@@ -379,6 +379,108 @@ class TestIndexAll:
 
         assert len(docs) == 1
         assert docs[0].id == "airtable__recOK"
+
+
+class TestPruning:
+    @pytest.mark.parametrize("failure_stage", ["bases", "tables", "records"])
+    def test_failed_enumeration_does_not_return_partial_ids(
+        self, failure_stage: str
+    ) -> None:
+        connector = AirtableConnector()
+        mock_api = _setup_mock_api(SAMPLE_BASES)
+        connector._airtable_client = mock_api
+        error = RuntimeError("Airtable API unavailable")
+
+        if failure_stage == "bases":
+            mock_api.bases.side_effect = error
+        elif failure_stage == "tables":
+            original_base = mock_api.base.side_effect
+
+            def base_with_failure(base_id: str) -> MagicMock:
+                base = original_base(base_id)
+                if base_id == "appBASE2":
+                    base.tables.side_effect = error
+                return base
+
+            mock_api.base.side_effect = base_with_failure
+        else:
+            original_table = mock_api.table.side_effect
+
+            def table_with_failure(base_id: str, table_id: str) -> MagicMock:
+                table = original_table(base_id, table_id)
+                if table_id == "tblTABLE3":
+                    table.all.side_effect = error
+                return table
+
+            mock_api.table.side_effect = table_with_failure
+
+        with pytest.raises(RuntimeError, match="Airtable API unavailable"):
+            extract_ids_from_runnable_connector(connector)
+
+    def test_table_failure_after_a_yield_aborts_pruning(self) -> None:
+        connector = AirtableConnector()
+        connector._airtable_client = _setup_mock_api(SAMPLE_BASES)
+        document = Document(
+            id="airtable__recA1",
+            source=DocumentSource.AIRTABLE,
+            sections=[],
+            semantic_identifier="Alice",
+            metadata={},
+        )
+
+        def partially_failed_table(
+            base_id: str,  # noqa: ARG001
+            table_name_or_id: str,  # noqa: ARG001
+            base_name: str | None = None,  # noqa: ARG001
+        ) -> GenerateDocumentsOutput:
+            yield [document]
+            raise RuntimeError("Record processing failed")
+
+        with patch.object(connector, "_index_table", partially_failed_table):
+            with pytest.raises(RuntimeError, match="Record processing failed"):
+                extract_ids_from_runnable_connector(connector)
+
+    @pytest.mark.parametrize("empty_scope", ["account", "base", "table"])
+    def test_successful_empty_enumeration_is_allowed(self, empty_scope: str) -> None:
+        bases = deepcopy(SAMPLE_BASES[:1])
+        if empty_scope == "account":
+            bases = []
+        elif empty_scope == "base":
+            bases[0]["tables"] = []
+        else:
+            for table in bases[0]["tables"]:
+                table["records"] = []
+        connector = AirtableConnector()
+        connector._airtable_client = _setup_mock_api(bases)
+
+        assert extract_ids_from_runnable_connector(connector).raw_id_to_parent == {}
+
+    @pytest.mark.parametrize("specific_table", [False, True])
+    def test_pruning_matches_indexed_ids_and_creation_dates(
+        self, specific_table: bool
+    ) -> None:
+        bases = deepcopy(SAMPLE_BASES)
+        bases[0]["tables"][0]["records"].append({"id": "recEMPTY", "fields": {}})
+        connector = (
+            AirtableConnector(base_id="appBASE1", table_name_or_id="tblTABLE1")
+            if specific_table
+            else AirtableConnector()
+        )
+        connector._airtable_client = _setup_mock_api(bases)
+        indexed_documents = _collect_docs(connector)
+
+        with patch.object(
+            connector, "load_from_state", wraps=connector.load_from_state
+        ) as load:
+            result = extract_ids_from_runnable_connector(connector)
+            if not specific_table:
+                load.assert_not_called()
+
+        assert result.raw_id_to_parent == {doc.id: None for doc in indexed_documents}
+        assert "airtable__recEMPTY" not in result.raw_id_to_parent
+        assert result.id_to_created_at == {
+            doc.id: doc.doc_created_at for doc in indexed_documents
+        }
 
 
 class TestSpecificTableMode:
@@ -419,7 +521,6 @@ class TestSpecificTableMode:
 
         assert len(docs) == 1
         assert docs[0].id == "airtable__recA1"
-        # No base name prefix in specific mode
         assert docs[0].semantic_identifier == "Table A: Alice"
 
     def test_specific_table_resolves_base_name_for_hierarchy(self) -> None:
@@ -453,13 +554,9 @@ class TestSpecificTableMode:
 
         docs = _collect_docs(connector)
 
-        # bases() is called to resolve the base name for hierarchy source_path
         mock_api.bases.assert_called_once()
-        # But base().tables() should NOT be called (no discovery)
         mock_api.base.assert_not_called()
-        # Semantic identifier should NOT include base name in specific mode
         assert docs[0].semantic_identifier == "Table A: Test"
-        # Hierarchy should include base name for Craft file system
         assert docs[0].doc_metadata is not None
         assert docs[0].doc_metadata["hierarchy"]["source_path"] == [
             "Base One",
@@ -473,7 +570,6 @@ class TestValidateConnectorSettings:
         mock_api = _setup_mock_api(SAMPLE_BASES)
         connector._airtable_client = mock_api
 
-        # Should not raise
         connector.validate_connector_settings()
 
     def test_validate_index_all_no_bases(self) -> None:
@@ -493,7 +589,6 @@ class TestValidateConnectorSettings:
         mock_api = _setup_mock_api(SAMPLE_BASES)
         connector._airtable_client = mock_api
 
-        # Should not raise
         connector.validate_connector_settings()
 
     def test_validate_empty_fields_auto_detects_index_all(self) -> None:
@@ -504,7 +599,6 @@ class TestValidateConnectorSettings:
         )
         assert connector.index_all is True
 
-        # Validation should go through the index_all path
         mock_api = _setup_mock_api(SAMPLE_BASES)
         connector._airtable_client = mock_api
         connector.validate_connector_settings()

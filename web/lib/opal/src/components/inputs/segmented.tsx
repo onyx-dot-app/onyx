@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Text } from "@opal/components";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 /**
  * Shared behavior for segmented numeric fields (InputTime, InputDatePicker,
@@ -109,8 +109,6 @@ export function makeSegmentKeyDownHandler<S extends { [K in keyof S]: string }>(
   ) =>
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") {
-        // Commit the draft, and stop the keystroke there: inside a <form>,
-        // an unhandled Enter on an input is a native form submission.
         e.preventDefault();
         commit(segments);
         return;

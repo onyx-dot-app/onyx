@@ -36,3 +36,16 @@ export function readOnce<T>(
   cache.set(packets, { count: packets.length, read: result });
   return result;
 }
+
+/** Single-answer streams deliver directly. In multi-model streams, an unindexed stop ends every answer. */
+export function packetRecipient(
+  packet: Packet,
+  answerCount: number
+): number | "all" | null {
+  if (answerCount === 1) return 0;
+  const index = packet.placement.model_index;
+  if (index == null) return packet.obj.type === "stop" ? "all" : 0;
+  return Number.isInteger(index) && index >= 0 && index < answerCount
+    ? index
+    : null;
+}

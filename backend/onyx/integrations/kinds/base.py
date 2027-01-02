@@ -4,9 +4,9 @@ from collections.abc import Sequence
 from sqlalchemy.orm import Session
 
 from onyx.db.models import Integration, IntegrationAction
-from onyx.external_apps.matching.request import ProxiedRequest
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import IntegrationConfig, RequestMatch
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget
 from onyx.tools.interface import Tool
 

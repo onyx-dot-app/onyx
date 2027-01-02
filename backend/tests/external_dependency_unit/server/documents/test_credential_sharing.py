@@ -48,10 +48,6 @@ from onyx.server.documents.models import (
     CredentialSharing,
     CredentialSnapshot,
 )
-from onyx.utils.variable_functionality import (
-    fetch_versioned_implementation,
-    global_version,
-)
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
 _SOURCE = DocumentSource.MOCK_CONNECTOR
@@ -61,9 +57,7 @@ _SOURCE = DocumentSource.MOCK_CONNECTOR
 class _Env:
     owner: User
     admin: User
-    # An admin who is a plain member of ``group``.
     admin_member: User
-    # A group manager of ``group``: Manage Connectors scoped to it.
     manager: User
     # A plain member of ``group`` without Manage Connectors.
     member: User
@@ -124,9 +118,9 @@ def env(db_session: Session, tenant_context: None) -> Generator[_Env, None, None
             ),
         ]
     )
-    for user in (manager, owner, other_manager):
-        user.is_group_manager = True
     db_session.commit()
+    for user in (manager, owner, other_manager):
+        db_session.refresh(user)
 
     yield _Env(
         owner=owner,
@@ -158,17 +152,6 @@ def env(db_session: Session, tenant_context: None) -> Generator[_Env, None, None
     delete_test_user(db_session, *users)
 
 
-@pytest.fixture
-def community_edition() -> Generator[None, None, None]:
-    was_ee = global_version.is_ee_version()
-    global_version.unset_ee()
-    fetch_versioned_implementation.cache_clear()
-    yield
-    if was_ee:
-        global_version.set_ee()
-    fetch_versioned_implementation.cache_clear()
-
-
 def _visible_ids(user: User, db_session: Session) -> set[int]:
     return {
         snapshot.id
@@ -192,7 +175,6 @@ def test_admins_reach_global_connector_managers_only(
     credential = _credential(db_session, env.owner, admin_public=True)
 
     assert credential.id in _visible_ids(env.admin, db_session)
-    # A group manager is no admin: scoped Manage Connectors does not count.
     assert credential.id not in _visible_ids(env.manager, db_session)
     assert credential.id not in _visible_ids(env.member, db_session)
 

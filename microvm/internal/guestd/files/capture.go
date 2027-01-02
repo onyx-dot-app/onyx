@@ -164,8 +164,6 @@ func (s *Store) Capture(ctx context.Context, spec CaptureSpec, w io.Writer) (Cap
 		}
 	}
 	if len(topFiles)+len(recovered) > 0 {
-		// Top-level files go under TopFilesRoot: a single-part file member
-		// fails the restore of older daemons.
 		if err := c.topFiles(topFiles, recovered); err != nil {
 			_ = zw.Close()
 			return sum, err
@@ -265,10 +263,6 @@ func (c *capturer) dir(rel string, fi fs.FileInfo, depth int) error {
 	return nil
 }
 
-// recoverTopFiles returns the names of the regular files directly in the
-// session directory TopFilesRoot. It leaves out a name that is also a
-// top-level entry of the session (the top-level entry wins), and nested
-// directories and other entries.
 func (c *capturer) recoverTopFiles() ([]string, error) {
 	ents, err := readDir(c.root, TopFilesRoot, int(c.lim.Entries))
 	if errors.Is(err, errDirTooBig) {
@@ -299,8 +293,6 @@ func (c *capturer) recoverTopFiles() ([]string, error) {
 	return names, nil
 }
 
-// topFiles writes the TopFilesRoot directory, the top-level files names and
-// the files recovered from the session directory TopFilesRoot.
 func (c *capturer) topFiles(names, recovered []string) error {
 	if err := c.entry(); err != nil {
 		return err
@@ -324,7 +316,6 @@ func (c *capturer) topFiles(names, recovered []string) error {
 	return nil
 }
 
-// file writes the regular file rel of the session as the member name.
 func (c *capturer) file(rel, name string) error {
 	if err := c.ctx.Err(); err != nil {
 		return err

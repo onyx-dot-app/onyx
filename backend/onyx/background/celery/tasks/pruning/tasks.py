@@ -1,3 +1,4 @@
+import hashlib
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
@@ -32,6 +33,7 @@ from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_PRUNING_LOCK_TIMEOUT,
     DANSWER_REDIS_FUNCTION_LOCK_PREFIX,
+    PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S,
     PRUNING_GENERATOR_TASK_EXPIRES,
     DocumentSource,
     OnyxCeleryPriority,
@@ -41,9 +43,13 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
     OnyxRedisSignals,
 )
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import (
+    instantiate_connector,
+    source_new_parent_backfill,
+)
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import InputType
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import mark_ccpair_as_pruned
 from onyx.db.connector_credential_pair import (
     get_connector_credential_pair_from_id,
@@ -53,11 +59,12 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.connector_edit_requests import clear_exhausted_prune_request__no_commit
 from onyx.db.document import (
     backfill_docs_created_at__no_commit,
-    get_documents_for_connector_credential_pair,
+    get_document_ids_for_connector_credential_pair,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     SyncStatus,
     SyncType,
@@ -74,6 +81,7 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import HierarchyNode as DBHierarchyNode
 from onyx.db.permission_sync_attempt import get_open_doc_permission_sync_attempt
 from onyx.db.sync_record import (
+    delete_in_progress_sync_records__no_commit,
     delete_sync_record,
     fail_in_progress_sync_records,
     insert_sync_record,
@@ -124,6 +132,9 @@ PRUNE_LOST_STALE_FENCE_MSG = (
 PRUNE_LOST_ON_RESTART_MSG = (
     "Prune stopped without finishing: the primary worker restarted and reset its fence"
 )
+# Hosts' clocks differ a little; a generator this far past its expiry is one
+# Celery will not run.
+PRUNE_GENERATOR_EXPIRY_GRACE = timedelta(minutes=2)
 # Serializes prune dispatch (beat or API) with the startup reset of every
 # fence, so a prune never starts half inside that reset
 PRUNE_DISPATCH_LOCK_NAME = (
@@ -133,6 +144,24 @@ PRUNE_DISPATCH_LOCK_TIMEOUT = 30  # seconds
 # The startup reset updates every running record and scans every prune key,
 # which can outlast a dispatch's hold, so it holds the lock longer and renews it
 PRUNE_STARTUP_RESET_LOCK_TIMEOUT = 10 * 60  # seconds
+
+
+class PruneListingIncompleteError(RuntimeError):
+    """The source listing cannot show which indexed documents are gone."""
+
+
+def _incomplete_listing_reason(
+    extraction_result: SlimConnectorExtractionResult,
+) -> str | None:
+    """Why the listing cannot drive deletions, or None when it can. Only a
+    reported failure counts: a short or empty listing can be a real deletion."""
+    failed_entity_ids = extraction_result.failed_entity_ids
+    if failed_entity_ids:
+        return (
+            f"the connector could not list {len(failed_entity_ids)} "
+            f"entities (first: {failed_entity_ids[0]})"
+        )
+    return None
 
 
 def _get_pruning_block_expiration() -> int:
@@ -251,12 +280,31 @@ CC_PAIR_STATUSES_BLOCKING_PRUNE = {
 }
 
 
+def prune_offset(cc_pair_id: int, prune_freq: int) -> timedelta:
+    """A stable offset in [0, prune_freq) from a hash of the pair id. Python's
+    hash() of a str is salted per process, so it is not used."""
+    if prune_freq <= 0:
+        return timedelta(0)
+    digest = hashlib.sha256(str(cc_pair_id).encode()).digest()
+    return timedelta(seconds=int.from_bytes(digest[:8], "big") % prune_freq)
+
+
+def scheduled_prune_freq(cc_pair: ConnectorCredentialPair) -> int | None:
+    """A personal index user pair always has a scheduled prune: it is the
+    safety net for documents nobody retrieves and for revoke tasks that
+    expired. A template without a prune_freq gets the default."""
+    if cc_pair.role == CCPairRole.USER:
+        return cc_pair.connector.prune_freq or PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S
+    return cc_pair.connector.prune_freq
+
+
 def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     """Returns boolean indicating if pruning is due.
 
-    Next pruning time is calculated as a delta from the last successful prune, or the
-    last successful indexing if pruning has never succeeded. A pending prune
-    request is due at once, without a prune frequency.
+    Next pruning time is calculated as a delta from the last successful prune. If
+    pruning has never succeeded, the delta starts at the connector's creation time,
+    or for a personal index USER pair at its credential's creation time. A pending
+    prune request is due at once, without a prune frequency.
 
     TODO(rkuo): consider whether we should allow pruning to be immediately rescheduled
     if pruning fails (which is what it does now). A backoff could be reasonable.
@@ -271,7 +319,8 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
 
     # skip pruning if no prune frequency is set
     # pruning can still be forced via the API which will run a pruning task directly
-    if not cc_pair.connector.prune_freq:
+    prune_freq = scheduled_prune_freq(cc_pair)
+    if not prune_freq:
         return False
 
     # skip pruning if the next scheduled prune time hasn't been reached yet
@@ -286,8 +335,18 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
         # that is a reasonably heavy operation. This is a reasonable approximation —
         # in the worst case, we'll prune a little bit earlier than we should.
         last_pruned = cc_pair.connector.time_created
+        if cc_pair.role == CCPairRole.USER:
+            # A template can be much older than the pair, and the pair's first
+            # index listed everything: a prune right after it lists again for
+            # nothing. The credential is created in the connect transaction,
+            # right before the first index, and nothing moves its time (old
+            # index attempts are cleaned up, so they cannot be the anchor).
+            last_pruned = cc_pair.credential.time_created
 
-    next_prune = last_pruned + timedelta(seconds=cc_pair.connector.prune_freq)
+    next_prune = last_pruned + timedelta(seconds=prune_freq)
+    if cc_pair.role == CCPairRole.USER:
+        # User pairs that connect together would otherwise come due together.
+        next_prune += prune_offset(cc_pair.id, prune_freq)
     return datetime.now(timezone.utc) >= next_prune
 
 
@@ -539,7 +598,14 @@ def try_creating_prune_generator_task(
                 },
                 queue=OnyxCeleryQueues.CONNECTOR_PRUNING,
                 task_id=custom_task_id,
-                priority=OnyxCeleryPriority.LOW,
+                # A heavy worker takes every message of a higher priority, from
+                # all of its queues, before a lower one. At LOW, the generator
+                # waited behind doc permission and external group syncs
+                # (MEDIUM) for hours, and its fence held off every other prune.
+                # At MEDIUM it takes turns with them (round_robin queue order).
+                # Above MEDIUM, the prunes of many tenants could hold off the
+                # syncs.
+                priority=OnyxCeleryPriority.MEDIUM,
                 headers={"enqueued_at": time.time()},
             )
         except Exception:
@@ -647,6 +713,7 @@ def connector_pruning_generator_task(
         connector_source: DocumentSource | None = None
         is_connector_public: bool = False
         indexing_start: float | None = None
+        new_parent_backfill: NewParentBackfill | None = None
         runnable_connector: BaseConnector | None = None
         all_indexed_document_ids: set[str] = set()
 
@@ -685,6 +752,9 @@ def connector_pruning_generator_task(
             connector_source = cc_pair.connector.source
             connector_type = connector_source.value
             is_connector_public = cc_pair.access_type == AccessType.PUBLIC
+            # A user's listing sees only part of the tree: it adds claims and
+            # never moves a stored node or document.
+            claim_only = cc_pair.role == CCPairRole.USER
             # A scheduled prune also removes documents older than the indexing
             # start, where the listing can filter by it. Same conversion as
             # the indexing run.
@@ -693,17 +763,34 @@ def connector_pruning_generator_task(
                 if cc_pair.connector.indexing_start
                 else None
             )
+            # A prune can link a parent before an update run does. That
+            # update run finds the link and asks for nothing, and it reads
+            # the parent only over its window.
+            new_parent_backfill = source_new_parent_backfill(
+                cc_pair.connector.source, covered_from=None
+            )
 
             task_logger.info(
                 f"Pruning generator running connector: cc_pair={cc_pair_id} connector_source={connector_source}"
             )
 
+            # Made before the connector, so that a wait for the source's API
+            # budget ends on a stop or the job timeout.
+            callback = PruneCallback(
+                0,
+                redis_connector,
+                lock,
+                r,
+                timeout_seconds=JOB_TIMEOUT,
+            )
             runnable_connector = instantiate_connector(
                 db_session,
                 connector_source,
                 InputType.SLIM_RETRIEVAL,
                 cc_pair.connector.connector_specific_config,
                 cc_pair.credential,
+                should_stop=callback.should_stop,
+                cc_pair_id=cc_pair.id,
             )
 
             # Read the indexed ids before the crawl, not after it. Indexing runs
@@ -711,23 +798,15 @@ def connector_pruning_generator_task(
             # crawl is missing from the crawl's answer, and a read taken after
             # the crawl would name it for deletion as soon as indexing commits
             # it. Anything indexed from here on is left for the next prune.
-            all_indexed_document_ids = {
-                doc.id
-                for doc in get_documents_for_connector_credential_pair(
+            # Ids only: full Document rows for a 1M-doc connector take gigabytes.
+            all_indexed_document_ids = set(
+                get_document_ids_for_connector_credential_pair(
                     db_session=db_session,
                     connector_id=connector_id,
                     credential_id=credential_id,
                 )
-            }
+            )
         # Session 1 closed here — connection released before enumeration.
-
-        callback = PruneCallback(
-            0,
-            redis_connector,
-            lock,
-            r,
-            timeout_seconds=JOB_TIMEOUT,
-        )
 
         # Extract docs and hierarchy nodes from the source (no DB session held).
         extraction_result = extract_ids_from_runnable_connector(
@@ -737,6 +816,16 @@ def connector_pruning_generator_task(
             start=indexing_start,
         )
         all_connector_doc_ids = extraction_result.raw_id_to_parent
+
+        incomplete_reason = _incomplete_listing_reason(extraction_result)
+        if incomplete_reason:
+            task_logger.error(
+                f"Pruning skipped, nothing deleted: cc_pair={cc_pair_id} "
+                f"connector_source={connector_source} reason={incomplete_reason}"
+            )
+            raise PruneListingIncompleteError(
+                f"Pruning skipped, nothing deleted: {incomplete_reason}"
+            )
 
         # Session 2: post-enumeration — hierarchy upserts, diff computation, task dispatch.
         with get_session_with_current_tenant() as db_session:
@@ -754,7 +843,9 @@ def connector_pruning_generator_task(
                     connector_id=connector_id,
                     credential_id=credential_id,
                     is_connector_public=is_connector_public,
+                    claim_only=claim_only,
                     commit=False,
+                    new_parent_backfill=new_parent_backfill,
                 )
                 db_session.commit()
 
@@ -775,12 +866,13 @@ def connector_pruning_generator_task(
 
             # Resolve parent_hierarchy_raw_node_id → parent_hierarchy_node_id
             # and bulk-update documents, mirroring the docfetching resolution
-            _resolve_and_update_document_parents(
-                db_session=db_session,
-                redis_client=redis_client,
-                source=source,
-                raw_id_to_parent=all_connector_doc_ids,
-            )
+            if not claim_only:
+                _resolve_and_update_document_parents(
+                    db_session=db_session,
+                    redis_client=redis_client,
+                    source=source,
+                    raw_id_to_parent=all_connector_doc_ids,
+                )
 
             # Backfill source creation time collected during enumeration.
             backfill_docs_created_at__no_commit(
@@ -1030,6 +1122,43 @@ def fail_orphaned_prune_records(reason: str, cc_pair_id: int | None = None) -> N
         )
 
 
+def drop_expired_prune(
+    redis_connector: RedisConnector, r: TenantRedisClient, payload_id: str
+) -> None:
+    """Drops a prune whose generator expired before a worker took it. Its sync
+    record is deleted, not failed: the prune never ran, so it is not one of the
+    three attempts on the pair's prune request, and the beat dispatches again.
+    Under the dispatch lock, a prune an API call starts meanwhile keeps its
+    fence and record. Under the pair's row lock, which the generator holds
+    while it marks the start, a generator that a worker took just before the
+    expiry either has marked the start, and is kept, or finds the fence gone
+    and stops. The row lock holds until the fence is reset. The delete runs
+    first, so a failed write keeps the fence up."""
+    lock: RedisLock = r.lock(
+        PRUNE_DISPATCH_LOCK_NAME, timeout=PRUNE_DISPATCH_LOCK_TIMEOUT
+    )
+    if not lock.acquire(blocking_timeout=PRUNE_DISPATCH_LOCK_TIMEOUT / 2):
+        return
+    try:
+        with get_session_with_current_tenant() as db_session:
+            lock_connector_credential_pair_row(db_session, redis_connector.cc_pair_id)
+            payload = redis_connector.prune.payload
+            if not payload or payload.id != payload_id or payload.started:
+                return
+            deleted_ids = delete_in_progress_sync_records__no_commit(
+                db_session, SyncType.PRUNING, redis_connector.cc_pair_id
+            )
+            redis_connector.prune.reset()
+            db_session.commit()
+    finally:
+        if lock.owned():
+            lock.release()
+    task_logger.warning(
+        f"Dropped a prune whose generator expired in the queue: "
+        f"cc_pair={redis_connector.cc_pair_id} sync_records={deleted_ids}"
+    )
+
+
 def reset_prune_fences_on_startup(r: TenantRedisClient) -> None:
     """Fails every running prune record, then clears every prune fence. Holds
     the dispatch lock throughout, so a prune an API call starts meanwhile is
@@ -1142,6 +1271,17 @@ def validate_pruning_fence(
         return
 
     if not payload.celery_task_id:
+        return
+
+    # Celery drops an expired message only when a worker takes it. Until then
+    # the generator stays in the queue, and its fence holds off every other
+    # prune.
+    if payload.started is None and datetime.now(timezone.utc) > (
+        payload.submitted
+        + timedelta(seconds=PRUNING_GENERATOR_TASK_EXPIRES)
+        + PRUNE_GENERATOR_EXPIRY_GRACE
+    ):
+        drop_expired_prune(redis_connector, r, payload.id)
         return
 
     # OK, there's actually something for us to validate

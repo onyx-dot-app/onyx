@@ -16,7 +16,6 @@ export function isImageName(name: string): boolean {
   return IMAGE_EXTENSIONS.includes(extensionOf(name).toLowerCase());
 }
 
-// Status casing isn't guaranteed by the payload.
 export function isFailedFile(file: ProjectFile): boolean {
   return String(file.status).toUpperCase() === UserFileStatus.FAILED;
 }
@@ -69,8 +68,6 @@ export function partitionBySize(
   return { valid, rejections };
 }
 
-// Human status line for a file card/chip. When idle, falls back to the extension
-// ("File" avoids a lone filename) — matching web, which leaves it blank.
 export function attachmentStatusLabel(
   file: ProjectFile,
   progress?: number,

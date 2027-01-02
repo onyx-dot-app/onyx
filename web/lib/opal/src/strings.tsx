@@ -15,6 +15,8 @@ export type OpalStrings = {
   loadingPage: string;
   /** The Cancel action `SettingsLayouts.Header` renders when `cancel` is set. */
   settingsHeaderCancel: string;
+  /** The Cancel button of `ConfirmationModalLayout`, unless `cancelLabel` is set. */
+  confirmationModalCancel: string;
   /** `SettingsLayouts.Body`'s error state: a title from the page name, and the description used when the page gives none. */
   settingsBodyErrorTitle: (page: string) => string;
   /** `ErrorState`'s description when the caller gives none. */
@@ -56,6 +58,10 @@ export type OpalStrings = {
   dateRangeCustomRange: (from: string, to: string) => string;
   time: string;
   edit: string;
+  /** `Content`'s Save beside a title field opened with `onTitleSave`. */
+  contentEditSave: string;
+  /** `Content`'s Cancel beside a title field opened with `onTitleSave`. */
+  contentEditCancel: string;
   search: string;
   progress: string;
   remove: string;
@@ -63,6 +69,8 @@ export type OpalStrings = {
   showFullMessage: string;
   /** The collapsed toast pile's label, e.g. "+2 more". */
   toastMoreCount: (count: number) => string;
+  /** The button beside the toast pile that closes every toast. */
+  toastCloseAll: string;
   selectAnOption: string;
   openCalendar: string;
   month: string;
@@ -88,6 +96,8 @@ export type OpalStrings = {
   nextPage: string;
   goToPage: string;
   sort: string;
+  /** The accessible name of a column header's sort button. */
+  sortColumn: (title: string) => string;
   sortBy: string;
   manualOrdering: string;
   sortingOrder: string;
@@ -105,11 +115,38 @@ export type OpalStrings = {
   selectAnItemToContinue: string;
   singleItemSelected: string;
   selectedItemCount: (count: number) => string;
-  image: string;
+  /** CharacterCount's text, e.g. "(12/500 characters)". */
+  characterCount: (count: number, limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text reaches the limit. */
+  characterCountLimitReached: (limit: number) => string;
+  /** CharacterCount's message to a screen reader when the text is over the limit. */
+  characterCountOver: (limit: number) => string;
+  /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
+  /** The text of the button on the image. */
+  imageEditButton: string;
+  imageReplace: string;
   imageRemove: string;
-  imageDropRejected: string;
+  /** The name of InputImage's menu. */
+  imageOptions: string;
+  /** InputImage's toasts: a wrong file type, a file over 10 MB, an image that does not load, a crop that does not save. */
+  imageInvalidType: string;
+  imageTooLarge: string;
+  imageLoadFailed: string;
+  imageSaveFailed: string;
+  /** InputImage's crop dialog. */
+  imageCropTitle: string;
+  imageCropDescription: string;
+  imageCropArea: string;
+  imageZoom: string;
+  imageZoomIn: string;
+  imageZoomOut: string;
+  imageCropReset: string;
+  imageCropCancel: string;
+  imageCropSave: string;
+  /** InputColor's swatch button, which opens the color picker. */
+  colorPick: string;
   comboBoxOpen: string;
   comboBoxClose: string;
   comboBoxNoOptions: string;
@@ -153,9 +190,9 @@ export type OpalStrings = {
   inputCurrencyFraction: string;
   /** InputCurrency: how the locale writes amounts in `currency` (an ISO 4217 code). */
   inputCurrencyParts: (currency: string) => CurrencyParts;
-  /** Table footer summary, e.g. "Showing 1~10 of 22", as text chunks around the two styled nodes. */
+  /** Table footer summary, e.g. "Showing 1–10 of 22", as text chunks around the two styled nodes. */
   showing: (range: ReactNode, total: ReactNode) => ReactNode;
-  /** Pagination count summary, e.g. "1~10 of 22", same chunk shape as `showing`. */
+  /** Pagination count summary, e.g. "1–10 of 22", same chunk shape as `showing`. */
   rangeOfTotal: (range: ReactNode, total: ReactNode) => ReactNode;
 };
 
@@ -164,6 +201,7 @@ export const defaultOpalStrings: OpalStrings = {
   loading: "Loading",
   loadingPage: "Loading …",
   settingsHeaderCancel: "Cancel",
+  confirmationModalCancel: "Cancel",
   settingsBodyErrorTitle: (page: string) => `${page} failed to load`,
   errorStateDescription: "Something went wrong. Try again in a moment.",
   copy: "Copy",
@@ -193,12 +231,15 @@ export const defaultOpalStrings: OpalStrings = {
   dateRangeCustomRange: (from, to) => `Custom range: ${from} to ${to}`,
   time: "Time",
   edit: "Edit",
+  contentEditSave: "Save",
+  contentEditCancel: "Cancel",
   search: "Search...",
   progress: "Progress",
   remove: "Remove",
   removeItem: (title) => `Remove ${title}`,
   showFullMessage: "Show the full message",
   toastMoreCount: (count) => `+${count} more`,
+  toastCloseAll: "Close All",
   selectAnOption: "Select an option",
   openCalendar: "Open calendar",
   month: "Month",
@@ -224,6 +265,7 @@ export const defaultOpalStrings: OpalStrings = {
   nextPage: "Next page",
   goToPage: "Go to page",
   sort: "Sort",
+  sortColumn: (title) => `Sort by ${title}`,
   sortBy: "Sort by",
   manualOrdering: "Manual Ordering",
   sortingOrder: "Sorting Order",
@@ -242,11 +284,32 @@ export const defaultOpalStrings: OpalStrings = {
   singleItemSelected: "Item selected",
   selectedItemCount: (count) =>
     `${count} item${count !== 1 ? "s" : ""} selected`,
-  image: "Image",
+  characterCount: (count, limit) => `(${count}/${limit} characters)`,
+  characterCountLimitReached: (limit) =>
+    `The limit of ${limit} characters is reached.`,
+  characterCountOver: (limit) =>
+    `The text is over the limit of ${limit} characters.`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
+  imageEditButton: "Edit",
+  imageReplace: "Replace image",
   imageRemove: "Remove image",
-  imageDropRejected: "File rejected",
+  imageOptions: "Image options",
+  imageInvalidType: "Choose a PNG, JPEG, or WebP image.",
+  imageTooLarge: "Choose an image of 10 MB or less.",
+  imageLoadFailed: "Could not open the image. Try again.",
+  imageSaveFailed: "Could not save the image. Try again.",
+  imageCropTitle: "Crop image",
+  imageCropDescription:
+    "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
+  imageCropArea: "Crop area",
+  imageZoom: "Zoom",
+  imageZoomIn: "Zoom in",
+  imageZoomOut: "Zoom out",
+  imageCropReset: "Reset",
+  imageCropCancel: "Cancel",
+  imageCropSave: "Save",
+  colorPick: "Pick a color",
   comboBoxOpen: "Open dropdown",
   comboBoxClose: "Close dropdown",
   comboBoxNoOptions: "No options found",

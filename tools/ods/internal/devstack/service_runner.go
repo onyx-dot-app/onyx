@@ -179,7 +179,7 @@ func (s *Stack) startSingleService(ctx context.Context, target Target, launch *L
 		return ServiceRecord{}, nil, fmt.Errorf("%s already runs on port %d; stop it before selecting port %d", slug, running.Port, opts.PreferredPort)
 	}
 	if slug == "api" {
-		port, err := docker.GetHostPort(docker.ContainerName(target.Project, "relational_db"), 5432)
+		port, err := docker.GetHostPort(docker.ContainerName(target.ContainerProject(), "relational_db"), 5432)
 		if err != nil {
 			return ServiceRecord{}, nil, fmt.Errorf("database for project %s is not available; run 'ods stack up' first: %v", target.Project, err)
 		}

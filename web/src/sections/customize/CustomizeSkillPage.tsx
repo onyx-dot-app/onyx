@@ -2,73 +2,85 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/plugins/hooks";
 import useSWR, { useSWRConfig } from "swr";
-import {
-  Badge,
-  Button,
-  CopyButton,
-  Dropdown,
-  InputSwitch,
-  MessageCard,
-  useCreateModal,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { SvgShare } from "@opal/icons";
+import { Button, MessageCard } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgMoreHorizontal, SvgShare, SvgTrash } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
+import { useSkillActions, useSkillName } from "@/lib/customize/hooks";
+import { skillChatHref } from "@/lib/chat/mentions";
 import {
   adminSkillHref,
   customizeTabHref,
   pluginHref,
+  pluginSkillHref,
   skillHref,
 } from "@/lib/customize/paths";
+import { isOrganizationSource, placeItem } from "@/lib/customize/placement";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { deleteUserSkill } from "@/lib/skills/api";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { useRefreshSkillLists, useSkillEnablement } from "@/lib/skills/hooks";
-import { canChangeOrganizationAccess } from "@/lib/skills/sharing";
-import type { SkillEditableDetail, SkillPreview } from "@/lib/skills/types";
+import {
+  useChatSkills,
+  usePluginDelete,
+  usePluginEnablement,
+  useSkillStatusBadge,
+} from "@/lib/skills/hooks";
+import {
+  awaitsReview,
+  canChangeOrganizationAccess,
+} from "@/lib/skills/sharing";
+import type {
+  SkillEditableDetail,
+  SkillPreview,
+  SkillVersionPreview,
+} from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeDetailLayout, {
-  BackLink,
-  DetailOverview,
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import { useSkillAudience } from "@/sections/skills/useSkillAudience";
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
-import { skillIcon } from "@/sections/customize/skillIcon";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
+} from "@/sections/customize/CustomizePanel";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
-import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
+import { skillToggle } from "@/sections/customize/skillToggle";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 
-const TABS = ["overview", "contents", "versions"] as const;
+const TABS = ["overview", "contents"] as const;
 
 type SkillPageTab = (typeof TABS)[number];
 
+/** `?tab=versions` opens Contents, which holds the versions. */
 function parseTab(value: string | null): SkillPageTab {
+  if (value === "versions") return "contents";
   return TABS.find((tab) => tab === value) ?? "overview";
 }
 
 interface CustomizeSkillPageProps {
   skillId: string;
-  /** The list the back link returns to. */
+  /** The panel whose skills list the page sits under. */
   from?: "customize" | "admin";
 }
 
-/** One custom skill: Overview, Contents and Versions. Edit opens the editor
- * on the same route with `?edit=1`. */
+/** One skill: Overview and Contents, where an editor also picks, restores
+ * and publishes versions. Edit opens the editor on the same route with
+ * `?edit=1`. A built-in is read-only. */
 export default function CustomizeSkillPage({
   skillId,
   from = "customize",
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
+  const detailCopy = useTranslations("customize.detail");
+  const headerCopy = useTranslations("customize.detail.header");
+  const skillName = useSkillName();
+  const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
   const navigation = useNavigation();
@@ -76,10 +88,41 @@ export default function CustomizeSkillPage({
   const { user } = useUser();
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const list = useUserSkills();
-  const enablement = useSkillEnablement(list.data?.customs ?? [], list.refresh);
-  const refreshLists = useRefreshSkillLists();
-  const listed = list.data?.customs.find((item) => item.id === skillId);
+  const list = useUserSkills(true, skillId);
+  const enablement = usePluginEnablement(list.refresh);
+  const listHref =
+    from === "admin" ? "/admin/skills" : customizeTabHref("skills");
+  const deletion = usePluginDelete({
+    noun: "skill",
+    onDeleted: () => navigation.go(listHref, { replace: true }),
+  });
+  const listed =
+    list.data?.customs.find((item) => item.id === skillId) ??
+    list.data?.builtins.find((item) => item.id === skillId);
+  // Its place, as its row has it: an in-flight change shows at once.
+  const placement =
+    listed &&
+    placeItem({
+      kind: "skill",
+      skill: { ...listed, enabled: enablement.enabledOf(listed) },
+    });
+  const statusBadge = useSkillStatusBadge();
+  // The skill's name in the chat's `/` menu, which can carry a prefix, so
+  // the link reads it and never builds it.
+  const chatSkills = useChatSkills({
+    builtIns: true,
+    enabled: from === "customize" && !!listed && listed.kind !== "plugin",
+  });
+  const chatName = listed
+    ? chatSkills.entries.skills.find((entry) =>
+        listed.source === "builtin"
+          ? entry.builtInSkillId === listed.name
+          : entry.pluginId === listed.id
+      )?.name
+    : undefined;
+  // A skill that a manager sees but was not given is not on Customize. The
+  // admin page manages it.
+  const hidden = from === "customize" && listed?.member_visible === false;
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
     !isPlugin &&
@@ -88,43 +131,95 @@ export default function CustomizeSkillPage({
   const locked = listed?.content_locked === true;
   const canChangeContent = canEdit && !locked;
   const detail = useSWR<SkillEditableDetail>(
-    canEdit ? SWR_KEYS.editableSkill(skillId) : null,
+    canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
     errorHandlingFetcher
   );
-  const preview = useSWR<SkillPreview>(
-    listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
-    errorHandlingFetcher
-  );
+  // A viewer gets the version they run and the earlier ones, read-only.
+  const versioned = canEdit || (listed?.source === "custom" && !isPlugin);
+  const versions = useSkillVersions(versioned ? skillId : null);
+  // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
+  const pluginSkillPath = searchParams.get("skill");
   useEffect(() => {
-    if (isPlugin) navigation.go(pluginHref(skillId), { replace: true });
-  }, [isPlugin, navigation, skillId]);
-  const [sharing, setSharing] = useState(false);
+    if (!isPlugin) return;
+    const base = pluginHref(skillId, undefined, from);
+    navigation.go(
+      pluginSkillPath ? pluginSkillHref(base, pluginSkillPath) : base,
+      { replace: true }
+    );
+  }, [from, isPlugin, navigation, skillId, pluginSkillPath]);
+  // The share dialog, as Share or as Move or Request for organization.
+  const [sharing, setSharing] = useState<"share" | "organization" | null>(null);
   const [contentsDirty, setContentsDirty] = useState(false);
-  const removeModal = useCreateModal();
-  const [removing, setRemoving] = useState(false);
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (_skill, toOrganization) =>
+      setSharing(toOrganization ? "organization" : "share"),
+    onDelete: deletion.ask,
+  });
+  const stateCopy = useTranslations("customize.catalog.state");
+  const actionCopy = useTranslations("customize.catalog.placement.actions");
 
   const skill = detail.data ?? (canEdit ? undefined : listed);
-  const instructions =
-    detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
-  const files = detail.data?.files ?? preview.data?.files ?? null;
+  const audience = useSkillAudience();
   const editing = canChangeContent && searchParams.get("edit") === "1";
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && contentsDirty });
   const tab = editing ? "contents" : parseTab(searchParams.get("tab"));
-  const listHref =
-    from === "admin" ? "/admin/skills" : customizeTabHref("skills");
+  const requestedVersionId = editing ? null : searchParams.get("version");
+  // The version that shows when the URL names none: for an editor, the
+  // current one, by the detail and not the separately cached list, so the
+  // current contents never show under another version's URL; for a viewer,
+  // the one they run.
+  const runsVersionId =
+    versions.data?.find((version) => version.user_runs)?.id ?? null;
+  const baseVersionId = canEdit
+    ? (detail.data?.current_version_id ?? null)
+    : runsVersionId;
+  // The version that Contents reads by its ID, so the body, the files and
+  // Download are one version: for an editor, an older one, read-only; for a
+  // viewer, the one the URL names, else the one they run.
+  const readVersion = versions.data?.find((version) =>
+    canEdit
+      ? baseVersionId !== null &&
+        version.id === requestedVersionId &&
+        version.id !== baseVersionId
+      : version.id === (requestedVersionId ?? runsVersionId)
+  );
+  const versionPreview = useSWR<SkillVersionPreview>(
+    readVersion ? SWR_KEYS.pluginVersion(skillId, readVersion.id) : null,
+    errorHandlingFetcher
+  );
+  // The running contents, for a skill with no versions to read, such as a
+  // built-in, or when the versions fail to load.
+  const preview = useSWR<SkillPreview>(
+    listed &&
+      !isPlugin &&
+      !canEdit &&
+      !readVersion &&
+      !(versioned && versions.isLoading)
+      ? SWR_KEYS.userSkillPreview(skillId)
+      : null,
+    errorHandlingFetcher
+  );
+  const instructions =
+    detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
+  const files = detail.data?.files ?? preview.data?.files ?? null;
+  // A requested version the list does not hold, or a list that failed:
+  // never fall back to the current contents under a version URL.
+  const versionMissing =
+    requestedVersionId !== null &&
+    !versions.isLoading &&
+    !versions.data?.some((version) => version.id === requestedVersionId);
+  const readContents = readVersion &&
+    versionPreview.data && {
+      description: versionPreview.data.description,
+      versionNumber: readVersion.version_number,
+      instructions: versionPreview.data.instructions_markdown,
+      files: versionPreview.data.files,
+    };
+  const versionsFailed = versions.error !== undefined && !versions.data;
+  const shownFiles = readVersion ? (readContents?.files ?? null) : files;
   const pageHref =
     from === "admin" ? adminSkillHref(skillId) : skillHref(skillId);
-  const mine = skill !== undefined && skill.owner?.id === user?.id;
-  const enabled = listed
-    ? enablement.enabledOf(listed)
-    : (skill?.enabled ?? false);
-  const notAdded =
-    skill !== undefined &&
-    !mine &&
-    !enabled &&
-    skill.can_toggle &&
-    skill.published_version_number !== null;
-
   /** Whether the newest detail loaded. SWR's revalidating `mutate` keeps
    * the cached detail when the request fails, so read it here instead. */
   async function refresh(): Promise<boolean> {
@@ -135,9 +230,13 @@ export default function CustomizeSkillPage({
     }
     try {
       const fresh = await errorHandlingFetcher<SkillEditableDetail>(
-        SWR_KEYS.editableSkill(skillId)
+        SWR_KEYS.editablePlugin(skillId)
       );
-      await Promise.all([detail.mutate(fresh, { revalidate: false }), lists]);
+      await Promise.all([
+        detail.mutate(fresh, { revalidate: false }),
+        versions.mutate(),
+        lists,
+      ]);
       return true;
     } catch {
       await lists;
@@ -152,208 +251,193 @@ export default function CustomizeSkillPage({
     });
   }
 
-  async function setEnabled(next: boolean): Promise<void> {
-    if (!skill) return;
-    await enablement.setEnabled(listed ?? skill, next);
-    if (canEdit) await detail.mutate();
+  function showVersion(versionId: string | null): void {
+    navigation.go(
+      versionId === null || versionId === baseVersionId
+        ? `${pageHref}?tab=contents`
+        : `${pageHref}?tab=contents&version=${versionId}`,
+      { replace: true, scroll: false }
+    );
   }
 
-  async function remove(): Promise<void> {
-    if (!skill || removing) return;
-    setRemoving(true);
-    try {
-      await deleteUserSkill(skill.id);
-      refreshLists();
-      toast.success(skillCopy("editor.toasts.deleted", { name: skill.name }));
-      navigation.go(listHref, { replace: true });
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error
-          ? failure.message
-          : skillCopy("editor.toasts.deleteFailed")
-      );
-    } finally {
-      setRemoving(false);
-    }
-  }
+  // The header reads the cached list, so it shows once, complete.
+  const updated = listed?.updated_at ? new Date(listed.updated_at) : null;
+  const actions = listed ? skillActions(listed, placement ?? null) : null;
+  const meta =
+    listed && listed.source === "custom"
+      ? t("meta", {
+          owner:
+            // An organization item is the organization's, also for its
+            // owner.
+            !listed.owner ||
+            (placement && isOrganizationSource(placement.source))
+              ? t("ownerOrganization")
+              : listed.owner.id === user?.id
+                ? t("ownerYou")
+                : t("ownerEmail", { email: listed.owner.email }),
+          version: listed.current_version_number ?? 1,
+          // The live version needs its own words only when it is not this one.
+          published:
+            listed.published_version_number === null ||
+            listed.published_version_number === listed.current_version_number
+              ? "none"
+              : String(listed.published_version_number),
+          updated: updated
+            ? format.dateTime(updated, { month: "short", day: "numeric" })
+            : "",
+        })
+      : undefined;
 
-  const updated = skill?.updated_at ? new Date(skill.updated_at) : null;
-  const meta = skill
-    ? t("meta", {
-        owner: mine
-          ? t("ownerYou")
-          : t("ownerEmail", { email: skill.owner?.email ?? "" }),
-        version: skill.current_version_number ?? 1,
-        published:
-          skill.published_version_number === null
-            ? "none"
-            : String(skill.published_version_number),
-        updated: updated
-          ? format.dateTime(updated, { month: "short", day: "numeric" })
-          : "",
-      })
-    : undefined;
+  // The "…" links, labeled by what the user can do on the page they open.
+  const overflow = [actions?.move ?? null, actions?.marketplace ?? null].filter(
+    (item) => item !== null
+  );
 
-  const menu: DropdownMenuItem[] = skill
-    ? [
-        ...(canChangeContent
-          ? [
-              {
-                kind: "action" as const,
-                id: "edit",
-                icon: SvgEdit,
-                title: t("edit"),
-                onSelect: () => setEditing(true),
-              },
-            ]
-          : []),
-        ...(skill.can_delete
-          ? [
-              {
-                kind: "group" as const,
-                items: [
-                  {
-                    kind: "action" as const,
-                    id: "remove",
-                    icon: SvgTrash,
-                    title: t("remove"),
-                    danger: true,
-                    onSelect: () => removeModal.toggle(true),
-                  },
-                ],
-              },
-            ]
-          : []),
-      ]
-    : [];
   const tabs: DetailTab<SkillPageTab>[] | null = skill
     ? [
         {
           value: "overview",
           label: t("tabs.overview"),
+          // The description beside who gets the skill.
           content: (
             <DetailOverview
-              descriptionLabel={t("overview.description")}
-              description={skill.description || t("overview.noDescription")}
+              description={{ text: skill.description }}
               facts={[
-                {
-                  label: t("overview.createdBy"),
-                  value: mine ? t("ownerYouTitle") : (skill.owner?.email ?? ""),
-                },
-                {
-                  label: t("overview.access"),
-                  value: t("overview.accessValue", {
-                    access:
-                      skill.public_permission !== null
-                        ? "organization"
-                        : !skill.is_personal
-                          ? "shared"
-                          : mine
-                            ? "personal"
-                            : "private",
-                  }),
-                },
-                {
-                  label: t("overview.tools"),
-                  value: t("overview.instructionsOnly"),
-                },
+                ...audience.facts(skill, { ownerInHeader: meta !== undefined }),
               ]}
             />
           ),
         },
         {
           value: "contents",
-          label: files
-            ? t("tabs.contentsCount", { count: files.length + 1 })
+          label: shownFiles
+            ? t("tabs.contentsCount", { count: shownFiles.length + 1 })
             : t("tabs.contents"),
-          content: preview.error ? (
-            <Section alignItems="start" gap={2} height="auto">
-              <MessageCard variant="error" title={t("contents.loadFailed")} />
-              <Button
-                prominence="secondary"
-                onClick={() => void preview.mutate()}
-              >
-                {t("contents.retry")}
-              </Button>
-            </Section>
-          ) : !canEdit && preview.isLoading ? (
-            <IconLoader />
-          ) : (
-            <SkillContentsTab
-              name={skill.name}
-              description={skill.description}
-              // A viewer may run the published version, not the current one.
-              versionNumber={canEdit ? skill.current_version_number : null}
-              instructions={instructions}
-              files={files}
-              detail={detail.data}
-              locked={locked}
-              editing={editing}
-              onEditingChange={setEditing}
-              onDirtyChange={setContentsDirty}
-              confirmLeave={unsaved.requestLeave}
-              onSaved={refresh}
-            />
-          ),
+          marker:
+            canEdit && detail.data && awaitsReview(detail.data)
+              ? skillCopy("modals.share.pendingReview.title")
+              : undefined,
+          content:
+            versionPreview.error || versionMissing ? (
+              <Section alignItems="start" gap={2} height="auto">
+                <MessageCard
+                  variant="error"
+                  title={skillCopy("modals.versions.preview.loadError.title")}
+                />
+                <Button
+                  prominence="secondary"
+                  onClick={() => {
+                    void detail.mutate();
+                    void versions.mutate();
+                    void versionPreview.mutate();
+                  }}
+                >
+                  {t("contents.retry")}
+                </Button>
+              </Section>
+            ) : (requestedVersionId && canEdit && !detail.data) ||
+              ((requestedVersionId || !canEdit) && versions.isLoading) ||
+              (readVersion && !versionPreview.data) ? (
+              <IconLoader />
+            ) : !readContents && preview.error ? (
+              <Section alignItems="start" gap={2} height="auto">
+                <MessageCard variant="error" title={t("contents.loadFailed")} />
+                <Button
+                  prominence="secondary"
+                  onClick={() => void preview.mutate()}
+                >
+                  {t("contents.retry")}
+                </Button>
+              </Section>
+            ) : !readContents && !canEdit && preview.isLoading ? (
+              <IconLoader />
+            ) : (
+              <SkillContentsTab
+                name={skill.name}
+                {...(readContents ?? {
+                  description: skill.description,
+                  // A viewer may run the published version, not the current one.
+                  versionNumber: canEdit ? skill.current_version_number : null,
+                  instructions,
+                  files,
+                })}
+                fileUrl={(path) => SWR_KEYS.userSkillFile(skillId, path)}
+                mode={
+                  canEdit && detail.data
+                    ? {
+                        kind: "edit",
+                        detail: detail.data,
+                        locked,
+                        editing,
+                        onEditingChange: setEditing,
+                        onDirtyChange: setContentsDirty,
+                        confirmLeave: unsaved.requestLeave,
+                        onSaved: refresh,
+                        versions: versions.data,
+                        versionsFailed,
+                        refreshVersions: () => versions.mutate(),
+                        canPublish: canChangeOrganizationAccess(
+                          detail.data,
+                          isGlobalHolder
+                        ),
+                        shownVersionId: readContents
+                          ? requestedVersionId
+                          : null,
+                        onVersionChange: showVersion,
+                      }
+                    : !canEdit && listed?.source === "custom"
+                      ? {
+                          kind: "view",
+                          pluginId: skillId,
+                          versions: versions.data,
+                          versionsFailed,
+                          refreshVersions: () => versions.mutate(),
+                          runsVersionId,
+                          shownVersionId: readVersion?.id ?? null,
+                          onVersionChange: showVersion,
+                          fileUrlAt: (versionId, path) =>
+                            SWR_KEYS.pluginVersionFile(
+                              skillId,
+                              versionId,
+                              path
+                            ),
+                        }
+                      : undefined
+                }
+              />
+            ),
         },
-        ...(canEdit && detail.data
-          ? [
-              {
-                value: "versions" as const,
-                label: t("tabs.versions"),
-                content: (
-                  <SkillVersionsTab
-                    skill={detail.data}
-                    canPublish={canChangeOrganizationAccess(
-                      detail.data,
-                      isGlobalHolder
-                    )}
-                    onChanged={() => void refresh()}
-                  />
-                ),
-              },
-            ]
-          : []),
       ]
     : null;
 
   return (
-    <CustomizeDetailLayout
-      back={
-        from === "admin" ? (
-          <BackLink to="/admin/skills" label={t("backAdmin")} />
-        ) : (
-          <BackLink to={customizeTabHref("skills")} label={t("back")} />
+    <CustomizePanel
+      trail={[skillsCrumb]}
+      title={listed ? skillName(listed) : ""}
+      description={meta}
+      badge={
+        listed &&
+        statusBadge(
+          listed,
+          placement?.notes.some((note) => note.kind === "required")
         )
       }
-      icon={skill ? skillIcon(skill) : undefined}
-      title={skill?.name ?? t("title")}
-      description={meta}
-      tags={
-        notAdded ? (
-          <Badge title={t("fromOrganization")} />
-        ) : listed?.required_for_user ? (
-          <Badge title={t("required.label")} tooltip={t("required.tooltip")} />
-        ) : undefined
-      }
-      loading={
-        isPlugin ||
-        list.isLoading ||
-        (canEdit && detail.isLoading) ||
-        // A skill made a moment ago can be missing from a stale list.
-        (list.data !== undefined && !listed && list.isValidating)
-      }
+      loading={isPlugin || (!listed && (list.isLoading || list.isValidating))}
       error={
         // A failed background refresh keeps the loaded page, and an open
         // editor with it.
-        (list.error && !list.data) ||
-        (detail.error && !detail.data) ||
-        (list.data && !listed && !list.isValidating)
+        (list.error && !list.data) || (detail.error && !detail.data)
           ? t("loadFailed")
           : false
       }
+      notFound={
+        list.data &&
+        (!listed || hidden) &&
+        detailCopy("notFoundMessage", { kind: "skill" })
+      }
       tabs={tabs}
       tab={tab}
+      fill
       onTabChange={(next) =>
         unsaved.requestLeave(() =>
           navigation.go(
@@ -362,69 +446,61 @@ export default function CustomizeSkillPage({
           )
         )
       }
-      actions={
-        skill
-          ? [
-              <CopyButton
-                key="copy"
-                tooltip={t("copyLink")}
-                aria-label={t("copyLink")}
-                getCopyText={() =>
-                  new URL(skillHref(skill.id), window.location.origin).href
-                }
-              />,
-              ...(canEdit && !listed?.marketplace?.personal
-                ? [
-                    <Button
-                      key="share"
-                      prominence="secondary"
-                      icon={SvgShare}
-                      onClick={() => setSharing(true)}
-                    >
-                      {t("share")}
-                    </Button>,
-                  ]
-                : []),
-              ...(menu.length > 0
-                ? [
-                    <Dropdown key="menu" align="end">
-                      <Dropdown.Trigger asChild>
-                        <Button
-                          prominence="tertiary"
-                          icon={SvgMoreHorizontal}
-                          aria-label={t("menu")}
-                          tooltip={t("menu")}
-                        />
-                      </Dropdown.Trigger>
-                      <Dropdown.Data label={t("menu")} items={menu} />
-                    </Dropdown>,
-                  ]
-                : []),
-              notAdded ? (
-                <Button
-                  key="add"
-                  disabled={enablement.isPending(skill.id)}
-                  onClick={() => void setEnabled(true)}
-                >
-                  {t("add")}
-                </Button>
-              ) : (
-                <Section key="switch" width="auto" height="auto" padding={1}>
-                  <InputSwitch
-                    aria-label={t("switch", { name: skill.name })}
-                    checked={enabled}
-                    disabled={
-                      !skill.can_toggle || enablement.isPending(skill.id)
+      header={
+        listed && {
+          // The gear: an organization item's admin entry, for a user who
+          // opens the admin skills; else Edit, for the owner or a Can edit
+          // user, which opens the editor on Contents.
+          edit:
+            from !== "customize"
+              ? undefined
+              : actions?.admin && actions.adminHref
+                ? { label: actions.admin.title, href: actions.adminHref }
+                : canChangeContent
+                  ? {
+                      label: headerCopy("edit", { kind: "skill" }),
+                      onClick: () => setEditing(true),
                     }
-                    onCheckedChange={(checked) => void setEnabled(checked)}
-                  />
-                </Section>
-              ),
-            ]
-          : undefined
+                  : undefined,
+          // In Customize only a Personal skill, the user's own, can be
+          // deleted; Admin deletes the organization's.
+          remove: (from === "admin" ? listed.can_delete : actions?.delete)
+            ? {
+                label: headerCopy("delete", { kind: "skill" }),
+                onClick: () => deletion.ask(listed),
+              }
+            : undefined,
+          secondary: actions?.share
+            ? {
+                label: t("share"),
+                icon: SvgShare,
+                onClick: () => setSharing("share"),
+              }
+            : undefined,
+          // Enable and Disable, the verbs of the skill's row.
+          primary: skillToggle(listed, placement ?? null, enablement, {
+            onLabel: actionCopy("disable"),
+            offLabel: actionCopy("enable"),
+          }),
+          tryInChat:
+            from === "customize" && chatName && placement?.active
+              ? {
+                  onClick: () =>
+                    unsaved.requestLeave(() =>
+                      navigation.go(skillChatHref(chatName))
+                    ),
+                }
+              : undefined,
+          overflow:
+            from === "customize" && overflow.length > 0
+              ? {
+                  label: stateCopy("menuLabel", { name: skillName(listed) }),
+                  items: overflow,
+                }
+              : undefined,
+        }
       }
     >
-      <SkillSwitchModal enablement={enablement} />
       <UnsavedChangesModal
         open={unsaved.confirmationOpen}
         onCancel={unsaved.cancelLeave}
@@ -435,30 +511,13 @@ export default function CustomizeSkillPage({
           mode="edit"
           skillId={skill.id}
           fallbackTitle={skill.name}
-          open={sharing}
-          onClose={() => setSharing(false)}
+          open={sharing !== null}
+          toOrganization={sharing === "organization"}
+          onClose={() => setSharing(null)}
           onSaved={() => void refresh()}
         />
       )}
-      <removeModal.Provider>
-        {skill && (
-          <ConfirmEntityModal
-            danger
-            entityType={skillCopy("editor.deleteModal.entityType")}
-            entityName={skill.name}
-            additionalDetails={skillCopy("editor.delete.description")}
-            actionButtonText={skillCopy(
-              removing
-                ? "editor.deleteModal.pendingLabel"
-                : "editor.deleteModal.label"
-            )}
-            onClose={() => {
-              if (!removing) removeModal.toggle(false);
-            }}
-            onSubmit={() => void remove()}
-          />
-        )}
-      </removeModal.Provider>
-    </CustomizeDetailLayout>
+      {deletion.modal}
+    </CustomizePanel>
   );
 }

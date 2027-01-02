@@ -239,7 +239,6 @@ def test_resolve_error_ids_to_targets(
     assert len(targets) == 1
     assert targets[0].document_id == "actionable-doc"
     assert targets[0].source_error_id == actionable.id
-    # 1 already-resolved + 1 entity-level + 1 invalid id = 3 skipped
     assert skipped == 3
 
 

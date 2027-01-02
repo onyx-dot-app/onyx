@@ -1,7 +1,7 @@
 import abc
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from types import TracebackType
-from typing import Any, ClassVar, Generic, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeAlias, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -17,13 +17,19 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocument,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
+from onyx.db.enums import CCPairRole, HierarchyNodeType
 from onyx.file_store.staging import RawFileCallback
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 SecondsSinceUnixEpoch = float
 
-# Output types that can include HierarchyNode alongside Documents/SlimDocuments
 GenerateDocumentsOutput = Iterator[list[Document | HierarchyNode]]
 GenerateSlimDocumentOutput = Iterator[list[SlimDocument | HierarchyNode]]
 
@@ -82,15 +88,44 @@ class SourceApiLimiter(abc.ABC):
         the user, and False when it limited the whole credential."""
         raise NotImplementedError
 
+    def report_retry_after(self, api: str, seconds: float) -> None:  # noqa: ARG002
+        """Tells the limiter that the source asked its callers to wait
+        ``seconds`` before the next request (Retry-After). A limiter with a
+        shared pause then holds every call of every worker for that time.
+        The default does nothing."""
+        return None
+
+
+class RunScopedCache(abc.ABC):
+    """A store of short-lived values that every worker of one listing run
+    shares, such as the permission lookups of conversion. The worker builds
+    it and passes it to the connector, like the source API limiter. A
+    connector names its entries and gives each one a lifetime. Both methods
+    fail soft: when the store cannot be reached, ``get`` returns None and
+    ``set`` keeps nothing."""
+
+    @abc.abstractmethod
+    def get(self, key: str) -> str | None:
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        raise NotImplementedError
+
+
+# Builds the cache of one listing run, from the run id.
+RunScopedCacheFactory: TypeAlias = Callable[[str], RunScopedCache]
+
 
 class BaseConnector(abc.ABC, Generic[CT]):
     REDIS_KEY_PREFIX = "da_connector_data:"
 
-    # Optional raw-file persistence hook to save original file
     raw_file_callback: RawFileCallback | None = None
 
-    # Optional shared budget for the source's API calls.
     source_api_limiter: SourceApiLimiter | None = None
+
+    # Optional builder of the cache that the workers of a listing run share.
+    run_scoped_cache_factory: RunScopedCacheFactory | None = None
 
     # True when the slim listing filters `start` by the same date as indexing,
     # so a prune can list only the documents from the indexing start.
@@ -99,24 +134,6 @@ class BaseConnector(abc.ABC, Generic[CT]):
     @abc.abstractmethod
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError
-
-    @staticmethod
-    def parse_metadata(metadata: dict[str, Any]) -> list[str]:
-        """Parse the metadata for a document/chunk into a string to pass to Generative AI as additional context"""
-        custom_parser_req_msg = (
-            "Specific metadata parsing required, connector has not implemented it."
-        )
-        metadata_lines = []
-        for metadata_key, metadata_value in metadata.items():
-            if isinstance(metadata_value, str):
-                metadata_lines.append(f"{metadata_key}: {metadata_value}")
-            elif isinstance(metadata_value, list):
-                if not all(isinstance(val, str) for val in metadata_value):
-                    raise RuntimeError(custom_parser_req_msg)
-                metadata_lines.append(f"{metadata_key}: {', '.join(metadata_value)}")
-            else:
-                raise RuntimeError(custom_parser_req_msg)
-        return metadata_lines
 
     def validate_connector_settings(self) -> None:
         """
@@ -147,6 +164,12 @@ class BaseConnector(abc.ABC, Generic[CT]):
         connector that does not limit its calls ignores it."""
         self.source_api_limiter = limiter
 
+    def set_run_scoped_cache_factory(self, factory: RunScopedCacheFactory) -> None:
+        """Inject the builder of the cache that the workers of one listing
+        run share. A connector that keeps nothing between workers ignores
+        it."""
+        self.run_scoped_cache_factory = factory
+
     def set_raw_file_callback(self, callback: RawFileCallback) -> None:
         """Inject the per-attempt raw-file persistence callback.
 
@@ -169,14 +192,12 @@ class BaseConnector(abc.ABC, Generic[CT]):
         return ConnectorCheckpoint(has_more=True)  # ty: ignore[invalid-return-type]
 
 
-# Large set update or reindex, generally pulling a complete state or from a savestate file
 class LoadConnector(BaseConnector):
     @abc.abstractmethod
     def load_from_state(self) -> GenerateDocumentsOutput:
         raise NotImplementedError
 
 
-# Small set updates by time
 class PollConnector(BaseConnector):
     @abc.abstractmethod
     def poll_source(
@@ -185,7 +206,6 @@ class PollConnector(BaseConnector):
         raise NotImplementedError
 
 
-# Slim connectors retrieve just the ids of documents
 class SlimConnector(BaseConnector):
     @abc.abstractmethod
     def retrieve_all_slim_docs(
@@ -197,8 +217,6 @@ class SlimConnector(BaseConnector):
         raise NotImplementedError
 
 
-# Slim connectors retrieve both the ids AND
-# permission syncing information for connected documents
 class SlimConnectorWithPermSync(BaseConnector):
     @abc.abstractmethod
     def retrieve_all_slim_docs_perm_sync(
@@ -215,7 +233,6 @@ class OAuthConnector(BaseConnector):
     supports_manual_credentials: ClassVar[bool] = False
 
     class AdditionalOauthKwargs(BaseModel):
-        # if overridden, all fields should be str type
         pass
 
     @classmethod
@@ -313,6 +330,94 @@ class CredentialsConnector(BaseConnector):
         raise NotImplementedError
 
 
+class IntegrationTokenConnector(BaseConnector):
+    """A connector that can run on a user's ``integration_connection`` (a
+    user pair of a personal index template). When the credential uses an
+    integration token, ``instantiate_connector`` calls
+    ``set_integration_token_source`` and does NOT call ``load_credentials``.
+    The connector reads the token from the source before each request, or
+    reuses it until its ``expires_at``."""
+
+    # Scopes the index use needs on the integration's grant (for example
+    # "https://www.googleapis.com/auth/drive.readonly"). Connect requests the
+    # missing ones.
+    personal_index_scopes: ClassVar[tuple[str, ...]] = ()
+
+    @classmethod
+    def personal_index_scope_covers(cls, granted: str, needed: str) -> bool:
+        """Whether a granted scope gives what a needed scope of
+        ``personal_index_scopes`` gives. A source whose broader scopes cover
+        narrower ones (Google: ``drive`` covers ``drive.readonly``) overrides
+        this, so a user whose grant already has the broader scope is not
+        asked to sign in again."""
+        return granted == needed
+
+    @abc.abstractmethod
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        raise NotImplementedError
+
+    def source_api_budget_key(self, token_source: "IntegrationTokenSource") -> str:
+        """Key of the shared source-API budget for every pair and re-check of
+        this integration. Override to add the workspace (Slack team, Notion
+        workspace), but never the user or the credential: the source's quota
+        is per app and workspace, and 1,000 user pairs must not get 1,000
+        budgets."""
+        return f"integration:{token_source.integration_id}"
+
+
+class PermissionRecheckConnector(IntegrationTokenConnector):
+    """A source that can be Per user. The re-check asks the source, with the
+    user's token, whether the user can still read each document. All calls
+    use the token source, never ``load_credentials``."""
+
+    # The eligibility flag: True only when every reader sees the same content
+    # for a document, so two users can share one indexed copy.
+    same_content_for_every_reader: ClassVar[bool] = False
+    # Largest batch the framework sends in one call. The framework splits
+    # larger sets.
+    recheck_batch_size: ClassVar[int] = 100
+
+    def set_personal_index_role(self, role: CCPairRole) -> None:  # noqa: ARG002
+        """``instantiate_connector`` calls this for a USER or CONTENT pair of
+        a template, before the run. A connector whose template documents
+        must differ from its ordinary documents overrides it: for example,
+        it leaves out text that only some readers of a document can see, so
+        that the eligibility rule above holds. The content pair runs on an
+        admin credential, so the credential alone does not tell the
+        connector. Default: no change."""
+        return None
+
+    @abc.abstractmethod
+    def check_document_access(
+        self,
+        checks: Sequence[DocumentAccessCheck],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """Keyed by document_id. A missing id counts as UNKNOWN. An auth
+        failure raises CredentialExpiredError or CredentialInvalidError, never
+        REVOKED. Must not write anything and must not wait longer than the
+        caller's time budget. ``deadline_monotonic`` is the
+        ``time.monotonic()`` value at which the framework abandons the call,
+        and with it every answer of the call; None means no deadline. A
+        source that makes one request per document returns the answers it
+        has before then."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def check_hierarchy_node_access(
+        self,
+        raw_node_ids: Sequence[str],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """Keyed by raw node id. Same rules as ``check_document_access``, for
+        hierarchy nodes (folders, channels)."""
+        raise NotImplementedError
+
+
 CheckpointOutput: TypeAlias = Generator[
     Document | HierarchyNode | ConnectorFailure, None, CT
 ]
@@ -374,6 +479,32 @@ class CheckpointedConnectorWithPermSync(CheckpointedConnector[CT]):
         raise NotImplementedError
 
 
+class NewParentBackfillConnector(CheckpointedConnector[CT]):
+    """Optional. For a source whose update run reads a parent (a channel, a
+    space) only over the run's window. When a run links a node of
+    ``backfill_parent_node_type`` to the pair for the first time, and it does
+    not read that parent from the indexing start (an update run, a prune, a
+    retry of failed documents), indexing queues a backfill of the parent
+    from the indexing start (``onyx.db.new_parent_backfill``). So the
+    parent's older documents arrive without a full re-index.
+
+    Yield the node of each parent that a run reads, and only when the run can
+    read it. A pair queues backfills after one complete run has linked its
+    parents, so a parent that such a run reads without a node looks new
+    later. A node that is linked while the parent is closed never gets the
+    backfill. Set ``HierarchyNode.created_at`` when the source gives it."""
+
+    backfill_parent_node_type: ClassVar[HierarchyNodeType]
+
+    @abc.abstractmethod
+    def build_parent_backfill_checkpoint(self, parent_raw_node_ids: list[str]) -> CT:
+        """The start checkpoint of a run that reads only these parents, with
+        the saved scope. The run skips a parent that left the scope or that
+        it cannot open: the request retries until a run succeeds, so one
+        closed parent must not fail every run."""
+        raise NotImplementedError
+
+
 class CheckpointedSlimConnector(BaseConnector[CT]):
     """Optional. A slim listing that can stop and continue, with the same
     contract as ``CheckpointedConnector``. One call lists a part of the
@@ -412,6 +543,18 @@ class CheckpointedSlimConnector(BaseConnector[CT]):
 
 
 class Resolver(BaseConnector):
+    _reindex_progress_callback: Callable[[], None] | None = None
+
+    def set_reindex_progress_callback(self, callback: Callable[[], None]) -> None:
+        """`callback` runs when `reindex` reports progress while it reads for a
+        long time between documents, so the caller can show that it is alive
+        and handle the documents yielded so far."""
+        self._reindex_progress_callback = callback
+
+    def report_reindex_progress(self) -> None:
+        if self._reindex_progress_callback is not None:
+            self._reindex_progress_callback()
+
     @abc.abstractmethod
     def reindex(
         self,

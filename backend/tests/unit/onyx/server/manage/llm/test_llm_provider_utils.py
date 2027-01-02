@@ -163,7 +163,6 @@ class TestStripOpenrouterVendorPrefix:
 
     def test_handles_partial_vendor_match(self) -> None:
         """Test handling partial vendor name matches."""
-        # "Mistral" should match "mistralai"
         result = strip_openrouter_vendor_prefix(
             "Mistral: Some Model", "mistralai/some-model"
         )

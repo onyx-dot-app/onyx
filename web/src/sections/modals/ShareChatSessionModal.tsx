@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { copyAll } from "@/app/app/message/copyingUtils";
+import { copyText } from "@opal/utils";
 import { Modal } from "@opal/components";
 import { Button, CopyButton, InputTypeIn, SelectCard } from "@opal/components";
 import { ContentAction, toast, Section } from "@opal/layouts";
@@ -14,11 +14,8 @@ import SvgLock from "@opal/icons/lock";
 
 import type { IconProps } from "@opal/types";
 import useChatSessions from "@/hooks/useChatSessions";
-
-function buildShareLink(chatSessionId: string) {
-  const baseUrl = `${window.location.protocol}//${window.location.host}`;
-  return `${baseUrl}/app/shared/${chatSessionId}`;
-}
+import { sharedChatLink } from "@/lib/chat/sharedChat";
+import { useSettings } from "@/lib/settings/hooks";
 
 async function generateShareLink(chatSessionId: string) {
   const response = await fetch(`/api/chat/chat-session/${chatSessionId}`, {
@@ -28,7 +25,7 @@ async function generateShareLink(chatSessionId: string) {
   });
 
   if (response.ok) {
-    return buildShareLink(chatSessionId);
+    return sharedChatLink(chatSessionId);
   }
   return null;
 }
@@ -105,60 +102,70 @@ export default function ShareChatSessionModal({
   const [selectedPrivacy, setSelectedPrivacy] = useState<"private" | "public">(
     isCurrentlyPublic ? "public" : "private"
   );
+  // The chat's link while it is shared, else empty. The session prop follows
+  // a change only after its list reloads, so this is what the dialog shows.
   const [shareLink, setShareLink] = useState<string>(
-    isCurrentlyPublic ? buildShareLink(chatSession.id) : ""
+    isCurrentlyPublic ? sharedChatLink(chatSession.id) : ""
   );
   const [isLoading, setIsLoading] = useState(false);
+  // Another tab can share the chat or make it private while the dialog is
+  // open: the reloaded session then says what the chat is.
+  const [seenStatus, setSeenStatus] = useState(chatSession.shared_status);
+  if (seenStatus !== chatSession.shared_status) {
+    setSeenStatus(chatSession.shared_status);
+    if (!isLoading) {
+      setShareLink(isCurrentlyPublic ? sharedChatLink(chatSession.id) : "");
+      setSelectedPrivacy(isCurrentlyPublic ? "public" : "private");
+    }
+  }
+  const { anonymous_user_enabled } = useSettings();
   const updateCurrentChatSessionSharedStatus = useChatSessionStore(
     (state) => state.updateCurrentChatSessionSharedStatus
   );
   const { refreshChatSessions } = useChatSessions();
 
+  const isPublic = shareLink !== "";
   const wantsPublic = selectedPrivacy === "public";
+  // One action, named by what the chat is now. It applies the other choice,
+  // so it is off while the choice matches the chat.
+  const submitButtonText = isPublic
+    ? t("makePrivateButton.label")
+    : t("createLinkButton.label");
+  const submitDisabled = isLoading || wantsPublic === isPublic;
 
-  const isShared = shareLink && selectedPrivacy === "public";
-
-  let submitButtonText: string;
-  if (isShared) {
-    submitButtonText = t("copyLinkButton.label");
-  } else if (isCurrentlyPublic && !wantsPublic) {
-    submitButtonText = t("makePrivateButton.label");
-  } else {
-    submitButtonText = t("createLinkButton.label");
+  async function copyShareLink(url: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    try {
+      await copyText(url, link.outerHTML);
+    } catch {
+      toast.info(t("manualCopyToast.message"));
+    }
   }
-
-  const submitDisabled = isLoading || (!isCurrentlyPublic && !wantsPublic);
 
   async function handleSubmit() {
     setIsLoading(true);
     try {
-      if (wantsPublic && !isCurrentlyPublic && !shareLink) {
+      if (wantsPublic) {
         const link = await generateShareLink(chatSession.id);
         if (link) {
           setShareLink(link);
           updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Public);
-          await refreshChatSessions();
-          copyAll(link);
-          toast.success(t("linkCopiedToast.message"));
+          await Promise.all([copyShareLink(link), refreshChatSessions()]);
         } else {
           toast.error(t("generateLinkErrorToast.message"));
         }
-      } else if (!wantsPublic && isCurrentlyPublic) {
+      } else {
         const success = await deleteShareLink(chatSession.id);
         if (success) {
           setShareLink("");
           updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Private);
           await refreshChatSessions();
-          toast.success(t("nowPrivateToast.message"));
           onClose();
         } else {
           toast.error(t("makePrivateErrorToast.message"));
         }
-      } else if (wantsPublic && shareLink) {
-        copyAll(shareLink);
-        toast.success(t("linkCopiedToast.message"));
-      } else {
-        onClose();
       }
     } catch (e) {
       console.error(e);
@@ -173,8 +180,14 @@ export default function ShareChatSessionModal({
       <Modal.Content width="sm">
         <Modal.Header
           icon={SvgShare}
-          title={isShared ? t("header.sharedTitle") : t("header.title")}
-          description={t("header.description")}
+          title={t("header.title")}
+          // With anonymous access on, a visitor without an account who has
+          // the link reads the chat too: the dialog says so.
+          description={
+            anonymous_user_enabled
+              ? t("header.descriptionAnonymous")
+              : t("header.description")
+          }
           onClose={onClose}
         />
         <Modal.Body twoTone>
@@ -202,7 +215,7 @@ export default function ShareChatSessionModal({
             />
           </Section>
 
-          {isShared && (
+          {isPublic && wantsPublic && (
             <InputTypeIn
               aria-label="share-modal-link-input"
               variant="readOnly"
@@ -219,21 +232,18 @@ export default function ShareChatSessionModal({
           )}
         </Modal.Body>
         <Modal.Footer>
-          {!isShared && (
-            <Button
-              prominence="secondary"
-              onClick={onClose}
-              aria-label="share-modal-cancel"
-            >
-              {t("cancelButton.label")}
-            </Button>
-          )}
+          <Button
+            prominence="secondary"
+            onClick={onClose}
+            aria-label="share-modal-cancel"
+          >
+            {t("cancelButton.label")}
+          </Button>
           <Button
             disabled={submitDisabled}
             onClick={handleSubmit}
-            icon={isShared ? SvgLink : undefined}
-            width={isShared ? "full" : undefined}
             aria-label="share-modal-submit"
+            aria-busy={isLoading}
           >
             {submitButtonText}
           </Button>

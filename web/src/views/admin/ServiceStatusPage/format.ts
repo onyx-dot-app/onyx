@@ -1,5 +1,4 @@
-import type { ClusterNodeStatus } from "@/lib/service-status/types";
-
+import type { ClusterNodeStatus } from "@onyx-ai/shared/api";
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
@@ -59,6 +58,23 @@ export function barColor(
   return "green";
 }
 
+// OpenSearch names a node after its host when no name is set: a container
+// or instance hash, which means nothing to an admin.
+const GENERATED_NAME = /^[0-9a-f]{12,}$/i;
+
+/**
+ * A node's name for the page: its own, or "Node N" when OpenSearch generated
+ * the name from the host. number is the node's place in the node list, so
+ * the data node rows and the issues name a node the same way.
+ */
+export function nodeLabel(
+  name: string,
+  number: number,
+  unnamed: (number: number) => string
+): string {
+  return GENERATED_NAME.test(name) ? unnamed(number) : name;
+}
+
 export const SIZING_GUIDE_URL =
   "https://docs.onyx.app/deployment/getting_started/resourcing";
 
@@ -77,4 +93,23 @@ export function compactParts(value: number, locale: string): [string, string] {
     .map((part) => part.value)
     .join("");
   return [number, suffix];
+}
+
+/** A duration in its largest whole unit, such as "5m" or "17h". */
+export function formatAge(seconds: number, locale: string): string {
+  const s = Math.max(0, seconds);
+  const [value, unit] =
+    s < 60
+      ? [s, "second"]
+      : s < 3600
+        ? [s / 60, "minute"]
+        : s < 48 * 3600
+          ? [s / 3600, "hour"]
+          : [s / 86400, "day"];
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit,
+    unitDisplay: "narrow",
+    maximumFractionDigits: 0,
+  }).format(Math.floor(value));
 }

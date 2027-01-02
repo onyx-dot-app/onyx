@@ -90,6 +90,11 @@ class MicrosoftGraphError(SourceApiError):
         return is_permanent_refusal_status(self.status)
 
     @property
+    def is_locked(self) -> bool:
+        """An admin lock or an M365 archive (423): nobody can read the site."""
+        return self.status == 423
+
+    @property
     def is_throttled(self) -> bool:
         """Graph throttles with 429, and with 503 under service load."""
         return self.status in (429, 503)

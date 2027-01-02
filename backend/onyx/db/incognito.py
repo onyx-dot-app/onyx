@@ -146,8 +146,6 @@ def stale_incognito_session_ids(db_session: Session) -> list[UUID]:
         .order_by(func.min(UserFile.last_accessed_at))
         .limit(INCOGNITO_STALE_SWEEP_LIMIT)
     ).all()
-    # The is_not(None) filter above already excludes NULLs. This narrows the
-    # column's Optional type for the caller.
     return [session_id for session_id in rows if session_id is not None]
 
 

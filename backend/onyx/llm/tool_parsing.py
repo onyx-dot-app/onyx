@@ -317,14 +317,12 @@ def _try_match_json_to_tool(
     Returns:
         Tuple of (tool_name, tool_args) if matched, None otherwise
     """
-    # Format 1: Direct tool call format {"name": "...", "arguments": {...}}
     tool_name = json_obj.get("name")
     if isinstance(tool_name, str) and tool_name in tool_name_to_def:
         arguments = _resolve_tool_arguments(json_obj)
         if arguments is not None:
             return (tool_name, arguments)
 
-    # Format 2: Function call format {"function": {"name": "...", "arguments": {...}}}
     if "function" in json_obj and isinstance(json_obj["function"], dict):
         func_obj = json_obj["function"]
         tool_name = func_obj.get("name")
@@ -333,7 +331,6 @@ def _try_match_json_to_tool(
             if arguments is not None:
                 return (tool_name, arguments)
 
-    # Format 3: Tool name as key {"tool_name": {...arguments...}}
     for tool_name in tool_name_to_def:
         if tool_name in json_obj:
             arguments = json_obj[tool_name]
@@ -355,7 +352,6 @@ def _try_match_json_to_tool(
 
         # Check if all required parameters are present (empty required = all optional)
         if all(isinstance(req, str) and req in json_obj for req in required):
-            # Check if any of the tool's properties are in the JSON object
             matching_props = [prop for prop in properties if prop in json_obj]
             if matching_props:
                 # Filter to only include known properties

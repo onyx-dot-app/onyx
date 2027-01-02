@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/accordion";
 import { CheckboxField } from "@/refresh-components/form/LabeledCheckboxField";
 import { isPermSynced } from "@/lib/connectors/accessType";
+import { agentEditHref } from "@/lib/customize/paths";
 
 export interface SlackChannelConfigFormFieldsProps {
   isUpdate: boolean;
@@ -65,22 +66,23 @@ export function SlackChannelConfigFormFields({
   const [viewUnselectableSets, setViewUnselectableSets] = useState(false);
   const [viewSyncEnabledAgents, setViewSyncEnabledAgents] = useState(false);
 
-  // Helper function to check if a document set contains sync connectors
   const documentSetContainsSync = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries.some((summary) =>
       isPermSynced(summary.access_type)
     );
   };
 
-  // Helper function to check if a document set contains private connectors
   const documentSetContainsPrivate = (documentSet: DocumentSetSummary) => {
-    return documentSet.cc_pair_summaries.some(
-      (summary) =>
-        summary.access_type === "private" || summary.access_type === "personal"
+    return (
+      documentSet.has_personal_index_content === true ||
+      documentSet.cc_pair_summaries.some(
+        (summary) =>
+          summary.access_type === "private" ||
+          summary.access_type === "personal"
+      )
     );
   };
 
-  // Helper function to get cc_pair_summaries from DocumentSetSummary
   const getCcPairSummaries = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries;
   };
@@ -390,7 +392,7 @@ export function SlackChannelConfigFormFields({
                     <button
                       type="button"
                       onClick={() =>
-                        navigation.go(`/app/agents/edit/${persona.id}`)
+                        navigation.go(agentEditHref(persona.id, "customize"))
                       }
                       key={persona.id}
                       className="p-2 bg-background-100 cursor-pointer rounded-md flex items-center gap-2"
@@ -526,6 +528,11 @@ export function SlackChannelConfigFormFields({
                 name="respond_tag_only"
                 label={t("form.respondTagOnly.label")}
                 tooltip={t("form.respondTagOnly.tooltip")}
+              />
+              <CheckboxField
+                name="require_tag_in_threads"
+                label={t("form.requireTagInThreads.label")}
+                tooltip={t("form.requireTagInThreads.tooltip")}
               />
               <CheckboxField
                 name="respond_to_bots"

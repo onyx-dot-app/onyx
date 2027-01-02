@@ -15,7 +15,7 @@ import type { OnyxNotification, TimelineEvent } from "@/lib/timeline/events";
 import type { TimelineEntry, TimelineEntryStatus } from "@/lib/timeline/types";
 
 /** A tool call with every ACP field resolved. */
-export interface AcpToolCall {
+interface AcpToolCall {
   toolCallId: string;
   title: string;
   kind: AcpToolKind | null;
@@ -27,7 +27,7 @@ export interface AcpToolCall {
   _meta: AcpMeta | null;
 }
 
-export type AcpTimelinePayload =
+type AcpTimelinePayload =
   /** Agent message content. Adjacent text chunks are joined. */
   | { kind: "message"; content: AcpContentBlock[] }
   | { kind: "thinking"; text: string }
@@ -39,17 +39,11 @@ export type AcpTimelinePayload =
 export type TimelineNotice =
   | { type: "compaction"; summary: string | null }
   | { type: "timed_out" }
-  | {
-      type: "connect_app_request";
-      requestId: string;
-      externalAppId: number;
-      reason: string | null;
-    }
   | { type: "error"; message: string; rateLimit?: RateLimitDetails };
 
-export type AcpTimelineEntry = TimelineEntry<AcpTimelinePayload>;
+type AcpTimelineEntry = TimelineEntry<AcpTimelinePayload>;
 
-export interface TimelineState {
+interface TimelineState {
   /** Messages, thinking blocks, tool calls and notices, in arrival order. */
   entries: AcpTimelineEntry[];
   /** The latest plan. */
@@ -103,7 +97,6 @@ function toolEntry(toolCall: AcpToolCall): AcpTimelineEntry {
   return {
     id: toolCall.toolCallId,
     status: toolEntryStatus(toolCall),
-    // The timeline is linear: concurrent tool calls are separate entries.
     groupId: null,
     payload: { kind: "tool", toolCall },
   };
@@ -316,25 +309,6 @@ function appendNotification(
           type: "timed_out",
         }),
       ];
-    case "_onyx/connect_app_request": {
-      // A request is shown once, even when the stream repeats it. A repeat
-      // changes nothing, so open text goes on.
-      const { requestId } = notification.params;
-      const repeated = entries.some(
-        (entry) =>
-          entry.payload.kind === "notice" &&
-          entry.payload.notice.type === "connect_app_request" &&
-          entry.payload.notice.requestId === requestId
-      );
-      if (repeated) return entries;
-      return [
-        ...settled,
-        noticeEntry(unusedId(entries, `connect:${requestId}`), {
-          type: "connect_app_request",
-          ...notification.params,
-        }),
-      ];
-    }
   }
 }
 

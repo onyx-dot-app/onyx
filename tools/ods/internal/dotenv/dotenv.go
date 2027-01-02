@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -25,10 +26,8 @@ func Load(path string) ([]string, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		line = strings.TrimPrefix(line, "export ")
-		key, value, ok := strings.Cut(line, "=")
-		key = strings.TrimSpace(key)
-		if !ok || key == "" {
+		key, value, ok := assignment(line)
+		if !ok {
 			continue
 		}
 		value = strings.TrimSpace(value)
@@ -40,9 +39,18 @@ func Load(path string) ([]string, error) {
 	return entries, scanner.Err()
 }
 
-// Upsert sets each key to its value in the file. An existing "KEY=" line is
-// replaced in place; other keys are appended. The file is created when
-// missing.
+// assignment splits a KEY=VALUE line as Load reads it. ok is false for a
+// line that assigns no key.
+func assignment(line string) (key, value string, ok bool) {
+	line = strings.TrimPrefix(strings.TrimSpace(line), "export ")
+	key, value, ok = strings.Cut(line, "=")
+	key = strings.TrimSpace(key)
+	return key, value, ok && key != ""
+}
+
+// Upsert sets each key to its value in the file. Each existing assignment
+// of a key, in a form that Load reads, is replaced in place; other keys are
+// appended. The file is created when missing.
 func Upsert(path string, values map[string]string) error {
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -60,13 +68,10 @@ func Upsert(path string, values map[string]string) error {
 	}
 
 	for i, line := range lines {
-		for key, val := range remaining {
-			prefix := key + "="
-			if strings.HasPrefix(line, prefix) {
-				lines[i] = prefix + val
-				delete(remaining, key)
-				break
-			}
+		key, _, ok := assignment(line)
+		if val, found := values[key]; ok && found {
+			lines[i] = key + "=" + val
+			delete(remaining, key)
 		}
 	}
 
@@ -80,4 +85,24 @@ func Upsert(path string, values map[string]string) error {
 	}
 
 	return os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644)
+}
+
+// Remove drops every line that assigns one of keys, in each form that Load
+// reads. It writes the file only when it drops a line.
+func Remove(path string, keys ...string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	lines := strings.Split(string(data), "\n")
+	var kept []string
+	for _, line := range lines {
+		if key, _, ok := assignment(line); !ok || !slices.Contains(keys, key) {
+			kept = append(kept, line)
+		}
+	}
+	if len(kept) == len(lines) {
+		return nil
+	}
+	return os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o644)
 }

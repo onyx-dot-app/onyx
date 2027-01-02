@@ -2,11 +2,13 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
+from onyx.llm.api_surfaces import resolve_serving_provider
 from onyx.llm.model_capabilities import (
     find_model_obj,
     get_llm_max_output_tokens,
     get_model_map,
     llm_max_input_tokens,
+    model_identity_names,
 )
 from onyx.llm.well_known_providers.llm_provider_options import (
     get_provider_display_name,
@@ -36,30 +38,27 @@ def ordered_gateway_providers(
 
 
 def _model_display_name(model: ModelConfigurationView) -> str:
-    return model.custom_display_name or model.display_name or model.name
+    return model.display_name or model.name
 
 
 def _capability_model_name(
     model_map: dict[str, Any],
-    provider: LLMProviderView,
+    serving_provider: str,
+    deployment_name: str | None,
     model: ModelConfigurationView,
 ) -> str:
-    if find_model_obj(model_map, provider.provider, model.name) is not None:
-        return model.name
-
-    deployment_name = provider.deployment_name
-    if (
-        deployment_name
-        and find_model_obj(model_map, provider.provider, deployment_name) is not None
-    ):
-        logger.info(
-            "Using deployment %r capabilities for gateway model alias %r",
-            deployment_name,
-            model.name,
-        )
-        return deployment_name
-
-    return model.name
+    identity_names = model_identity_names(model.name, deployment_name, model.base_model)
+    for name in identity_names:
+        if find_model_obj(model_map, serving_provider, name) is not None:
+            if name != model.name:
+                logger.info(
+                    "Using %r capabilities for gateway model alias %r",
+                    name,
+                    model.name,
+                )
+            return name
+    # A base_model the catalog lacks still names the model; the alias does not.
+    return identity_names[0] if identity_names else model.name
 
 
 def _gateway_token_limits(
@@ -67,19 +66,24 @@ def _gateway_token_limits(
     provider: LLMProviderView,
     model: ModelConfigurationView,
 ) -> tuple[int | None, int | None]:
-    capability_model_name = _capability_model_name(model_map, provider, model)
-    if find_model_obj(model_map, provider.provider, capability_model_name) is None:
+    serving_provider = resolve_serving_provider(
+        provider.provider, model.name, provider.deployment_name, model.base_model
+    )
+    capability_model_name = _capability_model_name(
+        model_map, serving_provider, provider.deployment_name, model
+    )
+    if find_model_obj(model_map, serving_provider, capability_model_name) is None:
         return None, None
 
     max_input_tokens = model.configured_max_input_tokens or llm_max_input_tokens(
         model_map=model_map,
         model_name=capability_model_name,
-        model_provider=provider.provider,
+        model_provider=serving_provider,
     )
     max_output_tokens = get_llm_max_output_tokens(
         model_map=model_map,
         model_name=capability_model_name,
-        model_provider=provider.provider,
+        model_provider=serving_provider,
     )
     return max_input_tokens, max_output_tokens
 
@@ -87,29 +91,29 @@ def _gateway_token_limits(
 def build_gateway_model_catalog(
     providers: Sequence[LLMProviderView],
 ) -> list[GatewayModelDescriptor]:
-    """Build provider-neutral metadata for every visible accessible model.
+    """Build provider-neutral metadata for every enabled accessible model.
 
     The order is deterministic because consumers reconcile serialized catalogs.
     """
-    visible_models = [
+    enabled_models = [
         (provider, model)
         for provider in ordered_gateway_providers(providers)
         for model in sorted(
             (
                 model
                 for model in provider.model_configurations
-                if model.is_visible and model.supports_chat
+                if model.is_enabled and model.supports_chat
             ),
             key=lambda model: model.name,
         )
     ]
     display_name_counts = Counter(
-        _model_display_name(model) for _, model in visible_models
+        _model_display_name(model) for _, model in enabled_models
     )
     model_map = get_model_map()
 
     catalog: list[GatewayModelDescriptor] = []
-    for provider, model in visible_models:
+    for provider, model in enabled_models:
         display_name = _model_display_name(model)
         if display_name_counts[display_name] > 1:
             display_name = f"{display_name} ({gateway_provider_label(provider)})"

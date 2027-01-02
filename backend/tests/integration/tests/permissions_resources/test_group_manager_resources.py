@@ -31,7 +31,6 @@ from onyx.db.models import (
     DocumentByConnectorCredentialPair,
     User__UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.constants import ADMIN_USER_NAME
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.connector import ConnectorManager
@@ -73,7 +72,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         db_session.execute(
             update(User__UserGroup)
@@ -83,8 +82,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
             )
             .values(is_manager=True)
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -255,7 +252,6 @@ def _owning_connector_keys(document_id: str) -> set[tuple[int, int]]:
 
 
 def test_admin_creates_public_cc_pair_bypasses_gate(env: _ScopedEnv) -> None:
-    # Control: a global holder is not scope-restricted (PUBLIC, no groups).
     CCPairManager.create_from_scratch(
         user_performing_action=env.admin, access_type=AccessType.PUBLIC, groups=[]
     )
@@ -296,7 +292,6 @@ def test_manager_cannot_create_public_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_create_cc_pair_without_groups(env: _ScopedEnv) -> None:
-    # Fail-closed: a PRIVATE cc_pair in zero groups has no managed scope.
     connector_id, credential_id = _build_connector_and_credential(env.manager)
     path = f"/manage/connector/{connector_id}/credential/{credential_id}"
     resp = call_endpoint(
@@ -651,7 +646,6 @@ def test_manager_pauses_own_managed_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_pause_unmanaged_cc_pair(env: _ScopedEnv) -> None:
-    # Admin owns a PRIVATE cc_pair in a group the manager does not manage.
     admin_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin,
         access_type=AccessType.PRIVATE,
@@ -680,7 +674,7 @@ def test_manager_cannot_delete_managed_cc_pair_via_status(env: _ScopedEnv) -> No
     resp = call_endpoint(
         "PUT", path, {"status": "DELETING"}, env.manager.headers, env.manager.cookies
     )
-    assert resp.status_code != 200, resp.text
+    assert resp.status_code == 400, resp.text
     assert _cc_pair_status(cc_pair.id) != "DELETING"
 
 
@@ -695,7 +689,7 @@ def test_status_route_rejects_deleting_even_for_admin(env: _ScopedEnv) -> None:
     resp = call_endpoint(
         "PUT", path, {"status": "DELETING"}, env.admin.headers, env.admin.cookies
     )
-    assert resp.status_code != 200, resp.text
+    assert resp.status_code == 400, resp.text
     assert _cc_pair_status(cc_pair.id) != "DELETING"
 
 
@@ -1142,7 +1136,6 @@ def test_manager_cannot_ingest_over_a_user_file(env: _ScopedEnv) -> None:
 
 
 def test_admin_ingests_over_any_pairs_document(env: _ScopedEnv) -> None:
-    # Control: a global holder is not scope-restricted by the owning-pair gate.
     victim_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin,
         access_type=AccessType.PRIVATE,

@@ -12,12 +12,14 @@ import { SvgArrowRight } from "@opal/icons";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import {
+  belongsToChat,
   filesSharingALabel,
   publishedFileLabel,
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
-import { Section } from "@opal/layouts";
-import { codeSpan, markdown, stripBidiControls } from "@opal/utils";
+import { CardGrid, Section } from "@opal/layouts";
+import { codeSpan, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
@@ -25,9 +27,8 @@ import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { getFileIcon } from "@/lib/utils";
 
 export interface PublishedFilesPanel {
-  // Opens a file's preview in the panel
-  openFile: (file: PublishedFile) => void;
-  // Shows the panel's Files list
+  chatId: string | null;
+  openFile: (file: PublishedFile, pinVersion?: boolean) => void;
   showFiles: () => void;
 }
 
@@ -38,7 +39,6 @@ export interface PublishedFilesPanel {
 export const PublishedFilesPanelContext =
   createContext<PublishedFilesPanel | null>(null);
 
-// As Craft's turn outputs: the panel's Files list shows the rest
 const MAX_CARDS = 5;
 
 interface PublishedFileCardsProps {
@@ -58,8 +58,9 @@ function fileTypeLabel(fileName: string): string {
 /**
  * A download card for each file the model published. A click opens the
  * file's preview: in the Files panel when the page has one, else in a modal.
- * With the panel, the first five files show as cards, and a button shows the
- * panel's Files list.
+ * With the panel, the first five files of the panel's chat show as cards,
+ * and a button shows the panel's Files list. Another chat's file always shows
+ * as a card, as that list leaves it out.
  */
 export function PublishedFileCards({ files }: PublishedFileCardsProps) {
   const t = useTranslations("chat.publishedFiles");
@@ -73,7 +74,6 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
       setPreviewing(file);
       previewModal.toggle(true);
     });
-  // Stable per file: PreviewModal refetches when this object changes
   const presentingDocument = useMemo<MinimalOnyxDocument>(
     () => ({
       document_id: previewing?.file_id ?? "",
@@ -83,6 +83,12 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
   );
 
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
+  const chatFiles = panel
+    ? files.filter((file) => belongsToChat(file, panel.chatId))
+    : [];
+  const listedOnly = new Set(
+    chatFiles.slice(MAX_CARDS).map((file) => file.file_id)
+  );
 
   return (
     <Section gap={0.5} alignItems="start" height="fit">
@@ -94,48 +100,56 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
           />
         )}
       </previewModal.Provider>
-      {(panel ? files.slice(0, MAX_CARDS) : files).map((file) => (
-        <div key={file.file_id} className="w-full max-w-md">
-          <Card padding={0} border="solid">
-            <AttachmentItemButton
-              icon={getFileIcon(file.name)}
-              // A flex item: stripped, not isolated
-              title={publishedFileLabel(file)}
-              // The path tells cards of one shown name apart. Its code span
-              // is an LTR isolate, so it cannot reorder the type and size.
-              description={markdown(
-                [
-                  sharingALabel.has(file.file_id)
-                    ? codeSpan(publishedFilePath(file))
-                    : "",
-                  fileTypeLabel(file.name),
-                  formatBytes(file.size),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              )}
-              aria-label={t("card.preview.ariaLabel", {
-                name: stripBidiControls(file.name),
-              })}
-              onClick={() => open(file)}
-              rightChildren={
-                <DownloadButton
-                  fileUrl={buildImgUrl(file.file_id)}
-                  fileName={file.name}
+      {/* A grid of tiles 4px apart: two on a line, one in a column too narrow
+          for two. It steps out 12px on each side to the card rail, so the
+          file icons line up with the step icons. */}
+      <div className="-mx-3 w-[calc(100%+1.5rem)]">
+        <CardGrid columns="one-to-two-compact" gap={1}>
+          {files
+            .filter((file) => !listedOnly.has(file.file_id))
+            .map((file) => (
+              <Card key={file.file_id} padding={0}>
+                <AttachmentItemButton
+                  border="solid"
+                  icon={getFileIcon(file.name)}
+                  // A flex item: stripped, not isolated
+                  title={publishedFileLabel(file)}
+                  // The path tells cards of one shown name apart. Its code span
+                  // is an LTR isolate, so it cannot reorder the type and size.
+                  description={markdown(
+                    [
+                      sharingALabel.has(file.file_id)
+                        ? codeSpan(publishedFilePath(file))
+                        : "",
+                      fileTypeLabel(file.name),
+                      formatBytes(file.size),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  )}
+                  aria-label={t("card.preview.ariaLabel", {
+                    name: stripBidiControls(file.name),
+                  })}
+                  onClick={() => open(file)}
+                  rightChildren={
+                    <DownloadButton
+                      fileUrl={buildImgUrl(file.file_id)}
+                      fileName={file.name}
+                    />
+                  }
                 />
-              }
-            />
-          </Card>
-        </div>
-      ))}
-      {panel && files.length > MAX_CARDS && (
+              </Card>
+            ))}
+        </CardGrid>
+      </div>
+      {panel && chatFiles.length > MAX_CARDS && (
         <Button
           prominence="tertiary"
           size="sm"
           rightIcon={SvgArrowRight}
           onClick={panel.showFiles}
         >
-          {t("viewAllButton.label", { count: files.length })}
+          {t("viewAllButton.label", { count: chatFiles.length })}
         </Button>
       )}
     </Section>

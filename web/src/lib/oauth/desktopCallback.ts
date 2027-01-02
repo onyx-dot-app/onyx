@@ -1,18 +1,16 @@
-// "." is outside the base64url alphabet every state generator uses.
 export const DESKTOP_STATE_SUFFIX = ".desktop";
 
 /** Page served in place of a callback that must go back to the desktop app. */
 export const DESKTOP_HANDOFF_PATH = "/oauth/desktop-handoff";
 
-// Same allowlist as desktop/src-tauri/src/oauth_handoff.rs.
 const CALLBACK_PATHS = new Set([
   "/mcp/oauth/callback",
   "/federated/oauth/callback",
-  "/craft/v1/apps/oauth/callback",
   "/oauth-config/callback",
 ]);
 const CALLBACK_PATTERNS = [
-  /^\/admin\/connectors\/[A-Za-z0-9_-]+\/oauth\/callback$/,
+  // `auth` is the Google sign-in with an uploaded OAuth app.
+  /^\/admin\/connectors\/[A-Za-z0-9_-]+\/(oauth|auth)\/callback$/,
   /^\/connector\/oauth\/callback\/[A-Za-z0-9_-]+$/,
 ];
 

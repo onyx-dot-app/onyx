@@ -14,7 +14,6 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 applets="cmp mkdir dirname rm cp grep tail cut sha256sum chmod sync mv sh"
 
-# make_context OUT CTX: the files of Dockerfile.image.
 make_context() {
   local out=$1 ctx=$2
   mkdir -p "${ctx}"
@@ -24,6 +23,12 @@ m = json.load(open(sys.argv[1]))
 assert m["kind"] == "craft-fc-rootfs" and m["schema"] == 1, "not a build-rootfs.sh manifest"
 assert m["build_inputs"]["egress_ca"] is None, "the published root drive must have no egress CA (build without --ca)"
 assert m["guest"]["egress"]["ca_install"] == "runtime", m["guest"]["egress"]
+ref = (m.get("source_image") or {}).get("ref", "")
+last_segment = ref.rsplit("@", 1)[0].rsplit("/", 1)[-1]
+tag = last_segment.split(":", 1)[1] if ":" in last_segment else ""
+assert any(c.isascii() and c.isalnum() for c in tag), (
+    f"source_image.ref must include a tag so the host agent names the template after it: {ref!r}"
+)
 PY
   cp --sparse=always "${out}/rootfs.ext4" "${ctx}/rootfs.ext4"
   cp "${out}/manifest.json" "${ctx}/manifest.json"
@@ -91,7 +96,6 @@ self_test() {
   work="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '${work}'; docker image rm -f craft-fc-rootfs-check:local >/dev/null 2>&1 || true" EXIT
-  # The busybox of the converter (Debian busybox-static), in a small drive.
   mkdir -p "${work}/tree/craft-fc/bin" "${work}/out"
   docker run --rm --platform linux/amd64 -v "${work}/tree/craft-fc/bin:/out" \
     "${BASE_IMAGE_REGISTRY:-docker.io}/library/debian:trixie-slim" sh -c \
@@ -103,16 +107,40 @@ self_test() {
 {
   "schema": 1,
   "kind": "craft-fc-rootfs",
+  "source_image": {"ref": "onyxdotapp/craft-runtime:check@sha256:$(printf '%064d' 0)"},
   "build_inputs": {"egress_ca": null, "files_sha256": {"craft-init": "$(printf '%064d' 1)"}},
   "guest": {"busybox": {"sha256": "$(printf '%064d' 2)"}, "egress": {"ca_install": "runtime"}},
   "output": {"file": "rootfs.ext4", "sha256": "${sum}"}
 }
 EOF
   make_context "${work}/out" "${work}/ctx"
+
+  local err rc
+  for bad_ref in \
+    "onyxdotapp/craft-runtime@sha256:$(printf '%064d' 0)" \
+    "127.0.0.1:5000/craft-runtime" \
+    "onyxdotapp/craft-runtime:" \
+    "onyxdotapp/craft-runtime:---"; do
+    rc=0
+    err=$(bash "${here}/build-rootfs.sh" --image "${bad_ref}" --daemon-bin /bin/true --python-relay 2>&1) || rc=$?
+    if [ "${rc}" -ne 2 ] || ! grep -q -- "--image must include a tag" <<<"${err}"; then
+      echo "build-rootfs.sh did not reject untagged source image with exit 2 (${bad_ref}, rc=${rc}): ${err}" >&2
+      exit 1
+    fi
+  done
+
+  mkdir -p "${work}/bad-ref-out"
+  cp --sparse=always "${work}/out/rootfs.ext4" "${work}/bad-ref-out/rootfs.ext4"
+  sed 's/craft-runtime:check@/craft-runtime@/' "${work}/out/manifest.json" >"${work}/bad-ref-out/manifest.json"
+  rc=0
+  err=$(bash "${here}/check-image.sh" --context-from "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>&1) || rc=$?
+  if [ "${rc}" -eq 0 ] || ! grep -q -- "source_image.ref must include a tag" <<<"${err}"; then
+    echo "make_context did not reject untagged source_image.ref (rc=${rc}): ${err}" >&2
+    exit 1
+  fi
   docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" -t craft-fc-rootfs-check:local "${work}/ctx" >/dev/null
   check_image craft-fc-rootfs-check:local
 
-  # A drive that does not match its manifest is not installed.
   sed -i "s/${sum}/$(printf '%064d' 3)/" "${work}/ctx/manifest.json"
   iid=$(docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" "${work}/ctx")
   mkdir -p "${work}/bad"

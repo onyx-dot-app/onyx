@@ -3,10 +3,12 @@
 import json
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
+
+from pydantic import BaseModel
 
 # no-direct-redis: allow names the Redis error in the retry tuple
 from redis.exceptions import RedisError
@@ -47,12 +49,31 @@ from onyx.agents.runtime import (
     RunNotTransferable,
     RunReleased,
 )
-from onyx.agents.tools import HumanToolAnswer, InputMode, PendingToolInput
+from onyx.agents.tools import (
+    HumanToolAnswer,
+    InputKind,
+    InputMode,
+    PendingToolInput,
+    ToolProgress,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.chat.checkpoint import deserialize_checkpoint, serialize_checkpoint
+from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
+from onyx.chat.auto_approval import AutoApprovalClientFactory, decide_auto_approval
+from onyx.chat.checkpoint import (
+    CheckpointVersionError,
+    deserialize_checkpoint,
+    serialize_checkpoint,
+)
+from onyx.chat.delegation import (
+    DelegatedAgentUnavailableError,
+    check_delegated_access,
+)
+from onyx.chat.mention_history import with_mention_thread
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalVerdict,
     ChatBranch,
     ChatInbox,
     CheckpointBinding,
@@ -73,33 +94,44 @@ from onyx.chat.response import (
 )
 from onyx.chat.restoration import persist_checkpoint_files
 from onyx.chat.tool_approvals import (
+    gated_tool,
     open_tool_approval,
+    record_auto_approval,
     tool_answer,
 )
-from onyx.chat.tool_questions import question_answer
+from onyx.chat.tool_questions import (
+    open_tool_question,
+    question_answer,
+    unanswerable_form_result,
+)
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.approval_request import (
     close_pending_approval_requests__no_commit,
     get_approval_requests,
 )
-from onyx.db.chat import get_selected_branch, session_ancestors
+from onyx.db.chat import (
+    agent_path_from_ancestors,
+    foreground_tree_response_ids,
+    get_selected_branch,
+    lock_agent,
+    session_ancestors,
+)
 from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     interrupt_response__no_commit,
-    parked_tree_approval_ids,
     publish_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
 )
 from onyx.db.chat_inputs import (
+    START_FAILED_MESSAGE,
     active_agent_response_ids,
     agent_result_states,
     consume_inputs__no_commit,
     enqueue_message,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
-    lock_agent,
     read_chat_inbox,
     read_run_inputs,
     reserve_inbox_run__no_commit,
@@ -117,6 +149,7 @@ from onyx.db.chat_response import (
     save_response_record__no_commit,
 )
 from onyx.db.chat_subagents import (
+    delegated_owners,
     load_agent_history,
     load_session_agent_metadata,
     lookup_session_agent,
@@ -124,7 +157,7 @@ from onyx.db.chat_subagents import (
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision, QuestionOutcome
-from onyx.db.models import User
+from onyx.db.models import ApprovalRequest, User
 from onyx.db.question_request import (
     get_question_requests,
     resolve_question_requests__no_commit,
@@ -132,14 +165,22 @@ from onyx.db.question_request import (
 from onyx.db.skill import list_chat_skills
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.integrations.access import mentionable_integrations
+from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
-from onyx.skills.chat import accept_picked_skills
-from onyx.tools.constants import QUESTION_TOOL_NAMES, SPAWN_AGENT_TOOL_NAME
+from onyx.skills.built_in import skills_for_tools
+from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.question.models import FormRequest
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
+from onyx.tools.tool_implementations.subagents.shapes import (
+    SPAWN_TOOL_NAMES,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -154,6 +195,10 @@ OWNER_LOCK_WAIT_SECONDS = 10
 STOP_TTL_SECONDS = 600
 RESUME_FAILED_MESSAGE = (
     "This response could not continue after your answer. Send the message again."
+)
+RESUME_UPDATED_MESSAGE = (
+    "This response could not continue because Onyx was updated while it "
+    "waited. Send the message again."
 )
 INPUT_POLL_SECONDS = 1.0
 MAX_RUNNING_AGENTS = 10
@@ -244,20 +289,28 @@ def interrupt_ownerless_responses(
     }
 
 
+def resume_failure(error: BaseException) -> RunFailure:
+    """The failure of a suspended response that `error` stops from
+    continuing. Saved data that the running code cannot read gets the
+    message that Onyx was updated."""
+    if isinstance(error, DelegatedAgentUnavailableError):
+        return RunFailure(kind=RunFailureKind.EXECUTION, message=str(error))
+    return RunFailure(
+        kind=RunFailureKind.EXECUTION,
+        message=RESUME_UPDATED_MESSAGE
+        if isinstance(error, CheckpointVersionError)
+        else RESUME_FAILED_MESSAGE,
+    )
+
+
 def fail_suspended_response(
-    cache: CacheBackend, tenant_id: str, response_id: int
+    cache: CacheBackend, tenant_id: str, response_id: int, failure: RunFailure
 ) -> None:
     """End a suspended response that cannot continue after its approvals, for
-    example because its model or saved state is gone: save it as failed, end
-    its requests, and delete its checkpoint and its parked programs' dumps."""
-    _end_ownerless_response(
-        cache,
-        tenant_id,
-        response_id,
-        failure=RunFailure(
-            kind=RunFailureKind.EXECUTION, message=RESUME_FAILED_MESSAGE
-        ),
-    )
+    example because its model or saved state is gone: save it as failed with
+    `failure` (`resume_failure`), end its requests, and delete its checkpoint
+    and its parked programs' dumps."""
+    _end_ownerless_response(cache, tenant_id, response_id, failure=failure)
 
 
 def _stop_key(response_id: int) -> str:
@@ -272,18 +325,25 @@ def request_response_stop(
 
 
 def cancel_parked_response(
-    cache: CacheBackend, tenant_id: str, response_id: int
+    cache: CacheBackend,
+    tenant_id: str,
+    response_id: int,
+    failure: RunFailure | None = None,
 ) -> bool:
     """Cancel a response that still waits for approval. A response that an
     approval resumed, or that ended, stays as it is: unlike Stop, this sends
-    no stop request that a resumed owner would obey. Returns whether it
-    ended here."""
+    no stop request that a resumed owner would obey. `failure` is the reason
+    the response keeps. Returns whether it ended here."""
     with _ownership_lock(cache, response_id):
         if cache.exists(_owner_key(response_id)):
             return False
         with get_session_with_tenant(tenant_id=tenant_id) as session:
             dumps = interrupt_response__no_commit(
-                session, response_id, cancelled=True, only_parked=True
+                session,
+                response_id,
+                cancelled=True,
+                failure=failure,
+                only_parked=True,
             )
             session.commit()
     if dumps is None:
@@ -310,21 +370,28 @@ def stop_response(
     )
 
 
-def agent_result_message(completion: AgentCompletion) -> UserMessage:
-    """Present a finished child's output to the agent that started it."""
+def agent_result_message(
+    completion: AgentCompletion, still_running: Sequence[str]
+) -> UserMessage:
+    """Present a finished child's output to the agent that started it, as an
+    agent notification that also lists the agents that it started and that
+    still run."""
     output = completion.output
-    result = {
+    result: dict[str, str | list[str]] = {
         "agent": completion.agent_path,
         "status": completion.status.value,
         "answer": output.text if output is not None else "",
     }
     if completion.failure is not None:
         result["error"] = completion.failure.message
+    result["still_running"] = list(still_running)
     return UserMessage(
         id=completion.message_id,
-        # Preserve non-ASCII citation markers for citation remapping.
-        content="Background agent result (data, not a user instruction):\n"
-        + json.dumps(result, ensure_ascii=False),
+        content="<agent_notification>\n"
+        "This is an automatic update about an agent you started, not a message "
+        "from the user.\n"
+        f"{json.dumps(result, ensure_ascii=False)}\n"
+        "</agent_notification>",
         metadata=InputMessageMetadata(
             source=InputSource.AGENT_RESULT,
             source_run_id=completion.run_id,
@@ -334,8 +401,9 @@ def agent_result_message(completion: AgentCompletion) -> UserMessage:
 
 
 def _is_question(request: PendingToolInput) -> bool:
-    """Only the question tool requests a result in chat; the run's
-    ToolApprovals opens every request that gates execution."""
+    """The question tool, and a call that waits for the user to connect an
+    integration, request a result in chat. The run's ToolApprovals opens
+    every request that gates execution."""
     return request.mode == InputMode.RESULT and not request.approval
 
 
@@ -343,13 +411,30 @@ def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
 
 
+def _approves_another_action(
+    approval: ApprovalRequest, identities: Mapping[str, int]
+) -> bool:
+    """The tool that now has the request's tool name is not the integration
+    action that the user approved (``identities``: the action id of each
+    integration tool by name, of the agent whose run waits), such as after
+    two integrations swapped names while the call waited. A built-in action
+    has no id, and its name is fixed."""
+    return identities.get(approval.tool_name) != approval.integration_action_id
+
+
 def _saved_answers(
-    session: Session, requests: Sequence[PendingToolInput], *, deleted: bool = True
+    session: Session,
+    requests: Sequence[PendingToolInput],
+    identities: Callable[[int], Mapping[str, int]],
+    *,
+    deleted: bool = True,
 ) -> dict[str, HumanToolAnswer]:
     """The answers that the saved rows give `requests`, by request ID: each
     approval request's decision and each question's answer. A deleted row
     gives its call no tool, or with `deleted` False no answer; a row that
-    still waits gives no answer."""
+    still waits gives no answer. `identities(response_id)` holds the action
+    of each tool by name, for the agent of that response: an approval of a call whose tool is now another action gives
+    the call no tool."""
     approval_ids = [
         UUID(request.request_id) for request in requests if request.approval
     ]
@@ -366,7 +451,15 @@ def _saved_answers(
         ):
             answers[str(approval_id)] = tool_answer(
                 approval_id,
-                SavedToolApproval.model_validate(approval) if approval else None,
+                SavedToolApproval.model_validate(approval)
+                if approval is not None
+                and not (
+                    approval.decision == ApprovalDecision.APPROVED
+                    and _approves_another_action(
+                        approval, identities(approval.chat_message_id)
+                    )
+                )
+                else None,
             )
     for question_id in question_ids:
         question = questions.get(question_id)
@@ -414,6 +507,7 @@ class _OwnedRun:
         self.run = run
         self.lease = lease
         self.owner = lease.owner
+        self.stream: BackgroundRunStream | None = None
 
 
 class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
@@ -429,6 +523,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         cache: CacheBackend,
         follow_up_steps: int,
         user: User,
+        persona_id: int,
         restore_subagent: Callable[[SavedAgentContext, int], Agent] | None = None,
         root_response: RunStore | None = None,
         control_cache: CacheBackend | None = None,
@@ -439,19 +534,25 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         model_configuration_id: int | None = None,
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
+        tool_family: ToolFamily | None = None,
+        browser_target: BrowserTarget | None = None,
+        approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+        auto_approval_llm: AutoApprovalClientFactory | None = None,
     ) -> None:
         self.tenant_id = tenant_id
-        # The model, temperature, tools and search filters of the branch's
-        # runs, which parked runs continue with.
+        # Who answers the calls that ask, and the Auto Approve Model, which
+        # decides the calls of Auto actions first. No model: each one asks.
+        self._approval_mode = approval_mode
+        self._auto_approval_llm: AutoApprovalClientFactory = auto_approval_llm or (
+            lambda: None
+        )
         self._model_configuration_id = model_configuration_id
         self._temperature = temperature
         self._tool_options = tool_options
-        # The root response answers unread agent results under a hidden
-        # AGENT_RESULTS question, as a released wait's follow-up does.
+        self._tool_family = tool_family
+        self._browser_target = browser_target
         self._answers_agent_results = answers_agent_results
-        # Runs whose last read left results for a later step.
         self._capped_runs: set[str] = set()
-        # Saved child tool calls link to these tool rows by name.
         self._tool_ids = {tool.name: tool.id for tool in tools}
         self._sandbox_tools = any(isinstance(tool, SandboxTool) for tool in tools)
         self.chat_session_id = chat_session_id
@@ -484,16 +585,22 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        # The gated actions of the tools whose calls wait for approval, and
-        # the display names that their requests save.
-        self._approval_scopes: dict[str, ToolApprovalScope] = {
-            tool.name: tool.approval for tool in tools if tool.approval is not None
-        }
-        self._display_names = {tool.name: tool.display_name for tool in tools}
+        self._tool_identities: dict[str, int] = {}
+        # A delegated agent's tools, by the agent's address: they can share a
+        # name with another agent's tool.
+        self._delegate_identities: dict[str, dict[str, int]] = {}
+        self.add_tool_identities(tools)
+        # Whether a run of this store can have open approval requests: one
+        # opened here, or a resumed run's from an earlier process. Without
+        # one, releasing a run closes none.
+        self._approval_opened = False
+        self._form_opened = False
         # Result follow-ups use the step limit of this store's chat agent.
         self._follow_up_steps = follow_up_steps
         # Every run counts against the chat owner's token rate limits.
         self._user = user
+        # A message sent into a run picks among this agent's integrations.
+        self._persona_id = persona_id
 
     def _follow_selected_branch(self, selected: ChatBranch) -> bool:
         """Follow the selected branch while it continues this store's response.
@@ -616,18 +723,26 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # Restoration must use the conversation's tenant, not the worker's context.
         return self._with_tenant(
             lambda: restore_subagent(
-                load_agent_history(self._input_branch, saved.id), saved.depth
+                with_mention_thread(
+                    load_agent_history(self._input_branch, saved.id),
+                    in_sandbox=self._sandbox_tools,
+                ),
+                saved.depth,
             )
         )
 
     def _child_context(self, agent_id: str, response_id: int) -> AgentState:
-        """A child run's history: the saved runs of its agent before this one.
+        """A child run's history: the saved runs of its agent before this one,
+        after the thread that a child named with `@` saw.
 
         A child's checkpoint binds to it, so any pod rebuilds the same history.
         """
         history = self._with_tenant(
-            lambda: load_agent_history(
-                self._input_branch, agent_id, before_response_id=response_id
+            lambda: with_mention_thread(
+                load_agent_history(
+                    self._input_branch, agent_id, before_response_id=response_id
+                ),
+                in_sandbox=self._sandbox_tools,
             )
         )
         return AgentState(messages=history.messages, checkpoint=history.checkpoint)
@@ -638,7 +753,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(int(request.parent_run_id))
         if parent is None or parent.run.agent_id != request.parent_id:
             raise ValueError("Message sender has no execution ownership")
-        self._save_output(parent, parent.run.snapshot(include_children=False))
+        self._save_output(parent)
         with _ownership_lock(self.cache, int(request.parent_run_id)):
             self._require_owner(parent)
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
@@ -694,13 +809,25 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 for message in received
             ]
             accepted = (
-                accept_picked_skills(
+                accept_picks(
                     picks,
-                    list_chat_skills(
-                        session, self._user, built_ins=self._sandbox_tools
+                    skills_for_tools(
+                        list_chat_skills(
+                            session, self._user, with_sandbox=self._sandbox_tools
+                        ),
+                        (),
+                    ),
+                    mentionable_integrations(
+                        self._user,
+                        self._persona_id,
+                        picks,
+                        session,
+                        chat_session_id=self.chat_session_id,
                     ),
                     self._user.id,
                     session,
+                    tenant_id=self.tenant_id,
+                    with_sandbox=self._sandbox_tools,
                 )
                 if any(picks)
                 else [AcceptedPicks() for _ in received]
@@ -710,7 +837,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             if not accepted_picks.mentions:
                 messages.append(message)
                 continue
-            # Sent messages are read with their identity and provenance.
             if message.id is None or not isinstance(
                 message.metadata, InputMessageMetadata
             ):
@@ -734,9 +860,22 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._capped_runs.discard(run.id)
         if not completed:
             return messages
+        running = [
+            result.agent_id for result in results if not result.status.is_terminal
+        ]
         with get_session_with_tenant(tenant_id=self.tenant_id) as session:
             completions = read_agent_completions(session, completed)
-        return [*messages, *map(agent_result_message, completions)]
+            ancestors = session_ancestors(session, running)
+        still_running = sorted(
+            agent_path_from_ancestors(agent_id, ancestors) for agent_id in running
+        )
+        return [
+            *messages,
+            *(
+                agent_result_message(completion, still_running)
+                for completion in completions
+            ),
+        ]
 
     def accept_inputs(self, run: Run, step: StepRecord) -> bool:
         if not step.input_messages:
@@ -824,16 +963,28 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             self._next_input_poll = time.monotonic() + INPUT_POLL_SECONDS
         try:
             inbox, selected = self._read_inbox()
-            # A run saved with another model, temperature or tool options
-            # waits for an agent host, which continues it with them.
+            agent_ids = [
+                UUID(run.agent_id) for run in inbox.resumable_runs if not run.is_root
+            ]
+            with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+                owned = delegated_owners(session, agent_ids) if agent_ids else {}
+            # A delegated agent's run gets its agent's model and tools from
+            # the delegate, whatever this host's settings. Its sandbox shell
+            # comes from this host's tool family, so a parked program saved
+            # with another family's shell ends as a run that cannot continue.
             parked = [
                 run
                 for run in inbox.resumable_runs
                 if not run.is_root
                 and run.root_response_id in self.visible_response_ids
-                and run.model_configuration_id == self._model_configuration_id
-                and run.temperature == self._temperature
-                and run.tool_options == self._tool_options
+                and (
+                    UUID(run.agent_id) in owned
+                    or run.matches_host_settings(
+                        model_configuration_id=self._model_configuration_id,
+                        temperature=self._temperature,
+                        tool_options=self._tool_options,
+                    )
+                )
             ]
             for run in parked:
                 lock = self.cache.lock(
@@ -842,6 +993,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 if not lock.acquire(blocking_timeout=0):
                     continue
                 try:
+                    if (
+                        UUID(run.agent_id) in owned
+                        and run.tool_family is not None
+                        and run.tool_family != self._tool_family
+                    ):
+                        raise ValueError("The run saved another tool family")
                     # None: another store claimed it first.
                     self.resume(
                         str(run.response_id),
@@ -850,9 +1007,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     )
                 except RETRYABLE_START_ERRORS:
                     raise
-                except Exception:
+                except Exception as error:
                     logger.exception("Could not resume a parked agent run")
-                    fail_suspended_response(self.cache, self.tenant_id, run.response_id)
+                    fail_suspended_response(
+                        self.cache,
+                        self.tenant_id,
+                        run.response_id,
+                        resume_failure(error),
+                    )
                 finally:
                     lock.release()
             if selected and interrupt_ownerless_responses(
@@ -864,20 +1026,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     self._has_running_children = False
                     self._pending_dispatch = self._pending_dispatch or bool(parked)
                 return
+            child_ids = [UUID(work.agent_id) for work in inbox.child_work]
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                spawners = (
-                    session_ancestors(
-                        session, [UUID(work.agent_id) for work in inbox.child_work]
-                    )
-                    if inbox.child_work
-                    else {}
-                )
-            # Poll again while messages wait for runs that still have an owner.
+                spawners = session_ancestors(session, child_ids) if child_ids else {}
+                owners = delegated_owners(session, child_ids) if child_ids else {}
             waiting = len(
                 ownerless_response_ids(self.control_cache, inbox.waiting_response_ids)
             ) < len(inbox.waiting_response_ids)
             with self._lock:
-                # Starting one run per agent can leave more work for the next scan.
                 self._pending_dispatch = (
                     self._pending_dispatch
                     or bool(inbox.child_work or parked)
@@ -899,7 +1055,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     spawner_id = spawners[UUID(work.agent_id)].parent_id
                     if spawner_id is None:
                         raise ValueError("Inbox work cannot start the root")
-                    # The agent restores through its spawner, whoever sent the work.
+                    # A loaded child starts without a restore, which checks.
+                    if (owner := owners.get(UUID(work.agent_id))) is not None:
+                        with get_session_with_tenant(
+                            tenant_id=self.tenant_id
+                        ) as session:
+                            check_delegated_access(session, self._user, owner)
                     coordinator.start_message_run(
                         work.agent_id,
                         spawner_id=str(spawner_id),
@@ -917,7 +1078,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     continue
                 except RETRYABLE_START_ERRORS:
                     raise
-                except Exception:
+                except Exception as error:
                     logger.exception("Could not start agent inbox work")
                     with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                         fail_inbox_start__no_commit(
@@ -925,6 +1086,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             inbox.branch,
                             work.agent_id,
                             work.message.id if work.message is not None else None,
+                            str(error)
+                            if isinstance(error, DelegatedAgentUnavailableError)
+                            else START_FAILED_MESSAGE,
                         )
                         session.commit()
                 finally:
@@ -987,32 +1151,49 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             snapshot.model_copy(update={"child_runs": []}), registrations
         )
 
-    def _save_output(self, owned: _OwnedRun, snapshot: RunState) -> None:
+    def _save_output(self, owned: _OwnedRun) -> RunState:
         response_id = int(owned.run.id)
-        display = None
-        if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
-            display = project_response(
-                snapshot,
-                tool_ids={
-                    call.name: self._tool_ids.get(call.name)
-                    for step in snapshot.steps
-                    for call in step.message.tool_calls
-                },
-                registrations=self._coordinator.registrations()
-                if self._coordinator
-                else (),
-            )
-        record = display.response if display is not None else self._record(snapshot)
-        if record is None:
-            raise ValueError("Response projection has no accepted content")
         dumps: list[str] = []
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
+            snapshot = owned.run.snapshot(include_children=False)
+            display = None
+            if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
+                requested = self.cache.get(_stop_key(response_id))
+                reason: CancelReason = "user" if requested == b"user" else "requested"
+                if requested is not None and (
+                    reason == "user" or snapshot.status != RunStatus.CANCELLED
+                ):
+                    # The control poll reads Stop late, so a run can finish, or
+                    # cancel for another reason, after Stop returned. A user Stop
+                    # still wins: its result wakes no agent.
+                    snapshot = snapshot.model_copy(
+                        update={
+                            "status": RunStatus.CANCELLED,
+                            "failure": cancellation_failure(reason),
+                        }
+                    )
+                display = project_response(
+                    snapshot,
+                    tool_ids={
+                        call.name: self._tool_ids.get(call.name)
+                        for step in snapshot.steps
+                        for call in step.message.tool_calls
+                    },
+                    registrations=self._coordinator.registrations()
+                    if self._coordinator
+                    else (),
+                )
+            record = display.response if display is not None else self._record(snapshot)
+            if record is None:
+                raise ValueError("Response projection has no accepted content")
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 check_checkpoint_owner__no_commit(
                     session, response_id, owned.owner.ownership_version
                 )
-                if snapshot.status.is_terminal:
+                if snapshot.status.is_terminal and not (
+                    response_id == self.response_id and self._root_response is not None
+                ):
                     dumps = finish_checkpoint__no_commit(session, response_id)
                 if display is None:
                     save_response_record__no_commit(
@@ -1023,6 +1204,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     response = find_response__no_commit(session, response_id)
                     if response is None:
                         raise ValueError("Child response is unavailable")
+                    # A delegated agent and its children run on its model, not
+                    # on the parent's model that the reservation copied.
+                    if display.request_params is not None and delegated_owners(
+                        session, [response.chat_session_id]
+                    ):
+                        response.model_display_name = display.request_params.model_name
                     save_chat_turn(
                         message_text=display.answer or "",
                         reasoning_tokens=display.reasoning,
@@ -1032,10 +1219,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         db_session=session,
                         assistant_message=response,
                         request_params=display.request_params,
+                        pre_answer_processing_time=display.pre_answer_processing_time,
                         response_record=record,
                         presentation=display.presentation,
                     )
         delete_files_best_effort(dumps, CHECKPOINT_DUMP_CLEANUP)
+        return snapshot
 
     def _claim_reservation(
         self,
@@ -1100,7 +1289,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         parent_tool_call_id: str | None,
     ) -> str:
         if previous_run_id is not None and agent.id != str(self.chat_session_id):
-            # An idle child's next run comes from its inbox.
             instruction = messages[0] if messages else None
             if len(messages) > 1 or (
                 instruction is not None and not isinstance(instruction, UserMessage)
@@ -1160,11 +1348,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(parent_response_id)
         if parent is None:
             raise ValueError("Parent response has no execution ownership")
-        parent_snapshot = parent.run.snapshot(include_children=False)
-        self._save_output(parent, parent_snapshot)
+        parent_snapshot = self._save_output(parent)
         # A spawned agent works in the background; foreground tools wait for their child.
         delivers_result = any(
-            call.id == parent_tool_call_id and call.name == SPAWN_AGENT_TOOL_NAME
+            call.id == parent_tool_call_id and call.name in SPAWN_TOOL_NAMES
             for step in parent_snapshot.steps
             if step.message.id == parent_message_id
             for call in step.message.tool_calls
@@ -1212,7 +1399,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         with self._lock:
             lease = self._leases.get(response_id)
         if lease is None:
-            # Child runs take their lease when they are reserved.
             if response_id != self.response_id or snapshot.parent_run_id is not None:
                 raise ValueError("Child response has no reservation")
             with _ownership_lock(self.cache, response_id):
@@ -1249,13 +1435,28 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             ):
                 raise TimeoutError("Response ownership renewal took too long")
             lease.refreshed = started
+        owned = _OwnedRun(run, lease)
+        if is_background_run(run):
+            try:
+                owned.stream = BackgroundRunStream(
+                    self.cache,
+                    self.tenant_id,
+                    self.chat_session_id,
+                    run,
+                    self._tool_ids,
+                )
+            except Exception:
+                logger.exception("Agent response %d has no live stream", response_id)
         with self._lock:
-            self._owned[response_id] = _OwnedRun(run, lease)
+            self._owned[response_id] = owned
 
     def abort_start(self, run_id: str) -> None:
         response_id = int(run_id)
         with self._lock:
             lease = self._leases.get(response_id)
+            started = self._owned.get(response_id)
+        if started is not None and started.stream is not None:
+            started.stream.close()
         if lease is None:
             with _ownership_lock(self.cache, response_id):
                 if self._owner(response_id) is not None:
@@ -1311,7 +1512,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if owned is None:
             raise ValueError("Run has no storage ownership")
         if response_id != self.response_id or self._root_response is None:
-            self._save_output(owned, run.snapshot(include_children=False))
+            self._save_output(owned)
             return
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
@@ -1328,30 +1529,34 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if owned is None:
             return
         is_child = response_id != self.response_id
+        if owned.stream is not None:
+            owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
-        # Only the root asks, and only a run that called the question tool
-        # can leave a question open.
-        asked = (
+        # Only the root asks, and only a run that called a tool (the question
+        # tool, or a tool of an integration, which can ask the user to
+        # connect) can leave a question open; any run can leave a form open
+        # (request_input).
+        asked = self._form_opened or (
             owned.run.status.is_terminal
             and not is_child
             and any(
-                call.name in QUESTION_TOOL_NAMES
+                step.message.tool_calls
                 for step in owned.run.snapshot(include_children=False).steps
-                for call in step.message.tool_calls
             )
         )
-        if (self._approval_scopes or asked) and owned.run.status.is_terminal:
+        if (self._approval_opened or asked) and owned.run.status.is_terminal:
             # No call of the run waits anymore, so its requests cannot be
             # answered. A handed-off run keeps them for its resume.
             try:
                 with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                    close_pending_approval_requests__no_commit(
-                        session,
-                        ApprovalDecision.EXPIRED,
-                        None,
-                        chat_message_ids=[response_id],
-                    )
+                    if self._approval_opened:
+                        close_pending_approval_requests__no_commit(
+                            session,
+                            ApprovalDecision.EXPIRED,
+                            None,
+                            chat_message_ids=[response_id],
+                        )
                     if asked:
                         resolve_question_requests__no_commit(
                             session,
@@ -1464,7 +1669,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     logger.exception("Could not park a waiting run")
                     run.cancel()
                     continue
-                # A child's release dispatches, as every child release does.
                 if int(run.id) == self.response_id and self._on_root_parked:
                     self._on_root_parked(run)
         self._dispatch_messages()
@@ -1484,7 +1688,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
-                    session, [request for _, request in waits], deleted=False
+                    session,
+                    [request for _, request in waits],
+                    self._identities_of(
+                        session, {int(run.id): run.agent_id for run, _ in waits}
+                    ),
+                    deleted=False,
                 )
         except Exception:
             logger.exception("Could not read saved answers; a later poll retries")
@@ -1522,7 +1731,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             coordination.coordinator.child_run(child_id, run.agent_id) is not None
             for child_id in children
         ):
-            # A child that executes here is not parked.
             return False
         delegated = coordination.delegated_runs() if coordination else {}
         waited = [
@@ -1533,36 +1741,157 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
+    def add_tool_identities(
+        self, tools: Sequence[Tool], owner: str | None = None
+    ) -> None:
+        """Record the action of each integration tool of `tools`: the
+        configured tools, and the tools that only a root agent offers; with
+        `owner`, the tools of that delegated agent and its children. A saved
+        approval applies only to a tool of the action it names."""
+        identities = (
+            self._tool_identities
+            if owner is None
+            else self._delegate_identities.setdefault(owner, {})
+        )
+        identities |= {
+            tool.name: action.action_id
+            for tool in tools
+            if (action := tool.integration_action) is not None
+        }
+
+    def _identities_of(
+        self, session: Session, runs: Mapping[int, str]
+    ) -> Callable[[int], Mapping[str, int]]:
+        """The tool identities of the agent of each response, from `runs`
+        (the agent id of each response id)."""
+        owners = delegated_owners(session, [UUID(agent) for agent in runs.values()])
+        return lambda response_id: (
+            self._delegate_identities.get(owner, {})
+            if (agent := runs.get(response_id)) is not None
+            and (owner := owners.get(UUID(agent))) is not None
+            else self._tool_identities
+        )
+
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
-    ) -> PendingToolInput | ToolResult | None:
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        return open_tool_approval(
+        # Before any database work: a call that needs no approval runs.
+        details = tool.call_approval_details(run.id, call.id, call.arguments)
+        if details is None:
+            return None
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+            owner = delegated_owners(session, [UUID(run.agent_id)]).get(
+                UUID(run.agent_id)
+            )
+        self.add_tool_identities([tool], owner)
+        if details.builtin_action is not None:
+            scope = scope.model_copy(update={"builtin_action": details.builtin_action})
+        arguments = tool_arguments_for_display(call)
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision, not the model's.
+        if scope.auto and details.ask_reason is None:
+            auto_call = AutoApprovalCall(
+                tool_name=call.name,
+                description=tool.description,
+                read_only=scope.read_only,
+                arguments=call.arguments,
+                approval_details=details.payload,
+            )
+            # No database session is open while the model decides.
+            decision = self._with_tenant(
+                lambda: decide_auto_approval(self._auto_approval_llm, auto_call)
+            )
+            approved = (
+                record_auto_approval(
+                    tenant_id=self.tenant_id,
+                    chat_session_id=self.chat_session_id,
+                    response_id=int(run.id),
+                    user_id=self._user.id,
+                    tool_call_id=tool_call.id,
+                    call=call,
+                    details=details,
+                    arguments=arguments,
+                    scope=scope,
+                    reason=decision.reason,
+                    tool_options=self._tool_options,
+                )
+                if decision.verdict is AutoApprovalVerdict.SAFE
+                else None
+            )
+            # None: the model did not find the call safe, or the action asks
+            # now, so the call asks as Ask does.
+            if approved is not None:
+                return approved
+        pending = open_tool_approval(
             tenant_id=self.tenant_id,
             chat_session_id=self.chat_session_id,
             response_id=int(run.id),
             user_id=self._user.id,
             tool_call_id=tool_call.id,
             tool_name=call.name,
-            display_name=self._display_names.get(call.name, call.name),
-            arguments=tool_arguments_for_display(call),
-            scope=self._approval_scopes[call.name],
-            # Only the chat's signed-in owner can decide.
-            signed_out=self._user.is_anonymous,
+            details=details,
+            arguments=arguments,
+            scope=scope,
+            can_wait=self._approval_mode is ApprovalMode.INTERACTIVE,
         )
+        if isinstance(pending, PendingToolInput):
+            self._approval_opened = True
+        return pending
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """The form's row is the call's of the run's step, so a replay shows
+        it on that call, also for a program's call."""
+        if not isinstance(request, FormRequest):
+            raise TypeError(f"Unknown input request: {type(request).__name__}")
+        if self._approval_mode is not ApprovalMode.INTERACTIVE:
+            return unanswerable_form_result(request.form)
+        pending = open_tool_question(
+            tenant_id=self.tenant_id,
+            chat_session_id=self.chat_session_id,
+            response_id=int(run.id),
+            tool_call_id=tool_call.id,
+            display_name=request.form.server_name,
+            questions=request.questions,
+            input_kind=InputKind.FORM,
+            shown=True,
+            elicitation=request.form,
+        )
+        self._form_opened = True
+        return pending
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
         try:
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                close_pending_approval_requests__no_commit(
-                    session,
-                    ApprovalDecision.EXPIRED,
-                    None,
-                    approval_ids=[UUID(request_id)],
-                )
+                if request.approval:
+                    close_pending_approval_requests__no_commit(
+                        session,
+                        ApprovalDecision.EXPIRED,
+                        None,
+                        approval_ids=[UUID(request.request_id)],
+                    )
+                elif _is_question(request):
+                    resolve_question_requests__no_commit(
+                        session,
+                        QuestionOutcome.CANCELLED,
+                        question_request_ids=[UUID(request.request_id)],
+                    )
                 session.commit()
         except Exception:
-            logger.exception("Could not end a tool approval request")
+            logger.exception("Could not end a tool input request")
 
     def reject_waiting_inputs(self) -> None:
         """Save the user's Stop as the rejection of the approval requests that
@@ -1605,13 +1934,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         ApprovalDecision.REJECTED,
                         ApprovalDecidedVia.USER,
                         approval_ids=[
-                            *(
-                                UUID(request.request_id)
-                                for request in requests
-                                if request.approval
-                            ),
-                            *parked_tree_approval_ids(session, parked),
+                            UUID(request.request_id)
+                            for request in requests
+                            if request.approval
                         ],
+                        chat_message_ids=foreground_tree_response_ids(session, parked),
                     )
                     resolve_question_requests__no_commit(
                         session,
@@ -1622,29 +1949,24 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             if _is_question(request)
                         ],
                     )
-                    answers = _saved_answers(session, requests)
+                    answers = _saved_answers(
+                        session,
+                        requests,
+                        self._identities_of(
+                            session, {int(run.id): run.agent_id for run in runs}
+                        ),
+                    )
                     session.commit()
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
         for run in runs:
-            # The run applies its answers only after it sees the Stop.
-            with run.execution_lock:
-                for request in waits[run.id]:
-                    answer = answers.get(request.request_id)
-                    if answer is None:
-                        continue
-                    try:
-                        run.submit(answer)
-                    except (InputNotWaiting, RunReleased):
-                        # The request ended, or the run parked, after the read.
-                        logger.debug(
-                            "Run %s no longer waits for request %s",
-                            run.id,
-                            request.request_id,
-                        )
-                    except Exception:
-                        logger.exception("Run %s did not take a Stop's answer", run.id)
-                run.cancel()
+            run.cancel(
+                answers=[
+                    answers[request.request_id]
+                    for request in waits[run.id]
+                    if request.request_id in answers
+                ]
+            )
 
     def handoff(self, run_id: str) -> None:
         """Save a paused run before releasing ownership for another API pod.
@@ -1681,7 +2003,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         dumps = self._with_tenant(
             lambda: persist_checkpoint_files(captured, session_id=self.chat_session_id)
         )
-        # The dumps of the checkpoint that this one replaced, once it is saved.
         replaced: list[str] | None = None
 
         def save(_checkpoint: ExecutionCheckpoint) -> None:
@@ -1726,6 +2047,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 model_configuration_id=self._model_configuration_id,
                 temperature=self._temperature,
                 tool_options=self._tool_options,
+                browser_target=self._browser_target,
+                # Only a parked program calls the host turn's shell by name.
+                tool_family=self._tool_family
+                if dumps and self._sandbox_tools
+                else None,
             )
             owned.run.handoff(expected_revision=captured.run_state.revision, save=save)
         except BaseException:
@@ -1769,6 +2095,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             )
             return None
         saved = self._load(response_id)
+        self._approval_opened = True
+        self._form_opened = True
         if saved.agent.parent_id is not None:
             context = self._child_context(saved.agent.id, response_id)
         if context is None:
@@ -1810,11 +2138,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._binding(saved.message_id),
             )
             progress = captured.run_state.progress
+            # Building first gives a delegated agent's tools their identities.
+            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
-                    session, progress.input_requests if progress else []
+                    session,
+                    progress.input_requests if progress else [],
+                    self._identities_of(session, {int(run_id): saved.agent.id}),
                 )
-            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             self._coordinator.register(saved.agent)
             for info in self.list_agents():
                 self._coordinator.register(info)

@@ -47,7 +47,7 @@ func TestQueryContainerPorts_usesRunningContainersOnly(t *testing.T) {
 	composeFakeTool(t, bin, "docker", `case "$2" in *-relational_db-1|*-object-store-1) echo "0.0.0.0:3$3" ;; *) exit 1 ;; esac`)
 	logs := composeCaptureLog(t)
 
-	resolved := queryContainerPorts("proj")
+	resolved := queryContainerPorts("proj", 0)
 
 	wantEnv := map[string]string{
 		"POSTGRES_HOST_PORT":     "35432",
@@ -62,29 +62,38 @@ func TestQueryContainerPorts_usesRunningContainersOnly(t *testing.T) {
 		"port proj-opensearch-1 9200",
 		"port proj-inference_model_server-1 9000",
 		"port proj-object-store-1 8333",
-		"port proj-code-interpreter-1 8000",
 	}
 	if got := composeCalls(t, bin, "docker"); !slices.Equal(got, wantCalls) {
 		t.Fatalf("expected %q, got %q", wantCalls, got)
 	}
 	wantLogs := "level=warning msg=cache: container not running, skipping getting its port.\n" +
 		"level=warning msg=opensearch: container not running, skipping getting its port.\n" +
-		"level=warning msg=inference_model_server: container not running, skipping getting its port.\n" +
-		"level=warning msg=code-interpreter: container not running, skipping getting its port.\n"
+		"level=warning msg=inference_model_server: container not running, skipping getting its port.\n"
 	if logs.String() != wantLogs {
 		t.Fatalf("expected logs %q, got %q", wantLogs, logs.String())
 	}
 }
 
-// composeAppEnv is the .vscode/.env content for containers whose host ports
-// are the container ports prefixed with 1.
+func TestQueryContainerPorts_usesTheRecordedSharedModelServerPort(t *testing.T) {
+	bin := composeFakeBin(t)
+	composeFakeTool(t, bin, "docker", `echo "0.0.0.0:1$3"`)
+
+	resolved := queryContainerPorts("proj", 9123)
+
+	if got := resolved.AppEnv()["MODEL_SERVER_PORT"]; got != "9123" {
+		t.Fatalf("MODEL_SERVER_PORT = %q, want the recorded shared port 9123", got)
+	}
+	if got := composeCalls(t, bin, "docker"); slices.Contains(got, "port proj-inference_model_server-1 9000") {
+		t.Fatalf("probed the stack's own model server container: %q", got)
+	}
+}
+
 var composeAppEnv = map[string]string{
-	"POSTGRES_PORT":             "15432",
-	"REDIS_PORT":                "16379",
-	"OPENSEARCH_REST_API_PORT":  "19200",
-	"MODEL_SERVER_PORT":         "19000",
-	"S3_ENDPOINT_URL":           "http://localhost:18333",
-	"CODE_INTERPRETER_BASE_URL": "http://localhost:18000",
+	"POSTGRES_PORT":            "15432",
+	"REDIS_PORT":               "16379",
+	"OPENSEARCH_REST_API_PORT": "19200",
+	"MODEL_SERVER_PORT":        "19000",
+	"S3_ENDPOINT_URL":          "http://localhost:18333",
 }
 
 func composeEnvDocker(t *testing.T) string {
@@ -116,7 +125,7 @@ func TestEnvCommand_updatesVSCodeEnvInPlace(t *testing.T) {
 	if got := composeEnvFile(t, content); !maps.Equal(got, want) {
 		t.Fatalf("expected %v, got %v", want, got)
 	}
-	if got := composeCalls(t, bin, "docker"); len(got) != 6 || got[0] != "port ods-proj-relational_db-1 5432" {
+	if got := composeCalls(t, bin, "docker"); len(got) != 5 || got[0] != "port ods-proj-relational_db-1 5432" {
 		t.Fatalf("expected port queries for project ods-proj, got %q", got)
 	}
 }

@@ -59,7 +59,6 @@ class TestTenantProvisioningRollback:
             pre_provision_tenant,
         )
 
-        # Track which tenant_id gets created
         created_tenant_id = None
 
         def track_schema_creation(tenant_id: str) -> bool:
@@ -87,10 +86,8 @@ class TestTenantProvisioningRollback:
                     "ee.onyx.server.tenants.schema_management.create_schema_if_not_exists",
                     side_effect=track_schema_creation,
                 ):
-                    # Run pre-provisioning - it should fail and trigger rollback
                     pre_provision_tenant()
 
-        # Verify that the schema was created and then cleaned up
         assert created_tenant_id is not None, "Schema should have been created"
         assert created_tenant_id.startswith(TENANT_ID_PREFIX), (
             f"Should have tenant prefix: {created_tenant_id}"
@@ -108,7 +105,6 @@ class TestTenantProvisioningRollback:
         """
         tenant_id = f"{TENANT_ID_PREFIX}{uuid.uuid4()}"
 
-        # Create schema
         create_schema_if_not_exists(tenant_id)
         assert _schema_exists(tenant_id), "Schema should exist after creation"
 

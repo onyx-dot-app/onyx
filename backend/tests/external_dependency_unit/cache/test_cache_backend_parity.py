@@ -49,6 +49,19 @@ class TestCounterParity:
             counts = list(pool.map(lambda _: cache.incr(k, ex=60), range(40)))
         assert sorted(counts) == list(range(1, 41))
 
+    def test_decr_counts_down_and_keeps_the_ttl(self, cache: CacheBackend) -> None:
+        k = _key()
+        cache.incr(k, ex=600)
+        cache.incr(k)
+        assert cache.decr(k) == 1
+        assert cache.get(k) == b"1"
+        assert 0 < cache.ttl(k) <= 600
+
+    def test_decr_of_a_missing_counter_counts_from_zero(
+        self, cache: CacheBackend
+    ) -> None:
+        assert cache.decr(_key()) == -1
+
 
 class TestKVParity:
     def test_get_missing(self, cache: CacheBackend) -> None:

@@ -9,12 +9,14 @@ from onyx.access.models import DocumentAccess
 from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
+from onyx.db.connector_credential_pair import get_connector_credential_pair
 from onyx.db.document import (
     fetch_chunk_counts_for_documents,
+    filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
     get_document_source_types,
     mark_document_as_indexed_for_cc_pair__no_commit,
-    prepare_to_modify_documents,
+    mark_documents_as_modified__no_commit,
     update_docs_chunk_count__no_commit,
     update_docs_created_at__no_commit,
     update_docs_last_modified__no_commit,
@@ -22,13 +24,17 @@ from onyx.db.document import (
 )
 from onyx.db.document_set import fetch_document_sets_for_documents
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import CCPairRole
+from onyx.db.hierarchy import get_document_parent_hierarchy_node_ids
 from onyx.db.index_attempt_metrics import safe_record_single_event_if_set
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_pipeline import (
     DocumentBatchPrepareContext,
     index_doc_batch_prepare,
 )
 from onyx.indexing.models import (
+    BatchTransactionOpener,
     ChunkEnrichmentContext,
     DocAwareChunk,
     DocMetadataAwareIndexChunk,
@@ -111,21 +117,50 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         return context
 
     @contextlib.contextmanager
-    def lock_context(self, documents: list[Document]) -> Generator[Session, None, None]:
-        """Acquire transaction/row locks on docs and yield the session.
+    def lock_context(
+        self, documents: list[Document]
+    ) -> Generator[BatchTransactionOpener, None, None]:
+        """Hold the write lock of each document while the batch writes it.
 
-        Commits once after the caller's body returns (still inside the
-        prepare_to_modify_documents begin() block), then closes the session.
-        The single commit both flushes post_index's writes and releases the lock.
+        Each step opens its own short transaction, which commits only after
+        the locks are confirmed. When the batch fails after its first step,
+        the documents are marked modified, so the metadata sync rewrites the
+        access of any chunks the write left behind.
         """
-        with get_session_with_current_tenant() as db_session:
-            with prepare_to_modify_documents(
-                db_session=db_session,
-                document_ids=[doc.id for doc in documents],
-                index_attempt_id=self.index_attempt_metadata.attempt_id,
-            ):
-                yield db_session
-                db_session.commit()
+        document_ids = [document.id for document in documents]
+        committed_steps = 0
+        acquire_start = time.monotonic()
+        with document_write_lock(self.tenant_id, document_ids) as confirm_held:
+            safe_record_single_event_if_set(
+                IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
+                self.index_attempt_metadata.attempt_id,
+                max(0, int((time.monotonic() - acquire_start) * 1000)),
+            )
+
+            @contextlib.contextmanager
+            def open_transaction() -> Generator[Session, None, None]:
+                nonlocal committed_steps
+                with get_session_with_current_tenant() as db_session:
+                    yield db_session
+                    confirm_held()
+                    db_session.commit()
+                committed_steps += 1
+
+            try:
+                yield open_transaction
+            except Exception:
+                if committed_steps:
+                    try:
+                        with get_session_with_current_tenant() as db_session:
+                            mark_documents_as_modified__no_commit(
+                                document_ids, db_session
+                            )
+                            db_session.commit()
+                    except Exception:
+                        logger.exception(
+                            "Could not mark the documents of a failed batch modified"
+                        )
+                raise
 
     def prepare_enrichment(
         self,
@@ -137,6 +172,14 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         """Do all DB lookups once and return a per-chunk enricher."""
         _enrich_start = time.monotonic()
         updatable_ids = [doc.id for doc in context.updatable_docs]
+        # A concurrent delete would leave the written chunks with no row.
+        missing_ids = set(updatable_ids) - filter_existing_document_ids(
+            db_session, updatable_ids
+        )
+        if missing_ids:
+            raise RuntimeError(
+                f"Documents were deleted before the write: {missing_ids}"
+            )
 
         doc_id_to_new_chunk_cnt: dict[str, int] = dict.fromkeys(updatable_ids, 0)
         for chunk in chunks:
@@ -161,7 +204,10 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
                 )
             ),
             doc_id_to_ancestor_ids=self._get_ancestor_ids_for_documents(
-                context.updatable_docs, tenant_id, db_session
+                context.updatable_docs,
+                tenant_id,
+                db_session,
+                stored_parent_ids=self._kept_parent_ids(db_session, updatable_ids),
             ),
             doc_id_to_source_types=get_document_source_types(
                 db_session=db_session,
@@ -189,11 +235,28 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         )
         return enricher
 
+    def _kept_parent_ids(
+        self, db_session: Session, document_ids: list[str]
+    ) -> dict[str, int | None]:
+        """For a personal index USER pair, the stored parent of each document:
+        ``upsert_documents`` keeps it (``keep_existing_parent``), so the
+        index must take its ancestors from it too, not from the listing.
+        Empty for any other pair."""
+        cc_pair = get_connector_credential_pair(
+            db_session,
+            self.index_attempt_metadata.connector_id,
+            self.index_attempt_metadata.credential_id,
+        )
+        if cc_pair is None or cc_pair.role != CCPairRole.USER:
+            return {}
+        return get_document_parent_hierarchy_node_ids(db_session, document_ids)
+
     def _get_ancestor_ids_for_documents(
         self,
         documents: list[Document],
         tenant_id: str,
         db_session: Session,
+        stored_parent_ids: dict[str, int | None],
     ) -> dict[str, list[int]]:
         """
         Get ancestor hierarchy node IDs for a batch of documents.
@@ -212,6 +275,15 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         result: dict[str, list[int]] = {}
 
         for doc in documents:
+            stored_parent_id = stored_parent_ids.get(doc.id)
+            if stored_parent_id is not None:
+                result[doc.id] = get_ancestors_from_node_id(
+                    redis_client=redis_client,
+                    source=doc.source,
+                    node_id=stored_parent_id,
+                    db_session=db_session,
+                )
+                continue
             # The raw id first: resolving it refreshes the cache on a miss,
             # so it recovers an ancestry docfetching had to fall back on. Its
             # fallback is the SOURCE node, which reads here as a document that
@@ -306,13 +378,12 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             db_session=db_session,
         )
 
-        # save the chunk boost components to postgres
         update_chunk_boost_components__no_commit(
             chunk_data=updatable_chunk_data, db_session=db_session
         )
 
 
-class DocumentChunkEnricher:
+class DocumentChunkEnricher(ChunkEnrichmentContext):
     """Pre-computed metadata for per-chunk enrichment of connector documents."""
 
     def __init__(

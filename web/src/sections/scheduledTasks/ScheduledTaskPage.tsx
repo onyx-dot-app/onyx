@@ -1,36 +1,35 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, InputSwitch, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
-import {
-  SvgClock,
-  SvgEdit,
-  SvgMoreHorizontal,
-  SvgTrash,
-  SvgZap,
-} from "@opal/icons";
+import { LinkButton } from "@opal/components";
+import { SvgCopy, SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import TaskActionPoliciesSummary from "@/app/craft/v1/tasks/components/TaskActionPoliciesSummary";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { richNodes } from "@opal/utils";
+import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
+import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { hostedPagePath } from "@/lib/hostedPages/svc";
 import {
   TASK_REFRESH_INTERVAL_MS,
   useScheduledTaskFormat,
+  useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
 import {
+  duplicateScheduledTaskHref,
   editScheduledTaskHref,
   SCHEDULED_TASKS_PATH,
   scheduledTaskHref,
   type ScheduledTaskPageTab,
 } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import { isPausedForGonePage } from "@/lib/scheduledTasks/utils";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import CustomizeDetailLayout, {
-  BackLink,
-  DetailOverview,
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
+} from "@/sections/customize/CustomizePanel";
 import ScheduledRunHistory from "@/sections/scheduledTasks/ScheduledRunHistory";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
 
@@ -45,29 +44,36 @@ interface ScheduledTaskPageProps {
 export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const t = useTranslations("scheduledTasks.detail");
   const tActions = useTranslations("scheduledTasks.actions");
+  const tStatus = useTranslations("scheduledTasks");
+  const headerCopy = useTranslations("customize.detail.header");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const timeFormat = useScheduledTaskFormat();
+  const tasksCrumb = useTasksCrumb();
+  const { automations, workspaceLoading = false, workspaceFailed } = useSeeds();
+  const demo = isFixtureId(taskId);
   const {
-    data: task,
+    data: loadedTask,
     error,
     isLoading,
   } = useSWR<ScheduledTaskDetail>(
-    SWR_KEYS.chatScheduledTask(taskId),
+    demo ? null : SWR_KEYS.chatScheduledTask(taskId),
     errorHandlingFetcher,
-    // Runs end and next runs move in the background.
     { refreshInterval: TASK_REFRESH_INTERVAL_MS }
   );
+  const task = demo
+    ? automations?.find((row) => row.id === taskId)
+    : loadedTask;
+  // A task deleted elsewhere is gone even while its old data is cached.
+  const notFound = demo
+    ? !workspaceLoading && !workspaceFailed && !task
+    : error instanceof FetchError &&
+      (error.status === 404 || error.status === 422);
   const actions = useScheduledTaskActions(task, () =>
     navigation.go(SCHEDULED_TASKS_PATH, { replace: true })
   );
-  const schedule = task
-    ? timeFormat.schedule(
-        task.editor_mode,
-        task.cron_expression,
-        task.next_run_at
-      )
-    : undefined;
+  const schedule = task ? timeFormat.schedule(task) : undefined;
+  const pageGone = !!task && isPausedForGonePage(task);
 
   const tabs: DetailTab<ScheduledTaskPageTab>[] | null = task
     ? [
@@ -81,15 +87,34 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           label: t("tabs.overview"),
           content: (
             <DetailOverview
-              descriptionLabel={t("overview.prompt")}
-              description={task.prompt}
+              description={{ label: t("overview.prompt"), text: task.prompt }}
               facts={[
                 { label: t("overview.schedule"), value: schedule ?? "" },
+                { label: t("overview.timeZone"), value: task.timezone },
+                !!task.page && {
+                  label: t("overview.page"),
+                  value: task.page.name
+                    ? richNodes(
+                        <LinkButton
+                          href={hostedPagePath(task.page.artifact_id)}
+                          target="_blank"
+                        >
+                          {task.page.name}
+                        </LinkButton>
+                      )
+                    : t("overview.pageGone"),
+                },
                 {
                   label: t("overview.nextRun"),
                   value:
-                    task.next_run_at && task.status === "ACTIVE"
-                      ? timeFormat.absolute(task.next_run_at)
+                    task.next_run_at && task.status === "ACTIVE" && !pageGone
+                      ? t("overview.nextRunTime", {
+                          time: timeFormat.absolute(
+                            task.next_run_at,
+                            task.timezone
+                          ),
+                          timeZone: task.timezone,
+                        })
                       : t("overview.notScheduled"),
                 },
                 {
@@ -101,7 +126,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
               ]}
               footer={
                 <TaskActionPoliciesSummary
-                  taskId={task.id}
                   url={SWR_KEYS.chatScheduledTaskActionPolicies(task.id)}
                 />
               }
@@ -112,13 +136,31 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
     : null;
 
   return (
-    <CustomizeDetailLayout
-      back={<BackLink to={SCHEDULED_TASKS_PATH} label={t("back")} />}
-      icon={SvgClock}
+    <CustomizePanel
+      trail={[tasksCrumb]}
       title={task?.name ?? t("title")}
+      badge={
+        pageGone
+          ? {
+              title: tStatus("taskPageGone"),
+              color: "warning",
+              tooltip: tStatus("taskPageGoneTooltip"),
+            }
+          : task && task.status !== "ACTIVE"
+            ? {
+                title: tStatus("taskStatus", { status: task.status }),
+                color: task.status === "COMPLETED" ? "success" : "default",
+              }
+            : undefined
+      }
       description={schedule}
-      loading={isLoading}
-      error={error ? t("loadFailed") : false}
+      loading={demo ? workspaceLoading : isLoading}
+      notFound={notFound ? t("notFound") : false}
+      error={
+        !notFound && (demo ? workspaceFailed : error) && !task
+          ? t("loadFailed")
+          : false
+      }
       tabs={tabs}
       tab={parseTab(searchParams.get("tab"))}
       onTabChange={(next) =>
@@ -127,74 +169,63 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           scroll: false,
         })
       }
-      actions={
-        task
-          ? [
-              <Button
-                key="run"
-                icon={SvgZap}
-                prominence="secondary"
-                disabled={actions.busy}
-                onClick={actions.runNow}
-                data-testid="run-scheduled-task-now"
-              >
-                {tActions("runNow")}
-              </Button>,
-              <Button
-                key="edit"
-                icon={SvgEdit}
-                prominence="secondary"
-                {...navigation.linkTo(editScheduledTaskHref(task.id))}
-              >
-                {tActions("edit")}
-              </Button>,
-              <Dropdown key="menu" align="end">
-                <Dropdown.Trigger asChild>
-                  <Button
-                    prominence="tertiary"
-                    icon={SvgMoreHorizontal}
-                    aria-label={t("menu")}
-                    tooltip={t("menu")}
-                  />
-                </Dropdown.Trigger>
-                <Dropdown.Data
-                  label={t("menu")}
-                  items={[
+      header={
+        task && {
+          edit: actions.demo
+            ? undefined
+            : {
+                label: headerCopy("edit", { kind: "automation" }),
+                href: editScheduledTaskHref(task.id),
+              },
+          remove: actions.demo
+            ? undefined
+            : {
+                label: headerCopy("delete", { kind: "automation" }),
+                disabled: actions.busy,
+                onClick: actions.requestDelete,
+              },
+          overflow: {
+            label: t("menu"),
+            items: [
+              ...(task.status === "COMPLETED"
+                ? []
+                : [
                     {
-                      kind: "action",
-                      id: "delete",
-                      icon: SvgTrash,
-                      title: tActions("delete"),
-                      danger: true,
-                      disabled: actions.busy,
-                      onSelect: actions.requestDelete,
+                      kind: "action" as const,
+                      id: "status",
+                      icon:
+                        task.status === "ACTIVE"
+                          ? SvgPauseCircle
+                          : SvgPlayCircle,
+                      title: tActions(
+                        task.status === "ACTIVE" ? "pause" : "resume"
+                      ),
+                      disabled: actions.busy || !actions.canToggle,
+                      tooltip: actions.canToggle
+                        ? undefined
+                        : actions.pageGoneTooltip,
+                      onSelect: actions.toggleStatus,
                     },
-                  ]}
-                />
-              </Dropdown>,
-              <Section
-                key="switch"
-                flexDirection="row"
-                width="auto"
-                height="auto"
-                gap={1}
-                padding={1}
-              >
-                <Text font="main-ui-body" color="text-03">
-                  {t("switch.title")}
-                </Text>
-                <InputSwitch
-                  aria-label={t("switch.label", { name: task.name })}
-                  checked={task.status === "ACTIVE"}
-                  disabled={actions.busy}
-                  onCheckedChange={actions.toggleStatus}
-                />
-              </Section>,
-            ]
-          : undefined
+                  ]),
+              {
+                kind: "action",
+                id: "duplicate",
+                icon: SvgCopy,
+                title: tActions("duplicate"),
+                onSelect: () =>
+                  navigation.go(duplicateScheduledTaskHref(task.id)),
+              },
+            ],
+          },
+          secondary: {
+            label: tActions("runNow"),
+            disabled: actions.busy || !actions.canRun,
+            onClick: actions.runNow,
+          },
+        }
       }
     >
       {actions.modal}
-    </CustomizeDetailLayout>
+    </CustomizePanel>
   );
 }

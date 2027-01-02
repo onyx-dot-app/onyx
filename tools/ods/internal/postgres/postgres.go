@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"net"
-	"net/url"
 	"strings"
 )
 
@@ -36,6 +35,12 @@ func IsLoopbackHost(host string) bool {
 }
 
 // NewConfigFromEnvironment reads a private runtime environment without changing the process.
+// QuoteIdentifier quotes a name, such as a database name, for SQL, so that
+// a name that is a keyword or has uppercase letters names itself.
+func QuoteIdentifier(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
 func NewConfigFromEnvironment(env []string) *Config {
 	config := &Config{User: DefaultUser, Password: DefaultPassword, Host: DefaultHost, Port: DefaultPort, Database: DefaultDatabase}
 	for _, entry := range env {
@@ -57,17 +62,6 @@ func NewConfigFromEnvironment(env []string) *Config {
 		}
 	}
 	return config
-}
-
-// ConnectionString returns a PostgreSQL connection string.
-func (c *Config) ConnectionString() string {
-	u := url.URL{
-		Scheme: "postgresql",
-		User:   url.UserPassword(c.User, c.Password),
-		Host:   net.JoinHostPort(c.Host, c.Port),
-		Path:   "/" + c.Database,
-	}
-	return u.String()
 }
 
 // PgDumpArgs returns common arguments for pg_dump.

@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { SvgDownload, SvgKey, SvgRefreshCw } from "@opal/icons";
-import { Interactive, Hoverable } from "@opal/core";
-import { Button, InputTextArea } from "@opal/components";
+import { Surface } from "@opal/core";
+import { Button, InputTextArea, Hoverable } from "@opal/components";
 import { useFocusOnMount } from "@opal/hooks";
 import { CopyButton, Text } from "@opal/components";
 import { BasicModalFooter, Modal } from "@opal/components";
@@ -11,20 +11,12 @@ import { downloadFile } from "@/lib/download";
 
 import type { ScimModalView } from "@/views/admin/ScimPage/types";
 
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
-
 interface ScimModalProps {
   view: ScimModalView;
   isSubmitting: boolean;
   onRegenerate: () => void;
   onClose: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function ScimModal({
   view,
@@ -80,9 +72,7 @@ export default function ScimModal({
             />
             <Modal.Body>
               <Hoverable.Root group="token">
-                <Interactive.Stateless
-                  onClick={() => copyToClipboard(view.rawToken)}
-                >
+                <Surface onClick={() => copyToClipboard(view.rawToken)}>
                   <div className="font-main-ui-mono break-all cursor-pointer [&_textarea]:cursor-pointer">
                     <InputTextArea
                       value={view.rawToken}
@@ -105,7 +95,7 @@ export default function ScimModal({
                       }
                     />
                   </div>
-                </Interactive.Stateless>
+                </Surface>
               </Hoverable.Root>
             </Modal.Body>
             <Modal.Footer>

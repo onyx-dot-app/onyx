@@ -30,7 +30,6 @@ _POOL_CHANNEL_PREFIX = "onyx-test-pool"
 _LOCK_CHANNEL_NAME = f"{_POOL_CHANNEL_PREFIX}-locks"
 # Longer than the CI step timeout, so a claim only expires after its run is gone.
 _CLAIM_TTL_SECONDS = 30 * 60
-# Time for a concurrent claim to show in the lock channel history.
 _CLAIM_SETTLE_SECONDS = 3.0
 # Upper bound on concurrent runs per workspace. All runs share one Slack app's rate
 # limits, and at about 9 concurrent runs every call got a 429. Other runs wait for a slot.

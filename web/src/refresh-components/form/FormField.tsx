@@ -151,7 +151,6 @@ export const FormFieldMessage: React.FC<MessageProps> = ({
   const { baseId, state } = useFieldContext();
   let tempState = state;
   let content = messages?.[tempState];
-  // If the state is success and there is no content, set the state to idle and use the idle message
   if (tempState === "success" && !content) {
     tempState = "idle";
     content = messages?.idle;

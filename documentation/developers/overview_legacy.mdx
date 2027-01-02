@@ -5,8 +5,7 @@ icon: "code"
 ---
 
 <Info>
-  This page applies to Onyx versions before **v4.7**. For Onyx v4.7 and later,
-  see [Overview & Auth](/developers/overview).
+  This page applies to Onyx versions before **v4.7**. For Onyx v4.7 and later, see [Overview & Auth](/developers/overview).
 </Info>
 
 **Nearly every Onyx feature is accessible through the Onyx API.**
@@ -23,8 +22,7 @@ Every request authenticates with a Bearer token in the `Authorization` header.
 
 ### API Keys
 
-API Keys are created by admins from the Admin Panel. Each key exists as a distinct user in Onyx,
-meaning you can trace activity, keep chat sessions private, and scope resources to a specific key.
+API Keys are created by admins from the Admin Panel. Each key exists as a distinct user in Onyx, meaning you can trace activity, keep chat sessions private, and scope resources to a specific key.
 
 Each key is created with a role, and there are three:
 
@@ -46,28 +44,26 @@ Each key is created with a role, and there are three:
   </Accordion>
 </AccordionGroup>
 
-Only Admins can create and manage API keys. See [Service Accounts before v4.7](/admins/user_management/api_keys_legacy)
-for setup instructions.
+Only Admins can create and manage API keys. See [Service Accounts before v4.7](/admins/user_management/api_keys_legacy) for setup instructions.
 
 ### Personal Access Tokens
 
 Personal Access Tokens (PATs) let any user authenticate API requests as themselves.
 
-To create a token, go to **Settings** > **Accounts & Access** and click **Create New Token**.
-Choose an expiration and choose its permissions:
+To create a token, go to **Settings** > **Accounts & Access** and click **Create New Token**. Choose an expiration and choose its permissions:
 
 | Permissions | Behavior |
-|---|---|
+| --- | --- |
 | Full access | The token inherits all of your permissions. |
 | Limited access | The token is capped to the scopes you select. |
 
 A limited token can pick from these scopes:
 
 | Scope | Permission | Allows |
-|---|---|---|
-| Search &mdash; Read | `read:search` | Use the search and web search endpoints. |
-| Chat &mdash; Read | `read:chat` | View chat sessions and messages. |
-| Chat &mdash; Write | `write:chat` | Create sessions and send messages. Includes Chat &mdash; Read. |
+| --- | --- | --- |
+| Search — Read | `read:search` | Use the search and web search endpoints. |
+| Chat — Read | `read:chat` | View chat sessions and messages. |
+| Chat — Write | `write:chat` | Create sessions and send messages. Includes Chat — Read. |
 
 <Warning>
   Your token is displayed only once at creation. Copy it immediately and store it securely.
@@ -87,6 +83,5 @@ You can find all Onyx API endpoints in the built-in OpenAPI explorer:
 `https://cloud.onyx.app/api/docs` or `https://your-onyx-domain.com/api/docs`
 
 <Warning>
-  The explorer is purely for reference. It is not a fully-featured API client.
-  Ignore the tenant_id parameter and use your API key as a Bearer token.
+  The explorer is purely for reference. It is not a fully-featured API client. Ignore the tenant_id parameter and use your API key as a Bearer token.
 </Warning>

@@ -1,6 +1,8 @@
 """Select child sessions and restore their branch-visible conversation context."""
 
 from collections.abc import Callable, Collection
+from datetime import datetime
+from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -40,12 +42,14 @@ from onyx.chat.models import (
     SessionAncestor,
     read_message_rendering,
 )
-from onyx.configs.constants import MessageType
+from onyx.chat.response import restore_response_sources
+from onyx.configs.constants import MessageType, QAFeedbackType
 from onyx.context.search.models import SavedSearchDoc
 from onyx.db.chat import (
     MAX_AGENT_HISTORY_RUNS,
     agent_path_from_ancestors,
     checkpoint_from_summary,
+    feedback_type,
     find_summary_for_ancestry,
     root_response_id,
     session_ancestors,
@@ -59,6 +63,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatMessage,
     ChatMessage__SearchDoc,
+    ChatMessageFeedback,
     ChatResponseItem,
     ChatSession,
     ToolCall,
@@ -67,6 +72,10 @@ from onyx.db.models import (
     SearchDoc as StoredSearchDoc,
 )
 from onyx.llm.models import Message, UserMessage
+from onyx.skills.naming import (
+    MENTIONED_AGENT_PREFIX,
+    called_persona_id,
+)
 
 MAX_AGENT_HISTORY_BYTES = 16 * 1024 * 1024
 
@@ -198,6 +207,7 @@ def latest_agent_responses(
                 ChatMessage.chat_session_id,
                 ChatMessage.response_status,
                 ChatMessage.response_failure,
+                ChatMessage.time_sent,
             )
         )
     )
@@ -242,19 +252,36 @@ def read_agent_completions(
                 ChatMessage.response_status,
                 ChatMessage.response_failure,
             ),
-            load_only(ChatResponseItem.message, ChatResponseItem.rendering),
+            load_only(ChatResponseItem.message, ChatResponseItem.step_index),
         )
     ).all()
     ancestors = session_ancestors(
         db_session, [response.chat_session_id for response, _ in rows]
     )
     responses = {response.id: response for response, _ in rows}
+    # Each step's rendering holds only the citations new to its run, so the
+    # output's citations are those of every step up to the output's.
+    output_steps = {
+        response.id: item.step_index for response, item in rows if item is not None
+    }
+    renderings = db_session.execute(
+        select(
+            ChatResponseItem.chat_message_id,
+            ChatResponseItem.step_index,
+            ChatResponseItem.rendering,
+        )
+        .where(
+            ChatResponseItem.chat_message_id.in_(list(output_steps)),
+            ChatResponseItem.rendering.is_not(None),
+        )
+        .order_by(ChatResponseItem.chat_message_id, ChatResponseItem.step_index)
+    ).all()
     sources = _cited_sources(
         db_session,
         [
-            (response.id, read_message_rendering(item.rendering))
-            for response, item in rows
-            if item is not None and item.rendering is not None
+            (response_id, read_message_rendering(rendering))
+            for response_id, step_index, rendering in renderings
+            if step_index <= output_steps[response_id]
         ],
         lambda response_id: root_response_id(db_session, responses[response_id]),
     )
@@ -509,10 +536,22 @@ def _load_history(
             )
         elif question.message_type != MessageType.AGENT_RESULTS:
             raise ValueError("Response question is not a user or results message")
-        messages.extend(messages_from_steps(read_response_steps(response)))
+        response_messages = messages_from_steps(read_response_steps(response))
+        restore_response_sources(
+            response_messages,
+            {},
+            {
+                item.id: read_message_rendering(item.rendering)
+                for item in response.response_items
+                if item.rendering is not None
+            },
+        )
+        messages.extend(response_messages)
     restored = SavedAgentContext(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,
+        agent_type=agent.agent_type,
+        owner=delegated_owners(db_session, [agent.id]).get(agent.id),
         messages=messages,
         previous_run_id=str(responses[0].id) if responses else None,
     )
@@ -556,6 +595,7 @@ def agent_metadata(
     status: RunStatus | None,
     failure: RunFailure | None = None,
     current_turn: bool = False,
+    started_at: datetime | None = None,
 ) -> AgentInfo:
     parent_id = ancestors[agent.id].parent_id
     return AgentInfo(
@@ -564,13 +604,190 @@ def agent_metadata(
         parent_id=str(parent_id) if parent_id else None,
         description=agent.description or "" if parent_id else "",
         restoration_config=agent.restoration_config,
+        agent_type=agent.agent_type,
         latest_run_id=str(latest_response_id)
         if latest_response_id is not None
         else None,
+        latest_run_started_at=started_at,
         status=status,
         failure_kind=failure.kind if failure is not None else None,
         current_turn=current_turn,
     )
+
+
+def selected_agent_message_ids(
+    db_session: Session, branch: ChatBranch, agent_id: UUID
+) -> set[int]:
+    """The agent's branch-visible responses and the questions they answer."""
+    responses = selected_responses(branch)
+    rows = db_session.execute(
+        select(ChatMessage.id, ChatMessage.parent_message_id)
+        .join(responses, ChatMessage.id == responses.c.id)
+        .where(ChatMessage.chat_session_id == agent_id)
+    ).all()
+    ids = {row.id for row in rows}
+    ids.update(row.parent_message_id for row in rows if row.parent_message_id)
+    return ids
+
+
+def agent_run_summaries(
+    db_session: Session, run_ids: Collection[int]
+) -> dict[int, tuple[str | None, float | None]]:
+    """Each run's model name and saved processing time, by response id."""
+    if not run_ids:
+        return {}
+    rows = db_session.execute(
+        select(
+            ChatMessage.id,
+            ChatMessage.model_display_name,
+            ChatMessage.processing_duration_seconds,
+        ).where(ChatMessage.id.in_(run_ids))
+    ).all()
+    return {
+        row.id: (row.model_display_name, row.processing_duration_seconds)
+        for row in rows
+    }
+
+
+def latest_feedback_by_response(
+    db_session: Session, response_ids: Collection[int]
+) -> dict[int, QAFeedbackType]:
+    """The user's latest vote on each response; a response with no vote is
+    missing."""
+    if not response_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessageFeedback.chat_message_id, ChatMessageFeedback.is_positive)
+        .where(ChatMessageFeedback.chat_message_id.in_(response_ids))
+        .order_by(ChatMessageFeedback.id)
+    ).all()
+    votes: dict[int, QAFeedbackType] = {}
+    for response_id, is_positive in rows:
+        if response_id is None:
+            continue
+        if is_positive is None:
+            votes.pop(response_id, None)
+        else:
+            votes[response_id] = feedback_type(is_positive)
+    return votes
+
+
+def first_response_ids(
+    db_session: Session, session_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """The first response of each session that has one."""
+    if not session_ids:
+        return {}
+    rows = db_session.execute(
+        select(ChatMessage.chat_session_id, func.min(ChatMessage.id))
+        .where(
+            ChatMessage.chat_session_id.in_(session_ids),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .group_by(ChatMessage.chat_session_id)
+    ).all()
+    return {row[0]: row[1] for row in rows}
+
+
+class NamedAgentText(NamedTuple):
+    """What an agent that a root response named wrote, and how its latest
+    run ended."""
+
+    texts: list[str]
+    status: RunStatus | None
+    failure: RunFailure | None
+
+
+def named_agent_texts(
+    db_session: Session, response_id: int
+) -> dict[int, NamedAgentText]:
+    """The non-blank texts of the saved steps of the answer of each agent that
+    a root response named with `@` (the first response of its `mention:` child
+    chat), by agent, in order, with how that response ended. A stopped step
+    keeps the text that the agent wrote."""
+    first = aliased(ChatMessage)
+    first_response = (
+        select(func.min(first.id))
+        .where(
+            first.chat_session_id == ChatSession.id,
+            first.message_type == MessageType.ASSISTANT,
+        )
+        .correlate(ChatSession)
+        .scalar_subquery()
+    )
+    rows = db_session.execute(
+        select(
+            ChatSession.persona_id,
+            ChatMessage.response_status,
+            ChatMessage.response_failure,
+            ChatResponseItem.message,
+        )
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .join(ChatResponseItem, ChatResponseItem.chat_message_id == ChatMessage.id)
+        .where(
+            ChatSession.spawned_by_message_id == response_id,
+            ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+            # The response of the call that named the agent, which a
+            # resumption continues; a later message to the agent is another.
+            ChatMessage.id == first_response,
+        )
+        .order_by(ChatResponseItem.step_index)
+    ).all()
+    agents: dict[int, NamedAgentText] = {}
+    for persona_id, status, failure, message in rows:
+        if persona_id is None:
+            continue
+        agent = agents.setdefault(persona_id, NamedAgentText([], None, None))
+        if text := message.text.strip():
+            agent.texts.append(text)
+        agents[persona_id] = agent._replace(status=status, failure=failure)
+    return agents
+
+
+def delegated_owners(
+    db_session: Session, agent_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """The called agent (`agent:<id>` or `mention:<id>`) whose resources
+    each agent uses: its own type, or its parent's. Only a root calls an
+    agent, and a called agent's child is at MAX_CHILD_DEPTH, so no other
+    ancestor can be one."""
+    spawner = aliased(ChatMessage)
+    parent = aliased(ChatSession)
+    rows = db_session.execute(
+        select(ChatSession.id, ChatSession.agent_type, parent.agent_type)
+        .outerjoin(spawner, spawner.id == ChatSession.spawned_by_message_id)
+        .outerjoin(parent, parent.id == spawner.chat_session_id)
+        .where(ChatSession.id.in_(agent_ids))
+    )
+    owners: dict[UUID, str] = {}
+    for agent_id, own, parents in rows.tuples():
+        owner = own if called_persona_id(own) is not None else parents
+        if owner is not None and called_persona_id(owner) is not None:
+            owners[agent_id] = owner
+    return owners
+
+
+def unfinished_called_persona_ids(
+    db_session: Session, chat_session_id: UUID
+) -> set[int]:
+    """The agents that Onyx called or the user named in the chat whose run
+    has not finished: running, or suspended until an answer resumes it."""
+    spawner = aliased(ChatMessage)
+    agent_types = db_session.scalars(
+        select(ChatSession.agent_type)
+        .join(spawner, spawner.id == ChatSession.spawned_by_message_id)
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .where(
+            spawner.chat_session_id == chat_session_id,
+            ChatMessage.response_status.in_([RunStatus.RUNNING, RunStatus.SUSPENDED]),
+        )
+        .distinct()
+    )
+    return {
+        persona_id
+        for agent_type in agent_types
+        if (persona_id := called_persona_id(agent_type)) is not None
+    }
 
 
 def load_session_agent_metadata(
@@ -653,11 +870,13 @@ def load_session_agent_metadata(
                     latest_root if latest_root is not None else (None, None)
                 )
                 failure = None
+                started_at = None
             else:
                 latest = latest_by_agent.get(str(agent.id))
                 latest_id = latest.id if latest else None
                 status = latest.response_status if latest else None
                 failure = latest.response_failure if latest else None
+                started_at = latest.time_sent if latest else None
             metadata.append(
                 agent_metadata(
                     agent,
@@ -671,6 +890,7 @@ def load_session_agent_metadata(
                         and latest_user_message is not None
                         and latest_id > latest_user_message
                     ),
+                    started_at=started_at,
                 )
             )
         return metadata
@@ -701,3 +921,20 @@ def lookup_session_agent(
             latest.response_status if latest else None,
             latest.response_failure if latest else None,
         )
+
+
+def spawning_question(
+    db_session: Session, child_session_id: UUID
+) -> tuple[UUID, int] | None:
+    """The root chat and the question whose response started the child
+    session, or None when it is gone or is the chat's first message."""
+    child = db_session.get(ChatSession, child_session_id)
+    spawner = (
+        db_session.get(ChatMessage, child.spawned_by_message_id)
+        if child is not None and child.spawned_by_message_id is not None
+        else None
+    )
+    question = spawner.parent_message if spawner is not None else None
+    if question is None or question.parent_message_id is None:
+        return None
+    return question.chat_session_id, question.id

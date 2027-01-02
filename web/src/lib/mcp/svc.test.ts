@@ -41,6 +41,24 @@ describe("MCP setup requests", () => {
   });
 
   test.each([
+    { resource_name: "Example Tracker", accepted: true },
+    { resource_name: 42, accepted: false },
+  ])(
+    "reads the resource name of a server that needs sign-in: $resource_name",
+    async ({ resource_name, accepted }) => {
+      const result = { kind: "auth_unknown", transport: null, resource_name };
+      jest
+        .spyOn(global, "fetch")
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "result", result }))
+        );
+      const probe = streamMCPServerProbe("https://mcp.example/mcp", jest.fn());
+      if (accepted) await expect(probe).resolves.toEqual(result);
+      else await expect(probe).rejects.toThrow();
+    }
+  );
+
+  test.each([
     "{broken}\n",
     '{"type":"progress","stage":"fake","state":"pending"}\n',
     '{"type":"progress","stage":"contacting_server","state":"pending"}\n',

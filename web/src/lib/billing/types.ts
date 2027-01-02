@@ -6,6 +6,8 @@
  * - BillingInformationResponse (backend/ee/onyx/server/billing/models.py)
  */
 
+import type { ApplicationStatus } from "@onyx-ai/shared/api";
+
 // ----------------------------------------------------------------------------
 // License Types (Self-hosted only)
 // ----------------------------------------------------------------------------
@@ -13,13 +15,6 @@
 export type PlanType = "monthly" | "annual";
 
 export type LicenseSource = "auto_fetch" | "manual_upload";
-
-export type ApplicationStatus =
-  | "active"
-  | "payment_reminder"
-  | "gated_access"
-  | "expired"
-  | "seat_limit_exceeded";
 
 export type ExpiryWarningStage = "none" | "t_30d" | "t_14d" | "t_1d" | "grace";
 
@@ -53,10 +48,6 @@ export interface LicenseStatus {
   trial_end: string | null;
 }
 
-// ----------------------------------------------------------------------------
-// Billing Types (Cloud and Self-hosted)
-// ----------------------------------------------------------------------------
-
 /**
  * Billing information from Stripe subscription.
  * Available for both cloud and self-hosted with active subscription.
@@ -83,10 +74,6 @@ export interface SubscriptionStatus {
   subscribed: boolean;
 }
 
-// ----------------------------------------------------------------------------
-// Checkout & Portal Types
-// ----------------------------------------------------------------------------
-
 export interface CreateCheckoutSessionRequest {
   billing_period?: "monthly" | "annual";
   seats?: number;
@@ -97,29 +84,12 @@ export interface CreateCheckoutSessionResponse {
   stripe_checkout_url: string;
 }
 
-/**
- * Stripe billing portal `flow_data.type` values supported by the API.
- * Mirrors `shared.enums.StripePortalFlowType` on the control plane.
- */
-export enum StripePortalFlowType {
-  PAYMENT_METHOD_UPDATE = "payment_method_update",
-}
-
 export interface CreateCustomerPortalSessionRequest {
   return_url?: string;
-  flow_type?: StripePortalFlowType;
 }
 
 export interface CreateCustomerPortalSessionResponse {
   stripe_customer_portal_url: string;
-}
-
-// ----------------------------------------------------------------------------
-// Seat Management Types
-// ----------------------------------------------------------------------------
-
-export interface SeatUpdateRequest {
-  new_seat_count: number;
 }
 
 export interface SeatUpdateResponse {
@@ -128,32 +98,6 @@ export interface SeatUpdateResponse {
   used_seats: number;
   message: string | null;
 }
-
-export interface CommunityDowngradeResponse {
-  connectors_made_public: number;
-  user_groups_removed: number;
-}
-
-// ----------------------------------------------------------------------------
-// Trial Management Types
-// ----------------------------------------------------------------------------
-
-export interface EndTrialResponse {
-  success: boolean;
-  stripe_subscription_id: string;
-  status: string;
-}
-
-export class PaymentMethodRequiredError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PaymentMethodRequiredError";
-  }
-}
-
-// ----------------------------------------------------------------------------
-// Type Guards
-// ----------------------------------------------------------------------------
 
 /**
  * Check if the response indicates an active subscription.
@@ -169,17 +113,65 @@ export function hasActiveSubscription(
   return data.status !== null;
 }
 
-/**
- * Check if the response indicates an active *paid* subscription.
- * Returns true only for status === "active" (excludes trialing, past_due, etc.).
- */
-export function hasPaidSubscription(
+/** True when the subscription ran past its trial, so the tenant has paid. */
+export function hadPaidSubscription(
   data: BillingInformation | SubscriptionStatus
-): data is BillingInformation {
-  if ("subscribed" in data) {
+): boolean {
+  if (!hasActiveSubscription(data) || data.status === BillingStatus.TRIALING) {
     return false;
   }
-  return data.status === BillingStatus.ACTIVE;
+  if (data.trial_end === null) return true;
+  return (
+    data.current_period_end !== null &&
+    new Date(data.trial_end) < new Date(data.current_period_end)
+  );
+}
+
+/**
+ * False only for a tenant known never to have paid. With no live subscription
+ * the control plane sends no payment history, and it refuses a card checkout
+ * for a tenant that never paid.
+ */
+export function mayResubscribe(
+  data: BillingInformation | SubscriptionStatus
+): boolean {
+  if ("subscribed" in data) return !data.subscribed;
+  return hadPaidSubscription(data);
+}
+
+/** True once a license has run out, whether in grace or gated. */
+export function isLicenseExpired(license: LicenseStatus | undefined): boolean {
+  if (!license) return false;
+  switch (license.status) {
+    case "grace_period":
+    case "gated_access":
+      return true;
+    case "active":
+    case "payment_reminder":
+      return false;
+    default:
+      // No verdict from the server, so this browser's clock decides.
+      return (
+        license.expires_at !== null && new Date(license.expires_at) < new Date()
+      );
+  }
+}
+
+/** True when a self-hosted instance may buy its lapsed subscription again. */
+export function canRenewSubscription(
+  license: LicenseStatus | undefined,
+  billing: BillingInformation | null
+): boolean {
+  // The control plane sells only to a tenant it bills: a Stripe-issued license.
+  if (license?.source !== "auto_fetch" || !isLicenseExpired(license)) {
+    return false;
+  }
+  // A subscription that Stripe still runs is fixed in the portal.
+  return (
+    billing === null ||
+    billing.status === BillingStatus.CANCELLED ||
+    billing.status === BillingStatus.EXPIRED
+  );
 }
 
 /**

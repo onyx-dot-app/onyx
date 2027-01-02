@@ -105,14 +105,12 @@ function savedSession(packets: Packet[]): BackendChatSession {
     ],
     packets: [packets],
     time_created: "",
-    // A parked response runs nowhere.
     current_stream: null,
   };
 }
 
 const NO_PACKETS: Packet[] = [];
 
-// The chat screen's session hooks with the answer's approval cards.
 function OpenChat() {
   const { messages } = useChatController("s1");
   useChatSessionController("s1");
@@ -159,7 +157,6 @@ describe("a parked session opened from saved history", () => {
       .mocked(getChatSession)
       .mockResolvedValueOnce(savedSession([request, pausedStop]))
       .mockResolvedValue(savedSession([request, resolution, answer, finished]));
-    // The continuation's stream ID is no message ID.
     postMock.mockResolvedValue({
       approval_id: "a1",
       decision: "APPROVED",

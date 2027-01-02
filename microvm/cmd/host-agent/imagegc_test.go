@@ -20,7 +20,7 @@ func TestTemplateGCKeepsTheCurrentAndUsedTemplates(t *testing.T) {
 	store := &template.Store{Dir: t.TempDir()}
 	for _, v := range []string{"old", "used", "current"} {
 		if _, err := template.WriteFake(store.Dir, v, template.Key{
-			ImageRef: "onyxdotapp/sandbox:v5.1.0", FirecrackerVersion: "v1.17.0", CPUModel: "cpu", HostKernel: "6.18.56",
+			ImageRef: "onyxdotapp/craft-runtime:v5.1.0", FirecrackerVersion: "v1.17.0", CPUModel: "cpu", HostKernel: "6.18.56",
 			GuestKernelSHA256: strings.Repeat("1", 64), CAFingerprint: strings.Repeat("c", 64), VCPUs: 2, MemMiB: 4096, ScratchGiB: 1,
 		}); err != nil {
 			t.Fatal(err)
@@ -34,7 +34,6 @@ func TestTemplateGCKeepsTheCurrentAndUsedTemplates(t *testing.T) {
 		Now: func() time.Time { return now },
 	}
 
-	// No build named the current template yet: nothing is swept.
 	s.Pass()
 	now = now.Add(2 * time.Hour)
 	if got := s.Pass(); len(got) != 0 {

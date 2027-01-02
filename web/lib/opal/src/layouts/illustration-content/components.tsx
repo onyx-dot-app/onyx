@@ -8,10 +8,6 @@ const ILLUSTRATION_PX = { sm: 64, md: 120, lg: 120 } as const satisfies Record<
   number
 >;
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface IllustrationContentProps {
   /** `sm` for a narrow panel (4rem art, muted title), `md` for compact placeholders, `lg` for spacious content panels. */
   size?: "sm" | "md" | "lg";
@@ -25,10 +21,6 @@ interface IllustrationContentProps {
   /** Optional description below the title, center-aligned. Uses `font-secondary-body`. */
   description?: string | RichStr;
 }
-
-// ---------------------------------------------------------------------------
-// IllustrationContent
-// ---------------------------------------------------------------------------
 
 function titleFont(size: "sm" | "md" | "lg"): TextFont {
   if (size === "lg") return "heading-section";
@@ -103,6 +95,7 @@ function IllustrationContent({
           <Text
             font={size === "lg" ? "main-content-body" : "secondary-body"}
             color="text-03"
+            wordWrap="wrap-anywhere"
             as="p"
           >
             {description}
@@ -112,9 +105,5 @@ function IllustrationContent({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { IllustrationContent, type IllustrationContentProps };

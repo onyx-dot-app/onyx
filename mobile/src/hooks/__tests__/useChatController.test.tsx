@@ -18,6 +18,7 @@ import {
   resumeChatMessage,
   streamChatMessage,
   StreamHttpError,
+  type SendMessageBody,
   type StreamEvent,
 } from "@/api/chat/stream";
 import { ChatFileType, type FileDescriptor } from "@/chat/interfaces";
@@ -84,7 +85,7 @@ jest.mock("@/hooks/useToast", () => ({
 }));
 
 const streamMock = streamChatMessage as unknown as Mock<
-  (body: { origin: string }, signal: AbortSignal) => AsyncGenerator<StreamEvent>
+  (body: SendMessageBody, signal: AbortSignal) => AsyncGenerator<StreamEvent>
 >;
 const resumeMock = resumeChatMessage as unknown as Mock<
   (
@@ -161,7 +162,6 @@ function streamError(error: string, errorCode?: string): StreamEvent {
   return { error, error_code: errorCode ?? null } as unknown as StreamEvent;
 }
 
-// The saved session of one question (10) and its answer (11).
 function savedTurn(packets: unknown[], answer = "") {
   return {
     chat_session_id: "s1",
@@ -195,7 +195,6 @@ function savedTurn(packets: unknown[], answer = "") {
   };
 }
 
-// The requests that the latest response of session s1 shows as waiting.
 function waitingIds(): string[] {
   const tree = useChatSessionStore.getState().sessions.get("s1")?.messageTree;
   const response = tree ? getLatestMessageChain(tree).at(-1) : undefined;
@@ -211,8 +210,25 @@ function waitingIds(): string[] {
     .map((entry) => entry.request.approval_id);
 }
 
+function completedTurn() {
+  return scripted([idInfo, startPacket("Hi"), endPacket(), stopPacket()]);
+}
+
 async function* scripted(events: StreamEvent[]): AsyncGenerator<StreamEvent> {
   for (const event of events) yield event;
+}
+
+function renderNewChat() {
+  return renderHook(
+    () =>
+      useChatController(
+        null,
+        undefined,
+        null,
+        useChatSessionStore.getState().setCurrentSession,
+      ),
+    { wrapper },
+  );
 }
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -236,6 +252,9 @@ function accumulated(packets: { obj: { type: string; content?: string } }[]) {
 describe("useChatController", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getSessionMock
+      .mockReset()
+      .mockResolvedValue({ ...savedTurn([]), messages: [], packets: [] });
     jest
       .mocked(getChatSessionStatus)
       .mockReset()
@@ -266,7 +285,9 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
     await act(async () => {
-      await result.current.submit("Follow-up", [], onAccepted);
+      expect(await result.current.submit("Follow-up", { onAccepted })).toBe(
+        "refused",
+      );
     });
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
@@ -344,7 +365,6 @@ describe("useChatController", () => {
     await waitFor(() =>
       expect(resumeMock).toHaveBeenCalledWith("s1", 11, 0, expect.anything()),
     );
-    // The card stays reachable: the response is still a live answer, not an error.
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
     expect(result.current.messages.map((m) => m.type)).toEqual([
       "user",
@@ -427,34 +447,41 @@ describe("useChatController", () => {
     clock.mockRestore();
   });
 
-  it("loads the waiting card when the server refuses a send", async () => {
-    useChatSessionStore.getState().ensureSession("s1");
-    getSessionMock.mockResolvedValue(savedTurn([approvalRequest, pausedStop]));
-    streamMock.mockReturnValueOnce(
-      (async function* (): AsyncGenerator<StreamEvent> {
-        throw new StreamHttpError("Waiting.", 409, "APPROVAL_PENDING");
-      })(),
-    );
-    const onAccepted = jest.fn();
-    const { result } = renderHook(() => useChatController("s1"), { wrapper });
+  it.each(["HTTP", "stream"])(
+    "loads the waiting card when the server refuses a send (%s)",
+    async (source) => {
+      useChatSessionStore.getState().ensureSession("s1");
+      getSessionMock.mockResolvedValue(
+        savedTurn([approvalRequest, pausedStop]),
+      );
+      streamMock.mockReturnValueOnce(
+        source === "stream"
+          ? scripted([streamError("Waiting.", "APPROVAL_PENDING")])
+          : (async function* (): AsyncGenerator<StreamEvent> {
+              throw new StreamHttpError("Waiting.", 409, "APPROVAL_PENDING");
+            })(),
+      );
+      const onAccepted = jest.fn();
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
 
-    await act(async () => {
-      await result.current.submit("Question", [], onAccepted);
-    });
-    await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
-    await waitFor(() => expect(result.current.chatState).toBe("input"));
+      await act(async () => {
+        await result.current.submit("Question", { onAccepted });
+      });
+      await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
+      await waitFor(() => expect(result.current.chatState).toBe("input"));
 
-    expect(getSessionMock).toHaveBeenCalledWith("s1");
-    expect(result.current.messages.map((m) => m.message)).toEqual([
-      "Question",
-      "",
-    ]);
-    expect(onAccepted).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith(
-      "Answer the questions or decide the tool calls that wait first.",
-    );
-  });
+      expect(getSessionMock).toHaveBeenCalledWith("s1");
+      expect(result.current.messages.map((m) => m.message)).toEqual([
+        "Question",
+        "",
+      ]);
+      expect(onAccepted).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.warning).toHaveBeenCalledWith(
+        "Answer the questions or decide the tool calls that wait first.",
+      );
+    },
+  );
 
   it("loads and follows the waiting response when the server refuses a send", async () => {
     useChatSessionStore.getState().ensureSession("s1");
@@ -514,7 +541,7 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
 
     await act(async () => {
-      await result.current.submit("Question", [], onAccepted);
+      await result.current.submit("Question", { onAccepted });
     });
 
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
@@ -643,15 +670,15 @@ describe("useChatController", () => {
 
     const body = streamMock.mock.calls[0]![0];
     expect(body.origin).toBe("mobile");
-    expect(
-      (body as unknown as { parent_message_id: number | null })
-        .parent_message_id,
-    ).toBeNull();
+    expect(body.timezone).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    expect(body.parent_message_id).toBeNull();
   });
 
   it("stamps streamingStartedAt on the assistant node so the timeline timer has an anchor", async () => {
     useChatSessionStore.getState().ensureSession("s1");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const before = Date.now();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
@@ -809,7 +836,7 @@ describe("useChatController", () => {
 
   it("does not append a synthetic stop to a turn that ended on its own", async () => {
     useChatSessionStore.getState().ensureSession("s1");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
@@ -818,10 +845,10 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
     expect(
-      result.current.messages[1]!.packets.some(
+      result.current.messages[1]!.packets.filter(
         (p) => p.obj.type === PacketType.STOP,
       ),
-    ).toBe(false);
+    ).toEqual([stopPacket()]);
   });
 
   it("surfaces a mid-stream backend error as an error node (no stuck placeholder)", async () => {
@@ -845,13 +872,74 @@ describe("useChatController", () => {
     expect(messages.map((m) => m.type)).toEqual(["user", "error"]);
     expect(messages[1]!.message).toBe("The model exploded.");
     expect(messages[1]!.errorCode).toBe("RATE_LIMIT");
-    // The partial answer stays with the error.
     expect(accumulated(messages[1]!.packets)).toBe("Partial ");
   });
 
-  it.each(["error packet", "HTTP 400"] as const)(
-    "drops a send the server rejects before saving (%s)",
+  it.each(["disconnect", "empty stream", "HTTP 503"])(
+    "removes an unacknowledged visual turn when history is unchanged (%s)",
     async (kind) => {
+      useChatSessionStore.getState().ensureSession("s1");
+      streamMock.mockReturnValueOnce(
+        (async function* (): AsyncGenerator<StreamEvent> {
+          if (kind === "disconnect") throw new Error("Disconnected");
+          if (kind === "HTTP 503")
+            throw new StreamHttpError("Unavailable", 503);
+        })(),
+      );
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      await act(async () => {
+        expect(
+          await result.current.submit("Compare", {
+            destination: "next-message",
+          }),
+        ).toBe("uncertain");
+      });
+      await waitFor(() => expect(result.current.chatState).toBe("input"));
+      expect(result.current.messages).toHaveLength(0);
+      expect(streamMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([11, null])(
+    "recovers a saved visual turn after a lost acknowledgement with status response ID %s",
+    async (latestResponseId) => {
+      useChatSessionStore.getState().ensureSession("s1");
+      jest
+        .mocked(getChatSessionStatus)
+        .mockResolvedValueOnce({ is_processing: false })
+        .mockResolvedValue({
+          is_processing: false,
+          latest_response_id: latestResponseId,
+        });
+      getSessionMock.mockResolvedValue(
+        savedTurn([startPacket("Saved"), stopPacket()], "Saved"),
+      );
+      streamMock.mockReturnValueOnce(scripted([]));
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      await act(async () => {
+        expect(
+          await result.current.submit("Question", {
+            destination: "next-message",
+          }),
+        ).toBe("uncertain");
+      });
+      await waitFor(() =>
+        expect(result.current.messages.map((m) => m.messageId)).toEqual([
+          10, 11,
+        ]),
+      );
+      expect(streamMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { kind: "HTTP 400", delivery: "refused" },
+    { kind: "QUERY_REJECTED", delivery: "refused" },
+    { kind: "INTERNAL_ERROR", delivery: "uncertain" },
+    { kind: undefined, delivery: "uncertain" },
+  ])(
+    "restores the previous tree after a pre-ID error ($kind) and reports $delivery",
+    async ({ kind, delivery }) => {
       let now = Date.now();
       const clock = jest
         .spyOn(Date, "now")
@@ -862,8 +950,8 @@ describe("useChatController", () => {
           scripted([idInfo, startPacket("Hi"), endPacket(), stopPacket()]),
         )
         .mockReturnValueOnce(
-          kind === "error packet"
-            ? scripted([streamError("Rejected.")])
+          kind !== "HTTP 400"
+            ? scripted([streamError("Rejected.", kind)])
             : (async function* (): AsyncGenerator<StreamEvent> {
                 throw new StreamHttpError("Rejected.", 400);
               })(),
@@ -884,17 +972,31 @@ describe("useChatController", () => {
         await result.current.submit("Question");
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
+      getSessionMock.mockResolvedValue(
+        savedTurn([startPacket("Hi"), endPacket(), stopPacket()], "Hi"),
+      );
       const treeBefore = useChatSessionStore
         .getState()
         .sessions.get("s1")!.messageTree;
       await act(async () => {
-        await result.current.submit("Rejected question", [], onAccepted);
+        expect(
+          await result.current.submit("Rejected question", { onAccepted }),
+        ).toBe(delivery);
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
 
-      expect(
-        useChatSessionStore.getState().sessions.get("s1")!.messageTree,
-      ).toEqual(treeBefore);
+      if (delivery === "uncertain") {
+        expect(getSessionMock).toHaveBeenCalledWith("s1");
+        expect(result.current.messages.map((m) => m.message)).toEqual([
+          "Question",
+          "Hi",
+        ]);
+      } else {
+        expect(getSessionMock).not.toHaveBeenCalled();
+        expect(
+          useChatSessionStore.getState().sessions.get("s1")!.messageTree,
+        ).toEqual(treeBefore);
+      }
       expect(toast.error).toHaveBeenCalledWith("Rejected.");
       // The composer keeps the draft until the server accepts a send.
       expect(onAccepted).not.toHaveBeenCalled();
@@ -963,27 +1065,36 @@ describe("useChatController", () => {
   });
 
   it("does not auto-name a new session whose first run errors", async () => {
-    createSessionMock.mockResolvedValue("err-session");
-    streamMock.mockReturnValue(scripted([streamError("nope")]));
+    jest.useFakeTimers();
+    try {
+      createSessionMock.mockResolvedValue("err-session");
+      streamMock.mockReturnValue(
+        scripted([idInfo, startPacket("Hi"), streamError("nope")]),
+      );
 
-    const { result } = renderHook(() => useChatController(null), { wrapper });
-    await act(async () => {
-      await result.current.submit("first message");
-    });
+      const { result } = renderNewChat();
+      await act(async () => {
+        await result.current.submit("first message");
+      });
 
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("err-session")?.chatState,
-      ).toBe("input"),
-    );
-    // Give any stray naming timer a chance to fire before asserting it never did.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("err-session")?.chatState,
+        ).toBe("input"),
+      );
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("threads attachment descriptors into the send body and the optimistic user node", async () => {
     useChatSessionStore.getState().ensureSession("s1");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const files: FileDescriptor[] = [
       {
@@ -996,7 +1107,7 @@ describe("useChatController", () => {
 
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("look at this", files);
+      await result.current.submit("look at this", { files });
     });
 
     await waitFor(() => expect(result.current.chatState).toBe("input"));
@@ -1012,24 +1123,26 @@ describe("useChatController", () => {
     "threads valid toolOptions onto the send body (deep research: %s)",
     async (deepResearch) => {
       useChatSessionStore.getState().ensureSession("s-tools");
-      streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+      streamMock.mockReturnValue(completedTurn());
 
       const { result } = renderHook(() => useChatController("s-tools"), {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi", [], undefined, {
-          deepResearch,
-          allowed: [
-            { type: "capability", tool_id: 1 },
-            { type: "plugin", plugin_id: "p1" },
-          ],
-          preferredToolId: deepResearch ? null : 3,
-          internalSearchFilters: { source_type: ["web"] },
-          llmOverride: {
-            model_configuration_id: 7,
-            model_provider: "OpenAI Prod",
-            model_version: "gpt-6-sol",
+        await result.current.submit("hi", {
+          toolOptions: {
+            deepResearch,
+            allowed: [
+              { type: "capability", tool_id: 1 },
+              { type: "plugin", plugin_id: "p1" },
+            ],
+            preferredToolId: deepResearch ? null : 3,
+            internalSearchFilters: { source_type: ["web"] },
+            llmOverride: {
+              model_configuration_id: 7,
+              model_provider: "OpenAI Prod",
+              model_version: "gpt-6-sol",
+            },
           },
         });
       });
@@ -1065,7 +1178,7 @@ describe("useChatController", () => {
 
   it("defaults the tool fields when no toolOptions are passed (backwards compatible)", async () => {
     useChatSessionStore.getState().ensureSession("s-defaults");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController("s-defaults"), {
       wrapper,
@@ -1087,13 +1200,12 @@ describe("useChatController", () => {
       preferred: null,
       internal_search_filters: null,
     });
-    // Null, not omitted: the backend then runs the agent's own default model.
     expect(body.llm_override).toBeNull();
   });
 
   it("creates a session on the first message of a new chat", async () => {
     createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
@@ -1106,7 +1218,6 @@ describe("useChatController", () => {
         true,
       ),
     );
-    // Settle the fire-and-forget auto-name timer within the test.
     await waitFor(() => expect(renameSessionMock).toHaveBeenCalled());
   });
 
@@ -1117,10 +1228,8 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
       try {
-        await result.current.submit("unsent text", [], onAccepted);
-      } catch {
-        // create rejected; production drops the promise (fire-and-forget)
-      }
+        await result.current.submit("unsent text", { onAccepted });
+      } catch {}
     });
 
     expect(createSessionMock).toHaveBeenCalledTimes(1);
@@ -1128,7 +1237,6 @@ describe("useChatController", () => {
     expect(streamMock).not.toHaveBeenCalled();
   });
 
-  // The chat surface stays mounted on other screens, where no chat is open.
   it("leaves no chat open when the surface shows no chat", () => {
     const view = renderHook(
       ({ id }: { id: string | null }) => useChatController(id),
@@ -1143,7 +1251,7 @@ describe("useChatController", () => {
 
   it("auto-names a new session once its first answer completes", async () => {
     createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
@@ -1159,7 +1267,7 @@ describe("useChatController", () => {
   // A created chat has the empty approvals baseline; an agent that already asked reloads it.
   it("auto-names a new session whose first status read reloads it", async () => {
     createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
     jest
       .mocked(getChatSessionStatus)
       .mockResolvedValue({ is_processing: false, approvals_version: "v1" });
@@ -1178,10 +1286,9 @@ describe("useChatController", () => {
     );
   });
 
-  // The server reports "" while the chat has no approval request.
   it("keeps the streamed answer of a new chat with no approval request", async () => {
     createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
     jest
       .mocked(getChatSessionStatus)
       .mockResolvedValue({ is_processing: false, approvals_version: "" });
@@ -1203,57 +1310,72 @@ describe("useChatController", () => {
   });
 
   it("does not auto-name a continued (existing) session", async () => {
-    useChatSessionStore.getState().ensureSession("s1");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    jest.useFakeTimers();
+    try {
+      useChatSessionStore.getState().ensureSession("s1");
+      streamMock.mockReturnValue(completedTurn());
 
-    const { result } = renderHook(() => useChatController("s1"), { wrapper });
-    await act(async () => {
-      await result.current.submit("another message");
-    });
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      await act(async () => {
+        await result.current.submit("another message");
+      });
 
-    await waitFor(() => expect(result.current.chatState).toBe("input"));
-    // Give any stray naming timer a chance to fire before asserting it never did.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.chatState).toBe("input"));
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("does not auto-name when the first run is stopped", async () => {
-    createSessionMock.mockResolvedValue("new-session");
-    streamMock.mockImplementation((_body, signal) =>
-      (async function* () {
-        yield startPacket("Hello");
-        while (!signal.aborted) {
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          yield deltaPacket(".");
-        }
-      })(),
-    );
+    jest.useFakeTimers();
+    try {
+      createSessionMock.mockResolvedValue("new-session");
+      streamMock.mockImplementation((_body, signal) =>
+        (async function* () {
+          yield idInfo;
+          yield startPacket("Hello");
+          while (!signal.aborted) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            yield deltaPacket(".");
+          }
+        })(),
+      );
 
-    // Hook stays null-bound; after create the store owns the new session, so drive and inspect it there.
-    const { result } = renderHook(() => useChatController(null), { wrapper });
-    await act(async () => {
-      await result.current.submit("first message");
-    });
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("new-session")?.chatState,
-      ).toBe("streaming"),
-    );
+      const { result } = renderNewChat();
+      await act(async () => {
+        void result.current.submit("first message");
+      });
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("new-session")?.chatState,
+        ).toBe("streaming"),
+      );
 
-    act(() => useChatSessionStore.getState().abortSession("new-session"));
+      act(() => useChatSessionStore.getState().abortSession("new-session"));
 
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("new-session")?.chatState,
-      ).toBe("input"),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(renameSessionMock).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(
+          useChatSessionStore.getState().sessions.get("new-session")?.chatState,
+        ).toBe("input"),
+      );
+      // Give any stray naming timer a chance to fire before asserting it never did.
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+      });
+      expect(renameSessionMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("creates the new session with the selected persona id", async () => {
     createSessionMock.mockResolvedValue("s-agent");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController(null, 42), {
       wrapper,
@@ -1267,14 +1389,15 @@ describe("useChatController", () => {
 
   it("sends a starter-prompt override without using the composer input", async () => {
     createSessionMock.mockResolvedValue("s-starter");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(
+      scripted([idInfo, startPacket("Hi"), endPacket()]),
+    );
 
     const { result } = renderHook(() => useChatController(null, 7), {
       wrapper,
     });
-    // No setInput — the text comes from the override argument (a tapped starter).
     await act(async () => {
-      await result.current.submit("Summarize my day");
+      expect(await result.current.submit("Summarize my day")).toBe("accepted");
     });
 
     expect(createSessionMock).toHaveBeenCalledWith(7, null);
@@ -1298,7 +1421,7 @@ describe("useChatController", () => {
           resolveCreate = resolve;
         }),
     );
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController(null, 5), {
       wrapper,
@@ -1316,7 +1439,7 @@ describe("useChatController", () => {
 
   it("scopes a new chat to a project and pushes (Back returns to the project)", async () => {
     createSessionMock.mockResolvedValue("proj-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
 
     const { result } = renderHook(() => useChatController(null, undefined, 7), {
       wrapper,
@@ -1335,7 +1458,7 @@ describe("useChatController", () => {
 
   it("reports a new session via onSessionCreated instead of navigating", async () => {
     createSessionMock.mockResolvedValue("inline-session");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(completedTurn());
     const onCreated = jest.fn();
 
     const { result } = renderHook(
@@ -1403,7 +1526,7 @@ describe("useChatController", () => {
       );
       const { result } = renderHook(() => useChatController("s1"), { wrapper });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       if (beforeAcknowledgement) act(() => result.current.stop());
       await act(async () => {
@@ -1429,6 +1552,7 @@ describe("useChatController", () => {
   it("reports session creation before navigation and acceptance only after acknowledgement", async () => {
     createSessionMock.mockResolvedValue("new-session");
     const acknowledgement = Promise.withResolvers<void>();
+    const delivered = jest.fn();
     const accepted = jest.fn();
     const created = jest.fn(() => {
       expect(router.replace).not.toHaveBeenCalled();
@@ -1441,15 +1565,19 @@ describe("useChatController", () => {
     );
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
-      await result.current.submit("hi", [], accepted, undefined, created);
+      void result.current
+        .submit("hi", { onAccepted: accepted, onCreated: created })
+        .then(delivered);
     });
     expect(created).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledTimes(1);
     expect(accepted).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
     await act(async () => {
       acknowledgement.resolve();
     });
     await waitFor(() => expect(accepted).toHaveBeenCalledTimes(1));
+    expect(delivered).toHaveBeenCalledWith("accepted");
   });
 
   it("holds ownership while the server saves and blocks a repeat send", async () => {
@@ -1486,6 +1614,59 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
   });
 
+  it("sends a visual only from its active, loaded conversation", async () => {
+    const store = useChatSessionStore.getState();
+    store.ensureSession("s1");
+    store.ensureSession("s2");
+    streamMock.mockReturnValue(scripted([idInfo, stopPacket()]));
+    const { result, rerender } = renderHook(
+      (id: string) => useChatController(id),
+      {
+        initialProps: "s1",
+        wrapper,
+      },
+    );
+    const previous = result.current.submit;
+    rerender("s2");
+    await act(async () => {
+      expect(await previous("Stale", { destination: "next-message" })).toBe(
+        "refused",
+      );
+      expect(getChatSessionStatus).not.toHaveBeenCalled();
+      expect(
+        await result.current.submit("Current", { destination: "next-message" }),
+      ).toBe("accepted");
+    });
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(streamMock.mock.calls[0]?.[0].chat_session_id).toBe("s2");
+  });
+
+  it.each(["navigate", "busy", "unload"])(
+    "rechecks a visual after the status read when the chat changes (%s)",
+    async (change) => {
+      const store = useChatSessionStore.getState();
+      store.ensureSession("s1");
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      streamMock.mockReturnValue(scripted([idInfo, stopPacket()]));
+      jest.mocked(getChatSessionStatus).mockImplementationOnce(async () => {
+        if (change === "navigate") store.setCurrentSession("s2");
+        if (change === "busy") store.updateChatState("s1", "settling");
+        if (change === "unload")
+          useChatSessionStore.setState({ sessions: new Map() });
+        return { is_processing: false };
+      });
+      await act(async () => {
+        expect(
+          await result.current.submit("Compare", {
+            destination: "next-message",
+          }),
+        ).toBe("refused");
+      });
+      expect(getChatSessionStatus).toHaveBeenCalledTimes(1);
+      expect(streamMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not clear a draft when readiness cannot be confirmed", async () => {
     useChatSessionStore.getState().ensureSession("s1");
     jest
@@ -1494,7 +1675,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("retry me", [], accepted);
+      expect(
+        await result.current.submit("retry me", { onAccepted: accepted }),
+      ).toBe("refused");
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1511,7 +1694,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("retry me", [], accepted);
+      expect(
+        await result.current.submit("retry me", { onAccepted: accepted }),
+      ).toBe("refused");
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1535,7 +1720,7 @@ describe("useChatController", () => {
     );
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("hi");
+      void result.current.submit("hi");
     });
     act(() => result.current.stop());
     expect(stopSessionMock).not.toHaveBeenCalled();
@@ -1570,7 +1755,7 @@ describe("useChatController", () => {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       const controller = useChatSessionStore
         .getState()
@@ -1617,7 +1802,7 @@ describe("useChatController", () => {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       act(() => result.current.stop());
       await act(async () => {
@@ -1761,32 +1946,34 @@ describe("useChatController", () => {
     const postAnswersMock = postQuestionAnswers as unknown as Mock<
       typeof postQuestionAnswers
     >;
-    const questionRequest = {
-      placement: { turn_index: 0 },
-      obj: {
-        type: PacketType.TOOL_QUESTION_REQUEST,
-        question_request_id: "q1",
-        tool_call_id: "c1",
-        questions: [
-          {
-            id: "scope",
-            header: "Scope",
-            question: "Which scope?",
-            options: [
-              { label: "Small", description: "One file." },
-              { label: "Large", description: "The whole app." },
-            ],
-          },
-        ],
-      },
-    } as StreamEvent;
+    const askScope = (questionRequestId: string) =>
+      ({
+        placement: { turn_index: 0 },
+        obj: {
+          type: PacketType.TOOL_QUESTION_REQUEST,
+          question_request_id: questionRequestId,
+          tool_call_id: `c-${questionRequestId}`,
+          questions: [
+            {
+              id: "scope",
+              header: "Scope",
+              question: "Which scope?",
+              options: [
+                { label: "Small", description: "One file." },
+                { label: "Large", description: "The whole app." },
+              ],
+            },
+          ],
+        },
+      }) as StreamEvent;
+    const questionRequest = askScope("q1");
     const continuation = { stream_id: 40, response_ids: [11] };
 
-    async function pausedOnQuestion() {
+    async function pausedOnQuestion(...moreQuestions: StreamEvent[]) {
       useChatSessionStore.getState().ensureSession("s1");
       useChatSessionStore.setState({ currentSessionId: "s1" });
       streamMock.mockReturnValueOnce(
-        scripted([idInfo, questionRequest, pausedStop]),
+        scripted([idInfo, questionRequest, ...moreQuestions, pausedStop]),
       );
       const rendered = renderHook(() => useChatController("s1"), { wrapper });
       await act(async () => {
@@ -1802,17 +1989,45 @@ describe("useChatController", () => {
       useToolQuestionUi.setState({ localStatuses: new Map() });
     });
 
+    it("refuses a visual confirmed after a question arrived", async () => {
+      useChatSessionStore.getState().ensureSession("s1");
+      streamMock.mockReturnValueOnce(
+        scripted([idInfo, questionRequest, pausedStop]),
+      );
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      const submit = result.current.submit;
+      expect(result.current.answersQuestions).toBe(false);
+      await act(async () => {
+        await submit("Question");
+      });
+      await waitFor(() => expect(result.current.answersQuestions).toBe(true));
+      postAnswersMock.mockResolvedValue({
+        question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
+        continuation,
+      });
+      await act(async () => {
+        expect(await submit("Compare", { destination: "next-message" })).toBe(
+          "refused",
+        );
+      });
+      expect(postAnswersMock).not.toHaveBeenCalled();
+      expect(streamMock).toHaveBeenCalledTimes(1);
+      expect(result.current.answersQuestions).toBe(true);
+    });
+
     it("sends the message as the answer and follows the continuation", async () => {
       const { result } = await pausedOnQuestion();
       expect(result.current.answersQuestions).toBe(true);
       postAnswersMock.mockResolvedValue({
         question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
         continuation,
       });
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("  Small, please  ", [], onAccepted);
+        await result.current.submit("  Small, please  ", { onAccepted });
       });
 
       expect(postAnswersMock).toHaveBeenCalledWith("q1", {
@@ -1829,11 +2044,29 @@ describe("useChatController", () => {
         "s1",
         continuation,
       ]);
-      // The text shows in the response's record, not as a new turn.
       expect(result.current.messages.map((m) => m.message)).toEqual([
         "Question",
         "",
       ]);
+    });
+
+    it("shows as answered only the questions that the server answered", async () => {
+      const { result } = await pausedOnQuestion(askScope("q2"));
+      postAnswersMock.mockResolvedValue({
+        question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
+        continuation,
+      });
+
+      await act(async () => {
+        await result.current.submit("Small");
+      });
+
+      expect(postAnswersMock).toHaveBeenCalledWith("q1", { message: "Small" });
+      expect([...useToolQuestionUi.getState().localStatuses.keys()]).toEqual([
+        "q1",
+      ]);
+      expect(result.current.answersQuestions).toBe(true);
     });
 
     it("keeps the draft when an approval of the response still waits", async () => {
@@ -1844,7 +2077,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1864,7 +2097,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1874,18 +2107,19 @@ describe("useChatController", () => {
     });
 
     it("keeps the draft and reloads when the question no longer waits", async () => {
-      const { result } = await pausedOnQuestion();
+      const { result } = await pausedOnQuestion(askScope("q2"));
       postAnswersMock.mockRejectedValue(new ApiError({ status: 409 }));
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
       expect(
         useToolQuestionUi.getState().localStatuses.get("q1")?.outcome,
       ).toBe("cancelled");
+      expect(useToolQuestionUi.getState().localStatuses.has("q2")).toBe(false);
       expect(jest.mocked(followUserAnswer).mock.calls[0]?.slice(0, 2)).toEqual([
         "s1",
         null,
@@ -1953,11 +2187,10 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit(
-          "Small",
-          [{ id: "f1", type: ChatFileType.DOCUMENT, name: "a.txt" }],
+        await result.current.submit("Small", {
+          files: [{ id: "f1", type: ChatFileType.DOCUMENT, name: "a.txt" }],
           onAccepted,
-        );
+        });
       });
 
       expect(postAnswersMock).not.toHaveBeenCalled();

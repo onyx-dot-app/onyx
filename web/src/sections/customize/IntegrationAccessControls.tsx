@@ -1,220 +1,252 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
+import { IconTooltip, Text, type DropdownMenuItem } from "@opal/components";
+import { SvgOrganization, SvgSettings, SvgUnplug } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import type { Placement } from "@/lib/customize/placement";
+import { hasPermission } from "@/lib/permissions/utils";
+import { useUser } from "@/providers/UserProvider";
+import { canConnect } from "@/lib/integrations/connect";
 import {
-  Button,
-  Dropdown,
-  InputSwitch,
-  Text,
-  Tooltip,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { Section, toast } from "@opal/layouts";
-import { SvgMoreHorizontal, SvgOrganization, SvgShare } from "@opal/icons";
+  useIntegrationConnect,
+  useIntegrationDisconnect,
+  useOwnsPrivateIntegration,
+} from "@/lib/integrations/hooks";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
-  publishIntegration,
-  setIntegrationEnabled,
-} from "@/lib/integrations/svc";
+  integrationDetailHref,
+  integrationSectionHref,
+} from "@/lib/integrations/utils";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { Permission } from "@/lib/types";
-import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
-import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
-import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
+import IntegrationCredentialsModal, {
+  type CredentialsVerb,
+} from "@/sections/plugins/IntegrationCredentialsModal";
 
-/** Why the user cannot use an integration, or null when the user can. */
-export function useIntegrationStateCopy() {
-  const t = useTranslations("integrations.memberState");
+/** The verb of an integration's Connect, as its row names it: Reconnect a
+ * sign-in that broke, Finish setup of the user's own integration. */
+export function connectVerb(placement: Placement | null): CredentialsVerb {
+  return placement?.primary === "reconnect" ||
+    placement?.primary === "finishSetup"
+    ? placement.primary
+    : "connect";
+}
+
+/** The "…" items that an integration's row and page share, each null where
+ * it does not apply. `opensInAdmin`: the admin page lets the user change the
+ * integration, so the page's gear is Manage in Admin. */
+export function useIntegrationMenuItems(
+  integration: MemberIntegration | undefined,
+  placement: Placement | null,
+  disconnection: ReturnType<typeof useIntegrationDisconnect>
+): {
+  move: DropdownMenuItem | null;
+  admin: DropdownMenuItem | null;
+  disconnect: DropdownMenuItem | null;
+  opensInAdmin: boolean;
+} {
+  const t = useTranslations("customize.catalog.placement");
+  const headerCopy = useTranslations("customize.detail.header");
+  const shareCopy = useTranslations("skills.modals.share");
+  const connectionCopy = useTranslations("plugins.member.connection");
+  const navigation = useNavigation();
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const { adminCapabilities } = useUser();
+  const manages = integration?.access.can_manage ?? false;
+  const id = integration?.id ?? 0;
+  const { disconnecting, disconnect } = disconnection;
   return {
-    label: (integration: Pick<MemberIntegration, "access">) =>
-      t(`${integration.access.state}.label`),
-    /** The reason for a muted state, or null. */
-    reason: (integration: Pick<MemberIntegration, "access">): string | null => {
-      const { state, owner_email } = integration.access;
-      if (state === "turned_off") return t("turned_off.reason");
-      if (state !== "no_access") return null;
-      return owner_email
-        ? t("no_access.reasonOwner", { owner: owner_email })
-        : t("no_access.reason");
-    },
+    // Who gets an integration is set in its admin Access section.
+    move:
+      manages && ownsPrivate
+        ? {
+            kind: "action",
+            id: "move",
+            icon: SvgOrganization,
+            title: shareCopy("moveButton.label"),
+            onSelect: () => navigation.go(integrationSectionHref(id, "access")),
+          }
+        : null,
+    admin:
+      manages && !ownsPrivate
+        ? {
+            kind: "action",
+            id: "admin",
+            icon: SvgSettings,
+            title: headerCopy("manageInAdmin"),
+            onSelect: () => navigation.go(integrationDetailHref(id)),
+          }
+        : null,
+    // A Required integration cannot be disconnected: the item says why.
+    disconnect: placement?.notes.some((note) => note.kind === "required")
+      ? {
+          kind: "action",
+          id: "disconnect",
+          icon: SvgUnplug,
+          title: connectionCopy("disconnect.label"),
+          disabled: true,
+          tooltip: t("requiredByOrganization", { kind: "integration" }),
+          onSelect: () => undefined,
+        }
+      : placement?.removable
+        ? {
+            kind: "action",
+            id: "disconnect",
+            icon: SvgUnplug,
+            title: connectionCopy("disconnect.label"),
+            disabled: disconnecting,
+            onSelect: disconnect,
+          }
+        : null,
+    opensInAdmin: ownsPrivate
+      ? hasPermission(
+          adminCapabilities,
+          ADMIN_ROUTES.INTEGRATIONS.requiredPermission
+        )
+      : manages,
   };
 }
 
-interface IntegrationSwitchProps {
+interface IntegrationRowControlProps {
+  id: string;
   integration: MemberIntegration;
-}
-
-/** The user's on/off switch of an integration. On means on everywhere. */
-export function IntegrationSwitch({ integration }: IntegrationSwitchProps) {
-  const t = useTranslations("integrations.memberState");
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  const required = integration.access.installation_policy === "REQUIRED";
-
-  async function change(enabled: boolean) {
-    setBusy(true);
-    try {
-      await setIntegrationEnabled(integration.id, enabled);
-      await mutate(SWR_KEYS.integrations);
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("switch.failed")
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Section
-      width="auto"
-      height="auto"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <Tooltip
-        tooltip={required ? t("switch.required") : undefined}
-        side="bottom"
-      >
-        <Section width="auto" height="auto">
-          <InputSwitch
-            aria-label={t("switch.label", { name: integration.name })}
-            checked={integration.access.user_enabled}
-            disabled={busy || required}
-            onCheckedChange={(checked) => void change(checked)}
-          />
-        </Section>
-      </Tooltip>
-    </Section>
-  );
-}
-
-interface IntegrationStateControlProps {
-  integration: MemberIntegration;
-  /** Where the OAuth callback returns when no waiting tab closes it. */
+  placement: Placement;
+  /** Where a sign-in that continues in this tab returns. */
   returnPath: string;
 }
 
-/** The control of one member row: a switch for On and Turn on, Connect and
- * the switch for Sign in, and a muted reason for No access and Turned off. */
-export function IntegrationStateControl({
+/** The controls of an integration's row on the Integrations tab: its
+ * action (Connect, Reconnect or Finish setup) and its "…" menu with the
+ * shared items and Delete. */
+export function IntegrationRowControl({
+  id,
   integration,
+  placement,
   returnPath,
-}: IntegrationStateControlProps) {
-  const copy = useIntegrationStateCopy();
-  const reason = copy.reason(integration);
-  if (reason !== null)
-    return (
-      <Text font="secondary-body" color="text-03" maxLines={2}>
-        {reason}
-      </Text>
-    );
+}: IntegrationRowControlProps) {
+  const { busy, connect, focusRef, credentials } = useIntegrationConnect(
+    integration,
+    { returnPath }
+  );
+  const disconnection = useIntegrationDisconnect(integration);
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const { move, admin, disconnect } = useIntegrationMenuItems(
+    integration,
+    placement,
+    disconnection
+  );
+  const extraItems = [move ?? admin, disconnect].filter(
+    (item): item is DropdownMenuItem => item !== null
+  );
+  const canAct = placement.primary !== null && canConnect(integration);
   return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={1}
-    >
-      {integration.access.state === "sign_in" && (
-        <IntegrationConnectButton
-          integration={integration}
-          returnPath={returnPath}
+    <>
+      <span ref={focusRef} className="contents">
+        <RowControl
+          id={id}
+          name={integration.name}
+          verb="connect"
+          placement={placement}
+          onPrimary={canAct ? connect : undefined}
+          menu={
+            <IntegrationAdminMenu
+              integration={{ ...integration, can_delete: ownsPrivate }}
+              own
+              extraItems={extraItems}
+            />
+          }
+          disabled={busy || disconnection.disconnecting}
+        />
+      </span>
+      {disconnection.modal}
+      {credentials && (
+        <IntegrationCredentialsModal
+          {...credentials}
+          verb={connectVerb(placement)}
         />
       )}
-      <IntegrationSwitch integration={integration} />
-    </Section>
+    </>
   );
 }
 
-interface IntegrationMenuProps {
+type AccessModeIntegration = Pick<
+  MemberIntegration,
+  "auth_mode" | "auth_method" | "status"
+>;
+
+interface AccessModeProps {
+  integration: AccessModeIntegration;
+}
+
+/** The account the user's calls use. A migrated custom app in individual
+ * mode can call with the organization account. */
+function accessMode(
+  integration: AccessModeIntegration
+): "none" | "shared" | "yourKey" | "yourAccount" {
+  if (
+    integration.auth_mode === "individual" &&
+    !integration.status.uses_organization_connection
+  )
+    return integration.auth_method === "api_key" ? "yourKey" : "yourAccount";
+  return integration.auth_mode === "none" ? "none" : "shared";
+}
+
+export function AccessMode({ integration }: AccessModeProps) {
+  const t = useTranslations("integrations.accessMode");
+  const mode = accessMode(integration);
+  if (mode === "none") return t("none");
+  return (
+    <>
+      {t(`${mode}.label`)}
+      <IconTooltip
+        tooltip={t(`${mode}.tooltip`)}
+        aria-label={t(`${mode}.label`)}
+      />
+    </>
+  );
+}
+
+interface IntegrationStatusProps {
   integration: MemberIntegration;
 }
 
-/** "Share" and "Publish to org" for a user who manages a private
- * integration. Renders nothing when neither applies. */
-export function IntegrationMenu({ integration }: IntegrationMenuProps) {
-  const t = useTranslations("integrations.menu");
-  const { mutate } = useSWRConfig();
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const [sharing, setSharing] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const { can_manage, shared_with_everyone } = integration.access;
-  if (!can_manage || shared_with_everyone) return null;
-
-  async function publish() {
-    setPublishing(false);
-    try {
-      await publishIntegration(integration.id);
-      toast.success(t("publish.done", { name: integration.name }));
-      await Promise.all([
-        mutate(SWR_KEYS.integrations),
-        mutate(SWR_KEYS.adminIntegrations),
-      ]);
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : t("publish.failed")
-      );
-    }
-  }
-
-  const items: DropdownMenuItem[] = [
-    {
-      kind: "action",
-      id: "share",
-      icon: SvgShare,
-      title: t("share"),
-      onSelect: () => setSharing(true),
-    },
-    {
-      kind: "action",
-      id: "publish",
-      icon: SvgOrganization,
-      title: t("publish.label"),
-      tooltip: isGlobalHolder ? undefined : t("publish.blocked"),
-      disabled: !isGlobalHolder,
-      onSelect: () => setPublishing(true),
-    },
-  ];
-  const label = t("label", { name: integration.name });
-
+/** The member state of an integration and why, as one line. */
+export function IntegrationStatus({ integration }: IntegrationStatusProps) {
+  const stateCopy = useIntegrationStateCopy();
+  const { access } = integration;
+  const reason = stateCopy.memberReason(access);
+  const serviceMessage = stateCopy.serviceMessage(access);
   return (
-    <Section
-      width="auto"
-      height="auto"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <Dropdown align="end">
-        <Dropdown.Trigger asChild>
-          <Button
-            size="sm"
-            prominence="tertiary"
-            icon={SvgMoreHorizontal}
-            aria-label={label}
-            tooltip={label}
-          />
-        </Dropdown.Trigger>
-        <Dropdown.Data label={label} items={items} />
-      </Dropdown>
-      {sharing && (
-        <ShareIntegrationModal
-          integration={integration}
-          onClose={() => setSharing(false)}
-          onSaved={() => setSharing(false)}
-        />
-      )}
-      {publishing && (
-        <GenericConfirmModal
-          title={t("publish.confirmTitle", { name: integration.name })}
-          message={t("publish.confirmMessage")}
-          confirmText={t("publish.label")}
-          onClose={() => setPublishing(false)}
-          onConfirm={() => void publish()}
-        />
+    <Section gap={0.5} alignItems="start" height="auto">
+      <Text
+        as="p"
+        font="main-ui-body"
+        color={stateCopy.memberColor(access.state)}
+      >
+        {stateCopy.memberLabel(access.state)}
+      </Text>
+      {reason && (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          gap={0.25}
+          height="auto"
+        >
+          <MemberReasonText access={access} />
+          {serviceMessage && (
+            <IconTooltip
+              tooltip={serviceMessage}
+              status="warning"
+              aria-label={serviceMessage}
+            />
+          )}
+        </Section>
       )}
     </Section>
   );

@@ -29,6 +29,7 @@ from onyx.file_processing.file_types import is_indexable_file_type
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 _SLIM_BATCH_SIZE = 1000
@@ -192,11 +193,9 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                         "Item %s details not found, skipping", item_id
                                     )
                                     continue
-                                # Apply time filter if specified
                                 if start or end:
                                     updated_at = item_details.get("date_updated")
                                     if updated_at:
-                                        # Convert to datetime for comparison
                                         try:
                                             updated_time = datetime.fromisoformat(
                                                 updated_at
@@ -254,7 +253,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                         doc_updated_at=_parse_highspot_timestamp(
                                             item_details.get("date_updated")
                                         ),
-                                        # NOTE: doc_created_at population not yet verified against live data
                                         doc_created_at=_parse_highspot_timestamp(
                                             item_details.get("date_added")
                                         ),
@@ -274,6 +272,8 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                 logger.error(
                                     "Error retrieving item %s: %s", item_id, str(e)
                                 )
+                            except SSRFException:
+                                raise
                             except Exception as e:
                                 item_id = (
                                     "ID"
@@ -321,7 +321,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
         can_download = item_details.get("can_download", False)
         content_type = item_details.get("content_type", "")
 
-        # Extract title and description once at the beginning
         title, description = self._extract_title_and_description(item_details)
         default_content = f"{title}\n{description}"
         logger.info(
@@ -345,7 +344,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                 and can_download
             ):
                 content_response = self.client.get_item_content(item_id)
-                # Process and extract text from binary content based on type
                 if content_response:
                     text_content = extract_file_text(
                         BytesIO(content_response), content_name, False
@@ -369,7 +367,8 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
             error_context = f"item {item_id}" if item_id else "(item id not found)"
             logger.error("Value error for %s: %s", error_context, str(e))
             return default_content
-
+        except SSRFException:
+            raise
         except Exception as e:
             error_context = f"item {item_id}" if item_id else "(item id not found)"
             logger.error(
@@ -462,7 +461,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                             slim_doc_batch.append(
                                 SlimDocument(
                                     id=f"HIGHSPOT_{item_id}",
-                                    # NOTE: doc_created_at population not yet verified against live data
                                     doc_created_at=_parse_highspot_timestamp(
                                         date_added
                                     ),

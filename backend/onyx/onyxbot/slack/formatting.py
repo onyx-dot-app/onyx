@@ -297,7 +297,6 @@ def format_slack_message(message: str | None, render_links: bool = True) -> str:
         renderer=SlackRenderer(render_links=render_links), plugins=plugins
     )
     result = md(normalized_message)
-    # With HTMLRenderer, result is always str (not AST list)
     if not isinstance(result, str):
         raise TypeError("Markdown renderer did not return a str.")
     return result.rstrip("\n")
@@ -359,7 +358,6 @@ class SlackRenderer(HTMLRenderer):
         rendered = "\n".join(lines)
         if not depth:
             return rendered + "\n"
-        # A nested list is appended to its parent item's text, mid-line
         return "\n" + rendered.rstrip("\n")
 
     def list_item(self, text: str) -> str:
@@ -367,7 +365,6 @@ class SlackRenderer(HTMLRenderer):
 
     def link(self, text: str, url: str, title: str | None = None) -> str:
         escaped_url = format_slack_link_url(url)
-        # A label identical to the href is what an autolinked bare URL produces
         label = text or (self.escape_special(title) if title else None)
         if not self._render_links:
             return _format_slack_link_label(label or self.escape_special(url))

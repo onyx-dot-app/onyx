@@ -77,7 +77,6 @@ def test_revoke_unwedges_fence_end_to_end(redis_client: TenantRedisClient) -> No
     monitor_document_sync_taskset(redis_client)
     assert is_document_sync_fenced(redis_client)
 
-    # revoke drains the id -> monitor now resets, unblocking new generation
     on_task_revoked(request=_revoke_request(task_id))
     monitor_document_sync_taskset(redis_client)
     assert not is_document_sync_fenced(redis_client)

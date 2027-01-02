@@ -11,7 +11,7 @@ from uuid import UUID
 from redis import Redis
 
 from ee.onyx.db.user_tenant_mapping import get_tenant_id_for_email
-from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.auth.invited_users import add_invited_users, get_invited_users
 from onyx.configs.app_configs import (
     REDIS_AUTH_KEY_PREFIX,
     REDIS_DB_NUMBER,
@@ -34,7 +34,6 @@ from shared_configs.contextvars import (
 # This is targeted for internal usage and may not have all the necessary parameters
 # for general usage across custom deployments
 
-# Configure the logger
 logging.basicConfig(
     level=logging.INFO,  # Set the log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",  # Log format
@@ -86,7 +85,6 @@ def onyx_redis(
     user_email: str | None = None,
     cc_pair_id: int | None = None,
 ) -> int:
-    # this is global and not tenant aware
     pool = RedisPool.create_pool(
         host=host,
         port=port,
@@ -139,7 +137,6 @@ def onyx_redis(
             "*reply.celery.pidbox", "list", batch, dry_run, r
         )
     elif command == OnyxRedisCommand.get_list_element:
-        # just hardcoded for now
         result = r.lrange(
             "0097a564-d343-3c1f-9fd1-af8cce038115.reply.celery.pidbox", 0, 0
         )
@@ -168,13 +165,12 @@ def onyx_redis(
         if not user_email:
             logger.error("You must specify --user-email with add_invited_user")
             return 1
-        current_invited_users = get_invited_users()
-        if user_email not in current_invited_users:
-            current_invited_users.append(user_email)
+        invited = {email.lower() for email in get_invited_users()}
+        if user_email.lower() not in invited:
             if dry_run:
                 logger.info("(DRY-RUN) Would add %s to invited users", user_email)
             else:
-                write_invited_users(current_invited_users)
+                add_invited_users([user_email])
                 logger.info("Added %s to invited users", user_email)
         else:
             logger.info("%s is already in the invited users list", user_email)
@@ -225,12 +221,6 @@ def purge_by_match_and_type(
         match_type,
     )
 
-    # cursor = "0"
-    # while cursor != 0:
-    #     cursor, data = self.scan(
-    #         cursor=cursor, match=match, count=count, _type=_type, **kwargs
-    #     )
-
     start = time.monotonic()
 
     count = 0
@@ -252,12 +242,10 @@ def purge_by_match_and_type(
 
         batch_keys.append(key)
 
-        # flush if batch size has been reached
         if len(batch_keys) >= batch_size:
             flush_batch_delete(batch_keys, r)
             batch_keys.clear()
 
-    # final flush
     flush_batch_delete(batch_keys, r)
     batch_keys.clear()
 
@@ -275,7 +263,6 @@ def get_user_token_from_redis(r: Redis, user_email: str) -> str | None:
     """
     user_id, tenant_id = get_user_id(user_email)
 
-    # Scan for keys matching the auth key prefix
     auth_keys = r.scan_iter(f"{REDIS_AUTH_KEY_PREFIX}*", count=SCAN_ITER_COUNT)
 
     matching_key = None
@@ -322,7 +309,6 @@ def delete_user_token_from_redis(
     """
     user_id, tenant_id = get_user_id(user_email)
 
-    # Scan for keys matching the auth key prefix
     auth_keys = r.scan_iter(f"{REDIS_AUTH_KEY_PREFIX}*", count=SCAN_ITER_COUNT)
     matching_key = None
 

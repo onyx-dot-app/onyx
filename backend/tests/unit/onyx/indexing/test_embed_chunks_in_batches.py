@@ -143,7 +143,6 @@ class TestEmbedChunksInBatches:
             assert len(result.successful_chunk_ids) == 3
             assert len(result.connector_failures) == 0
 
-            # Verify stored contents
             assert len(store._batch_files()) == 1
             stored = list(store.stream())
             assert len(stored) == 3
@@ -237,13 +236,11 @@ class TestEmbedChunksInBatches:
                 store=store,
             )
 
-            # docA should be fully excluded from results
             successful_doc_ids = {doc_id for _, doc_id in result.successful_chunk_ids}
             assert "docA" not in successful_doc_ids
             assert "docB" in successful_doc_ids
             assert len(result.connector_failures) == 1
 
-            # Verify batch 0 was scrubbed of docA chunks
             all_stored = list(store.stream())
             stored_doc_ids = {c.source_document.id for c in all_stored}
             assert "docA" not in stored_doc_ids
@@ -324,7 +321,6 @@ class TestEmbedChunksInBatches:
                 store=store,
             )
 
-            # doc1 should be fully excluded, doc2 fully included
             successful_doc_ids = {doc_id for _, doc_id in result.successful_chunk_ids}
             assert "doc1" not in successful_doc_ids
             assert "doc2" in successful_doc_ids
@@ -335,7 +331,6 @@ class TestEmbedChunksInBatches:
             assert "doc1" not in embedded_chunks[1]
             assert embedded_chunks[1] == ["doc2", "doc2"]
 
-            # Verify on-disk state has no doc1 chunks
             all_stored = list(store.stream())
             assert all(c.source_document.id == "doc2" for c in all_stored)
 

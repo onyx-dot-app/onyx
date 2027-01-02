@@ -4,19 +4,17 @@ from uuid import UUID
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.db.engine.sql_engine import get_session_with_tenant
+from onyx.cache.factory import get_cache_backend
 from onyx.db.marketplace import (
     delete_github_marketplace__no_commit,
     get_github_marketplace,
 )
 from onyx.db.models import User
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.server.features.skill import marketplace_api
 from onyx.skills import ingest
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.skills.marketplace import sync
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import make_user
 from tests.external_dependency_unit.craft.fake_github import (
     FakeGitHub,
@@ -54,20 +52,6 @@ def staged_file_ids(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return stored
 
 
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
-
-
 @pytest.fixture
 def users(db_session: Session, created_user_ids: list[UUID]) -> tuple[User, User, User]:
     made = tuple(make_user(db_session, standard_account=True) for _ in range(3))
@@ -85,7 +69,12 @@ def marketplace_ids(db_session: Session) -> Iterator[list[UUID]]:
     for marketplace_id in ids:
         if get_github_marketplace(marketplace_id, db_session) is None:
             continue
-        _, file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
+        file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
         db_session.commit()
         for file_id in file_ids:
             delete_bundle_blob(file_store, file_id)
+    # After the rows, so a cache failure does not leave them behind.
+    cache = get_cache_backend()
+    for marketplace_id in ids:
+        for key in ("sync_cursor", "sync_queued", "syncing"):
+            cache.delete(f"marketplace_{key}:{marketplace_id}")

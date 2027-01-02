@@ -149,9 +149,6 @@ def _run_check_for_port_for_user(
     return result, celery_app
 
 
-# --- run_port_attempt: the scope branch (proves no cc_pair self-cancel) ------
-
-
 def test_run_port_attempt_user_scope_happy_path(
     db_session: Session, future_ss_id: int, port_user: User
 ) -> None:
@@ -207,9 +204,6 @@ def test_run_port_attempt_user_scope_survival_filter(
     assert str(deleting.id) not in captured["surviving"]
 
 
-# --- scheduler: user loop + dedicated-queue routing --------------------------
-
-
 def test_check_for_port_creates_user_attempt_on_user_file_port_queue(
     db_session: Session, future_ss_id: int, port_user: User
 ) -> None:
@@ -241,9 +235,6 @@ def test_check_for_port_creates_user_attempt_on_user_file_port_queue(
         "tenant_id": get_current_tenant_id(),
     }
     assert call.kwargs["expires"] == BEAT_EXPIRES_DEFAULT
-
-
-# --- swap gate: user scope gates, incl. zero-connector -----------------------
 
 
 def test_swap_gate_blocks_on_unsettled_user_then_releases(
@@ -311,7 +302,6 @@ def test_swap_gate_blocks_on_secondary_pending_then_releases(
 
     uf.secondary_reconcile_pending = False
     db_session.commit()
-    # flag drained -> swap ready
     assert _port_swap_ready(db_session, future_ss, [], [port_user.id]) is True
 
 
@@ -337,7 +327,6 @@ def test_swap_gate_ignores_reconcile_flag_on_non_completed_file(
 
     uf.status = UserFileStatus.FAILED
     db_session.commit()
-    # same flag, now on a FAILED (undrainable) row -> gate ignores it
     assert _port_swap_ready(db_session, future_ss, [], [port_user.id]) is True
 
 
@@ -360,9 +349,6 @@ def test_user_file_port_pending_until_attempt_succeeds(
     mark_port_in_progress(db_session, attempt.id)
     mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
     assert _user_file_port_has_pending_work(db_session, future_ss_id) is False
-
-
-# --- orphan record + sweep for user scope ------------------------------------
 
 
 def test_record_and_read_user_orphan_candidate(

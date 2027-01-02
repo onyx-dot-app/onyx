@@ -4,8 +4,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/git"
 )
 
-// pushWithHookHint runs a branch push. If the hooks are enabled and the push is
-// slow, it tells the user about --no-verify.
 func pushWithHookHint(noVerify bool, push func() error) error {
 	if noVerify {
 		return push()

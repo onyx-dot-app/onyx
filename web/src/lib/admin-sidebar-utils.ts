@@ -8,7 +8,7 @@ import {
 import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { Settings } from "@/lib/settings/types";
-import { Tier } from "@/lib/tiers/types";
+import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 
 export type { FeatureFlags } from "@/lib/admin-routes";
@@ -18,21 +18,17 @@ export type { FeatureFlags } from "@/lib/admin-routes";
  * `sidebar.adminNav.items.<id>.label` message, resolved in `AdminSidebar`.
  */
 export type AdminNavItemId =
+  | "aiProviders"
   | "languageModels"
   | "webSearch"
-  | "imageGeneration"
-  | "voice"
-  | "decisionModels"
-  | "codeInterpreter"
   | "chatPreferences"
   | "llmGateway"
-  | "craftAccess"
-  | "craftApps"
-  | "craftPreferences"
   | "skills"
   | "customAnalytics"
   | "agents"
   | "integrations"
+  | "plugins"
+  | "artifacts"
   | "indexingStatus"
   | "connectors"
   | "documentSets"
@@ -50,7 +46,6 @@ export type AdminNavItemId =
   | "ssoProviders"
   | "usage"
   | "spendingLimits"
-  | "analytics"
   | "queryHistory"
   | "tracing"
   | "exportLogs"
@@ -62,8 +57,8 @@ export type AdminNavItemId =
  * `sidebar.adminNav.sections.<id>.label` message.
  */
 export type AdminNavSectionId =
-  | "craft"
   | "agentsAndPlugins"
+  | "appsAndArtifacts"
   | "documentsAndKnowledge"
   | "channels"
   | "permissions"
@@ -78,21 +73,17 @@ export const NAV_ITEM_IDS: Record<
   keyof typeof ADMIN_ROUTES,
   AdminNavItemId | null
 > = {
+  AI_PROVIDERS: "aiProviders",
   LLM_MODELS: "languageModels",
-  DECISION_MODELS: "decisionModels",
   WEB_SEARCH: "webSearch",
-  IMAGE_GENERATION: "imageGeneration",
-  VOICE: "voice",
-  CODE_INTERPRETER: "codeInterpreter",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
-  CRAFT_ACCESS: "craftAccess",
-  CRAFT_APPS: null,
-  CRAFT_PREFERENCES: "craftPreferences",
   SKILLS: "skills",
   CUSTOM_ANALYTICS: "customAnalytics",
   AGENTS: "agents",
   INTEGRATIONS: "integrations",
+  PLUGINS: "plugins",
+  ARTIFACTS: "artifacts",
   INDEXING_STATUS: "indexingStatus",
   CONNECTORS: "connectors",
   DOCUMENT_SETS: "documentSets",
@@ -114,7 +105,6 @@ export const NAV_ITEM_IDS: Record<
   SSO_PROVIDERS: "ssoProviders",
   USAGE: "usage",
   SPENDING_LIMITS: "spendingLimits",
-  WORKSPACE_ANALYTICS: "analytics",
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
@@ -171,19 +161,14 @@ const NAV_SECTION_IDS: readonly (readonly [
   section: string,
   id: AdminNavSectionId,
 ])[] = [
-  ["Craft", "craft"],
   ["Agents & Plugins", "agentsAndPlugins"],
+  ["Apps and Artifacts", "appsAndArtifacts"],
   ["Documents & Knowledge", "documentsAndKnowledge"],
   ["Channels", "channels"],
   ["Permissions", "permissions"],
   ["Organization", "organization"],
-  ["Usage", "usage"],
+  ["Monitoring", "usage"],
 ];
-
-/** Sections whose heading shows a Beta tag. */
-export const BETA_SECTION_IDS: ReadonlySet<AdminNavSectionId> = new Set([
-  "craft",
-]);
 
 /** `null` for the unlabeled (default) section. */
 function sectionIdFor(section: string): AdminNavSectionId | null {
@@ -198,8 +183,9 @@ export interface SidebarItemEntry {
   link: string;
   error?: boolean;
   disabled?: boolean;
-  requiredTier?: Tier | null;
   beta?: boolean;
+  /** The page's feature key when the playground restricts it. The page stays reachable. */
+  restrictedFeatureKey?: PlaygroundRestrictedFeature;
 }
 
 export function buildItems(
@@ -208,6 +194,7 @@ export function buildItems(
   settings: Settings | null
 ): SidebarItemEntry[] {
   const userCanAccess = (perm: string) => hasPermission(permissions, perm);
+  const playgroundRestrictions = settings?.playground_restrictions ?? [];
   const items: SidebarItemEntry[] = [];
 
   // Safety: ADMIN_ROUTES satisfies Record<string, AdminRouteEntry>, so every
@@ -223,7 +210,15 @@ export function buildItems(
     if (!userCanAccess(route.requiredPermission)) continue;
     if (route.visibleWhen && !route.visibleWhen(flags)) continue;
 
+    const restrictedFeatureKey =
+      route.featureKey !== undefined &&
+      playgroundRestrictions.includes(route.featureKey)
+        ? route.featureKey
+        : undefined;
+    // A restricted page stays reachable: it renders read-only under the
+    // playground notice, so the tier upsell does not apply to it.
     const disabled =
+      restrictedFeatureKey === undefined &&
       route.requiredTier !== null &&
       !tierAtLeast(flags.tier, route.requiredTier);
 
@@ -233,11 +228,10 @@ export function buildItems(
       link: route.path,
       sectionId: sectionIdFor(route.section),
       disabled,
-      requiredTier: route.requiredTier,
       beta: route.beta,
+      restrictedFeatureKey,
     };
 
-    // INDEX_SETTINGS surfaces a reindexing-needed error indicator
     if (route.path === ADMIN_ROUTES.INDEX_SETTINGS.path) {
       item.error = settings?.needs_reindexing;
     }

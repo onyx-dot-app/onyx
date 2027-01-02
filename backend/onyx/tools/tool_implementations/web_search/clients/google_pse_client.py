@@ -69,7 +69,6 @@ class GooglePSEClient(WebSearchProvider):
 
         data = response.json()
 
-        # Google Custom Search API can return errors in the response body even with 200 status
         if "error" in data:
             error_info = data["error"]
             error_message = error_info.get("message", "Unknown error")
@@ -86,7 +85,6 @@ class GooglePSEClient(WebSearchProvider):
 
             snippet = item.get("snippet") or ""
 
-            # Attempt to extract metadata if available
             pagemap = item.get("pagemap") or {}
             metatags = pagemap.get("metatags", [])
             published_date: datetime | None = None

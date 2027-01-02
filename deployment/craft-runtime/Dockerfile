@@ -4,6 +4,7 @@
 ARG NODE_IMAGE
 ARG PYTHON_IMAGE
 ARG UV_IMAGE
+ARG GO_IMAGE
 FROM ${NODE_IMAGE} AS node_source
 ARG NPM_VERSION
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
@@ -31,6 +32,18 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     cp -a /tmp/icons/node_modules/@tabler/icons/icons /opt/onyx/assets/icons/tabler/ && \
     cp -a /tmp/icons/node_modules/@tabler/icons/LICENSE /opt/onyx/assets/icons/tabler/ && \
     rm -rf /tmp/icons /root/.npm
+
+FROM node_source AS browser_service
+WORKDIR /opt/onyx/browser-service
+COPY deployment/craft-runtime/browser-service/package.json \
+     deployment/craft-runtime/browser-service/package-lock.json ./
+RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
+    if [ -f /run/secrets/build_ca_bundle ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; fi && \
+    npm ci --omit=dev --ignore-scripts && \
+    npm cache clean --force && rm -rf /root/.npm
+COPY deployment/craft-runtime/browser-service/main.ts \
+     deployment/craft-runtime/browser-service/LICENSE-T3 ./
+COPY deployment/craft-runtime/browser-service/src ./src
 
 FROM node_source AS github_cli
 ARG GH_CLI_VERSION
@@ -65,16 +78,23 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     fonts-ebgaramond fonts-firacode && \
     rm -rf /var/lib/apt/lists/*
 
-COPY backend/onyx/server/features/build/sandbox/image/install-browser.sh /tmp/install-browser.sh
+COPY deployment/craft-runtime/install-browser.sh /tmp/install-browser.sh
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     if [ -f /run/secrets/build_ca_bundle ]; then export CURL_CA_BUNDLE=/run/secrets/build_ca_bundle; fi && \
     bash /tmp/install-browser.sh && rm /tmp/install-browser.sh
+
+# Include the container's extra apt packages in OS audits without building
+# the language toolchains or adding firewall tools to Firecracker guests.
+FROM os AS audit
+RUN --mount=type=bind,source=deployment/craft-runtime/install-container-packages.sh,target=/tmp/install-container-packages.sh \
+    sh /tmp/install-container-packages.sh
 
 FROM os AS runtime
 LABEL org.opencontainers.image.title="Craft Runtime"
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
 COPY --from=javascript /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY --from=javascript /opt/onyx/assets /opt/onyx/assets
+COPY --from=browser_service /opt/onyx/browser-service /opt/onyx/browser-service
 COPY --from=github_cli /usr/local/bin/gh /usr/local/bin/gh
 COPY --from=uv_source /uv /uvx /usr/local/bin/
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
@@ -95,7 +115,9 @@ RUN useradd --uid 1000 --create-home --shell /bin/bash sandbox && \
     cp /home/sandbox/.config/gh/config.yml /root/.config/gh/config.yml && \
     chown -R sandbox:sandbox /home/sandbox /workspace && \
     chown root:root /workspace/managed
-COPY backend/onyx/server/features/build/sandbox/image/templates/pptx/ /workspace/templates/pptx/
+RUN --mount=type=bind,source=deployment/craft-runtime/npm-inventory.sh,target=/tmp/npm-inventory.sh \
+    bash /tmp/npm-inventory.sh > /opt/onyx/npm.cdx.json
+COPY deployment/craft-runtime/templates/pptx/ /workspace/templates/pptx/
 COPY deployment/craft-runtime/smoke-test.sh /opt/onyx/check-runtime
 ARG IMAGE_VERSION
 LABEL org.opencontainers.image.version="${IMAGE_VERSION}"
@@ -107,3 +129,42 @@ ENV PATH="/opt/onyx/python/bin:${PATH}" \
     PYTHONUNBUFFERED=1
 WORKDIR /workspace
 CMD ["/bin/bash"]
+
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS guest_daemon
+WORKDIR /src
+COPY microvm/go.mod microvm/go.sum ./
+RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
+    if [ -f /run/secrets/build_ca_bundle ]; then export SSL_CERT_FILE=/run/secrets/build_ca_bundle; fi && \
+    go mod download
+COPY microvm/cmd/ ./cmd/
+COPY microvm/internal/ ./internal/
+COPY microvm/proto/ ./proto/
+ARG TARGETARCH
+ARG IMAGE_VERSION
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w -X main.version=${IMAGE_VERSION}" -o /out/guest-daemon ./cmd/guest-daemon
+
+# One sandbox per container (no KVM): the runtime plus the guest daemon,
+# firewall-init.sh (proxy CA + iptables egress lockdown), iptables and
+# setpriv (util-linux). The daemon and commands run as the sandbox user.
+# The programs and /workspace are root's: a Docker restart runs
+# firewall-init as root again, and it changes the owner of
+# /workspace/sessions, so the sandbox user must not be able to replace
+# either. tini is PID 1 and reaps the children that commands leave.
+FROM runtime AS container
+LABEL org.opencontainers.image.title="Craft Runtime (container)"
+RUN --mount=type=bind,source=deployment/craft-runtime/install-container-packages.sh,target=/tmp/install-container-packages.sh \
+    sh /tmp/install-container-packages.sh
+COPY --from=guest_daemon /out/guest-daemon /usr/local/bin/guest-daemon
+COPY deployment/craft-runtime/firewall-init.sh /usr/local/bin/firewall-init
+COPY deployment/craft-runtime/container-entrypoint.sh /usr/local/bin/sandbox-entrypoint
+RUN chown root:root /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /usr/local/bin/sandbox-entrypoint && \
+    chmod 0755 /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /usr/local/bin/sandbox-entrypoint && \
+    chown root:root /workspace && chmod 0755 /workspace && \
+    install -d -m 0755 -o root -g root /var/lib/onyx && \
+    install -d -m 0755 -o sandbox -g sandbox /var/lib/onyx/skills /home/onyx /home/onyx/workspaces && \
+    install -d -m 0755 -o root -g root /etc/ssl/sandbox && \
+    command -v iptables ip6tables setpriv getent update-ca-certificates tini >/dev/null
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/sandbox-entrypoint"]
+CMD []

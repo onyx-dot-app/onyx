@@ -1,53 +1,74 @@
 """Rebuild chat agents and persist file resources needed to resume them."""
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from functools import partial
 from io import BytesIO
-from typing import Annotated
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import AgentState, ExecutionCheckpoint, RunState
 from onyx.agents.runtime import Agent
-from onyx.chat.agent import ChatAgent, build_chat_agent
+from onyx.chat.agent import (
+    ChatFeature,
+    build_chat_agent,
+    delegated_chat_agent,
+    owned_subagents,
+)
+from onyx.chat.checkpoint import CheckpointVersionError
+from onyx.chat.connections import ChatConnections
+from onyx.chat.delegation import DelegateBuilder, DelegatedAgentUnavailableError
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
+    DelegatedChild,
     SavedAgentContext,
     StagedChatFiles,
 )
 from onyx.configs.constants import FileOrigin
 from onyx.db.chat_response import CHECKPOINT_DUMP_CLEANUP
-from onyx.deep_research.agent import DeepResearchAgent
-from onyx.deep_research.models import (
-    DeepResearchFeatureState,
-    ResearchConfiguration,
-    ResearchFeatureState,
-)
-from onyx.deep_research.research_agent import ResearchAgent
 from onyx.file_store.constants import AGENT_CHECKPOINT_FILE_PREFIX
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.staging import delete_files_best_effort
-from onyx.llm.factory import get_llm_token_counter
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import AssistantMessage, Message, ToolResultFields
-from onyx.tools.constants import QUESTION_TOOL_NAMES
+from onyx.skills.built_in import built_in_agent_definition
+from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import mentioned_persona_id
 from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
-from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
-from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
-
-_FEATURE_STATE = TypeAdapter(
-    Annotated[
-        ChatFeatureState | ResearchFeatureState | DeepResearchFeatureState,
-        Field(discriminator="kind"),
-    ]
+from onyx.tools.tool_implementations.question.shapes import (
+    QUESTION_TOOL_NAMES,
+    QuestionShape,
 )
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import (
+    SCHEDULE_TOOL_NAMES,
+    ScheduleShape,
+)
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    EndTurnTool,
+)
+from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tools.tool_implementations.subagents.subagent_tools import (
+    AgentType,
+    ListAgentsTool,
+)
+
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+
+
+def _shipped_definition(agent_type: str | None) -> AgentDefinition | None:
+    """The definition that the code ships now for a saved agent type."""
+    return None if agent_type is None else built_in_agent_definition(agent_type)
+
+
+def _no_delegate(_address: str | None) -> DelegatedChild:
+    raise DelegatedAgentUnavailableError("Onyx cannot continue this agent here.")
 
 
 def restore_subagent(
@@ -58,17 +79,41 @@ def restore_subagent(
     llm: LLM,
     tools: list[Tool],
     inject_memories: bool,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
+    delegate: DelegateBuilder = _no_delegate,
 ) -> Agent:
-    """Rebuild a saved child conversation with this request's authorized resources."""
+    """Rebuild a saved child conversation with this request's authorized
+    resources, or with its delegated agent's own (`delegate`)."""
     configuration = history.configuration
     if isinstance(configuration, ChatConfiguration):
+        owner = history.owner
+        definition = _shipped_definition(history.agent_type)
+        if history.agent_type not in (None, owner) and definition is None:
+            raise ValueError("This agent's type is no longer available")
         if history.sources:
             for message in reversed(history.messages):
                 if isinstance(message, AssistantMessage):
-                    message.metadata = ChatMessageMetadata(sources=history.sources)
+                    message.metadata = (
+                        message.metadata.model_copy(update={"sources": history.sources})
+                        if isinstance(message.metadata, ChatMessageMetadata)
+                        else ChatMessageMetadata(sources=history.sources)
+                    )
                     break
+        state = AgentState(messages=history.messages, checkpoint=history.checkpoint)
+        if owner is not None:
+            return delegated_chat_agent(
+                delegate,
+                owner,
+                state,
+                history.agent_id,
+                history.previous_run_id,
+                inject_memories=inject_memories,
+                depth=depth,
+                role=history.agent_type,
+            )
         return build_chat_agent(
-            AgentState(messages=history.messages, checkpoint=history.checkpoint),
+            state,
             history.agent_id,
             history.previous_run_id,
             setup=setup,
@@ -78,21 +123,10 @@ def restore_subagent(
             with_subagents=True,
             is_subagent=True,
             depth=depth,
-        )
-    if isinstance(configuration, ResearchConfiguration):
-        return ResearchAgent(
-            agent_id=history.agent_id,
-            messages=history.messages,
-            checkpoint=history.checkpoint,
-            previous_run_id=history.previous_run_id,
-            sources=history.sources,
-            tools=tools,
-            llm=llm,
-            token_counter=get_llm_token_counter(llm),
-            user_identity=setup.user_identity,
-            language_section=configuration.language_section,
-            reasoning_effort=configuration.reasoning_effort,
-        )
+            attach_tool_hooks=attach_tool_hooks,
+            definition=definition,
+            connections=connections,
+        )[0]
     raise ValueError("This agent's external resources are no longer available")
 
 
@@ -104,95 +138,171 @@ def restore_chat_agent(
     tools: list[Tool],
     user_identity: LLMUserIdentity | None,
     subagent_factory: Callable[[int], Callable[[], Agent]],
+    agent_types: Callable[[int], Sequence[AgentType]] = lambda _depth: (),
     on_root_drained: Callable[[], None] | None = None,
-    question_tool: Callable[[str, int], QuestionTool] | None = None,
+    on_root_restored: Callable[[ChatFeature], None] | None = None,
+    question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
+    schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
+    chat_skills: Sequence[ChatSkill] = (),
+    use_memories: bool = True,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    chat_session_id: UUID | None = None,
+    connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[int], bool] | None = None,
+    with_subagents: bool = True,
+    delegate: DelegateBuilder = _no_delegate,
+    delegated_owner: Callable[[str], str | None] = lambda _agent_id: None,
+    can_delegate: bool = False,
+    mention_tool: AskMentionedAgentTool | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
     `depth` counts the agent's levels below the root. A chat agent gets the
     agent tools when it had them: every subagent, and a root whose saved step
-    declared them. Its children are one level deeper (`subagent_factory`); an
-    agent at `MAX_CHILD_DEPTH` cannot start agents. A root chat agent gets
+    declared them. Its children are one level deeper: `subagent_factory(depth)`
+    builds them, and `agent_types` gives the typed ones. An agent at `MAX_CHILD_DEPTH` cannot
+    start agents. An agent that an agent definition bounds is rebuilt from the
+    definition that the code ships now, and its run ends with the message that
+    Onyx was updated when the code ships none. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
-    (`question_tool(name, response_id)`) when its saved step declared it,
-    under the declared name.
+    (`question_tool(response_id, shape)`) when its saved step declared one,
+    and the scheduled task tools (`schedule_tools(shape, zone)`) when it
+    had them, in the saved time zone of the turn.
+    `on_root_restored` receives the feature of a restored root before its
+    agent is built. `chat_skills`: the user's skills that this turn loaded,
+    for the skills catalog. Without `with_subagents`, the agent cannot start
+    agents, whatever its saved step declared. An agent that a delegated agent
+    owns (`delegated_owner(agent_id)`), that agent or its child, gets the
+    owner's model, tools and children from `delegate`.
+
+    The agent gets the tool shapes of `llm`, the model that continues the
+    run, as its restored children and sandbox tools do. A saved call of
+    another shape's tool ends with the runtime's result for a removed tool.
     """
     snapshot = checkpoint.run_state
     if snapshot.progress is None:
         raise ValueError("Agent restoration requires saved execution progress")
     if snapshot.progress.feature_state is None:
         raise ValueError("Checkpoint has no supported chat feature state")
-    state = _FEATURE_STATE.validate_python(snapshot.progress.feature_state)
+    try:
+        # Only chat state restores. State of any other kind fails here, and
+        # the response ends with the message that Onyx was updated.
+        state = ChatFeatureState.model_validate(snapshot.progress.feature_state)
+    except ValidationError as error:
+        raise CheckpointVersionError("Feature state changed shape") from error
+    is_root = snapshot.parent_run_id is None
+    owner = (
+        delegated_owner(snapshot.agent_id)
+        if not is_root and snapshot.agent_id is not None
+        else None
+    )
+    definition = _shipped_definition(state.agent_type)
+    if state.agent_type not in (None, owner) and definition is None:
+        raise CheckpointVersionError("The agent's type is no longer available")
+    if owner is not None:
+        child = delegate(owner)
+        if state.agent_type == owner:
+            definition = child.definition
+        llm, tools, attach_tool_hooks = child.llm, child.tools, child.attach_tool_hooks
+        # The root's connections load the root's integrations; the child's
+        # load its agent's.
+        connections = child.connections
+        owned = partial(
+            owned_subagents,
+            delegate,
+            owner,
+            child.setup.agent_definitions,
+            inject_memories=use_memories,
+        )
+
+        def subagent_factory(depth: int) -> Callable[[], Agent]:
+            return owned(depth=depth)[0]
+
+        def agent_types(depth: int) -> Sequence[AgentType]:
+            return owned(depth=depth)[1]
+
     context = checkpoint.agent_state
-    if isinstance(state, ChatFeatureState):
-        question_name = next(
-            (
-                tool.name
-                for tool in snapshot.progress.tools
-                if tool.name in QUESTION_TOOL_NAMES
-            ),
-            None,
-        )
-        return ChatAgent(
-            is_subagent=snapshot.parent_run_id is not None,
-            on_drained=on_root_drained if snapshot.parent_run_id is None else None,
-            messages=context.messages,
-            tools=tools,
-            code_mode=state.code_mode,
-            custom_agent_prompt=state.custom_prompt,
-            additional_context=state.request_context,
-            base_system_prompt=state.base_prompt,
-            context_files=state.context_files.restore(),
-            persona=state.persona,
-            user_memory_context=state.memory,
-            llm=llm,
-            preferred_tool=state.preferred_tool,
-            user_identity=user_identity,
-            reasoning_effort=state.reasoning_effort,
-            include_citations=state.include_citations,
-            all_injected_file_metadata=state.file_metadata,
-            inject_memories_in_prompt=state.inject_memories,
-            reminders_enabled=state.reminders_enabled,
-            checkpoint=context.checkpoint,
-            previous_run_id=snapshot.previous_run_id,
-            agent_id=snapshot.agent_id,
-            create_subagent=subagent_factory(depth + 1)
-            if depth > 0
-            or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
-            else None,
-            can_spawn=depth < MAX_CHILD_DEPTH,
-            question_tool=question_tool(question_name, int(snapshot.run_id))
-            if question_tool is not None and question_name is not None
-            else None,
-        )
-    if isinstance(state, ResearchFeatureState):
-        return ResearchAgent(
-            tools=tools,
-            llm=llm,
-            token_counter=get_llm_token_counter(llm),
-            user_identity=user_identity,
-            language_section=state.configuration.language_section,
-            reasoning_effort=state.configuration.reasoning_effort,
-            messages=context.messages,
-            checkpoint=context.checkpoint,
-            previous_run_id=snapshot.previous_run_id,
-            agent_id=snapshot.agent_id,
-        )
-    return DeepResearchAgent(
+    # A root whose first step ran the agents that its question named keeps
+    # their tool for its waiting calls, and may add nothing to their answers.
+    mentions = (
+        mention_tool
+        if is_root
+        and mention_tool is not None
+        and any(tool.name == mention_tool.name for tool in snapshot.progress.tools)
+        else None
+    )
+    if mentions is not None:
+        tools = [*tools, mentions, EndTurnTool(names_agents=bool(mentions.calls))]
+    chat = ChatFeature(
+        is_subagent=not is_root,
+        # A named agent streams inside its root's response, which shows its
+        # cards.
+        shows_command_approvals=is_root
+        or (
+            owner is not None
+            and state.agent_type == owner
+            and mentioned_persona_id(owner) is not None
+        ),
         messages=context.messages,
-        allowed_tools=tools,
+        tools=tools,
+        code_mode=state.code_mode,
+        custom_agent_prompt=state.custom_prompt,
+        session_files_prompt=state.session_files_prompt,
         additional_context=state.request_context,
-        context_files=state.context_files.restore() if state.context_files else None,
+        base_system_prompt=state.base_prompt,
+        context_files=state.context_files.restore(),
+        persona=state.persona,
+        user_memory_context=state.memory,
         llm=llm,
-        token_counter=get_llm_token_counter(llm),
-        user_identity=user_identity,
-        language_section=state.language_section,
+        preferred_tool=state.preferred_tool,
         reasoning_effort=state.reasoning_effort,
+        include_citations=state.include_citations,
         all_injected_file_metadata=state.file_metadata,
-        skip_clarification=state.skip_clarification,
-        checkpoint=context.checkpoint,
-        previous_run_id=snapshot.previous_run_id,
+        # The admin or the user can turn memory off while a response
+        # waits: this turn's setting wins over the saved one.
+        inject_memories_in_prompt=state.inject_memories and use_memories,
+        reminders_enabled=state.reminders_enabled,
+        renders_diagrams=state.renders_diagrams,
+        files_section=state.files_section,
+        create_subagent=subagent_factory(depth + 1)
+        if with_subagents
+        and (
+            depth > 0
+            or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
+        )
+        else None,
+        agent_types=agent_types(depth + 1) if with_subagents else (),
+        typed_spawn=is_root and can_delegate,
+        definition=definition,
+        can_spawn=depth < MAX_CHILD_DEPTH,
+        question_tool=partial(question_tool, int(snapshot.run_id))
+        if question_tool is not None
+        and any(tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools)
+        else None,
+        has_unread_agent_result=partial(has_unread_agent_result, int(snapshot.run_id))
+        if is_root and has_unread_agent_result is not None
+        else None,
+        schedule_tools=schedule_tools
+        if state.schedule_tools
+        or any(tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools)
+        else None,
+        timezone=state.timezone,
+        chat_skills=chat_skills,
+        attach_tool_hooks=attach_tool_hooks,
+        chat_session_id=chat_session_id,
+        connections=connections,
+        mention_calls=mentions.calls
+        if mentions is not None and mentions.calls
+        else None,
+    )
+    if is_root and on_root_restored is not None:
+        on_root_restored(chat)
+    return chat.agent(
+        context,
         agent_id=snapshot.agent_id,
+        previous_run_id=snapshot.previous_run_id,
+        user_identity=user_identity,
+        on_drained=on_root_drained if is_root else None,
     )
 
 
@@ -217,7 +327,6 @@ def persist_checkpoint_files(
         name = uuid4().hex if unique else hashlib.sha256(file.content).hexdigest()
         file_id = f"{AGENT_CHECKPOINT_FILE_PREFIX}{session_id}/{name}"
         store = get_default_file_store()
-        # Concurrent saves use identical bytes for this session-scoped content ID.
         if unique or not store.has_file(
             file_id, FileOrigin.OTHER, "application/octet-stream"
         ):
@@ -251,27 +360,18 @@ def persist_checkpoint_files(
         if record.progress is not None:
             progress = record.progress
             if progress.feature_state is not None:
-                state = _FEATURE_STATE.validate_python(progress.feature_state)
-                if isinstance(state, ChatFeatureState):
-                    # Chat files, and each parked program's files for later
-                    # calls and its dump, which each park makes anew.
-                    for file in [
-                        *state.chat_files,
-                        *(
-                            file
-                            for cell in state.code_cells
-                            for file in cell.staged_files
-                        ),
-                    ]:
-                        save(file)
-                    dumps.extend(
-                        save(cell.program.dump, unique=True)
-                        for cell in state.code_cells
-                    )
-                if not isinstance(state, ResearchFeatureState):
-                    # The request's context is never stored; a run that
-                    # continues from storage continues without it.
-                    state.request_context = None
+                state = ChatFeatureState.model_validate(progress.feature_state)
+                for file in [
+                    *state.chat_files,
+                    *(file for cell in state.code_cells for file in cell.staged_files),
+                ]:
+                    save(file)
+                dumps.extend(
+                    save(cell.program.dump, unique=True) for cell in state.code_cells
+                )
+                # The request's context is never stored. A run that
+                # continues from storage continues without it.
+                state.request_context = None
                 progress.feature_state = _JSON_OBJECT.validate_python(
                     state.model_dump(mode="json")
                 )

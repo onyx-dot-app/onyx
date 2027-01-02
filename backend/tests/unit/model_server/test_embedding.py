@@ -64,9 +64,6 @@ def test_rope_prewarm_runs_again_only_for_a_longer_context() -> None:
     assert model.encode.call_count == 2
 
 
-# ---- Loading off the event loop ----
-
-
 def _slow_loader(
     delay_seconds: float,
     calls: list[str],
@@ -169,12 +166,8 @@ async def test_failed_load_is_retried_by_next_request() -> None:
     assert encoders._PENDING_MODEL_JOBS == {}
 
 
-# ---- embed_text / process_embed_request ----
-
-
 @pytest.mark.asyncio
 async def test_embed_text_no_model_name() -> None:
-    # Test that the function raises an error when no model name is provided
     with pytest.raises(
         ValueError,
         match="Model name must be provided to run embeddings",
@@ -209,11 +202,15 @@ async def test_embed_text_local_model() -> None:
 
 @pytest.mark.asyncio
 async def test_concurrent_embeddings() -> None:
+    requests = 5
+    # Breaks unless every encode runs at the same time as the others.
+    all_encoding = threading.Barrier(requests, timeout=10)
+
     def mock_encode(
         *args: Any,  # noqa: ARG001
         **kwargs: Any,  # noqa: ARG001
     ) -> List[List[float]]:
-        time.sleep(5)
+        all_encoding.wait()
         return [[0.1, 0.2, 0.3]]
 
     test_req = EmbedRequest(
@@ -232,22 +229,14 @@ async def test_concurrent_embeddings() -> None:
         reduced_dimension=None,
     )
 
-    # process_embed_request imports litellm on first use, which takes seconds.
-    # Import it before the clock starts so the test only measures the embeds.
-    import litellm.exceptions  # noqa: F401
-
     with patch("model_server.encoders.get_embedding_model") as mock_get_model:
         mock_model = MagicMock()
         mock_model.encode = mock_encode
         mock_get_model.return_value = mock_model
-        start_time = time.time()
 
-        tasks = [process_embed_request(test_req) for _ in range(5)]
-        await asyncio.gather(*tasks)
+        tasks = [process_embed_request(test_req) for _ in range(requests)]
+        responses = await asyncio.gather(*tasks)
 
-        end_time = time.time()
-
-        # 5 * 5 seconds = 25 seconds, this test ensures that the embeddings are at least yielding the thread
-        # However, the developer may still introduce unnecessary blocking above the mock and this test will
-        # still pass as long as it's less than (7 - 5) / 5 seconds
-        assert end_time - start_time < 7
+    assert [response.embeddings for response in responses] == [
+        [[0.1, 0.2, 0.3]]
+    ] * requests

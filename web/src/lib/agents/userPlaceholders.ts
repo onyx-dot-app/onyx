@@ -1,6 +1,8 @@
-// Catalog of `{{user.<key>}}` placeholders an agent author can insert into the
-// Instructions / Reminders prompts. At chat time the backend substitutes each
-// with the current user's IdP directory attribute (or basic identity).
+// Catalog of the `{{user.<key>}}` placeholders that agent and project
+// instructions can hold. Authors now name the user's details in plain words,
+// which the model reads from the user details block; saved placeholders keep
+// working. At chat time the backend substitutes each with the current user's
+// IdP directory attribute (or basic identity).
 // MUST stay in sync with the backend allow-list (enforced by
 // backend/tests/unit/onyx/prompts/test_prompt_utils.py):
 //   - onyx/prompts/prompt_utils.py `USER_PLACEHOLDER_KEYS`
@@ -11,7 +13,6 @@ export interface UserPlaceholder {
   label: string;
 }
 
-// Directory profile fields sourced from the IdP login snapshot.
 export const USER_DIRECTORY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "department", label: "Department" },
   { key: "job_title", label: "Job title" },
@@ -25,7 +26,6 @@ export const USER_DIRECTORY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "timezone", label: "Timezone" },
 ];
 
-// Basic identity fields sourced from the user record.
 export const USER_IDENTITY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "email", label: "Email" },
   { key: "name", label: "Name" },
@@ -36,8 +36,3 @@ export const USER_PLACEHOLDERS: UserPlaceholder[] = [
   ...USER_DIRECTORY_PLACEHOLDERS,
   ...USER_IDENTITY_PLACEHOLDERS,
 ];
-
-// The token inserted into the prompt for a given placeholder key.
-export function userPlaceholderToken(key: string): string {
-  return `{{user.${key}}}`;
-}

@@ -1,10 +1,18 @@
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
+import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
+import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
 import {
   CodeModeProgram,
   NestedCall,
   isGroupEndPacket,
+  packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
-import { PacketType } from "@/app/app/services/streamingModels";
+import {
+  type ExecEnd,
+  isFailedCustomToolDelta,
+  type Packet,
+  PacketType,
+} from "@/app/app/services/streamingModels";
 import type {
   TimelineEntry,
   TimelineEntryStatus,
@@ -78,15 +86,107 @@ export function groupStepsByTurn(steps: TransformedStep[]): TurnGroup[] {
     .map((step) => ({ turnIndex: step.turnIndex, steps: [step] }));
 }
 
-function chatStepStatus(step: TransformedStep): TimelineEntryStatus {
-  // An error packet fails a step, and so does Python output on stderr.
-  const failed = step.packets.some(
-    (packet) =>
-      packet.obj.type === PacketType.ERROR ||
-      (packet.obj.type === PacketType.PYTHON_TOOL_DELTA && !!packet.obj.stderr)
+/**
+ * A packet that shows its step failed. A failed step says so in its row
+ * (`RunStep`), so a new error packet only needs a case here.
+ */
+function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
+  const obj = packet.obj;
+  switch (obj.type) {
+    case PacketType.ERROR:
+      return true;
+    case PacketType.PYTHON_TOOL_DELTA:
+      return !!obj.stderr || isFailedExitCode(obj.exit_code);
+    case PacketType.EXEC_END:
+      return didExecFail(obj, interrupted);
+    case PacketType.APPLY_PATCH_END:
+    case PacketType.PUBLISH_FILES_END:
+      return obj.error !== null;
+    case PacketType.POSTGRES_TOOL_DOCUMENTS:
+      return obj.error != null;
+    // Auth, unreachable, blocked and HTTP errors of an external tool, and a
+    // call rejected without details.
+    case PacketType.CUSTOM_TOOL_DELTA:
+      return isFailedCustomToolDelta(obj);
+    default:
+      return false;
+  }
+}
+
+export function isFailedExitCode(exitCode: number | null | undefined): boolean {
+  return exitCode != null && exitCode !== 0;
+}
+
+/** Input that holds Ctrl+C, e.g. to stop a running dev server. */
+export function isInterruptInput(chars: string): boolean {
+  return chars.includes("\u0003");
+}
+
+export function isExpectedInterrupt(
+  end: ExecEnd | null,
+  sentInterrupt: boolean
+): boolean {
+  return (
+    sentInterrupt &&
+    end !== null &&
+    end.error === null &&
+    end.completion === "exited" &&
+    (end.exit_code === 130 || end.exit_code === -2)
   );
-  if (failed) return "error";
-  return step.packets.some(isGroupEndPacket) ? "done" : "streaming";
+}
+
+export function didExecFail(end: ExecEnd, sentInterrupt: boolean): boolean {
+  if (end.error !== null || end.completion === "deadline_exceeded") return true;
+  return (
+    end.completion !== "canceled" &&
+    !isExpectedInterrupt(end, sentInterrupt) &&
+    (isFailedExitCode(end.exit_code) || end.completion === "signaled")
+  );
+}
+
+/** The call sent Ctrl+C to a running process. */
+function sendsInterrupt(packets: Packet[]): boolean {
+  return packets.some(
+    (packet) =>
+      packet.obj.type === PacketType.WRITE_STDIN_START &&
+      isInterruptInput(packet.obj.chars)
+  );
+}
+
+function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
+  const interrupted = sendsInterrupt(packets);
+  const calls = packetsByCall(packets);
+  if (calls.length === 0) return "streaming";
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
+  );
+  // A page fetch that ended without opening any of its URLs failed too.
+  if (failed || constructCurrentFetchState(packets).failed) return "error";
+  return calls.every((call) => call.some(isGroupEndPacket))
+    ? "done"
+    : "streaming";
+}
+
+/**
+ * The status of a step's row, from the step's own packets. A step that never
+ * closed counts as done once the stream ends, or as stopped when the user
+ * stopped it.
+ */
+export function runStatus(
+  packets: Packet[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): TimelineEntryStatus {
+  const status = chatStepStatus(packets);
+  if (!stopPacketSeen) return status;
+  const closedByStop =
+    status === "done" &&
+    packets.some(
+      (packet) =>
+        packet.obj.type === PacketType.SECTION_END && packet.obj.synthetic
+    );
+  if (status !== "streaming" && !closedByStop) return status;
+  return userStopped ? "stopped" : "done";
 }
 
 /** A chat step as a timeline entry. */
@@ -95,7 +195,7 @@ export function toChatTimelineEntry(
 ): TimelineEntry<TransformedStep> {
   return {
     id: step.key,
-    status: chatStepStatus(step),
+    status: chatStepStatus(step.packets),
     groupId: null,
     payload: step,
   };
@@ -116,7 +216,8 @@ export interface CodeModeTimeline {
   steps: TransformedStep[];
   /** A program runs between tool calls: an observation runs it (see
    * CodeModeProgram.running) and none of its cell's calls is in flight. The
-   * program has no step of its own, so only the timeline header shows this. */
+   * running program has no step of its own, so only the timeline header
+   * shows this. */
   codeModeWorking: boolean;
 }
 
@@ -153,9 +254,40 @@ function callStep(
   return step;
 }
 
+function requestKey(packet: Packet): string | null {
+  switch (packet.obj.type) {
+    case PacketType.TOOL_APPROVAL_REQUEST:
+    case PacketType.TOOL_APPROVAL_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.approval_id}`;
+    case PacketType.TOOL_QUESTION_REQUEST:
+    case PacketType.TOOL_QUESTION_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.question_request_id}`;
+    default:
+      return null;
+  }
+}
+
+/** `call`, with the approval and question packets of `earlier` that it
+ *  lacks first. They take the placement of `call`'s report, so the step
+ *  reads them as packets of the same call. */
+function withRequestPackets(call: NestedCall, earlier: NestedCall): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
+  const has = new Set(call.packets.map(requestKey));
+  const missing = earlier.packets
+    .filter((packet) => {
+      const key = requestKey(packet);
+      return key !== null && !has.has(key);
+    })
+    .map((packet) => ({ ...packet, placement: first.placement }));
+  return missing.length === 0
+    ? call
+    : { ...call, packets: [...missing, ...call.packets] };
+}
+
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
- * becomes its own step, as a direct call would; the program itself has no
+ * becomes its own step, as a direct call would. The program itself has no
  * step. A call is its cell and sub_turn_index, as CodeModeRenderer in
  * backend/onyx/chat/renderer.py states: a later report replaces an earlier one
  * in place. A report of a running call
@@ -177,7 +309,6 @@ export function expandCodeModeSteps(
   const directTurns = new Map<number, number>();
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   let nextTurn = 0;
 
@@ -219,8 +350,16 @@ export function expandCodeModeSteps(
         call.complete ||
         call.packets.length >= slot.call.packets.length
       ) {
-        slot.call = call;
-        out[slot.index] = callStep(call, key, step.groupKey, slot.turnIndex);
+        // A later report of the call keeps the call's approval packets,
+        // which can arrive on the card of an earlier report.
+        const reported = withRequestPackets(call, slot.call);
+        slot.call = reported;
+        out[slot.index] = callStep(
+          reported,
+          key,
+          step.groupKey,
+          slot.turnIndex
+        );
       }
     }
   }
@@ -230,4 +369,37 @@ export function expandCodeModeSteps(
     slots.every((slot) => slot.cellKey !== cellKey || slot.call.complete)
   );
   return { steps: out, codeModeWorking };
+}
+
+/**
+ * Consecutive subagent spawns of a run as one step, which renders as one
+ * subagent card, as T3 Code groups them. Parallel calls can take their own
+ * turns, so the turn does not split them. A lone spawn keeps its own step.
+ */
+export function groupSpawnSteps(steps: TransformedStep[]): TransformedStep[] {
+  const grouped: TransformedStep[] = [];
+  let spawns: TransformedStep[] = [];
+  const flush = () => {
+    const [first] = spawns;
+    if (first && spawns.length > 1)
+      grouped.push({
+        ...first,
+        key: `${first.key}-agents`,
+        packets: spawns.flatMap((step) => step.packets),
+        nestedCalls: spawns.flatMap((step) => step.nestedCalls),
+        streamPackets: spawns.flatMap((step) => step.streamPackets),
+      });
+    else grouped.push(...spawns);
+    spawns = [];
+  };
+  for (const step of steps) {
+    if (step.packets.some(isSpawnPacket)) {
+      spawns.push(step);
+      continue;
+    }
+    flush();
+    grouped.push(step);
+  }
+  flush();
+  return grouped;
 }

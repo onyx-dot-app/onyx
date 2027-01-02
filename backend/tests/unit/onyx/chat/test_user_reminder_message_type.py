@@ -31,7 +31,7 @@ def mock_llm_config() -> LLMConfig:
     """Create a minimal LLMConfig for testing."""
     return LLMConfig(
         model_provider="openai",
-        model_name="gpt-4o-mini",
+        model_name="gpt-6-luna",
         temperature=0.7,
         api_key="test-key",
         api_base=None,
@@ -97,7 +97,6 @@ class TestUserReminderMessageType:
         )
 
         assert len(result) == 4
-        # Check the reminder message (last one)
         reminder_msg = result[3]
         assert isinstance(reminder_msg, UserMessage)
         assert isinstance(reminder_msg.content, str)
@@ -105,7 +104,6 @@ class TestUserReminderMessageType:
         assert reminder_msg.content.endswith(SYSTEM_REMINDER_TAG_CLOSE)
         assert "Remember to be concise." in reminder_msg.content
 
-        # Check that regular USER message is NOT wrapped
         user_msg = result[1]
         assert isinstance(user_msg, UserMessage)
         assert user_msg.content == "Hello!"  # No tags
@@ -192,9 +190,9 @@ class TestCodeBlockMarkdownFormatting:
         assert isinstance(msg.content, str)
         assert msg.content.startswith(CODE_BLOCK_MARKDOWN)
 
-    def test_gpt4o_does_not_prepend(self) -> None:
-        """Test that gpt-4o model does NOT prepend CODE_BLOCK_MARKDOWN."""
-        llm_config = _create_llm_config("gpt-4o")
+    def test_gpt6_luna_does_not_prepend(self) -> None:
+        """Test that gpt-6-luna model does NOT prepend CODE_BLOCK_MARKDOWN."""
+        llm_config = _create_llm_config("gpt-6-luna")
         history = [
             CanonicalSystemMessage(
                 content="You are a helpful assistant.",
@@ -211,7 +209,6 @@ class TestCodeBlockMarkdownFormatting:
         msg = result[0]
         assert isinstance(msg, SystemMessage)
         assert isinstance(msg.content, str)
-        # Should NOT have the prefix
         assert msg.content == "You are a helpful assistant."
         assert not msg.content.startswith(CODE_BLOCK_MARKDOWN)
 

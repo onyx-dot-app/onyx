@@ -3,19 +3,23 @@ variable "BASE_IMAGE_REGISTRY" {
 }
 
 variable "NODE_IMAGE" {
-  default = "library/node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0"
+  default = "library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6"
 }
 
 variable "PYTHON_IMAGE" {
-  default = "library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90"
+  default = "library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
 }
 
 variable "UV_IMAGE" {
   default = "ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85"
 }
 
+variable "GO_IMAGE" {
+  default = "library/golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa"
+}
+
 variable "NPM_VERSION" {
-  default = "11.17.0"
+  default = "11.21.3"
 }
 
 variable "AGENT_BROWSER_VERSION" {
@@ -69,6 +73,7 @@ target "runtime" {
     NODE_IMAGE            = "${BASE_IMAGE_REGISTRY}/${NODE_IMAGE}"
     PYTHON_IMAGE          = "${BASE_IMAGE_REGISTRY}/${PYTHON_IMAGE}"
     UV_IMAGE              = UV_IMAGE
+    GO_IMAGE              = "${BASE_IMAGE_REGISTRY}/${GO_IMAGE}"
     NPM_VERSION           = NPM_VERSION
     AGENT_BROWSER_VERSION = AGENT_BROWSER_VERSION
     PPTXGENJS_VERSION      = PPTXGENJS_VERSION
@@ -77,5 +82,27 @@ target "runtime" {
     TABLER_VERSION        = TABLER_VERSION
     GH_CLI_VERSION        = GH_CLI_VERSION
     IMAGE_VERSION         = IMAGE_VERSION
+  }
+}
+
+target "os" {
+  inherits = ["runtime"]
+  target   = "audit"
+  tags     = ["onyx-sandbox-os:audit"]
+}
+
+target "container" {
+  inherits = ["runtime"]
+  target   = "container"
+  tags     = ["${REGISTRY_IMAGE}:${TAG}-container"]
+}
+
+target "firecracker" {
+  context    = "deployment/craft-fc"
+  dockerfile = "Dockerfile.artifacts"
+  target     = "artifacts"
+  platforms  = ["linux/amd64"]
+  args = {
+    BASE_IMAGE_REGISTRY = BASE_IMAGE_REGISTRY
   }
 }

@@ -135,8 +135,6 @@ func (b *Baseline) Save(path string, kind Kind) error {
 	return nil
 }
 
-// floorPercent rounds a percentage down to a multiple of step. A step of zero
-// or below 0.1 rounds down to one decimal place.
 func floorPercent(percent, step float64) float64 {
 	if step < 0.1 {
 		step = 0.1

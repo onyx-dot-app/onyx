@@ -9,7 +9,7 @@ MinIO plays for the S3 backend tests):
 (--skipApiVersionCheck covers the window where the azure-storage-blob SDK
 speaks a service API version newer than the published Azurite image.)
 
-Skips cleanly when no Azurite endpoint is reachable.
+Skips when no Azurite endpoint is reachable, but fails in CI.
 """
 
 import hashlib
@@ -36,12 +36,12 @@ from onyx.file_store.file_store import (
 )
 from onyx.file_store.models import PresignedRequest, PresignedUpload
 from onyx.utils.logger import setup_logger
+from tests.utils.skip_or_fail import skip_or_fail
 
 logger = setup_logger()
 
 TEST_CONTAINER_NAME = "onyx-file-store-tests"
 
-# Azurite's well-known development-storage account.
 AZURITE_ACCOUNT_NAME = "devstoreaccount1"
 AZURITE_ACCOUNT_KEY = (
     "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/"
@@ -77,11 +77,13 @@ def _azurite_reachable() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(
-    not _azurite_reachable(),
-    reason="Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
-    "the mcr.microsoft.com/azure-storage/azurite container)",
-)
+@pytest.fixture(scope="module", autouse=True)
+def azurite() -> None:
+    if not _azurite_reachable():
+        skip_or_fail(
+            "Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
+            "the mcr.microsoft.com/azure-storage/azurite container)"
+        )
 
 
 def _make_store(azure_prefix: str) -> AzureBlobBackedFileStore:
@@ -103,7 +105,6 @@ def file_store(
 
     yield store
 
-    # Remove all blobs written under this test's unique prefix.
     try:
         client = store._get_blob_service_client()
         container_client = client.get_container_client(TEST_CONTAINER_NAME)

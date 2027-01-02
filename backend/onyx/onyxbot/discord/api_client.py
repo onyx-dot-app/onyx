@@ -123,7 +123,6 @@ class OnyxAPIClient:
 
         url = f"{self._base_url}/chat/send-chat-message"
 
-        # Build request payload
         request = SendMessageRequest(
             message=message,
             stream=False,
@@ -133,7 +132,6 @@ class OnyxAPIClient:
             ),
         )
 
-        # Build headers
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
@@ -173,7 +171,6 @@ class OnyxAPIClient:
                         status_code=response.status,
                     )
 
-                # Parse successful response
                 data = await response.json()
                 response_obj = ChatFullResponse.model_validate(data)
 

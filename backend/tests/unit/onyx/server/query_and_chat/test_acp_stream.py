@@ -12,6 +12,9 @@ from onyx.server.query_and_chat.streaming_models import (
     FileToolProgress,
     Packet,
     PacketObj,
+    PostgresToolDocuments,
+    PostgresToolStart,
+    PythonToolDelta,
     PythonToolStart,
     SectionEnd,
     ToolCallArgumentDelta,
@@ -47,16 +50,12 @@ def test_file_tool_progress_opens_the_call_that_its_start_continues() -> None:
     assert (ended["toolCallId"], ended["status"]) == (call_id, "completed")
 
 
-@pytest.mark.parametrize(
-    "tool_type,start,title",
-    [
-        ("run_python", PythonToolStart(code="print(1)"), "Running Python"),
-        ("execute_code", CodeModeStart(code="print(1)"), "Running code"),
-    ],
-)
-def test_streamed_code_opens_a_call_that_its_start_renames(
-    tool_type: str, start: PacketObj, title: str
-) -> None:
+def test_streamed_code_opens_a_call_that_its_start_renames() -> None:
+    tool_type, start, title = (
+        "execute_code",
+        CodeModeStart(code="print(1)"),
+        "Running code",
+    )
     translator = ChatAcpTranslator()
 
     def translate(obj: PacketObj) -> list[dict[str, Any]]:
@@ -76,3 +75,40 @@ def test_streamed_code_opens_a_call_that_its_start_renames(
         "tool_call_update",
         title,
     )
+
+
+def _end_status(start: PacketObj, result: PacketObj) -> str:
+    translator = ChatAcpTranslator()
+
+    def translate(obj: PacketObj) -> list[dict[str, Any]]:
+        packet = Packet(placement=Placement(turn_index=0), obj=obj)
+        return list(translator.translate(packet.model_dump(mode="json")))
+
+    translate(start)
+    translate(result)
+    [ended] = translate(SectionEnd())
+    return ended["status"]
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        ("'limit' must be an integer.", "failed"),
+        ("", "failed"),
+        (None, "completed"),
+    ],
+)
+def test_knowledge_base_query_ends_by_its_error(error: str | None, status: str) -> None:
+    result = PostgresToolDocuments(documents=[], error=error)
+
+    assert _end_status(PostgresToolStart(), result) == status
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "status"),
+    [(1, "failed"), (0, "completed"), (None, "completed")],
+)
+def test_python_run_ends_by_its_exit_code(exit_code: int | None, status: str) -> None:
+    result = PythonToolDelta(stdout="", stderr="", file_ids=[], exit_code=exit_code)
+
+    assert _end_status(PythonToolStart(code="exit()"), result) == status

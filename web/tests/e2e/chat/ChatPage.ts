@@ -5,9 +5,19 @@
  * individual tests remain declarative.
  */
 
-import { type Page, type Locator, expect } from "@playwright/test";
+import { onScreen } from "@tests/e2e/utils/locators";
+import {
+  type Download,
+  type Page,
+  type Locator,
+  expect,
+} from "@playwright/test";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import { ShareChatDialog } from "@tests/e2e/pages/ShareChatDialog";
 import { InputBar } from "@tests/e2e/chat/InputBar";
+
+/** Set on an element to tell later whether React kept it or mounted a new one. */
+const KEPT_ELEMENT_MARK = "data-e2e-kept";
 
 interface SavedChatMessage {
   message_type: string;
@@ -31,20 +41,29 @@ export class ChatPage {
   readonly page: Page;
   readonly inputBar: InputBar;
 
-  // Layout containers
   readonly container: Locator;
   readonly scrollContainer: Locator;
+  readonly composerRow: Locator;
 
   // Message collections. Only messages near the viewport are mounted, so
   // these hold the rendered ones, not the whole chat.
   readonly humanMessages: Locator;
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
-  readonly agentResultsDividers: Locator;
+  readonly agentResultsFollowUps: Locator;
+  /** The cards that open a subagent. A card becomes a button, a new element,
+   * once the chat lists its agent. */
+  readonly subagentCards: Locator;
+  /** The chat's activity menu, which opens when agents start. */
+  readonly activityPanel: Locator;
+  /** One Stop button per live agent in the activity menu. */
+  readonly stopAgentButtons: Locator;
   /** One row per message; far from the viewport, an empty placeholder. */
   readonly messageRows: Locator;
   readonly scrollToBottomButton: Locator;
   readonly usageLimitBanner: Locator;
+  /** Shows above the composer while a sent message is edited there. */
+  readonly editMessageBanner: Locator;
   readonly errorBanners: Locator;
   /** The toggle at the header's end that opens and closes the right panel. */
   readonly rightPanelToggle: Locator;
@@ -52,7 +71,6 @@ export class ChatPage {
   /** A file tab's Download button, in the right panel's URL bar. */
   readonly rightPanelDownload: Locator;
 
-  // Model picker: the "Add Model" button, then one pill per selected model
   readonly modelSelector: Locator;
   /** A pill opens its switch list, where a row replaces that model. */
   readonly modelPills: Locator;
@@ -63,38 +81,55 @@ export class ChatPage {
   readonly selectedModelOptions: Locator;
   readonly unselectedModelOptions: Locator;
 
+  readonly shareMenuButton: Locator;
+  readonly shareMenu: Locator;
+  readonly shareDialog: ShareChatDialog;
+
   constructor(page: Page) {
     this.page = page;
     this.inputBar = new InputBar(page);
     this.container = page.locator("[data-main-container]");
     this.scrollContainer = page.getByTestId("chat-scroll-container");
+    this.composerRow = page.getByTestId("app-composer-row");
     this.humanMessages = page.locator("#onyx-human-message");
     this.humanMessageBubbles = page.getByTestId("human-message-bubble");
     this.aiMessages = page.getByTestId("onyx-ai-message");
-    this.agentResultsDividers = this.scrollContainer.getByText(
-      "Subagent results received",
-      { exact: true }
+    this.agentResultsFollowUps = this.scrollContainer.locator(
+      "[data-agent-results]"
     );
+    this.subagentCards = page.locator("button[data-subagent-card]");
+    this.activityPanel = page.getByRole("menu", { name: "Activity" });
+    this.stopAgentButtons = this.activityPanel.getByRole("button", {
+      name: /^Stop /,
+    });
     this.messageRows = this.scrollContainer.locator('[id^="message-"]');
     this.scrollToBottomButton = page.getByRole("button", {
       name: "Scroll to bottom",
     });
-    this.usageLimitBanner = page.getByText(/you've reached the usage budget/i);
+    this.usageLimitBanner = onScreen(
+      page.getByText(/you've reached the usage budget/i)
+    );
     this.errorBanners = page.getByTestId("chat-error-banner");
+    this.editMessageBanner = page.getByTestId("edit-message-banner");
     this.rightPanelToggle = page.getByRole("button", {
       name: "Toggle panel",
     });
     this.publishedFilesPanel = page.getByRole("complementary", {
       name: "Files",
     });
-    this.rightPanelDownload = this.publishedFilesPanel.getByRole("button", {
-      name: "Download file",
+    this.rightPanelDownload = this.publishedFilesPanel.getByRole("link", {
+      name: "Download",
+      exact: true,
     });
     this.modelSelector = page.getByTestId("model-selector");
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
-    this.modelPopover = page.getByRole("dialog");
+    // The listbox keeps its name in every view; the search field is gone in
+    // the settings view.
+    this.modelPopover = page.locator(".opal-dropdown").filter({
+      has: page.getByRole("listbox", { name: "Search models..." }),
+    });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
     this.modelOptions = this.modelPopover.locator("[data-interactive-state]");
@@ -104,6 +139,9 @@ export class ChatPage {
     this.unselectedModelOptions = this.modelPopover.locator(
       '[data-interactive-state="empty"]'
     );
+    this.shareMenuButton = page.getByTestId("share-chat-button");
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
+    this.shareDialog = new ShareChatDialog(page);
   }
 
   humanMessage(index = 0): Locator {
@@ -112,6 +150,82 @@ export class ChatPage {
 
   aiMessage(index = 0): Locator {
     return this.aiMessages.nth(index);
+  }
+
+  /** The Onyx logo of the empty chat's welcome screen. */
+  get onyxWelcome(): Locator {
+    return this.page.getByTestId("onyx-logo");
+  }
+
+  /** The agent name of an agent's welcome screen. */
+  get agentWelcome(): Locator {
+    return this.page.getByTestId("agent-name-display");
+  }
+
+  /** The agent crumb of the chat title: the chat's agent. */
+  get titleAgent(): Locator {
+    return this.page.getByTestId("chat-title-agent");
+  }
+
+  /** The answers of the agents that questions named with `@`. */
+  get mentionAnswers(): Locator {
+    return this.scrollContainer.getByTestId("mention-answer");
+  }
+
+  starterPrompt(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  answerAgent(index = 0): Locator {
+    return this.messageRows
+      .filter({ has: this.aiMessages })
+      .nth(index)
+      .getByTestId("answer-agent");
+  }
+
+  private firstRunStep(): Locator {
+    return this.messageRows.last().locator("[data-run-step-id]").first();
+  }
+
+  /** Marks the first step card of the latest reply. */
+  async markFirstRunStep(): Promise<void> {
+    const step = this.firstRunStep();
+    await expect(step).toBeVisible();
+    await step.evaluate(
+      (element, mark) => element.setAttribute(mark, ""),
+      KEPT_ELEMENT_MARK
+    );
+  }
+
+  /** The rendered avatar image of agent `agentId`. */
+  agentAvatarImage(agentId: number): Locator {
+    return this.page
+      .locator(`img[src^="/api/persona/${agentId}/avatar"]`)
+      .first();
+  }
+
+  /** The frame around agent `agentId`'s avatar image, for a screenshot. */
+  agentAvatarFrame(agentId: number): Locator {
+    return this.agentAvatarImage(agentId).locator("..");
+  }
+
+  /** The first step card of the latest reply is the element that
+   * `markFirstRunStep` marked: the reply did not mount it again. */
+  async expectFirstRunStepKept(): Promise<void> {
+    await expect(this.firstRunStep()).toHaveAttribute(KEPT_ELEMENT_MARK, "");
+  }
+
+  /** Each step of the latest reply shows once. */
+  async expectRunStepsShownOnce(): Promise<void> {
+    const steps = this.messageRows.last().locator("[data-run-step-id]");
+    await expect
+      .poll(async () => {
+        const ids = await steps.evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("data-run-step-id"))
+        );
+        return ids.length > 0 && new Set(ids).size === ids.length;
+      })
+      .toBe(true);
   }
 
   /** Images a tool generated for an AI message, shown at the top of its answer. */
@@ -210,62 +324,6 @@ export class ChatPage {
     await expect(this.rightPanelDownload).toBeVisible();
   }
 
-  /**
-   * Opens a reply card's PowerPoint deck in the right panel and checks its
-   * slides: the first shows `firstSlideText`, and the arrows step through
-   * the rest.
-   */
-  async expectPptxPreview(
-    title: string,
-    slideCount: number,
-    firstSlideText: string
-  ): Promise<void> {
-    await this.publishedFileCard(title).click();
-    const preview = this.publishedFilePreview(title);
-    const controls = preview.getByRole("toolbar", {
-      name: "Presentation controls",
-    });
-    await expect(controls).toContainText(`Slide 1 of ${slideCount}`);
-    await expect(
-      preview.getByRole("region", { name: `Slide 1 of ${slideCount}` })
-    ).toContainText(firstSlideText);
-    await expect(
-      preview
-        .getByRole("toolbar", { name: "Slides" })
-        .getByRole("button", { name: /^Slide \d+ of/ })
-    ).toHaveCount(slideCount);
-    for (let slide = 2; slide <= slideCount; slide++) {
-      await controls.getByRole("button", { name: "Next slide" }).click();
-      await expect(controls).toContainText(`Slide ${slide} of ${slideCount}`);
-    }
-    await expect(this.rightPanelDownload).toBeVisible();
-  }
-
-  /**
-   * Opens a reply card's Word file in the right panel and checks that its
-   * first page fits the panel's width. The page scale settles after the
-   * pages insert, so the width is read again on each try.
-   */
-  async expectDocxPreviewFitsPanel(title: string): Promise<void> {
-    await this.publishedFileCard(title).click();
-    const preview = this.publishedFilePreview(title);
-    const firstPage = preview.locator("section.docx").first();
-    await expect(firstPage).toBeVisible();
-    await expect
-      .poll(async () => {
-        const [previewBox, pageBox] = await Promise.all([
-          preview.boundingBox(),
-          firstPage.boundingBox(),
-        ]);
-        return (
-          previewBox !== null &&
-          pageBox !== null &&
-          pageBox.width <= previewBox.width
-        );
-      })
-      .toBe(true);
-  }
-
   /** Checks that the right panel's resize handle is the top element at its center. */
   async expectResizeHandleOnTop(): Promise<void> {
     const handle = this.rightPanelResizeHandle();
@@ -282,9 +340,119 @@ export class ChatPage {
       .toBe("separator");
   }
 
+  /** The Sources tab's list in the right panel. */
+  sourcesPanel(): Locator {
+    return this.page.getByRole("tabpanel", { name: "Sources" });
+  }
+
+  /** An answer's regenerate button. It shows where the answer has a question to resend. */
+  regenerateButton(index = 0): Locator {
+    return this.aiMessage(index).getByTestId("AgentMessage/regenerate");
+  }
+
+  /** Regenerates an answer with the model selected in the input bar. */
+  async regenerateAnswer(index = 0): Promise<void> {
+    await this.aiMessage(index).hover();
+    await this.regenerateButton(index).click();
+  }
+
+  /** Opens an answer's sources in the right panel from its toolbar. */
+  async openSources(index = 0): Promise<void> {
+    await this.aiMessage(index)
+      .getByTestId("AgentMessage/footer")
+      .getByRole("button", { name: "Sources" })
+      .click();
+  }
+
+  /** Opens a row of the Sources list, by its title. */
+  async openSource(title: string): Promise<void> {
+    await this.sourcesPanel().getByRole("button", { name: title }).click();
+  }
+
   /** A tab of the right panel's tab strip, by its label. */
   rightPanelTab(label: string): Locator {
     return this.page.getByRole("tab", { name: label, exact: true });
+  }
+
+  rightPanelTabStrip(): Locator {
+    return this.page.getByRole("tablist", { name: "Output tabs" });
+  }
+
+  /** Checks the right panel's tabs, in order, by name. */
+  async expectRightPanelTabs(labels: string[]): Promise<void> {
+    await expect(this.rightPanelTabStrip().getByRole("tab")).toHaveText(labels);
+  }
+
+  /** The tab strip's scroll offset, in pixels. */
+  async rightPanelTabsScrollLeft(): Promise<number> {
+    return this.rightPanelTabStrip().evaluate((strip) => strip.scrollLeft);
+  }
+
+  /** Sends one touch, from `from` through `to`, with Chrome's input events. */
+  private async touchDrag(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    whileHeld?: () => Promise<void>
+  ): Promise<void> {
+    const cdp = await this.page.context().newCDPSession(this.page);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [from],
+    });
+    await whileHeld?.();
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [
+          {
+            x: from.x + ((to.x - from.x) * step) / 10,
+            y: from.y + ((to.y - from.y) * step) / 10,
+          },
+        ],
+      });
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await cdp.detach();
+  }
+
+  private async center(locator: Locator): Promise<{ x: number; y: number }> {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("The element has no box");
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  /** Swipes a finger across the tab strip, `distance` pixels to the right. */
+  async swipeRightPanelTabs(distance: number): Promise<void> {
+    const from = await this.center(this.rightPanelTabStrip());
+    await this.touchDrag(from, { x: from.x + distance, y: from.y });
+  }
+
+  /** Presses and holds a tab until it lifts, then drags it onto `target`. */
+  async holdAndDragRightPanelTab(label: string, target: string): Promise<void> {
+    const tab = this.rightPanelTab(label);
+    await this.touchDrag(
+      await this.center(tab),
+      await this.center(this.rightPanelTab(target)),
+      () =>
+        expect(
+          this.rightPanelTabStrip().locator('[role="presentation"]', {
+            has: tab,
+          })
+        ).toHaveClass(/shadow-md/)
+    );
+  }
+
+  /** Drags a tab onto `target` with the mouse. */
+  async mouseDragRightPanelTab(label: string, target: string): Promise<void> {
+    const from = await this.center(this.rightPanelTab(label));
+    const to = await this.center(this.rightPanelTab(target));
+    await this.page.mouse.move(from.x, from.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(to.x, to.y, { steps: 10 });
+    await this.page.mouse.up();
   }
 
   /**
@@ -347,7 +515,6 @@ export class ChatPage {
     const width = await this.rightPanelWidth();
     const viewport = this.page.viewportSize();
     if (!viewport) throw new Error("The page has no viewport");
-    // The panel slides open: drag once its edge is in place
     await expect
       .poll(async () => (await handle.boundingBox())?.x ?? Infinity)
       .toBeLessThan(viewport.width - width + 2);
@@ -401,10 +568,9 @@ export class ChatPage {
     once = false
   ): Promise<PanelFrame[]> {
     await this.page.evaluate((once) => {
-      const panel = document.querySelector(
-        'aside[aria-label="Files"]'
-      )?.parentElement;
-      // The panel's reserve, the app chrome's right panel slot, its row
+      // The panel holds its content in a box of the content's full width.
+      const panel = document.querySelector('aside[aria-label="Files"]')
+        ?.parentElement?.parentElement;
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -471,7 +637,9 @@ export class ChatPage {
 
   /** The tiles of the right panel's Files list, from the top. */
   publishedFilesPanelCards(): Locator {
-    return this.publishedFilesPanel.getByRole("button", { name: /^Open / });
+    return this.publishedFilesPanel
+      .getByRole("tabpanel", { name: "Files" })
+      .getByRole("button", { name: /^Open / });
   }
 
   /** Checks a tile of the Files list: the name it shows. */
@@ -524,38 +692,128 @@ export class ChatPage {
     return this.aiMessage(index).getByText(text, { exact: true });
   }
 
+  /** Clicks an artifact link, named `name`, in the answer at `index`. */
+  async clickArtifactLink(name: string, index = 0): Promise<void> {
+    await this.aiMessage(index).getByRole("link", { name }).click();
+  }
+
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
   async goto(sessionId?: string, { skills = false } = {}): Promise<void> {
     await this.page.goto(sessionId ? `/app?chatId=${sessionId}` : "/app");
     await this.inputBar.textbox.waitFor({ state: "visible", timeout: 15000 });
     if (skills) await this.waitForChatSkills();
   }
 
+  async goBackToSession(sessionId: string): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
+  }
+
+  /** Shares the open chat with the organization and opens its shared view,
+   *  where the viewer only reads the chat. */
+  async openSharedView(): Promise<void> {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat is open");
+    const shared = await this.page.request.patch(
+      `/api/chat/chat-session/${sessionId}`,
+      { data: { sharing_status: "public" } }
+    );
+    expect(shared.ok()).toBe(true);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
+  }
+
   /** Opens a new chat with an agent and waits until the chat uses it. A
    * message sent sooner goes to the default agent. */
   async gotoAgent(agentId: number, name: string): Promise<void> {
     await this.page.goto(`/app?agentId=${agentId}`);
-    await expect(this.page.getByTestId("agent-name-display")).toContainText(
-      name
-    );
+    await expect(this.agentWelcome).toContainText(name);
   }
 
   /** With `skills`, also waits until the composer has the user's chat
-   * skills, so that `@` opens the picker at once. */
+   * skills, so that `/` opens the picker at once. */
+  private get activityButton(): Locator {
+    return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
+  /** Clicks the Activity button. The button leaves when the chat has no more
+   * activity, so the click ends early and the caller's retry looks again. */
+  private async clickActivityButton(): Promise<void> {
+    await this.activityButton.click({ timeout: 2000 });
+  }
+
+  /** Opens the activity menu when its button shows and it is closed. The
+   * menu also opens by itself, so a caller retries around this. */
+  private async showActivityMenu(): Promise<void> {
+    if (
+      (await this.activityButton.isVisible()) &&
+      !(await this.activityPanel.isVisible())
+    )
+      await this.clickActivityButton();
+  }
+
+  /** Closes the activity menu. Open, it covers the top messages of the
+   * chat, and their buttons take no click. */
+  async hideActivityMenu(): Promise<void> {
+    await expect(async () => {
+      if (await this.activityPanel.isVisible())
+        await this.clickActivityButton();
+      await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The activity menu lists a live agent. A press outside closes the
+   * menu, so this opens it first. */
+  async expectLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons.first()).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The chat has no live agent. A closed menu shows no agent at all, so
+   * this reads the open menu, or a chat with no Activity button. */
+  async expectNoLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      // The menu can open by itself just before the click, which then
+      // closes it.
+      if (await this.activityButton.isVisible())
+        await expect(this.activityPanel).toBeVisible({ timeout: 2000 });
+      await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** Stops one live agent, by its name, from the activity menu. */
+  async stopAgent(name: string): Promise<void> {
+    await this.activityPanel.getByText(name, { exact: true }).hover();
+    await this.activityPanel
+      .getByRole("button", { name: `Stop ${name}`, exact: true })
+      .click();
+  }
+
   async reload({ skills = false } = {}): Promise<void> {
     await this.page.reload();
     await this.inputBar.textbox.waitFor({ state: "visible", timeout: 15000 });
     if (skills) await this.waitForChatSkills();
   }
 
-  /** The picker reads the skills only on input, so `@` is typed again until
-   * it opens. The input is left empty. */
+  /** The picker reads the skills only on input, so `/` is typed again until
+   * it shows a skill. Integrations alone can open it first. The input is left
+   * empty. */
   private async waitForChatSkills(): Promise<void> {
     await expect(async () => {
       await this.inputBar.clear();
-      await this.inputBar.typeText("@");
-      await expect(this.inputBar.skillPicker).toBeVisible({ timeout: 1000 });
+      await this.inputBar.typeText("/");
+      await expect(
+        this.inputBar.skillPicker
+          .locator('[data-testid^="skill-picker-row-"]')
+          .first()
+      ).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 15000 });
     await this.inputBar.clear();
     await expect(this.inputBar.skillPicker).toBeHidden();
@@ -608,14 +866,23 @@ export class ChatPage {
     await expectElementScreenshot(this.container, { name: `${name}-bottom` });
   }
 
-  // ---------------------------------------------------------------------------
-  // Message assertions
-  // ---------------------------------------------------------------------------
-
   async expectAnswerParagraph(text: string): Promise<void> {
     await expect(
       this.scrollContainer.getByText(text, { exact: true })
     ).toHaveCount(1);
+  }
+
+  /** Assert the font the answer text of an AI message renders in. */
+  async expectAnswerFont(family: RegExp, index = 0): Promise<void> {
+    await expect(
+      this.aiMessage(index).locator(".response-text").first()
+    ).toHaveCSS("font-family", family);
+  }
+
+  async expectAnswerLetterSpacing(spacing: string, index = 0): Promise<void> {
+    await expect(
+      this.aiMessage(index).locator(".response-text").first()
+    ).toHaveCSS("letter-spacing", spacing);
   }
 
   async expectAnswerHeading(text: string): Promise<void> {
@@ -624,8 +891,16 @@ export class ChatPage {
     ).toHaveCount(1);
   }
 
+  /** The answer's markdown tables: a code block's lines are a table too,
+   * without column headers. */
+  private answerTables() {
+    return this.aiMessage()
+      .getByRole("table")
+      .filter({ has: this.page.getByRole("columnheader") });
+  }
+
   async expectAnswerTable(headers: string[], rows: number): Promise<void> {
-    const table = this.aiMessage().getByRole("table");
+    const table = this.answerTables();
     await expect(table.getByRole("columnheader")).toHaveText(headers);
     await expect(table.getByRole("row")).toHaveCount(rows);
   }
@@ -636,8 +911,7 @@ export class ChatPage {
    * answer, and whether the table's last cell wraps onto several lines.
    */
   private answerTableLayout(index: number) {
-    return this.aiMessage()
-      .getByRole("table")
+    return this.answerTables()
       .nth(index)
       .evaluate((table) => {
         const scroller = table.parentElement!;
@@ -715,6 +989,77 @@ export class ChatPage {
     return html;
   }
 
+  /** The id of the open chat session, read from the URL. */
+  currentSessionId(): string {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat session is open");
+    return sessionId;
+  }
+
+  /**
+   * The composer follows the chat column: 45rem (720px) at reading width, and
+   * the 80rem (1280px) wide cap less its 2rem (32px) gutter when wide,
+   * centered in the conversation. Needs a window wider than the wide cap.
+   */
+  async expectChatColumnWidth(width: "reading" | "wide"): Promise<void> {
+    // NaN (no box yet) fails every comparison, so the polls keep waiting.
+    const composerWidth = expect.poll(
+      async () =>
+        (await this.inputBar.container.boundingBox())?.width ?? Number.NaN
+    );
+    if (width === "reading") {
+      await composerWidth.toBeLessThanOrEqual(720);
+      return;
+    }
+    await composerWidth.toBeGreaterThan(1200);
+    await composerWidth.toBeLessThanOrEqual(1248);
+    await expect
+      .poll(async () => {
+        const composer = await this.inputBar.container.boundingBox();
+        const conversation = await this.scrollContainer.boundingBox();
+        if (!composer || !conversation) return Number.NaN;
+        return Math.abs(
+          composer.x +
+            composer.width / 2 -
+            (conversation.x + conversation.width / 2)
+        );
+      })
+      .toBeLessThanOrEqual(16);
+  }
+
+  /**
+   * At the end of the chat, the conversation reaches past the composer's
+   * bottom, so its scrollbar spans the page, while the latest turn ends above
+   * the composer.
+   */
+  async expectConversationUnderComposer(): Promise<void> {
+    await expect
+      .poll(async () => {
+        const conversation = await this.scrollContainer.boundingBox();
+        const composer = await this.composerRow.boundingBox();
+        const turn = await this.scrollContainer
+          .locator("[data-chat-turn]")
+          .last()
+          .boundingBox();
+        if (!conversation || !composer || !turn) return false;
+        return (
+          conversation.y + conversation.height >=
+            composer.y + composer.height && turn.y + turn.height <= composer.y
+        );
+      })
+      .toBe(true);
+  }
+
+  /** The gap from the share button to the panel toggle, or to the open panel. */
+  async shareButtonEndGap(panelOpen: boolean): Promise<number> {
+    const share = await this.shareMenuButton.boundingBox();
+    const end = await (
+      panelOpen ? this.publishedFilesPanel : this.rightPanelToggle
+    ).boundingBox();
+    if (!share || !end) return Number.NaN;
+    return end.x - (share.x + share.width);
+  }
+
   async expectCopyButton(): Promise<void> {
     await expect(
       this.aiMessage().getByTestId("AgentMessage/copy-button")
@@ -722,7 +1067,9 @@ export class ChatPage {
   }
 
   async expectAnswerCode(text: string): Promise<void> {
-    await expect(this.aiMessage().getByRole("code")).toContainText(text);
+    await expect(
+      this.aiMessage().getByTestId("answer-code-block")
+    ).toContainText(text);
   }
 
   /** Inline citations must fit the text line: no taller than its line height. */
@@ -758,7 +1105,7 @@ export class ChatPage {
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
     await expect(
-      failedRow.getByRole("button", { name: "Regenerate", exact: true })
+      failedRow.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(canRegenerate ? 1 : 0);
   }
 
@@ -814,26 +1161,49 @@ export class ChatPage {
 
   async expectCompleteAnswers(count: number): Promise<void> {
     await expect(this.aiMessages).toHaveCount(count);
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-accepts-send",
+      "true"
+    );
     await expect(this.inputBar.sendButton).toBeDisabled();
   }
 
   /** Opens the run card and checks one completed step of the tool that
    * shows `output`. The step's body is a code panel with the request and
    * the response, so the output is matched as text. */
-  async expectCustomToolResult(name: string, output: string): Promise<void> {
-    // A run card folds by a button named for its step count.
+  async expectCustomToolResult(
+    name: string,
+    output: string | readonly string[]
+  ): Promise<void> {
+    // A long run folds its steps into a card whose button is named for the
+    // step count; a short run shows each step as its own card.
     const fold = this.scrollContainer
       .getByRole("button", { name: /^\d+ steps?$/ })
       .first();
-    if ((await fold.getAttribute("aria-expanded")) === "false") {
+    if (
+      (await fold.count()) > 0 &&
+      (await fold.getAttribute("aria-expanded")) === "false"
+    ) {
       await fold.click();
     }
-    const status = this.scrollContainer.getByText(`${name} completed`, {
-      exact: true,
-    });
+    // A step of an integration names it after the tool: "Executed x in Y".
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const status = this.scrollContainer
+      .getByText(new RegExp(`^Executed ${escaped}( in .+)?$`))
+      .first();
     await expect(status).toBeVisible();
     await status.click();
-    await expect(this.scrollContainer.getByText(output).first()).toBeVisible();
+    if (typeof output === "string") {
+      await expect(
+        this.scrollContainer.getByText(output).first()
+      ).toBeVisible();
+      return;
+    }
+    for (const field of output) {
+      await expect(
+        this.scrollContainer.getByText(field, { exact: true }).first()
+      ).toBeVisible();
+    }
   }
 
   async startIncognito(): Promise<void> {
@@ -843,11 +1213,34 @@ export class ChatPage {
     await expect(this.page.getByTestId("incognito-intro")).toBeVisible();
   }
 
+  async openShareMenu(): Promise<void> {
+    await this.shareMenuButton.click();
+    await expect(this.shareMenu).toBeVisible();
+  }
+
+  async openShareModal(): Promise<void> {
+    await this.openShareMenu();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
+    await expect(this.shareDialog.dialog).toBeVisible();
+  }
+
+  /** Picks an export row of the share menu and returns the download. */
+  async exportFromShareMenu(
+    format: "Markdown" | "Plain Text"
+  ): Promise<Download> {
+    await this.openShareMenu();
+    const download = this.page.waitForEvent("download");
+    await this.shareMenu
+      .getByRole("menuitem", { name: `Export as ${format}` })
+      .click();
+    return download;
+  }
+
   async expectIncognito(): Promise<void> {
     await expect(this.page.getByTestId("incognito-chat-pill")).toBeVisible();
-    await expect(
-      this.page.getByRole("button", { name: "share-chat-button" })
-    ).toHaveCount(0);
+    await expect(this.shareMenuButton).toHaveCount(0);
     await expect(this.page.getByTestId("AgentMessage/like-button")).toHaveCount(
       0
     );
@@ -876,10 +1269,6 @@ export class ChatPage {
     await this.inputBar.expectEmpty();
     await this.inputBar.sendButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Model picker
-  // ---------------------------------------------------------------------------
 
   modelPill(modelName: string): Locator {
     return this.modelPills.filter({ hasText: modelName });
@@ -917,6 +1306,19 @@ export class ChatPage {
     await expect(this.modelPopover).toBeHidden();
   }
 
+  /** Searches the model picker for `query`, returns unique trimmed option texts, and closes it. */
+  async getModelOptionTexts(query: string): Promise<string[]> {
+    if (await this.modelPopover.isVisible()) {
+      await this.closeModelPicker();
+    }
+    await this.openModelList(query);
+    const optionTexts = await this.modelPopover
+      .getByRole("option")
+      .allTextContents();
+    await this.closeModelPicker();
+    return Array.from(new Set(optionTexts.map((text) => text.trim())));
+  }
+
   /** The settings button shows only while its row is hovered. */
   async openModelSettings(modelName: string): Promise<void> {
     await this.modelPill(modelName).click();
@@ -948,31 +1350,54 @@ export class ChatPage {
     await this.page.keyboard.press("Escape");
   }
 
+  /** The first message version switcher on the page. */
+  messageSwitcher(): Locator {
+    return this.page.getByTestId("MessageSwitcher/container").first();
+  }
+
+  async selectPreviousVersion(): Promise<void> {
+    await this.messageSwitcher().getByRole("button").first().click();
+  }
+
+  async selectNextVersion(): Promise<void> {
+    await this.messageSwitcher().getByRole("button").last().click();
+  }
+
   async selectPreviousHumanMessage(index = 0): Promise<void> {
-    await this.humanMessage(index)
+    // The message's actions show, and take clicks, only while it is hovered.
+    const message = this.humanMessage(index);
+    await message.hover();
+    await message
       .getByTestId("MessageSwitcher/container")
       .getByRole("button")
       .first()
       .click();
   }
 
-  async editHumanMessage(text: string, index = 0): Promise<void> {
+  /** Loads the sent message into the composer for an edit. */
+  async startHumanMessageEdit(index = 0): Promise<void> {
     const message = this.humanMessage(index);
     await message.hover();
     await message.getByTestId("HumanMessage/edit-button").click();
-    await message.getByRole("textbox").fill(text);
+    await expect(this.editMessageBanner).toBeVisible();
   }
 
-  async submitHumanMessageEdit(index = 0): Promise<void> {
-    await this.humanMessage(index)
-      .getByRole("button", { name: "Submit", exact: true })
-      .click();
+  async editHumanMessage(text: string, index = 0): Promise<void> {
+    await this.startHumanMessageEdit(index);
+    await this.inputBar.fill(text);
   }
 
-  async cancelHumanMessageEdit(index = 0): Promise<void> {
-    await this.humanMessage(index)
-      .getByRole("button", { name: "Cancel", exact: true })
+  async submitHumanMessageEdit(): Promise<void> {
+    await this.inputBar.textbox.focus();
+    await this.inputBar.send();
+    await expect(this.editMessageBanner).toBeHidden();
+  }
+
+  async cancelHumanMessageEdit(): Promise<void> {
+    await this.editMessageBanner
+      .getByRole("button", { name: "Cancel editing message" })
       .click();
+    await expect(this.editMessageBanner).toBeHidden();
   }
 
   async expectHumanMessage(text: string, index = 0): Promise<void> {
@@ -1022,6 +1447,6 @@ export class ChatPage {
 
   async expectAccountUsageLimit(): Promise<void> {
     await expect(this.usageLimitBanner).toBeVisible();
-    await expect(this.page.getByText(/your account/i)).toBeVisible();
+    await expect(onScreen(this.page.getByText(/your account/i))).toBeVisible();
   }
 }

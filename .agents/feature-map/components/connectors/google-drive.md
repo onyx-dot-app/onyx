@@ -144,7 +144,32 @@ parents of its files the same way. It reads the files with batches of
 files.get (`connectors/google_drive/source_operations.py:batch_get_files`). A call of a batch that
 Google refuses for its rate, or fails with a server error, goes again in a new
 batch through the limiter, so only a denial, or a refusal that outlasts the
-retries, fails the document.
+retries, fails the document. `reindex` reads each file as the admin first. A
+file the admin is denied goes to the in-domain users that its failure's
+`reader_hints` name, one user at a time, with one batch for each user in a round
+(`connectors/google_drive/connector.py:_read_files_for_reindex`). Only a failure
+with `in_connector_scope` is read as another user: a retry can name any
+document id, and a file outside the connector's scope must not be read as an
+arbitrary user. Targeted re-index sets the flag when the cc-pair links the
+document or a normal indexing run of the cc-pair failed on it; an error of a
+targeted reindex attempt does not count. A conversion failure names the users
+that listed the file
+(`connectors/google_drive/doc_conversion.py:_with_reader_hints`), and
+`index_attempt_errors.reader_hints` stores them. Targeted re-index sets the
+hints to those users, then the document's stored `external_user_emails`
+(`db/targeted_reindex.py:targets_to_connector_failures`). A pipeline failure
+records no users. For a service account, a file no hinted user reads goes to
+every user `_may_impersonate` allows, eight users in parallel, each with one
+batch of the files still unread
+(`connectors/google_drive/connector.py:_read_as_every_user`). The users that
+read files in earlier fallbacks go first; the cache keeps them per Google
+domain for 30 days. The fallback reports progress after each group of users,
+and `reindex` yields the documents after each step, so the caller indexes them
+while the next step reads. A user whose read failed for another reason than a
+denial, such as a rate limit that outlasted its retries, goes again after the
+others; a file still unread then fails with that error, not "no user could
+read". A deleted file costs one read per user, since Drive answers 404 for
+both deleted and hidden files.
 
 A checkpoint with no listing state starts the listing again from the window
 start. A checkpoint of the serial crawl that came before (`phase_progress`,
@@ -166,10 +191,27 @@ them (`_interleave_by_user`), so conversions spread over per-user quotas. A
 file does not wait for its folder: docfetching gives a document a STUB parent
 until the folder's node arrives.
 
-**Shared API budget.** With `ENABLE_SOURCE_API_LIMITER` (off by default),
+**Personal index token.** For a personal index user pair,
+`GoogleDriveConnector.set_integration_token_source` calls
+`connectors/google_drive/source_operations.py:attach_integration_token_source`: the gateway then acts
+as the user of that OAuth token. It never impersonates, and its calls see
+only what the user can see. `_token_user_email` reads the user's email with
+one `about.get`. Docs reads leave out suggestions (`reads_as_token_user`),
+because users share one indexed copy. A token that Google refuses raises
+`CredentialExpiredError` (`_raise_if_token_refused`). The access re-check
+(`check_document_access`, `check_hierarchy_node_access`) calls
+`check_files_access`: one `files.get` batch (id and trashed) on a client of
+its own with a short timeout (`_ClientKind.DRIVE_ACCESS_CHECK`), with no
+retry. `check_files_access` and `_token_user_email` do not spend from the
+shared API budget: the re-check has its own time budget and must not wait
+behind an indexing backoff.
+
+**Shared API budget.** When the quota settings are valid integers
+(`SOURCE_API_LIMITER_ENABLED`),
 `connectors/factory.py:instantiate_connector` passes the connector a
 `SourceApiLimiter` (`connectors/source_api_limiter.py`). The gateway
-spends from it before each Drive and Docs request
+spends from it before each Drive and Docs request of indexing, pruning and
+permission sync (the two personal index calls below spend nothing)
 (`connectors/google_drive/source_operations.py:attach_source_api_limiter`) and
 reports a rate-limit answer with its scope
 (`connectors/google_drive/source_operations.py:_is_user_rate_limit`): 403
@@ -213,9 +255,10 @@ last ceiling when that is higher. After the hold the share grows by 0.05 each
 10 s up to 80 % of the ceiling, then by 0.005; above the ceiling it moves the
 ceiling up. A project window stores its share in `:learned` for 7 days
 whenever the share changes. A run that finds no window state starts from the
-stored share, and grows slowly from it, or with none stored from
-`GOOGLE_START_SHARE` (0.25) with fast growth. So a new run does not start with
-a storm at the full budget. EE group sync and doc permission sync
+stored share, or with none stored from `GOOGLE_START_SHARE` (0.25). That
+share is the ceiling of the new window, so the window grows slowly (0.005 each
+10 s) from it. So a new run does not start with a storm at the full budget, and
+a cold start does not grow into one in its first minutes. EE group sync and doc permission sync
 (`ee/onyx/external_permissions/google_drive/`) spend from the same budgets. A
 rate refusal there, in connector validation, or in the directory probe raises
 as a temporary error. It never reads as "no access" or as a permission error.
@@ -248,7 +291,8 @@ once and shares that credential across threads, so each user's token is fetched
 once (`GoogleDriveSourceOperations._impersonated`). It keeps the Drive and
 directory clients and the Docs API sessions per thread (`threading.local`),
 because `googleapiclient` over `httplib2` and a `requests` session are not
-thread safe. A thread keeps only its most recent Docs sessions.
+thread safe. A thread keeps only its most recent Drive clients and Docs sessions, and
+closes the others. Each page of a listing uses the client of the thread that reads it.
 
 ---
 
@@ -324,3 +368,8 @@ thread safe. A thread keeps only its most recent Docs sessions.
   `backend/tests/integration/mock_services/mock_google_drive_server/sitecustomize.py`
   does the same for a running Onyx.
   `backend/scripts/benchmark_google_drive_connector.py` measures throughput.
+- Personal index end to end (two users, revoked and unavailable files, expired
+  token, lost folder, disconnect):
+  `backend/tests/integration/tests/personal_index/test_dr_drive_end_to_end.py`.
+  It registers each user's token on the mock (`POST /_mock/tokens`) and
+  changes one user's access with `POST /_mock/access`.

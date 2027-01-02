@@ -14,6 +14,10 @@ from ee.onyx.external_permissions.azure_datalake.capability_checks import (
     build_azure_datalake_doc_permission_sync_checks,
     build_azure_datalake_group_sync_checks,
 )
+from ee.onyx.external_permissions.dealcloud.capability_checks import (
+    build_dealcloud_doc_permission_sync_checks,
+    build_dealcloud_group_sync_checks,
+)
 from ee.onyx.external_permissions.egnyte.capability_checks import (
     build_egnyte_doc_permission_sync_checks,
     build_egnyte_group_sync_checks,
@@ -22,9 +26,17 @@ from ee.onyx.external_permissions.linear.capability_checks import (
     build_linear_doc_permission_sync_checks,
     build_linear_group_sync_checks,
 )
+from ee.onyx.external_permissions.smb.capability_checks import (
+    build_smb_doc_permission_sync_checks,
+    build_smb_group_sync_checks,
+)
 from ee.onyx.external_permissions.youtrack.capability_checks import (
     build_youtrack_doc_permission_sync_checks,
     build_youtrack_group_sync_checks,
+)
+from ee.onyx.external_permissions.zendesk.capability_checks import (
+    build_zendesk_doc_permission_sync_checks,
+    build_zendesk_group_sync_checks,
 )
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.models import (
@@ -67,8 +79,6 @@ from onyx.connectors.slack.capability_checks import (
 )
 from onyx.connectors.source_operations import get_source_operations_class
 
-# Named perm-sync checks per source. Per-connector work registers named checks
-# here.
 _DOC_PERMISSION_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.SLACK: build_slack_doc_permission_sync_checks(),
     DocumentSource.CONFLUENCE: build_confluence_doc_permission_sync_checks(),
@@ -83,6 +93,9 @@ _DOC_PERMISSION_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck
     DocumentSource.YOUTRACK: build_youtrack_doc_permission_sync_checks(),
     DocumentSource.AZURE_DATALAKE: build_azure_datalake_doc_permission_sync_checks(),
     DocumentSource.EGNYTE: build_egnyte_doc_permission_sync_checks(),
+    DocumentSource.ZENDESK: build_zendesk_doc_permission_sync_checks(),
+    DocumentSource.SMB: build_smb_doc_permission_sync_checks(),
+    DocumentSource.DEALCLOUD: build_dealcloud_doc_permission_sync_checks(),
 }
 
 # Slack registers nothing here by design: it has no group sync (channel access
@@ -99,6 +112,9 @@ _EXTERNAL_GROUP_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck
     DocumentSource.YOUTRACK: build_youtrack_group_sync_checks(),
     DocumentSource.AZURE_DATALAKE: build_azure_datalake_group_sync_checks(),
     DocumentSource.EGNYTE: build_egnyte_group_sync_checks(),
+    DocumentSource.ZENDESK: build_zendesk_group_sync_checks(),
+    DocumentSource.SMB: build_smb_group_sync_checks(),
+    DocumentSource.DEALCLOUD: build_dealcloud_group_sync_checks(),
 }
 
 

@@ -1,0 +1,55 @@
+@reference "#reference.css";
+
+/* ---------------------------------------------------------------------------
+   Border: the frame of a surface.
+
+   `data-opal-border`       = "none" | "solid" | "dashed"
+   `data-opal-border-color` = a status colour, or "selected"
+
+   Each rule is one attribute selector, so the rule of a component (a class
+   with an attribute) wins over it.
+   --------------------------------------------------------------------------- */
+
+[data-opal-border="none"] {
+  border: none;
+}
+
+[data-opal-border="solid"] {
+  @apply border;
+}
+
+[data-opal-border="dashed"] {
+  @apply border border-dashed;
+}
+
+[data-opal-border-color="default"] {
+  @apply border-border-01;
+}
+
+[data-opal-border-color="info"] {
+  @apply border-status-info-02;
+}
+
+[data-opal-border-color="success"] {
+  @apply border-status-success-02;
+}
+
+[data-opal-border-color="warning"] {
+  @apply border-status-warning-02;
+}
+
+[data-opal-border-color="pending"] {
+  @apply border-theme-amber-02;
+}
+
+[data-opal-border-color="queued"] {
+  @apply border-theme-purple-02;
+}
+
+[data-opal-border-color="error"] {
+  @apply border-status-error-02;
+}
+
+[data-opal-border-color="selected"] {
+  border-color: var(--action-selection-05);
+}

@@ -27,12 +27,15 @@ def _build_cc_pair_access_filter(
     user: User, user_acl: set[str], db_session: Session
 ) -> CCPairAccessFilter | None:
     mode = get_cc_pair_access_mode(db_session)
-    if mode is None:
-        if not has_guarded_cc_pairs(db_session):
-            return None
-        mode = CCPairAccessMode.OFF
+    if mode == CCPairAccessMode.BACKFILL_PENDING and not has_guarded_cc_pairs(
+        db_session
+    ):
+        return None
     access_sets = get_cc_pair_access_sets_for_user(db_session, user)
-    if mode == CCPairAccessMode.OFF and not access_sets.hidden_restricted_cc_pair_ids:
+    if (
+        mode == CCPairAccessMode.BACKFILL_PENDING
+        and not access_sets.hidden_restricted_cc_pair_ids
+    ):
         return None
     return CCPairAccessFilter(
         mode=mode,

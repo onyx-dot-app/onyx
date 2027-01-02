@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// createTestPNG creates a solid-color PNG file at the given path.
 func createTestPNG(t *testing.T, path string, width, height int, c color.Color) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -94,7 +93,6 @@ func TestCompare_DifferentImages(t *testing.T) {
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
 
-	// Baseline: all white
 	createTestPNG(t, baselinePath, 100, 100, white)
 	// Current: white with a 10x10 red block (100 pixels different)
 	createTestPNGWithBlock(t, currentPath, 100, 100, white, red, 0, 0, 10, 10)
@@ -123,7 +121,6 @@ func TestCompare_SubtleDifferenceBelowThreshold(t *testing.T) {
 	baselinePath := filepath.Join(dir, "baseline.png")
 	currentPath := filepath.Join(dir, "current.png")
 
-	// Two very similar colors -- difference of 10 on one channel
 	c1 := color.RGBA{R: 200, G: 200, B: 200, A: 255}
 	c2 := color.RGBA{R: 210, G: 200, B: 200, A: 255}
 
@@ -158,7 +155,6 @@ func TestCompare_DifferentSizes(t *testing.T) {
 		t.Fatalf("Compare failed: %v", err)
 	}
 
-	// The extra 20 rows (2000 pixels) should be "different" (white vs transparent/zero)
 	if result.Status != StatusChanged {
 		t.Errorf("expected StatusChanged for different sizes, got %s", result.Status)
 	}

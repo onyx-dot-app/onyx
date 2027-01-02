@@ -11,13 +11,14 @@ from onyx.chat.chat_utils import (
     convert_chat_history,
 )
 from onyx.chat.citation_utils import message_citation_sources
-from onyx.chat.models import MessageRendering
+from onyx.chat.models import MessageRendering, PromptMetadata
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.db.models import (
     ChatMessage,
     ChatResponseItem,
     ChatSession,
+    Persona,
     SearchDoc,
 )
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
@@ -26,6 +27,7 @@ from onyx.llm.models import (
     TextContent,
     ToolCall,
     ToolResultMessage,
+    UserMessage,
 )
 from onyx.prompts.chat_prompts import TOOL_CALL_RESPONSE_CROSS_MESSAGE
 
@@ -191,10 +193,7 @@ class TestConvertChatHistory:
         ]
 
 
-@pytest.mark.parametrize("copy_messages", [True, False])
-def test_replay_preserves_completed_tools_and_drops_partial_arguments(
-    copy_messages: bool,
-) -> None:
+def test_replay_preserves_completed_tools_and_drops_partial_arguments() -> None:
     completed_call = AssistantMessage(
         content=[ToolCall(id="reused", name="lookup", arguments={})]
     )
@@ -209,18 +208,14 @@ def test_replay_preserves_completed_tools_and_drops_partial_arguments(
         stop_reason="aborted",
     )
 
-    replay = messages_for_model(
-        [completed_call, completed_result, partial], copy_messages=copy_messages
-    )
+    replay = messages_for_model([completed_call, completed_result, partial])
 
     assert replay[:2] == [completed_call, completed_result]
     assert replay[-1].text == "Checking another source"
     assert isinstance(replay[-1], AssistantMessage)
     assert replay[-1].tool_calls == []
     assert len(partial.tool_calls) == 1
-    assert isinstance(replay[1], ToolResultMessage)
-    replay[1].content = "Updated result"
-    assert completed_result.content == ("Found" if copy_messages else "Updated result")
+    assert replay[1] is completed_result
 
 
 def test_saved_response_history_preserves_generation_content() -> None:
@@ -255,6 +250,28 @@ def test_saved_response_history_preserves_generation_content() -> None:
     assert isinstance(assistant, AssistantMessage)
     assert assistant.id == "generation-1"
     assert assistant.text == "Accepted partial output"
+
+
+def test_another_agents_answer_gets_a_label_that_a_cut_keeps_with_it() -> None:
+    response = ChatMessage(
+        mentions=[],
+        id=42,
+        chat_session=ChatSession(persona=Persona(id=7, name="Budget Helper")),
+        message_type=MessageType.ASSISTANT,
+        message="Budget answer",
+        token_count=2,
+        is_clarification=False,
+    )
+
+    history = capture_chat_history([response], {}, len, turn_agent_id=0)
+
+    label, answer = history[0].response_messages
+    assert isinstance(label, UserMessage)
+    assert "Budget Helper" in label.text
+    assert isinstance(label.metadata, PromptMetadata)
+    assert label.metadata.is_input_context
+    assert label.metadata.labels_next
+    assert isinstance(answer, AssistantMessage)
 
 
 def test_saved_file_citations_restore_without_search_tool_results() -> None:

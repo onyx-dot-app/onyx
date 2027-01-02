@@ -24,7 +24,6 @@ class RequestOutcome(str, Enum):
     OK = "ok"
     # 429, or a 403 that the source uses for a rate limit.
     RATE_LIMITED = "rate_limited"
-    # Any other 4xx, and a refused token.
     DENIED = "denied"
     SERVER_ERROR = "server_error"
     # No answer: a lost connection or a timeout.
@@ -32,9 +31,7 @@ class RequestOutcome(str, Enum):
 
 
 class LimiterScope(str, Enum):
-    # The budget of the whole credential, for Google the GCP project.
     PROJECT = "project"
-    # The budget of each user that the connector acts as.
     USER = "user"
 
 
@@ -92,6 +89,26 @@ LIMITER_WAIT_SECONDS = Counter(
     ["source", "api"],
 )
 
+LIMITER_UNITS = Counter(
+    "onyx_source_api_limiter_units_total",
+    "Units that callers took from the shared limiter. For Microsoft Graph, "
+    "the resource units of the calls.",
+    ["source", "api"],
+)
+
+LIMITER_PAUSES = Counter(
+    "onyx_source_api_limiter_pauses_total",
+    "Times the source asked its callers to wait (Retry-After) and the shared "
+    "limiter paused every caller",
+    ["source", "api"],
+)
+
+LIMITER_PAUSED_SECONDS = Counter(
+    "onyx_source_api_limiter_paused_seconds_total",
+    "Time that callers waited for a pause that the source asked for",
+    ["source", "api"],
+)
+
 LIMITER_LOCAL_WAITERS = Gauge(
     "onyx_source_api_limiter_local_waiters",
     "Calls of this process in the shared limiter: the call at the head of "
@@ -108,7 +125,6 @@ LIMITER_REDIS_WAITERS = Gauge(
 
 # A user budget counts toward the user gauges for this long after its last use.
 USER_BUDGET_RECENT_SECONDS = 120.0
-# The user gauges are computed again at most once in this interval.
 _USER_GAUGE_INTERVAL_SECONDS = 1.0
 # The user gauges drop expired budgets at this interval, also when no new
 # budget is observed.
@@ -142,6 +158,20 @@ def set_project_ceiling(source: str, api: str, allowed: int) -> None:
 def record_limiter_wait(source: str, api: str, seconds: float) -> None:
     if seconds > 0:
         LIMITER_WAIT_SECONDS.labels(source=source, api=api).inc(seconds)
+
+
+def record_limiter_units(source: str, api: str, units: int) -> None:
+    if units > 0:
+        LIMITER_UNITS.labels(source=source, api=api).inc(units)
+
+
+def record_limiter_pause(source: str, api: str) -> None:
+    LIMITER_PAUSES.labels(source=source, api=api).inc()
+
+
+def record_limiter_paused_seconds(source: str, api: str, seconds: float) -> None:
+    if seconds > 0:
+        LIMITER_PAUSED_SECONDS.labels(source=source, api=api).inc(seconds)
 
 
 def add_local_waiters(source: str, api: str, count: int) -> None:

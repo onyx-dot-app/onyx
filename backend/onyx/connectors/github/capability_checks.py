@@ -80,17 +80,13 @@ _SSO_GUIDE_LINK = (
     "authorizing-a-personal-access-token-for-use-with-saml-single-sign-on"
 )
 _OWNER_FIELDS = frozenset({"repo_owner"})
-# The config fields each check's result reads, see ``config_fields``.
 _REPOSITORY_FIELDS = _OWNER_FIELDS | {"repositories"}
 _DOCUMENT_TYPE_FIELDS = frozenset({"include_prs", "include_issues", "include_files"})
 _ERROR_DETAIL_CHARS = 300
-# GitHub's text when a SAML organization has not authorized the token.
 _SAML_TEXT = "saml enforcement"
 _EMPTY_REPOSITORY_STATUS = 409
 _PRIVATE_REPOSITORY_SCOPE = "repo"
-# Repositories a branch check reads in all-repositories mode.
 _SAMPLE_REPOSITORIES = 5
-# Items a check lists to count them: one page.
 _COUNT_LIMIT = 100
 
 _TOKEN_ACCESS_HINT = (
@@ -121,9 +117,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "github_repository_visibility": _REPOSITORY_CHECK_IDS,
     _COLLABORATORS_CHECK_ID: _REPOSITORY_CHECK_IDS,
     _MEMBERS_CHECK_ID: _REPOSITORY_CHECK_IDS,
-    # Not the collaborators and members checks: one of them finds nothing to
-    # test when the repositories are all private or all internal, and the
-    # emails check still reads the users of the other.
     "github_user_emails": _REPOSITORY_CHECK_IDS,
 }
 
@@ -1255,22 +1248,12 @@ def build_github_indexing_checks() -> list[CapabilityCheck]:
     ]
 
 
-# Permission sync. The EE registry registers these checks. Doc sync reads the
-# visibility of each repository: public repositories are public, private ones
-# map to their collaborators group, internal ones to their organization group.
-# Group sync reads the collaborators of each private repository, the members of
-# the organization of each internal repository, and the public email of each
-# user. Both map GitHub users to Onyx users by that email.
-
 _VISIBILITY_PUBLIC = "public"
 _VISIBILITY_INTERNAL = "internal"
-# Repositories a permission check reads to find private and internal ones.
 _PERMISSION_SAMPLE_REPOSITORIES = 20
 _SAMPLE_USERS = 5
-# One login past the sample tells a complete sample from a partial one.
 _USER_LISTING_LIMIT = _SAMPLE_USERS + 1
 _ORG_READ_SCOPE = "read:org"
-# Classic scopes that include another scope.
 _IMPLYING_SCOPES: dict[str, frozenset[str]] = {
     _ORG_READ_SCOPE: frozenset({"read:org", "write:org", "admin:org"}),
 }
@@ -1298,7 +1281,6 @@ def _is_private(repository: GitHubRepository) -> bool:
 
 class _RepositorySample(BaseModel):
     repositories: list[GitHubRepository]
-    # True when permission sync reads repositories the sample left out.
     cut: bool
 
 
@@ -1307,7 +1289,6 @@ def _permission_repositories(
 ) -> _RepositorySample:
     """The repositories permission sync reads, sampled. None readable is
     nothing to test: the repository checks report why."""
-    # One past the sample tells whether repositories remain unread.
     repositories: list[GitHubRepository] = _target_repositories(
         context, config, _PERMISSION_SAMPLE_REPOSITORIES + 1
     )

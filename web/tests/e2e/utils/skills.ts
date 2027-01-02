@@ -24,7 +24,7 @@ export async function createSkill(
   instructions: string,
   options: { publish?: boolean } = {}
 ): Promise<CreatedSkill> {
-  const res = await request.post("/api/skills/custom/editor", {
+  const res = await request.post("/api/plugins/editor", {
     multipart: {
       name,
       description: skillDescription(name),
@@ -52,7 +52,7 @@ export async function deleteSkill(
   request: APIRequestContext,
   skillId: string
 ): Promise<void> {
-  const res = await request.delete(`/api/skills/custom/${skillId}`);
+  const res = await request.delete(`/api/plugins/${skillId}`);
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
@@ -61,22 +61,11 @@ export async function editSkillInstructions(
   skillId: string,
   instructions: string
 ): Promise<CreatedSkill> {
-  const res = await request.patch(`/api/skills/custom/${skillId}`, {
+  const res = await request.patch(`/api/plugins/${skillId}`, {
     data: { instructions_markdown: instructions },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
   return res.json();
-}
-
-export async function shareSkillWithEditor(
-  request: APIRequestContext,
-  skillId: string,
-  userId: string
-): Promise<void> {
-  const res = await request.patch(`/api/skills/custom/${skillId}/share`, {
-    data: { user_shares: [{ user_id: userId, permission: "EDITOR" }] },
-  });
-  expect(res.ok(), await res.text()).toBeTruthy();
 }
 
 export type PublishingPolicy = "OPEN" | "REQUIRES_REVIEW" | "OFF";
@@ -90,12 +79,4 @@ export async function setPublishing(
     data: { plugin_publishing: policy },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
-}
-
-export async function currentUserId(
-  request: APIRequestContext
-): Promise<string> {
-  const res = await request.get("/api/me");
-  expect(res.ok(), await res.text()).toBeTruthy();
-  return (await res.json()).id;
 }

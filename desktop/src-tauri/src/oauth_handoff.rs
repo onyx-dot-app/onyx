@@ -1,93 +1,78 @@
-//! Brings OAuth callbacks that finished in the system browser back into the
-//! app. The web app marks desktop attempts with a `.desktop` state suffix, the
-//! browser-side callback page opens `onyx://oauth-callback?path=...`, and this
-//! module loads that callback on the configured server, where the app's own
-//! session completes it.
+//! Brings an integration's OAuth sign-in back from the system browser.
+//!
+//! The web app marks a sign-in that the desktop app started with a `.desktop`
+//! state suffix. The callback page in the browser then opens
+//! `onyx://oauth-callback?origin=..&path=..`, and the app completes the
+//! callback on its own server, where the main window has the session.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
 use url::Url;
 
-use crate::config::ConfigState;
-use crate::debug_log::log_backend_error;
-use crate::window::{focus_main_window, redact_url, POPUP_LABEL_PREFIX};
+use crate::main_window;
+use crate::state::AppState;
 
-const SCHEME: &str = "onyx";
 const HOST: &str = "oauth-callback";
-const DESKTOP_STATE_SUFFIX: &str = ".desktop";
-const CALLBACK_WINDOW_SIZE: (f64, f64) = (650.0, 760.0);
+const STATE_SUFFIX: &str = ".desktop";
+/// How long the waiting page has to take the callback.
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(2);
+/// How much longer the app waits for the answer of a page that took it.
+const ANSWER_TIME: Duration = Duration::from_secs(1);
+/// The longest usual time from a link to its page: the claim, then the
+/// session check and renewal in `windows::route_to`.
+const DELIVERY_TIME: Duration = Duration::from_secs(15);
 const REMEMBERED_CALLBACKS: usize = 32;
-const CALLBACK_WINDOW_SCRIPT: &str = "window.__ONYX_DESKTOP__ = Object.assign(window.__ONYX_DESKTOP__ || {}, { oauthCallbackWindow: true });";
 
-const EXACT_PATHS: &[&str] = &[
-    "/mcp/oauth/callback",
-    "/federated/oauth/callback",
-    "/craft/v1/apps/oauth/callback",
-    "/oauth-config/callback",
-];
-
-fn is_slug(segment: &str) -> bool {
-    !segment.is_empty()
-        && segment
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
-fn is_allowed_path(path: &str) -> bool {
-    if EXACT_PATHS.contains(&path) {
-        return true;
-    }
+/// The callback pages of the web app; the same list as
+/// `web/src/lib/oauth/desktopCallback.ts`.
+fn is_callback_path(path: &str) -> bool {
+    let is_slug = |segment: &str| {
+        !segment.is_empty()
+            && segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
     let segments: Vec<&str> = path.split('/').collect();
     match segments.as_slice() {
-        ["", "admin", "connectors", source, "oauth", "callback"]
+        ["", "mcp" | "federated", "oauth", "callback"] | ["", "oauth-config", "callback"] => true,
+        ["", "admin", "connectors", source, "oauth" | "auth", "callback"]
         | ["", "connector", "oauth", "callback", source] => is_slug(source),
         _ => false,
     }
 }
 
-/// Maps a deep link to the callback URL on the configured server, or `None`
-/// when the link is not a well-formed desktop OAuth callback.
-pub fn callback_url(server: &Url, deep_link: &Url) -> Option<Url> {
-    if deep_link.scheme() != SCHEME || deep_link.host_str() != Some(HOST) {
-        return None;
-    }
+/// The callback on the server that `link` names, without the state suffix.
+/// `None` if the link is not a callback that a desktop app on `server` started.
+fn callback_url(server: &Url, link: &Url) -> Option<Url> {
     let param = |name: &str| {
-        deep_link
-            .query_pairs()
-            .find_map(|(key, value)| (key == name).then(|| value.into_owned()))
+        link.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
     };
-    // The code and state belong to the server that started the attempt.
+    // The code belongs to the server that started the sign-in.
     if param("origin")? != server.origin().ascii_serialization() {
         return None;
     }
-    let path = param("path")?;
-    if !path.starts_with('/') || path.starts_with("//") || path.contains('\\') {
+    let mut url = main_window::server_url_join(server, &param("path")?).ok()?;
+    if !is_callback_path(url.path()) {
         return None;
     }
-    let mut url = server.join(&path).ok()?;
-    if url.origin() != server.origin() || !is_allowed_path(url.path()) {
-        return None;
-    }
-    let mut saw_desktop_state = false;
+    let mut marked = false;
     let pairs: Vec<(String, String)> = url
         .query_pairs()
-        .map(|(key, value)| {
-            if key == "state" {
-                if let Some(state) = value.strip_suffix(DESKTOP_STATE_SUFFIX) {
-                    saw_desktop_state = true;
-                    return (key.into_owned(), state.to_string());
-                }
+        .map(|(key, value)| match value.strip_suffix(STATE_SUFFIX) {
+            Some(state) if key == "state" => {
+                marked = true;
+                (key.into_owned(), state.to_string())
             }
-            (key.into_owned(), value.into_owned())
+            _ => (key.into_owned(), value.into_owned()),
         })
         .collect();
-    if !saw_desktop_state {
+    if !marked {
         return None;
     }
     url.query_pairs_mut().clear().extend_pairs(pairs);
@@ -95,239 +80,179 @@ pub fn callback_url(server: &Url, deep_link: &Url) -> Option<Url> {
     Some(url)
 }
 
-fn open_callback_window(app: &AppHandle, url: Url) -> Result<(), String> {
-    let label = format!("{POPUP_LABEL_PREFIX}oauth-{}", uuid::Uuid::new_v4());
-    let config = app.state::<ConfigState>().config();
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .title(config.window_title)
-        .inner_size(CALLBACK_WINDOW_SIZE.0, CALLBACK_WINDOW_SIZE.1)
-        .initialization_script(CALLBACK_WINDOW_SCRIPT)
-        .build()
-        .map_err(|e| e.to_string())?;
-    #[cfg(target_os = "macos")]
-    crate::macos_webview::install_ui_delegate_extensions(&window);
-    #[cfg(target_os = "linux")]
-    crate::window::close_window_with_webview(&window);
-    window.set_focus().map_err(|e| e.to_string())
+/// The callbacks that the app got. The browser page can open the same link
+/// again (its button), but the code works only once.
+#[derive(Default)]
+struct Received(VecDeque<(String, Instant, bool)>);
+
+impl Received {
+    /// Whether to deliver `url` now: not if a page got it, or if a delivery
+    /// started a moment ago. A delivery that failed can be tried again.
+    fn accept(&mut self, url: &Url, now: Instant) -> bool {
+        let known = self.0.iter().position(|(known, ..)| known == url.as_str());
+        if let Some(index) = known {
+            let (_, at, delivered) = &self.0[index];
+            if *delivered || now.duration_since(*at) < DELIVERY_TIME {
+                return false;
+            }
+            self.0.remove(index);
+        } else if self.0.len() == REMEMBERED_CALLBACKS {
+            self.0.pop_front();
+        }
+        self.0.push_back((url.to_string(), now, false));
+        true
+    }
+
+    fn delivered(&mut self, url: &Url) {
+        for (known, _, delivered) in &mut self.0 {
+            *delivered |= known == url.as_str();
+        }
+    }
 }
 
-pub fn handle_deep_link(app: &AppHandle, deep_link: &Url) {
-    let Ok(server) = app
-        .state::<ConfigState>()
-        .config()
-        .server_url
-        .parse::<Url>()
-    else {
-        return;
-    };
-    let Some(url) = callback_url(&server, deep_link) else {
-        log_backend_error(
-            app,
-            &format!("Ignored deep link: {}", redact_url(deep_link)),
-        );
-        return;
-    };
-    focus_main_window(app);
-    // The handoff page can send the same link twice; its code is single-use.
-    if !first_delivery(&url) {
+static RECEIVED: Mutex<Received> = Mutex::new(Received(VecDeque::new()));
+
+fn received() -> MutexGuard<'static, Received> {
+    RECEIVED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Called for each page that the main window loads.
+pub fn page_loads(url: &Url) {
+    received().delivered(url);
+}
+
+/// The page may take the callback only before `deadline` (Unix milliseconds):
+/// after it, the main window loads the callback.
+fn claim_script(url: &Url, deadline: u128) -> String {
+    let url = serde_json::Value::from(url.as_str());
+    format!(
+        "Date.now() < {deadline} && window.__ONYX_DESKTOP__?.claimOAuthCallback?.({url}) === true"
+    )
+}
+
+/// Whether a launch argument is an integration callback. `handle_callback`
+/// then shows the window, so the launch must not also open the home page.
+pub fn is_callback_link(arg: &str) -> bool {
+    Url::parse(arg).is_ok_and(|link| is_callback(&link))
+}
+
+fn is_callback(link: &Url) -> bool {
+    link.scheme() == "onyx" && link.host_str() == Some(HOST)
+}
+
+fn callback_on_server(app: &AppHandle, link: &Url) -> Option<Url> {
+    let server = Url::parse(&app.state::<AppState>().server().ok()?).ok()?;
+    callback_url(&server, link)
+}
+
+/// The path of the callback that started the app. The deep-link listener is
+/// not there yet when that link arrives.
+pub fn launch_path(app: &AppHandle) -> Option<String> {
+    let links = app.deep_link().get_current().ok()??;
+    let link = links.iter().find(|link| is_callback(link))?;
+    let url = callback_on_server(app, link)?;
+    received()
+        .accept(&url, Instant::now())
+        .then(|| crate::offline::path_of(&url))
+}
+
+/// Handles `onyx://oauth-callback?origin=..&path=..` from the browser.
+pub fn handle_callback(app: &AppHandle, link: &Url) {
+    if !is_callback(link) {
         return;
     }
-    offer_to_main_window(app, &url);
+    let link = link.clone();
+    let app = app.clone();
+    // Not in the deep-link listener: a window that is built there deadlocks.
+    tauri::async_runtime::spawn(async move {
+        let Some(url) = callback_on_server(&app, &link) else {
+            log::warn!("ignored an integration sign-in callback that is not for this server");
+            crate::windows::show_primary(&app);
+            return;
+        };
+        if !received().accept(&url, Instant::now()) {
+            if let Some(window) = app.get_webview_window(main_window::LABEL) {
+                crate::windows::bring_forward(&app, &window);
+            }
+        } else if claimed_by_page(&app, &url).await {
+            received().delivered(&url);
+        // The user can change the server during the claim.
+        } else if callback_on_server(&app, &link).as_ref() == Some(&url) {
+            crate::windows::route_to(&app, &crate::offline::path_of(&url));
+        }
+    });
 }
 
-fn first_delivery(url: &Url) -> bool {
-    static SEEN: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
-    let Ok(mut seen) = SEEN.get_or_init(Mutex::default).lock() else {
-        return true;
+/// Lets the page that started the sign-in complete it in place, so the page
+/// keeps its state. False when that page is gone or does not answer; the main
+/// window then loads the callback itself.
+async fn claimed_by_page(app: &AppHandle, url: &Url) -> bool {
+    let Some(window) = app.get_webview_window(main_window::LABEL) else {
+        return false;
     };
-    if seen.iter().any(|known| known == url.as_str()) {
+    // The URL holds the code: only a page of the server gets it.
+    if !window.url().is_ok_and(|page| page.origin() == url.origin()) {
         return false;
     }
-    if seen.len() == REMEMBERED_CALLBACKS {
-        seen.pop_front();
-    }
-    seen.push_back(url.to_string());
-    true
-}
-
-fn claim_script(url: &Url) -> Option<String> {
-    let url = serde_json::to_string(url.as_str()).ok()?;
-    Some(format!(
-        "window.__ONYX_DESKTOP__?.claimOAuthCallback?.({url}) === true"
-    ))
-}
-
-/// Lets the page that started the attempt complete it in place. Falls back to
-/// a callback window when that page is gone, declines, or does not answer.
-fn offer_to_main_window(app: &AppHandle, url: &Url) {
-    let decided = Arc::new(AtomicBool::new(false));
-    let fallback = {
-        let app = app.clone();
-        let url = url.clone();
-        let decided = Arc::clone(&decided);
-        move || {
-            if decided.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            let app = app.clone();
-            let url = url.clone();
-            // Never build a window inside the eval callback or a listener.
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = open_callback_window(&app, url) {
-                    log_backend_error(&app, &format!("Failed to open OAuth callback: {e}"));
-                }
-            });
-        }
-    };
-    let (Some(main), Some(script)) = (app.get_webview_window("main"), claim_script(url)) else {
-        fallback();
-        return;
-    };
-    // The URL carries the code: offer it only to a page on the configured server.
-    if !main
-        .url()
-        .is_ok_and(|current| current.origin() == url.origin())
-    {
-        fallback();
-        return;
-    }
-    let on_result = {
-        let decided = Arc::clone(&decided);
-        let fallback = fallback.clone();
-        move |result: String| {
-            if result.trim() == "true" {
-                decided.store(true, Ordering::SeqCst);
-            } else {
-                fallback();
-            }
-        }
-    };
-    if main.eval_with_callback(script, on_result).is_err() {
-        fallback();
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(CLAIM_TIMEOUT).await;
-        fallback();
+    let deadline = SystemTime::now() + CLAIM_TIMEOUT;
+    let deadline = deadline
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_millis());
+    let (answer, mut answers) = tokio::sync::mpsc::unbounded_channel();
+    let asked = window.eval_with_callback(claim_script(url, deadline), move |result| {
+        let _ = answer.send(result.trim() == "true");
     });
-}
-
-// The single-instance plugin passes owned arguments. Its `deep-link` feature
-// already forwards onyx:// arguments to `on_open_url`.
-#[allow(clippy::needless_pass_by_value)]
-fn on_second_instance(app: &AppHandle, _args: Vec<String>, _cwd: String) {
-    focus_main_window(app);
-}
-
-/// Registers the plugins this module needs. Single-instance must be the first
-/// plugin: a second launch (e.g. from an onyx:// link) hands off and exits.
-pub fn with_plugins(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
-    builder
-        .plugin(tauri_plugin_single_instance::init(on_second_instance))
-        .plugin(tauri_plugin_deep_link::init())
-}
-
-pub fn setup(app: &AppHandle) {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    if let Err(e) = app.deep_link().register_all() {
-        log_backend_error(app, &format!("Failed to register onyx:// links: {e}"));
+    if asked.is_err() {
+        return false;
     }
-    let handle = app.clone();
-    app.deep_link().on_open_url(move |event| {
-        // The listener runs under Tauri's listener lock; building a window here deadlocks.
-        let handle = handle.clone();
-        let urls = event.urls();
-        tauri::async_runtime::spawn(async move {
-            for url in urls {
-                handle_deep_link(&handle, &url);
-            }
-        });
-    });
-    if let Ok(Some(urls)) = app.deep_link().get_current() {
-        for url in urls {
-            handle_deep_link(app, &url);
-        }
+    let claimed = matches!(
+        tokio::time::timeout(CLAIM_TIMEOUT + ANSWER_TIME, answers.recv()).await,
+        Ok(Some(true))
+    );
+    if claimed {
+        crate::windows::bring_forward(app, &window);
     }
+    claimed
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    fn server() -> Url {
-        Url::parse("https://onyx.example.com").unwrap()
-    }
+    const SERVER: &str = "https://onyx.example.com";
 
-    fn link_from(origin: &str, path: &str) -> Url {
-        let mut url = Url::parse("onyx://oauth-callback").unwrap();
-        url.query_pairs_mut()
+    fn mapped(origin: &str, path: &str) -> Option<String> {
+        let mut link = Url::parse("onyx://oauth-callback").unwrap();
+        link.query_pairs_mut()
             .append_pair("origin", origin)
             .append_pair("path", path);
-        url
-    }
-
-    fn link(path: &str) -> Url {
-        link_from("https://onyx.example.com", path)
+        callback_url(&Url::parse(SERVER).unwrap(), &link).map(|url| url.to_string())
     }
 
     #[test]
-    fn repeated_callbacks_are_delivered_once() {
-        let url =
-            Url::parse("https://onyx.example.com/mcp/oauth/callback?code=once&state=s9").unwrap();
-        assert!(first_delivery(&url));
-        assert!(!first_delivery(&url));
-    }
-
-    #[test]
-    fn claim_script_quotes_the_callback_url() {
-        let url =
-            Url::parse("https://onyx.example.com/mcp/oauth/callback?code=a%22b&state=s1").unwrap();
+    fn a_callback_loses_the_desktop_state_suffix() {
         assert_eq!(
-            claim_script(&url).unwrap(),
-            "window.__ONYX_DESKTOP__?.claimOAuthCallback?.(\"https://onyx.example.com/mcp/oauth/callback?code=a%22b&state=s1\") === true"
-        );
-    }
-
-    #[test]
-    fn maps_allowed_callbacks_and_strips_the_desktop_suffix() {
-        let url = callback_url(
-            &server(),
-            &link("/mcp/oauth/callback?code=abc&state=s1.desktop"),
-        )
-        .unwrap();
-        assert_eq!(
-            url.as_str(),
-            "https://onyx.example.com/mcp/oauth/callback?code=abc&state=s1"
+            mapped(
+                SERVER,
+                "/mcp/oauth/callback?code=a.desktop&state=s1.desktop"
+            )
+            .as_deref(),
+            Some("https://onyx.example.com/mcp/oauth/callback?code=a.desktop&state=s1")
         );
         for path in [
             "/federated/oauth/callback?code=c&state=s.desktop",
-            "/craft/v1/apps/oauth/callback?code=c&state=s.desktop",
             "/oauth-config/callback?code=c&state=s.desktop",
             "/admin/connectors/google-drive/oauth/callback?code=c&state=s.desktop",
+            "/admin/connectors/gmail/auth/callback?code=c&state=s.desktop",
             "/connector/oauth/callback/egnyte?code=c&state=s.desktop",
             "/mcp/oauth/callback?error=access_denied&state=s.desktop",
         ] {
-            assert!(callback_url(&server(), &link(path)).is_some(), "{path}");
+            assert!(mapped(SERVER, path).is_some(), "{path}");
         }
     }
 
     #[test]
-    fn keeps_the_server_path_prefix_origin() {
-        let server = Url::parse("http://127.0.0.1:3000").unwrap();
-        let url = callback_url(
-            &server,
-            &link_from(
-                "http://127.0.0.1:3000",
-                "/mcp/oauth/callback?state=s.desktop",
-            ),
-        )
-        .unwrap();
-        assert_eq!(url.origin(), server.origin());
-    }
-
-    #[test]
-    fn rejects_other_links() {
+    fn other_links_are_ignored() {
         for path in [
             "//evil.example/mcp/oauth/callback?state=s.desktop",
             "https://evil.example/mcp/oauth/callback?state=s.desktop",
@@ -340,22 +265,44 @@ mod tests {
             "/mcp/oauth/callback?code=c&state=plain",
             "/mcp/oauth/callback?code=c",
         ] {
-            assert!(callback_url(&server(), &link(path)).is_none(), "{path}");
+            assert_eq!(mapped(SERVER, path), None, "{path}");
         }
-        let other_server = link_from(
-            "https://other.example.com",
-            "/mcp/oauth/callback?state=s.desktop",
+        assert_eq!(
+            mapped(
+                "https://other.example.com",
+                "/mcp/oauth/callback?state=s.desktop"
+            ),
+            None
         );
-        assert!(callback_url(&server(), &other_server).is_none());
-        let mut no_origin = Url::parse("onyx://oauth-callback").unwrap();
-        no_origin
-            .query_pairs_mut()
-            .append_pair("path", "/mcp/oauth/callback?state=s.desktop");
-        assert!(callback_url(&server(), &no_origin).is_none());
-        let wrong_host = Url::parse("onyx://other?path=%2Fmcp%2Foauth%2Fcallback").unwrap();
-        assert!(callback_url(&server(), &wrong_host).is_none());
-        let wrong_scheme =
-            Url::parse("https://oauth-callback/?path=%2Fmcp%2Foauth%2Fcallback").unwrap();
-        assert!(callback_url(&server(), &wrong_scheme).is_none());
+    }
+
+    #[test]
+    fn only_callback_links_skip_the_normal_launch() {
+        assert!(is_callback_link("onyx://oauth-callback?origin=a&path=b"));
+        for arg in ["onyx://auth/callback?code=c", "onyx://", "/usr/bin/onyx"] {
+            assert!(!is_callback_link(arg), "{arg}");
+        }
+    }
+
+    #[test]
+    fn a_callback_is_delivered_once_but_a_failed_delivery_can_be_retried() {
+        let url = Url::parse("https://onyx.example.com/mcp/oauth/callback?code=a&state=s").unwrap();
+        let mut received = Received::default();
+        let start = Instant::now();
+        assert!(received.accept(&url, start));
+        assert!(!received.accept(&url, start), "a delivery is running");
+        let later = start + DELIVERY_TIME;
+        assert!(received.accept(&url, later), "no page got it");
+        received.delivered(&url);
+        assert!(!received.accept(&url, later + DELIVERY_TIME));
+    }
+
+    #[test]
+    fn the_claim_script_quotes_the_url() {
+        let url = Url::parse("https://onyx.example.com/mcp/oauth/callback?code=a\"b").unwrap();
+        assert_eq!(
+            claim_script(&url, 5),
+            "Date.now() < 5 && window.__ONYX_DESKTOP__?.claimOAuthCallback?.(\"https://onyx.example.com/mcp/oauth/callback?code=a%22b\") === true"
+        );
     }
 }

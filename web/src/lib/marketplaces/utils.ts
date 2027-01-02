@@ -1,10 +1,10 @@
 import type {
   MarketplaceDefaultPolicy,
   MarketplaceEntryStatus,
-  MarketplaceReasonCode,
   MarketplaceSummary,
   MarketplaceSyncState,
 } from "@/lib/marketplaces/types";
+import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 export const MARKETPLACE_DEFAULT_POLICIES = [
   "AVAILABLE",
@@ -12,6 +12,14 @@ export const MARKETPLACE_DEFAULT_POLICIES = [
   "REQUIRED",
   "NOT_AVAILABLE",
 ] as const satisfies readonly MarketplaceDefaultPolicy[];
+
+/** The Organization library takes no REQUIRED default: that would force
+ * every published skill and plugin on each member. */
+export const ORGANIZATION_LIBRARY_POLICIES = [
+  "AVAILABLE",
+  "DEFAULT",
+  "NOT_AVAILABLE",
+] as const satisfies readonly OrganizationLibraryDefaultPolicy[];
 
 export function isMarketplaceDefaultPolicy(
   value: string
@@ -36,23 +44,13 @@ export function marketplaceSource(marketplace: MarketplaceSummary): string {
   ].join("");
 }
 
-/** Mirrors `REMOTE_REPOSITORY_MAX_COUNT*` in skills/marketplace/provider.py. */
-export const EXTERNAL_REPOSITORY_LIMIT = {
-  external_repository_limit: 200,
-  external_repository_limit_without_login: 20,
-} as const;
-
-export function isExternalRepositoryLimit(
-  code: MarketplaceReasonCode | null
-): code is keyof typeof EXTERNAL_REPOSITORY_LIMIT {
-  return code !== null && code in EXTERNAL_REPOSITORY_LIMIT;
-}
-
-/** Ready first, then blocked, then not supported; by key inside each. */
+/** Ready first, then checked during sync, then blocked, then not supported;
+ * by key inside each. */
 const STATUS_ORDER: Record<MarketplaceEntryStatus, number> = {
   ok: 0,
-  blocked: 1,
-  not_supported: 2,
+  checked_during_sync: 1,
+  blocked: 2,
+  not_supported: 3,
 };
 
 export function sortMarketplaceEntries<

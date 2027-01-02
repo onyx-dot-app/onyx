@@ -73,7 +73,7 @@ describe("useTimelineHeader — text map", () => {
   it("names an external tool by its display name, not its qualified name", () => {
     expect(
       headerFor(PacketType.CUSTOM_TOOL_START, {
-        tool_name: "mcp__3__my__srv__create_issue",
+        tool_name: "mcp__my__srv__create_issue",
         display_name: "create_issue",
       }),
     ).toBe("Executing create_issue");

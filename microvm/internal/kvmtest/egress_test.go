@@ -47,7 +47,6 @@ run pip_install $W/v/bin/pip install -q --no-cache-dir --force-reinstall six==1.
 run git_clone git clone -q --depth 1 https://github.com/octocat/Hello-World.git $W/g
 echo MATRIX_DONE`
 
-// holdTunnel opens a CONNECT tunnel and waits for the relay to close it.
 const holdTunnel = `cat > /tmp/hold.py <<'EOF'
 import socket, time
 s = socket.create_connection(("127.0.0.1", 3128))
@@ -115,7 +114,6 @@ func countLines(path, substr string) int {
 	return n
 }
 
-// relayTLSAddr is the harness proxy's relay mTLS port.
 const relayTLSAddr = "127.0.0.1:8098"
 
 // relayTLSFiles makes a proxy CA and a relay CA. It returns the relay side
@@ -199,7 +197,6 @@ func TestEgressKVM(t *testing.T) {
 		}
 	}
 
-	// The agent with the relay and a fresh node key, registered through the PR route.
 	_, key, _ := ed25519.GenerateKey(nil)
 	signer := relay.NewSigner(nodeID, fmt.Sprintf("%s-%d", nodeID, time.Now().Unix()), key)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
@@ -310,7 +307,6 @@ func TestEgressKVM(t *testing.T) {
 		t.Errorf("tunnel was not closed: %q", hold)
 	}
 
-	// The proxy resolved the signed identity.
 	time.Sleep(500 * time.Millisecond)
 	verifiedA := countLines(proxy.log, "harness_placement sandbox="+a.SandboxID+" node="+nodeID+fmt.Sprintf(" gen=%d placed=True", a.Generation))
 	refusedB := countLines(proxy.log, "harness_placement sandbox="+b.SandboxID) - countLines(proxy.log, "harness_placement sandbox="+b.SandboxID+" node="+nodeID+fmt.Sprintf(" gen=%d placed=True", b.Generation))
@@ -339,8 +335,6 @@ func TestEgressKVM(t *testing.T) {
 		t.Errorf("registration not logged by the api route; see %s", reg.log)
 	}
 
-	// Agent restart: a new process (new Manager, new relay, new key) adopts
-	// the VMs from the journal and re-attaches their egress.
 	rl.Detach(a.SandboxID)
 	rl.Detach(b.SandboxID)
 	_, key2, _ := ed25519.GenerateKey(nil)

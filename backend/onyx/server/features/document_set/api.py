@@ -20,6 +20,7 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.document_set import (
     check_document_sets_are_public,
     fetch_all_document_sets_for_user,
+    fetch_document_set_template_ids,
     get_document_set_by_id,
     get_document_set_by_id_for_user,
     get_group_ids_for_document_set,
@@ -41,9 +42,45 @@ from onyx.server.features.document_set.models import (
     DocumentSetSummary,
     DocumentSetUpdateRequest,
 )
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from shared_configs.contextvars import get_current_tenant_id
 
 router = APIRouter(prefix="/manage")
+
+
+def _emit_document_set_event(
+    action: AuditAction,
+    user: User,
+    document_set_id: int,
+    request: DocumentSetCreationRequest | DocumentSetUpdateRequest | None = None,
+) -> None:
+    emit_audit_event(
+        action,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="document_set",
+        resource_id=document_set_id,
+        extra=(
+            request.model_dump(
+                mode="json",
+                include={
+                    "name",
+                    "is_public",
+                    "cc_pair_ids",
+                    "template_connector_ids",
+                    "users",
+                    "groups",
+                },
+            )
+            if request is not None
+            else None
+        ),
+    )
 
 
 @router.post("/admin/document-set")
@@ -55,7 +92,6 @@ def create_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> int:
-    # GATE 2 write authorization (see assert_within_scope).
     assert_within_scope(
         user,
         db_session,
@@ -63,6 +99,11 @@ def create_document_set(
         current_group_ids=[],
         requested_group_ids=document_set_creation_request.groups or [],
         is_non_public=not document_set_creation_request.is_public,
+    )
+    _assert_may_link_templates(
+        user,
+        requested=document_set_creation_request.template_connector_ids,
+        current=[],
     )
     try:
         document_set_db_model, _ = insert_document_set(
@@ -72,6 +113,12 @@ def create_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(
+        AuditAction.DOCUMENT_SET_CREATE,
+        user,
+        document_set_db_model.id,
+        document_set_creation_request,
+    )
 
     if not DISABLE_VECTOR_DB:
         client_app.send_task(
@@ -82,6 +129,25 @@ def create_document_set(
         )
 
     return document_set_db_model.id
+
+
+def _assert_may_link_templates(
+    user: User, *, requested: list[int] | None, current: list[int]
+) -> None:
+    """Only full document set admins change a set's personal index templates.
+    Templates are managed by full admins, so a scoped manager reaches none
+    (as ``_assert_attachable_cc_pairs`` bounds pairs). Each template brings
+    the pairs of every user who connects it."""
+    if requested is None or sorted(set(requested)) == sorted(set(current)):
+        return
+    if (
+        has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
+        is not PermissionAuthority.GLOBAL
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only administrators can add or remove a personal index template.",
+        )
 
 
 def _assert_attachable_cc_pairs(
@@ -163,6 +229,11 @@ def patch_document_set(
         _assert_attachable_cc_pairs(
             user, db_session, document_set_update_request.cc_pair_ids
         )
+        _assert_may_link_templates(
+            user,
+            requested=document_set_update_request.template_connector_ids,
+            current=fetch_document_set_template_ids(db_session, document_set.id),
+        )
 
     try:
         update_document_set(
@@ -172,6 +243,12 @@ def patch_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(
+        AuditAction.DOCUMENT_SET_UPDATE,
+        user,
+        document_set_update_request.id,
+        document_set_update_request,
+    )
 
     if not DISABLE_VECTOR_DB:
         client_app.send_task(
@@ -219,6 +296,7 @@ def delete_document_set(
         )
     except Exception as e:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
+    _emit_document_set_event(AuditAction.DOCUMENT_SET_DELETE, user, document_set_id)
 
     if DISABLE_VECTOR_DB:
         db_session.refresh(document_set)
@@ -274,6 +352,7 @@ def get_document_set(
     is_editable = is_document_sets_admin or editable is not None
     return DocumentSetSummary.from_model(
         document_set,
+        include_user_pairs=is_document_sets_admin,
         permissions=document_set_permissions(
             is_editable=is_editable,
             is_document_sets_admin=is_document_sets_admin,
@@ -343,6 +422,7 @@ def list_document_sets_for_user(
         summaries.append(
             DocumentSetSummary.from_model(
                 ds,
+                include_user_pairs=is_document_sets_admin,
                 permissions=document_set_permissions(
                     is_editable=is_editable,
                     is_document_sets_admin=is_document_sets_admin,

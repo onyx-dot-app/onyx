@@ -124,6 +124,10 @@ rebase), re-running `gh pr merge <pr> --auto` is routine, not a failure.
 
 ## 5. Mechanical: fix in an isolated worktree
 
+The Dependabot Repair workflow (`.github/workflows/dependabot-repair.yml`)
+makes these fixes on its own when Quality Checks fails on a Dependabot PR. Fix
+by hand only when its run failed or did not run.
+
 Once the bucket is approved, individual stale-generated-file fixes don't need
 per-PR confirmation. Known Onyx cases:
 

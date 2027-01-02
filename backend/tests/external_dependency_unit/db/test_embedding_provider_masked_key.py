@@ -47,7 +47,6 @@ def test_masked_key_write_back_keeps_the_stored_key(db_session: Session) -> None
             provider_type=EmbeddingProvider.VOYAGE, api_key=_REAL_KEY
         ),
     )
-    # What any client sees on read.
     assert created.api_key is not None and created.api_key != _REAL_KEY
 
     # Write the masked value straight back, changing only an unrelated field.
@@ -168,7 +167,6 @@ def test_changed_flag_lands_a_rotation_that_collides_with_the_mask(
     )
     assert _stored_key(db_session) == _REAL_KEY
 
-    # Stated explicitly, the rotation lands.
     upsert_cloud_embedding_provider(
         db_session,
         CloudEmbeddingProviderCreationRequest(

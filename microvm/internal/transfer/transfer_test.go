@@ -124,13 +124,11 @@ func TestGetRanges(t *testing.T) {
 	if ranges != 11 {
 		t.Fatalf("%d range requests, want 11", ranges)
 	}
-	// The object is bigger than expected: Content-Range shows it.
 	body, _ = c.Get(context.Background(), Request{URL: srv.URL, Method: "GET"}, int64(len(data))-1)
 	if _, err := io.ReadAll(body); !errors.Is(err, ErrMismatch) {
 		t.Fatalf("size mismatch: %v", err)
 	}
 	_ = body.Close()
-	// Closing early stops the workers.
 	body, _ = c.Get(context.Background(), Request{URL: srv.URL, Method: "GET"}, int64(len(data)))
 	_, _ = io.ReadFull(body, make([]byte, 10))
 	_ = body.Close()
@@ -170,7 +168,6 @@ func TestRedirectToHTTPIsRefused(t *testing.T) {
 	if plainHits != 0 {
 		t.Fatalf("the http server got %d requests", plainHits)
 	}
-	// With AllowHTTP the redirect is followed.
 	c.AllowHTTP = true
 	body, err = c.Get(ctx, Request{URL: tls.URL + "/o", Method: "GET"}, 3)
 	if err != nil {

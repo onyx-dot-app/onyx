@@ -1,6 +1,6 @@
 import { test, expect } from "@tests/e2e/chat/fixtures";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
-import { UserChatPreferencesPage } from "@tests/e2e/pages/UserChatPreferencesPage";
+import { SettingsChatPreferencesPage } from "@tests/e2e/pages/SettingsChatPreferencesPage";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import {
   addMockLlmConversation,
@@ -66,13 +66,10 @@ pendingTest(
   "queued messages survive reload and then run",
   async ({ chatPage, heldResponse }) => {
     await chatPage.inputBar.fill("First queued");
-    await expect(chatPage.inputBar.pendingMessageHint).toHaveText(
-      /Send.*Queue/
-    );
+    await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
     await expect(chatPage.inputBar.sendButton).toHaveText("");
     await chatPage.inputBar.queue();
     await expect(chatPage.inputBar.textbox).toHaveText("");
-    await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
     await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);
     await chatPage.inputBar.submitPending("Second queued");
     await expect(chatPage.inputBar.queuedMessages).toHaveCount(2);
@@ -144,7 +141,7 @@ pendingTest(
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
       await chatPage.inputBar.submitPending("Discard this");
-      await chatPage.inputBar.typeText(`Edit this @${name.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`Edit this /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
       await chatPage.inputBar.queue();
       await expect(chatPage.inputBar.textbox).toHaveText("");
@@ -152,12 +149,12 @@ pendingTest(
       await chatPage.inputBar.discardPending(0);
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);
       await chatPage.inputBar.editPending(0);
-      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this @${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this ${name}`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(0);
       await chatPage.reload();
       await chatPage.expectHumanMessage(heldResponse.question);
-      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this @${name}`);
+      await expect(chatPage.inputBar.textbox).toHaveText(`Edit this ${name}`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
       await chatPage.inputBar.submitPending("Edited instruction");
       await releaseMockLlmGate(heldResponse.gateId);
@@ -181,11 +178,9 @@ pendingTest(
       // The composer fetched the user's skills before this one existed.
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
-      await chatPage.inputBar.typeText(`Follow up using @${name.slice(0, -1)}`);
+      await chatPage.inputBar.typeText(`Follow up using /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
-      await expect(chatPage.inputBar.pendingMessageHint).toHaveText(
-        /Send.*Queue/
-      );
+      await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
       await chatPage.inputBar.send();
       await expect(chatPage.inputBar.textbox).toHaveText("");
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);
@@ -194,9 +189,9 @@ pendingTest(
         "The additional instruction was received."
       );
       await chatPage.expectSavedTurns([heldResponse.question]);
-      await expect(chatPage.skillMentionChips(1)).toHaveText([`@${name}`]);
+      await expect(chatPage.skillMentionChips(1)).toHaveText([name]);
       await chatPage.reload();
-      await expect(chatPage.skillMentionChips(1)).toHaveText([`@${name}`]);
+      await expect(chatPage.skillMentionChips(1)).toHaveText([name]);
       await expect(chatPage.skillMentionChips(0)).toHaveCount(0);
     } finally {
       await deleteSkill(page.request, skill.id);
@@ -283,7 +278,7 @@ pendingTest.describe("Interrupt and send", () => {
   pendingTest(
     "the interrupt preference applies to the send arrow and survives reload",
     async ({ page, chatPage, heldResponse }) => {
-      const preferences = new UserChatPreferencesPage(page);
+      const preferences = new SettingsChatPreferencesPage(page);
       await preferences.goto();
       await expect(preferences.sendBehavior).toHaveValue(
         "After the current step"

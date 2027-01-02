@@ -15,7 +15,6 @@ export enum PacketType {
   STOP = "stop",
   SECTION_END = "section_end",
   TOP_LEVEL_BRANCHING = "top_level_branching",
-  // Ends the replayed prefix of a continuation stream.
   REPLAY_END = "replay_end",
   ERROR = "error",
 
@@ -25,6 +24,8 @@ export enum PacketType {
   SEARCH_TOOL_DOCUMENTS_DELTA = "search_tool_documents_delta",
   IMAGE_GENERATION_TOOL_START = "image_generation_start",
   IMAGE_GENERATION_TOOL_DELTA = "image_generation_final",
+  WIDGET_GUIDE_START = "widget_guide_start",
+  SHOW_WIDGET_START = "show_widget_start",
   PYTHON_TOOL_START = "python_tool_start",
   PYTHON_TOOL_DELTA = "python_tool_delta",
   // web names these FETCH_TOOL_*; the wire values are open_url_*
@@ -76,7 +77,6 @@ export const CODE_INTERPRETER_TOOL_TYPES = {
   PYTHON: "python",
 } as const;
 
-// tool_type of the argument deltas that stream a code mode program
 export const CODE_MODE_TOOL_TYPE = "execute_code";
 
 export interface MessageStart extends BaseObj {
@@ -99,10 +99,7 @@ export interface MessageEnd extends BaseObj {
 export enum StopReason {
   FINISHED = "finished",
   USER_CANCELLED = "user_cancelled",
-  // The turn reached its execution deadline.
   TIMED_OUT = "timed_out",
-  // The stream ends while the response waits for the user's approval
-  // decisions or answers.
   AWAITING_USER = "awaiting_user",
 }
 
@@ -214,7 +211,6 @@ export interface CustomToolStart extends BaseObj {
   type: "custom_tool_start";
   // Qualified name that identifies the tool; not for display.
   tool_name: string;
-  // Absent from servers that predate it.
   display_name?: string;
   tool_id?: number | null;
 }
@@ -235,6 +231,16 @@ export interface CustomToolDelta extends BaseObj {
   error?: CustomToolErrorInfo | null;
 }
 
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
+
+export interface ShowWidgetStart extends BaseObj {
+  type: "show_widget_start";
+  title: string;
+  widget_code: string;
+  // False for a call that stopped while the model wrote it.
+  complete: boolean;
+}
+
 export interface FileReaderStart extends BaseObj {
   type: "file_reader_start";
 }
@@ -250,16 +256,39 @@ export interface FileReaderResult extends BaseObj {
   preview_end: string;
 }
 
+export type MemoryCommand =
+  | "list"
+  | "read"
+  | "write"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "delete"
+  | "remember"
+  | "view"
+  | "insert"
+  | "rename"
+  | "search_chats"
+  | "search_past_chats"
+  | "search_personal_context"
+  | "recent_chats"
+  | "read_chat";
+
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
+  command?: MemoryCommand | null;
+  path?: string | null;
+  query?: string | null;
 }
 
 export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
-  memory_text: string;
-  operation: "add" | "update";
-  memory_id: number | null;
-  index: number | null;
+  command: MemoryCommand;
+  path: string | null;
+  removed: string | null;
+  added: string | null;
+  query?: string | null;
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {
@@ -277,11 +306,6 @@ export interface ReasoningDelta extends BaseObj {
 
 export interface ReasoningDone extends BaseObj {
   type: "reasoning_done";
-}
-
-export interface StreamingCitation {
-  citation_num: number;
-  document_id: string;
 }
 
 export interface CitationStart extends BaseObj {
@@ -364,17 +388,29 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
+  can_approve_for_chat?: boolean;
   // The subagent that asks; null or absent for the root agent's own request.
   agent_name?: string | null;
+  can_approve_for_command?: boolean;
+  app_name?: string | null;
+  expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
   // "approved_for_chat": approved by a grant for the chat's later calls of the tool.
+  // "approved_for_command": a VM command's app request, approved by a grant for the command.
   // "disabled": an approval found the tool disabled, so the call did not run.
   outcome:
-    "approved" | "approved_for_chat" | "rejected" | "disabled" | "cancelled";
+    | "approved"
+    | "approved_for_chat"
+    | "approved_for_command"
+    | "rejected"
+    | "disabled"
+    | "cancelled";
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
@@ -385,19 +421,38 @@ export interface ToolQuestionOption {
 }
 
 export interface ToolQuestionItem {
-  // The snake_case ID that the answers name.
   id: string;
-  // A short label, at most 12 characters.
   header: string;
   question: string;
   options: ToolQuestionOption[];
+  // The user can choose several options; otherwise at most one.
+  multi_select: boolean;
+  // A typed field in place of options (a field of an MCP server's form).
+  input?: ToolQuestionInput | null;
+  // The user can leave the question unanswered.
+  optional?: boolean;
+  // The option labels, or the one text of `input`, that the card fills first.
+  defaults?: string[];
+  // The description of a form field, when it says more than its title (`question`).
+  description?: string | null;
+}
+
+export interface ToolQuestionInput {
+  type: "string" | "number" | "integer";
+  format?: "email" | "uri" | "date" | "date-time" | null;
+  min_length?: number | null;
+  max_length?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
 }
 
 export interface ToolQuestionAnswer {
   question_id: string;
-  // A listed option, a note, or both.
-  option_label?: string | null;
+  // The chosen options in the question's order, a note, or both.
+  option_labels: string[];
   user_note?: string | null;
+  // The text of an `input` field, which goes to an MCP server as typed.
+  value?: string | null;
 }
 
 export interface ToolQuestionRequest extends BaseObj {
@@ -405,6 +460,10 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestionItem[];
+  // The subagent that asks; null or absent for the root agent's own questions.
+  agent_name?: string | null;
+  // Set on the form of an MCP server: the server that asks and its Markdown message.
+  elicitation?: { server_name: string; message: string } | null;
 }
 
 // Answered on the card (`answers`) or by a message that the user typed in the chat (`message`), or
@@ -412,7 +471,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;
@@ -443,6 +502,13 @@ export type FetchToolObj =
 export type CustomToolObj =
   CustomToolStart | CustomToolArgs | CustomToolDelta | SectionEnd | PacketError;
 
+export type ShowWidgetToolObj =
+  | { type: "widget_guide_start" }
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
+
 export type FileReaderToolObj =
   FileReaderStart | FileReaderResult | SectionEnd | PacketError;
 
@@ -460,6 +526,7 @@ export type NewToolObj =
   | FetchToolObj
   | CustomToolObj
   | FileReaderToolObj
+  | ShowWidgetToolObj
   | MemoryToolObj;
 
 export type ReasoningObj =

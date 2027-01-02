@@ -6,7 +6,6 @@ from onyx.error_handling.exceptions import OnyxError
 
 
 def test_verify_email_domain_allows_case_insensitive_match() -> None:
-    # Configure whitelist to lowercase while email has uppercase domain
     verify_email_domain("User@EXAMPLE.COM", valid_email_domains=["example.com"])
 
 
@@ -40,7 +39,6 @@ def test_verify_email_domain_allows_plus_for_onyx_app(
 ) -> None:
     monkeypatch.setattr(users, "MULTI_TENANT", True, raising=False)
 
-    # Should not raise for onyx.app domain
     verify_email_domain("user+tag@onyx.app", valid_email_domains=[])
 
 

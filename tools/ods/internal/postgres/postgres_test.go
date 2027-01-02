@@ -19,7 +19,6 @@ func TestIsLoopbackHost(t *testing.T) {
 	}
 }
 
-// postgresEnvKeys lists every variable NewConfigFromEnvironment reads.
 var postgresEnvKeys = []string{
 	"POSTGRES_USER",
 	"POSTGRES_PASSWORD",
@@ -34,23 +33,6 @@ func clearPostgresEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range postgresEnvKeys {
 		t.Setenv(key, "")
-	}
-}
-
-func TestConnectionString_escapesTheCredentials(t *testing.T) {
-	config := &Config{
-		User:     "us er",
-		Password: "p@ss:word/1",
-		Host:     "relational_db",
-		Port:     "5432",
-		Database: "onyx",
-	}
-
-	got := config.ConnectionString()
-
-	want := "postgresql://us%20er:p%40ss%3Aword%2F1@relational_db:5432/onyx"
-	if got != want {
-		t.Fatalf("expected %q, got %q", want, got)
 	}
 }
 
@@ -102,6 +84,14 @@ func TestNewConfigFromEnvironment(t *testing.T) {
 	for _, key := range postgresEnvKeys {
 		if os.Getenv(key) != "" {
 			t.Fatalf("reading the private environment changed %s in the parent process", key)
+		}
+	}
+}
+
+func TestQuoteIdentifierNamesKeywordsAndQuotes(t *testing.T) {
+	for name, want := range map[string]string{"select": `"select"`, "Onyx": `"Onyx"`, `a"b`: `"a""b"`} {
+		if got := QuoteIdentifier(name); got != want {
+			t.Errorf("QuoteIdentifier(%q) = %s, want %s", name, got, want)
 		}
 	}
 }

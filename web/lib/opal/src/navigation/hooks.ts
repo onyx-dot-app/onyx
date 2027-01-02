@@ -1,18 +1,32 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useTransition } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import type { Route } from "next";
 import {
-  usePathname,
+  type ReadonlyURLSearchParams,
+  usePathname as useNextPathname,
   useRouter,
+  useSearchParams as useNextSearchParams,
   useSelectedLayoutSegments,
 } from "next/navigation";
 
-// All of the app's navigation. `go` and `linkTo` write the URL first and ask
-// Next for the page after, so everything that reads the URL (the tabs) follows
-// the click at once, and `PendingRoute` shows the URL's loader until Next
-// renders the page. `clampedBack` goes back without leaving the app. The rest
-// are Next's own, here so navigation has one import.
+// All of the app's navigation. There is one URL: the one that the last click
+// wrote. `go` and `linkTo` write it first and ask Next for the page after.
+// `usePathname`, `useSearchParams` and `useUrl` read it, so everything that
+// shows where the user is (the rail, the sidebar, a title) follows the click
+// in the same frame, with no choice to make. `PendingRoute` shows the URL's
+// loader until Next renders the page, and the page being left keeps its own
+// URL until then (`SubtreeUrlContext`). The route that Next has rendered is
+// for the few places that decide what is mounted (`useRoutePathname`).
+// `clampedBack` goes back without leaving the app.
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -46,6 +60,286 @@ function urlKey(pathname: string, search: URLSearchParams): string {
 // go through the router too, or the earlier page would land after it.
 let routeNavigationInFlight = false;
 
+// Next applies a URL change in a transition, which React renders when it has
+// time, and gives a new route's URL only with that route's first render. `go`
+// tells these listeners at once, so `useUrl` follows the click in the same
+// frame.
+const urlListeners = new Set<() => void>();
+
+// The URL that a click or Back wrote and that Next does not show yet. Next
+// stays the source of the URL: this covers only the time from the click until
+// Next's URL moves away from `from`, to the new URL or to one that Next chose
+// itself (a redirect).
+let ahead: { url: string; from: string } | null = null;
+// Next's URL at the last commit, which is where the next click starts from.
+let lastNextUrl: string | null = null;
+
+function readUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+function markAhead() {
+  const url = readUrl();
+  ahead = { url, from: ahead?.from ?? lastNextUrl ?? url };
+}
+
+let listensToHistory = false;
+
+/**
+ * Calls `listener` at once after each URL change, before anything renders
+ * for it. For state outside React that must change in the same render as the
+ * URL. Returns the function that stops the calls.
+ */
+export function subscribeUrl(listener: () => void): () => void {
+  // Before any subscriber's own listener, so each reads the new URL.
+  if (!listensToHistory) {
+    listensToHistory = true;
+    window.addEventListener("popstate", markAhead);
+  }
+  urlListeners.add(listener);
+  window.addEventListener("popstate", listener);
+  return () => {
+    urlListeners.delete(listener);
+    window.removeEventListener("popstate", listener);
+  };
+}
+
+// Set when a guarded Back or Forward may go through. A module value and not a
+// guard's own: the page renders again before the move's popstate arrives, and
+// a new guard replaces the one that allowed the move.
+let historyMoveAllowed = false;
+// Set while the guard undoes a move: the question waits for the undo's own
+// popstate, so nothing renders while the URL still names the other page.
+let historyMoveUndone: (() => void) | null = null;
+// The guard whose undo `historyMoveUndone` waits for. A guard that stops
+// drops its own: another guard's page has no question to ask.
+let historyMoveUndoneBy: ((event: PopStateEvent) => void) | null = null;
+// The guards of the page, newest last: an inner one, such as a dialog's form
+// over a page's form, holds the moves while it lasts, and the outer one again
+// after it stops.
+const historyGuards: ((event: PopStateEvent) => void)[] = [];
+
+function onHistoryMove(event: PopStateEvent) {
+  const historyGuard = historyGuards[historyGuards.length - 1];
+  if (historyGuard) historyGuard(event);
+  else {
+    historyMoveAllowed = false;
+    historyMoveUndone = null;
+  }
+}
+
+/**
+ * Lets `guardHistoryMoves` see Back and Forward before the router does. Window
+ * listeners run in the order they were added, and the router adds its
+ * popstate listener when the app hydrates, so the app calls this before
+ * that, from its client instrumentation. Returns the function that removes
+ * the listener.
+ */
+export function listenForHistoryGuards(): () => void {
+  window.addEventListener("popstate", onHistoryMove);
+  return () => window.removeEventListener("popstate", onHistoryMove);
+}
+
+/**
+ * Holds Back and Forward on this page while `ask` decides, such as while a
+ * form has unsaved changes. The browser changes the URL before any handler
+ * runs, so the guard stops the router's and the `subscribeUrl` listeners and
+ * goes back to the page's entry. History stays as it was: the guard moves by
+ * the entries' depths (none counts as 0), and only when both have the same
+ * depth does it add the page's entry again. `ask` gets the function that makes the move. The
+ * newest guard holds the moves; one that stops gives them back to the guard
+ * before it. A move to a #fragment of the page goes through. Returns the
+ * function that stops the guard.
+ */
+export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
+  const pageUrl = window.location.href;
+  const pageState: unknown = window.history.state;
+  const pageDepth = entryDepth();
+  function guard(event: PopStateEvent) {
+    if (historyMoveAllowed) {
+      historyMoveAllowed = false;
+      return;
+    }
+    if (historyMoveUndone) {
+      event.stopImmediatePropagation();
+      const askNow = historyMoveUndone;
+      historyMoveUndone = null;
+      askNow();
+      return;
+    }
+    // A move within the page's document, such as to a #fragment, does not
+    // leave the page.
+    if (withoutHash(window.location.href) === withoutHash(pageUrl)) return;
+    event.stopImmediatePropagation();
+    // Next can write the page's entry without the depth until the next
+    // commit; the last `go` still knows it.
+    const fromDepth =
+      pageDepth ??
+      (depthStamp?.href === pageUrl ? depthStamp.depth : null) ??
+      0;
+    // An entry without a depth is the first one of the tab, or one from
+    // before the app: depth 0, as for `clampedBack`.
+    const steps = (entryDepth() ?? 0) - fromDepth;
+    if (steps !== 0) {
+      historyMoveUndoneBy = guard;
+      historyMoveUndone = () =>
+        ask(() => {
+          historyMoveAllowed = true;
+          window.history.go(steps);
+        });
+      window.history.go(-steps);
+      return;
+    }
+    window.history.pushState(pageState, "", pageUrl);
+    ask(() => {
+      historyMoveAllowed = true;
+      window.history.back();
+    });
+  }
+  historyGuards.push(guard);
+  return () => {
+    const index = historyGuards.indexOf(guard);
+    if (index !== -1) historyGuards.splice(index, 1);
+    if (historyMoveUndoneBy === guard) {
+      historyMoveUndone = null;
+      historyMoveUndoneBy = null;
+    }
+  };
+}
+
+function withoutHash(href: string): string {
+  const hash = href.indexOf("#");
+  return hash === -1 ? href : href.slice(0, hash);
+}
+
+/** The URL that a subtree has in place of the app's. */
+export interface SubtreeUrl {
+  pathname: string;
+  /** The query without the `?`. */
+  query: string;
+}
+
+/**
+ * The URL of a subtree that must not follow the app's: a page that is hidden
+ * or being left (`KeptPage`, `PendingRoute`), or a list item that reads the
+ * URL only while it is the current one (`CurrentUrl`). Null gives the app's.
+ */
+export const SubtreeUrlContext = createContext<SubtreeUrl | null>(null);
+
+function subscribeNothing(): () => void {
+  return () => {};
+}
+
+/**
+ * A value from the URL: from `heldUrl` when the caller's subtree has its own,
+ * and otherwise from the app's, which is the URL that the click wrote while
+ * Next still shows the one it left, and Next's after that. The snapshot is
+ * the selected value, so a click renders the caller again only when the
+ * value changes, and a subtree with its own URL does not listen to clicks.
+ */
+function useUrlFrom<T extends string | number | boolean>(
+  select: (url: string) => T,
+  heldUrl: string | null
+): T {
+  const pathname = useNextPathname();
+  const query = useNextSearchParams().toString();
+  const nextUrl = query ? `${pathname}?${query}` : pathname;
+  useEffect(() => {
+    lastNextUrl = nextUrl;
+    if (ahead !== null && ahead.from !== nextUrl) ahead = null;
+  });
+  const snapshot = () =>
+    select(
+      heldUrl ??
+        // The browser's URL must still be the one that was written: a URL
+        // that something else wrote since is Next's to show.
+        (ahead !== null && ahead.from === nextUrl && ahead.url === readUrl()
+          ? ahead.url
+          : nextUrl)
+    );
+  return useSyncExternalStore(
+    heldUrl === null ? subscribeUrl : subscribeNothing,
+    snapshot,
+    snapshot
+  );
+}
+
+/** The app's URL, at once after `go`, whatever subtree the caller is in. */
+function useAppUrl<T extends string | number | boolean>(
+  select: (url: string) => T
+): T {
+  return useUrlFrom(select, null);
+}
+
+/**
+ * A value read from the URL (its pathname and query). A click renders the
+ * component again only when the value changes, so `select` returns a string,
+ * a number or a boolean. Use it in place of `usePathname` or
+ * `useSearchParams` for a component that needs one fact from the URL, such as
+ * which window it names.
+ */
+export function useUrl<T extends string | number | boolean>(
+  select: (url: string) => T
+): T {
+  const held = useContext(SubtreeUrlContext);
+  return useUrlFrom(
+    select,
+    held === null
+      ? null
+      : held.query
+        ? `${held.pathname}?${held.query}`
+        : held.pathname
+  );
+}
+
+function urlPathname(url: string): string {
+  return url.split("?")[0] ?? url;
+}
+
+function urlQuery(url: string): string {
+  const start = url.indexOf("?");
+  return start === -1 ? "" : url.slice(start + 1);
+}
+
+/** The URL's pathname, in the frame of the click that wrote it. */
+export function usePathname(): string {
+  return useUrl(urlPathname);
+}
+
+/** The URL's query without the `?`, in the frame of the click. */
+export function useQuery(): string {
+  return useUrl(urlQuery);
+}
+
+/** The URL's query, in the frame of the click that wrote it. The same query
+ * gives the same object. */
+export function useSearchParams(): ReadonlyURLSearchParams {
+  const query = useQuery();
+  // Not Next's class: the desktop app and the tests replace `next/navigation`
+  // with a module that has the type alone.
+  // SAFETY: Next's class is `URLSearchParams` whose writers throw, and the
+  // type has no writer that a caller can use.
+  return useMemo(
+    () => new URLSearchParams(query) as ReadonlyURLSearchParams,
+    [query]
+  );
+}
+
+/**
+ * The pathname of the route that Next has rendered, which follows a click
+ * later than `usePathname`. Only for code that decides what is mounted for
+ * the rendered route, or that records the page on screen. What shows where
+ * the user is reads `usePathname`.
+ */
+export function useRoutePathname(): string {
+  return useNextPathname();
+}
+
+/** The query of the route that Next has rendered; see `useRoutePathname`. */
+export function useRouteSearchParams(): ReadonlyURLSearchParams {
+  return useNextSearchParams();
+}
+
 // The same for a router request that changes only the query, which renders
 // no new route: it runs in a transition (`useNavigation`), and counts here
 // until that transition ends.
@@ -60,13 +354,19 @@ type QueryRequestRunner = (request: () => void) => void;
 // site) has none and counts as 0, so `clampedBack` never leaves the app.
 const DEPTH_KEY = "opalNavigationDepth";
 
-function currentDepth(): number {
+/** The depth of the current history entry, or null when it has none. In a
+ * popstate handler, that is the entry that the user went to. */
+function entryDepth(): number | null {
   const state: unknown = window.history.state;
   if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
-    return 0;
+    return null;
   }
   const depth = state[DEPTH_KEY];
-  return typeof depth === "number" ? depth : 0;
+  return typeof depth === "number" ? depth : null;
+}
+
+function currentDepth(): number {
+  return entryDepth() ?? 0;
 }
 
 // Next writes its own history state when it commits a navigation, which drops
@@ -83,7 +383,6 @@ function restoreDepth() {
   ) {
     return;
   }
-  // Next's own fields stay as they are.
   const state: unknown = window.history.state;
   const current = typeof state === "object" ? state : null;
   window.history.replaceState(
@@ -121,8 +420,7 @@ function navigate<T extends string>(
   }
   // Another origin is not a page of this app, and history cannot hold it.
   if (target.origin !== window.location.origin) {
-    if (replace) window.location.replace(target.href);
-    else window.location.assign(target.href);
+    loadOtherOrigin(target.href, replace);
     return;
   }
   const herePathname = window.location.pathname;
@@ -147,6 +445,15 @@ function navigate<T extends string>(
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
+  markAhead();
+  // A listener that throws must not stop the navigation after the URL changed.
+  for (const listener of urlListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   depthStamp = { href: window.location.href, depth };
   const queryOnly = target.pathname === herePathname;
   // Any router request can land after a later shallow switch, so a shallow
@@ -164,6 +471,30 @@ function navigate<T extends string>(
     return;
   }
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
+}
+
+// A stand-in origin, so the check needs no window and runs on the server too.
+const APP_ORIGIN = "http://app.invalid";
+
+/**
+ * Whether `url` is a page of this app, written in canonical form: the URL
+ * parser reads it as a path on this origin and writes it back unchanged. The
+ * parser that navigation uses decides every case (a tab or backslash that
+ * hides a host, another scheme, an encoding), so there is no list of
+ * characters to keep, and a URL that passes is exactly the URL that runs.
+ * Use it to type a URL read at runtime (from storage, a query or the server)
+ * before `go` or `linkTo` instead of casting it.
+ */
+export function isAppRoute(url: string): url is Route {
+  try {
+    const parsed = new URL(url, APP_ORIGIN);
+    return (
+      parsed.origin === APP_ORIGIN &&
+      `${parsed.pathname}${parsed.search}${parsed.hash}` === url
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isOtherOrigin(href: string): boolean {
@@ -190,7 +521,31 @@ export function loadPage(
   url: string,
   { replace = false }: Pick<NavigationOptions, "replace"> = {}
 ) {
-  if (replace) window.location.replace(url);
+  if (isOtherOrigin(url)) loadOtherOrigin(url, replace);
+  else if (replace) window.location.replace(url);
+  else window.location.assign(url);
+}
+
+/**
+ * Where a page of another origin loads from. The desktop app's main window
+ * opens such pages in the browser only through its handoff: a navigation to
+ * `/__desktop/open` with the token that the app gives this page, which the
+ * app cancels before it loads. A page's embedded frames do not have the
+ * token. Elsewhere it is the page itself.
+ */
+export function otherOriginUrl(href: string): string {
+  const token = (
+    window as Window & { __ONYX_DESKTOP__?: { handoffToken?: unknown } }
+  ).__ONYX_DESKTOP__?.handoffToken;
+  if (typeof token !== "string" || !token) return href;
+  const handoff = new URL("/__desktop/open", window.location.origin);
+  handoff.search = new URLSearchParams({ t: token, url: href }).toString();
+  return handoff.href;
+}
+
+function loadOtherOrigin(href: string, replace: boolean) {
+  const url = otherOriginUrl(href);
+  if (replace && url === href) window.location.replace(url);
   else window.location.assign(url);
 }
 
@@ -198,7 +553,7 @@ export function loadPage(
  * Whether a click is a plain left click on a link that opens in this tab and
  * does not download, which a link may take over.
  */
-function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
+export function isPlainClick(event: React.MouseEvent<HTMLElement>): boolean {
   const link = event.currentTarget;
   const target = link.getAttribute("target");
   return (
@@ -220,7 +575,7 @@ export class Navigation {
   ) {}
 
   // Generic like Next's `router.push`, so a dynamic path such as
-  // `/craft/v1/tasks/${id}` type-checks against its route.
+  // `/app/automations/${id}` type-checks against its route.
 
   /** Goes to a page of the app. */
   go<T extends string>(href: Route<T>, options?: NavigationOptions) {
@@ -291,33 +646,37 @@ export class Navigation {
   }
 }
 
+function createQueryRequestCounter() {
+  let pending = 0;
+  return {
+    start() {
+      pending += 1;
+      queryRequestsInFlight += 1;
+    },
+    settle() {
+      queryRequestsInFlight -= pending;
+      pending = 0;
+    },
+  };
+}
+
 export function useNavigation(): Navigation {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  // This hook's query requests still counted in `queryRequestsInFlight`.
-  const pendingQueryRequests = useRef(0);
+  const [queryRequests] = useState(createQueryRequestCounter);
   const navigation = useMemo(
     () =>
       new Navigation(router, (request) => {
-        pendingQueryRequests.current += 1;
-        queryRequestsInFlight += 1;
+        queryRequests.start();
         startTransition(request);
       }),
-    [router]
+    [router, queryRequests]
   );
   useEffect(() => {
     if (isPending) return;
-    queryRequestsInFlight -= pendingQueryRequests.current;
-    pendingQueryRequests.current = 0;
-  }, [isPending]);
-  // Unmounting mid-request stops counting it.
-  useEffect(
-    () => () => {
-      queryRequestsInFlight -= pendingQueryRequests.current;
-      pendingQueryRequests.current = 0;
-    },
-    []
-  );
+    queryRequests.settle();
+  }, [isPending, queryRequests]);
+  useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }
 
@@ -341,25 +700,42 @@ function pathSegments(pathname: string): string {
 }
 
 /**
+ * The pathname of the page Next has rendered under `base`. It follows the
+ * router, not the URL: while `go()` has written the URL of a page that has
+ * not rendered yet, this still names the page on screen. Route groups name
+ * no URL segment. Call it in a component that the layout at `base` renders
+ * (e.g. the chrome), so the rendered segments are read below it.
+ */
+export function useRenderedPathname(base: string): string {
+  const segments = useSelectedLayoutSegments().filter(
+    (segment) => !segment.startsWith("(")
+  );
+  return segments.length > 0 ? `${base}/${segments.join("/")}` : base;
+}
+
+/**
  * Whether the URL is ahead of the route Next renders: `go()` wrote the URL of
  * a page that has not rendered yet. Call it in a component that the layout at
  * `base` renders (e.g. the chrome), so the rendered segments are read below it.
  */
 export function useRouteRendering(base: string): boolean {
-  const pathname = usePathname();
-  // The rendered tree's segments, which follow the router, not the URL.
-  // Route groups name no URL segment.
-  const segments = useSelectedLayoutSegments().filter(
-    (segment) => !segment.startsWith("(")
-  );
-  const renderedPathname =
-    segments.length > 0 ? `${base}/${segments.join("/")}` : base;
+  // The app's URL, and not a subtree's: this compares it with Next's route.
+  const pathname = useAppUrl(urlPathname);
+  const renderedPathname = useRenderedPathname(base);
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);
+  // After each commit, not only when `rendering` changes: Next can commit a
+  // new pathname together with its route, so `rendering` never turns true for
+  // that navigation. Compare with the URL that `go` wrote, which a commit made
+  // before Next applies the navigation does not match yet.
   useEffect(() => {
-    if (!rendering) routeNavigationInFlight = false;
-  }, [rendering]);
+    if (
+      pathSegments(renderedPathname) === pathSegments(window.location.pathname)
+    ) {
+      routeNavigationInFlight = false;
+    }
+  });
   // After each commit, since Next's own history write drops the depth.
   useEffect(() => {
     if (!rendering) restoreDepth();

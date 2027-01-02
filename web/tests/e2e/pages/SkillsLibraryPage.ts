@@ -4,6 +4,7 @@
  */
 
 import { type Locator, type Page, expect } from "@playwright/test";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 
 const SKILLS_PATH = "/app/customize/skills";
 
@@ -15,18 +16,21 @@ export class SkillsLibraryPage {
   }
 
   async goto(): Promise<void> {
-    await this.page.goto(SKILLS_PATH);
-    await expect(
-      this.page.getByRole("tab", { name: "Skills", exact: true })
-    ).toHaveAttribute("aria-selected", "true");
+    await new CustomizePage(this.page).goto("Skills");
   }
 
-  card(name: string): Locator {
-    return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
+  /** The link of a catalog card's name, which opens the skill's page. */
+  cardLink(name: string): Locator {
+    return this.page
+      .locator(".opal-select-card")
+      .getByRole("link", { name, exact: true });
   }
 
+  /** Searches the tab for the skill, whatever its section, and opens it. A
+   * section lists only its first rows until Show all. */
   async openSkill(name: string): Promise<void> {
-    await this.card(name).click();
+    await new CustomizePage(this.page).search(name);
+    await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/
     );
@@ -75,53 +79,60 @@ export class SkillsLibraryPage {
     await expect(this.skillMdEditor).toHaveCount(0);
   }
 
-  async openVersionsTab(): Promise<void> {
-    await this.page.getByRole("tab", { name: "Versions" }).click();
-    await expect(
-      this.page.getByRole("table", { name: "Skill versions" })
-    ).toBeVisible();
+  /** Opens the Contents tab, where the version picker and Publish update are. */
+  async openContentsTab(): Promise<void> {
+    await this.page.getByRole("tab", { name: /^Contents/ }).click();
+    await expect(this.versionPicker).toBeVisible();
   }
 
-  versionRow(versionNumber: number): Locator {
-    return this.page.getByRole("row", {
-      name: `Preview version ${versionNumber}`,
-    });
+  get versionPicker(): Locator {
+    return this.page.getByRole("button", { name: "Version", exact: true });
   }
 
-  async expectCardUnpublishedChanges(
-    name: string,
-    shown: boolean
-  ): Promise<void> {
-    const badge = this.card(name).getByText("Unpublished changes", {
-      exact: true,
-    });
-    if (shown) await expect(badge).toBeVisible();
-    else await expect(badge).toHaveCount(0);
+  /** The skill page names the live version when it is not the current one. */
+  async expectLiveVersion(version: number | null): Promise<void> {
+    const live = this.page.getByText(/is live for your organization/);
+    if (version === null) await expect(live).toHaveCount(0);
+    else
+      await expect(
+        this.page.getByText(`v${version} is live for your organization`, {
+          exact: false,
+        })
+      ).toBeVisible();
   }
 
   get publishUpdateButton(): Locator {
     return this.page.getByRole("button", { name: "Publish update" });
   }
 
+  /** Publish update is as tall as the version picker beside it. */
+  async expectPublishUpdateMatchesPicker(): Promise<void> {
+    const [picker, publish] = await Promise.all([
+      this.versionPicker.boundingBox(),
+      this.publishUpdateButton.boundingBox(),
+    ]);
+    expect(publish?.height).toBe(picker?.height);
+  }
+
   async publishUpdate(): Promise<void> {
     await this.publishUpdateButton.click();
   }
 
+  /** Opens the version picker and checks the status of one version. */
   async expectVersionStatus(
     versionNumber: number,
     status: string
   ): Promise<void> {
+    await this.versionPicker.click();
     await expect(
-      this.versionRow(versionNumber).getByText(status, { exact: true })
+      this.page
+        .getByRole("option", { name: new RegExp(`^v${versionNumber}\\b`) })
+        .getByText(status, { exact: true })
     ).toBeVisible();
+    await this.page.keyboard.press("Escape");
   }
 
   async expectToast(text: string): Promise<void> {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible();
-  }
-
-  async backToList(): Promise<void> {
-    await this.page.getByRole("link", { name: "Skills", exact: true }).click();
-    await expect(this.page).toHaveURL(/\/app\/customize\/skills$/);
   }
 }

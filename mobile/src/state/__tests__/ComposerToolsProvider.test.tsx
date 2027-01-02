@@ -87,8 +87,7 @@ function agent(tools: ToolSnapshot[]): MinimalAgent {
     uploaded_image_id: null,
     icon_name: null,
     is_public: true,
-    is_listed: true,
-    is_featured: false,
+    installation_policy: "AVAILABLE",
     builtin_persona: true,
     display_priority: null,
     labels: [],
@@ -156,7 +155,6 @@ function mockApi({
   holdTools?: boolean;
   toolError?: boolean;
   preferencesError?: boolean;
-  // The plugins the server says the agent runs.
   agentPluginIds?: string[];
 } = {}) {
   const stored: Record<
@@ -417,7 +415,6 @@ describe("useComposerToolsState", () => {
     const { result } = renderTools({
       agent: agent([searchTool, imageTool]),
     });
-    // The plugins of a tool come from the tool list.
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     await act(async () => {
@@ -1046,7 +1043,6 @@ describe("useComposerToolsState — sources", () => {
 
   it("reports a connector list that comes back the wrong shape, without taking the composer down", async () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
-    // What a proxy error page or an auth redirect answers with: 200, but not the expected list.
     apiFetchMock.mockImplementation((path: string) => {
       if (path === "/manage/connector-status") {
         return Promise.resolve({ detail: "Not authenticated" });
@@ -1118,7 +1114,6 @@ describe("useComposerToolsState — sources", () => {
     await waitFor(() => expect(result.current.disabledToolIds).toEqual([1]));
     await waitFor(() => expect(result.current.enabledSourceCount).toBe(0));
 
-    // Switching search back on restores the sources and starts a write the gate holds open.
     await act(async () => {
       result.current.toggleToolEnabled(1);
     });

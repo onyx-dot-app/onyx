@@ -130,7 +130,6 @@ export const SlackTokensForm = ({
               })}
             </div>
           )}
-          {/* On update, the tokens arrive masked from the backend. */}
           <div className="w-full">
             <FieldLabel
               name="bot_token"

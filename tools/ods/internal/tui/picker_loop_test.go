@@ -8,8 +8,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// runPickerScript runs the picker on pickerGroups, whose rows are:
-// 0 "Group A", 1 "a1", 2 "a2", 3 "Group B", 4 "b1". The cursor starts on a1.
 func runPickerScript(t *testing.T, w, h int, sc script) ([]int, []frame) {
 	t.Helper()
 	return runPickerGroupsScript(t, w, h, pickerGroups, sc)
@@ -109,7 +107,6 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 
 	type view struct{ top, bottom string }
 	rows := func(f frame) view {
-		// The last column holds the scrollbar.
 		return view{strings.TrimRight(f.lines[2][:29], " "), strings.TrimRight(f.lines[3][:29], " ")}
 	}
 	checks := []struct {
@@ -122,7 +119,6 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 		{frame: 2, want: view{"  Group A (0/2)", "    [ ] a1"}, thumb: 2},
 		{frame: 3, want: view{"    [ ] a1", "  > [ ] a2"}, thumb: 2},
 		{frame: 4, want: view{"    [ ] a2", "  Group B (0/1)"}, thumb: 2},
-		// PgDn from row 3 stops at the last row.
 		{frame: 5, want: view{"  Group B (0/1)", "  > [ ] b1"}, thumb: 3},
 		{frame: 7, want: view{"  > [ ] a2", "  Group B (1/1)"}, thumb: 2},
 		{frame: 8, want: view{"  > [ ] a1", "    [ ] a2"}, thumb: 2},

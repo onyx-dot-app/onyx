@@ -50,7 +50,7 @@ _MOCK_APP_DIR = (
 _FILE_ID_PATTERN = re.compile(r"/(?:d|folders)/([A-Za-z0-9_-]+)")
 
 
-def _free_port() -> int:
+def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
@@ -58,29 +58,36 @@ def _free_port() -> int:
 
 def start_mock_server(
     config: dict[str, Any] | None = None,
+    port: int | None = None,
 ) -> tuple[subprocess.Popen[bytes], str]:
-    """Starts the mock server on a free port and waits until it answers."""
-    port = _free_port()
+    """Starts the mock server on ``port`` (default: a free port) and waits
+    until it answers."""
     env = dict(os.environ)
     if config:
         env["MOCK_GDRIVE_CONFIG"] = json.dumps(config)
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "mock_gdrive.app:app",
-            "--app-dir",
-            str(_MOCK_APP_DIR),
-            "--port",
-            str(port),
-            "--log-level",
-            "warning",
-            "--timeout-keep-alive",
-            "120",
-        ],
-        env=env,
-    )
+    # The server gets a bound socket. If it got only a port number, a server of
+    # another test process could take the port first and answer in its place.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", port if port is not None else 0))
+        port = sock.getsockname()[1]
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "mock_gdrive.app:app",
+                "--app-dir",
+                str(_MOCK_APP_DIR),
+                "--fd",
+                str(sock.fileno()),
+                "--log-level",
+                "warning",
+                "--timeout-keep-alive",
+                "120",
+            ],
+            env=env,
+            pass_fds=[sock.fileno()],
+        )
     url = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -208,7 +215,6 @@ def run_benchmark(
                 break
         if next_checkpoint is None:
             break
-        # Docfetching stores the checkpoint as JSON between connector calls.
         checkpoint = connector.validate_checkpoint_json(
             next_checkpoint.model_dump_json()
         )
@@ -254,8 +260,6 @@ def run_benchmark(
         "hierarchy_nodes": hierarchy_nodes,
         "connector_calls": connector_calls,
         "conversion_workers": drive_connector.DRIVE_CONVERSION_WORKERS,
-        # CPU seconds of this process (its threads share one GIL) and of the
-        # PDF subprocesses, over the run.
         "process_cpu_seconds": round(process_cpu, 1),
         "subprocess_cpu_seconds": round(children_cpu, 1),
         "stopped_at_max_docs": max_docs is not None and len(retrieved) >= max_docs,

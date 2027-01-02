@@ -7,16 +7,12 @@ import { cn, isRichNodes } from "@opal/utils";
 import { resolveStr } from "@opal/components/text/InlineMarkdown";
 import { TooltipText } from "@opal/components/text/TooltipText";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Tags that establish a block box, so `text-align` has something to align
  * within. `span` is deliberately absent: it is inline, and aligning an inline
  * element is the parent's job, not its own.
  */
-type BlockTag = "p" | "li" | "h1" | "h2" | "h3";
+type BlockTag = "p" | "div" | "li" | "h1" | "h2" | "h3";
 
 interface TextBaseProps extends WithoutStyles<
   Omit<HTMLAttributes<HTMLElement>, "color" | "children">
@@ -33,6 +29,8 @@ interface TextBaseProps extends WithoutStyles<
    * instead of wrapping.
    *
    * - `"whitespace-nowrap"` — do not wrap at all; the text stays on one line.
+   * - `"whitespace-pre-wrap"` — keep the text's newlines and runs of spaces,
+   *   and wrap at whitespace, for text that a user wrote with line breaks.
    * - `"wrap-normal"` — the CSS default: break at whitespace only, and let a
    *   long run overflow. Spell it out to override an inherited value, since
    *   `overflow-wrap` inherits and omitting this prop cannot undo an
@@ -45,6 +43,7 @@ interface TextBaseProps extends WithoutStyles<
    */
   wordWrap?:
     | "whitespace-nowrap"
+    | "whitespace-pre-wrap"
     | "wrap-normal"
     | "wrap-break-word"
     | "wrap-anywhere"
@@ -123,10 +122,6 @@ type TextProps = TextOverflowTooltipProps &
       })
   );
 
-// ---------------------------------------------------------------------------
-// Config
-// ---------------------------------------------------------------------------
-
 const FONT_CONFIG: Record<TextFont, string> = {
   "heading-hero": "font-heading-hero",
   "heading-headline": "font-heading-headline",
@@ -175,10 +170,6 @@ const COLOR_CONFIG: Record<TextColor, string | null> = {
   "theme-amber-05": "text-theme-amber-05",
 };
 
-// ---------------------------------------------------------------------------
-// Text
-// ---------------------------------------------------------------------------
-
 /**
  * Text in a font and colour. With `tooltip` or `overflowTooltip` it renders
  * through `TooltipText`, which measures and owns the one tooltip; plain text
@@ -213,8 +204,6 @@ function TextElement({
     textPosition,
     maxLines === 1 && "truncate",
     maxLines && maxLines > 1 && "overflow-hidden",
-    // A thickness relative to the font size: the font's default line is
-    // about 1px at every size and looks weak on heavier titles.
     strikethrough && "line-through decoration-[0.125em]"
   );
 
@@ -238,6 +227,7 @@ function TextElement({
 export {
   Text,
   TextElement,
+  FONT_CONFIG as TEXT_FONT_CLASSES,
   COLOR_CONFIG as TEXT_COLOR_CLASSES,
   type TextProps,
 };

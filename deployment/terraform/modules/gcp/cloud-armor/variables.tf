@@ -2,7 +2,6 @@ variable "name" {
   type        = string
   description = "Name prefix for the policy. The policy is named \"<name>-waf\"."
 
-  # "-waf" takes four of the 63 characters a Compute Engine name allows.
   validation {
     condition     = can(regex("^[a-z]([-a-z0-9]{0,57}[a-z0-9])?$", var.name))
     error_message = "name must be 1-59 characters of lowercase letters, digits and hyphens, start with a letter and not end with a hyphen."
@@ -189,7 +188,6 @@ variable "api_path_prefix" {
   description = "Path prefix the stricter rate limit applies to"
   default     = "/api"
 
-  # The prefix is written into a rule expression inside single quotes.
   validation {
     condition     = can(regex("^/[A-Za-z0-9/_.~-]*$", var.api_path_prefix))
     error_message = "api_path_prefix must start with / and contain only letters, digits and / _ . ~ -."

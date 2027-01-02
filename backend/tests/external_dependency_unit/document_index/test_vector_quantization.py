@@ -100,9 +100,9 @@ def test_vector_quantization_mapping_and_retrieval(
                 embedding_dim=EMBEDDING_DIM,
             )
 
-            mapping_properties = client._client.indices.get_mapping(index=index_name)[
-                index_name
-            ]["mappings"]["properties"]
+            mapping_properties = client._client.indices.get_mapping(
+                index=client._index_name
+            )[client._index_name]["mappings"]["properties"]
             lucene_scalar_quantization = LUCENE_SCALAR_QUANTIZATION.get(
                 vector_quantization
             )
@@ -190,7 +190,6 @@ def test_vector_quantization_mapping_and_retrieval(
                     "oversample_factor": lucene_scalar_quantization.rescore_oversample_factor
                 }
             )
-            # Hybrid retrieval also sends a fetch request with no knn clause.
             knn_field_queries_per_search = [
                 knn_field_queries
                 for search_call in search_spy.call_args_list

@@ -50,7 +50,6 @@ type FileSource struct {
 	Size int64
 }
 
-// tailBytes is how much of a log file tail returns.
 const tailBytes = 2048
 
 // tail returns the last 2 KiB of a log file. It reads only that part.

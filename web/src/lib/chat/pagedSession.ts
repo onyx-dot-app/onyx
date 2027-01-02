@@ -1,17 +1,19 @@
 import type { BackendChatSession, Message } from "@/app/app/types";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { CHAT_PAGE_SIZE, chatPageUrl } from "@/lib/chat/pageUrl";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   addLoadedPublishedFiles,
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
-import { readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import {
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import type { ChatHistoryPage } from "@/lib/chat/types";
-
-/** Messages of the current branch that one page of a chat holds. */
-export const CHAT_PAGE_SIZE = 20;
+import { markCompactedResponses } from "@/lib/chat/contextCompaction";
 
 /**
  * Keep loaded history when the latest page attaches to the selected branch.
@@ -30,7 +32,7 @@ export function mergeLatestChatPage(
   if (
     first?.parentNodeId == null ||
     !localChain.some((message) => message.messageId === first.parentNodeId) ||
-    readWaitingToolRequests(local).some(
+    readWaitingToolRequests(local, NO_LOCAL_DECISIONS).some(
       ({ response }) =>
         response.messageId != null && !saved.has(response.messageId)
     )
@@ -80,26 +82,6 @@ export function mergeLatestChatPage(
 }
 
 /**
- * URL of a page of a chat: its last messages, or those before a message.
- * With `shared`, the server returns the chat only when its owner shared it,
- * also to a user who does not own it.
- */
-export function chatPageUrl(
-  sessionId: string,
-  {
-    beforeMessageId,
-    shared = false,
-  }: { beforeMessageId?: number; shared?: boolean } = {}
-): string {
-  const params = new URLSearchParams({ limit: String(CHAT_PAGE_SIZE) });
-  if (beforeMessageId !== undefined) {
-    params.set("before_message_id", String(beforeMessageId));
-  }
-  if (shared) params.set("is_shared", "true");
-  return `/api/chat/get-chat-session/${sessionId}?${params}`;
-}
-
-/**
  * Loads the page of the current branch above the loaded messages and adds it
  * to the chat's message tree. Does nothing while a page is loading or when the
  * branch has no older messages.
@@ -113,7 +95,7 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
   if (oldest?.messageId === undefined || oldest.messageId === null) return;
 
   store.updateSessionData(sessionId, { isLoadingOlderMessages: true });
-  const loadSequence = startChatLoad();
+  const chatLoad = startChatLoad(session.messageTree);
   try {
     const response = await fetch(
       chatPageUrl(sessionId, { beforeMessageId: oldest.messageId })
@@ -131,12 +113,23 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
     // branch (it was switched elsewhere, for example in another tab). Load
     // that branch instead.
     if (page.messages.length === 0) {
-      void reloadLatestChatPage(sessionId);
+      await reloadLatestChatPage(sessionId);
+      // A reload that kept the same oldest message (it failed, or a newer
+      // message arrived meanwhile) would ask for the same empty page again.
+      const reloaded = useChatSessionStore.getState().sessions.get(sessionId);
+      if (
+        reloaded &&
+        getLatestMessageChain(reloaded.messageTree)[0]?.messageId ===
+          oldest.messageId
+      ) {
+        useChatSessionStore.getState().updateSessionData(sessionId, {
+          hasOlderMessages: false,
+          olderMessagesFailed: true,
+        });
+      }
       return;
     }
 
-    // The tree was replaced meanwhile (a reload or a branch switch): the
-    // page no longer attaches to it. The loader asks again for the new tree.
     const head = getLatestMessageChain(current.messageTree)[0];
     if (head?.messageId !== oldest.messageId) return;
 
@@ -154,7 +147,7 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
       loadedPublishedFiles: addLoadedPublishedFiles(
         current.loadedPublishedFiles,
         page,
-        loadSequence
+        chatLoad
       ),
     });
   } catch (error) {
@@ -184,7 +177,9 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
 export async function reloadChatPublishedFiles(
   sessionId: string
 ): Promise<void> {
-  const loadSequence = startChatLoad();
+  const chatLoad = startChatLoad(
+    useChatSessionStore.getState().sessions.get(sessionId)?.messageTree
+  );
   const page = await fetchSettledChatSession(sessionId);
   const store = useChatSessionStore.getState();
   const session = store.sessions.get(sessionId);
@@ -193,7 +188,7 @@ export async function reloadChatPublishedFiles(
     loadedPublishedFiles: addLoadedPublishedFiles(
       session.loadedPublishedFiles,
       page,
-      loadSequence
+      chatLoad
     ),
   });
 }
@@ -205,7 +200,9 @@ export async function reloadChatPublishedFiles(
  */
 export async function reloadLatestChatPage(sessionId: string): Promise<void> {
   const tailAtStart = latestMessageNodeId(sessionId);
-  const loadSequence = startChatLoad();
+  const chatLoad = startChatLoad(
+    useChatSessionStore.getState().sessions.get(sessionId)?.messageTree
+  );
   try {
     const response = await fetch(chatPageUrl(sessionId));
     if (!response.ok) {
@@ -222,15 +219,40 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
       return;
     }
 
-    store.updateSessionMessageTree(
-      sessionId,
-      processRawChatHistory(page.messages, page.packets)
-    );
-    store.applyLoadedSession(sessionId, page, loadSequence, {
+    store.applyLoadedSession(sessionId, page, chatLoad, {
+      messageTree: processRawChatHistory(page.messages, page.packets),
       hasOlderMessages: page.has_older_messages ?? false,
     });
   } catch (error) {
     console.error("Failed to reload the chat", { sessionId, error });
+  }
+}
+
+/**
+ * Loads the chat's latest page and marks the loaded responses that compacted
+ * since the chat loaded, as a background compaction of an idle chat does.
+ * Nothing else in the chat changes. A failed load changes nothing: the next
+ * check tries again. Returns whether the chat got its saved state.
+ */
+export async function loadCompactionMarks(sessionId: string): Promise<boolean> {
+  try {
+    const page = await fetchSettledChatSession(sessionId);
+    const store = useChatSessionStore.getState();
+    const session = store.sessions.get(sessionId);
+    if (!session || session.chatState !== "input") return false;
+    const messageTree = markCompactedResponses(
+      session.messageTree,
+      page.messages
+    );
+    if (messageTree !== session.messageTree)
+      store.updateSessionMessageTree(sessionId, messageTree);
+    return true;
+  } catch (error) {
+    console.warn("Could not check the chat for compaction", {
+      sessionId,
+      error,
+    });
+    return false;
   }
 }
 
@@ -241,3 +263,5 @@ function latestMessageNodeId(sessionId: string): number | undefined {
     .sessions.get(sessionId)?.messageTree;
   return tree ? getLatestMessageChain(tree).at(-1)?.nodeId : undefined;
 }
+
+export { CHAT_PAGE_SIZE, chatPageUrl };

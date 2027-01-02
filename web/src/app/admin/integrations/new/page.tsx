@@ -1,5 +1,3 @@
-import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
-
 export default function Page() {
-  return <AddIntegrationPage from="admin" />;
+  return null;
 }

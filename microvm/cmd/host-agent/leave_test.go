@@ -78,7 +78,6 @@ func TestLeaveGivesTheDeregistrationItsOwnTime(t *testing.T) {
 		}
 		return true, nil
 	}}
-	// The node read uses up all of its time.
 	refresh := func(ctx context.Context) { <-ctx.Done() }
 	p.leave(func() []string { return []string{"t"} }, refresh, log)
 }

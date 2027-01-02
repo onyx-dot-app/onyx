@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import {
   Badge,
   BadgeButton,
+  type BadgeSize,
   Button,
   Card,
   Text,
@@ -204,7 +205,6 @@ function rateCount(run: CCPairRun): number | null {
       return run.attempt.total_docs_indexed;
     case "doc_permission_sync":
       return run.attempt.total_docs_synced;
-    // Memberships, not groups, measure a group sync's work.
     case "group_sync":
       return run.attempt.total_group_memberships_synced;
     case "pruning":
@@ -283,17 +283,25 @@ export function useLiveRunDetail(): (run: CCPairRun) => string | null {
 interface ErrorCountTagProps {
   count: number;
   tooltip: string;
+  size?: BadgeSize;
   /** Makes the count a button, named by its tooltip. */
   onClick?: () => void;
 }
 /** A warning count of errors, or nothing at zero. */
-export function ErrorCountTag({ count, tooltip, onClick }: ErrorCountTagProps) {
+export function ErrorCountTag({
+  count,
+  tooltip,
+  size = 5,
+  onClick,
+}: ErrorCountTagProps) {
   const format = useFormatter();
   if (count === 0) return null;
   const tag = {
     ...ERROR_COUNT_TAG,
     title: format.number(count),
     titleColor: "text-04",
+    size,
+    variant: "ghost",
   } as const;
   if (onClick !== undefined) {
     return <BadgeButton {...tag} tooltip={tooltip} onClick={onClick} />;
@@ -303,17 +311,19 @@ export function ErrorCountTag({ count, tooltip, onClick }: ErrorCountTagProps) {
 
 interface RunWarningsTagProps {
   run: CCPairRun;
+  size?: BadgeSize;
   /** Makes the count a View Errors button. */
   onClick?: () => void;
 }
 /** The orange count of what the run could not handle, or nothing when it handled everything. */
-export function RunWarningsTag({ run, onClick }: RunWarningsTagProps) {
+export function RunWarningsTag({ run, size, onClick }: RunWarningsTagProps) {
   const t = useTranslations("admin.connector.runs.warnings");
   const tActions = useTranslations("admin.indexing.list.actions");
   const warnings = runWarnings(run);
   return (
     <ErrorCountTag
       count={warnings}
+      size={size}
       tooltip={
         onClick === undefined
           ? t(run.kind === "checks" ? "checks" : "tooltip", {
@@ -608,14 +618,12 @@ export default function RunRow({
   const warnings = runWarnings(run);
   const emphasized = active || failed || warnings > 0;
   const hasLogs = runErrorText(run) !== null;
-  // Logs stay a hover action on a clean run and show outright once something went wrong.
   const logsShown = failed || warnings > 0 || hasLogs;
 
   function toggle() {
     onOpenChange(!open);
   }
 
-  // Focus goes back to the hint, as it did when a popover closed.
   function close() {
     onOpenChange(false);
     hintRef.current?.focus();
@@ -713,7 +721,6 @@ export default function RunRow({
                     "opacity-0 transition-opacity focus-within:opacity-100 group-hover/run-line:opacity-100 no-hover:opacity-100"
                 )}
               >
-                {/* Every line has the action, and a run that recorded no trace or message has nothing to open. */}
                 <Button
                   icon={SvgDocFile}
                   prominence="internal"

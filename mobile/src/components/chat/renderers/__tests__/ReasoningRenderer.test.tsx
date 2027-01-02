@@ -25,7 +25,6 @@ jest.mock("@/components/chat/StreamingMarkdown", () => ({
   },
 }));
 
-// The StepContainer smoke test renders a Button, which navigates via expo-router's `router`.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 const reasoningStart = makePacket({ type: "reasoning_start" });
@@ -70,7 +69,6 @@ function renderReasoning({
   );
 }
 
-// Captures the emitted results *and* mounts their content, so `mockMarkdownProps` reflects the body.
 function captureResults(packets: ReturnType<typeof makePacket>[]) {
   let captured: RendererOutput | null = null;
   renderReasoning({

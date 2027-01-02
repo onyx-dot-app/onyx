@@ -141,7 +141,6 @@ def test_variants_and_steps_share_a_row() -> None:
         "jira_group_listing",
         "jira_group_listing_complete",
     }
-    # 14 checks on the 12 rows of the design.
     assert len(checks) == 14
     assert len(rows) == 12
     assert all(len(check.display_name) <= 24 for check in checks)

@@ -3,11 +3,12 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import JsonValue, TypeAdapter, ValidationError
 from sqlalchemy import any_, exists, select, true, union
 from sqlalchemy.orm import Session, aliased
 
 from onyx.agents.models import InputSource, RunFailure, RunFailureKind, RunStatus
+from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import ParkedRun, ResponseCheckpoint, SavedCheckpoint
 from onyx.db.approval_request import close_pending_approval_requests__no_commit
 from onyx.db.chat import (
@@ -29,9 +30,13 @@ from onyx.db.models import (
     ChatSession,
     QuestionRequest,
 )
-from onyx.db.question_request import resolve_question_requests__no_commit
+from onyx.db.question_request import (
+    HOLDS_RESPONSE,
+    resolve_question_requests__no_commit,
+)
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.postgres_sanitization import sanitize_json_like
 
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
@@ -118,6 +123,17 @@ def _saved_tool_options(tool_options: JsonValue | None) -> ToolOptions | None:
     return None if tool_options is None else ToolOptions.model_validate(tool_options)
 
 
+def parked_response_browser(session: Session, message_id: int) -> BrowserTarget | None:
+    """The browser that a parked response's browser tools drove, from its
+    checkpoint; None when it had none or its checkpoint names none."""
+    value = session.execute(
+        select(ChatResponseCheckpoint.state["browser_target"].as_string()).where(
+            ChatResponseCheckpoint.chat_message_id == message_id
+        )
+    ).scalar_one_or_none()
+    return None if value is None else BrowserTarget(value)
+
+
 def parked_response_settings(
     session: Session, message_id: int
 ) -> tuple[LLMOverride | None, ToolOptions | None]:
@@ -156,13 +172,14 @@ def claim_checkpoint__no_commit(
     row = session.get(ChatResponseCheckpoint, message_id, populate_existing=True)
     if row is None or response.response_status != RunStatus.SUSPENDED:
         return None
+    try:
+        data = ResponseCheckpoint.model_validate(row.state)
+    except ValidationError as error:
+        raise CheckpointVersionError("Checkpoint changed shape") from error
     row.ownership_version += 1
     response.response_status = RunStatus.RUNNING
     session.flush()
-    return SavedCheckpoint(
-        ownership_version=row.ownership_version,
-        data=ResponseCheckpoint.model_validate(row.state),
-    )
+    return SavedCheckpoint(ownership_version=row.ownership_version, data=data)
 
 
 def check_checkpoint_owner__no_commit(
@@ -262,7 +279,8 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     """The parked runs of the chat, on any branch, whose waits all ended.
 
     A run is parked while its response is SUSPENDED with a checkpoint. Its
-    waits are its approval requests and questions, the foreground child runs that its
+    waits are its approval requests and questions (not connect cards'
+    requests, which it does not wait for), the foreground child runs that its
     checkpoint names and, for a subagent, the runs that it delegated, whose
     result rows it has not read. It resumes once none is undecided or
     unfinished; a request whose row was deleted, with its tool's server, gives
@@ -278,11 +296,11 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     questions = select(QuestionRequest.id).where(
         QuestionRequest.chat_message_id == ChatMessage.id,
         QuestionRequest.outcome.is_(None),
+        HOLDS_RESPONSE,
     )
     children = select(child.id).where(
         child.id == any_(ChatResponseCheckpoint.child_run_ids)
     )
-    # The root does not wait for the runs that it delegates.
     delegations = (
         select(delegated.id)
         .join(ChatInput, ChatInput.source_response_id == delegated.id)
@@ -299,6 +317,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             ChatResponseCheckpoint.state["model_configuration_id"].as_integer(),
             ChatResponseCheckpoint.state["temperature"].as_float(),
             ChatResponseCheckpoint.state["tool_options"],
+            ChatResponseCheckpoint.state["tool_family"].as_string(),
         )
         .join(
             ChatResponseCheckpoint,
@@ -325,6 +344,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             model_configuration_id=configuration_id,
             temperature=temperature,
             tool_options=_saved_tool_options(tool_options),
+            tool_family=tool_family,
         )
         for (
             response_id,
@@ -332,38 +352,9 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             configuration_id,
             temperature,
             tool_options,
+            tool_family,
         ) in rows
     ]
-
-
-def parked_tree_approval_ids(
-    session: Session, response_ids: Collection[int]
-) -> list[UUID]:
-    """The undecided approval requests of parked runs and of the foreground
-    children that their checkpoints name, at any depth."""
-    tree: set[int] = set()
-    frontier = set(response_ids)
-    while frontier:
-        tree |= frontier
-        frontier = {
-            child_id
-            for child_ids in session.scalars(
-                select(ChatResponseCheckpoint.child_run_ids).where(
-                    ChatResponseCheckpoint.chat_message_id.in_(frontier)
-                )
-            )
-            for child_id in child_ids
-        } - tree
-    if not tree:
-        return []
-    return list(
-        session.scalars(
-            select(ApprovalRequest.id).where(
-                ApprovalRequest.chat_message_id.in_(tree),
-                ApprovalRequest.decision.is_(None),
-            )
-        )
-    )
 
 
 def parked_response_ids(

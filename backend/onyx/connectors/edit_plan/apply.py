@@ -8,7 +8,7 @@ holds no slow work. The caller authorizes the user and does the work that
 must follow the commit (task revokes, the indexing kick, the audit event).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.scoped_permissions import get_visible_user_group_ids
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.config_diff import ConfigFieldChange
 from onyx.connectors.edit_plan.models import (
     AppliedConnectorEdit,
     ConnectorEditAudit,
@@ -24,6 +25,7 @@ from onyx.connectors.edit_plan.models import (
     EditPlanChoices,
     EditStep,
     EditStepKind,
+    PairState,
     ProposedPairState,
     StoredEditPlan,
 )
@@ -148,7 +150,7 @@ def _validate_proposed_state(
 
 
 def _backfills_at_apply(
-    steps: list[EditStep], current: CurrentPairState, now: datetime
+    steps: list[EditStep], cc_pair_id: int, current: PairState, now: datetime
 ) -> list[BackfillSpec]:
     """The backfill windows, ending now instead of at plan time: a normal run
     between planning and apply moved the cursor with the old config. A window
@@ -166,7 +168,7 @@ def _backfills_at_apply(
         if step.backfill.window_start >= window_end:
             logger.info(
                 "Skipping an empty backfill window: cc_pair=%s kind=%s",
-                current.cc_pair_id,
+                cc_pair_id,
                 step.kind.value,
             )
             continue
@@ -270,12 +272,35 @@ def _write_edit__no_commit(
             LocalFileConnectorConfig.model_validate(proposed.connector_specific_config),
         )
 
+    return request_follow_up_work__no_commit(
+        db_session,
+        cc_pair_id,
+        current=current,
+        proposed=proposed,
+        field_changes=stored.plan.field_changes,
+        steps=steps,
+    )
+
+
+def request_follow_up_work__no_commit(
+    db_session: Session,
+    cc_pair_id: int,
+    *,
+    current: PairState,
+    proposed: ProposedPairState,
+    field_changes: list[ConfigFieldChange],
+    steps: list[EditStep],
+) -> list[str]:
+    """Requests the edit's steps on one pair: the restart, re-index, prune and
+    backfills that the beats carry out. A template edit calls it for each of
+    its user pairs, which share the edited connector. Returns the task ids of
+    the restarted attempts."""
     kinds = {step.kind for step in steps}
     task_ids: list[str] = []
     # The plan may predate an attempt that started since; it runs with the
     # old state too.
     if EditStepKind.RESTART_ATTEMPT in kinds or (
-        restart_inputs_changed(current, proposed, stored.plan.field_changes)
+        restart_inputs_changed(current, proposed, field_changes)
         and has_restartable_attempt(db_session, cc_pair_id)
     ):
         task_ids = request_attempt_restart__no_commit(
@@ -297,17 +322,19 @@ def _write_edit__no_commit(
         request_prune__no_commit(db_session, cc_pair_id)
 
     now = get_db_current_time(db_session)
-    if backfills := _backfills_at_apply(steps, current, now):
+    if backfills := _backfills_at_apply(steps, cc_pair_id, current, now):
         request_backfills__no_commit(db_session, cc_pair_id, backfills, now)
     return task_ids
 
 
-def _safe_retire_applied_plan(plan_id: UUID) -> None:
-    """Deletes a plan whose edit committed, then frees its claim. A failure
-    here must not fail the committed apply: the claim then stays until it
-    expires, and keeps refusing the plan until then."""
+def safe_retire_applied_plan(
+    plan_id: UUID, delete_plan: Callable[[UUID], None] = delete_edit_plan
+) -> None:
+    """Deletes a plan whose edit committed with ``delete_plan``, then frees
+    its claim. A failure here must not fail the committed apply: the claim
+    then stays until it expires, and keeps refusing the plan until then."""
     try:
-        delete_edit_plan(plan_id)
+        delete_plan(plan_id)
         release_edit_plan_claim(plan_id)
     except Exception:
         logger.exception("Could not delete an applied edit plan: plan_id=%s", plan_id)
@@ -344,11 +371,10 @@ def apply_connector_edit(
     except Exception:
         release_edit_plan_claim(stored.plan_id)
         raise
-    _safe_retire_applied_plan(stored.plan_id)
+    safe_retire_applied_plan(stored.plan_id)
     return applied
 
 
-# Steps that make PRESENT crawl from the beginning or backfill a window.
 _FULL_RUN_STEP_KINDS = frozenset(
     {
         EditStepKind.FULL_REINDEX,
@@ -359,7 +385,7 @@ _FULL_RUN_STEP_KINDS = frozenset(
 )
 
 
-def _ensure_no_full_run_during_reindex(
+def ensure_no_full_run_during_reindex(
     db_session: Session, steps: Sequence[EditStep]
 ) -> None:
     """A full re-index or backfill cannot start while a port-flow reindex builds
@@ -381,9 +407,9 @@ def _apply_claimed_plan(
 
     current = fetch_current_pair_state(db_session, cc_pair_id)
     ensure_edit_is_plannable(current, proposed)
-    ensure_base_state_matches(stored, current)
+    ensure_base_state_matches(stored.base_state_hash, current)
     steps = resolve_edit_steps(stored.plan, choices)
-    _ensure_no_full_run_during_reindex(db_session, steps)
+    ensure_no_full_run_during_reindex(db_session, steps)
     if _access_changed(current, proposed):
         validate_pairing_access(
             db_session,
@@ -407,12 +433,10 @@ def _apply_claimed_plan(
 
     try:
         lock_cc_pair_for_edit__no_commit(db_session, cc_pair_id)
-        # Under the lock: a concurrent apply of this plan has committed and
-        # deleted it, or changed the pair.
         if load_edit_plan(stored.plan_id, cc_pair_id) is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, _PLAN_NOT_FOUND_MESSAGE)
         current = fetch_current_pair_state(db_session, cc_pair_id)
-        ensure_base_state_matches(stored, current)
+        ensure_base_state_matches(stored.base_state_hash, current)
         credential = fetch_proposed_credential(
             db_session, user=user, current=current, proposed=proposed
         )

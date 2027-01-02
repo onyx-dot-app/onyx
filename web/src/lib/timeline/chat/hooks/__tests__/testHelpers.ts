@@ -9,7 +9,6 @@ import {
 } from "@/app/app/services/streamingModels";
 import { OnyxDocument } from "@/lib/search/types";
 
-// Core packet factory
 export function createPacket(
   type: PacketType,
   placement: Partial<Placement> = {},
@@ -28,7 +27,6 @@ export function createPacket(
   } as Packet;
 }
 
-// Stop packet
 export function createStopPacket(
   stopReason?: StopReason,
   placement: Partial<Placement> = {}
@@ -38,7 +36,6 @@ export function createStopPacket(
   });
 }
 
-// Message packet
 export function createMessageStartPacket(
   placement: Partial<Placement> = {},
   preAnswerProcessingSeconds?: number
@@ -53,7 +50,6 @@ export function createMessageStartPacket(
   });
 }
 
-// Citation packet
 export function createCitationPacket(
   citationNumber: number,
   documentId: string,
@@ -65,7 +61,6 @@ export function createCitationPacket(
   });
 }
 
-// Image generation packet
 export function createImageDeltaPacket(
   imageCount: number,
   placement: Partial<Placement> = {},
@@ -81,7 +76,6 @@ export function createImageDeltaPacket(
   });
 }
 
-// Search Tool helpers
 export function createSearchToolStartPacket(
   placement: Partial<Placement> = {},
   isInternetSearch?: boolean
@@ -111,7 +105,6 @@ export function createSearchToolDocumentsPacket(
   });
 }
 
-// Fetch Tool helpers
 export function createFetchToolStartPacket(
   placement: Partial<Placement> = {}
 ): Packet {
@@ -136,7 +129,6 @@ export function createFetchToolDocumentsPacket(
   });
 }
 
-// Python Tool helpers
 export function createPythonToolStartPacket(
   code: string,
   placement: Partial<Placement> = {}

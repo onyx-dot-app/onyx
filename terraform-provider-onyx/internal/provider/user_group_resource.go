@@ -213,8 +213,6 @@ func (r *userGroupResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
-// setIsNotFullyKnown reports whether the set, or any id in it, is still
-// unknown.
 func setIsNotFullyKnown(set types.Set) bool {
 	if set.IsUnknown() {
 		return true

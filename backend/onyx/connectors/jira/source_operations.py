@@ -10,19 +10,22 @@ an error response, so callers never handle ``jira`` SDK exceptions.
 
 Capability checks call operations with ``fast=True``: a separate client with a
 request timeout and no retries, so a slow or unreachable Jira cannot hold a
-check. Indexing and permission sync use the default client: no timeout, and
-the SDK's retries.
+check. Indexing and permission sync use the default client: no timeout, the
+SDK's retries, and retries of server errors.
 """
 
 import contextlib
 import threading
 from collections.abc import Iterator, Mapping
+from http import HTTPStatus
 from typing import Any
 
 import requests
 from jira import JIRA
 from jira.exceptions import JIRAError
 from more_itertools import chunked
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capabilities import CredentialCapability
@@ -31,6 +34,7 @@ from onyx.connectors.exceptions import SourceApiError
 from onyx.connectors.jira.config import JiraCredentialBinding
 from onyx.connectors.jira.models import JiraGroupPage, JiraIssueIdPage
 from onyx.connectors.jira.utils import JIRA_CLOUD_API_VERSION, JIRA_SERVER_API_VERSION
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.connectors.source_operations import (
     OperationConsumes,
     SourceOperations,
@@ -52,6 +56,33 @@ _FAST_TIMEOUT_SECONDS = 10
 # The SDK's defaults, which indexing keeps: no timeout, 3 retries.
 _INDEXING_TIMEOUT_SECONDS: int | None = None
 _INDEXING_MAX_RETRIES = 3
+
+
+class _ServerErrorRetry(Retry):
+    """Retries only the statuses that the SDK does not. The SDK retries a 429,
+    and a 503 with a Retry-After, and both layers together would multiply the
+    requests."""
+
+    def is_retry(
+        self, method: str, status_code: int, has_retry_after: bool = False
+    ) -> bool:
+        if status_code == HTTPStatus.SERVICE_UNAVAILABLE and has_retry_after:
+            return False
+        return super().is_retry(method, status_code, has_retry_after)
+
+
+# Every call only reads, so a repeated POST is safe. The waits are 0, 2 and 4
+# seconds: a Retry-After on these statuses could hold a worker for hours.
+_SERVER_ERROR_RETRY = _ServerErrorRetry(
+    total=3,
+    connect=0,
+    read=False,
+    backoff_factor=1,
+    status_forcelist=[500, 502, 503, 504],
+    allowed_methods=["GET", "POST"],
+    respect_retry_after_header=False,
+    raise_on_status=False,
+)
 
 
 class JiraCloudIdError(Exception):
@@ -144,7 +175,15 @@ def _bulk_fetch_request(
     resp: requests.Response = client._session.post(  # ty: ignore[unresolved-attribute]
         client._get_url("issue/bulkfetch"), json=payload
     )
-    return resp.json()["issues"]
+    body: dict[str, Any] = resp.json()
+    issue_errors: Any = body.get("issueErrors")
+    if issue_errors:
+        logger.warning(
+            "Jira bulk fetch reported errors for %s issue(s): %s",
+            len(issue_errors),
+            issue_errors,
+        )
+    return body["issues"]
 
 
 def _bulk_fetch_batch(
@@ -211,7 +250,7 @@ class JiraSourceOperations(SourceOperations):
         if not binding.scoped_token:
             return jira_base
         try:
-            return scoped_url(jira_base, "jira")
+            return scoped_url(jira_base, "jira", connector_http_session())
         except KeyError as e:
             raise JiraCloudIdError(
                 f"{jira_base}/_edge/tenant_info returned no Atlassian cloud id."
@@ -229,21 +268,30 @@ class JiraSourceOperations(SourceOperations):
             _FAST_TIMEOUT_SECONDS if fast else _INDEXING_TIMEOUT_SECONDS
         )
         max_retries: int = 0 if fast else _INDEXING_MAX_RETRIES
-        if JIRA_USER_EMAIL_KEY in credentials:
-            return JIRA(
-                basic_auth=(credentials[JIRA_USER_EMAIL_KEY], api_token),
-                server=api_url,
-                options=options,
-                timeout=timeout,
-                max_retries=max_retries,
-            )
-        return JIRA(
-            token_auth=api_token,
+        auth: dict[str, Any] = (
+            {"basic_auth": (credentials[JIRA_USER_EMAIL_KEY], api_token)}
+            if JIRA_USER_EMAIL_KEY in credentials
+            else {"token_auth": api_token}
+        )
+        # The SDK sends its serverInfo request from the constructor, so the
+        # client is built without it, guarded, and then reads it.
+        client = JIRA(
             server=api_url,
             options=options,
             timeout=timeout,
             max_retries=max_retries,
+            get_server_info=False,
+            **auth,
         )
+        if not fast:
+            client._session.mount(  # ty: ignore[unresolved-attribute]
+                api_url, HTTPAdapter(max_retries=_SERVER_ERROR_RETRY)
+            )
+        connector_http_session(client._session)
+        server_info: dict[str, Any] = client.server_info()
+        client._version = tuple(server_info["versionNumbers"])
+        client.deploymentType = server_info.get("deploymentType")
+        return client
 
     def _client(self, *, fast: bool = False) -> JIRA:
         cached: JIRA | None = self._cached_fast_client if fast else self._cached_client
@@ -342,6 +390,19 @@ class JiraSourceOperations(SourceOperations):
             except Exception as e:
                 logger.error("Error fetching issues: %s", e)
                 raise
+        returned_ids: set[str] = {str(issue.get("id")) for issue in raw_issues}
+        missing_ids: list[str] = [
+            issue_id for issue_id in issue_ids if issue_id not in returned_ids
+        ]
+        if missing_ids:
+            # The search matched these issues, but they were deleted, moved, or
+            # made unreadable before the fetch. This run indexes none of them.
+            logger.warning(
+                "Jira bulk fetch returned %s of %s requested issues; skipped ids: %s",
+                len(raw_issues),
+                len(issue_ids),
+                missing_ids,
+            )
         return raw_issues
 
     @source_operation(
@@ -390,7 +451,6 @@ class JiraSourceOperations(SourceOperations):
         expanded users. Needs the Administer Projects permission on the
         project, or Administer Jira."""
         with _translate_errors(fast=fast):
-            # The SDK resource requests ``expand=user``.
             return (
                 self._client(fast=fast)
                 .project_permissionscheme(project=project_key)

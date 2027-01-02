@@ -13,7 +13,7 @@ name: Connector Tests
 # near-instant cached build.
 
 concurrency:
-  group: Connector-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Connector-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -73,6 +73,14 @@ env:
   BITBUCKET_EMAIL: ${{ vars.BITBUCKET_EMAIL }}
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     # Skips the tests for an unrelated change, a draft PR, or a PR with an
     # open, ready child PR (see .github/actions/stack-position).
@@ -230,6 +238,11 @@ jobs:
             file_processing:
               - 'backend/onyx/file_processing/**'
               - 'uv.lock'
+            slack_grid:
+              - 'backend/onyx/connectors/slack/**'
+              - 'backend/ee/onyx/external_permissions/slack/**'
+              - 'backend/tests/daily/connectors/slack_grid/**'
+              - 'uv.lock'
 
       - name: Pull production backend image
         env:
@@ -289,7 +302,7 @@ jobs:
 
       # The prod image has no uv or .venv; run pytest with the system
       # interpreter directly, where the deps installed above live.
-      - name: Run Tests (excluding HubSpot, Salesforce, GitHub, Coda, Egnyte, and Zoom)
+      - name: Run Tests (excluding HubSpot, Salesforce, GitHub, Coda, Egnyte, Zoom, and Slack Grid)
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
         run: |
           docker exec onyx-connector-tests bash -c '
@@ -306,7 +319,8 @@ jobs:
               --ignore backend/tests/daily/connectors/github \
               --ignore backend/tests/daily/connectors/coda \
               --ignore backend/tests/daily/connectors/egnyte \
-              --ignore backend/tests/daily/connectors/zoom
+              --ignore backend/tests/daily/connectors/zoom \
+              --ignore backend/tests/daily/connectors/slack_grid
           '
 
       - name: Run HubSpot Connector Tests
@@ -370,6 +384,35 @@ jobs:
               backend/tests/daily/connectors/zoom
           '
 
+      # The Slack Enterprise Grid org is shared by every run. These tests only
+      # read, so runs can overlap.
+      - name: Run Slack Enterprise Grid Connector Tests
+        if: ${{ github.event_name == 'schedule' || steps.changes.outputs.slack_grid == 'true' }}
+        shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
+        run: |
+          docker exec onyx-connector-tests bash -c '
+            python -m pytest \
+              --durations=8 \
+              -o junit_family=xunit2 \
+              -xv \
+              backend/tests/daily/connectors/slack_grid \
+              --ignore backend/tests/daily/connectors/slack_grid/test_slack_grid_org_admin_adds.py
+          '
+
+      # These tests add a bot to a private channel and remove it again. Two runs
+      # at once would see each other's adds, so they run on the schedule only.
+      - name: Run Slack Enterprise Grid Org Admin Add Tests
+        if: ${{ github.event_name == 'schedule' }}
+        shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
+        run: |
+          docker exec onyx-connector-tests bash -c '
+            python -m pytest \
+              --durations=8 \
+              -o junit_family=xunit2 \
+              -xv \
+              backend/tests/daily/connectors/slack_grid/test_slack_grid_org_admin_adds.py
+          '
+
       # Egnyte allows 1,000 API calls per token per day, so these tests run on
       # the daily schedule only.
       - name: Run Egnyte Connector Tests
@@ -388,14 +431,25 @@ jobs:
         if: always()
         run: docker rm -f onyx-connector-tests || true
 
-      - name: Alert on Failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          curl -X POST \
-            -H 'Content-type: application/json' \
-            --data "{\"text\":\"Scheduled Connector Tests failed! Check the run at: https://github.com/${REPO}/actions/runs/${RUN_ID}\"}" \
-            $SLACK_WEBHOOK
+  notify-slack:
+    needs: [changes, build-backend-image, connectors-check]
+    if: "!cancelled() && (github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/main')"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: ${{ github.event_name == 'schedule' && 'Scheduled Connector Tests' || 'Connector tests on main' }}

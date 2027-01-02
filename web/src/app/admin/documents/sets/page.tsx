@@ -3,7 +3,6 @@
 import { useNavigation, NavLink } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
-import { PageLoader } from "@opal/loaders";
 import { PageSelector } from "@/components/PageSelector";
 import {
   SvgAlertTriangle,
@@ -59,7 +58,6 @@ function documentSetSearchText(documentSet: DocumentSetSummary): string {
   ].join("\n");
 }
 
-// Component to display federated connectors with consistent styling
 const FederatedConnectorTitle = ({
   federatedConnector,
   showMetadata = true,
@@ -223,7 +221,6 @@ const DocumentSetTable = ({
                   </TableCell>
                   <TableCell>
                     <div>
-                      {/* Regular Connectors */}
                       {documentSet.cc_pair_summaries.map(
                         (ccPairSummary, ind) => {
                           return (
@@ -250,7 +247,6 @@ const DocumentSetTable = ({
                         }
                       )}
 
-                      {/* Federated Connectors */}
                       {documentSet.federated_connector_summaries &&
                         documentSet.federated_connector_summaries.length >
                           0 && (
@@ -372,7 +368,6 @@ function Main() {
   const [page, setPage] = useState(1);
   const {
     data: documentSets,
-    isLoading: isDocumentSetsLoading,
     error: documentSetsError,
     refreshDocumentSets,
   } = useDocumentSets();
@@ -383,14 +378,6 @@ function Main() {
     setQuery: setSearchQuery,
     filtered: filteredDocumentSets,
   } = useFilter(documentSets ?? [], documentSetSearchText);
-
-  if (isDocumentSetsLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <PageLoader />
-      </div>
-    );
-  }
 
   if (documentSetsError || !documentSets) {
     return (
@@ -471,8 +458,9 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading } = useDocumentSets();
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}

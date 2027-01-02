@@ -48,6 +48,8 @@ export {
   InputDivider,
   InputPadder,
   type InputPadderProps,
+  InputColumns,
+  type InputColumnsProps,
 } from "@opal/layouts/inputs/components";
 
 /* StickyBox */
@@ -88,6 +90,8 @@ export * as SettingsLayouts from "@opal/layouts/settings/components";
 export type {
   SettingsHeaderProps,
   SettingsLoadingProps,
+  SettingsHeaderBack,
+  SettingsTrailItem,
 } from "@opal/layouts/settings/components";
 
 /* RootLayout */
@@ -104,7 +108,10 @@ export type {
 
 /* SidebarLayouts */
 export * as SidebarLayouts from "@opal/layouts/sidebar/components";
-export { type SidebarRootProps } from "@opal/layouts/sidebar/components";
+export {
+  type SidebarRootProps,
+  type SidebarRailProps,
+} from "@opal/layouts/sidebar/components";
 export { useSidebarFolded } from "@opal/layouts/sidebar/context";
 
 /* AuthLayouts */

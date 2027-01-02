@@ -66,7 +66,6 @@ func LintFile(path, display string) ([]Finding, error) {
 }
 
 func lintBytes(data []byte, display string) []Finding {
-	// Fast path: one scan, no allocation, and almost always the answer.
 	if !suspect.Match(data) {
 		return nil
 	}
@@ -99,7 +98,6 @@ func lintBytes(data []byte, display string) []Finding {
 	return findings
 }
 
-// matchedRule names the alternative that fired. Group 0 is the whole match.
 func matchedRule(m []int) string {
 	names := suspect.SubexpNames()
 	for i := 1; i < len(names); i++ {
@@ -114,7 +112,6 @@ func matchedRule(m []int) string {
 func ruleApplies(rule string, value []byte) bool {
 	switch rule {
 	case RuleAccountID:
-		// A longer digit run is an id of some other kind, not an account id.
 		return len(value) == 12
 	case RuleCIDR:
 		p, err := netip.ParsePrefix(string(value))

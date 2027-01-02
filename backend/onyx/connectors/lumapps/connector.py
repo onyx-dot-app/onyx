@@ -63,7 +63,6 @@ def _is_live(content: dict[str, Any]) -> bool:
 
 
 def _epoch_to_dt(epoch: float) -> datetime | None:
-    # Values too large to be plausible seconds (>1e11 ≈ year 5138) are milliseconds.
     if epoch > 1e11:
         epoch /= 1000.0
     try:
@@ -134,7 +133,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
         ] = {}  # value id -> (family_key, label)
         self._family_name_cache: dict[str, str] = {}  # family id -> family name
 
-    # ---------------------------------------------------------------- credentials
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self._application_id = credentials["lumapps_application_id"]
         self._api_key = credentials["lumapps_api_key"]
@@ -179,14 +177,12 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
                 )
             raise ConnectorValidationError(str(e))
 
-    # ----------------------------------------------------------------- checkpoint
     def build_dummy_checkpoint(self) -> LumAppsCheckpoint:
         return LumAppsCheckpoint(has_more=True, cursor=None)
 
     def validate_checkpoint_json(self, checkpoint_json: str) -> LumAppsCheckpoint:
         return LumAppsCheckpoint.model_validate_json(checkpoint_json)
 
-    # ---------------------------------------------------------------- list helper
     def _list_body(
         self,
         cursor: str | None = None,
@@ -208,7 +204,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             body["cursor"] = cursor
         return body
 
-    # --------------------------------------------------------------- label resolve
     def _family_name(self, family_id: str, client: OnyxLumApps) -> str:
         if family_id in self._family_name_cache:
             return self._family_name_cache[family_id]
@@ -250,7 +245,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             )
         return resolve_metadata_labels(metadata_ids, self._label_map)
 
-    # ---------------------------------------------------------------- to-document
     def _content_to_document(
         self, content: dict[str, Any], client: OnyxLumApps
     ) -> Document:
@@ -290,7 +284,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             metadata=metadata,
         )
 
-    # --------------------------------------------------------------- checkpointed
     def load_from_checkpoint(
         self,
         start: SecondsSinceUnixEpoch,
@@ -337,7 +330,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             return LumAppsCheckpoint(has_more=True, cursor=next_cursor)
         return LumAppsCheckpoint(has_more=False, cursor=None)
 
-    # ----------------------------------------------------------------------- slim
     def retrieve_all_slim_docs(
         self,
         start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002 (full-state enum)

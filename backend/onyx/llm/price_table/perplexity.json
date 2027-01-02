@@ -1,6 +1,17 @@
 {
   "aliases": {},
   "models": {
+    "guardian-1-decider": {
+      "cost": {
+        "input": 0.02,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 262144
+      },
+      "mode": "decisions",
+      "name": "guardian-1-decider"
+    },
     "pplx-decider-flash-latest": {
       "cost": {
         "input": 0.01,
@@ -20,8 +31,19 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-flash-v1.2"
+    },
+    "pplx-decider-flash-v1.3": {
+      "cost": {
+        "input": 0.01,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 262144
+      },
+      "mode": "decisions",
+      "name": "pplx-decider-flash-v1.3"
     },
     "pplx-decider-latest": {
       "cost": {
@@ -42,7 +64,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1-27b"
     },
     "pplx-decider-v1.1-27b": {
@@ -53,7 +75,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1.1-27b"
     },
     "pplx-decider-v1.2": {
@@ -64,8 +86,19 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1.2"
+    },
+    "pplx-decider-v1.3": {
+      "cost": {
+        "input": 0.02,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 262144
+      },
+      "mode": "decisions",
+      "name": "pplx-decider-v1.3"
     },
     "pplx-embed-context-v1-0.6b": {
       "cost": {
@@ -111,6 +144,20 @@
       "mode": "embedding",
       "name": "pplx-embed-v1-4b"
     },
+    "pplx-embed-v2-context-0.6b": {
+      "cost": {
+        "input": 0.02
+      },
+      "mode": "embedding",
+      "name": "pplx-embed-v2-context-0.6b"
+    },
+    "pplx-embed-v2-context-9b": {
+      "cost": {
+        "input": 0.12
+      },
+      "mode": "embedding",
+      "name": "pplx-embed-v2-context-9b"
+    },
     "search": {
       "mode": "search",
       "name": "search"
@@ -138,7 +185,7 @@
       "name": "Sonar",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2024-01-01",
+      "release_date": "2025-01-21",
       "status": "deprecated",
       "temperature": true,
       "tool_call": false
@@ -150,7 +197,7 @@
         "output": 8,
         "reasoning": 3
       },
-      "family": "sonar",
+      "family": "sonar-deep-research",
       "limit": {
         "context": 128000,
         "output": 32768
@@ -196,7 +243,7 @@
       "name": "Sonar Pro",
       "open_weights": false,
       "reasoning": false,
-      "release_date": "2024-01-01",
+      "release_date": "2025-01-21",
       "status": "deprecated",
       "temperature": true,
       "tool_call": false
@@ -207,7 +254,7 @@
         "input": 2,
         "output": 8
       },
-      "family": "sonar-reasoning",
+      "family": "sonar-reasoning-pro",
       "limit": {
         "context": 128000,
         "output": 4096

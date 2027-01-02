@@ -1,7 +1,7 @@
 """Chat response persistence: referenced files and text sanitization."""
 
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -16,7 +16,7 @@ from onyx.configs.constants import MessageType
 from onyx.db import chat_response
 from onyx.db.chat import translate_db_message_to_chat_message_detail
 from onyx.db.chat_response import _extract_referenced_file_descriptors
-from onyx.db.models import ChatMessage
+from onyx.db.models import ChatMessage, ChatSession, Persona
 from onyx.file_store.models import ChatFileType
 from onyx.llm.models import (
     GenerationRequestParams,
@@ -44,9 +44,6 @@ def _make_tool_call_info(
         tool_call_response="{}",
         generated_files=generated_files,
     )
-
-
-# ---- _extract_referenced_file_descriptors tests ----
 
 
 def test_returns_empty_when_no_generated_files() -> None:
@@ -263,12 +260,14 @@ def test_save_chat_turn_sanitizes_message_and_reasoning(
 
 def test_chat_detail_validates_stored_request_parameters() -> None:
     message = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),
         message="answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -316,12 +315,14 @@ def test_history_returns_failure_separately_from_partial_answer(
         ),
     )
     message = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),
         message="Partial answer",
         token_count=2,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -361,12 +362,14 @@ def test_history_returns_failure_separately_from_partial_answer(
 @pytest.mark.parametrize("status", [None, *RunStatus])
 def test_message_detail_exposes_saved_response_status(status: RunStatus | None) -> None:
     response = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),
         message="Response was terminated prior to completion, try regenerating.",
         token_count=15,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         response_status=status,
         response_items=[],
@@ -385,6 +388,7 @@ def test_saved_cancelled_answer_preserves_the_stop_reason(
     session_id = uuid4()
     session = MagicMock()
     session.get.return_value.chat_session_id = session_id
+    session.get.return_value.time_sent = datetime.now(UTC) - timedelta(seconds=5)
     monkeypatch.setattr(
         chat_response, "get_session_with_current_tenant", lambda: nullcontext(session)
     )
@@ -423,17 +427,23 @@ def test_saved_cancelled_answer_preserves_the_stop_reason(
     )
     assert answer == "Partial answer ... \n\n" + reason
     assert save.call_args.kwargs["message_text"] == answer
+    assert save.call_args.kwargs["pre_answer_processing_time"] >= 5
 
 
-def test_history_keeps_deadline_cancellation_out_of_error_fields() -> None:
-    failure = RunFailure(kind=RunFailureKind.DEADLINE, message="Deadline reached")
+@pytest.mark.parametrize(
+    "kind", [RunFailureKind.DEADLINE, RunFailureKind.STOPPED_BY_USER]
+)
+def test_history_keeps_a_stop_out_of_error_fields(kind: RunFailureKind) -> None:
+    failure = RunFailure(kind=kind, message="Stopped")
     message = ChatMessage(
+        is_multi_model_response=False,
         mentions=[],
         id=1,
         chat_session_id=uuid4(),
         message="Partial answer",
         token_count=2,
         message_type=MessageType.ASSISTANT,
+        chat_session=ChatSession(),
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -454,3 +464,20 @@ def test_history_keeps_deadline_cancellation_out_of_error_fields() -> None:
     assert detail.error is None
     assert detail.error_info is None
     assert message.response_failure == failure
+
+
+def test_an_answer_shows_its_session_agent() -> None:
+    answer = ChatMessage(
+        id=1,
+        message="answer",
+        message_type=MessageType.ASSISTANT,
+        time_sent=datetime.now(timezone.utc),
+        mentions=[],
+        search_docs=[],
+        chat_message_feedbacks=[],
+        is_multi_model_response=False,
+        chat_session=ChatSession(persona=Persona(id=7, name="Budget")),
+    )
+
+    detail = translate_db_message_to_chat_message_detail(answer)
+    assert (detail.persona_id, detail.persona_name) == (7, "Budget")

@@ -1,5 +1,4 @@
 // `packets` align to assistant messages by ordinal — one list per assistant turn, in order.
-
 import { BackendMessage, Message, MessageType } from "./interfaces";
 import { MessageTreeState } from "./messageTree";
 import { Packet } from "./streamingModels";

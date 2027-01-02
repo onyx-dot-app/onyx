@@ -27,7 +27,6 @@ echo "Using nginx proxy timeouts - connect: ${NGINX_PROXY_CONNECT_TIMEOUT}s, sen
 # shellcheck disable=SC2016
 envsubst '$DOMAIN $SSL_CERT_FILE_NAME $SSL_CERT_KEY_FILE_NAME $ONYX_BACKEND_API_HOST $ONYX_WEB_SERVER_HOST $ONYX_MCP_SERVER_HOST $NGINX_PROXY_CONNECT_TIMEOUT $NGINX_PROXY_SEND_TIMEOUT $NGINX_PROXY_READ_TIMEOUT $NGINX_HTTPS_REDIRECT' < "/etc/nginx/conf.d/$1" > /etc/nginx/conf.d/app.conf
 
-# Conditionally create MCP server configuration
 if [ "${MCP_SERVER_ENABLED}" = "True" ] || [ "${MCP_SERVER_ENABLED}" = "true" ]; then
   if [ -f /etc/nginx/conf.d/mcp_upstream.conf.inc.template ] && [ -f /etc/nginx/conf.d/mcp.conf.inc.template ]; then
     echo "MCP server is enabled, creating MCP configuration..."
@@ -53,5 +52,4 @@ if [ ! -f /etc/nginx/conf.d/webhook.conf.inc ]; then
   echo "# Empty file - webhook.conf.inc is missing" > /etc/nginx/conf.d/webhook.conf.inc
 fi
 
-# Start nginx and reload every 6 hours
 while :; do sleep 6h & wait; nginx -s reload; done & nginx -g "daemon off;"

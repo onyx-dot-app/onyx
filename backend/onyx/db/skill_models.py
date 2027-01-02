@@ -12,4 +12,9 @@ class PluginRename(BaseModel):
 class PrivatePluginsTransfer(BaseModel):
     plugin_ids: list[UUID]
     renames: list[PluginRename]
-    affected_user_ids: set[UUID]
+
+
+class SkillReviewDeniedNotificationData(BaseModel):
+    # Part of the notification's dedup key, so each denial notifies.
+    review_request_id: UUID
+    link: str

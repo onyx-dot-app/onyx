@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// agentCommands are the coding agent CLIs whose working directory marks a
-// worktree as in use.
 var agentCommands = []string{"claude", "codex", "opencode", "cursor-agent"}
 
 // AgentDirs returns the working directory of each running coding agent. It
@@ -39,7 +37,6 @@ func AgentDirs() ([]string, error) {
 			case err == nil:
 				dirs = append(dirs, dir)
 			case errors.Is(err, os.ErrNotExist):
-				// The process exited.
 			case errors.Is(err, os.ErrPermission):
 				// Another user's agent cannot work in this user's worktree.
 			default:
@@ -130,7 +127,6 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 		}
 		path := filepath.Join(row.Root, name)
 		info, err := os.Lstat(path)
-		// A deletion changes the mtime of the nearest directory that is left.
 		for dir := filepath.Dir(path); errors.Is(err, os.ErrNotExist) && strings.HasPrefix(dir, row.Root); dir = filepath.Dir(dir) {
 			info, err = os.Stat(dir)
 		}
@@ -145,7 +141,7 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 // worktree with no activity since cutoff. Shared stacks serve several
 // worktrees, so they are never idle by this rule.
 func Idle(row StackRow, cutoff time.Time, activity func(StackRow) time.Time) bool {
-	if row.Mode != Isolated || row.state == nil || !row.Running() || !row.RootExists || !row.Worktree {
+	if (row.Mode != Isolated && row.Mode != OwnData) || row.state == nil || !row.Running() || !row.RootExists || !row.Worktree {
 		return false
 	}
 	switch row.Status {

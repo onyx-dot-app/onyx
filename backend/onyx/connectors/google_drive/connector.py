@@ -2,6 +2,7 @@ import copy
 import itertools
 import json
 import os
+import re
 import sys
 import time
 import zlib
@@ -15,11 +16,13 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import closing
-from typing import Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 from urllib.parse import ParseResult, parse_qs, urlparse
 
+from more_itertools import chunked
 from typing_extensions import override
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     GOOGLE_DRIVE_CONNECTOR_SIZE_THRESHOLD,
     GOOGLE_DRIVE_CONVERSION_WORKERS,
@@ -30,6 +33,7 @@ from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    CredentialInvalidError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
 )
@@ -71,6 +75,7 @@ from onyx.connectors.google_drive.file_retrieval import (
     owner_email,
 )
 from onyx.connectors.google_drive.models import (
+    DriveBatchResult,
     DriveListingPayload,
     DriveListingState,
     GoogleDriveCheckpoint,
@@ -91,13 +96,17 @@ from onyx.connectors.google_drive.parallel_listing import (
     window_ms,
 )
 from onyx.connectors.google_drive.source_operations import (
+    GOOGLE_CONNECTION_ERRORS,
     DriveCorpus,
     GoogleDriveHttpError,
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
+    attach_integration_token_source,
     attach_source_api_limiter,
+    is_transient_google_error,
 )
 from onyx.connectors.google_utils.google_utils import (
+    TRANSIENT_CONNECTION_ERRORS,
     get_file_owners,
 )
 from onyx.connectors.google_utils.shared_constants import (
@@ -114,6 +123,7 @@ from onyx.connectors.interfaces import (
     CheckpointOutput,
     GenerateSlimDocumentOutput,
     NormalizationResult,
+    PermissionRecheckConnector,
     Resolver,
     SecondsSinceUnixEpoch,
     SlimCheckpointOutput,
@@ -133,6 +143,7 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocument,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -144,13 +155,15 @@ from onyx.utils.threadpool_concurrency import (
     run_functions_tuples_in_parallel,
 )
 
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 logger = setup_logger()
 # TODO: Improve this by using the batch utility: https://googleapis.github.io/google-api-python-client/docs/batch.html
 # All file retrievals could be batched and made at once
 
-BATCHES_PER_CHECKPOINT = 1
-
-# Listed folders and files whose parents are recorded together.
 DRIVE_CONVERSION_BATCH_SIZE = 50
 # Files converting at once. Each conversion makes one to three Drive calls
 # (download or export, Docs API, permissions.list), so this sets the requests
@@ -160,8 +173,6 @@ DRIVE_CONVERSION_BATCH_SIZE = 50
 DRIVE_CONVERSION_WORKERS: int = GOOGLE_DRIVE_CONVERSION_WORKERS
 # Conversions submitted and not yet yielded. Waiting ones hold only metadata.
 DRIVE_CONVERSION_MAX_IN_FLIGHT: int = 2 * DRIVE_CONVERSION_WORKERS
-# Pool width for reindex, slim-document builds (pruning, permission sync) and
-# folder reads. GOOGLE_DRIVE_CONVERSION_WORKERS does not change it.
 DRIVE_FETCH_WORKERS = 8
 
 # Listed files read ahead of conversion so conversions spread over users. Each
@@ -174,8 +185,10 @@ DRIVE_INTERLEAVE_LOOKAHEAD = 2000
 # CHECKPOINT_SIZE_LIMIT_BYTES.
 MAX_DEDUP_DRIVE_FILE_IDS = 800_000
 
-# `build_folder_path` walks at most this many folders up.
 _MAX_FOLDER_PATH_DEPTH = 50
+
+_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
+_DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 
 # Upper bound on the folder names a listing keeps in its checkpoint. An entry
 # measures about 100 bytes, so this holds the map near 40 MB beside the dedup
@@ -257,9 +270,7 @@ class _FolderRead(NamedTuple):
     """The result of a read of one unlisted folder."""
 
     node: HierarchyNode | None
-    # The folder's parent to read next. None at a root, or with no node.
     parent_id: str | None
-    # The user who read the folder, and the folder's shared drive.
     reader: str | None
     drive_id: str | None
 
@@ -287,7 +298,6 @@ def _rotated_readers(
     return head[: MAX_RETRIEVER_EMAILS - 2] + [payload.retriever_email]
 
 
-# What `files.get` reads for a file that was listed with no permissions.
 _PERMISSION_FIELDS = f"id, {PERMISSION_FULL_DESCRIPTION}, permissionIds"
 
 
@@ -295,8 +305,6 @@ def _has_permission_fields(drive_file: GoogleDriveFileType) -> bool:
     return "permissions" in drive_file or "permissionIds" in drive_file
 
 
-# What permissions.list reads for a listed file whose fields lack some of its
-# permissions.
 _PERMISSION_LIST_FIELDS = f"nextPageToken, {PERMISSION_FULL_DESCRIPTION}"
 
 
@@ -333,7 +341,10 @@ def _is_complete(
 
 
 def _permission_read_failure(
-    target: ResolveTarget, drive_file: GoogleDriveFileType, error: Exception | None
+    target: ResolveTarget,
+    drive_file: GoogleDriveFileType,
+    error: Exception | None,
+    readers: list[str],
 ) -> ConnectorFailure:
     """The failure of a file whose permissions could not all be read. The file
     is not indexed with less access than it has. A later attempt reads it
@@ -342,6 +353,7 @@ def _permission_read_failure(
         failed_document=DocumentFailure(
             document_id=target.document_id,
             document_link=drive_file.get(WEB_VIEW_LINK_KEY) or target.document_link,
+            reader_hints=list(dict.fromkeys(readers)),
         ),
         failure_message=(
             f"Could not read every permission of {drive_file.get('name')}"
@@ -389,7 +401,6 @@ def _is_shared_drive_root(folder: GoogleDriveFileType) -> bool:
     if parents:
         return False
 
-    # For shared drive content, the root has id == driveId
     return bool(drive_id and folder_id == drive_id)
 
 
@@ -402,6 +413,19 @@ def _stop_or_report_progress(
     if callback.should_stop():
         raise RuntimeError(f"{tag}: Stop signal detected")
     callback.progress(tag, 1)
+
+
+_FALLBACK_READERS_KEY_PREFIX = "google_drive_reindex_fallback_readers"
+_MAX_REMEMBERED_FALLBACK_READERS = 200
+_FALLBACK_READERS_TTL_SECONDS = 30 * 24 * 60 * 60
+
+
+def _another_reader_may_read(error: Exception) -> bool:
+    """Whether a failed read of a file can work as another user: the user
+    was denied the file, or could not be impersonated."""
+    if isinstance(error, GoogleDriveRefreshError):
+        return True
+    return isinstance(error, GoogleDriveHttpError) and error.access_denied
 
 
 def _retrieval_failure(retrieved_file: RetrievedDriveFile) -> ConnectorFailure:
@@ -504,6 +528,77 @@ def _interleave_by_user(
             del queues[user_email]
 
 
+# The personal index re-check. Each socket operation of its batch request
+# waits at most this long. The caller abandons the call after its own time
+# budget; this bounds how long the abandoned thread keeps running.
+_ACCESS_CHECK_TIMEOUT_SECONDS = 5.0
+# A Drive file id. A document id whose id does not match is not checked.
+_DRIVE_FILE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
+# 403 reasons of a token that lacks a scope.
+_MISSING_SCOPE_REASONS = frozenset(
+    {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
+)
+# 403 reasons that say nothing about the one file: the Drive API is off in
+# the project, the Workspace blocks the app, or a quota (not a rate limit).
+_NOT_A_FILE_DENIAL_REASONS = frozenset(
+    {
+        "accessNotConfigured",
+        "SERVICE_DISABLED",
+        "domainPolicy",
+        "dailyLimitExceeded",
+        "quotaExceeded",
+    }
+)
+
+
+def _drive_file_id_from_document_id(document_id: str) -> str | None:
+    file_id = _extract_drive_file_id(urlparse(document_id))
+    if file_id is None or not _DRIVE_FILE_ID.match(file_id):
+        return None
+    return file_id
+
+
+def _raise_if_token_refused(error: Exception) -> None:
+    """Raises the credential error for an error of a call with the user's
+    token: Google refused the token (401, or a token that google-auth
+    refused), or the token lacks a scope (403)."""
+    if isinstance(error, GoogleDriveRefreshError):
+        raise CredentialExpiredError(
+            f"Google refused the user's access token: {error}"
+        ) from error
+    if not isinstance(error, GoogleDriveHttpError):
+        return
+    if error.status_code == 401:
+        raise CredentialExpiredError(
+            "Google refused the user's access token (401)."
+        ) from error
+    if error.status_code == 403 and _MISSING_SCOPE_REASONS.intersection(error.reasons):
+        raise CredentialInvalidError(
+            "The user's Google grant lacks a scope that the index needs."
+        ) from error
+
+
+def _file_access_result(error: Exception) -> AccessResult:
+    """The re-check answer for a file whose files.get failed. A refused
+    token raises a credential error: it says nothing about the file."""
+    _raise_if_token_refused(error)
+    if not isinstance(error, GoogleDriveHttpError):
+        return AccessResult.UNKNOWN
+    if error.rate_limited or error.status_code >= 500:
+        return AccessResult.UNKNOWN
+    if error.status_code == 404:
+        return AccessResult.REVOKED
+    # A 403 with no reason says nothing about the file: UNKNOWN still drops
+    # the chunk, but does not start the revoke task.
+    if (
+        error.status_code == 403
+        and error.reasons
+        and not _NOT_A_FILE_DENIAL_REASONS.intersection(error.reasons)
+    ):
+        return AccessResult.REVOKED
+    return AccessResult.UNKNOWN
+
+
 class UnreachableTargetsError(RuntimeError):
     """A requested drive or folder could not be listed by anyone."""
 
@@ -514,9 +609,25 @@ class GoogleDriveConnector(
     CheckpointedSlimConnector[GoogleDriveCheckpoint],
     CheckpointedConnectorWithPermSync[GoogleDriveCheckpoint],
     Resolver,
+    PermissionRecheckConnector,
 ):
     slim_listing_honors_indexing_start = True
     listing_payload_type = DriveListingPayload
+
+    # Personal index. drive.readonly covers the metadata, the downloads and
+    # exports, and the Docs and Forms API reads. It is a restricted scope.
+    personal_index_scopes: ClassVar[tuple[str, ...]] = (_DRIVE_READONLY_SCOPE,)
+    # Drive shows every reader of a file the same content.
+    same_content_for_every_reader: ClassVar[bool] = True
+    # Google caps a batch request at 100 calls.
+    recheck_batch_size: ClassVar[int] = 100
+
+    @classmethod
+    def personal_index_scope_covers(cls, granted: str, needed: str) -> bool:
+        # The full drive scope gives all that drive.readonly gives.
+        return granted == needed or (
+            granted == _DRIVE_SCOPE and needed == _DRIVE_READONLY_SCOPE
+        )
 
     def __init__(
         self,
@@ -531,14 +642,12 @@ class GoogleDriveConnector(
         batch_size: int = INDEX_BATCH_SIZE,  # noqa: ARG002
         # Read by capability checks only; the kind comes from the credential.
         credential_kind: GoogleCredentialKind | None = None,  # noqa: ARG002
-        # OLD PARAMETERS
         folder_paths: list[str] | None = None,
         include_shared: bool | None = None,
         follow_shortcuts: bool | None = None,
         only_org_public: bool | None = None,
         continue_on_failure: bool | None = None,
     ) -> None:
-        # Check for old input parameters
         if folder_paths is not None:
             logger.warning(
                 "The 'folder_paths' parameter is deprecated. Use 'shared_folder_urls' instead."
@@ -575,7 +684,6 @@ class GoogleDriveConnector(
             specific_requests_made = True
         self.specific_requests_made = specific_requests_made
 
-        # NOTE: potentially modified in load_credentials if using service account
         self.include_files_shared_with_me = (
             False if specific_requests_made else include_files_shared_with_me
         )
@@ -604,6 +712,8 @@ class GoogleDriveConnector(
 
         self._ops: GoogleDriveSourceOperations | None = None
         self._is_service_account = False
+        # Personal index: the user's token. Set in place of load_credentials.
+        self._integration_token_source: IntegrationTokenSource | None = None
 
         # Cache of known My Drive root IDs (user_email -> root_id)
         # Used to verify if a folder with no parents is actually a My Drive root
@@ -628,6 +738,14 @@ class GoogleDriveConnector(
 
     @property
     def primary_admin_email(self) -> str:
+        """The admin of a credential, or the user of an OAuth credential or a
+        personal index token. A token's user is read from Drive at the first
+        use, so a re-check makes no extra call."""
+        if (
+            self._primary_admin_email is None
+            and self._integration_token_source is not None
+        ):
+            self._primary_admin_email = self.ops.authenticate().primary_admin_email
         if self._primary_admin_email is None:
             raise RuntimeError(
                 "Primary admin email missing, should not call this property before calling load_credentials"
@@ -636,11 +754,12 @@ class GoogleDriveConnector(
 
     @property
     def google_domain(self) -> str:
-        if self._primary_admin_email is None:
-            raise RuntimeError(
-                "Primary admin email missing, should not call this property before calling load_credentials"
-            )
-        return self._primary_admin_email.split("@")[-1]
+        return self.primary_admin_email.split("@")[-1]
+
+    def _credentials_missing(self) -> bool:
+        return self._ops is None or (
+            self._primary_admin_email is None and self._integration_token_source is None
+        )
 
     @property
     def ops(self) -> GoogleDriveSourceOperations:
@@ -718,11 +837,126 @@ class GoogleDriveConnector(
 
         return auth.refreshed_credential_json
 
+    @override
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        """Personal index: run as the user of the token, in place of
+        load_credentials. The gateway gets an OAuth credential that reads the
+        token from the source, so the connector lists, downloads and checks
+        only what the user can see, and never impersonates."""
+        self._integration_token_source = token_source
+        self._primary_admin_email = None
+        self._is_service_account = False
+        self._ops = GoogleDriveSourceOperations(
+            # Never read: the token source replaces the credential.
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.GOOGLE_DRIVE.value, {}
+            )
+        )
+        attach_integration_token_source(self._ops, token_source)
+        if self.source_api_limiter is not None:
+            attach_source_api_limiter(self._ops, self.source_api_limiter)
+
+    @override
+    def check_document_access(
+        self,
+        checks: Sequence[DocumentAccessCheck],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """One batched files.get per recheck_batch_size files, as the user. A
+        document id with no Drive file id stays UNKNOWN."""
+        results = dict.fromkeys(
+            (check.document_id for check in checks), AccessResult.UNKNOWN
+        )
+        document_ids_by_file_id: dict[str, list[str]] = {}
+        for check in checks:
+            file_id = _drive_file_id_from_document_id(check.document_id)
+            if file_id is None:
+                logger.warning(
+                    "No Drive file id in document id %s; its access is unknown.",
+                    check.document_id,
+                )
+                continue
+            document_ids_by_file_id.setdefault(file_id, []).append(check.document_id)
+        for file_id, result in self._check_files_access(
+            list(document_ids_by_file_id), deadline_monotonic
+        ).items():
+            for document_id in document_ids_by_file_id[file_id]:
+                results[document_id] = result
+        return results
+
+    @override
+    def check_hierarchy_node_access(
+        self,
+        raw_node_ids: Sequence[str],
+        *,
+        deadline_monotonic: float | None = None,
+    ) -> dict[str, AccessResult]:
+        """A Drive node's raw id is its folder's file id (a shared drive's
+        root folder has the drive's id), so folders take the same check as
+        files."""
+        results = dict.fromkeys(raw_node_ids, AccessResult.UNKNOWN)
+        file_ids = [node_id for node_id in results if _DRIVE_FILE_ID.match(node_id)]
+        results.update(self._check_files_access(file_ids, deadline_monotonic))
+        return results
+
+    def _check_files_access(
+        self, file_ids: list[str], deadline_monotonic: float | None
+    ) -> dict[str, AccessResult]:
+        """GRANTED for a file the user can read and that is not in the trash.
+        REVOKED for a 404, or a 403 about the file. UNKNOWN for a rate limit,
+        a server error, a timeout or a lost connection, and for the batches
+        left at ``deadline_monotonic``. A refused token raises
+        CredentialExpiredError or CredentialInvalidError."""
+        if self._integration_token_source is None:
+            raise RuntimeError(
+                "The access check runs on a personal index token: call "
+                "set_integration_token_source first."
+            )
+        results: dict[str, AccessResult] = {}
+        for batch in chunked(file_ids, self.recheck_batch_size):
+            if (
+                deadline_monotonic is not None
+                and time.monotonic() >= deadline_monotonic
+            ):
+                break
+            try:
+                answer = self.ops.check_files_access(
+                    file_ids=batch, timeout_seconds=_ACCESS_CHECK_TIMEOUT_SECONDS
+                )
+            except (CredentialExpiredError, CredentialInvalidError):
+                raise
+            except Exception as error:
+                _raise_if_token_refused(error)
+                logger.warning(
+                    "The Drive access check of %s files failed: %s", len(batch), error
+                )
+                results.update(dict.fromkeys(batch, AccessResult.UNKNOWN))
+                continue
+            for file_id in batch:
+                drive_file = answer.files.get(file_id)
+                error = answer.errors.get(file_id)
+                if drive_file is not None:
+                    results[file_id] = (
+                        AccessResult.REVOKED
+                        if drive_file.get("trashed")
+                        else AccessResult.GRANTED
+                    )
+                elif error is not None:
+                    results[file_id] = _file_access_result(error)
+                else:
+                    results[file_id] = AccessResult.UNKNOWN
+        return results
+
     def _get_all_user_emails(self) -> list[str]:
+        if self._integration_token_source is not None:
+            # A personal index token acts only as its user.
+            return [self.primary_admin_email]
         if self._specific_user_emails:
             return self._specific_user_emails
 
-        # Start with primary admin email
         user_emails = [self.primary_admin_email]
 
         # Only fetch additional users if using service account
@@ -752,7 +986,6 @@ class GoogleDriveConnector(
             self._my_drive_root_id_cache[user_email] = root_id
             return root_id
         except Exception:
-            # User might not have access to Drive APIs
             return None
 
     def _is_my_drive_root(
@@ -768,20 +1001,16 @@ class GoogleDriveConnector(
         drive_id = folder.get("driveId")
         parents = folder.get("parents", [])
 
-        # If there are parents, this is not a root
         if parents:
             return False
 
-        # If driveId is set, this is shared drive content, not My Drive
         if drive_id:
             return False
 
-        # Get the My Drive root ID for this user and compare
         root_id = self._get_my_drive_root_id(retriever_email)
         if root_id and folder_id == root_id:
             return True
 
-        # Also check with admin in case the retriever doesn't have access
         admin_root_id = self._get_my_drive_root_id(self.primary_admin_email)
         if admin_root_id and folder_id == admin_root_id:
             return True
@@ -793,13 +1022,16 @@ class GoogleDriveConnector(
         folder: GoogleDriveFileType,
         permission_sync_context: PermissionSyncContext | None,
         raw_id: str | None = None,
+        reader_email: str | None = None,
     ) -> HierarchyNode:
-        # None when this run did not read permissions: the stored access stays.
+        """``reader_email`` is a user who can see the folder. Its permissions
+        are read as that user, then as the admin."""
         external_access = (
             get_external_access_for_folder(
                 folder,
                 permission_sync_context.google_domain,
                 self.ops,
+                reader_email or self.primary_admin_email,
                 self.primary_admin_email,
             )
             if permission_sync_context
@@ -845,7 +1077,9 @@ class GoogleDriveConnector(
                 **drive_file,
                 "permissionIds": fields.get("permissionIds") or [],
             }
-        return self._folder_node(drive_file, permission_sync_context)
+        return self._folder_node(
+            drive_file, permission_sync_context, reader_email=folder.user_email
+        )
 
     def _get_folder_metadata(
         self,
@@ -866,7 +1100,6 @@ class GoogleDriveConnector(
         """
         best_folder: GoogleDriveFileType | None = None
 
-        # Use a set to deduplicate if retriever_email == primary_admin_email
         for email in {retriever_email, self.primary_admin_email}:
             failed_ids = (
                 failed_folder_ids_by_email.get(email)
@@ -874,7 +1107,6 @@ class GoogleDriveConnector(
                 else None
             )
             if failed_ids and folder_id in failed_ids:
-                # Logged once, when the folder was added to the set.
                 continue
 
             folder = retry_transient(get_folder_metadata)(
@@ -887,7 +1119,6 @@ class GoogleDriveConnector(
 
             logger.debug("Successfully fetched folder %s using %s", folder_id, email)
 
-            # If this folder has parents, use it
             if folder.get("parents"):
                 return folder
 
@@ -1115,8 +1346,6 @@ class GoogleDriveConnector(
             logger.warning("Cannot read members of drive %s: %s", drive_id, error)
             members = []
         if checkpoint.listing is not None:
-            # Any member can read the drive's files. Conversion spreads its
-            # reads over them.
             checkpoint.listing.drive_member_emails[drive_id] = self._domain_user_emails(
                 members
             )[:MAX_RETRIEVER_EMAILS]
@@ -1344,7 +1573,6 @@ class GoogleDriveConnector(
             drive_file,
             allow_images=self.allow_images,
             size_threshold=self.size_threshold,
-            # Indexing always stages raw files, and conversion checks again.
             has_raw_file_callback=True,
             exclude_domain_link_only=self.exclude_domain_link_only,
         )
@@ -1375,8 +1603,6 @@ class GoogleDriveConnector(
         # Files whose parents are not recorded yet. Metadata only.
         files_batch: list[RetrievedDriveFile] = []
         folders_batch: list[RetrievedDriveFile] = []
-        # Conversions run while the listing goes on, at most
-        # DRIVE_CONVERSION_MAX_IN_FLIGHT at once.
         with BoundedParallelRunner[Document | ConnectorFailure | None](
             max_workers=DRIVE_CONVERSION_WORKERS,
             max_in_flight=DRIVE_CONVERSION_MAX_IN_FLIGHT,
@@ -1491,7 +1717,7 @@ class GoogleDriveConnector(
         """Converts each target from the file fields its listing stored, with
         no metadata fetch and no ancestor walk. A target without them goes
         through `reindex`."""
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -1612,6 +1838,9 @@ class GoogleDriveConnector(
                     document_id=target.document_id,
                     document_link=drive_file.get(WEB_VIEW_LINK_KEY)
                     or target.document_link,
+                    reader_hints=list(
+                        dict.fromkeys([payload.retriever_email, *readers])
+                    ),
                 ),
                 failure_message=(
                     f"Error converting Drive file {drive_file.get('name')}: {e}"
@@ -1632,14 +1861,13 @@ class GoogleDriveConnector(
         if (
             permission_sync_context is not None or self.exclude_domain_link_only
         ) and not _has_every_permission(drive_file):
+            file_readers = [payload.retriever_email, *readers]
             try:
-                completed = self._read_file_permissions(
-                    drive_file, [payload.retriever_email, *readers]
-                )
+                completed = self._read_file_permissions(drive_file, file_readers)
             except Exception as e:
-                return _permission_read_failure(target, drive_file, e)
+                return _permission_read_failure(target, drive_file, e, file_readers)
             if completed is None:
-                return _permission_read_failure(target, drive_file, None)
+                return _permission_read_failure(target, drive_file, None, file_readers)
             drive_file = completed
         if self.exclude_domain_link_only and has_link_only_permission(drive_file):
             return None
@@ -1708,8 +1936,6 @@ class GoogleDriveConnector(
                 if not error.access_denied:
                     raise
                 continue
-            # A later read wins: a stored permission can be out of date, for
-            # example its allowFileDiscovery.
             for permission in permissions:
                 found[str(permission.get("id"))] = permission
             if _is_complete(drive_file, found.values()):
@@ -1775,7 +2001,7 @@ class GoogleDriveConnector(
         """
         Entrypoint for the connector; first run is with an empty checkpoint.
         """
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -1787,8 +2013,6 @@ class GoogleDriveConnector(
         checkpoint = copy.deepcopy(checkpoint)
         try:
             listing = self._plan_listing(checkpoint, start, end)
-            # Closed also when this call fails or its caller stops early, so
-            # the listing threads stop now.
             with closing(
                 self._fetch_drive_items(
                     checkpoint, include_permissions=include_permissions, inline=True
@@ -1806,6 +2030,8 @@ class GoogleDriveConnector(
                 ):
                     yield from parents
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise e
@@ -1839,42 +2065,274 @@ class GoogleDriveConnector(
             start, end, checkpoint, include_permissions=True
         )
 
-    @override
-    def reindex(
-        self,
-        errors: list[ConnectorFailure],
-        include_permissions: bool = False,
-    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        if self._ops is None or self._primary_admin_email is None:
-            raise RuntimeError(
-                "Credentials missing, should not call this method before calling load_credentials"
-            )
-
-        logger.info("Reindexing %s docs from errors", len(errors))
-        doc_ids = [
-            failure.failed_document.document_id
-            for failure in errors
-            if failure.failed_document
+    def _reindex_readers(self, hints: Sequence[str] | None) -> list[str]:
+        """The hinted users, other than the admin, that this run may read a
+        file as, in order. Only a service account can act as another user,
+        and only as a user of its domain."""
+        if not hints or not self.is_service_account:
+            return []
+        admin = self.primary_admin_email.lower()
+        domain = self.google_domain.lower()
+        return [
+            email
+            for email in dict.fromkeys(hint.lower() for hint in hints)
+            if email != admin
+            and email.rsplit("@", 1)[-1] == domain
+            and self._may_impersonate(email, None)
         ]
-        field_type = (
-            DriveFileFieldType.WITH_PERMISSIONS
-            if include_permissions or self.exclude_domain_link_only
-            else DriveFileFieldType.STANDARD
-        )
-        batch_result = get_files_by_web_view_links_batch(
-            self.ops, self.primary_admin_email, doc_ids, field_type
-        )
 
-        for doc_id, error in batch_result.errors.items():
-            yield ConnectorFailure(
-                failed_document=DocumentFailure(
-                    document_id=doc_id,
-                    document_link=doc_id,
+    def _read_links_as(
+        self, user_email: str, links: list[str], field_type: DriveFileFieldType
+    ) -> DriveBatchResult:
+        """The files of ``links`` that ``user_email`` can read. A user that
+        cannot be impersonated fails each of its links. For a hinted user,
+        any other error of the whole batch fails only its links too, so the
+        files that the admin read still convert."""
+        try:
+            return get_files_by_web_view_links_batch(
+                self.ops, user_email, links, field_type
+            )
+        except ConnectorStopSignal:
+            raise
+        except Exception as error:
+            if user_email == self.primary_admin_email and not isinstance(
+                error, GoogleDriveRefreshError
+            ):
+                raise
+            logger.warning("Reindex cannot read as %s: %s", user_email, error)
+            return DriveBatchResult(errors=dict.fromkeys(links, error))
+
+    def _read_files_for_reindex(
+        self,
+        links: list[str],
+        reader_hints: dict[str, list[str] | None],
+        field_type: DriveFileFieldType,
+    ) -> tuple[list[RetrievedDriveFile], dict[str, Exception], dict[str, set[str]]]:
+        """Reads each file as the admin, then as each hinted user in turn,
+        until a read works. Each round reads every file one user tries in a
+        single batch. Returns the files read, each with the user that read
+        it, the last error of each link no user could read, and the users
+        tried for each link."""
+        admin_result = self._read_links_as(self.primary_admin_email, links, field_type)
+        retrieved = [
+            RetrievedDriveFile(drive_file=file, user_email=self.primary_admin_email)
+            for file in admin_result.files.values()
+        ]
+        errors = dict(admin_result.errors)
+        tried = {link: {self.primary_admin_email.lower()} for link in links}
+        pending = {
+            link: deque(self._reindex_readers(reader_hints.get(link)))
+            for link, error in errors.items()
+            if _another_reader_may_read(error)
+        }
+        user_batches = 1
+        while True:
+            links_by_user: dict[str, list[str]] = {}
+            for link, readers in list(pending.items()):
+                if readers:
+                    reader = readers.popleft()
+                    tried[link].add(reader)
+                    links_by_user.setdefault(reader, []).append(link)
+                else:
+                    del pending[link]
+            if not links_by_user:
+                break
+            user_batches += len(links_by_user)
+            results = cast(
+                list[DriveBatchResult],
+                run_functions_tuples_in_parallel(
+                    [
+                        (self._read_links_as, (email, user_links, field_type))
+                        for email, user_links in links_by_user.items()
+                    ],
+                    max_workers=DRIVE_FETCH_WORKERS,
                 ),
-                failure_message=f"Failed to retrieve file during error resolution: {error}",
-                exception=error,
+            )
+            for email, result in zip(links_by_user, results, strict=True):
+                for link, file in result.files.items():
+                    retrieved.append(
+                        RetrievedDriveFile(drive_file=file, user_email=email)
+                    )
+                    errors.pop(link, None)
+                    pending.pop(link, None)
+                # Only a denial says something about the file. Any other
+                # error of one user, such as an impersonation or a transient
+                # failure, keeps the earlier error, and the file goes to the
+                # next reader.
+                errors.update(
+                    {
+                        link: error
+                        for link, error in result.errors.items()
+                        if isinstance(error, GoogleDriveHttpError)
+                        and error.access_denied
+                    }
+                )
+        logger.info(
+            "Reindex read %s of %s files in %s per-user batch reads",
+            len(retrieved),
+            len(links),
+            user_batches,
+        )
+        return retrieved, errors, tried
+
+    @property
+    def _fallback_readers_key(self) -> str:
+        return f"{_FALLBACK_READERS_KEY_PREFIX}:{self.google_domain.lower()}"
+
+    def _remembered_fallback_readers(self) -> list[str]:
+        """The users that read files in earlier fallbacks of this domain, most
+        recent first. Empty when the cache cannot be read: the order only
+        makes the fallback faster."""
+        try:
+            raw = get_cache_backend().get(self._fallback_readers_key)
+            if raw is None:
+                return []
+            loaded = json.loads(raw)
+        except Exception:
+            logger.warning("Cannot read the remembered reindex readers", exc_info=True)
+            return []
+        if not isinstance(loaded, list):
+            return []
+        return [email for email in loaded if isinstance(email, str)]
+
+    def _remember_fallback_readers(self, emails: list[str]) -> None:
+        if not emails:
+            return
+        remembered = list(
+            dict.fromkeys([*emails, *self._remembered_fallback_readers()])
+        )[:_MAX_REMEMBERED_FALLBACK_READERS]
+        try:
+            get_cache_backend().set(
+                self._fallback_readers_key,
+                json.dumps(remembered),
+                ex=_FALLBACK_READERS_TTL_SECONDS,
+            )
+        except Exception:
+            logger.warning(
+                "Cannot remember the reindex readers %s", emails, exc_info=True
             )
 
+    def _fallback_readers(self) -> list[str]:
+        """Every user this run may act as, the users that read files in
+        earlier fallbacks first."""
+        users = [
+            email.lower()
+            for email in self._get_all_user_emails()
+            if self._may_impersonate(email, None)
+        ]
+        known = set(users)
+        first = [
+            email for email in self._remembered_fallback_readers() if email in known
+        ]
+        return list(dict.fromkeys([*first, *users]))
+
+    def _read_as_every_user(
+        self,
+        links: list[str],
+        tried: dict[str, set[str]],
+        field_type: DriveFileFieldType,
+        read_errors: dict[str, Exception],
+    ) -> Iterator[list[tuple[str, RetrievedDriveFile]]]:
+        """Reads the files no known reader could read as every user, each user
+        with one batch of the files still unread that it has not tried.
+        Yields the files that each group of parallel users read, with their
+        links, so they convert while the fallback goes on, and reports progress
+        after each group.
+
+        A read that fails for another reason than a denial, such as a rate
+        limit that outlasted its retries, says nothing about the file: that
+        user goes again after every other user. A file still unread then gets
+        that error in ``read_errors``."""
+        remaining = set(links)
+        users = self._fallback_readers()
+        calls_made = 0
+        retry: list[tuple[str, list[str]]] = []
+
+        def read_group(
+            calls: list[tuple[str, list[str]]], last_pass: bool
+        ) -> list[tuple[str, RetrievedDriveFile]]:
+            nonlocal calls_made
+            calls_made += sum(len(user_links) for _, user_links in calls)
+            results = cast(
+                list[DriveBatchResult],
+                run_functions_tuples_in_parallel(
+                    [
+                        (self._read_links_as, (email, user_links, field_type))
+                        for email, user_links in calls
+                    ],
+                    max_workers=DRIVE_FETCH_WORKERS,
+                ),
+            )
+            found: list[tuple[str, RetrievedDriveFile]] = []
+            for (email, _), result in zip(calls, results, strict=True):
+                for link, file in result.files.items():
+                    if link in remaining:
+                        remaining.discard(link)
+                        read_errors.pop(link, None)
+                        found.append(
+                            (
+                                link,
+                                RetrievedDriveFile(drive_file=file, user_email=email),
+                            )
+                        )
+                failed = [
+                    link
+                    for link, error in result.errors.items()
+                    if not _another_reader_may_read(error)
+                ]
+                for link in failed:
+                    read_errors[link] = result.errors[link]
+                if failed and not last_pass:
+                    retry.append((email, failed))
+            if found:
+                self._remember_fallback_readers(
+                    [retrieved.user_email for _, retrieved in found]
+                )
+            self.report_reindex_progress()
+            return found
+
+        for group in chunked(users, DRIVE_FETCH_WORKERS):
+            if not remaining:
+                break
+            calls = [
+                (email, user_links)
+                for email in group
+                if (
+                    user_links := sorted(
+                        link for link in remaining if email not in tried.get(link, ())
+                    )
+                )
+            ]
+            if calls and (found := read_group(calls, last_pass=False)):
+                yield found
+        for group in chunked(list(retry), DRIVE_FETCH_WORKERS):
+            calls = [
+                (email, user_links)
+                for email, failed_links in group
+                if (user_links := sorted(set(failed_links) & remaining))
+            ]
+            if calls and (found := read_group(calls, last_pass=True)):
+                yield found
+        logger.info(
+            "Reindex fallback read %s of %s files with %s file reads over %s "
+            "users; %s users went again",
+            len(links) - len(remaining),
+            len(links),
+            calls_made,
+            len(users),
+            len(retry),
+        )
+
+    def _convert_reindexed_files(
+        self,
+        read_files: list[RetrievedDriveFile],
+        parents: GoogleDriveCheckpoint,
+        include_permissions: bool,
+    ) -> Iterator[Document | ConnectorFailure | HierarchyNode]:
+        """The folders of the files, then their documents, each read as the
+        user that read the file. ``parents`` is shared by the steps of one
+        reindex, so a folder an earlier step yielded is not read again: a
+        later reader that cannot see its parent would yield it with none."""
         permission_sync_context = (
             PermissionSyncContext(
                 primary_admin_email=self.primary_admin_email,
@@ -1885,21 +2343,17 @@ class GoogleDriveConnector(
         )
 
         retrieved_files = [
-            RetrievedDriveFile(
-                drive_file=file,
-                user_email=self.primary_admin_email,
-            )
-            for file in batch_result.files.values()
-            if self._listing_skip_reason(file) is None
+            retrieved
+            for retrieved in read_files
+            if self._listing_skip_reason(retrieved.drive_file) is None
         ]
 
-        # The files' folders, read up to their roots as a listing reads the
-        # parents that no folder listing returned.
-        parents = self.build_dummy_checkpoint()
-        parents.listing = DriveListingState(window_t0=0, window_t1=0)
+        listing = parents.listing
+        if listing is None:
+            raise RuntimeError("Bug: the reindex parent checkpoint has no listing")
         for retrieved in retrieved_files:
             if parent_id := _get_parent_id_from_file(retrieved.drive_file):
-                parents.listing.add_parent_reader(
+                listing.add_parent_reader(
                     parent_id,
                     retrieved.user_email,
                     drive_id=retrieved.drive_file.get("driveId"),
@@ -1925,6 +2379,100 @@ class GoogleDriveConnector(
             if result is not None:
                 yield result
 
+    @override
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        """Reads each file as the admin, then, for a failure in the
+        connector's scope, as its known readers, then, for a service account,
+        as every user. Documents are yielded after each step, so the caller
+        indexes them while the next step reads."""
+        if self._credentials_missing():
+            raise RuntimeError(
+                "Credentials missing, should not call this method before calling load_credentials"
+            )
+
+        logger.info("Reindexing %s docs from errors", len(errors))
+        doc_ids = [
+            failure.failed_document.document_id
+            for failure in errors
+            if failure.failed_document
+        ]
+        field_type = (
+            DriveFileFieldType.WITH_PERMISSIONS
+            if include_permissions or self.exclude_domain_link_only
+            else DriveFileFieldType.STANDARD
+        )
+        # Only a document in the connector's scope is read as another user:
+        # a retry can name any document id.
+        in_scope = {
+            failure.failed_document.document_id
+            for failure in errors
+            if failure.failed_document and failure.failed_document.in_connector_scope
+        }
+        reader_hints = {
+            failure.failed_document.document_id: failure.failed_document.reader_hints
+            for failure in errors
+            if failure.failed_document
+            and failure.failed_document.document_id in in_scope
+        }
+        read_files, read_errors, tried = self._read_files_for_reindex(
+            doc_ids, reader_hints, field_type
+        )
+        parents = self.build_dummy_checkpoint()
+        parents.listing = DriveListingState(window_t0=0, window_t1=0)
+        yield from self._convert_reindexed_files(
+            read_files, parents, include_permissions
+        )
+
+        unread = [
+            link
+            for link, error in read_errors.items()
+            if link in in_scope and _another_reader_may_read(error)
+        ]
+        every_user_tried: set[str] = set()
+        # Files some users could not be asked about, by the last such error.
+        fallback_errors: dict[str, Exception] = {}
+        if unread and self.is_service_account:
+            every_user_tried.update(unread)
+            for found in self._read_as_every_user(
+                unread, tried, field_type, fallback_errors
+            ):
+                for link, _ in found:
+                    read_errors.pop(link, None)
+                yield from self._convert_reindexed_files(
+                    [retrieved for _, retrieved in found],
+                    parents,
+                    include_permissions,
+                )
+
+        for doc_id, error in read_errors.items():
+            if doc_id in fallback_errors:
+                # Some user could not be asked, so a later retry may read it.
+                error = fallback_errors[doc_id]
+                message = (
+                    "Some users of the domain could not be asked for the file "
+                    f"during error resolution: {error}"
+                )
+            elif doc_id in every_user_tried:
+                message = (
+                    "No user of the domain could read the file during error "
+                    f"resolution: {error}"
+                )
+            else:
+                message = f"Failed to retrieve file during error resolution: {error}"
+            yield ConnectorFailure(
+                failed_document=DocumentFailure(
+                    document_id=doc_id,
+                    document_link=doc_id,
+                    reader_hints=reader_hints.get(doc_id),
+                ),
+                failure_message=message,
+                exception=error,
+            )
+
     def _extract_slim_docs_from_google_drive(
         self,
         checkpoint: GoogleDriveCheckpoint,
@@ -1944,7 +2492,6 @@ class GoogleDriveConnector(
         permissions, so a private folder never becomes a public node."""
         for_indexing = stub_failures is not None
         listing = self._plan_listing(checkpoint, start, end)
-        # The stream also holds folders, which become hierarchy nodes.
         drive_files = self._fetch_drive_items(
             checkpoint,
             include_permissions=include_permissions,
@@ -2053,7 +2600,6 @@ class GoogleDriveConnector(
                         callback, "_extract_slim_docs_from_google_drive"
                     )
 
-        # Yield remaining files
         if files_batch or folders_batch:
             yield _yield_slim_batch()
         if listing.is_done:
@@ -2360,7 +2906,9 @@ class GoogleDriveConnector(
         )
         if folder is None or not _get_parent_id_from_file(folder):
             return None
-        return self._folder_node(folder, permission_sync_context, raw_id=folder_id)
+        return self._folder_node(
+            folder, permission_sync_context, raw_id=folder_id, reader_email=email
+        )
 
     def _read_unlisted_folder(
         self,
@@ -2404,12 +2952,16 @@ class GoogleDriveConnector(
             if folder_id in checkpoint.seen_hierarchy_node_raw_ids:
                 return _FolderRead(None, None, None, None)
             folder, email = parentless
-            node = self._folder_node(folder, permission_sync_context, raw_id=folder_id)
+            node = self._folder_node(
+                folder, permission_sync_context, raw_id=folder_id, reader_email=email
+            )
             return _FolderRead(node, None, email, folder.get("driveId"))
         if folder is None:
             # Documents under it keep their STUB parent.
             return _FolderRead(None, None, None, None)
-        node = self._folder_node(folder, permission_sync_context, raw_id=folder_id)
+        node = self._folder_node(
+            folder, permission_sync_context, raw_id=folder_id, reader_email=email
+        )
         if checkpoint.listing is not None:
             _remember_folder_name(
                 checkpoint.listing,
@@ -2418,7 +2970,6 @@ class GoogleDriveConnector(
                 node.raw_parent_id,
             )
         if checkpoint.seen_hierarchy_node_raw_ids.check_and_add(folder_id):
-            # A listing yielded it while this read ran.
             return _FolderRead(None, None, None, None)
         drive_id = folder.get("driveId")
         if _is_shared_drive_root(folder):
@@ -2483,8 +3034,6 @@ class GoogleDriveConnector(
                 # claims of the last pass still dedup inside it.
                 checkpoint.retrieved_drive_file_ids = set()
             if for_pruning and checkpoint.unreachable_target_ids:
-                # Pruning deletes whatever this listing lacks, which for an
-                # unreachable target is every document indexed from it.
                 raise UnreachableTargetsError(
                     "Refusing to report a complete listing: requested targets "
                     f"{sorted(checkpoint.unreachable_target_ids)} are not visible "
@@ -2492,6 +3041,8 @@ class GoogleDriveConnector(
                 )
             logger.info("Drive slim doc retrieval complete")
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise
@@ -2541,7 +3092,7 @@ class GoogleDriveConnector(
         """One call of the slim listing, for indexing. The call ends only at
         its time or file budget (CALL_BUDGET_SECONDS, CALL_BUDGET_FILES). The
         returned checkpoint covers exactly the stubs this call yielded."""
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -2565,6 +3116,8 @@ class GoogleDriveConnector(
                     yield from batch
             yield from failures
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise
@@ -2606,7 +3159,6 @@ class GoogleDriveConnector(
             _drop_listing_state(checkpoint)
         if state is not None:
             if end is not None:
-                # A resumed attempt has a later end. List the added range too.
                 extend_window(state, t1)
             return state
 
@@ -2621,9 +3173,6 @@ class GoogleDriveConnector(
                 user_emails if self.include_files_shared_with_me else []
             )
         else:
-            # The OAuth user's own files and the files shared with the user.
-            # Together with the member drives, this is the allDrives corpus.
-            # my_drive_emails does not apply to OAuth.
             oauth_user = [self.primary_admin_email]
             user_emails = oauth_user if self.include_my_drives else []
             shared_with_emails = oauth_user if self.include_files_shared_with_me else []
@@ -2673,7 +3222,6 @@ class GoogleDriveConnector(
 
         def check_impersonation(email: str) -> tuple[bool, list[RetrievedDriveFile]]:
             if not self._is_service_account:
-                # OAuth uses its own token. A failure fails the listing.
                 return True, []
             failures: list[RetrievedDriveFile] = []
             gate = self._impersonation_gate(email, checkpoint)
@@ -2706,7 +3254,6 @@ class GoogleDriveConnector(
                 email,
                 error,
             )
-            # A partition keyed by a drive or a folder id names its parent.
             keyed_by_parent = partition.kind in (
                 ListingPartitionKind.SHARED_DRIVE,
                 ListingPartitionKind.FOLDER_SUBTREE,
@@ -2776,7 +3323,6 @@ class GoogleDriveConnector(
             admit_file=admit_file,
             plan_folder_target=plan_folder_target,
             inline=inline,
-            # As the serial OAuth listing's allDrives corpus.
             shared_with_all_drives=(
                 not self._is_service_account
                 and self.include_shared_drives
@@ -2802,7 +3348,7 @@ class GoogleDriveConnector(
                 "Google Drive credentials not loaded."
             )
 
-        if self._primary_admin_email is None:
+        if self._credentials_missing():
             raise ConnectorValidationError(
                 "Primary admin email not found in credentials. Ensure DB_CREDENTIALS_PRIMARY_ADMIN_KEY is set."
             )
@@ -2811,7 +3357,7 @@ class GoogleDriveConnector(
             next(
                 self.ops.list_files(
                     variant=DriveCorpus.USER,
-                    user_email=self._primary_admin_email,
+                    user_email=self.primary_admin_email,
                     fields="nextPageToken, files(id)",
                     page_size=1,
                     max_num_pages=1,
@@ -2823,7 +3369,7 @@ class GoogleDriveConnector(
                 # default is ~17mins of retries, don't do that here since this is called from
                 # the UI
                 retry_builder(tries=3, delay=0.1)(self.ops.get_root_folder_id)(
-                    user_email=self._primary_admin_email
+                    user_email=self.primary_admin_email
                 )
 
         except GoogleDriveHttpError as e:
@@ -2839,6 +3385,12 @@ class GoogleDriveConnector(
                 raise CredentialExpiredError(
                     "Invalid or expired Google Drive credentials (401)."
                 )
+            if is_transient_google_error(e):
+                # A server error says nothing about the settings: the pair
+                # must not be paused for it.
+                raise UnexpectedValidationError(
+                    f"Google Drive could not answer the validation call: {e}"
+                ) from e
             elif status_code == 403:
                 raise InsufficientPermissionsError(
                     "Google Drive app lacks required permissions (403). "
@@ -2850,15 +3402,21 @@ class GoogleDriveConnector(
                     f"Unexpected Google Drive error (status={status_code}): {e}"
                 )
 
-        except ConnectorStopSignal:
-            # The attempt stopped while it waited for the API budget.
+        except (ConnectorStopSignal, CredentialExpiredError):
+            # A token user's lookup (``primary_admin_email``) raises
+            # CredentialExpiredError for a refused token.
             raise
         except Exception as e:
-            # Check for scope-related hints from the error message
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise InsufficientPermissionsError(
                     f"Google Drive credentials are missing required scopes. {ONYX_SCOPE_INSTRUCTIONS}"
                 )
+            if is_transient_google_error(e) or isinstance(
+                e, (*GOOGLE_CONNECTION_ERRORS, *TRANSIENT_CONNECTION_ERRORS)
+            ):
+                raise UnexpectedValidationError(
+                    f"Google Drive could not be reached for the validation call: {e}"
+                ) from e
             raise ConnectorValidationError(
                 f"Unexpected error during Google Drive validation: {e}"
             )
@@ -2949,11 +3507,8 @@ def get_credentials_from_env(email: str, oauth: bool) -> dict:
 
     refried_credential_string = json.dumps(json.loads(raw_credential_string))
 
-    # This is the Oauth token
     DB_CREDENTIALS_DICT_TOKEN_KEY = "google_tokens"
-    # This is the service account key
     DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY = "google_service_account_key"
-    # The email saved for both auth types
     DB_CREDENTIALS_PRIMARY_ADMIN_KEY = "google_primary_admin"
     DB_CREDENTIALS_AUTHENTICATION_METHOD = "authentication_method"
     cred_key = (
@@ -2987,7 +3542,6 @@ class CheckpointOutputWrapper:
         None,
         None,
     ]:
-        # grabs the final return value and stores it in the `next_checkpoint` variable
         def _inner_wrapper(
             checkpoint_connector_generator: CheckpointOutput[GoogleDriveCheckpoint],
         ) -> CheckpointOutput[GoogleDriveCheckpoint]:

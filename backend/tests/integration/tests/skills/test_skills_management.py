@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import SkillAccessLevel, SkillSharePermission
@@ -20,7 +20,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 def _assert_skill_hidden(skill_id: object, user: DATestUser) -> None:
     response = client.get(
-        f"{API_SERVER_URL}/skills/{skill_id}",
+        f"{API_SERVER_URL}/plugins/{skill_id}",
         headers=user.headers,
     )
     assert response.status_code == 404
@@ -28,7 +28,7 @@ def _assert_skill_hidden(skill_id: object, user: DATestUser) -> None:
 
 def _assert_edit_hidden(skill_id: object, user: DATestUser) -> None:
     response = client.get(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/edit",
+        f"{API_SERVER_URL}/plugins/{skill_id}/edit",
         headers=user.headers,
     )
     assert response.status_code == 404
@@ -248,7 +248,7 @@ def test_org_wide_editor_permission_is_refused(
     _assert_edit_hidden(skill_id, other_user)
 
     # Editors are named users and groups. The organization can only view.
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,
             basic_user,
@@ -279,8 +279,7 @@ def test_published_skill_cannot_be_made_private(
     SkillManager.share(skill, basic_user, is_public=True)
     assert SkillManager.get_for_user(str(skill_id), unshared_user).id == skill_id
 
-    # Publishing is one-way. The whole request is refused, shares included.
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,
             basic_user,
@@ -363,7 +362,7 @@ def test_sharee_cannot_transfer_ownership(
         ],
     )
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(skill, target.id, sharee)
 
     assert exc_info.value.response.status_code == 403
@@ -388,13 +387,13 @@ def test_transfer_rejects_missing_and_inactive_targets(
     skill_id = _skill_id(skill)
 
     missing_response = client.post(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/transfer-ownership",
+        f"{API_SERVER_URL}/plugins/{skill_id}/transfer-ownership",
         json={"new_owner_user_id": str(uuid4())},
         headers=basic_user.headers,
     )
     assert missing_response.status_code == 404
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(skill, inactive_target.id, basic_user)
 
     assert exc_info.value.response.status_code == 400
@@ -411,7 +410,7 @@ def test_admin_transfers_vacant_skill_but_not_owned_skill(
     )
     owned_skill_id = _skill_id(owned_skill)
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(owned_skill, target.id, admin_user)
     assert exc_info.value.response.status_code == 403
 

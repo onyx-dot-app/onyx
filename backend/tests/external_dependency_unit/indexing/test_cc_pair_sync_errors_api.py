@@ -305,7 +305,6 @@ def test_a_shared_source_lists_the_rows_of_its_sibling_pairs_sync(
     for shared in (pair, sibling):
         shared.connector.source = DocumentSource.JIRA
     db_session.commit()
-    # Jira syncs groups once for every pair, logged on the pair that ran it.
     row = _row(db_session, _group_sync(db_session, sibling), SyncEntityKind.USER, "a")
 
     assert _list(db_session, admin, pair) == ([row], 1)
@@ -333,7 +332,6 @@ def test_resolve_closes_the_chosen_rows_without_retry(
     assert _closure(db_session, not_chosen) == _OPEN
     assert _closure(db_session, other_pairs) == _OPEN
     assert _list(db_session, admin, pair) == ([not_chosen], 1)
-    # A second resolve of the same rows changes nothing.
     assert _resolve_rows(db_session, admin, pair, [first, second]) == 0
 
 
@@ -407,7 +405,6 @@ def test_errors_level_resolvable_count_and_resolve_all_agree_with_the_rows(
         run.attempt.id
         for run in _feed(db_session, admin, pair, CCPairRunErrors.RESOLVED).items
     ] == [all_closed.id]
-    # A search reads the run's rows too.
     assert [run.attempt.id for run in _feed(db_session, admin, pair, q=mark).items] == [
         with_open.id
     ]

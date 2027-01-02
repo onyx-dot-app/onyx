@@ -27,3 +27,18 @@ export function getChatScrollMemory(sessionId: string): ChatScrollMemory {
   memories.set(sessionId, memory);
   return memory;
 }
+
+export function findTopRow(
+  container: HTMLElement
+): { rowId: string; rowOffset: number } | null {
+  const viewportTop = container.getBoundingClientRect().top;
+  for (const row of Array.from(
+    container.querySelectorAll<HTMLElement>('[id^="message-"]')
+  )) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom > viewportTop) {
+      return { rowId: row.id, rowOffset: rect.top - viewportTop };
+    }
+  }
+  return null;
+}

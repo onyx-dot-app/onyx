@@ -91,7 +91,6 @@ def test_national_clouds_keep_working(
 
     with pytest.raises(ConnectorValidationError):
         connector._validate_site_url(f"https://victim.{suffix}/sites/MySite")
-    # The commercial cloud host is a different tenant boundary.
     with pytest.raises(ConnectorValidationError):
         connector._validate_site_url(SITE_URL)
 

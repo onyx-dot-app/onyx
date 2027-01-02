@@ -23,7 +23,9 @@ import type {
 export function targetTakesFocus(event: React.MouseEvent): boolean {
   return (
     event.target instanceof Element &&
-    event.target.closest("input, textarea, select, [contenteditable]") !== null
+    event.target.closest(
+      "input, textarea, select, [contenteditable], [role='slider']"
+    ) !== null
   );
 }
 
@@ -68,7 +70,6 @@ export const Row = React.memo(function Row({
   const interaction = isHighlighted ? "hover" : "rest";
   const onClick = (event: React.MouseEvent) => {
     event.stopPropagation();
-    // A drag that selected text is not a pick.
     if (selectsText()) return;
     if (!row.disabled) onActivate(row);
   };
@@ -77,7 +78,7 @@ export const Row = React.memo(function Row({
     const props: DropdownRowProps = {
       id,
       role: mode === "picker" ? "option" : "menuitem",
-      ...(mode === "picker" && { "aria-selected": false }),
+      ...(mode === "picker" && { "aria-selected": Boolean(row.selected) }),
       ...(row.disabled && { "aria-disabled": true }),
       "data-index": index,
       tabIndex: -1,
@@ -165,11 +166,11 @@ export const Row = React.memo(function Row({
     descriptionMaxLines:
       row.kind === "option" ? row.descriptionMaxLines : undefined,
     color: row.kind === "action" && row.danger ? "error" : undefined,
-    titleColor: row.kind === "action" && row.danger ? "text-03" : undefined,
     tooltip:
       row.kind === "action" || row.kind === "option" ? row.tooltip : undefined,
     // Beside the list, so it never covers the row above.
     tooltipSide: "end",
+    tooltipAlign: row.kind === "option" ? row.tooltipAlign : undefined,
     padding: sizePreset === "secondary" ? 0 : 0.5,
     // A row with a description, suffix or badge sets its title in the
     // action weight; a bare row in the body weight.
@@ -189,12 +190,9 @@ export const Row = React.memo(function Row({
   } as const;
 
   if (row.kind === "action" && row.href !== undefined) {
-    // A real link: the click navigates natively, and Enter clicks it, so
-    // middle-click, modifier-click and copy-link work.
     return <LineItemButton {...content} href={row.href} target={row.target} />;
   }
   if (row.kind === "option" && row.href !== undefined) {
-    // A link among the options, the same way.
     return <LineItemButton {...content} href={row.href} />;
   }
   return <LineItemButton presentational {...content} />;

@@ -1,3 +1,4 @@
+import { type APIRequestContext, expect } from "@playwright/test";
 import { TextReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 
 export interface UploadFile {
@@ -50,4 +51,16 @@ export async function pluginZip(
   if (options.mcpServers)
     files[".mcp.json"] = JSON.stringify({ mcpServers: options.mcpServers });
   return zipFile(`${options.name}.zip`, files);
+}
+
+/** Saves `bundle` as a new plugin, turned on, and returns the plugin's id. */
+export async function uploadPlugin(
+  request: APIRequestContext,
+  bundle: UploadFile
+): Promise<string> {
+  const res = await request.post("/api/plugins/upload", {
+    multipart: { bundle, save_as_new: "true" },
+  });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json()).plugin.id;
 }

@@ -6,13 +6,14 @@ import "@opal/components/inputs/numbers/input-number/styles.css";
 import { cn } from "@opal/utils";
 import { Button } from "@opal/components/buttons/button/components";
 import { Text } from "@opal/components";
-import { Interactive } from "@opal/core";
+import { Surface, Container } from "@opal/core";
 import { SvgChevronUp, SvgChevronDown, SvgRevert } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 type InputNumberVariant =
   | "primary"
@@ -81,6 +82,11 @@ export interface InputNumberProps {
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
   placeholder?: string;
   /** Unit text shown after the value, inside the field (e.g. "minutes"). */
   suffix?: string;
@@ -117,6 +123,7 @@ export default function InputNumber({
   variant: variantProp = "primary",
   disabled = false,
   tooltip,
+  loading = false,
   placeholder,
   suffix,
   valueSuffix,
@@ -139,7 +146,6 @@ export default function InputNumber({
     (allowsNegative ? "-?" : "") +
     (decimalPlaces === 0 ? "[0-9]*" : `[0-9]*[.]?[0-9]{0,${decimalPlaces}}`);
 
-  // Sync input value when external value changes (e.g., from stepper buttons or reset)
   React.useEffect(() => {
     setInputValue((typed) => textFor(value, typed));
   }, [value]);
@@ -185,7 +191,6 @@ export default function InputNumber({
   // clamps only a typed value, so a stored value outside the bounds stays as is.
   const typedRef = React.useRef(false);
 
-  // Blur and Enter both settle the value: clamp it, sync the text, commit it.
   const settle = () => {
     const typed: boolean = typedRef.current;
     typedRef.current = false;
@@ -216,7 +221,6 @@ export default function InputNumber({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Enter that confirms an IME composition is not a commit.
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) {
       return;
     }
@@ -235,7 +239,7 @@ export default function InputNumber({
     setInputValue(rawValue);
     typedRef.current = true;
 
-    // Allow empty input while typing (fallback applied on blur)
+    // Allow empty input while typing (fallback applied on blur when !allowEmpty)
     if (rawValue === "") {
       return;
     }
@@ -256,7 +260,6 @@ export default function InputNumber({
       ref={inputRef}
       id={id}
       type="text"
-      // Numeric soft keyboards have no minus key.
       inputMode={
         allowsNegative ? undefined : decimalPlaces === 0 ? "numeric" : "decimal"
       }
@@ -275,7 +278,6 @@ export default function InputNumber({
       onKeyDown={handleKeyDown}
       className={cn(
         "w-full h-6 bg-transparent py-0.5 ps-0.5 focus:outline-hidden disabled:cursor-not-allowed placeholder:!font-main-ui-muted placeholder:text-text-02",
-        // Flush against the value suffix.
         valueSuffix ? "pe-0" : "pe-0.5",
         valueFont,
         INNER_CLASSES[variant]
@@ -287,7 +289,11 @@ export default function InputNumber({
     // Pointer convenience only — this forwards a click to the input, which is
     // already keyboard reachable.
     <InputTooltip tooltip={tooltip}>
-      <InputContainer variant={variant} focusTarget={() => inputRef.current}>
+      <InputContainer
+        aria-busy={loading || undefined}
+        variant={variant}
+        focusTarget={() => inputRef.current}
+      >
         {valueSuffix ? (
           <span className="opal-input-number-value">
             {/* The input grows with its text, so the suffix follows the value. */}
@@ -315,15 +321,14 @@ export default function InputNumber({
           input
         )}
 
-        {/* A pointer press on the controls keeps focus in the input. Otherwise
-          blur commits the typed value just before the control commits its own. */}
+        {/* Before the field's own controls; the field stays usable. */}
+        {loading && <InputLoader />}
         <div
           role="presentation"
           className="flex flex-row items-center gap-1"
           onMouseDown={(e) => e.preventDefault()}
         >
           {suffix && (
-            // The placeholder's style: muted weight in text-02.
             <Text
               font="main-ui-muted"
               color={isDisabled ? "text-01" : "text-02"}
@@ -346,32 +351,32 @@ export default function InputNumber({
             // toward the other, so the chevrons sit 8px apart.
             <div className="flex flex-col h-6">
               <div className="flex flex-1 items-end justify-center translate-y-[0.5px]">
-                <Interactive.Stateless
+                <Surface
                   prominence="tertiary"
                   disabled={!canIncrement || isDisabled}
                   onClick={handleIncrement}
                 >
-                  <Interactive.Container type="button" size="fit" rounding={1}>
+                  <Container type="button" size="fit" rounding={1}>
                     <SvgChevronUp
                       size={12}
                       className="interactive-foreground-icon"
                     />
-                  </Interactive.Container>
-                </Interactive.Stateless>
+                  </Container>
+                </Surface>
               </div>
               <div className="flex flex-1 items-start justify-center -translate-y-[0.5px]">
-                <Interactive.Stateless
+                <Surface
                   prominence="tertiary"
                   disabled={!canDecrement || isDisabled}
                   onClick={handleDecrement}
                 >
-                  <Interactive.Container type="button" size="fit" rounding={1}>
+                  <Container type="button" size="fit" rounding={1}>
                     <SvgChevronDown
                       size={12}
                       className="interactive-foreground-icon"
                     />
-                  </Interactive.Container>
-                </Interactive.Stateless>
+                  </Container>
+                </Surface>
               </div>
             </div>
           )}

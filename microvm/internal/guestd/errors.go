@@ -37,16 +37,16 @@ func code(r pb.ErrorReason) codes.Code {
 	}
 }
 
-// apiError returns a gRPC status with an ErrorInfo detail.
+// apiError returns a status whose message does not name the reason: the
+// reason goes in the ErrorInfo, and clients add it to the text they show.
 func apiError(r pb.ErrorReason, format string, args ...any) error {
-	st := status.New(code(r), r.String()+": "+fmt.Sprintf(format, args...))
+	st := status.New(code(r), fmt.Sprintf(format, args...))
 	if d, err := st.WithDetails(&errdetails.ErrorInfo{Reason: r.String(), Domain: ErrorDomain}); err == nil {
 		st = d
 	}
 	return st.Err()
 }
 
-// execError maps an execs error to a gRPC status.
 func execError(err error) error {
 	var se *execs.StartError
 	switch {

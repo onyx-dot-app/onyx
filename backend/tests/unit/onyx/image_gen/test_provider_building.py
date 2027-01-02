@@ -1,5 +1,7 @@
 import json
-from unittest.mock import patch
+from collections.abc import Iterator
+from contextlib import contextmanager
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -456,3 +458,58 @@ def test_vertex_defaults_location_to_global_and_prefixes_model() -> None:
     call_kwargs = mock_gen.call_args.kwargs
     assert call_kwargs["vertex_location"] == "global"
     assert call_kwargs["model"] == "vertex_ai/gemini-nano-banana-2.1"
+
+
+@pytest.mark.parametrize(
+    ("deployment_name", "supports_edits"),
+    [
+        (None, True),
+        # A provider-level deployment serves every model, so it decides.
+        ("dall-e-3", False),
+    ],
+)
+def test_azure_image_edits_follow_the_model_identity(
+    deployment_name: str | None, supports_edits: bool
+) -> None:
+    """An aliased image deployment takes its base model's edit support."""
+    provider = get_image_generation_provider(
+        AZURE_PROVIDER,
+        ImageGenerationProviderCredentials(
+            api_key="key",
+            api_base="https://my-resource.openai.azure.com",
+            api_version="v1",
+            deployment_name=deployment_name,
+            base_model="gpt-image-1",
+        ),
+    )
+
+    assert isinstance(provider, AzureImageGenerationProvider)
+    assert provider._model_supports_image_edits("team-images") is supports_edits
+
+
+def test_azure_image_span_is_priced_by_the_deployments_base_model() -> None:
+    provider = get_image_generation_provider(
+        AZURE_PROVIDER,
+        ImageGenerationProviderCredentials(
+            api_key="key",
+            api_base="https://my-resource.openai.azure.com",
+            api_version="v1",
+            base_model="gpt-image-1",
+        ),
+    )
+    span = MagicMock()
+    span.span_data.routed_model = None
+
+    @contextmanager
+    def _traced(**_kwargs: object) -> Iterator[MagicMock]:
+        yield span
+
+    with (
+        patch("onyx.image_gen.providers.azure_img_gen.traced_llm_call", _traced),
+        patch("litellm.image_generation"),
+    ):
+        provider.generate_image(
+            prompt="cat", model="team-images", size="1024x1024", n=1
+        )
+
+    assert span.span_data.routed_model == "gpt-image-1"

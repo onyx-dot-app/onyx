@@ -1,7 +1,7 @@
 """External-dependency-unit test for `OnyxPatResolver` against a real DB.
 
-Pins the full claim->resolve contract the unit test mocks: `ensure_sandbox_pat`
-mints a PAT and persists it (encrypted) on the sandbox row, the resolver claims
+Pins the full claim->resolve contract the unit test mocks: a PAT stored
+(encrypted) on the sandbox row, the resolver claims
 the configured Onyx API host, and reads the token back — through real
 `EncryptedString` — as the same value on both auth headers.
 """
@@ -14,10 +14,9 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.auth.constants import API_KEY_HEADER_ALTERNATIVE_NAME, API_KEY_HEADER_NAME
-from onyx.db.sandbox import (
-    create_sandbox__no_commit,
-    ensure_sandbox_pat,
-)
+from onyx.db.enums import Permission
+from onyx.db.pat import create_pat
+from onyx.db.sandbox import create_sandbox__no_commit
 from onyx.sandbox_proxy.models import InjectionContext
 from onyx.sandbox_proxy.resolvers import onyx_pat as onyx_pat_mod
 from onyx.sandbox_proxy.resolvers.onyx_pat import OnyxPatResolver
@@ -35,7 +34,14 @@ def test_claims_then_resolve_round_trips_minted_pat(
 ) -> None:
     user = create_test_user(db_session, "onyx_pat_resolver")
     sandbox = create_sandbox__no_commit(db_session, user.id)
-    raw_token = ensure_sandbox_pat(db_session, sandbox, user)
+    _pat, raw_token = create_pat(
+        db_session=db_session,
+        user_id=user.id,
+        name=f"sandbox-{user.id}",
+        expiration_days=1,
+        scopes=[Permission.CRAFT_SANDBOX],
+    )
+    sandbox.encrypted_pat = raw_token  # ty: ignore[invalid-assignment]
     db_session.commit()
 
     ctx = InjectionContext(

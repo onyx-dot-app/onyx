@@ -1,12 +1,24 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
-from onyx.db.models import Connector, ConnectorCredentialPair, Credential
+from onyx.db.models import (
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    ExternalGroupPermissionSyncAttempt,
+)
+from onyx.db.permission_sync_attempt import (
+    create_external_group_sync_attempt,
+    mark_external_group_sync_attempt_in_progress,
+)
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -56,3 +68,22 @@ def create_test_connector_credential_pair(
     db_session.commit()
 
     return cc_pair
+
+
+@contextmanager
+def running_group_sync_attempt(db_session: Session, cc_pair_id: int) -> Iterator[int]:
+    """An IN_PROGRESS group sync attempt for direct calls to the group sync
+    writes. Deleted on exit, so the cc-pair can be deleted and can get a new
+    attempt."""
+    attempt_id = create_external_group_sync_attempt(cc_pair_id, db_session)
+    mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
+    try:
+        yield attempt_id
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(ExternalGroupPermissionSyncAttempt).where(
+                ExternalGroupPermissionSyncAttempt.id == attempt_id
+            )
+        )
+        db_session.commit()

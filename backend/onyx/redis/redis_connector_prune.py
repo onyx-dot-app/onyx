@@ -43,20 +43,15 @@ class RedisConnectorPrune:
     PREFIX = "connectorpruning"
 
     FENCE_PREFIX = f"{PREFIX}_fence"
-    FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
+    FENCE_TTL = 7 * 24 * 60 * 60
 
-    # phase 1 - geneartor task and progress signals
-    GENERATORTASK_PREFIX = f"{PREFIX}+generator"  # connectorpruning+generator
-    GENERATOR_PROGRESS_PREFIX = (
-        PREFIX + "_generator_progress"
-    )  # connectorpruning_generator_progress
-    GENERATOR_COMPLETE_PREFIX = (
-        PREFIX + "_generator_complete"
-    )  # connectorpruning_generator_complete
+    GENERATORTASK_PREFIX = f"{PREFIX}+generator"
+    GENERATOR_PROGRESS_PREFIX = PREFIX + "_generator_progress"
+    GENERATOR_COMPLETE_PREFIX = PREFIX + "_generator_complete"
 
-    TASKSET_PREFIX = f"{PREFIX}_taskset"  # connectorpruning_taskset
+    TASKSET_PREFIX = f"{PREFIX}_taskset"
     TASKSET_TTL = FENCE_TTL
-    SUBTASK_PREFIX = f"{PREFIX}+sub"  # connectorpruning+sub
+    SUBTASK_PREFIX = f"{PREFIX}+sub"
 
     # used to signal the overall workflow is still active
     # it's impossible to get the exact state of the system at a single point in time
@@ -104,7 +99,6 @@ class RedisConnectorPrune:
         self.redis.delete(self.failed_docs_key)
 
     def get_remaining(self) -> int:
-        # todo: move into fence
         return self.redis.scard(self.taskset_key)
 
     def get_active_task_count(self) -> int:
@@ -124,7 +118,6 @@ class RedisConnectorPrune:
 
     @property
     def payload(self) -> RedisConnectorPrunePayload | None:
-        # read related data and evaluate/print task progress
         fence_bytes = cast(bytes, self.redis.get(self.fence_key))
         if fence_bytes is None:
             return None
@@ -245,7 +238,6 @@ class RedisConnectorPrune:
             self.redis.sadd(self.taskset_key, custom_task_id)
             self.redis.expire(self.taskset_key, self.TASKSET_TTL)
 
-            # Priority on sync's triggered by new indexing should be medium
             celery_app.send_task(
                 OnyxCeleryTask.DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK,
                 kwargs={
@@ -267,14 +259,20 @@ class RedisConnectorPrune:
         return len(doc_ids)
 
     def reset(self) -> None:
-        self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
-        self.redis.delete(self.active_key)
-        self.redis.delete(self.generator_progress_key)
-        self.redis.delete(self.generator_complete_key)
-        self.redis.delete(self.generator_failed_key)
-        self.redis.delete(self.failed_docs_key)
-        self.redis.delete(self.taskset_key)
-        self.redis.delete(self.fence_key)
+        # One transaction: a fence left without its ACTIVE_FENCES entry blocks
+        # the pair's prunes, and validation cannot find it to reset it.
+        with self.redis.pipeline() as pipe:
+            pipe.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
+            pipe.delete(
+                self.active_key,
+                self.generator_progress_key,
+                self.generator_complete_key,
+                self.generator_failed_key,
+                self.failed_docs_key,
+                self.taskset_key,
+                self.fence_key,
+            )
+            pipe.execute()
 
     @staticmethod
     def remove_from_taskset(id: int, task_id: str, r: TenantRedisClient) -> None:

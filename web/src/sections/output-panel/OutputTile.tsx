@@ -2,12 +2,11 @@
 
 import { useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SelectCard, Text } from "@opal/components";
+import { Button, SelectCard, Text, Hoverable } from "@opal/components";
 import type { RichStr } from "@opal/types";
-import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
 import { SvgDownloadCloud } from "@opal/icons";
-import UnseenMarker from "@/app/craft/components/UnseenMarker";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
 
 /** An image thumbnail that falls back to an icon when the image fails. */
 export function OutputImageThumbnail({
@@ -23,7 +22,6 @@ export function OutputImageThumbnail({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) return fallback;
   return (
-    // Sandbox images are authenticated data URLs, not public Next.js assets.
     <img
       src={src}
       alt=""
@@ -88,7 +86,6 @@ export function OutputTileFrame({
               <OutputUnseenMarker className="absolute end-2 top-2" />
             )}
             <div className="min-w-0 pe-7">
-              {/* Names can come from the model or the sandbox */}
               <Text
                 dir="auto"
                 font="secondary-body"
@@ -124,7 +121,7 @@ export function OutputTileFrame({
 }
 
 /** The marker of an output that the user has not opened. */
-export function OutputUnseenMarker({ className }: { className: string }) {
+function OutputUnseenMarker({ className }: { className: string }) {
   const t = useTranslations("outputPanel.tile");
   return <UnseenMarker label={t("unseen")} className={className} />;
 }

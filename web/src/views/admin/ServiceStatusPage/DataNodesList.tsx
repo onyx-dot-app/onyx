@@ -1,25 +1,20 @@
 "use client";
 
+import type { ClusterNodeStatus, UsageThresholds } from "@onyx-ai/shared/api";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CopyButton, ProgressBar, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import ColumnLabels from "@/views/admin/ServiceStatusPage/ColumnLabels";
 import { SvgAlertTriangle } from "@opal/icons";
 import { useClusterStatus } from "@/lib/service-status/hooks";
-import type {
-  ClusterNodeStatus,
-  UsageThresholds,
-} from "@/lib/service-status/types";
+
 import {
   barColor,
+  nodeLabel,
   diskPercent,
   toSize,
   vectorPercent,
 } from "@/views/admin/ServiceStatusPage/format";
-
-// OpenSearch names a node after its host when no name is set: a container
-// or instance hash, which means nothing to an admin.
-const GENERATED_NAME = /^[0-9a-f]{12,}$/i;
 
 interface UsageCellProps {
   label: string;
@@ -100,9 +95,9 @@ function NodeRows({ nodes, thresholds }: NodeRowsProps) {
                   width="fit"
                 >
                   <Text as="p" font="main-ui-action" color="text-04">
-                    {GENERATED_NAME.test(node.name)
-                      ? t("unnamed", { number: index + 1 })
-                      : node.name}
+                    {nodeLabel(node.name, index + 1, (number) =>
+                      t("unnamed", { number })
+                    )}
                   </Text>
                   <CopyButton
                     getCopyText={() => node.name}

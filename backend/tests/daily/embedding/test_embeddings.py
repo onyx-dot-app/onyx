@@ -72,7 +72,6 @@ def test_cohere_embedding(cohere_embedding_model: EmbeddingModel) -> None:
 
 
 def _default_model_spec() -> EmbeddingModelSpec:
-    # The default self-hosted model, baked into the model-server image.
     spec = get_local_model_spec(DEFAULT_DOCUMENT_ENCODER_MODEL)
     assert spec is not None
     return spec
@@ -188,11 +187,6 @@ def test_azure_embedding(azure_embedding_model: EmbeddingModel) -> None:
 #     assert len(result) == 1
 #     assert len(result[0]) == 1536
 
-#     # this should fail
-#     with pytest.raises(ModelServerRateLimitError):
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
 
 #     # this should succeed, since passage requests retry up to 10 times
 #     start = time.time()

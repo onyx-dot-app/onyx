@@ -3,7 +3,7 @@ import os
 import platform
 import re
 import socket
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 
 ONYX_DEFAULT_APPLICATION_NAME = "Onyx"
 ONYX_DISCORD_URL = "https://discord.gg/4NA5SbzrWb"
@@ -18,7 +18,6 @@ MASK_CREDENTIAL_SHORT = MASK_CREDENTIAL_CHAR * 12
 # Pattern produced by mask_string for strings >= 14 chars: "abcd...wxyz" (exactly 11 chars)
 MASK_CREDENTIAL_LONG_RE = re.compile(r"^.{4}\.{3}.{4}$")
 
-SOURCE_TYPE = "source_type"
 # stored in the `metadata` of a chunk. Used to signify that this chunk should
 # not be used for QA. For example, Google Drive file types which can't be parsed
 # are still useful as a search result but not for QA.
@@ -43,6 +42,14 @@ ANONYMOUS_USER_COOKIE_NAME = "onyx_anonymous_user"
 # The backend owns this cookie: PATCH /user/language and GET /me set it from
 # the user's stored preference. Name must match web/src/i18n/config.ts.
 NEXT_LOCALE_COOKIE_NAME = "NEXT_LOCALE"
+# Appearance cookie the Next.js server layout reads to render the user's fonts
+# and motion preference on first paint. The backend owns it like NEXT_LOCALE:
+# PATCH /user/appearance and GET /me set it. Name must match
+# web/src/lib/appearance/preferences.ts.
+APPEARANCE_COOKIE_NAME = "onyx_appearance"
+# Holds the code from a Cloud sign-up link (`?signup_code=`) until the sign-up
+# ends. The Next proxy sets it. Name must match web/src/lib/auth/paths.ts.
+SIGNUP_CODE_COOKIE_NAME = "onyx_signup_code"
 
 # ID used in UserInfo API responses for anonymous users (not a UUID, just a string identifier)
 ANONYMOUS_USER_INFO_ID = "__anonymous_user__"
@@ -52,6 +59,7 @@ NO_AUTH_PLACEHOLDER_USER_EMAIL = "no-auth-placeholder@onyx.app"
 # Real anonymous user in DB for anonymous access feature
 ANONYMOUS_USER_UUID = "00000000-0000-0000-0000-000000000002"
 ANONYMOUS_USER_EMAIL = "anonymous@onyx.app"
+
 
 # For chunking/processing chunks
 RETURN_SEPARATOR = "\n\r\n"
@@ -105,10 +113,12 @@ SLACK_SERVICE_ACCOUNT_EMAIL = (
 
 # Key-Value store keys
 KV_PASSWORD_AUTH_ENABLED_KEY = "password_auth_enabled_override"
+KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY = "default_password_lockdown_pending"
 KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
     "allow_same_provider_subject_relink_override"
 )
 KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY = "allow_renamed_account_claim_override"
+KV_EMAIL_DOMAINS_RESTRICTED_KEY = "email_domains_restricted_override"
 KV_LEGACY_SAML_IMPORTED_KEY = "legacy_saml_conf_imported"
 KV_REINDEX_KEY = "needs_reindexing"
 KV_UNSTRUCTURED_API_KEY = "unstructured_api_key"
@@ -125,6 +135,15 @@ KV_CUSTOM_ANALYTICS_SCRIPT_KEY = "__custom_analytics_script__"
 KV_KG_CONFIG_KEY = "kg_config"
 KV_CC_PAIR_IDS_BACKFILL_PROGRESS_KEY = "opensearch_cc_pair_ids_backfill_progress"
 KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
+KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
+KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
+KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
+# Formatted with the user id: the lifecycle emails sent to that person.
+KV_LIFECYCLE_EMAILS_KEY = "lifecycle_emails:{}"
+# Formatted with the user id: when that person unsubscribed from the optional
+# lifecycle emails. It is not in the sent record, because older code rewrites
+# that record without it.
+KV_LIFECYCLE_EMAILS_OPT_OUT_KEY = "lifecycle_emails_opt_out:{}"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -246,6 +265,10 @@ USER_FILE_PROCESSING_MAX_QUEUE_DEPTH = 500
 # otherwise re-enqueue it forever.
 USER_FILE_PROCESSING_MAX_ATTEMPTS = 3
 
+# Pickups a published file's indexing gets before its artifact is marked
+# FAILED, for the same reason.
+CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS = 3
+
 # How long a queued user-file-project-sync task remains valid.
 # Should be short enough to discard stale queue entries under load while still
 # allowing workers enough time to pick up new tasks.
@@ -269,6 +292,10 @@ CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 
 # Generous: a big prune can queue thousands of cleanup tasks on a busy fleet.
 CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60  # 6 hours (in seconds)
+
+# Scheduled prune interval of personal index user pairs when the template sets
+# none. The prune is their safety net, not the happy path (that is the re-check).
+PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S = 30 * 24 * 60 * 60  # 30 days
 
 # The cleanup checks send a task for every stale row on each run and do not
 # track what is queued. A worker drops a copy older than the check interval
@@ -357,11 +384,16 @@ class DocumentSource(str, Enum):
     LUMAPPS = "lumapps"
     YOUTRACK = "youtrack"
     AZURE_DATALAKE = "azure_datalake"
+    SMB = "smb"
+    DEALCLOUD = "dealcloud"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
     # Special case for user files
     USER_FILE = "user_file"
+    # Files the model published in a chat (chat_artifact), each indexed as one
+    # document visible only to the chat's owner
+    CHAT_ARTIFACT = "chat_artifact"
     # Raw files for Craft sandbox access (xlsx, pptx, docx, etc.)
     # Uses RAW_BINARY processing mode - no text extraction
     CRAFT_FILE = "craft_file"
@@ -390,7 +422,21 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
-    APPROVAL_REQUESTED = "approval_requested"
+    SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in"
+    SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed"
+    SCHEDULED_TASK_PAUSED = "scheduled_task_paused"
+    # A critical issue on the OpenSearch cluster, for full admins.
+    OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
+    # An admin denied the user's request to publish a skill version.
+    SKILL_REVIEW_DENIED = "skill_review_denied"
+    # An ALERT_ONLY spending limit was reached, for admins and group managers.
+    SPENDING_LIMIT_ALERT = "spending_limit_alert"
+    # A hosted page that nobody opens will be deleted in a week, for its owner.
+    HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
+    # An admin handed a hosted page to the user, who owns it now.
+    HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over"
+    # An editor published other data requests for a hosted page, for its owner.
+    HOSTED_PAGE_REQUESTS_CHANGED = "hosted_page_requests_changed"
 
 
 class BlobType(str, Enum):
@@ -453,10 +499,9 @@ class TokenRateLimitScope(str, Enum):
     USER_GROUP_MEMBER = "user_group_member"
 
 
-# TODO(evan-onyx): deliver alert-only notifications and expose ALERT_ONLY in the admin UI.
 class TokenRateLimitAction(str, Enum):
-    """BLOCK rows are enforced. ALERT_ONLY rows are stored, and nothing reads
-    them yet."""
+    """A BLOCK limit stops usage when reached. An ALERT_ONLY limit notifies
+    admins, once per period, and usage continues."""
 
     BLOCK = "BLOCK"
     ALERT_ONLY = "ALERT_ONLY"
@@ -483,14 +528,21 @@ class FileStoreType(str, Enum):
 # artifact's (ChatArtifact).
 CHAT_SESSION_ID_FILE_METADATA_KEY = "chat_session_id"
 
+# Display name of each image the chat image tool saves. Code interpreter
+# outputs share FileOrigin.CHAT_IMAGE_GEN but keep their own file names.
+GENERATED_IMAGE_DISPLAY_NAME = "GeneratedImage"
+
 
 class FileOrigin(str, Enum):
     CHAT_UPLOAD = "chat_upload"
     CHAT_IMAGE_GEN = "chat_image_gen"
-    # A file that the model published from its sandbox (publish_files).
+    # A file that the model published from its sandbox (artifact_operations).
     CHAT_ARTIFACT = "chat_artifact"
     # A JPEG of a published file's first page (ChatArtifactVersion).
     CHAT_ARTIFACT_THUMBNAIL = "chat_artifact_thumbnail"
+    # The PDF of a PowerPoint or Word chat file, for its preview
+    # (ChatArtifactVersion.preview_file_id, UserFile.preview_file_id).
+    CHAT_FILE_PREVIEW = "chat_file_preview"
     CONNECTOR = "connector"
     CONNECTOR_FILE_UPLOAD = "connector_file_upload"
     CONNECTOR_METADATA = "connector_metadata"
@@ -505,6 +557,7 @@ class FileOrigin(str, Enum):
     SANDBOX_SNAPSHOT = "sandbox_snapshot"
     SKILL_BUNDLE = "skill_bundle"
     USER_FILE = "user_file"
+    USER_PROFILE_IMAGE = "user_profile_image"
 
 
 # Files that a chat produced for its readers: generated images and code
@@ -539,6 +592,10 @@ class MilestoneRecordType(str, Enum):
     CREATED_ASSISTANT = "created_assistant"
     CREATED_ONYX_BOT = "created_onyx_bot"
     REQUESTED_CONNECTOR = "requested_connector"
+    # Playground usage limits (onyx/server/usage_limits.py): one event per
+    # refusal, and one the first time a tenant or user is refused in a period.
+    USAGE_LIMIT_REFUSED = "usage_limit_refused"
+    USAGE_LIMIT_ENTERED = "usage_limit_entered"
 
 
 class OnyxCeleryQueues:
@@ -551,12 +608,13 @@ class OnyxCeleryQueues:
     VESPA_METADATA_SYNC = "vespa_metadata_sync"
     DOC_PERMISSIONS_UPSERT = "doc_permissions_upsert"
     CONNECTOR_DELETION = "connector_deletion"
-    LLM_MODEL_UPDATE = "llm_model_update"
     CHECKPOINT_CLEANUP = "checkpoint_cleanup"
     INDEX_ATTEMPT_CLEANUP = "index_attempt_cleanup"
     # Post-reindex old-index deletion (bounded delete_by_query drains; kept off the
     # shared cleanup lanes so a whale drain can't starve connector deletions)
     INDEX_RECLAIM = "index_reclaim"
+    # Deletes a playground tenant's data at the end of its trial.
+    TENANT_DELETE = "tenant_delete"
     # Heavy queue
     CONNECTOR_PRUNING = "connector_pruning"
     CONNECTOR_DOC_PERMISSIONS_SYNC = "connector_doc_permissions_sync"
@@ -602,6 +660,86 @@ class OnyxCeleryQueues:
     # Scheduled tasks queue (Craft scheduled-task executor)
     SCHEDULED_TASKS = "scheduled_tasks"
 
+    # Playground suggested questions, consumed by the light worker. Runs take
+    # seconds (a decision call, an LLM call and a few searches), so they stay
+    # off the primary queue.
+    SUGGESTED_QUESTIONS = "suggested_questions"
+
+    # Chat compaction before the prompt cache expires, consumed by the light
+    # worker. A delayed task must start near its countdown, before the cache
+    # entry expires, so it does not wait behind document sync.
+    CHAT_COMPACTION = "chat_compaction"
+
+    # The daily memory consolidation of each user who chatted that day,
+    # consumed by the light worker. Each run is one model call.
+    MEMORY_DREAMING = "memory_dreaming"
+
+    # Playground emails, consumed by the light worker, so a slow mail server
+    # never holds the monitoring worker that refills the tenant pool.
+    PLAYGROUND_EMAILS = "playground_emails"
+
+
+class OnyxCeleryWorker(StrEnum):
+    """A Celery worker, named after its onyx.background.celery.versioned_apps
+    module and its celery/configs module."""
+
+    PRIMARY = "primary"
+    LIGHT = "light"
+    HEAVY = "heavy"
+    DOCPROCESSING = "docprocessing"
+    DOCCONVERSION = "docconversion"
+    DOCFETCHING = "docfetching"
+    USER_FILE_PROCESSING = "user_file_processing"
+    SCHEDULED_TASKS = "scheduled_tasks"
+    MONITORING = "monitoring"
+
+
+# The queues that each Celery worker consumes. A worker started without -Q
+# reads its entry from its config. Each OnyxCeleryQueues value belongs to
+# exactly one worker; backend/lint/check_celery_queue_consumers.py enforces
+# this and keeps the Helm worker templates equal to this map.
+CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
+    OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
+    OnyxCeleryWorker.LIGHT: (
+        OnyxCeleryQueues.VESPA_METADATA_SYNC,
+        OnyxCeleryQueues.CONNECTOR_DELETION,
+        OnyxCeleryQueues.DOC_PERMISSIONS_UPSERT,
+        OnyxCeleryQueues.CHECKPOINT_CLEANUP,
+        OnyxCeleryQueues.INDEX_ATTEMPT_CLEANUP,
+        OnyxCeleryQueues.INDEX_RECLAIM,
+        OnyxCeleryQueues.TENANT_DELETE,
+        OnyxCeleryQueues.CHAT_TTL_DELETION,
+        OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
+        OnyxCeleryQueues.SUGGESTED_QUESTIONS,
+        OnyxCeleryQueues.CHAT_COMPACTION,
+        OnyxCeleryQueues.MEMORY_DREAMING,
+        OnyxCeleryQueues.PLAYGROUND_EMAILS,
+    ),
+    OnyxCeleryWorker.HEAVY: (
+        OnyxCeleryQueues.CONNECTOR_PRUNING,
+        OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC,
+        OnyxCeleryQueues.CONNECTOR_EXTERNAL_GROUP_SYNC,
+        OnyxCeleryQueues.CSV_GENERATION,
+        OnyxCeleryQueues.SANDBOX,
+        OnyxCeleryQueues.CONNECTOR_HIERARCHY_FETCHING,
+        OnyxCeleryQueues.CAPABILITY_CHECKS,
+    ),
+    OnyxCeleryWorker.DOCPROCESSING: (
+        OnyxCeleryQueues.DOCPROCESSING,
+        OnyxCeleryQueues.PORT,
+    ),
+    OnyxCeleryWorker.DOCCONVERSION: (OnyxCeleryQueues.DOCCONVERSION,),
+    OnyxCeleryWorker.DOCFETCHING: (OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,),
+    OnyxCeleryWorker.USER_FILE_PROCESSING: (
+        OnyxCeleryQueues.USER_FILE_PROCESSING,
+        OnyxCeleryQueues.USER_FILE_PROJECT_SYNC,
+        OnyxCeleryQueues.USER_FILE_DELETE,
+        OnyxCeleryQueues.USER_FILE_PORT,
+    ),
+    OnyxCeleryWorker.SCHEDULED_TASKS: (OnyxCeleryQueues.SCHEDULED_TASKS,),
+    OnyxCeleryWorker.MONITORING: (OnyxCeleryQueues.MONITORING,),
+}
+
 
 class OnyxRedisLocks:
     PRIMARY_WORKER = "da_lock:primary_worker"
@@ -615,6 +753,9 @@ class OnyxRedisLocks:
     CHECK_INDEX_ATTEMPT_CLEANUP_BEAT_LOCK = "da_lock:check_index_attempt_cleanup_beat"
     CHECK_OLD_INDEX_RECLAIM_BEAT_LOCK = "da_lock:check_old_index_reclaim_beat"
     OLD_INDEX_RECLAIM_LOCK_PREFIX = "da_lock:old_index_reclaim"
+    # Both live in the cloud namespace: the delete empties the tenant's own.
+    TENANT_DELETE_LOCK_PREFIX = "da_lock:tenant_delete"
+    TENANT_SCHEMA_DROP_LOCK = "da_lock:tenant_schema_drop"
     CHECK_CONNECTOR_DOC_PERMISSIONS_SYNC_BEAT_LOCK = (
         "da_lock:check_connector_doc_permissions_sync_beat"
     )
@@ -632,6 +773,7 @@ class OnyxRedisLocks:
     CHAT_TTL_CHAIN_ACTIVE = "da_lock:chat_ttl_chain_active"
     CHECK_AVAILABLE_TENANTS_LOCK = "da_lock:check_available_tenants"
     CLOUD_PRE_PROVISION_TENANT_LOCK = "da_lock:pre_provision_tenant"
+    PLAYGROUND_SIGNUPS_OPEN_EMAIL_LOCK = "da_lock:playground_signups_open_email"
 
     PRUNING_LOCK_PREFIX = "da_lock:pruning"
     ORPHAN_TAG_SWEEP_LOCK = "da_lock:orphan_tag_sweep"
@@ -663,12 +805,15 @@ class OnyxRedisLocks:
     # Prevents the beat from re-enqueuing the same file while a delete task is already queued.
     USER_FILE_DELETE_QUEUED_PREFIX = "da_lock:user_file_delete_queued"
 
+    # Published file indexing: the beat's lock, each artifact's lock while a
+    # task indexes it, and the key that a queued task holds until a worker
+    # takes it.
+    CHAT_ARTIFACT_INDEXING_BEAT_LOCK = "da_lock:check_chat_artifact_indexing_beat"
+    CHAT_ARTIFACT_INDEXING_LOCK_PREFIX = "da_lock:chat_artifact_indexing"
+    CHAT_ARTIFACT_INDEXING_QUEUED_PREFIX = "da_lock:chat_artifact_indexing_queued"
+
     # Release notes
     RELEASE_NOTES_FETCH_LOCK = "da_lock:release_notes_fetch"
-
-    # Sandbox cleanup
-    CLEANUP_IDLE_SANDBOXES_BEAT_LOCK = "da_lock:cleanup_idle_sandboxes_beat"
-    SESSION_CREATE_LOCK_PREFIX = "session_create"
 
 
 class OnyxRedisSignals:
@@ -717,8 +862,12 @@ class OnyxCeleryTask:
     CLOUD_CHECK_AVAILABLE_TENANTS = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_check_available_tenants"
     )
+    CLOUD_DECOMMISSION_TENANT = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_decommission_tenant"
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
+    )
+    CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS = (
+        f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_playground_tell_refused_signups"
     )
 
     CHECK_FOR_CONNECTOR_DELETION = "check_for_connector_deletion_task"
@@ -739,6 +888,24 @@ class OnyxCeleryTask:
     DELETE_SINGLE_USER_FILE = "delete_single_user_file"
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
 
+    # Chat compaction before the prompt cache expires
+    COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
+
+    # Daily memory consolidation ("dreaming")
+    CHECK_FOR_MEMORY_DREAMING = "check_for_memory_dreaming"
+    DREAM_USER_MEMORY = "dream_user_memory"
+
+    # Playground suggested questions
+    GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
+    GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
+
+    # Playground emails
+    PLAYGROUND_SEND_DUE_EMAIL = "playground_send_due_email"
+
+    # Published file indexing
+    CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
+    PROCESS_SINGLE_CHAT_ARTIFACT = "process_single_chat_artifact"
+
     # Targeted reindex
     TARGETED_REINDEX_TASK = "targeted_reindex_task"
 
@@ -746,6 +913,7 @@ class OnyxCeleryTask:
     RUN_PORT_ATTEMPT = "run_port_attempt"
     RUN_USER_FILE_PORT_ATTEMPT = "run_user_file_port_attempt"
     CHECK_FOR_PORT = "check_for_port"
+    WARM_INDEX_BEFORE_SWAP = "warm_index_before_swap"
 
     # Connector checkpoint cleanup
     CHECK_FOR_CHECKPOINT_CLEANUP = "check_for_checkpoint_cleanup"
@@ -756,11 +924,13 @@ class OnyxCeleryTask:
     CLEANUP_INDEX_ATTEMPT = "cleanup_index_attempt"
 
     CLEANUP_OAUTH_PROVIDER_GRANTS = "cleanup_oauth_provider_grants"
+    CHECK_FOR_UNWRITTEN_API_ACTIONS = "check_for_unwritten_api_actions"
     CLEANUP_OAUTH_PROVIDER_CLIENTS = "cleanup_oauth_provider_clients"
 
     # Old-index reclamation (post-reindex deletion of the now-PAST index)
     CHECK_FOR_OLD_INDEX_RECLAIM = "check_for_old_index_reclaim"
     RUN_OLD_INDEX_RECLAIM = "run_old_index_reclaim"
+    DELETE_TENANT_DATA = "delete_tenant_data"
 
     MONITOR_CELERY_QUEUES = "monitor_celery_queues"
     MONITOR_OPENSEARCH_RESOURCES = "monitor_opensearch_resources"
@@ -789,6 +959,10 @@ class OnyxCeleryTask:
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
 
+    # Personal index: a re-check found REVOKED; check again, then clean up
+    PERSONAL_INDEX_REVOKE_DOCUMENTS = "personal_index_revoke_documents"
+    PERSONAL_INDEX_REVOKE_NODES = "personal_index_revoke_nodes"
+
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"
     RUN_DRAFT_CAPABILITY_CHECKS = "run_draft_capability_checks"
@@ -798,6 +972,9 @@ class OnyxCeleryTask:
     # Draft credentials of connector forms that were never submitted
     CLEANUP_STALE_DRAFT_CREDENTIALS = "cleanup_stale_draft_credentials"
     CLEANUP_OLD_CAPABILITY_CHECK_RUNS = "cleanup_old_capability_check_runs"
+
+    # Hosted pages that no person opened for the retention period
+    CHECK_FOR_UNUSED_HOSTED_PAGES = "check_for_unused_hosted_pages"
 
     # Files uploaded for a connector edit that no applied plan claimed
     CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP = "check_for_staged_connector_file_cleanup"
@@ -829,11 +1006,12 @@ class OnyxCeleryTask:
     RECLAIM_LICENSE = "reclaim_license"
 
     # Sandbox cleanup
-    CLEANUP_IDLE_SANDBOXES = "cleanup_idle_sandboxes"
-    RECONCILE_SANDBOX_RUNTIMES = "reconcile_sandbox_runtimes"
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
-    PUSH_SKILLS_TO_USERS = "push_skills_to_users"
+    SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
+    STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
+    SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
+    SYNC_DUE_MARKETPLACES = "sync_due_marketplaces"
 
     # Scheduled tasks (Craft)
     SCHEDULED_TASKS_DISPATCH_DUE = "scheduled_tasks_dispatch_due"
@@ -929,6 +1107,8 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.LUMAPPS: "Intranet pages, news, and content",
     DocumentSource.YOUTRACK: "Issues and project tracking",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
+    DocumentSource.SMB: "Files on Windows file shares (SMB)",
+    DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
 }
 
 # Prefix of the file id of a query-history report in the file store.

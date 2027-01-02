@@ -2,82 +2,198 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, Card, MessageCard, Text } from "@opal/components";
-import { Content, KeyValue, Section } from "@opal/layouts";
+import {
+  Badge,
+  Card,
+  MessageCard,
+  Text,
+  type BadgeProps,
+  type TableCellValue,
+  type TableColumn,
+} from "@opal/components";
+import { KeyValue, Section } from "@opal/layouts";
 import { SvgBlocks } from "@opal/icons";
 import type { StatusColor } from "@opal/types";
 import type {
-  MarketplaceEntryStatus,
+  SyncedEntryStatus,
   MarketplacePreview as Preview,
   MarketplacePreviewEntry,
 } from "@/lib/marketplaces/types";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
 import { sortMarketplaceEntries } from "@/lib/marketplaces/utils";
-import PluginNeedList from "@/sections/plugins/PluginNeedList";
+import AdminTable, {
+  AdminNameCell,
+  AdminSourceFilter,
+} from "@/sections/customize/AdminTable";
+import MarketplacePreviewEntryModal, {
+  hasPreviewDetails,
+} from "@/sections/marketplaces/MarketplacePreviewEntryModal";
 
 export const ENTRY_STATUS_COLOR = {
   ok: "success",
   blocked: "warning",
   not_supported: "default",
-} as const satisfies Record<MarketplaceEntryStatus, StatusColor>;
+} as const satisfies Record<SyncedEntryStatus, StatusColor>;
 
-interface PreviewEntryProps {
-  entry: MarketplacePreviewEntry;
+/** The sync adds the entry: the preview built it, or the sync reads it. */
+function isAdded(entry: MarketplacePreviewEntry): boolean {
+  return entry.status === "ok" || entry.status === "checked_during_sync";
 }
 
-function PreviewEntry({ entry }: PreviewEntryProps) {
+type PreviewFilter = "willInstall" | "withSkippedParts" | "cannotUse";
+
+interface PreviewFilterOption {
+  /** Also the key of the option's copy. */
+  value: PreviewFilter;
+  matches: (entry: MarketplacePreviewEntry) => boolean;
+}
+
+const FILTERS: PreviewFilterOption[] = [
+  { value: "willInstall", matches: isAdded },
+  { value: "withSkippedParts", matches: (entry) => entry.warnings.length > 0 },
+  { value: "cannotUse", matches: (entry) => !isAdded(entry) },
+];
+
+interface PreviewEntriesProps {
+  /** Every entry of the preview, in the order of the rows. */
+  entries: MarketplacePreviewEntry[];
+}
+
+function PreviewEntries({ entries }: PreviewEntriesProps) {
   const t = useTranslations("plugins.marketplaces");
   const copy = useMarketplaceCopy();
-  const installs = entry.skills.length > 0 || entry.needs.length > 0;
-  return (
-    <Card padding={2} border="solid">
-      <Section gap={2} alignItems="stretch" height="auto">
-        <Content
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<PreviewFilter | null>("willInstall");
+  const [opened, setOpened] = useState<MarketplacePreviewEntry | null>(null);
+
+  const filters = FILTERS.map((filter) => ({
+    ...filter,
+    count: entries.filter(filter.matches).length,
+  })).filter(({ count }) => count > 0);
+  // The table starts on the plugins that the heading counts. With none of
+  // them, Will install is not an option and every entry shows.
+  const filter = filters.find(({ value }) => value === chosen) ?? null;
+  const rows = filter ? entries.filter(filter.matches) : entries;
+
+  const detail = (entry: MarketplacePreviewEntry) =>
+    entry.description ?? copy.entryReason(entry) ?? undefined;
+  const statusBadge = (entry: MarketplacePreviewEntry): BadgeProps => {
+    if (entry.status === "blocked" || entry.status === "not_supported")
+      return {
+        title: t(`status.${entry.status}`),
+        color: ENTRY_STATUS_COLOR[entry.status],
+      };
+    if (entry.warnings.length > 0)
+      return { title: t("preview.withSkippedParts"), color: "warning" };
+    // The preview did not build the entry, so it cannot say Will install.
+    if (entry.status === "checked_during_sync")
+      return { title: t("preview.checkedDuringSync") };
+    return { title: t("preview.willInstall"), color: ENTRY_STATUS_COLOR.ok };
+  };
+  const columns: TableColumn<MarketplacePreviewEntry>[] = [
+    {
+      kind: "data",
+      id: "plugin",
+      title: t("preview.pluginColumn"),
+      weight: 55,
+      // The search matches the name and the line under it.
+      value: (entry) => `${entry.key} ${detail(entry) ?? ""}`,
+      cell: (_value: TableCellValue, entry: MarketplacePreviewEntry) => (
+        <AdminNameCell
           icon={SvgBlocks}
           title={entry.key}
-          description={
-            entry.description ?? copy.entryReason(entry) ?? undefined
+          description={detail(entry)}
+          badge={
+            entry.version
+              ? { title: t("preview.version", { version: entry.version }) }
+              : undefined
           }
-          badge={[
-            {
-              title: t(`status.${entry.status}`),
-              color: ENTRY_STATUS_COLOR[entry.status],
-            },
-            ...(entry.version
-              ? [{ title: t("preview.version", { version: entry.version }) }]
-              : []),
-          ]}
         />
-        {entry.status === "ok" && installs && (
-          <Section gap={1} alignItems="stretch" height="auto">
-            <Text as="p" font="secondary-action" color="text-03">
-              {t("preview.willInstall")}
-            </Text>
-            {entry.skills.length > 0 && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {t("preview.skills", {
-                  count: entry.skills.length,
-                  names: entry.skills.map((skill) => skill.name).join(", "),
-                })}
-              </Text>
-            )}
-            {entry.needs.length > 0 && (
-              <PluginNeedList needs={entry.needs} interactive={false} />
-            )}
-          </Section>
-        )}
-        {entry.warnings.map((warning) => (
+      ),
+    },
+    {
+      kind: "display",
+      id: "installs",
+      title: t("preview.installsColumn"),
+      width: { weight: 25 },
+      cell: (entry) =>
+        entry.skills.length + entry.needs.length > 0 && (
           <Text
-            key={warning}
             as="p"
-            font="secondary-body"
-            color="status-warning-05"
+            font="main-ui-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
           >
-            {warning}
+            {t("preview.installs", {
+              skills: entry.skills.length,
+              integrations: entry.needs.length,
+            })}
           </Text>
-        ))}
-      </Section>
-    </Card>
+        ),
+    },
+    {
+      kind: "display",
+      id: "status",
+      title: t("entries.statusColumn"),
+      width: { weight: 20 },
+      cell: (entry) => <Badge {...statusBadge(entry)} />,
+    },
+  ];
+
+  return (
+    <>
+      <AdminTable
+        label={t("preview.tableLabel")}
+        items={rows}
+        columns={columns}
+        getRowId={(entry) => entry.key}
+        query={query}
+        onRowClick={setOpened}
+        canClickRow={hasPreviewDetails}
+        getRowLabel={(entry) => t("preview.openDetails", { name: entry.key })}
+        emptyState={
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("preview.noMatches")}
+          </Text>
+        }
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: t("preview.search"),
+        }}
+        filters={[
+          <AdminSourceFilter
+            key="status"
+            label={t("entries.filterLabel")}
+            allLabel={t("entries.filter", {
+              label: t("entries.all"),
+              count: entries.length,
+            })}
+            value={filter?.value ?? null}
+            options={filters.map(({ value, count }) => ({
+              value,
+              title: t("entries.filter", {
+                label: t(`preview.${value}`),
+                count,
+              }),
+            }))}
+            onChange={(next) =>
+              setChosen(
+                FILTERS.find(({ value }) => value === next)?.value ?? null
+              )
+            }
+          />,
+        ]}
+      />
+      {opened && (
+        <MarketplacePreviewEntryModal
+          entry={opened}
+          description={detail(opened)}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -90,12 +206,7 @@ export default function MarketplacePreview({
 }: MarketplacePreviewProps) {
   const t = useTranslations("plugins.marketplaces");
   const locale = useLocale();
-  const copy = useMarketplaceCopy();
-  const [showUnusable, setShowUnusable] = useState(false);
   const entries = sortMarketplaceEntries(preview.entries, locale);
-  const ready = entries.filter((entry) => entry.status === "ok");
-  const unusable = entries.filter((entry) => entry.status !== "ok");
-  const limitNote = copy.limitNote(preview.entries);
   return (
     <Section gap={3} alignItems="stretch" height="auto">
       <Card padding={4} border="solid">
@@ -137,57 +248,15 @@ export default function MarketplacePreview({
           <Text as="p" font="main-ui-action" color="text-04">
             {t("preview.title", {
               name: preview.name ?? preview.repository,
-              count: ready.length,
+              count: entries.filter(isAdded).length,
             })}
           </Text>
-          {preview.entries.length > 0 && (
-            <Text as="p" font="secondary-body" color="text-03">
-              {t("preview.summary", {
-                ready: ready.length,
-                blocked: unusable.filter((entry) => entry.status === "blocked")
-                  .length,
-                unsupported: unusable.filter(
-                  (entry) => entry.status === "not_supported"
-                ).length,
-              })}
-            </Text>
-          )}
-          {limitNote && (
-            <MessageCard
-              variant="warning"
-              outerPadding={1}
-              innerPadding={1}
-              title={t("reason.limitTitle")}
-              description={limitNote}
-            />
-          )}
-          {preview.entries.length === 0 ? (
+          {entries.length === 0 ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("preview.empty")}
             </Text>
           ) : (
-            <>
-              {ready.map((entry) => (
-                <PreviewEntry key={entry.key} entry={entry} />
-              ))}
-              {unusable.length > 0 && (
-                <Section height="auto" alignItems="start">
-                  <Button
-                    prominence="tertiary"
-                    size="sm"
-                    onClick={() => setShowUnusable((shown) => !shown)}
-                  >
-                    {showUnusable
-                      ? t("preview.hideUnusable")
-                      : t("preview.showUnusable", { count: unusable.length })}
-                  </Button>
-                </Section>
-              )}
-              {showUnusable &&
-                unusable.map((entry) => (
-                  <PreviewEntry key={entry.key} entry={entry} />
-                ))}
-            </>
+            <PreviewEntries entries={entries} />
           )}
         </Section>
       )}

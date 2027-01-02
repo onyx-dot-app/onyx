@@ -148,7 +148,6 @@ const LEVEL_ORDER: ActivityLevel[] = [
   "canceled",
 ];
 const DEFAULT_LEVEL: ActivityLevel = "errors";
-// The open sections a focused run can sit in: a failed run under Failures, any other run with open errors under Errors.
 const FOCUS_SECTIONS: ActivitySection[] = ["failures", "errors"];
 
 // Finished runs with nothing to resolve list after Resolved. Running runs, which can still report errors, list before it.
@@ -171,6 +170,7 @@ function ActivityCountTags({ failures, errors }: ActivityCountTagsProps) {
           color="error"
           titleColor="text-04"
           size={6}
+          variant="ghost"
           tooltip={t("counts.failures", { count: failures })}
         />
       )}
@@ -180,6 +180,7 @@ function ActivityCountTags({ failures, errors }: ActivityCountTagsProps) {
           title={format.number(errors)}
           titleColor="text-04"
           size={6}
+          variant="ghost"
           tooltip={t("counts.errors", { count: errors })}
         />
       )}
@@ -471,7 +472,6 @@ export default function ActivityPanel({
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
   const [level, setLevel] = useState<ActivityLevel>(DEFAULT_LEVEL);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // Adds the level's resolved and superseded runs under Resolved.
   const [showResolved, setShowResolved] = useState(false);
   const [ccPairIds, setCcPairIds] = useState<number[]>([]);
   // The narrowing and counts the confirm states, fixed when it opens so a search
@@ -775,7 +775,6 @@ export default function ActivityPanel({
       height="fit"
       className={cn(BESIDE.panel, className)}
       data-testid="connector-activity"
-      // The stack trace opens beside this edge.
       data-side-panel=""
     >
       <Section
@@ -828,13 +827,13 @@ export default function ActivityPanel({
                     errors={errorCount ?? 0}
                   />
                   <SelectButton
+                    variant="select-heavy"
                     icon={SvgFilter}
                     state={filterToggleState()}
                     tooltip={filterToggleLabel}
                     aria-label={filterToggleLabel}
                     onClick={() => setFiltersOpen((shown) => !shown)}
                   />
-                  {/* Absent on levels that list nothing open, disabled while nothing shown resolves. */}
                   {canResolveAll && (
                     <Button
                       icon={SvgCheckAll}
@@ -951,7 +950,7 @@ export default function ActivityPanel({
                 alignItems="stretch"
                 gap={2}
                 height="fit"
-                className="mt-1"
+                padding={[1, 0, 0, 0]}
               >
                 {failed ? (
                   <MessageCard variant="error" title={t("loadError.title")} />
@@ -969,8 +968,7 @@ export default function ActivityPanel({
                   </Section>
                 ) : empty ? (
                   <>
-                    {/* The design insets the illustration 24 above and 28 below, 4 and 8 past IllustrationContent's own 20. */}
-                    <Section height="fit" className="mt-1 mb-2">
+                    <Section height="fit" padding={[1, 0, 2, 0]}>
                       <IllustrationContent
                         size="sm"
                         illustration={SvgLongWait}
@@ -979,18 +977,16 @@ export default function ActivityPanel({
                         }
                       />
                     </Section>
-                    {pastCount !== null &&
-                      pastCount > 0 && (
-                        // Opens nothing in place: it widens the time filter so the older runs list.
-                        <Divider
-                          title={t("empty.past")}
-                          foldable
-                          chevronPosition="start"
-                          foldedChevron="down"
-                          open={false}
-                          onOpenChange={() => onClearRange?.()}
-                        />
-                      )}
+                    {pastCount !== null && pastCount > 0 && (
+                      <Divider
+                        title={t("empty.past")}
+                        foldable
+                        chevronPosition="start"
+                        foldedChevron="down"
+                        open={false}
+                        onOpenChange={() => onClearRange?.()}
+                      />
+                    )}
                   </>
                 ) : (
                   // A block whose loaded cards all repeat under Resolved keeps its "more", so older runs stay reachable.

@@ -47,9 +47,16 @@ from onyx.db.tasks import fail_task_with_id, get_task_with_id, register_task
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.query_and_chat.models import ChatSessionDetails, ChatSessionsResponse
 from onyx.server.settings.store import load_settings
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import parallel_yield
 from shared_configs.contextvars import get_current_tenant_id
@@ -292,8 +299,6 @@ def list_all_query_history_exports(
     try:
         tasks = get_all_query_history_export_tasks(db_session=db_session)
         pending_tasks = [QueryHistoryExport.from_task(task) for task in tasks]
-        # A worker deletes the job row to publish its file. A file whose job
-        # row is still open is not published, for example a late upload.
         unpublished = {
             task.task_id for task in tasks if task.status != TaskStatus.SUCCESS
         }
@@ -384,9 +389,6 @@ def get_query_history_export_status(
     if task:
         return {"status": task.status}
 
-    # If task is None, then it's possible that the task has already finished processing.
-    # Therefore, we should then check if the export file has already been stored inside of the file-store.
-    # If that *also* doesn't exist, then we can return a 404.
     file_store = get_default_file_store()
 
     report_name = construct_query_history_report_name(request_id)
@@ -407,7 +409,7 @@ def get_query_history_export_status(
 @router.get("/admin/query-history/download", tags=PUBLIC_API_TAGS)
 def download_query_history_csv(
     request_id: str,
-    _: User = Depends(require_permission(Permission.READ_QUERY_HISTORY)),
+    user: User = Depends(require_permission(Permission.READ_QUERY_HISTORY)),
     db_session: Session = Depends(get_session),
 ) -> StreamingResponse:
     ensure_query_history_is_enabled(disallowed=[QueryHistoryType.DISABLED])
@@ -434,10 +436,21 @@ def download_query_history_csv(
                 f"Failed to read query history file: {str(e)}",
             )
         csv_stream.seek(0)
+        emit_audit_event(
+            AuditAction.EXPORT_QUERY_HISTORY,
+            AuditOutcome.SUCCESS,
+            actor=actor_from_user(user),
+            resource_type="query_history_export",
+            resource_id=request_id,
+        )
         return StreamingResponse(
             iter(csv_stream),
             media_type=FileType.CSV,
-            headers={"Content-Disposition": f"attachment;filename={report_name}"},
+            headers={
+                "Content-Disposition": build_content_disposition(
+                    "attachment", report_name
+                )
+            },
         )
 
     # If the file doesn't exist yet, it may still be processing.
@@ -460,7 +473,6 @@ def download_query_history_csv(
             f"Task with {request_id=} failed to be processed",
         )
     else:
-        # This is the final case in which `task.status == SUCCESS`
         raise RuntimeError(
             "The task was marked as success, the file was not found in the file store; this is an internal error..."
         )

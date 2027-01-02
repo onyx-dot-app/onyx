@@ -26,7 +26,7 @@ from onyx.connectors.models import (
     TabularSection,
     TextSection,
 )
-from onyx.db.enums import IndexModelStatus
+from onyx.db.enums import CCPairRole, IndexModelStatus
 from onyx.document_index.chunk_content_enrichment import (
     generate_enriched_content_for_chunk_embedding,
 )
@@ -605,7 +605,6 @@ def test_batch_handler_forces_only_the_documents_the_batch_prepared() -> None:
         )
 
     assert result.failures == []
-    # (documents, ignore_time_skip, index_to_secondary, force_update) per call.
     assert [
         ([doc.id for doc in call.args[0]], call.args[3])
         for call in adapter.prepare.call_args_list
@@ -635,10 +634,6 @@ def test_batch_handler_passes_a_clean_batch_through() -> None:
     assert index_doc_batch_mock.call_count == 1
 
 
-# ---------------------------------------------------------------------------
-# _apply_document_ingestion_hook
-# ---------------------------------------------------------------------------
-
 _PATCH_EXECUTE_HOOK = "onyx.indexing.indexing_pipeline.execute_hook"
 _PATCH_GET_SESSION = "onyx.indexing.indexing_pipeline.get_session_with_current_tenant"
 
@@ -658,10 +653,6 @@ def _make_doc(
         metadata={},
     )
 
-
-# ---------------------------------------------------------------------------
-# _maybe_push_documents
-# ---------------------------------------------------------------------------
 
 _PATCH_MULTI_TENANT = "onyx.indexing.indexing_pipeline.MULTI_TENANT"
 _PATCH_GET_CC_PAIR = "onyx.indexing.indexing_pipeline.get_connector_credential_pair"
@@ -737,10 +728,16 @@ def test_document_push_skipped_in_multi_tenant_mode() -> None:
 def test_document_push_config_sink_skipped_in_multi_tenant_mode() -> None:
     from onyx.indexing.indexing_pipeline import _maybe_push_documents
     from onyx.utils.external_endpoint import ExternalEndpointConfig
+    from onyx.utils.url import OutboundSSRFParams
 
     config = ExternalEndpointConfig(
         endpoint_url="https://push.example.com/docs",
         timeout_seconds=30.0,
+        ssrf_policy=OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=False,
+        ),
     )
     doc = _make_doc(doc_id="doc1")
     with (
@@ -756,7 +753,6 @@ def test_document_push_config_sink_skipped_in_multi_tenant_mode() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Multi-tenant skips both sinks — even with the env config set.
     mock_config_push.assert_not_called()
     mock_hook.assert_not_called()
 
@@ -817,10 +813,16 @@ def test_document_push_fires_execute_hook_for_public_doc() -> None:
 def test_document_push_config_wins_and_skips_hook() -> None:
     from onyx.indexing.indexing_pipeline import _maybe_push_documents
     from onyx.utils.external_endpoint import ExternalEndpointConfig
+    from onyx.utils.url import OutboundSSRFParams
 
     config = ExternalEndpointConfig(
         endpoint_url="https://push.example.com/docs",
         timeout_seconds=30.0,
+        ssrf_policy=OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=False,
+        ),
     )
     doc = _make_doc(doc_id="doc1")
     with (
@@ -838,7 +840,6 @@ def test_document_push_config_wins_and_skips_hook() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Either/or: the config-driven sink wins and the hook DB lookup is skipped.
     mock_config_push.assert_called_once()
     assert mock_config_push.call_args.args[0].document_id == "doc1"
     mock_hook.assert_not_called()
@@ -1030,10 +1031,6 @@ def test_document_ingestion_hook_mixed_batch() -> None:
     assert isinstance(rewritten.sections[0], TextSection)
     assert rewritten.sections[0].text == "new text"
 
-
-# ---------------------------------------------------------------------------
-# process_image_sections
-# ---------------------------------------------------------------------------
 
 _PATCH_PREFIX = "onyx.indexing.indexing_pipeline"
 
@@ -1604,14 +1601,8 @@ class TestProcessImageSections:
         sections = result[0].processed_sections
         assert len(sections) == 3
         assert sections[0].text == "summary-of-ok"
-        # allow_failures=True → None result → fallback text
         assert sections[1].text == "[Error processing image]"
         assert sections[2].text == "summary-of-ok2"
-
-
-# ---------------------------------------------------------------------------
-# content_hash
-# ---------------------------------------------------------------------------
 
 
 def _doc_with_text(title: str | None, *texts: str) -> Document:
@@ -1623,11 +1614,6 @@ def _doc_with_text(title: str | None, *texts: str) -> Document:
         source=DocumentSource.WEB,
         metadata={},
     )
-
-
-def test_content_hash_is_stable() -> None:
-    doc = _doc_with_text("Title", "Hello world")
-    assert doc.content_hash() == doc.content_hash()
 
 
 def test_content_hash_changes_with_text() -> None:
@@ -1734,11 +1720,6 @@ def test_content_hash_changes_when_image_file_id_changes() -> None:
         )
 
     assert _image_doc("img-v1").content_hash() != _image_doc("img-v2").content_hash()
-
-
-# ---------------------------------------------------------------------------
-# get_docs_to_update — content hash skip
-# ---------------------------------------------------------------------------
 
 
 def _make_db_doc(
@@ -1911,6 +1892,22 @@ def test_get_docs_to_update_added_bare_group_id_is_a_change() -> None:
     assert docs == [doc]
 
 
+def test_get_docs_to_update_skips_access_owned_elsewhere() -> None:
+    """A SharePoint document whose access OneDrive owns keeps OneDrive's stored
+    access, so SharePoint's different access is no change."""
+    doc, db_doc = _unchanged_box_doc_with_groups(
+        {"sharepoint-group"}, ["onedrive_onedrive-group"]
+    )
+
+    docs, _ = get_docs_to_update(
+        [doc], db_docs=[db_doc], access_owned_elsewhere=frozenset({doc.id})
+    )
+    assert docs == []
+
+    docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
+    assert docs == [doc]
+
+
 def test_get_docs_to_update_new_source_info_bypasses_both_gates_once() -> None:
     """A type or size the source newly reports is otherwise skipped forever by an
     unchanged timestamp and hash. Matching or no longer reported values skip."""
@@ -1929,7 +1926,6 @@ def test_get_docs_to_update_new_source_info_bypasses_both_gates_once() -> None:
         )
 
     cases = [
-        # (incoming type, incoming size, stored type, stored size, updates)
         ("application/pdf", 2048, None, None, True),
         ("application/pdf", 2048, "application/pdf", None, True),
         ("application/pdf", 4096, "application/pdf", 2048, True),
@@ -1987,7 +1983,6 @@ def test_get_docs_to_update_secondary_build_ignores_content_hash_gate() -> None:
     present_docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
     assert present_docs == []
 
-    # Secondary/FUTURE write: gate bypassed → doc still indexed into FUTURE.
     future_docs, future_hashes = get_docs_to_update(
         [doc], db_docs=[db_doc], ignore_content_hash_gate=True
     )
@@ -2147,12 +2142,64 @@ def test_ancestors_come_from_the_raw_id_whenever_the_document_has_one() -> None:
         patch(f"{module}.get_ancestors_from_node_id", return_value=[42]) as from_node,
     ):
         ancestors = adapter._get_ancestor_ids_for_documents(
-            [crawled, rebuilt], "t", MagicMock()
+            [crawled, rebuilt], "t", MagicMock(), stored_parent_ids={}
         )
 
     assert ancestors == {"crawled": [7, 1], "rebuilt": [42]}
     assert from_raw.call_args.kwargs["parent_hierarchy_raw_node_id"] == "folder-abc"
     assert from_node.call_args.kwargs["node_id"] == 42
+
+
+@pytest.mark.parametrize("role", [CCPairRole.USER, CCPairRole.STANDARD])
+def test_a_user_pair_takes_its_ancestors_from_the_stored_parent(
+    role: CCPairRole,
+) -> None:
+    """A USER pair keeps a stored document's parent in Postgres
+    (keep_existing_parent), so the index takes the ancestors from that
+    parent, not from the user's partial listing. A document with no stored
+    parent, and any other pair, use the listing."""
+    adapter = DocumentIndexingBatchAdapter(
+        connector_id=1,
+        credential_id=1,
+        tenant_id="t",
+        index_attempt_metadata=MagicMock(connector_id=1, credential_id=1),
+    )
+    stored = MagicMock(
+        id="stored",
+        source=DocumentSource.GOOGLE_DRIVE,
+        parent_hierarchy_raw_node_id="users-view",
+    )
+    new = MagicMock(
+        id="new",
+        source=DocumentSource.GOOGLE_DRIVE,
+        parent_hierarchy_raw_node_id="users-view",
+    )
+    module = "onyx.indexing.adapters.document_indexing_adapter"
+    with (
+        patch(
+            f"{module}.get_connector_credential_pair",
+            return_value=MagicMock(role=role),
+        ),
+        patch(
+            f"{module}.get_document_parent_hierarchy_node_ids",
+            return_value={"stored": 42, "new": None},
+        ),
+        patch(f"{module}.get_redis_client"),
+        patch(f"{module}.get_ancestors_from_raw_id", return_value=[7, 1]),
+        patch(f"{module}.get_ancestors_from_node_id", return_value=[42, 1]),
+    ):
+        db_session = MagicMock()
+        ancestors = adapter._get_ancestor_ids_for_documents(
+            [stored, new],
+            "t",
+            db_session,
+            stored_parent_ids=adapter._kept_parent_ids(db_session, ["stored", "new"]),
+        )
+
+    if role == CCPairRole.USER:
+        assert ancestors == {"stored": [42, 1], "new": [7, 1]}
+    else:
+        assert ancestors == {"stored": [7, 1], "new": [7, 1]}
 
 
 def test_content_hash_is_blind_to_tabular_content() -> None:
@@ -2236,7 +2283,6 @@ def _run_batch_to_stamp(
             stamp_content_hash=stamp_content_hash,
         )
     if stamp_content_hash:
-        # The lock is taken on the settings the batch wrote into, by id.
         lock.assert_called_once()
         assert lock.call_args.args[1] == 7
     return stamp

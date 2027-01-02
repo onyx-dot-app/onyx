@@ -54,7 +54,6 @@ def encode_identifier(identifier: str) -> str:
 class ZoomEndpoint(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # None when Zoom hands us the URL at runtime rather than us building one.
     path: str | None
     tier: ZoomRateLimitTier
     describes: str
@@ -72,8 +71,6 @@ class ZoomEndpoint(BaseModel):
         return self.describes.format(identifier=identifier)
 
 
-# Not /meetings/{id}/transcript. Against a live account that answered 404 for a
-# session whose VTT was sitting in recording_files.
 MEETING_RECORDINGS = ZoomEndpoint(
     path="/meetings/{identifier}/recordings",
     tier=ZoomRateLimitTier.LIGHT,
@@ -81,8 +78,6 @@ MEETING_RECORDINGS = ZoomEndpoint(
     operation="recordingGet",
 )
 
-# Zoom really names this GET recordingSettingUpdate. recordingSettingsUpdate is
-# the PATCH on the same path.
 RECORDING_SETTINGS = ZoomEndpoint(
     path="/meetings/{identifier}/recordings/settings",
     tier=ZoomRateLimitTier.LIGHT,

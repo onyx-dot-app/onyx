@@ -1,13 +1,22 @@
 import { BroadcastChannel as NativeBroadcastChannel } from "node:worker_threads";
+import { loadPage } from "@opal/navigation";
+import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
   desktopOAuthReturnUrl,
+  handOffSignIn,
   launchOAuth,
   notifyOAuthComplete,
   oauthFailureDetail,
+  oauthFailureMessage,
   reportOAuthCallback,
   stripDesktopOAuthState,
 } from "@/lib/oauth/launch";
+
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual("@opal/navigation"),
+  loadPage: jest.fn(),
+}));
 
 const originalBroadcastChannel = window.BroadcastChannel;
 const channels: NativeBroadcastChannel[] = [];
@@ -114,7 +123,6 @@ test("cancels when the user is back and the sign-in tab is closed", async () => 
   jest.advanceTimersByTime(1000);
   await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" });
 
-  // While the user is on the provider tab, this page has no focus.
   hasFocus.mockReturnValue(false);
   const third = openPopup().popup as unknown as { closed: boolean };
   third.closed = false;
@@ -130,7 +138,6 @@ test("cancels when the user is back and the sign-in tab is closed", async () => 
   jest.advanceTimersByTime(2000);
   await expect(waiting).rejects.toMatchObject({ reason: "cancelled" });
 
-  // The user leaves for the provider tab during the grace period.
   const fourth = openPopup().popup as unknown as { closed: boolean };
   fourth.closed = false;
   const left = launchOAuth(async () => authUrl);
@@ -223,6 +230,73 @@ test("desktop opens the system browser with a marked state", async () => {
   await promise;
 });
 
+/** The bridge as the native app's `handoff_script` defines it. */
+function defineNativeBridge() {
+  window.__TAURI_INTERNALS__ = { invoke: jest.fn() };
+  Object.defineProperty(window, "__ONYX_DESKTOP__", {
+    configurable: true,
+    value: Object.defineProperties(
+      {},
+      { handoffToken: { value: "token" }, oauthHandoff: { value: true } }
+    ),
+  });
+}
+
+test.each([
+  "https://provider.example",
+  // Behind a proxy, a provider can share this origin.
+  window.location.origin,
+])(
+  "the native desktop app opens %s in the browser and takes the callback back",
+  async (provider) => {
+    defineNativeBridge();
+    const open = jest.spyOn(window, "open");
+    const promise = launchOAuth(
+      async () => `${provider}/authorize?state=abc_123`
+    );
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    expect(window.__TAURI_INTERNALS__?.invoke).not.toHaveBeenCalled();
+    const handoff = new URL(jest.mocked(loadPage).mock.lastCall?.[0] ?? "");
+    expect(handoff.pathname).toBe("/__desktop/open");
+    expect(handoff.searchParams.get("url")).toBe(
+      `${provider}/authorize?state=abc_123.desktop`
+    );
+    const callback = `${window.location.origin}/mcp/oauth/callback?code=c1&state=abc_123`;
+    expect(window.__ONYX_DESKTOP__?.claimOAuthCallback?.(callback)).toBe(true);
+    expect(document.querySelector("iframe")?.src).toBe(callback);
+    notifyOAuthComplete("abc_123");
+    await promise;
+  }
+);
+
+test("the native desktop app hands a sign-in to the browser as the provider wrote it", () => {
+  defineNativeBridge();
+  const url =
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1&prompt=consent";
+  expect(handOffSignIn(url)).toBe(true);
+  const handoff = new URL(jest.mocked(loadPage).mock.lastCall?.[0] ?? "");
+  expect(handoff.searchParams.get("url")).toBe(
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1.desktop&prompt=consent"
+  );
+});
+
+test("a sign-in stays with the caller outside the native app or without a state", () => {
+  jest.mocked(loadPage).mockClear();
+  expect(handOffSignIn(authUrl)).toBe(false);
+  defineNativeBridge();
+  expect(handOffSignIn("https://provider.example/authorize")).toBe(false);
+  expect(loadPage).not.toHaveBeenCalled();
+});
+
+test("the native desktop app reports a browser that did not open", async () => {
+  defineNativeBridge();
+  const promise = launchOAuth(async () => authUrl);
+  await flush();
+  window.dispatchEvent(new Event("onyx:open-failed"));
+  await expect(promise).rejects.toMatchObject({ reason: "request_failed" });
+});
+
 test("desktop completes a claimed callback in a hidden frame of the waiting page", async () => {
   window.__TAURI_INTERNALS__ = {
     invoke: jest.fn().mockResolvedValue(undefined),
@@ -283,9 +357,7 @@ test("older desktop builds without the flag keep the in-app tab", async () => {
 });
 
 test("desktop callbacks are recognised only on allowlisted paths", () => {
-  expect(
-    isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s.desktop")
-  ).toBe(true);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s.desktop")).toBe(true);
   expect(
     isDesktopOAuthCallback(
       "/admin/connectors/google_drive/oauth/callback",
@@ -293,14 +365,13 @@ test("desktop callbacks are recognised only on allowlisted paths", () => {
     )
   ).toBe(true);
   expect(
+    isDesktopOAuthCallback("/admin/connectors/gmail/auth/callback", "s.desktop")
+  ).toBe(true);
+  expect(
     isDesktopOAuthCallback("/connector/oauth/callback/slack", "s.desktop")
   ).toBe(true);
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", "s")).toBe(
-    false
-  );
-  expect(isDesktopOAuthCallback("/craft/v1/apps/oauth/callback", null)).toBe(
-    false
-  );
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", "s")).toBe(false);
+  expect(isDesktopOAuthCallback("/mcp/oauth/callback", null)).toBe(false);
   expect(isDesktopOAuthCallback("/admin/users", "s.desktop")).toBe(false);
   expect(
     isDesktopOAuthCallback("/admin/connectors/../oauth/callback", "s.desktop")
@@ -332,5 +403,23 @@ test("desktop state helpers", () => {
   expect(returnUrl.searchParams.get("origin")).toBe("https://onyx.example");
   expect(returnUrl.searchParams.get("path")).toBe(
     "/mcp/oauth/callback?code=x&state=abc.desktop"
+  );
+});
+
+test("a failed sign-in request shows the server's detail, never the raw error", () => {
+  expect(
+    oauthFailureMessage(
+      new FetchError("Failed to fetch", 400, { detail: "No client." }),
+      "Could not connect."
+    )
+  ).toBe("No client.");
+  expect(
+    oauthFailureMessage(
+      new FetchError("Bad Request", 500, null),
+      "Could not connect."
+    )
+  ).toBe("Could not connect.");
+  expect(oauthFailureMessage(new Error("boom"), "Could not connect.")).toBe(
+    "Could not connect."
   );
 });

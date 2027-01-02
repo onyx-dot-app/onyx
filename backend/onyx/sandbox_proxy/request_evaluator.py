@@ -5,6 +5,7 @@ Exceptions are failures and must never authorize credential injection.
 """
 
 import json
+from collections.abc import Callable, Collection
 from typing import Any, Protocol
 from urllib.parse import parse_qs
 from uuid import UUID
@@ -13,19 +14,24 @@ from mitmproxy import http
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.enums import ActionPolicy, IntegrationActionPolicyValue, IntegrationKind
-from onyx.db.integration import list_enabled_integrations_by_id
+from onyx.db.enums import (
+    ActionPolicy,
+    IntegrationActionPolicyValue,
+    IntegrationKind,
+)
+from onyx.db.integration import list_integrations_by_ids
 from onyx.db.models import Integration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
+from onyx.integrations.models import RequestMatch
+from onyx.integrations.policy import KnownAgent, chat_session_integrations
+from onyx.integrations.registry import get_kind_handler
+from onyx.sandbox_proxy.matching import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
+    ProxiedRequest,
 )
-from onyx.external_apps.matching.request import ProxiedRequest
-from onyx.integrations.models import RequestMatch
-from onyx.integrations.registry import get_kind_handler
 from onyx.sandbox_proxy.models import McpProtocolRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import IntegrationMatchTarget, may_match
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
@@ -35,10 +41,13 @@ logger = setup_logger()
 
 _ACTION_POLICY_FOR_VALUE: dict[IntegrationActionPolicyValue, ActionPolicy] = {
     IntegrationActionPolicyValue.ALLOW: ActionPolicy.ALWAYS,
-    IntegrationActionPolicyValue.AUTO: ActionPolicy.ASK,
     IntegrationActionPolicyValue.ASK: ActionPolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: ActionPolicy.DENY,
 }
+
+
+# The chat session and agent of a chat VM command, read only when needed.
+ChatCommandLookup = Callable[[], tuple[UUID, int] | None]
 
 
 class RequestEvaluator(Protocol):
@@ -47,7 +56,12 @@ class RequestEvaluator(Protocol):
         request: http.Request,
         tenant_id: str,
         user_id: UUID,
-    ) -> AllMatchedActions | McpProtocolRequest | None: ...
+        chat_command: ChatCommandLookup | None = None,
+    ) -> AllMatchedActions | McpProtocolRequest | None:
+        """`chat_command` is None for a request with no tag. For a tagged
+        request it gives the chat session and the agent of the chat VM
+        command, whose integrations are the usable ones, or None when the tag
+        does not verify. It runs only when an integration may match."""
 
 
 def _proxied_request(request: http.Request) -> ProxiedRequest:
@@ -64,8 +78,8 @@ def _matches(
     candidates: list[tuple[Integration, IntegrationMatchTarget]],
     request: ProxiedRequest,
     db_session: Session,
-) -> list[tuple[Integration, RequestMatch]]:
-    matches: list[tuple[Integration, RequestMatch]] = []
+) -> list[tuple[Integration, IntegrationMatchTarget, RequestMatch]]:
+    matches: list[tuple[Integration, IntegrationMatchTarget, RequestMatch]] = []
     for integration, target in candidates:
         # An error blocks the request: skipping the integration could let a
         # broader one claim it with its own credential.
@@ -75,13 +89,13 @@ def _matches(
             integration, target, request, db_session
         )
         if match is not None:
-            matches.append((integration, match))
+            matches.append((integration, target, match))
     return matches
 
 
 def _pick(
-    matches: list[tuple[Integration, RequestMatch]],
-) -> tuple[Integration, RequestMatch] | None:
+    matches: list[tuple[Integration, IntegrationMatchTarget, RequestMatch]],
+) -> tuple[Integration, IntegrationMatchTarget, RequestMatch] | None:
     """An API integration wins over an MCP server on a shared host, and the
     lowest id wins between API integrations. Between MCP servers the longest
     path prefix wins; a tie has no single owner, so nothing is picked and the
@@ -91,12 +105,12 @@ def _pick(
         return min(api, key=lambda match: match[0].id)
     if not matches:
         return None
-    longest = max(match.path_prefix_length for _, match in matches)
-    winners = [m for m in matches if m[1].path_prefix_length == longest]
+    longest = max(match.path_prefix_length for _, _, match in matches)
+    winners = [m for m in matches if m[2].path_prefix_length == longest]
     if len(winners) > 1:
         logger.warning(
             "mcp_target_ambiguous integrations=%s",
-            sorted(integration.id for integration, _ in winners),
+            sorted(integration.id for integration, _, _ in winners),
         )
         return None
     return winners[0]
@@ -104,7 +118,9 @@ def _pick(
 
 class IntegrationRequestEvaluator(RequestEvaluator):
     """Matches a request against the integrations that the sandbox owner
-    turned on. The gate applies the stored policies.
+    turned on, or for a ``session_tag`` of a chat of the owner, the
+    integrations of the agent of that chat. The gate applies the stored
+    policies.
 
     * an MCP protocol message gives ``McpProtocolRequest``;
     * an MCP body that does not parse gives one blocked action;
@@ -121,6 +137,7 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         request: http.Request,
         tenant_id: str,
         user_id: UUID,
+        chat_command: ChatCommandLookup | None = None,
     ) -> AllMatchedActions | McpProtocolRequest | None:
         candidates = [
             target
@@ -129,15 +146,24 @@ class IntegrationRequestEvaluator(RequestEvaluator):
         ]
         if not candidates:
             return None
-        on = self._usable.get(tenant_id, user_id).on
-        candidates = [c for c in candidates if c.integration_id in on]
+        if chat_command is None:
+            usable = self._usable_ids(tenant_id, user_id, None)
+        elif (found := chat_command()) is not None:
+            usable = self._usable_ids(tenant_id, user_id, found)
+        else:
+            # A chat tag that does not verify matches each integration that
+            # the user can use, turned on or not, so the session check refuses
+            # it. An integration that the user cannot use stays unmatched, so
+            # the refusal does not show that it exists.
+            usable = self._usable.get(tenant_id, user_id).accessible
+        candidates = [c for c in candidates if c.integration_id in usable]
         if not candidates:
             return None
         with get_session_with_tenant(tenant_id=tenant_id) as db:
             integrations = {
                 integration.id: integration
-                for integration in list_enabled_integrations_by_id(
-                    db, [c.integration_id for c in candidates]
+                for integration in list_integrations_by_ids(
+                    [c.integration_id for c in candidates], db
                 )
             }
             picked = _pick(
@@ -153,11 +179,12 @@ class IntegrationRequestEvaluator(RequestEvaluator):
             )
             if picked is None:
                 return None
-            integration, match = picked
+            integration, _, match = picked
             target = GatedTarget(
                 integration_id=integration.id,
                 kind=integration.kind,
                 app_name=integration.name,
+                mcp_server_id=match.mcp_server_id,
             )
         if not match.actions:
             return McpProtocolRequest(target=target)
@@ -168,12 +195,28 @@ class IntegrationRequestEvaluator(RequestEvaluator):
                     display_name=action.display_name,
                     description=action.description,
                     policy=_ACTION_POLICY_FOR_VALUE[action.default_policy],
+                    action_id=action.action_id,
                 )
                 for action in match.actions
             ),
             target=target,
             payload=_request_payload(request),
         )
+
+    def _usable_ids(
+        self, tenant_id: str, user_id: UUID, chat_command: tuple[UUID, int] | None
+    ) -> Collection[int]:
+        """A custom agent or a task uses its linked integrations, turned on
+        or not, so a chat command reads the integrations of its agent."""
+        if chat_command is not None:
+            chat_session_id, agent_id = chat_command
+            with get_session_with_tenant(tenant_id=tenant_id) as db:
+                held = chat_session_integrations(
+                    db, user_id, chat_session_id, KnownAgent(agent_id)
+                )
+            if held is not None:
+                return held.keys()
+        return self._usable.get(tenant_id, user_id).on
 
 
 def _request_payload(request: http.Request) -> dict[str, Any]:
@@ -186,7 +229,8 @@ def _request_payload(request: http.Request) -> dict[str, Any]:
 
 
 def _decode_body(body: bytes, content_type: str) -> dict[str, Any] | None:
-    if "application/json" in content_type:
+    media_type = content_type.split(";", 1)[0].strip()
+    if media_type == "application/json" or media_type.endswith("+json"):
         try:
             decoded = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -202,10 +246,10 @@ def _decode_body(body: bytes, content_type: str) -> dict[str, Any] | None:
 
     if "application/x-www-form-urlencoded" in content_type:
         try:
-            raw = parse_qs(body.decode("utf-8"))
+            # The card shows an empty field: it can clear a value.
+            raw = parse_qs(body.decode("utf-8"), keep_blank_values=True)
         except UnicodeDecodeError:
             return None
-        # Collapse parse_qs's list-per-key to match the JSON shape.
         return {
             key: (values[0] if len(values) == 1 else values)
             for key, values in raw.items()

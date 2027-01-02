@@ -1,0 +1,202 @@
+.hoverable-item {
+  transition: opacity var(--interactive-duration) var(--interactive-easing);
+}
+
+/* Hover-driven visibility is gated on `@media (hover: hover)` (matching how
+   Tailwind v4 gates its `hover:` variant). On devices whose primary input
+   cannot hover (touch), hidden items could never be revealed, so every
+   variant renders in its revealed state instead: `appear-on-hover` items are
+   always visible and `replace-on-hover` always shows its hover content.
+   Focus and `interaction` overrides are input-agnostic and apply everywhere. */
+
+@media (hover: hover) {
+  .hoverable-item[data-hoverable-variant="appear-on-hover"] {
+    opacity: 0;
+  }
+
+  /* An invisible item must not intercept clicks aimed at what sits under it.
+     Local mode is excluded: it reveals on its own hover, so taking its pointer
+     events away would leave it permanently hidden. */
+  .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+    [data-hoverable-local]
+  ) {
+    pointer-events: none;
+  }
+
+  [data-hover-group]:hover
+    .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+      [data-hoverable-local]
+    ) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .hoverable-item[data-hoverable-variant="appear-on-hover"][data-hoverable-local="true"]:hover {
+    opacity: 1;
+  }
+}
+
+[data-hover-group][data-interaction="hover"]
+  .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+    [data-hoverable-local]
+  ) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+[data-hover-group]:has(:focus-visible)
+  .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+    [data-hoverable-local]
+  ) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hoverable-item[data-hoverable-variant="appear-on-hover"]:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hoverable-item[data-hoverable-variant="appear-on-rest"] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  [data-hover-group]:hover
+    .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
+      [data-hoverable-local]
+    ) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hoverable-item[data-hoverable-variant="appear-on-rest"][data-hoverable-local="true"]:hover {
+    opacity: 0;
+  }
+}
+
+[data-hover-group][data-interaction="hover"]
+  .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
+    [data-hoverable-local]
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-hover-group]:has(:focus-visible)
+  .hoverable-item[data-hoverable-variant="appear-on-rest"]:not(
+    [data-hoverable-local]
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hoverable-item[data-hoverable-variant="appear-on-rest"]:has(:focus-visible) {
+  opacity: 0;
+}
+
+.hoverable-replace-rest {
+  display: contents;
+}
+.hoverable-replace-hover {
+  display: none;
+}
+
+@media (hover: hover) {
+  [data-hover-group]:hover .hoverable-replace-rest:not([data-hoverable-local]) {
+    display: none;
+  }
+  [data-hover-group]:hover
+    .hoverable-replace-hover:not([data-hoverable-local]) {
+    display: contents;
+  }
+
+  .hoverable-replace:hover
+    > .hoverable-replace-rest[data-hoverable-local="true"] {
+    display: none;
+  }
+  .hoverable-replace:hover
+    > .hoverable-replace-hover[data-hoverable-local="true"] {
+    display: contents;
+  }
+}
+
+@media (hover: none) {
+  .hoverable-replace-rest {
+    display: none;
+  }
+  .hoverable-replace-hover {
+    display: contents;
+  }
+}
+
+[data-hover-group][data-interaction="hover"]
+  .hoverable-replace-rest:not([data-hoverable-local]) {
+  display: none;
+}
+[data-hover-group][data-interaction="hover"]
+  .hoverable-replace-hover:not([data-hoverable-local]) {
+  display: contents;
+}
+
+[data-hover-group]:has(:focus-visible)
+  .hoverable-replace-rest:not([data-hoverable-local]) {
+  display: none;
+}
+[data-hover-group]:has(:focus-visible)
+  .hoverable-replace-hover:not([data-hoverable-local]) {
+  display: contents;
+}
+
+.hoverable-replace:has(:focus-visible)
+  > .hoverable-replace-rest[data-hoverable-local="true"] {
+  display: none;
+}
+.hoverable-replace:has(:focus-visible)
+  > .hoverable-replace-hover[data-hoverable-local="true"] {
+  display: contents;
+}
+
+.hoverable-item:focus-visible {
+  outline: 2px solid var(--border-04);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* A group reveals only its own items. An item inside a nested group that is
+   not hovered, focused or forced stays hidden while an outer group is: a
+   message's toolbar shows on hover, and a code block's copy button inside it
+   waits for the code block. */
+@media (hover: hover) {
+  [data-hover-group]:hover
+    [data-hover-group]:not(:hover):not([data-interaction="hover"]):not(
+      :has(:focus-visible)
+    )
+    .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+      [data-hoverable-local]
+    ),
+  [data-hover-group]:has(:focus-visible)
+    [data-hover-group]:not(:hover):not([data-interaction="hover"]):not(
+      :has(:focus-visible)
+    )
+    .hoverable-item[data-hoverable-variant="appear-on-hover"]:not(
+      [data-hoverable-local]
+    ) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* An item whose control has an open menu stays shown, though the pointer
+   moves into the menu, outside the group. */
+.hoverable-item[data-hoverable-variant="appear-on-hover"]:has(
+  [aria-expanded="true"]
+) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hoverable-item[data-hoverable-revealed] {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from enum import Enum
 from typing import Literal
@@ -14,6 +14,7 @@ from pydantic import (
 
 from onyx.agents.execution_records import messages_for_model
 from onyx.agents.tools import (
+    AgentTool,
     ChildRunWait,
     HumanToolAnswer,
     NestedInputRequest,
@@ -21,6 +22,7 @@ from onyx.agents.tools import (
     PendingToolInput,
 )
 from onyx.llm.cancellation import CancelReason
+from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
     GenerationOptions,
@@ -77,6 +79,7 @@ class RunFailureKind(str, Enum):
     EXECUTION = "execution"
     DEADLINE = "deadline"
     STOPPED_BY_USER = "stopped_by_user"
+    APPROVAL_EXPIRED = "approval_expired"
 
 
 class RunFailure(BaseModel):
@@ -117,6 +120,9 @@ class InputSource(str, Enum):
     HUMAN = "human"
     AGENT = "agent"
     AGENT_RESULT = "agent_result"
+    # The chat's agent tells its model that the user connected an
+    # integration from a connect card; only a step's inputs carry it.
+    CONNECTION = "connection"
 
 
 class InputMessageMetadata(BaseModel):
@@ -177,7 +183,10 @@ class AgentInfo(BaseModel):
     parent_id: str | None
     description: str
     restoration_config: SerializeAsAny[BaseModel] | None
+    # The name of the agent definition that a subagent was started with.
+    agent_type: str | None = None
     latest_run_id: str | None = None
+    latest_run_started_at: datetime | None = None
     status: RunStatus | None = None
     # Why the latest run failed or was stopped, when it records a reason.
     failure_kind: RunFailureKind | None = None
@@ -221,6 +230,9 @@ class CompactionMetadata(BaseModel):
     # own, a cut never separates it from that message, and compacted history
     # keeps only the message.
     is_input_context: bool = False
+    # A label of the message after it, such as the name of the agent that
+    # wrote that answer: a cut never separates it from that message.
+    labels_next: bool = False
 
 
 class PreparedStep(BaseModel):
@@ -235,20 +247,25 @@ class PreparedStep(BaseModel):
     stall_timeout_s: int | None = Field(default=None, gt=0)
     output_metadata: SerializeAsAny[BaseModel] | None = None
     assemble_messages: Callable[[Sequence[Message]], list[Message]] | None = None
+    # A step that the application writes: these calls run as the step's
+    # message, with no model request. Each names a tool of the step.
+    scripted_tool_calls: list[ToolCall] | None = None
 
     def generation_request(
-        self, messages: list[Message], *, tools: Sequence[ToolDefinition] = ()
+        self, messages: Sequence[Message], *, tools: Sequence[ToolDefinition] = ()
     ) -> GenerationRequest:
-        """Build a detached request; assembly must not mutate borrowed history."""
+        """Build a request that shares the history's messages, the tool
+        definitions and the options; neither assembly nor the model may change
+        them."""
         history = messages
         if self.assemble_messages is not None:
             history = self.assemble_messages(tuple(messages))
         return GenerationRequest(
             messages=messages_for_model(history),
             system_prompt=self.system_prompt,
-            tools=[tool.model_copy(deep=True) for tool in tools],
+            tools=list(tools),
             allowed_tool_names=self.allowed_tool_names,
-            options=self.options.model_copy(deep=True),
+            options=self.options,
         )
 
 
@@ -272,22 +289,22 @@ class ReleaseFailed(Exception):
 
 
 class ToolCallContext(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    """Read-only hook input; `messages` are the run's own message objects."""
+
+    model_config = ConfigDict(frozen=True)
     step: AgentStep
     call: ToolCall
     options: GenerationOptions
-    messages: list[Message]
+    messages: tuple[Message, ...]
 
 
 class ToolResultContext(BaseModel):
     """A result that the run has not recorded yet; see
-    `Agent.prepare_tool_result`. The fields reference the run's objects, not
+    `RunHooks.prepare_tool_result`. The fields reference the run's objects, not
     copies, because results can be large: read them, and return a new result
     to replace `result`."""
 
-    # The step's assistant message.
     message_id: str
-    # The calls that share the result: one, or a merged batch.
     calls: tuple[ToolCall, ...]
     result: ToolResult
     # The other results of this step that the run recorded. Empty for an
@@ -299,21 +316,28 @@ class ToolResultContext(BaseModel):
 
 
 class StepResult(BaseModel):
+    """Read-only hook input that holds the run's recorded objects."""
+
+    model_config = ConfigDict(frozen=True)
     step: AgentStep
     message: AssistantMessage
-    tool_results: list[ToolResultMessage]
+    tool_results: tuple[ToolResultMessage, ...]
     options: GenerationOptions
 
 
 class StepInput(BaseModel):
-    """Detached callback input; previous references its matching entries in messages."""
+    """Read-only hook input that holds the run's recorded messages, not copies;
+    previous references its matching entries in messages."""
 
-    history: list[Message]
-    input_messages: list[Message]
-    messages: list[Message]
+    model_config = ConfigDict(frozen=True)
+    history: tuple[Message, ...]
+    input_messages: tuple[Message, ...]
+    messages: tuple[Message, ...]
     step: AgentStep
     previous: StepResult | None = None
-    received_inputs: list[UserMessage] = Field(default_factory=list)
+    received_inputs: tuple[UserMessage, ...] = ()
+    # The compaction checkpoint that the run's history has before this step.
+    checkpoint: CompactionCheckpoint | None = None
 
 
 class RunResult(BaseModel):
@@ -350,6 +374,11 @@ class ToolExecutionRecord(BaseModel):
     result: ToolResultMessage | None = None
     # The called tool's display name; None for a tool without one.
     display_name: str | None = None
+    # The arguments that the call runs with, when the tool's
+    # `prepare_arguments` gave them; None runs the call's own arguments. A
+    # call that waits for approval runs with them once approved. The model
+    # never reads them: its history keeps the call's own arguments.
+    executed_arguments: dict[str, JsonValue] | None = None
 
 
 class StepRecord(BaseModel):
@@ -385,11 +414,13 @@ class RunProgress(BaseModel):
     # Can be raised or lowered so that one extra step is the run's last step;
     # see "Preparing and completing steps" in the agents README.
     step_limit: int = Field(gt=0)
-    # Absolute UTC deadline includes time spent suspended or between execution owners.
     deadline_at: datetime | None = None
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None
     tools: list[ToolDefinition] = Field(default_factory=list)
+    # The binding (AgentTool.binding) of each declared tool that has one, by
+    # tool name.
+    tool_bindings: dict[str, str] = Field(default_factory=dict)
     allowed_tool_names: frozenset[str] | None = None
     previous_options: GenerationOptions | None = None
     finalized_tool_call_ids: set[str] = Field(default_factory=set)
@@ -469,3 +500,85 @@ class ExecutionCheckpoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
     agent_state: AgentState
     run_state: RunState
+
+
+# Called with the run's recorded tool results; returns final results of its calls,
+# or raises ReleaseFailed to fail the run after it applies them.
+ReleaseHook = Callable[[list[ToolResultMessage]], list[ToolResultAmendment]]
+
+
+class RunHooks(BaseModel):
+    """What a feature gives one run: its tools and the hooks that decide its
+    steps. An absent hook (None) differs from one that changes nothing: the
+    run then uses its default behavior. `bind` returns the hooks themselves,
+    so an agent without feature state passes `feature=RunHooks(...)`."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    # The feature's tools for this run, bound to its live state; the agent's
+    # own tools come first.
+    tools: tuple[AgentTool, ...] = ()
+    # Lowers `max_steps` when a run starts. As with `max_steps`, a run can
+    # take one extra answer step, and a resumed run keeps its saved limit.
+    step_limit: int | None = Field(default=None, ge=1)
+    prepare_step: Callable[[StepInput], PreparedStep] | None = None
+    after_step: Callable[[StepResult], bool] | None = None
+    # Whether a step with no text and no call is a full answer, also on a
+    # step that lets no tool run; None: it never is.
+    accepts_empty_answer: Callable[[AssistantMessage], bool] | None = None
+    before_tool_call: (
+        Callable[[ToolCallContext], ToolResult | PendingToolInput | None] | None
+    ) = None
+    after_tool_call: Callable[[ToolCallContext, ToolResult], ToolResult] | None = None
+    # Replaces a completed result before the run records and streams it, so
+    # the live events, the saved history and the model see the same result.
+    # Results arrive one at a time, in the order calls complete.
+    prepare_tool_result: Callable[[ToolResultContext], ToolResult] | None = None
+    # The result of a call of a tool that the agent does not have, when it
+    # says what to call instead; None: the default result.
+    unknown_tool_hint: Callable[[str], str | None] | None = None
+    on_finish: ReleaseHook | None = None
+    # Called when the run suspends, before its state is captured.
+    on_suspend: ReleaseHook | None = None
+    # The feature state to save when the run suspends, for immediate
+    # serialization; nested values may be borrowed.
+    capture_state: Callable[[], BaseModel] | None = None
+
+    def bind(self) -> "RunHooks":
+        return self
+
+    def restore_state(self, state: Mapping[str, JsonValue]) -> None:  # noqa: ARG002
+        raise ValueError("These hooks save no feature state")
+
+
+class RunConfig(BaseModel):
+    """What one execution of a run uses: set when its agent starts it, and
+    released when its work drains or it hands off."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    llm: LLM
+    # The step without a prepare_step hook: the agent's instructions and options.
+    defaults: PreparedStep
+    tools: tuple[AgentTool, ...]
+    tool_phases: Mapping[str, frozenset[str]]
+    # The approval lookups of the tools that have one; see
+    # AgentTool.approval_tool.
+    approval_tools: tuple[Callable[[str], object | None], ...]
+    # The agent's context, with the run's own cancellation signal.
+    generation_context: GenerationContext
+    hooks: RunHooks
+    # Called after each finish or suspension, once the run's work (its tool
+    # threads and the work of its foreground children) has drained, on the
+    # thread that ended that work, so it must be short. Errors, including
+    # AgentCancelled, are logged and do not stop the run's cleanup.
+    on_drained: Callable[[], None] | None
+
+    def approval_tool(self, name: str) -> object | None:
+        """What the run's ToolApprovals asks the user's approval of a call
+        of `name` with; None for a call that runs without approval."""
+        for approval_tool in self.approval_tools:
+            gated = approval_tool(name)
+            if gated is not None:
+                return gated
+        return None

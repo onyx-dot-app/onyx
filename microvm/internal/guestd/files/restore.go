@@ -31,6 +31,11 @@ type RestoreSpec struct {
 	// Roots: nil means the configured capture roots.
 	Roots  []string
 	Limits Limits
+	// Owner, when set, gets the session directory (mode 0700, see
+	// privateSession) and all that the restore makes, in place of the
+	// configured owner. So no other user can open a file of the restore at
+	// any time.
+	Owner *Owner
 }
 
 // RestoreSummary describes a restore.
@@ -41,7 +46,6 @@ type RestoreSummary struct {
 	Roots         []string
 }
 
-// hashReader counts and hashes what it reads, and fails past max.
 type hashReader struct {
 	r   io.Reader
 	h   hash.Hash
@@ -62,21 +66,48 @@ func (h *hashReader) Read(p []byte) (int, error) {
 // Restore extracts a capture archive from r into the session. Nothing in
 // the session changes unless the whole archive is valid and matches the
 // size and SHA-256 of spec.
+// checkArchive checks the header of an archive stream: its SHA-256 (hex,
+// returned in lower case), its size, and the limits of the call.
+func (s *Store) checkArchive(sha string, size int64, req Limits) (string, Limits, error) {
+	lim, err := s.limits(req)
+	if err != nil {
+		return "", lim, err
+	}
+	want := strings.ToLower(sha)
+	if !hexSHA256.MatchString(want) {
+		return "", lim, fmt.Errorf("%w: sha256 must be 64 hex characters", ErrInvalid)
+	}
+	if size <= 0 {
+		return "", lim, fmt.Errorf("%w: size_bytes must be positive", ErrInvalid)
+	}
+	if size > lim.StoredBytes {
+		return "", lim, fmt.Errorf("%w: archive of %d bytes is over %d", ErrLimit, size, lim.StoredBytes)
+	}
+	return want, lim, nil
+}
+
+// verifyArchive reads what is left of the stream after the tar end, still
+// inside the decoded budget of br, and checks the whole stream against the
+// header.
+func verifyArchive(br io.Reader, hr *hashReader, size int64, want string) error {
+	if _, err := io.Copy(io.Discard, br); err != nil {
+		return archiveErr(err)
+	}
+	if _, err := io.Copy(io.Discard, hr); err != nil {
+		return archiveErr(err)
+	}
+	if got := hex.EncodeToString(hr.h.Sum(nil)); hr.n != size || got != want {
+		return fmt.Errorf("%w: got %d bytes with sha256 %s, the header says %d bytes with %s",
+			ErrArchive, hr.n, got, size, want)
+	}
+	return nil
+}
+
 func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (RestoreSummary, error) {
 	var sum RestoreSummary
-	lim, err := s.limits(spec.Limits)
+	want, lim, err := s.checkArchive(spec.SHA256, spec.Size, spec.Limits)
 	if err != nil {
 		return sum, err
-	}
-	want := strings.ToLower(spec.SHA256)
-	if !hexSHA256.MatchString(want) {
-		return sum, fmt.Errorf("%w: sha256 must be 64 hex characters", ErrInvalid)
-	}
-	if spec.Size <= 0 {
-		return sum, fmt.Errorf("%w: size_bytes must be positive", ErrInvalid)
-	}
-	if spec.Size > lim.StoredBytes {
-		return sum, fmt.Errorf("%w: archive of %d bytes is over %d", ErrLimit, spec.Size, lim.StoredBytes)
 	}
 	roots, err := s.roots(spec.Roots)
 	if err != nil {
@@ -87,22 +118,45 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	defer unlock()
-	root, err := s.openSession(spec.SessionID, true)
-	if err != nil {
-		return sum, err
+	var root, st, sessions *os.Root
+	var staging string
+	if spec.Owner != nil {
+		// The session can be one that an older daemon left open, which only
+		// an adoption makes private. A rejected archive must not change the
+		// session, so the archive goes first into a private directory of the
+		// sessions root, and the adoption comes after the checks.
+		if err := ValidSessionID(spec.SessionID); err != nil {
+			return sum, err
+		}
+		sessions, err = s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
+		if err != nil {
+			return sum, err
+		}
+		defer func() { _ = sessions.Close() }()
+		removeAdoptLeftovers(sessions, spec.SessionID)
+		staging = randName(adoptName(spec.SessionID))
+		if err := sessions.Mkdir(staging, 0o700); err != nil {
+			return sum, fsErr(err)
+		}
+		defer func() { _ = sessions.RemoveAll(staging) }()
+		st, err = sessions.OpenRoot(staging)
+	} else {
+		root, err = s.openSession(spec.SessionID, true)
+		if err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.Close() }()
+		// A root that stays in the trash and is not in the archive would be lost.
+		if err := removeLeftovers(root); err != nil {
+			return sum, fmt.Errorf("recover an interrupted restore: %w", err)
+		}
+		staging = randName(stagingPrefix)
+		if err := root.Mkdir(staging, 0o700); err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.RemoveAll(staging) }()
+		st, err = root.OpenRoot(staging)
 	}
-	defer func() { _ = root.Close() }()
-	// A root that stays in the trash and is not in the archive would be lost.
-	if err := removeLeftovers(root); err != nil {
-		return sum, fmt.Errorf("recover an interrupted restore: %w", err)
-	}
-
-	staging := randName(stagingPrefix)
-	if err := root.Mkdir(staging, 0o700); err != nil {
-		return sum, err
-	}
-	defer func() { _ = root.RemoveAll(staging) }()
-	st, err := root.OpenRoot(staging)
 	if err != nil {
 		return sum, err
 	}
@@ -118,21 +172,14 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	x := &extractor{root: st, lim: lim, allowed: setOf(roots), sum: &sum, present: map[string]bool{},
 		made: map[string]bool{}, buf: make([]byte, 1<<20), budget: br,
 		own: func(name string) error { return s.own(st, name) }}
+	if o := spec.Owner; o != nil {
+		x.own = func(name string) error { return s.ownPrivate(st, name, *o) }
+	}
 	if err := x.run(ctx, tar.NewReader(br)); err != nil {
 		return sum, err
 	}
-	// The hash covers the whole stream: read what is left after the tar end,
-	// still inside the decoded budget.
-	if _, err := io.Copy(io.Discard, br); err != nil {
-		return sum, archiveErr(err)
-	}
-	if _, err := io.Copy(io.Discard, hr); err != nil {
-		return sum, archiveErr(err)
-	}
-	got := hex.EncodeToString(hr.h.Sum(nil))
-	if hr.n != spec.Size || got != want {
-		return sum, fmt.Errorf("%w: got %d bytes with sha256 %s, the header says %d bytes with %s",
-			ErrArchive, hr.n, got, spec.Size, want)
+	if err := verifyArchive(br, hr, spec.Size, want); err != nil {
+		return sum, err
 	}
 	swap, err := x.liftTopFiles(roots)
 	if err != nil {
@@ -142,6 +189,21 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 
+	if spec.Owner != nil {
+		if root, err = s.makePrivate(sessions, spec.SessionID, *spec.Owner); err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.Close() }()
+		if err := removeLeftovers(root); err != nil {
+			return sum, fmt.Errorf("recover an interrupted restore: %w", err)
+		}
+		inner := randName(stagingPrefix)
+		if err := sessions.Rename(staging, spec.SessionID+"/"+inner); err != nil {
+			return sum, fsErr(err)
+		}
+		staging = inner
+		defer func() { _ = root.RemoveAll(inner) }()
+	}
 	if err := swapRoots(root, staging, swap, x.present); err != nil {
 		return sum, err
 	}
@@ -370,16 +432,13 @@ type extractor struct {
 	sum     *RestoreSummary
 	present map[string]bool
 	// made holds the directories created so far.
-	made    map[string]bool
-	entries int64
-	dirs    []dirMode
-	buf     []byte
-	budget  *budgetReader
-	// own gives a restored file or directory to the configured owner.
-	own func(name string) error
-	// topFiles are the file names under TopFilesRoot.
-	topFiles []string
-	// liftedTop is set when the archive had TopFilesRoot.
+	made      map[string]bool
+	entries   int64
+	dirs      []dirMode
+	buf       []byte
+	budget    *budgetReader
+	own       func(name string) error
+	topFiles  []string
 	liftedTop bool
 }
 
@@ -411,8 +470,6 @@ func (x *extractor) mkdir(dir string) error {
 	return nil
 }
 
-// mkdirParents creates the missing parents of name. Each one it creates
-// counts as an entry.
 func (x *extractor) mkdirParents(name string) error {
 	for i := range len(name) {
 		if name[i] != '/' || x.made[name[:i]] {
@@ -532,7 +589,6 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 				x.topFiles = append(x.topFiles, f)
 			}
 		default:
-			// Links, devices, FIFOs, sparse and other members.
 			return fmt.Errorf("%w: member %q: type %q is not allowed", ErrArchive, h.Name, h.Typeflag)
 		}
 		x.present[strings.SplitN(name, "/", 2)[0]] = true

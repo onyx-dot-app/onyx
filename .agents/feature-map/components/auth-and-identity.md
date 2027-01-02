@@ -8,7 +8,7 @@
 **Edition:** CE has password, Google, OIDC and SAML login, sessions, API keys,
 PATs, the OAuth provider and action OAuth. EE adds SCIM, domain-verified SSO
 routing and the cloud superuser. A second enabled SSO provider needs the
-Business tier.
+Enterprise tier.
 
 ---
 
@@ -22,7 +22,8 @@ Business tier.
   email with no SSO, so the page cannot be used to find workspaces.
 - **The first person to register** in a new deployment or workspace becomes its
   admin. Later signups may need an invite, an allowed email domain or a
-  captcha.
+  captcha. On Onyx Cloud a new workspace can need a sign-up link from Onyx;
+  see "Sign-up codes" in [[multi-tenancy]].
 - **A session ends** in a way the user can tell apart. With the default Redis
   session store, log out, an admin password reset and an expired session each
   show a "session ended" message with its reason. A password change signs out
@@ -82,9 +83,38 @@ Neighbours own:
 OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls back to the cookie
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
-PAT                                         -> its owner; request.state.token_scopes = pat.scopes
-API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
+PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
+API key                                     -> its SERVICE_ACCOUNT user, only if that user is active;
+                                               a key with restrict_personas gets token_scopes = [write:chat]
 ```
+
+**API key users.** An API key's service account has the address
+`API_KEY__<name>@<uuid>onyxapikey.ai`. Test an address with
+`db/api_key_email.py:is_api_key_email_address`, or in SQL with
+`api_key_email_clause`. Both need the prefix and the domain. A check on the
+domain alone also matches a person such as `user@notonyxapikey.ai`, and then
+seat counts and reports disagree.
+
+**API key chat scope.** `ApiKey.restrict_personas` with `api_key__persona`
+holds a key to a list of agents, and `ApiKey.can_read_chat_history` decides
+whether it can list and search its chats (`db/api_key.py:ApiKeyChatScope`).
+Each key has its own service account, so code that has only the user looks
+the scope up with `fetch_api_key_chat_scope`. `prepare_chat_turn` refuses an
+agent outside the list or a session in a project, also on a session made
+before the restriction; a queued message is checked after the turn takes it
+from the queue, so the refusal is its error response. A restricted key's turn
+is `ChatTurnSetup.search_only`: the agent's model, its internal search tool
+with the organization's plugin hooks, and nothing else
+(`chat/execution.py:construct_chat_tools`).
+Its request `tool_options` are dropped, so request search filters cannot widen
+the agent's knowledge. Restored agents of the turn get no agent, question or
+scheduled task tools (`bind_run_store`, `build_chat_agent`). The
+pending-messages route runs the same `ApiKeyChatScope` checks as a turn; a new
+path that takes chat input must too. A key that keeps its history private
+(`keeps_history_private`: restricted, or no chat history) gets no memories or
+past-chat tools, `/me` shows it no memories, and the memory job skips its chats
+(`users_with_recent_chats`, and again in `run_user_dream`). Only `can_read_chat_history` off makes
+`get-user-chat-sessions` and `/chat/search` refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat
@@ -120,17 +150,130 @@ workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
 tenant. Mobile SSO puts its parameters in the signed OAuth state and returns a
 one-time PKCE-bound code to the app (`auth/mobile_sso/`, [[mobile-app]]).
+
+The OAuth and OIDC callback routes in the web app use one helper to call the
+backend and send the browser on
+(`web/src/app/auth/ssoCallbackSS.ts:finishSsoCallback`).
+
+On the playground, a Google sign-in can build a new workspace, and that takes
+minutes. So the Google sign-in shows a progress page first:
+
+1. When the sign-in starts, the backend adds a flag to the signed state
+   (`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`).
+2. When Google sends the browser back, the callback route sees the flag. It
+   keeps Google's code and state in a cookie for five minutes and sends the
+   browser to `/auth/oauth/finishing`.
+3. That page shows the progress screen and calls the callback route again. The
+   route finishes the sign-in with the kept code and state.
+
+The code and state wait in a cookie, not in the page URL, because analytics
+records page URLs. Each sign-in gets its own cookie, so two tabs do not mix. If
+the code and state are too long for a cookie, the sign-in skips the progress
+page.
+
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
 binds the subject in the request body to the caller and to the current tenant
 before `oauth_callback` runs.
 
+**Magic link.** `MAGIC_LINK_ENABLED` mounts two public routes
+(`onyx/server/auth/magic_link_api.py`) and `GET /auth/type` reports
+`magic_link_enabled` when an email sender is configured too and SSO is not the
+only way in. With "Disable Password Login & Signup" on, both routes refuse with
+`MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
+get around the identity provider. The routes read the setting strictly and
+answer 503 when the read fails, because the fallback defaults allow passwords
+unless `PASSWORD_AUTH_ENABLED` pins them off. That env var
+(`onyx/configs/app_configs.py`) pins the setting on single-tenant: it wins over
+the stored override in `server/security/store.py:merge_with_env` and in the
+fallback defaults, `env_pinned_active_fields` reports it so the PUT refuses edits
+and the admin toggle is locked, and the no-SSO lockout check skips it.
+The request route refuses an address on its domain alone: disposable or
+disallowed domains, and free-mail on the playground. For every other address the
+answer does not show whether it has an account, so nothing leaks before the
+inbox is proven. It sends one email per address a minute, whoever asks, and
+answers 429 in between. Redemption reads the security settings strictly too, so
+a failed read cannot fall back to an allowlist that lets every domain in. The
+link carries a random token. The cache keeps the token's hash and what the click
+should do: the address, the `start_new_team` choice and the next URL
+(`onyx/auth/magic_link.py`). A token works once and expires after 15 minutes
+(`MAGIC_LINK_TTL_SECONDS`, a constant). The email never goes to the archive
+copies (`EMAIL_ARCHIVE_BCC_ADDRESSES`), because the link is a credential. The
+sign-in and sign-up pages ask for the link
+(`web/src/app/auth/login/MagicLinkSignIn.tsx`); on multi-tenant it takes the
+password form's place. On the playground, `GET /auth/type` reports `is_playground`;
+with the link on, the login and sign-up pages are one card (`web/src/sections/auth/playground/`): Google and
+the link beside a panel with the trial facts, its limits and the ways to run
+Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
+short facts line and the long-term links. The link opens a web page
+(`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
+so a mail scanner that fetches the link cannot use it up; it shows the
+playground's join-or-new question itself. While the POST runs, the playground
+page says the workspace is being set up, because a sign-up without a ready
+tenant builds one inside the request
+(`web/src/sections/auth/SignInProgress.tsx`). On the playground a gateway
+timeout opens `PLAYGROUND_STILL_BUILDING` on `/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
+build goes on on the server. The request sets an HttpOnly cookie in
+the asking browser and the record keeps its hash
+(`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
+signs in at once; anywhere else the route answers `confirm_email` without using
+the token, and needs the address the link went to. A wrong address uses the link
+up (`MAGIC_LINK_WRONG_EMAIL`). Without this, a link forwarded to someone would
+sign them in to the sender's account. The playground's join-or-new token is
+marked `proven`, since only the page that passed the check receives it. Nothing
+is created until the token is redeemed
+(`onyx/auth/users.py:UserManager.magic_link_login`). Redeeming resolves the
+tenant, runs the same gates as a password sign-up (invite-only, allowed domains,
+the seat limit), then creates the user, verified, with a random password, or
+signs the existing user in, and sets the session cookie. An account whose SSO
+session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
+used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
+rules through EE hooks; see [[multi-tenancy]].
+
+**Password recovery on Cloud.** A signed-out request has no workspace.
+`UserManager.on_after_forgot_password` resolves the address owner's workspace
+for email branding and audit events. It signs the workspace ID into the reset
+token. `UserManager.reset_password` uses that signed ID to bind the user
+database before FastAPI Users checks the password fingerprint and updates the
+password. The browser may have a session for a different workspace.
+`backend/tests/integration/multitenant_tests/test_password_recovery.py`
+exercises both cases through a local SMTP inbox.
+
+**First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
+the first registered user joins the Admin group at registration
+(`UserManager.on_after_register`). An email in the default admin list joins
+Admin only once it is verified, in every mode: SSO accounts are verified at
+creation, password accounts get admin in `UserManager.on_after_verify`. On
+single-tenant with verification on (`onyx/auth/users.py:ADMIN_WAITS_FOR_VERIFICATION`),
+an unverified registrant gets the Basic group and no access
+(`double_check_user`). A verified user, at verification or at creation through
+SSO or a magic link, gets admin when no other verified web-login admin exists
+(`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
+serialized by the group membership lock). Verification only adds Admin; it
+does not change other group memberships. If that grant fails after the
+account is verified, login retries it only while no account holds admin
+access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
+email domains again with a strict settings read.
+
+`POST /auth/verify` (`onyx/server/auth/verify_email_api.py`) needs the account
+password next to the emailed token, so an address owner or a mail scanner that
+opens the link cannot activate an account that somebody else registered. SSO,
+SAML, JWT and magic link logins prove the address without the password. They
+verify an existing account through `UserManager.claim_unverified_account`,
+which first replaces its password and revokes its sessions when verification
+is required.
+
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one
-user, tenant, login session and CSRF token. Grants and tokens live in the
-tenant schema; registered clients live in the shared catalog on cloud.
+user, tenant, login session and CSRF token. Any party can register a client
+(dynamic registration or a client ID metadata document URL), so the consent
+page marks every app as unverified and shows the redirect host. A new grant
+keeps that host (`redirect_host`) for the connected apps list. Grants made
+before the column existed keep NULL, and the list shows no host for them.
+Grants and tokens live in the tenant schema; registered clients live in the
+shared catalog on cloud.
 Workspace membership is checked again at consent, on refresh
 (`server/oauth_provider/provider.py:_with_authorized_refresh`) and on each
 token use.
@@ -162,20 +305,54 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `AUTH_BACKEND` when you change session code.
 3. `password-write-revokes-pats` **Password writes revoke PATs in the same
    commit.** `onyx/auth/users.py:UserManager._update` calls
-   `db/pat.py:revoke_all_pats_for_user__no_commit`. This includes Craft PATs; a
-   running sandbox gets a new PAT at its next reservation. API keys belong to
+   `db/pat.py:revoke_all_pats_for_user__no_commit`. API keys belong to
    service accounts and stay valid.
 4. `outbound-fetch-uses-ssrf-guard` **Every fetch from the Onyx backend to a
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. A `requests` session that a client library builds gets the same
+   guard on every request and redirect from `utils/url.py:mount_ssrf_guard`,
+   which checks the addresses when it opens each connection. Behind a proxy it
+   resolves the host once and sends the request to a checked address, with the
+   original Host header and TLS name. It guards only the adapters the session
+   has when it is called, so call it after the library mounts its adapters.
+   A name that the policy allows but that does not resolve raises
+   `requests.ConnectionError`, not `SSRFException`; a refused name is refused
+   before any lookup. Behind a proxy that cannot open a tunnel to one checked
+   address, it tries the next. An httpx client is
+   `utils/url.py:SSRFGuardClient` or `SSRFGuardAsyncClient` (or the
+   `SSRFGuardTransport` pair), which connect only to an address checked at
+   connect time, on every redirect hop, with the same `localhost` and
+   DNS-failure rules (`httpx.ConnectError`). Behind a proxy an http request
+   goes to a checked IPv4 address; an https tunnel, or a host with only IPv6
+   addresses, keeps the host name after its addresses are checked. An httpx2
+   client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
+   a copy of the async guard with the same rules. Connectors with a
+   configured server address use `connectors/outbound_http.py:connector_http_session`.
+   The name `localhost` follows the loopback flags. Every policy and level
+   refuses the floor in `_is_targeted_blocked_ip` and `is_always_blocked_hostname`:
+   unspecified, link-local and cloud metadata addresses, the Kubernetes API
+   service address (`CLUSTER_API_ADDRESSES`, from `KUBERNETES_SERVICE_HOST`), and
+   the metadata and `kubernetes[.default[.svc...]]` names.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
    Take the flags from the admin SSRF protection level:
-   `server/security/models.py:outbound_ssrf_params` for LLM-initiated and
-   admin-endpoint paths, `connector_ssrf_enforced` for connector URLs. Most
+   `backend/onyx/server/security/models.py:outbound_ssrf_params` for LLM-initiated and
+   admin-endpoint paths, `connectors/outbound_http.py:connector_outbound_params`
+   for connector URLs (the Web connector reads `connector_ssrf_enforced`).
+   A connector checks its configured URL when it is built with
+   `connectors/outbound_http.py:validate_connector_url`. A host that does not
+   resolve passes it (`utils/url.py:HostnameResolutionError` is not a
+   refusal) and fails later, at connect time.
+   Custom tools and the server URLs of model, tracing and web search providers
+   use `backend/onyx/server/security/models.py:configured_server_ssrf_params` instead: strict on
+   multi-tenant, private hosts allowed on self-hosted, link-local always
+   blocked. A provider SDK that cannot take a guarded client (litellm, the
+   tracing SDKs, the voice clients) gets its URL checked on save and test with
+   `validate_provider_base_url`. Most
    callers read the level with the default env fallback; only
    `sandbox_proxy/destination_policy.py` reads it strictly
    ([[#security-settings-strict-read]]). Admin-set identity URLs
@@ -183,7 +360,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    `validate_discovered_endpoints`; env-pinned URLs are trusted.
    `auth/jwt.py:verify_jwt_token` also throttles public-key refetches, because a
    caller can force one. List the current callers with
-   `git grep -l 'ssrf_safe_\|validate_outbound_http_url' backend`.
+   `git grep -l 'ssrf_safe_\|SSRFGuard\|mount_ssrf_guard\|validate_outbound_http_url\|validate_provider_base_url\|connector_http_session\|validate_connector_url' backend`.
 5. `user-auth-secret-signs-many` **`USER_AUTH_SECRET` signs many things.** It
    signs reset and verify tokens, OAuth state, the SSO workspace token,
    anonymous-user JWTs and the DNS proof for SSO domains
@@ -220,9 +397,47 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    (`onyx/auth/users.py:UserManager._hold_sso_provider`). A delete then waits for
    in-flight logins and removes their links too, and a login whose provider is
    gone fails before it writes. A new link write path that skips the lock lets
-   links survive a delete. The admin API refuses to disable or delete the last
-   enabled provider while password login is off
-   (`server/manage/sso/api.py:_reject_removing_last_sign_in`).
+   links survive a delete. The admin API refuses to disable the last enabled
+   provider while password login is off
+   (`server/manage/sso/api.py:_reject_disabling_last_sign_in`), refuses a
+   disable that leaves no admin who can sign in
+   (`server/manage/sso/api.py:_reject_stranding_every_admin`), and refuses to
+   delete a provider that is enabled
+   (`server/manage/sso/api.py:delete_sso_provider_endpoint`). Creating the
+   first provider arms a KV flag. The first admin sign-in through any provider
+   then turns password login off, unless an admin set it first
+   (`server/security/store.py:apply_default_password_lockdown`). Every
+   provider-backed login path calls
+   `onyx/auth/users.py:apply_default_password_lockdown_on_sso_login`; a new
+   path that skips it never applies the default. Env-credential Google login
+   (`OAUTH_ENABLED`, `/auth/oauth`) has no provider and does not call it. A
+   failed first create disarms the flag
+   (`server/manage/sso/api.py:create_sso_provider_endpoint`). An admin save
+   that turns password login off needs an enabled provider, and the admin who
+   saves must have a link to one (`server/security/store.py:apply_patch`).
+   A provider turn-off must not lock out the admin who makes it
+   (`server/manage/sso/api.py:_reject_stranding_yourself`). These rules read
+   `user_sign_in_method` (`onyx/db/sign_in_methods.py`), which has one row
+   for each way that a user signed in: a PASSWORD that the user knows, each
+   SSO provider (a foreign key to `sso_provider`; also SAML, which writes no
+   `oauth_account` row; an `oauth_account` row points at its SSO row and
+   goes with it), an
+   EMAIL_LINK and a JWT. Each sign-in path writes its row. A password counts
+   as a way in when password login is on and the user has a PASSWORD row: a
+   provider link does not take a password away, and an account that a
+   provider, a JWT or SAML created has a random one and no row. An admin
+   lists a user's methods and removes a password or a provider, but not the
+   last way in (`server/features/sign_in_methods/api.py`). An emailed link
+   and a JWT are workspace settings: listed, not removable, and not a way in
+   for these rules. The workspace
+   email domain list governs sign-up and password sign-in
+   (`onyx/auth/users.py:email_passes_workspace_domains`), not a sign-in
+   through an SSO provider, which uses the provider's own list. A save cannot
+   put a list in force that leaves out an acting admin who signs in with a
+   password
+   (`backend/onyx/server/security/store.py:_assert_email_domains_keep_acting_admin`). The page first
+   shows the users who have only a password
+   (`backend/onyx/server/security/api.py:get_password_login_handoff_endpoint`).
 9. `sso-claim-windows-default-off` **Relinking and renamed-account claims stay
    closed unless an admin opens them.** A web-login user who already has a
    link, or who was renamed, cannot be claimed by an SSO login. The security
@@ -247,14 +462,16 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
     writes the user, and `_invalidate_license_cache_after_seat_change` after a
     seat change ([[billing#seat-lock-before-write]],
     [[billing#two-seat-counts]]).
-13. `logout-clears-craft-storage` **Logout clears Craft and chat panel
+13. `logout-clears-craft-storage` **Logout clears chat panel and old Craft
     browser storage by prefix.** `web/src/lib/users/svc.ts:logout` removes
     every `sessionStorage` key that starts with `onyx:craft:`,
     `onyx:draft:craft:` or `onyx:chat:output-panel:v1:` (the chat's right panel
-    width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`) and
-    clears the Craft thumbnail cache. New Craft browser storage must use the
-    `onyx:craft:` prefix, or it survives logout ([[craft-frontend]],
-    [[chat-frontend]]).
+    width, `web/src/lib/chat/rightPanel.ts:CHAT_PANEL_STORAGE_PREFIX`),
+    every `localStorage` key that starts with `onyx:draft:chat:` (the chat
+    composer's drafts) and the tab's `onyx:unseen-runs:v1` (the sidebar's unseen runs,
+    `web/src/lib/chat/runStatus.ts`). The Craft prefixes clear data that older
+    versions saved. New per-user browser storage needs a prefix in that list, or
+    it survives logout ([[chat-frontend]]).
 
 ---
 
@@ -298,7 +515,7 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
   `request.state.token_scopes` and follow
   [[authorization#scoped-pat-fails-closed]].
 - `new-security-setting` **Add a security setting.** Copy `allow_renamed_account_claim` through
-  `server/security/models.py` and `server/security/store.py`; list the current
+  `backend/onyx/server/security/models.py` and `backend/onyx/server/security/store.py`; list the current
   settings in `SecuritySettings`. Read it with `allow_fallback=False` when it
   decides access ([[#security-settings-strict-read]]). The Security & Hardening
   page also edits workspace `Settings` fields (`invite_only_enabled`,

@@ -3,7 +3,7 @@ concurrency:
   # Pushes to main share a group and queue: one run in progress and the
   # newest one pending, so a burst of merges runs at most twice and every
   # run finishes (cancelling would starve main while merges keep landing).
-  group: Run-Integration-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || (github.event_name == 'push' && github.ref) || github.run_id }}
+  group: Run-Integration-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 on:
@@ -18,14 +18,16 @@ on:
   push:
     paths-ignore:
       - "documentation/**"
-    # A push to main runs the full EE + MIT matrix after each merge.
+    # A push to main runs the full matrix after each merge, except the
+    # daily-only suites.
     branches:
       - main
     tags:
       - "v*.*.*"
   schedule:
     # Daily run of the suites that PRs skip unless related code changes (the
-    # reindex port suite). 11:00 UTC is 3 AM PST / 4 AM PDT.
+    # reindex port suite), and of the daily-only suites. 11:00 UTC is 3 AM PST
+    # / 4 AM PDT.
     - cron: "0 11 * * *"
   workflow_dispatch:
 
@@ -33,9 +35,13 @@ permissions:
   contents: read
 
 env:
+  # Some downloads from GitHub run at less than 0.5 MB/s and use up the time
+  # limit of the job. Git stops such a download after 20 seconds, and
+  # actions/checkout tries again. The usual speed is more than 20 MB/s.
+  GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+  GIT_HTTP_LOW_SPEED_TIME: "20"
+
   # Test Environment Variables
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
   SLACK_BOT_TOKEN_TEST_SPACE: ${{ secrets.SLACK_BOT_TOKEN_TEST_SPACE }}
   CONFLUENCE_TEST_SPACE_URL: ${{ vars.CONFLUENCE_TEST_SPACE_URL }}
@@ -52,13 +58,21 @@ env:
   PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD: ${{ secrets.PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD }}
   PERM_SYNC_SHAREPOINT_DIRECTORY_ID: ${{ secrets.PERM_SYNC_SHAREPOINT_DIRECTORY_ID }}
   EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-  GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN }}
-  GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC }}
-  GITHUB_ADMIN_EMAIL: ${{ secrets.ONYX_GITHUB_ADMIN_EMAIL }}
-  GITHUB_TEST_USER_1_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_1_EMAIL }}
-  GITHUB_TEST_USER_2_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_2_EMAIL }}
+  ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN }}
+  ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC }}
+  ONYX_GITHUB_ADMIN_EMAIL: ${{ secrets.ONYX_GITHUB_ADMIN_EMAIL }}
+  ONYX_GITHUB_TEST_USER_1_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_1_EMAIL }}
+  ONYX_GITHUB_TEST_USER_2_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_2_EMAIL }}
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     # Decides whether the integration test matrix runs. On pull_request
     # we use paths-filter; on push (main, tags) we default to `true` so
@@ -70,23 +84,16 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read # Download test durations from the last main run.
     outputs:
       # A draft PR, or a PR with an open, ready child PR, skips the suite (see
       # .github/actions/stack-position). The path filters of a stacked tip
       # see every change in its stack.
       skip_reason: ${{ steps.stack.outputs.skip_reason }}
-      integration: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
-      gateway: ${{ steps.filter.outputs.gateway || 'true' }}
-      # Live connector suites that this run skips. See the "Pick live connector
-      # suites" step.
-      skipped_connector_suites: ${{ steps.connectors.outputs.skipped }}
-      # The reindex port suite is slow (each test waits for a full re-embed and
-      # swap). PRs run it only for related changes, and main runs skip it; the
-      # daily run and tag runs always include it.
-      reindex_port: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+      integration: ${{ steps.run.outputs.integration }}
+      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
     steps:
       - name: Checkout code
-        if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
@@ -135,7 +142,8 @@ jobs:
               - 'backend/tests/integration/tests/gateway_clients/**'
             # The live connector suites call real third-party APIs, so they are
             # slow and share rate limits across all CI runs. PRs run each one
-            # only for related changes. Main and tag runs include all of them.
+            # only for related changes. Main runs leave out the slowest ones (see
+            # the "Pick live connector suites" step).
             connector_shared: &connector_shared
               - 'backend/onyx/connectors/*.py'
               - 'backend/onyx/connectors/capability_checks/**'
@@ -159,17 +167,13 @@ jobs:
               - 'backend/onyx/connectors/azure_datalake/**'
               - 'backend/ee/onyx/external_permissions/azure_datalake/**'
               - 'backend/tests/integration/connector_job_tests/azure_datalake/**'
+            # This suite changes one live repository, so only one job at a time
+            # can run it (see the job's concurrency group). Shared connector
+            # changes run it after the merge.
             github:
-              - *connector_shared
               - 'backend/onyx/connectors/github/**'
               - 'backend/ee/onyx/external_permissions/github/**'
               - 'backend/tests/integration/connector_job_tests/github/**'
-            google:
-              - *connector_shared
-              - 'backend/onyx/connectors/google_drive/**'
-              - 'backend/onyx/connectors/google_utils/**'
-              - 'backend/ee/onyx/external_permissions/google_drive/**'
-              - 'backend/tests/integration/connector_job_tests/google/**'
             jira:
               - *connector_shared
               - 'backend/onyx/connectors/jira/**'
@@ -214,10 +218,16 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           FILTER_OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
+          IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           skipped=""
+          # These suites are the slowest jobs of a main run.
+          # The daily run and tag runs always include them.
+          if [[ "$IS_MAIN_PUSH" == "true" ]]; then
+            skipped="azure_datalake onedrive"
+          fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            for suite in azure_datalake github google jira onedrive sharepoint slack; do
+            for suite in azure_datalake github jira onedrive sharepoint slack; do
               if [[ "$(jq -r --arg suite "$suite" '.[$suite] // "false"' <<< "$FILTER_OUTPUTS")" != "true" ]]; then
                 skipped="$skipped $suite"
               fi
@@ -225,96 +235,162 @@ jobs:
           fi
           echo "skipped=${skipped# }" >> "$GITHUB_OUTPUT"
 
-  discover-test-dirs:
-    # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    outputs:
-      test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
-      editions: ${{ steps.set-editions.outputs.editions }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
+      - name: Decide whether the suite runs
+        id: run
+        env:
+          INTEGRATION: ${{ github.event_name != 'pull_request' && 'true' || steps.stack.outputs.skip_reason != '' && 'false' || (steps.filter.outputs.integration == 'true' || steps.backend_src.outputs.backend == 'true') && 'true' || 'false' }}
+          # The reindex port suite is slow (each test waits for a full
+          # re-embed and swap). PRs run it only for related changes, and main
+          # runs skip it; the daily run and tag runs always include it.
+          REINDEX_PORT: ${{ github.event_name == 'pull_request' && steps.filter.outputs.reindex_port || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'false' || 'true' }}
+        run: |
+          echo "integration=$INTEGRATION" >> "$GITHUB_OUTPUT"
+          echo "reindex_port=$REINDEX_PORT" >> "$GITHUB_OUTPUT"
 
       - name: Discover test directories
+        if: steps.run.outputs.integration == 'true'
         id: set-matrix
         env:
-          GATEWAY_CHANGED: ${{ needs.changes.outputs.gateway }}
-          SKIPPED_CONNECTOR_SUITES: ${{ needs.changes.outputs.skipped_connector_suites }}
-          REINDEX_PORT_CHANGED: ${{ needs.changes.outputs.reindex_port }}
+          GATEWAY_CHANGED: ${{ steps.filter.outputs.gateway || 'true' }}
+          SKIPPED_CONNECTOR_SUITES: ${{ steps.connectors.outputs.skipped }}
+          REINDEX_PORT_CHANGED: ${{ steps.run.outputs.reindex_port }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           # Find all leaf-level directories in both test directories.
-          # ``craft`` excluded: needs sandbox infra this lane doesn't set up;
-          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "craft" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
+          tests_dirs=$(find backend/tests/integration/tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec basename {} \; | sort)
           if [[ "$GATEWAY_CHANGED" == "true" ]]; then
             tests_dirs="$tests_dirs gateway_clients"
           fi
           if [[ "$REINDEX_PORT_CHANGED" == "true" ]]; then
             tests_dirs="$tests_dirs reindex_port"
           fi
+          # The Drive suite creates and deletes a shared drive in the live test
+          # Workspace, and the Zendesk suite indexes the live test account, so
+          # they run once a day, not on every PR and merge.
+          daily_connector_dirs="google zendesk"
           connector_dirs=""
           for dir in $(find backend/tests/integration/connector_job_tests -mindepth 1 -maxdepth 1 -type d ! -name "__pycache__" -exec basename {} \; | sort); do
-            if [[ " $SKIPPED_CONNECTOR_SUITES " != *" $dir "* ]]; then
+            if [[ " $SKIPPED_CONNECTOR_SUITES $daily_connector_dirs " != *" $dir "* ]]; then
               connector_dirs="$connector_dirs $dir"
             fi
           done
           # The chat suites run a second time with code mode on, where the model
-          # calls most tools from `execute_code` programs.
-          code_mode_dirs="chat llm_workflows streaming_endpoints tools"
+          # calls most tools from code mode programs.
+          code_mode_dirs="chat llm_workflows skills streaming_endpoints tools"
           # The daily run covers only the suites that PRs skip by default.
           if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
             tests_dirs="reindex_port"
-            connector_dirs=""
+            connector_dirs="$daily_connector_dirs azure_datalake onedrive"
             code_mode_dirs=""
           fi
 
-          # These suites would outlast the slowest connector suite in one job,
-          # so pytest-split runs each one across this many jobs. It balances
-          # the jobs with backend/tests/integration/.test_durations; refresh
-          # that file with `pytest --store-durations` after a suite changes.
-          declare -A splits=([usergroup]=2 [connector]=2 [indexing]=2 [permissions_membership]=2 [reindex_port]=3 [skills]=3 [llm_provider]=2 [query_history]=2)
+          # These suites need their own job setup, so each runs alone:
+          # indexing starts the mock services, cli needs the CLI binary, and
+          # gateway_clients runs its own api_server.
+          solo_dirs="indexing cli gateway_clients reindex_port"
+          # Only the gateway client suite calls real LLM providers; the others
+          # use the mock LLM server. Its job gets the provider keys and runs
+          # with its own api_server.
+          real_llm_dirs="gateway_clients"
+          declare -A splits=([indexing]=3 [reindex_port]=4)
+          # The other suites run as one pool, and the code mode suites as a
+          # second pool. pytest-split cuts each pool into jobs of equal
+          # duration with backend/tests/integration/.test_durations. A pool
+          # keeps the test order, because many modules share a slow module
+          # fixture. The solo suites in `splits` have no module fixtures, so
+          # they use least_duration, which fills the jobs evenly.
+          pool_jobs=34
+          code_mode_pool_jobs=6
 
-          # Create JSON array with directory info
           all_dirs=""
-          for dir in $tests_dirs; do
-            count=${splits[$dir]:-1}
-            if [ "$count" -eq 1 ]; then
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir\"},"
-              continue
+          # Args: job name, pytest paths, job count, code mode, real LLM
+          # (default false), pytest-split algorithm.
+          add_jobs() {
+            local real_llm="${5:-false}"
+            local algorithm="${6:-duration_based_chunks}"
+            if [ "$3" -eq 1 ]; then
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm},"
+              return
             fi
-            for group in $(seq 1 "$count"); do
-              all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-$group\",\"splits\":$count,\"group\":$group},"
+            for group in $(seq 1 "$3"); do
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"algorithm\":\"$algorithm\",\"code_mode\":$4,\"real_llm\":$real_llm},"
             done
+          }
+
+          pool=""
+          for dir in $tests_dirs; do
+            if [[ " $solo_dirs " == *" $dir "* ]]; then
+              real_llm=false
+              if [[ " $real_llm_dirs " == *" $dir "* ]]; then
+                real_llm=true
+              fi
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm" least_duration
+            else
+              pool="$pool tests/integration/tests/$dir"
+            fi
           done
+          if [ -n "$pool" ]; then
+            add_jobs "tests-pool" "${pool# }" "$pool_jobs" false
+          fi
+          code_mode_pool=""
           for dir in $code_mode_dirs; do
-            all_dirs="$all_dirs{\"path\":\"tests/$dir\",\"name\":\"tests-$dir-code-mode\",\"code_mode\":true},"
+            code_mode_pool="$code_mode_pool tests/integration/tests/$dir"
           done
+          if [ -n "$code_mode_pool" ]; then
+            add_jobs "tests-code-mode" "${code_mode_pool# }" "$code_mode_pool_jobs" true
+          fi
           for dir in $connector_dirs; do
-            all_dirs="$all_dirs{\"path\":\"connector_job_tests/$dir\",\"name\":\"connector-$dir\"},"
+            add_jobs "connector-$dir" "tests/integration/connector_job_tests/$dir" 1 false
           done
 
           # Remove trailing comma and wrap in array
           all_dirs="[${all_dirs%,}]"
           echo "test-dirs=$all_dirs" >> $GITHUB_OUTPUT
 
-      - name: Determine editions to test
-        id: set-editions
+      # pytest-split balances jobs by test duration. Durations come from the
+      # last main run, over the committed .test_durations for tests it did
+      # not run.
+      - name: Find the last main run
+        if: steps.run.outputs.integration == 'true'
+        id: last-main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # On PRs, only run EE tests. On other events, run both EE and MIT.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo 'editions=["ee"]' >> $GITHUB_OUTPUT
-          else
-            echo 'editions=["ee","mit"]' >> $GITHUB_OUTPUT
-          fi
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pr-integration-tests.yml \
+            --branch main --event push --status completed --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty') || run_id=""
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download test durations from the last main run
+        if: steps.run.outputs.integration == 'true' && steps.last-main.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.last-main.outputs.run-id }}
+          github-token: ${{ github.token }}
+          pattern: test-durations-job-*
+          path: main-durations
+
+      - name: Merge test durations
+        if: steps.run.outputs.integration == 'true'
+        run: |
+          shopt -s nullglob
+          # A truncated artifact fails the merge; split by the committed file then.
+          jq -s 'add' backend/tests/integration/.test_durations main-durations/*/test_durations.json > test_durations.json \
+            || cp backend/tests/integration/.test_durations test_durations.json
+          echo "Durations for $(jq length test_durations.json) tests"
+
+      - name: Upload merged test durations
+        if: steps.run.outputs.integration == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-latest
+          path: test_durations.json
+
 
   build-model-server-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -353,8 +429,8 @@ jobs:
           persist-pr-digest: "true"
 
   build-devcontainer-image:
-    needs: changes
-    if: needs.changes.outputs.integration == 'true'
+    # Starts with `changes` instead of after it. A draft PR skips the suite.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       actions: read
       contents: read
@@ -437,19 +513,16 @@ jobs:
           persist-pr-digest: "true"
 
   integration-tests:
-    needs:
-      [
-        discover-test-dirs,
-        build-model-server-image,
-        build-devcontainer-image,
-      ]
+    name: integration-tests (${{ matrix.test-dir.name }})
+    needs: [changes, build-model-server-image, build-devcontainer-image]
+    if: needs.changes.outputs.integration == 'true'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
     runs-on:
       - runs-on
       - runner=4cpu-linux-arm64
-      - ${{ format('run-id={0}-integration-tests-{1}-job-{2}', github.run_id, matrix.edition, strategy['job-index']) }}
+      - ${{ format('run-id={0}-integration-tests-job-{1}', github.run_id, strategy['job-index']) }}
       - extras=ecr-cache
       # The default ~38GB volume is ~50% AMI baseline plus ~15GB of pulled
       # images (devcontainer, model server, services) — it hovers at ~90%,
@@ -458,12 +531,19 @@ jobs:
       - volume=100gb
     # Fits all retry attempts of the test step (3 x 20 min) plus setup and log upload.
     timeout-minutes: 70
+    # The GitHub suite changes the visibility of one live repository, so two
+    # runs at the same time would fail each other. All waiting runs keep their
+    # place: a cancelled one would fail its `required` check. The other jobs do
+    # not wait.
+    concurrency:
+      group: ${{ matrix.test-dir.name == 'connector-github' && 'integration-connector-github' || format('integration-{0}-{1}', github.run_id, strategy['job-index']) }}
+      queue: max
+      cancel-in-progress: false
 
     strategy:
       fail-fast: false
       matrix:
-        test-dir: ${{ fromJson(needs.discover-test-dirs.outputs.test-dirs) }}
-        edition: ${{ fromJson(needs.discover-test-dirs.outputs.editions) }}
+        test-dir: ${{ fromJson(needs.changes.outputs.test-dirs) }}
 
     env:
       CODE_MODE_ENABLED: ${{ matrix.test-dir.code_mode && 'true' || 'false' }}
@@ -480,6 +560,20 @@ jobs:
         with:
           aws-oidc-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
+      # The test container cannot read Secrets Manager (it gets the runner
+      # instance role), so fetch the daily connector suite secrets here with the
+      # OIDC credentials from the step above.
+      - name: Get daily connector suite secrets
+        if: matrix.test-dir.name == 'connector-google' || matrix.test-dir.name == 'connector-zendesk'
+        uses: aws-actions/aws-secretsmanager-get-secrets@a9a7eb4e2f2871d30dc5b892576fde60a2ecc802 # ratchet:aws-actions/aws-secretsmanager-get-secrets@v2
+        with:
+          parse-json-secrets: false
+          secret-ids: |
+            GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_STR, test/google-drive-service-account-json
+            ZENDESK_SUBDOMAIN, test/zendesk-subdomain
+            ZENDESK_EMAIL, test/zendesk-email
+            ZENDESK_TOKEN, test/zendesk-token
+
       - name: Log in to ECR pull-through cache
         uses: ./.github/actions/login-ecr-pullthrough-cache
         with:
@@ -491,9 +585,7 @@ jobs:
         env:
           ECR_CACHE: ${{ env.RUNS_ON_ECR_CACHE }}
           MODEL_SERVER_DIGEST: ${{ needs.build-model-server-image.outputs.digest }}
-          EDITION: ${{ matrix.edition }}
         run: |
-          # Base config shared by both editions
           cat <<EOF > deployment/docker_compose/.env
           COMPOSE_PROFILES=s3-filestore
           AUTH_TYPE=basic
@@ -512,22 +604,10 @@ jobs:
           MCP_SERVER_ALLOW_PRIVATE_NETWORK=true
           MCP_SERVER_ALLOW_LOOPBACK=true
           AUTO_LLM_UPDATE_INTERVAL_SECONDS=10
-          ENABLE_CRAFT=true
-          # Lowered upload/bundle caps so cap-enforcement tests can use
-          # small payloads instead of multi-MiB allocations.
-          BUILD_MAX_UPLOAD_FILE_SIZE_MB=2
-          BUILD_MAX_TOTAL_UPLOAD_SIZE_MB=4
-          BUILD_MAX_UPLOAD_FILES_PER_SESSION=5
+          # Lowered caps so cap-enforcement tests can use small payloads.
           MAX_EMBEDDED_IMAGES_PER_FILE=50
-          USER_LIBRARY_MAX_FILES_PER_UPLOAD=5
-          EOF
-
-          # EE-only config
-          if [ "$EDITION" = "ee" ]; then
-            cat <<EOF >> deployment/docker_compose/.env
           CHECK_TTL_MANAGEMENT_TASK_FREQUENCY_IN_HOURS=0.001
           EOF
-          fi
 
       # NOTE: only `inference_model_server` runs. `indexing_model_server` is the
       # same image with the same routes (INDEXING_ONLY only changes the log
@@ -542,42 +622,61 @@ jobs:
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
           save-cache: ${{ strategy.job-index == 0 }}
 
+      - name: Download test durations
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # ratchet:actions/download-artifact@v4
+        with:
+          name: test-durations-latest
+          path: test_durations_latest
+
       - name: Start Mock Services
-        if: matrix.test-dir.path == 'tests/indexing'
+        if: matrix.test-dir.path == 'tests/integration/tests/indexing'
         run: |
           cd backend/tests/integration/mock_services
           docker compose -f docker-compose.mock-it-services.yml \
             -p mock-it-services-stack up -d
 
       - name: Build CLI binary (for CLI integration tests)
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # zizmor: ignore[cache-poisoning]
         with:
           go-version: "1.27.4"
           cache-dependency-path: "cli/go.sum"
 
       - name: Compile CLI binary
-        if: contains(matrix.test-dir.path, 'tests/cli')
+        if: matrix.test-dir.path == 'tests/integration/tests/cli'
         run: |
           cd cli
           GOARCH=arm64 GOOS=linux go build -o ${{ github.workspace }}/onyx-cli-test .
 
-      - name: Run Integration Tests (${{ matrix.edition }}) for ${{ matrix.test-dir.name }}
+      - name: Run Integration Tests for ${{ matrix.test-dir.name }}
         id: integration-tests
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # ratchet:nick-fields/retry@v4.0.0
+        env:
+          OPENAI_API_KEY: ${{ matrix.test-dir.real_llm && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.test-dir.real_llm && secrets.ANTHROPIC_API_KEY || '' }}
         with:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 10
           command: |
-            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.path }}..."
+            echo "Running integration tests for ${{ matrix.test-dir.name }}..."
 
             # gateway_clients drives real CLI subprocesses, which need a real
             # TCP api_server; run one inside the test container and make every
             # missing prerequisite a hard failure instead of a skip.
             GATEWAY_CLIENTS_STRICT=""
-            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs tests/integration/${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1} --durations-path tests/integration/.test_durations', matrix.test-dir.splits, matrix.test-dir.group) || '' }}"
-            if [ "${{ matrix.test-dir.path }}" = "tests/gateway_clients" ]; then
+            # pytest-split reads and writes one durations file. Jobs other than
+            # code mode replace it with the durations of the tests they ran,
+            # for the next run's split. Code mode reruns the same test ids.
+            cp test_durations_latest/test_durations.json test_durations.json
+            # Keep the equals sign: a separate path argument moves the pytest
+            # rootdir, and backend/pytest.ini no longer loads.
+            DURATIONS="--durations-path=/workspace/test_durations.json"
+            if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
+              DURATIONS="$DURATIONS --store-durations --clean-durations"
+            fi
+            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1} --splitting-algorithm {2}', matrix.test-dir.splits, matrix.test-dir.group, matrix.test-dir.algorithm) || '' }} $DURATIONS"
+            if [ "${{ matrix.test-dir.real_llm }}" = "true" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
             fi
@@ -589,10 +688,10 @@ jobs:
               CLI_VOLUME="$CLI_VOLUME -e ONYX_CLI_BINARY=/usr/local/bin/onyx-cli-test"
             fi
 
+            STATUS=0
             docker run --rm --network onyx_default \
               --name test-runner \
               --env-file deployment/docker_compose/.env \
-              -e CELERY_BEAT_SCHEDULER="${{ startsWith(matrix.test-dir.path, 'connector_job_tests/') && 'tests.integration.common_utils.beat_scheduler:ConnectorTestScheduler' || '' }}" \
               -v ${{ github.workspace }}:/workspace \
               -w /workspace/backend \
               $CLI_VOLUME \
@@ -612,8 +711,8 @@ jobs:
               -e S3_ENDPOINT_URL=http://object-store:8333 \
               -e S3_AWS_ACCESS_KEY_ID=minioadmin \
               -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
-              -e OPENAI_API_KEY=${OPENAI_API_KEY} \
-              -e ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY} \
+              -e OPENAI_API_KEY \
+              -e ANTHROPIC_API_KEY \
               -e GATEWAY_CLIENT_TESTS_REQUIRED=${GATEWAY_CLIENTS_STRICT} \
               -e EXA_API_KEY=${EXA_API_KEY} \
               -e SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN} \
@@ -631,19 +730,31 @@ jobs:
               -e PERM_SYNC_SHAREPOINT_PRIVATE_KEY="${PERM_SYNC_SHAREPOINT_PRIVATE_KEY}" \
               -e PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD=${PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD} \
               -e PERM_SYNC_SHAREPOINT_DIRECTORY_ID=${PERM_SYNC_SHAREPOINT_DIRECTORY_ID} \
-              -e GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN=${GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN} \
-              -e GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC=${GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC} \
-              -e GITHUB_ADMIN_EMAIL=${GITHUB_ADMIN_EMAIL} \
-              -e GITHUB_TEST_USER_1_EMAIL=${GITHUB_TEST_USER_1_EMAIL} \
-              -e GITHUB_TEST_USER_2_EMAIL=${GITHUB_TEST_USER_2_EMAIL} \
+              -e ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN \
+              -e ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC \
+              -e GITHUB_PERMISSION_SYNC_TESTS_REQUIRED=${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && 'true' || '' }} \
+              -e ONYX_GITHUB_ADMIN_EMAIL \
+              -e ONYX_GITHUB_TEST_USER_1_EMAIL \
+              -e ONYX_GITHUB_TEST_USER_2_EMAIL \
+              -e GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_STR \
+              -e ZENDESK_SUBDOMAIN \
+              -e ZENDESK_EMAIL \
+              -e ZENDESK_TOKEN \
               -e TEST_WEB_HOSTNAME=test-runner \
               -e MOCK_CONNECTOR_SERVER_HOST=mock_connector_server \
               -e MOCK_CONNECTOR_SERVER_PORT=8001 \
-              -e RUN_EE_TESTS=${{ matrix.edition == 'ee' && 'true' || 'false' }} \
-              -e ENABLE_CRAFT=true \
+              -e RUN_EE_TESTS=true \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
-              $RUN_CMD
+              $RUN_CMD || STATUS=$?
+            # pytest-split can leave the last groups of a pool empty, and pytest
+            # exits 5 when it collects no tests. Group 1 always has tests unless
+            # the pool collected none, so it still fails.
+            if [ "$STATUS" -eq 5 ] && [ "${{ matrix.test-dir.group || 1 }}" != "1" ]; then
+              echo "No tests in this group."
+              STATUS=0
+            fi
+            exit "$STATUS"
 
       # ------------------------------------------------------------
       - name: Report integration retry pass
@@ -666,8 +777,25 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-all-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          name: docker-all-logs-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/docker-compose.log
+
+      # A file pytest did not rewrite holds old durations; do not upload it.
+      # A separate step also covers a final attempt that hit its timeout.
+      - name: Drop unchanged test durations
+        if: always()
+        run: |
+          if cmp -s test_durations.json test_durations_latest/test_durations.json; then
+            rm test_durations.json
+          fi
+
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-job-${{ matrix.test-dir.name }}
+          path: ${{ github.workspace }}/test_durations.json
+          if-no-files-found: ignore
 
       # The worker and beat logs, only when the tests fail or time out: a job
       # that hits timeout-minutes counts as cancelled, not failed.
@@ -675,16 +803,16 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: worker-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          name: worker-logs-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/backend/log/*.log
           retention-days: 7
           if-no-files-found: ignore
       # ------------------------------------------------------------
 
   onyx-lite-tests:
-    needs: [build-devcontainer-image]
+    needs: [changes, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     permissions:
       id-token: write # Required for OIDC-based AWS credential exchange
       contents: read
@@ -765,7 +893,6 @@ jobs:
               -e FILE_STORE_BACKEND=postgres \
               -e CACHE_BACKEND=postgres \
               -e AUTH_BACKEND=postgres \
-              -e OPENAI_API_KEY=${OPENAI_API_KEY} \
               -e TEST_WEB_HOSTNAME=test-runner \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
@@ -799,18 +926,27 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml -f docker-compose.dev.yml down -v
 
   multitenant-tests:
-    needs: [build-model-server-image, build-devcontainer-image]
+    name: multitenant-tests (${{ matrix.group }}/3)
+    needs: [changes, build-model-server-image, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
-    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on:
       [
         runs-on,
-        runner=8cpu-linux-arm64,
-        "run-id=${{ github.run_id }}-multitenant-tests",
+        runner=4cpu-linux-arm64,
+        "run-id=${{ github.run_id }}-multitenant-tests-${{ matrix.group }}",
         "extras=ecr-cache",
         "volume=100gb",
       ]
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
+    env:
+      # Tenant provisioning saves an OpenAI provider with this key. The tests
+      # chat through the mock LLM server, so no request uses the key.
+      OPENAI_DEFAULT_API_KEY: sk-tenant-provisioning-placeholder
 
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
@@ -846,6 +982,9 @@ jobs:
           compose-services: relational_db opensearch cache object-store inference_model_server
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
 
+      # The playground is off here. Its plan caps are set low, so
+      # test_no_playground_limits goes past them: a cap that wrongly applied
+      # off the playground would refuse.
       - name: Run Multi-Tenant Integration Tests
         env:
           DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
@@ -874,8 +1013,7 @@ jobs:
             -e S3_AWS_ACCESS_KEY_ID=minioadmin \
             -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
             -e S3_FILE_STORE_BUCKET_NAME=onyx-file-store-bucket \
-            -e OPENAI_API_KEY=${OPENAI_API_KEY} \
-            -e OPENAI_DEFAULT_API_KEY=${OPENAI_API_KEY} \
+            -e OPENAI_DEFAULT_API_KEY=${OPENAI_DEFAULT_API_KEY} \
             -e EXA_API_KEY=${EXA_API_KEY} \
             -e SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN} \
             -e SLACK_BOT_TOKEN_TEST_SPACE=${SLACK_BOT_TOKEN_TEST_SPACE} \
@@ -886,9 +1024,60 @@ jobs:
             -e REQUIRE_EMAIL_VERIFICATION=false \
             -e DISABLE_TELEMETRY=true \
             -e DEV_MODE=true \
+            -e USAGE_LIMIT_CONNECTORS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_STORAGE_MB_PLAYGROUND=1 \
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
-              tests/integration/multitenant_tests
+              tests/integration/multitenant_tests \
+              --splits 3 --group ${{ matrix.group }} \
+              --durations-path=tests/integration/.test_durations
+
+      # The same services with the playground on. The data plane reads its
+      # settings at startup, so this is a second pytest run. The tests start
+      # a mock control plane at CONTROL_PLANE_API_BASE_URL. One group runs them.
+      - name: Run Playground Integration Tests
+        if: matrix.group == 1
+        env:
+          DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
+        run: |
+          echo "Running playground integration tests..."
+          docker run --rm --network onyx_default \
+            --name test-runner-playground \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace/backend \
+            -e INTEGRATION_TESTS_MODE=true \
+            -e POSTGRES_HOST=relational_db \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=password \
+            -e DB_READONLY_USER=db_readonly_user \
+            -e DB_READONLY_PASSWORD=password \
+            -e POSTGRES_DB=postgres \
+            -e POSTGRES_USE_NULL_POOL=true \
+            -e OPENSEARCH_HOST=opensearch \
+            -e REDIS_HOST=cache \
+            -e MODEL_SERVER_HOST=inference_model_server \
+            -e INDEXING_MODEL_SERVER_HOST=inference_model_server \
+            -e S3_ENDPOINT_URL=http://object-store:8333 \
+            -e S3_AWS_ACCESS_KEY_ID=minioadmin \
+            -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
+            -e S3_FILE_STORE_BUCKET_NAME=onyx-file-store-bucket \
+            -e OPENAI_DEFAULT_API_KEY=${OPENAI_DEFAULT_API_KEY} \
+            -e TEST_WEB_HOSTNAME=test-runner-playground \
+            -e AUTH_TYPE=cloud \
+            -e MULTI_TENANT=true \
+            -e SKIP_RESET=true \
+            -e REQUIRE_EMAIL_VERIFICATION=false \
+            -e DISABLE_TELEMETRY=true \
+            -e DEV_MODE=true \
+            -e IS_PLAYGROUND=true \
+            -e PLAYGROUND_DAILY_SIGNUP_CAP=1000 \
+            -e DATA_PLANE_SECRET=pg-test-secret \
+            -e EXPECTED_API_KEY=pg-test-key \
+            -e CONTROL_PLANE_API_BASE_URL=http://127.0.0.1:18099 \
+            ${DEVCONTAINER_IMAGE} \
+            uv run --no-sync pytest -v --tb=short -rs \
+              tests/integration/playground_tests
 
       - name: Dump all-container logs (multi-tenant)
         if: always()
@@ -900,7 +1089,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-all-logs-multitenant
+          name: docker-all-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/docker-compose-multitenant.log
 
       # The worker and beat logs, only when the tests fail or time out: a job
@@ -909,7 +1098,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: worker-logs-multitenant
+          name: worker-logs-multitenant-${{ matrix.group }}
           path: ${{ github.workspace }}/backend/log/*.log
           retention-days: 7
           if-no-files-found: ignore
@@ -997,30 +1186,29 @@ jobs:
             -f description="${DESCRIPTION:0:140}" \
             -f target_url="${RUN_URL}"
 
-  notify-slack-on-failure:
+  notify-slack:
     needs: [required]
-    if: failure() && github.event_name == 'schedule'
+    if: "!cancelled() && (github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/main')"
     runs-on: ubuntu-slim
     environment: ci-protected
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Send Slack notification
-        uses: ./.github/actions/slack-notify
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
         with:
+          github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: ${{ github.event_name == 'schedule' && 'Daily integration tests' || 'Integration tests on main' }}
           details: |
-            *The daily reindex port run failed.*
-            Check the linked workflow run for the failed job.
-
             *To reproduce locally:*
-            Start the Onyx services, then run:
+            Start the Onyx services, then run the failed suite, for example:
             `uv run --env-file .vscode/.env pytest backend/tests/integration/tests/reindex_port`
-          title: "🚨 Daily reindex port integration tests failed!"
-          ref-name: ${{ github.ref_name }}

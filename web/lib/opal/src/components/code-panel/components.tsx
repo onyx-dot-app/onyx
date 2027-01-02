@@ -1,15 +1,19 @@
 "use client";
 
 import "@opal/components/code-panel/styles.css";
-import { Hoverable } from "@opal/core";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { Surface, Container } from "@opal/core";
+import { Hoverable } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { Text } from "@opal/components/text/components";
 import { CopyButton } from "@opal/components/buttons/copy-button/components";
-import type { RichStr } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { LineLoader } from "@opal/loaders/line-loader/components";
+import { Tooltip } from "@opal/components/tooltip/components";
+import { ButtonLabel } from "@opal/components/buttons/button/label";
+import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
+import SvgChevronDown from "@opal/icons/chevron-down";
+import SvgChevronUp from "@opal/icons/chevron-up";
+import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 
 /**
  * A line's role. `context` is plain code; `added` and `removed` are diff
@@ -30,6 +34,22 @@ interface CodePanelLine {
 interface CodePanelProps {
   /** The panel's parts, top to bottom: a header, lines, output, a footer. */
   children: React.ReactNode;
+  /**
+   * No border or rounded corners, for a panel that fills a pane of another
+   * frame. @default false
+   */
+  bare?: boolean;
+  /**
+   * `bordered` is a bordered panel with a filled title row. `muted` is a
+   * white card with no border, a plain title row and the code on a tinted
+   * well, for code in answer text. @default "bordered"
+   */
+  variant?: "bordered" | "muted";
+  /**
+   * The code's type: `secondary-mono` (12/16) in a card, `main-ui-mono`
+   * (14/20) for code that stands in answer text. @default "secondary-mono"
+   */
+  codeFont?: "secondary-mono" | "main-ui-mono";
 }
 
 interface CodePanelHeaderProps {
@@ -39,6 +59,8 @@ interface CodePanelHeaderProps {
   rightChildren?: React.ReactNode;
   /** Adds a copy button at the end of the row, which copies this text. */
   copyText?: string;
+  /** An icon before the title. Shown only in a `muted` panel. */
+  icon?: IconFunctionComponent;
 }
 
 interface CodePanelLinesProps {
@@ -48,10 +70,21 @@ interface CodePanelLinesProps {
   /** Shows a `+` / `-` column for diff lines. @default false */
   markers?: boolean;
   /**
-   * Adds a copy button that appears on hover at the top end, which copies
-   * this text. For a panel without a header; a header has its own.
+   * Adds a copy button at the top end, which copies this text. It shows on
+   * hover, and always in a `muted` panel. For a panel without a header; a
+   * header has its own.
    */
   copyText?: string;
+  /**
+   * Grow with the lines instead of scrolling past 24rem, e.g. for code in
+   * answer text, whose page scrolls. @default false
+   */
+  grow?: boolean;
+  /**
+   * Wrap long lines to fit the panel. Off, a long line scrolls sideways.
+   * @default true
+   */
+  wrap?: boolean;
 }
 
 interface CodePanelColumnsProps {
@@ -60,10 +93,20 @@ interface CodePanelColumnsProps {
 }
 
 interface CodePanelOutputProps {
-  /** The output text. */
-  children: string;
+  /** The output text, or styled nodes made with `richNodes()`. */
+  children?: string | RichNodes;
   /** Error output: red text on a red tint. @default false */
   error?: boolean;
+  /**
+   * The output is still awaited: a line shimmer in place of the text.
+   * @default false
+   */
+  loading?: boolean;
+  /**
+   * Keep the newest output in view as it streams in, until the user scrolls
+   * up to read earlier output. @default false
+   */
+  follow?: boolean;
 }
 
 interface CodePanelContentProps {
@@ -77,6 +120,20 @@ interface CodePanelFooterProps {
   rightChildren?: React.ReactNode;
 }
 
+interface CodePanelCopyProps {
+  /** The text the button copies. */
+  copyText: string;
+}
+
+interface CodePanelFoldProps {
+  /** E.g. "Show all" while folded, "Show less" while open. */
+  label: string | RichStr;
+  /** Folded code shows a down chevron; open code an up chevron. */
+  folded: boolean;
+  tooltip?: string;
+  onClick: () => void;
+}
+
 // ---------------------------------------------------------------------------
 // Parts
 // ---------------------------------------------------------------------------
@@ -86,8 +143,27 @@ interface CodePanelFooterProps {
  * numbers and diff markers, output, and a footer. Each part after the first
  * draws a divider above itself.
  */
-function CodePanelRoot({ children }: CodePanelProps) {
-  return <div className="opal-code-panel">{children}</div>;
+const CodePanelVariantContext =
+  createContext<NonNullable<CodePanelProps["variant"]>>("bordered");
+
+function CodePanelRoot({
+  children,
+  bare = false,
+  variant = "bordered",
+  codeFont = "secondary-mono",
+}: CodePanelProps) {
+  return (
+    <CodePanelVariantContext.Provider value={variant}>
+      <div
+        className="opal-code-panel"
+        data-bare={bare || undefined}
+        data-variant={variant}
+        data-code-font={codeFont}
+      >
+        {children}
+      </div>
+    </CodePanelVariantContext.Provider>
+  );
 }
 
 /** The title row: a title, controls, and an optional copy button. */
@@ -95,7 +171,11 @@ function CodePanelHeader({
   title,
   rightChildren,
   copyText,
+  icon: Icon,
 }: CodePanelHeaderProps) {
+  const muted = useContext(CodePanelVariantContext) === "muted";
+  // 20px buttons in a card; 28px in a muted panel, which stands on its own.
+  const controlSize = muted ? "md" : "xs";
   return (
     <div className="opal-code-panel-header">
       <Section
@@ -105,26 +185,55 @@ function CodePanelHeader({
         gap={2}
       >
         <div className="opal-code-panel-title">
-          <Text
-            font="secondary-mono"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
-          >
-            {title}
-          </Text>
+          {muted ? (
+            // The icon's end margin sets the space to the title text.
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              height="fit"
+              gap={0}
+            >
+              {Icon && (
+                <span className="opal-code-panel-title-icon">
+                  <Icon size={16} className="stroke-text-03" />
+                </span>
+              )}
+              <Text
+                as="p"
+                font="main-ui-muted"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
+                {title}
+              </Text>
+            </Section>
+          ) : (
+            <Text
+              as="p"
+              font="secondary-mono"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
+              {title}
+            </Text>
+          )}
         </div>
         {(rightChildren || copyText !== undefined) && (
-          <Section flexDirection="row" width="fit" height="fit" gap={1}>
+          <div
+            className="opal-code-panel-controls"
+            data-control-size={controlSize}
+          >
             {rightChildren}
             {copyText !== undefined && (
               <CopyButton
                 getCopyText={() => copyText}
-                size="2xs"
-                prominence="tertiary"
+                size={controlSize}
+                prominence="internal"
               />
             )}
-          </Section>
+          </div>
         )}
       </Section>
     </div>
@@ -144,10 +253,17 @@ function CodePanelLines({
   lineNumbers = false,
   markers = false,
   copyText,
+  grow = false,
+  wrap = true,
 }: CodePanelLinesProps) {
   const columns = 1 + (lineNumbers ? 1 : 0) + (markers ? 1 : 0);
   const table = (
-    <div className="opal-code-panel-lines">
+    <div
+      dir="ltr"
+      className="opal-code-panel-lines"
+      data-grow={grow || undefined}
+      data-nowrap={!wrap || undefined}
+    >
       <table>
         <tbody>
           {lines.map((line, index) => {
@@ -183,20 +299,45 @@ function CodePanelLines({
     </div>
   );
 
-  if (copyText === undefined) return table;
+  return <Copyable copyText={copyText}>{table}</Copyable>;
+}
+
+/**
+ * The copy button of a well, at its top end. The well is `relative`. In a
+ * `muted` panel the button always shows; in a `bordered` one, on hover.
+ */
+function CodePanelCopy({ copyText }: CodePanelCopyProps) {
+  const muted = useContext(CodePanelVariantContext) === "muted";
+  const button = (
+    <div className="opal-code-panel-copy">
+      <CopyButton
+        getCopyText={() => copyText}
+        size={muted ? "sm" : "2xs"}
+        prominence={muted ? "internal" : "tertiary"}
+      />
+    </div>
+  );
+  return muted ? (
+    button
+  ) : (
+    <Hoverable.Item group="code-panel">{button}</Hoverable.Item>
+  );
+}
+
+/** A well with a copy button at its top end, when it has text to copy. */
+function Copyable({
+  copyText,
+  children,
+}: {
+  copyText: string | undefined;
+  children: React.ReactNode;
+}) {
+  if (copyText === undefined) return children;
   return (
     <Hoverable.Root group="code-panel">
       <div className="opal-code-panel-copyable">
-        {table}
-        <Hoverable.Item group="code-panel">
-          <div className="opal-code-panel-copy">
-            <CopyButton
-              getCopyText={() => copyText}
-              size="2xs"
-              prominence="tertiary"
-            />
-          </div>
-        </Hoverable.Item>
+        {children}
+        <CodePanelCopy copyText={copyText} />
       </div>
     </Hoverable.Root>
   );
@@ -208,16 +349,44 @@ function CodePanelColumns({ children }: CodePanelColumnsProps) {
 }
 
 /** Output under the code, or error output. */
-function CodePanelOutput({ children, error = false }: CodePanelOutputProps) {
+function CodePanelOutput({
+  children,
+  error = false,
+  loading = false,
+  follow = false,
+}: CodePanelOutputProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Whether the view is at the bottom; scrolling up leaves it there.
+  const atBottom = useRef(true);
+  useLayoutEffect(() => {
+    const output = ref.current;
+    if (follow && atBottom.current && output) {
+      output.scrollTop = output.scrollHeight;
+    }
+  }, [children, follow]);
   return (
-    <div className="opal-code-panel-output" data-error={error}>
-      <Text
-        as="p"
-        font="secondary-mono"
-        color={error ? "status-error-05" : "text-03"}
-      >
-        {children}
-      </Text>
+    <div
+      ref={ref}
+      dir="ltr"
+      className="opal-code-panel-output"
+      data-error={error}
+      onScroll={(event) => {
+        const output = event.currentTarget;
+        atBottom.current =
+          output.scrollHeight - output.scrollTop - output.clientHeight < 8;
+      }}
+    >
+      {loading ? (
+        <LineLoader width="2/3" />
+      ) : (
+        <Text
+          as="p"
+          font="secondary-mono"
+          color={error ? "status-error-05" : "text-03"}
+        >
+          {children}
+        </Text>
+      )}
     </div>
   );
 }
@@ -246,6 +415,59 @@ function CodePanelFooter({ title, rightChildren }: CodePanelFooterProps) {
   );
 }
 
+/**
+ * A full-width row that shows the rest of folded code or folds it again: a
+ * medium tertiary control whose chevron sits on the code's start and whose
+ * label starts one indent rail in, as the header's title does.
+ */
+function CodePanelFold({
+  label,
+  folded,
+  tooltip,
+  onClick,
+}: CodePanelFoldProps) {
+  return (
+    <Tooltip tooltip={tooltip} side="top">
+      <Surface
+        type="button"
+        variant="default"
+        prominence="tertiary"
+        onClick={onClick}
+      >
+        <Container
+          type="button"
+          size="md"
+          width="full"
+          justifyContent="start"
+          rounding={2}
+        >
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            width="fit"
+            height="fit"
+            gap={0}
+          >
+            {/* The label starts where the title row's text does. */}
+            <span className="opal-code-panel-fold-icon">
+              {iconWrapper(folded ? SvgChevronDown : SvgChevronUp, "md", true)}
+            </span>
+            <span className="opal-code-panel-fold-label">
+              <ButtonLabel
+                font="secondary-action"
+                disabled={false}
+                responsiveHide={false}
+              >
+                {label}
+              </ButtonLabel>
+            </span>
+          </Section>
+        </Container>
+      </Surface>
+    </Tooltip>
+  );
+}
+
 const CodePanel = Object.assign(CodePanelRoot, {
   Header: CodePanelHeader,
   Lines: CodePanelLines,
@@ -253,6 +475,8 @@ const CodePanel = Object.assign(CodePanelRoot, {
   Output: CodePanelOutput,
   Content: CodePanelContent,
   Footer: CodePanelFooter,
+  Copy: CodePanelCopy,
+  Fold: CodePanelFold,
 });
 
 export {
@@ -264,6 +488,8 @@ export {
   type CodePanelOutputProps,
   type CodePanelContentProps,
   type CodePanelFooterProps,
+  type CodePanelCopyProps,
+  type CodePanelFoldProps,
   type CodePanelLine,
   type CodePanelLineKind,
 };

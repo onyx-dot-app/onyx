@@ -23,7 +23,12 @@ from onyx.configs.chat_configs import (
     CHAT_STREAM_BUFFER_MAX_BYTES,
     CHAT_STREAM_BUFFER_TTL_S,
 )
-from onyx.server.query_and_chat.streaming_models import StreamingError, heartbeat_packet
+from onyx.server.query_and_chat.streaming_models import (
+    Packet,
+    ReplayEnd,
+    StreamingError,
+    heartbeat_packet,
+)
 from onyx.server.utils import get_json_line
 from onyx.utils.fleet_query_telemetry import QueryObservation
 from onyx.utils.logger import setup_logger
@@ -41,6 +46,9 @@ class StreamBufferMeta(BaseModel):
     chunk_count: int = 0
     done: bool = False
     truncated: bool = False
+    # The chunk count when a stream that continues a suspended response has
+    # written its replay of the saved output (through `ReplayEnd`).
+    replay_end: int | None = None
 
 
 class StreamChunkRead(BaseModel):
@@ -52,6 +60,7 @@ class StreamChunkRead(BaseModel):
     chunk_count: int
     done: bool
     gap: bool
+    replay_end: int | None = None
 
 
 def _chunk_key(chat_session_id: UUID, stream_id: int, chunk_n: int) -> str:
@@ -96,6 +105,7 @@ class StreamBufferWriter:
         self._pending: list[str] = []
         self._pending_bytes = 0
         self._compressed_total = 0
+        self._replay_ends = False
 
     @property
     def stream_id(self) -> int:
@@ -133,37 +143,45 @@ class StreamBufferWriter:
         if self._meta.truncated:
             self.mark_truncated()
             return
-        if not self._pending:
+        if not self._pending and not self._replay_ends:
             return
         if self._session_ended is not None and self._session_ended():
             self._pending = []
             self._pending_bytes = 0
             self.mark_done()
             return
-        payload = zlib.compress("".join(self._pending).encode("utf-8"))
+        payload = (
+            zlib.compress("".join(self._pending).encode("utf-8"))
+            if self._pending
+            else None
+        )
         self._pending = []
         self._pending_bytes = 0
         try:
-            if self._compressed_total + len(payload) > CHAT_STREAM_BUFFER_MAX_BYTES:
-                self._meta.truncated = True
-                self._write_meta(CHAT_STREAM_BUFFER_TTL_S)
-                logger.warning(
-                    "stream buffer for session %s stream %d exceeded %d bytes; "
-                    "marking truncated",
-                    self._chat_session_id,
-                    self._stream_id,
-                    CHAT_STREAM_BUFFER_MAX_BYTES,
+            if payload is not None:
+                if self._compressed_total + len(payload) > CHAT_STREAM_BUFFER_MAX_BYTES:
+                    self._meta.truncated = True
+                    self._write_meta(CHAT_STREAM_BUFFER_TTL_S)
+                    logger.warning(
+                        "stream buffer for session %s stream %d exceeded %d bytes; "
+                        "marking truncated",
+                        self._chat_session_id,
+                        self._stream_id,
+                        CHAT_STREAM_BUFFER_MAX_BYTES,
+                    )
+                    return
+                self._cache.set(
+                    _chunk_key(
+                        self._chat_session_id, self._stream_id, self._meta.chunk_count
+                    ),
+                    payload,
+                    ex=CHAT_STREAM_BUFFER_TTL_S,
                 )
-                return
-            self._cache.set(
-                _chunk_key(
-                    self._chat_session_id, self._stream_id, self._meta.chunk_count
-                ),
-                payload,
-                ex=CHAT_STREAM_BUFFER_TTL_S,
-            )
-            self._compressed_total += len(payload)
-            self._meta.chunk_count += 1
+                self._compressed_total += len(payload)
+                self._meta.chunk_count += 1
+            if self._replay_ends:
+                self._meta.replay_end = self._meta.chunk_count
+                self._replay_ends = False
             self._write_meta(CHAT_STREAM_BUFFER_TTL_S)
         except Exception:
             logger.exception(
@@ -181,6 +199,17 @@ class StreamBufferWriter:
                     self._chat_session_id,
                     self._stream_id,
                 )
+
+    def end_replay(self, line: str) -> None:
+        """Append the `ReplayEnd` line, end its chunk and record that chunk as
+        the end of the replay in the same metadata write, so a reader that gets
+        the chunk also gets the end of the replay."""
+        if self._meta.truncated or self._meta.done:
+            return
+        self._pending.append(line)
+        self._pending_bytes += len(line)
+        self._replay_ends = True
+        self.flush()
 
     def mark_truncated(self) -> None:
         """Require persisted-history fallback when stream delivery loses data."""
@@ -255,11 +284,14 @@ def read_stream_chunks(
     stream_id: int,
     cursor: int,
     max_chunks: int | None = None,
+    stop_at_replay_end: bool = False,
 ) -> StreamChunkRead | None:
     """Read buffered stream blocks from ``cursor``. Returns None when no buffer
     exists for the stream (never started, or fully expired). ``max_chunks`` bounds
     memory per call — a capped read may return ``done=True`` with chunks still
-    pending, so callers must re-read until ``blocks`` comes back empty."""
+    pending, so callers must re-read until ``blocks`` comes back empty.
+    ``stop_at_replay_end`` ends a read that starts in the replay of a
+    continued response at the end of that replay."""
     meta_raw = cache.get(_meta_key(chat_session_id, stream_id))
     if meta_raw is None:
         return None
@@ -278,7 +310,14 @@ def read_stream_chunks(
     blocks: list[str] = []
     chunk_n = cursor
     gap = meta.truncated
-    while chunk_n < meta.chunk_count:
+    end = (
+        meta.replay_end
+        if stop_at_replay_end
+        and meta.replay_end is not None
+        and cursor < meta.replay_end
+        else meta.chunk_count
+    )
+    while chunk_n < end:
         if max_chunks is not None and len(blocks) >= max_chunks:
             break
         raw = cache.get(_chunk_key(chat_session_id, stream_id, chunk_n))
@@ -304,6 +343,7 @@ def read_stream_chunks(
         chunk_count=meta.chunk_count,
         done=meta.done,
         gap=gap,
+        replay_end=meta.replay_end,
     )
 
 
@@ -363,7 +403,8 @@ class ChatDelivery:
         self.reader = ChatStream()
         self.finished: Future[None] = Future()
         self._buffer = buffer
-        self._pending_replay: list[str] = []
+        # Each line with whether it ends a replayed response's saved output.
+        self._pending_replay: list[tuple[str, bool]] = []
         self._pending_replay_bytes = 0
         self._finished = threading.Event()
         self._closing = False
@@ -402,7 +443,9 @@ class ChatDelivery:
                 self._pending_replay.clear()
                 self._pending_replay_bytes = 0
                 return
-            self._pending_replay.append(line)
+            self._pending_replay.append(
+                (line, isinstance(item, Packet) and isinstance(item.obj, ReplayEnd))
+            )
             self._pending_replay_bytes = pending_bytes
             flush_replay = pending_bytes >= _FLUSH_THRESHOLD_BYTES
         # Control publishers must not wait for cache I/O.
@@ -464,10 +507,13 @@ class ChatDelivery:
         buffer = self._buffer
         try:
             if buffer is not None:
-                for line in lines:
+                for line, ends_replay in lines:
                     if self._replay_unavailable.is_set():
                         break
-                    buffer.append_line(line)
+                    if ends_replay:
+                        buffer.end_replay(line)
+                    else:
+                        buffer.append_line(line)
                 if self._replay_unavailable.is_set() and not buffer.truncated:
                     buffer.mark_truncated()
                 buffer.flush()

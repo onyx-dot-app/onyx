@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { parseCsv, SPREADSHEET_PREVIEW_LIMITS } from "@/lib/csv";
 import type { SpreadsheetSheet } from "@/lib/types";
 
@@ -98,8 +98,6 @@ export function SpreadsheetPreview({ sheets }: SpreadsheetPreviewProps) {
                         </Text>
                       </td>
                     ))}
-                    {/* One empty cell spans the columns that a short row
-                        lacks; it holds no data to announce */}
                     {row.length < parsed.columns && (
                       <td
                         aria-hidden

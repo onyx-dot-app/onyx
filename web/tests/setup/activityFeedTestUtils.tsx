@@ -600,8 +600,6 @@ export function restoreFetch() {
   originalFetch = undefined;
 }
 
-// ── DOM helpers ────────────────────────────────────────────────────────────
-
 /** The panel's cards in DOM order, by `data-run-key`. */
 export function cardKeys(root: ParentNode = document): string[] {
   return Array.from(

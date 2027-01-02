@@ -7,7 +7,6 @@ import { SvgUserSync } from "@opal/icons";
 import { useScimToken } from "@/hooks/useScimToken";
 import { Text, useCreateModal } from "@opal/components";
 import { SettingsLayouts, toast } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 
 import type {
@@ -18,13 +17,9 @@ import { generateScimToken } from "@/views/admin/ScimPage/svc";
 import ScimSyncCard from "@/views/admin/ScimPage/ScimSyncCard";
 import ScimModal from "@/views/admin/ScimPage/ScimModal";
 
-// ---------------------------------------------------------------------------
-// SCIM Content
-// ---------------------------------------------------------------------------
-
 function ScimContent() {
   const t = useTranslations("admin.scim");
-  const { data: token, error: tokenError, isLoading, mutate } = useScimToken();
+  const { data: token, error: tokenError, mutate } = useScimToken();
 
   const modal = useCreateModal();
 
@@ -34,10 +29,6 @@ function ScimContent() {
   const hasToken = !!token;
   const isConnected = hasToken && token.last_used_at !== null;
 
-  if (isLoading) {
-    return <PageLoader />;
-  }
-
   if (tokenError) {
     return (
       <Text as="p" color="text-03">
@@ -45,10 +36,6 @@ function ScimContent() {
       </Text>
     );
   }
-
-  // -----------------------------------------------------------------------
-  // Handlers
-  // -----------------------------------------------------------------------
 
   function openModal(view: ScimModalView) {
     setModalView(view);
@@ -86,10 +73,6 @@ function ScimContent() {
     }
   }
 
-  // -----------------------------------------------------------------------
-  // Render
-  // -----------------------------------------------------------------------
-
   return (
     <>
       <ScimSyncCard
@@ -116,15 +99,12 @@ function ScimContent() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function ScimPage() {
   const t = useTranslations("admin.scim");
+  const { isLoading } = useScimToken();
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={SvgUserSync}
         title={t("header.title")}

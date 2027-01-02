@@ -124,6 +124,14 @@ class CacheBackend(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def decr(self, key: str) -> int:
+        """Atomically subtract 1 from an integer counter and return the new count.
+
+        A missing or expired key counts from 0. The key keeps its TTL.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def delete(self, key: str) -> None:
         raise NotImplementedError
 
@@ -138,6 +146,25 @@ class CacheBackend(abc.ABC):
 
         Concurrent writers can add keys during deletion. Callers must stop or
         fence writers before using this operation for teardown.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def delete_all_keys(self) -> None:
+        """Delete every entry in this backend's namespace (its tenant).
+
+        Concurrent writers can add entries during deletion. Callers must stop
+        or fence writers before using this operation for teardown.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_keys(self) -> int:
+        """Number of unexpired entries in this backend's namespace (its tenant).
+
+        Zero means the namespace is empty; other values differ by backend (Redis
+        counts keys and can count a key twice, PostgreSQL counts rows, one per
+        set member). Redis walks its whole keyspace to answer.
         """
         raise NotImplementedError
 
@@ -177,6 +204,28 @@ class CacheBackend(abc.ABC):
     @abc.abstractmethod
     def set_members(self, key: str, *, limit: int) -> list[bytes]:
         """Read at most limit members without removing them. Ordering is unspecified."""
+        raise NotImplementedError
+
+    # -- expiring sets -----------------------------------------------------
+
+    @abc.abstractmethod
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        """Add or renew a member with its own TTL. Past cap, the members that
+        expire first go first. The key itself expires with its newest member.
+
+        Use a key with expiring_set_* methods only. Redis stores the set under
+        the key itself, so other methods on the same key fail or mix data.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        """Unexpired members, newest first, at most limit."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        """Remove the members. A member that is not in the set is ignored."""
         raise NotImplementedError
 
     # -- TTL ---------------------------------------------------------------

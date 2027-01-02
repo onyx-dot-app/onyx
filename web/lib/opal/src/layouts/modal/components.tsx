@@ -3,17 +3,18 @@
 import React from "react";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
-import { Button, Modal, Text } from "@opal/components";
+import { Button, Modal, Text, type TextColor } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
+import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+type ModalBodyProps = React.ComponentProps<typeof Modal.Body>;
 
-interface ConfirmationModalProps {
+type ConfirmationModalProps = {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
   color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
 
@@ -22,6 +23,9 @@ interface ConfirmationModalProps {
 
   /** The confirm action, rendered in the footer after Cancel unless `hideCancel`. */
   submit: React.ReactNode;
+
+  /** Label for the Cancel button. Defaults to the translated "Cancel". */
+  cancelLabel?: string | RichStr;
 
   hideCancel?: boolean;
 
@@ -34,11 +38,16 @@ interface ConfirmationModalProps {
 
   /** Gray body background separating it from the header and footer. */
   twoTone?: boolean;
-}
 
-// ---------------------------------------------------------------------------
-// ConfirmationModalLayout
-// ---------------------------------------------------------------------------
+  /**
+   * The body's padding. Set `2` with `gap={0}` for a body built from the
+   * input layouts (`InputPadder`, a borderless `Card`). @default 4
+   */
+  padding?: ModalBodyProps["padding"];
+
+  /** The space between the body's children. @default 4 */
+  gap?: ModalBodyProps["gap"];
+};
 
 /**
  * Prebuilt small confirm dialog on `Modal`: icon header, body, Cancel plus
@@ -47,16 +56,21 @@ interface ConfirmationModalProps {
  * owner when `onClose` is omitted.
  */
 function ConfirmationModalLayout(props: ConfirmationModalProps) {
+  const strings = useOpalStrings();
   const {
     icon,
     color,
+    titleColor,
     title,
     description,
     children,
     submit,
+    cancelLabel,
     hideCancel,
     onClose: externalOnClose,
     twoTone = true,
+    padding = 4,
+    gap = 4,
   } = props;
   const ownerClose = useModalClose();
   // `onClose={undefined}` (e.g. while busy) means "not closable", so only an
@@ -83,11 +97,12 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
         <Modal.Header
           icon={icon}
           color={color}
+          titleColor={titleColor}
           title={title}
           description={description}
           onClose={canClose ? onClose : undefined}
         />
-        <Modal.Body twoTone={twoTone}>
+        <Modal.Body twoTone={twoTone} padding={padding} gap={gap}>
           {typeof children === "string" ? (
             <Text as="p" color="text-03">
               {children}
@@ -96,10 +111,10 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
             children
           )}
         </Modal.Body>
-        <Modal.Footer>
+        <Modal.Footer wrap>
           {!hideCancel && canClose && (
             <Button prominence="secondary" onClick={onClose}>
-              Cancel
+              {cancelLabel ?? strings.confirmationModalCancel}
             </Button>
           )}
           {submit}

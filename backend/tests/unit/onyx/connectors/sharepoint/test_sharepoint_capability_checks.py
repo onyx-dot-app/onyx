@@ -177,9 +177,6 @@ def test_every_check_waits_for_a_config() -> None:
     gateway.check_token.assert_not_called()
 
 
-# sharepoint_token_auth
-
-
 def test_token_check_reports_a_blank_credential_field() -> None:
     gateway: MagicMock = _gateway()
     gateway.check_token.side_effect = MicrosoftAuthError(MISSING_CREDENTIAL_CODE, "")
@@ -196,9 +193,6 @@ def test_token_check_reports_a_rejected_secret() -> None:
         _run("sharepoint_token_auth", _context(gateway))
 
 
-# sharepoint_content_types
-
-
 def test_both_content_types_off_fails() -> None:
     config: dict[str, Any] = _config(
         include_site_documents=False, include_site_pages=False
@@ -206,9 +200,6 @@ def test_both_content_types_off_fails() -> None:
 
     with pytest.raises(ConnectorValidationError, match="content type"):
         _run("sharepoint_content_types", _context(_gateway(), config))
-
-
-# sharepoint_configured_sites
 
 
 @pytest.mark.parametrize(
@@ -371,9 +362,6 @@ def test_only_the_first_sites_are_probed() -> None:
     assert gateway.get_site_id.call_count == 5
 
 
-# sharepoint_sites_visible
-
-
 def test_an_empty_site_listing_fails() -> None:
     gateway: MagicMock = _gateway()
     gateway.list_site_urls.return_value = SiteUrlListing(site_urls=[], complete=True)
@@ -395,9 +383,6 @@ def test_sites_visible_is_skipped_with_configured_sites() -> None:
         _status("sharepoint_sites_visible", _context(_gateway(), _config()))
         is CapabilityCheckStatus.SKIPPED
     )
-
-
-# sharepoint_configured_libraries
 
 
 def test_folder_check_resolves_the_configured_folder() -> None:
@@ -498,9 +483,6 @@ def test_library_check_is_skipped_without_a_library() -> None:
         _status("sharepoint_configured_libraries", _context(_gateway(), config))
         is CapabilityCheckStatus.SKIPPED
     )
-
-
-# sharepoint_documents_read
 
 
 def test_documents_check_reads_one_file_by_id_and_content() -> None:
@@ -765,9 +747,6 @@ def test_no_library_anywhere_is_skipped() -> None:
 
     with pytest.raises(NothingToCheckError, match="No library"):
         _run("sharepoint_documents_read", _context(gateway, _config()))
-
-
-# sharepoint_site_pages_read
 
 
 def test_pages_check_expands_one_page() -> None:

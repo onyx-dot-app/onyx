@@ -1,6 +1,6 @@
 "use client";
 
-import { useNavigation } from "@opal/navigation";
+import { guardHistoryMoves, useNavigation } from "@opal/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
@@ -18,6 +18,8 @@ export default function useUnsavedChangesGuard({
   const { registerGuard } = useUnsavedChangesNavigation();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const pendingNavigation = useRef<(() => void) | null>(null);
+  // Set by allowUnload: the page saved its changes elsewhere and leaves now.
+  const unloadAllowed = useRef(false);
   const onDiscardRef = useRef(onDiscard);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function useUnsavedChangesGuard({
     if (!isDirty) return;
 
     function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (unloadAllowed.current) return;
       event.preventDefault();
     }
 
@@ -101,15 +104,26 @@ export default function useUnsavedChangesGuard({
       );
     }
 
+    // Back and Forward stay in the document, so no unload or click sees them.
+    const stopHistoryGuard = guardHistoryMoves(requestLeave);
+
     window.addEventListener("beforeunload", warnBeforeUnload);
     document.addEventListener("click", guardInternalLink, true);
     return () => {
       window.removeEventListener("beforeunload", warnBeforeUnload);
       document.removeEventListener("click", guardInternalLink, true);
+      stopHistoryGuard();
     };
   }, [isDirty, requestLeave, navigation]);
 
+  /** Lets the next page unload go without a warning, such as a sign-in
+   * redirect after the page saved a draft. */
+  const allowUnload = useCallback(() => {
+    unloadAllowed.current = true;
+  }, []);
+
   return {
+    allowUnload,
     confirmationOpen,
     requestLeave,
     cancelLeave,

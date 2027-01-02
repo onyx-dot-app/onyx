@@ -13,7 +13,7 @@ import type {
 import { spacingToRem } from "@opal/shared";
 import { ContentAction } from "@opal/layouts";
 import { Card } from "@opal/components/cards/card/components";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { Button, Divider } from "@opal/components";
 import {
   SvgAlertCircle,
@@ -27,13 +27,12 @@ import {
 import { useState } from "react";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface MessageCardBaseProps {
   /** Visual variant controlling background, border, and icon. @default "default" */
   variant?: StatusColor;
+
+  /** `"alert"` makes screen readers announce the message when it shows. */
+  role?: "alert" | "status";
 
   /** Override the default variant icon. */
   icon?: IconFunctionComponent;
@@ -73,6 +72,14 @@ interface MessageCardBaseProps {
    */
   contentPadding?: 0 | 0.5 | 1 | 2;
 
+  /**
+   * Centers the title and `rightChildren` on the row, as `ContentAction`'s
+   * `center` does, e.g. for a one-line card with a button at its end.
+   *
+   * @default false
+   */
+  center?: boolean;
+
   rounding?: Rounding;
 
   /**
@@ -107,10 +114,6 @@ type MessageCardProps = MessageCardBaseProps &
         onClose?: () => void;
       }
   );
-
-// ---------------------------------------------------------------------------
-// Variant config
-// ---------------------------------------------------------------------------
 
 const VARIANT_CONFIG: Record<
   StatusColor,
@@ -152,10 +155,6 @@ const VARIANT_CONFIG: Record<
     color: "status-error-00",
   },
 };
-
-// ---------------------------------------------------------------------------
-// MessageCard
-// ---------------------------------------------------------------------------
 
 /**
  * A styled card for displaying messages, alerts, or status notifications.
@@ -201,17 +200,18 @@ function MessageCard({
   outerPadding = 2,
   innerPadding = 2,
   contentPadding = 0,
+  center = false,
   shadow = "none",
   bottomChildren,
   rightChildren,
   onClose,
   rounding = 4,
+  role,
   ref,
 }: MessageCardProps) {
   const { icon: DefaultIcon, iconClass, color } = VARIANT_CONFIG[variant];
   const Icon = iconOverride ?? DefaultIcon;
   const strings = useOpalStrings();
-  // Falsey content (`condition && <X />`) counts as absent, as it always has.
   const expanded = Boolean(bottomChildren);
   // The last section shown, kept so it can animate out after the caller
   // drops it.
@@ -238,7 +238,12 @@ function MessageCard({
   // stretch behavior the old root class carried, since Card takes no
   // className.
   return (
-    <div className="opal-message-card" ref={ref} data-variant={variant}>
+    <div
+      className="opal-message-card"
+      ref={ref}
+      role={role}
+      data-variant={variant}
+    >
       <Card
         color={color}
         border="solid"
@@ -259,11 +264,10 @@ function MessageCard({
               titleMaxLines={titleMaxLines}
               rightChildren={right}
               padding={contentPadding}
+              center={center}
             />
           </div>
 
-          {/* Fold animates only a change, so a card that mounts with the
-              section does not play the opening on page load. */}
           <Fold open={expanded}>
             <div className="opal-message-card-bottom-content">
               <Divider paddingParallel={3} paddingPerpendicular={0} />

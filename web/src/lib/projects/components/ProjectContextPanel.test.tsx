@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import ProjectContextPanel from "@/lib/projects/components/ProjectContextPanel";
 import { UserFileStatus, type ProjectFile } from "@/lib/projects/types";
 import { ChatFileType } from "@/app/app/types";
@@ -20,7 +20,9 @@ const projectFile: ProjectFile = {
 
 // One object, so the context's arrays keep their identity across renders.
 const mockProjectsContext = {
-  currentProjectDetails: { project: { instructions: "" } },
+  currentProjectDetails: {
+    project: { id: 1, name: "Project", instructions: "" },
+  },
   currentProjectId: 1,
   unlinkFileFromProject: jest.fn(),
   linkFileToProject: jest.fn(),
@@ -38,6 +40,7 @@ jest.mock("@/lib/projects/providers", () => ({
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
+  jest.restoreAllMocks();
 });
 
 test("the panel warns when the project's files exceed its agent's budget", async () => {
@@ -83,3 +86,40 @@ test("without an LLM provider the panel requests no budget and uses the default"
   ).not.toBeInTheDocument();
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+test("switching demo projects waits for the matching project details", () => {
+  const selection = jest.replaceProperty(
+    mockProjectsContext,
+    "currentProjectId",
+    9860000001
+  );
+  jest.replaceProperty(mockProjectsContext, "currentProjectDetails", {
+    project: {
+      id: 9860000001,
+      name: "Launch room",
+      instructions: "Draft notes",
+    },
+  });
+  const { rerender } = render(<ProjectContextPanel hasAnyProvider={false} />);
+  expect(screen.getByText("Launch room")).toBeInTheDocument();
+  selection.replaceValue(9860000002);
+  rerender(<ProjectContextPanel hasAnyProvider={false} />);
+  expect(screen.getByText("Loading project...")).toBeInTheDocument();
+  expect(screen.queryByText("Draft notes")).not.toBeInTheDocument();
+});
+
+test.each([
+  { projectId: 9860000001, canUpload: false },
+  { projectId: 1, canUpload: true },
+])(
+  "the files dialog allows uploads for project $projectId: $canUpload",
+  async ({ projectId, canUpload }) => {
+    const user = setupUser();
+    jest.replaceProperty(mockProjectsContext, "currentProjectId", projectId);
+    render(<ProjectContextPanel hasAnyProvider={false} />);
+    await user.click(screen.getByText("View files"));
+    const dialog = within(await screen.findByRole("dialog"));
+    const addFiles = dialog.queryByRole("button", { name: "Add Files" });
+    expect(Boolean(addFiles)).toBe(canUpload);
+  }
+);

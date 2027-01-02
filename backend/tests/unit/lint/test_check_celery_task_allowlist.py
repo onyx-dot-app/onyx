@@ -106,7 +106,19 @@ def test_new_task_not_on_the_list_is_flagged_with_the_fix() -> None:
 
 def test_app_task_decorator_counts_as_a_task() -> None:
     problems = _problems({_EE_TASK_DIR_PATH: _APP_TASK}, "")
-    assert [p.split(": ", 1)[1][:24] for p in problems] == ["task CHECK_FOR_INDEXING "]
+    assert [p.split(": ", 1)[1][:24] for p in problems] == [
+        "task check_for_indexing ",
+        "task CHECK_FOR_INDEXING ",
+    ]
+
+
+def test_app_task_decorator_is_flagged_with_the_fix() -> None:
+    allowlist = "task CHECK_FOR_INDEXING: Beat check for connectors to index.\n"
+    problems = _problems({_EE_TASK_DIR_PATH: _APP_TASK}, allowlist)
+    assert problems == [
+        f"{_EE_TASK_DIR_PATH}:1: task check_for_indexing uses @celery_app.task. "
+        "Use @shared_task, so the task does not bind to one Celery app."
+    ]
 
 
 def test_task_outside_the_task_directories_is_flagged() -> None:

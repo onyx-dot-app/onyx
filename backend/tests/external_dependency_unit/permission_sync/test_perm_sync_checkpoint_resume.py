@@ -255,7 +255,6 @@ def test_full_refresh_ignores_older_checkpoint(
     with pytest.raises(RuntimeError, match="Stop signal detected"):
         _run(cc_pair.id, crawl)
 
-    # Re-entering a synced access type stamps this to request a full refresh
     cc_pair.perm_sync_pending_since = datetime.now(timezone.utc)
     db_session.commit()
 
@@ -280,7 +279,6 @@ def test_config_change_ignores_older_checkpoint(
     with pytest.raises(RuntimeError, match="Stop signal detected"):
         _run(cc_pair.id, crawl)
 
-    # A new scope makes the old checkpoint's remaining work list wrong
     cc_pair.connector.connector_specific_config = {"shared_drive_urls": "new-drive"}
     db_session.commit()
 

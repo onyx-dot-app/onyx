@@ -31,7 +31,6 @@ class GithubConnectorConfig(ConnectorConfig):
     include_prs: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = True
     include_issues: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
     include_files: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
-    # File document ids contain the branch.
     branch: Annotated[str | None, FieldPolicy(FieldClass.IDENTITY)] = None
 
     @field_validator("repo_owner", mode="before")
@@ -57,7 +56,6 @@ class GithubConnectorConfig(ConnectorConfig):
             raise field_format_error(REPOSITORY_OWNER_ERROR)
         return value
 
-    # A blank value means the default branch, as in the connector.
     @field_validator("branch", mode="before")
     @classmethod
     def _strip_blank_to_none(cls, value: Any) -> Any:

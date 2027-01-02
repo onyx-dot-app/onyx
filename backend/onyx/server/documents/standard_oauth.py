@@ -52,7 +52,6 @@ def _discover_oauth_connectors() -> dict[DocumentSource, type[OAuthConnector]]:
     return _OAUTH_CONNECTORS
 
 
-# Discover OAuth connectors at module load time
 _discover_oauth_connectors()
 
 

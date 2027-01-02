@@ -3,22 +3,13 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
-import { Button, Collapsible, Text, Tooltip } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
-import {
-  SvgCheckSquare,
-  SvgChevronDown,
-  SvgClock,
-  SvgLoader,
-  SvgX,
-} from "@opal/icons";
-import CometEdge from "@/refresh-components/CometEdge";
-import type {
-  ApprovalStatus,
-  ApprovalSubmitDecision,
-} from "@/lib/approvals/types";
-import PayloadView from "@/sections/approvals/PayloadView";
+import { Button, Text, Tooltip } from "@opal/components";
+import RequestCard from "@/sections/approvals/RequestCard";
+import { Section } from "@opal/layouts";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
+import type { RichStr } from "@opal/types";
+import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 
 export interface ApprovalCardAction {
   id: string;
@@ -26,43 +17,90 @@ export interface ApprovalCardAction {
   description?: string;
 }
 
-export interface ApprovalCardProps {
+interface ApprovalCardContentProps {
   /** The actions the request covers; the first names a single-action card. */
   actions: ApprovalCardAction[];
   /** Omitted for a single action, the headline is the action name alone. */
   appName?: string;
-  payload: Record<string, unknown>;
+  /** The request's details, below the action descriptions. */
+  body: React.ReactNode;
+  /** Who asks: a background subagent's or a multi-model answer's name.
+   *  Defaults to Onyx. */
+  requester?: string;
+  /** The header's title. Defaults to "{requester} wants to run {headline}". */
+  title?: string | RichStr;
+  /** What screen readers hear when the card shows, and the folding header's
+   *  name. Defaults to "Approval requested: {headline}". */
+  announcement?: string;
+  /** The first line of the details, e.g. why the request was made. A folded
+   *  card hides it with the details. */
+  subtitle?: string | RichStr;
+  /** A summary in the footer, above the decisions. */
+  footerSummary?: React.ReactNode;
+  /** Replaces "Approve once" for an action with its own verb. */
+  approveLabel?: { button: string | RichStr; ariaLabel: string };
   /** ISO 8601 deadline shown while the request waits. */
   expiresAt?: string | null;
-  /** What "approve for session" covers: a Craft session or a chat. */
-  sessionScope?: "session" | "chat";
-  canApproveForSession?: boolean;
-  status: ApprovalStatus;
   /**
-   * Submits a decision. A rejected promise shows an error next to the
-   * details; the caller reports a decided request through `status`.
+   * What "approve for session" covers: a chat, or the rest of
+   * a VM command, which submits "approve_command".
    */
-  onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
+  sessionScope?: "session" | "chat" | "command";
+  canApproveForSession?: boolean;
 }
 
-/** A pending request shows its details and decisions; a decided one, one line. */
+export type ApprovalCardProps = ApprovalCardContentProps &
+  (
+    | {
+        decisions?: never;
+        /**
+         * Submits a decision. A rejected promise shows an error next to the
+         * details; the caller removes a decided request.
+         */
+        onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
+      }
+    | {
+        /** Buttons in place of the approval decisions, for a request the
+         *  user answers another way: the dismissal first, the primary last. */
+        decisions: React.ReactNode;
+        onDecide?: never;
+      }
+  );
+
+/** A request that waits for a decision: its details and the decisions. */
 export default function ApprovalCard({
-  actions,
-  appName,
-  payload,
+  actions: rawActions,
+  appName: rawAppName,
+  body,
+  subtitle: rawSubtitle,
+  requester: rawRequester,
+  title: rawTitle,
+  announcement,
+  approveLabel,
+  footerSummary,
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
-  status,
+  decisions,
   onDecide,
 }: ApprovalCardProps) {
   const t = useTranslations("common.approvalCard");
   const format = useFormatter();
+  // A request arrives open, as every request card does; a failed decision
+  // opens it again, to show the error.
   const [isOpen, setIsOpen] = useState(true);
+  const deadlineTime = expiresAt
+    ? format.dateTime(new Date(expiresAt), {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : null;
+  const deadline = deadlineTime ? t("deadline", { time: deadlineTime }) : null;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
 
   async function decide(decision: ApprovalSubmitDecision) {
+    if (!onDecide) return;
     setSubmitting(true);
     setError(false);
     try {
@@ -70,13 +108,29 @@ export default function ApprovalCard({
     } catch (cause) {
       console.error("Failed to submit approval decision:", cause);
       setError(true);
-      // Show the error next to the payload the user tried to decide on.
       setIsOpen(true);
     } finally {
       setSubmitting(false);
     }
   }
 
+  // Integrations and tools choose these strings, so they show without bidi
+  // controls; PayloadView strips the payload's.
+  const actions = rawActions.map((item) => ({
+    ...item,
+    name: stripBidiControls(item.name),
+    description:
+      item.description === undefined
+        ? undefined
+        : stripBidiControls(item.description),
+  }));
+  const appName =
+    rawAppName === undefined ? undefined : stripBidiControls(rawAppName);
+  // A plugin hook's reason can be the subtitle.
+  const subtitle =
+    typeof rawSubtitle === "string"
+      ? stripBidiControls(rawSubtitle)
+      : rawSubtitle;
   const action = actions[0];
   const headline =
     actions.length === 1 && action
@@ -87,145 +141,140 @@ export default function ApprovalCard({
           count: actions.length,
           app: appName ?? "",
         });
-  const sessionCopy =
-    sessionScope === "chat" ? "approveChat" : "approveSession";
-  // A decided request leaves a one-line record in the timeline.
-  const record =
-    status === "pending"
-      ? null
-      : t(
-          `record.${
-            status !== "approvedForSession"
-              ? status
-              : sessionScope === "chat"
-                ? "approvedForChat"
-                : "approvedForSession"
-          }`,
-          { headline }
-        );
-
+  const required = announcement ?? t("header.required", { headline });
+  // Every card names who asks the same way; requesters choose their names.
+  const title =
+    rawTitle ??
+    t("title", {
+      requester:
+        rawRequester === undefined
+          ? t("defaultRequester")
+          : stripBidiControls(rawRequester),
+      headline,
+    });
+  const scopeCopy = {
+    session: {
+      decision: "approve_session",
+      button: "approveSession",
+    },
+    chat: {
+      decision: "approve_session",
+      button: "approveChat",
+    },
+    command: {
+      decision: "approve_command",
+      button: "approveCommand",
+    },
+  } as const satisfies Record<
+    NonNullable<ApprovalCardProps["sessionScope"]>,
+    { decision: ApprovalSubmitDecision; button: string }
+  >;
+  const scope = scopeCopy[sessionScope];
+  const sessionCopy = scope.button;
   const single = actions.length === 1;
 
   const details = (
-    // Indented under the header text, past the spinner.
-    <div className="ps-9 pe-3 pb-2">
-      <Section gap={1.5} alignItems="stretch" height="auto">
-        {single
-          ? action?.description && (
-              <Text
-                font="secondary-body"
-                color="text-03"
-                wordWrap="wrap-anywhere"
-              >
-                {action.description}
-              </Text>
-            )
-          : actions.map((item) => (
-              <Text
-                key={item.id}
-                font="secondary-body"
-                color="text-04"
-                wordWrap="wrap-anywhere"
-              >
-                {item.description
-                  ? t("actionWithDescription", {
-                      action: item.name,
-                      description: item.description,
-                    })
-                  : item.name}
-              </Text>
-            ))}
-        <PayloadView payload={payload} />
-        {error && (
-          <Text
-            as="p"
-            role="alert"
-            font="secondary-body"
-            color="status-error-05"
-          >
-            {t("submitError")}
-          </Text>
-        )}
-      </Section>
-    </div>
+    <Section gap={1.5} alignItems="stretch" height="auto">
+      {subtitle && (
+        <Text
+          as="p"
+          dir="auto"
+          font="secondary-body"
+          color="text-03"
+          wordWrap="wrap-anywhere"
+        >
+          {subtitle}
+        </Text>
+      )}
+      {single
+        ? action?.description && (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              wordWrap="wrap-anywhere"
+            >
+              {action.description}
+            </Text>
+          )
+        : actions.map((item) => (
+            <Text
+              key={item.id}
+              font="secondary-body"
+              color="text-04"
+              wordWrap="wrap-anywhere"
+            >
+              {item.description
+                ? t("actionWithDescription", {
+                    action: item.name,
+                    description: item.description,
+                  })
+                : item.name}
+            </Text>
+          ))}
+      {body}
+      {error && (
+        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
+          {t("submitError")}
+        </Text>
+      )}
+    </Section>
   );
 
   return (
-    <div>
-      {/* One live region announces the wait, then the decided record. */}
-      <div role="status" className="sr-only">
-        <Text as="p" font="main-ui-muted" color="text-04">
-          {record !== null ? record : t("header.required", { headline })}
-        </Text>
-      </div>
-      {record !== null ? (
-        <div aria-hidden>
-          <Content
-            font="main-ui-muted"
-            icon={
-              status === "approved" || status === "approvedForSession"
-                ? SvgCheckSquare
-                : status === "rejected" || status === "disabled"
-                  ? SvgX
-                  : SvgClock
-            }
-            title={record}
-          />
-        </div>
-      ) : (
-        <CometEdge active tone="info" speedSeconds={3.6}>
-          <div className="rounded-08 border border-status-info-03 overflow-hidden bg-background-neutral-00">
-            <Collapsible.Root open={isOpen} onOpenChange={setIsOpen}>
-              <Collapsible.Trigger className="flex w-full items-center gap-2 px-3 py-2 text-start transition-colors hover:bg-background-tint-02">
-                <SvgLoader className="size-4 shrink-0 stroke-status-info-05 motion-safe:animate-spin" />
-                <span className="min-w-0 flex-1">
-                  <Text
-                    font="main-ui-muted"
-                    color="text-04"
-                    wordWrap="wrap-anywhere"
-                  >
-                    {t("header.required", { headline })}
-                  </Text>
-                </span>
-                {expiresAt && (
-                  <Text
-                    font="secondary-body"
-                    color="text-03"
-                    wordWrap="whitespace-nowrap"
-                  >
-                    {t("deadline", {
-                      time: format.dateTime(new Date(expiresAt), {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      }),
-                    })}
-                  </Text>
-                )}
-                <SvgChevronDown
-                  className={cn(
-                    "size-4 shrink-0 stroke-text-03 transition-transform duration-150",
-                    !isOpen && "-rotate-90"
-                  )}
-                />
-              </Collapsible.Trigger>
-              <Collapsible.Content>{details}</Collapsible.Content>
-            </Collapsible.Root>
-            <div className="px-3 pb-3 pt-1">
+    <RequestCard
+      title={title}
+      announcement={
+        deadlineTime
+          ? t("header.requiredBy", { headline, time: deadlineTime })
+          : required
+      }
+      headerAside={
+        deadline && (
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {deadline}
+          </Text>
+        )
+      }
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      details={details}
+      footerSummary={footerSummary}
+      footer={
+        <>
+          {onDecide ? (
+            <>
+              <Button
+                variant="danger"
+                prominence="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => void decide("reject")}
+                aria-label={t("reject.ariaLabel")}
+              >
+                {t("reject.button")}
+              </Button>
               <Section
                 flexDirection="row"
                 justifyContent="end"
                 gap={1}
-                wrap
+                width="fit"
                 height="auto"
               >
                 <Button
-                  prominence="primary"
+                  prominence={canApproveForSession ? "secondary" : "primary"}
                   size="sm"
                   disabled={submitting}
                   onClick={() => void decide("approve_once")}
-                  aria-label={t("approveOnce.ariaLabel")}
+                  aria-label={
+                    approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
+                  }
                 >
-                  {t("approveOnce.button")}
+                  {approveLabel?.button ?? t("approveOnce.button")}
                 </Button>
                 {canApproveForSession && (
                   <Tooltip
@@ -233,30 +282,23 @@ export default function ApprovalCard({
                     delayDuration={200}
                   >
                     <Button
-                      prominence="secondary"
+                      prominence="primary"
                       size="sm"
                       disabled={submitting}
-                      onClick={() => void decide("approve_session")}
+                      onClick={() => void decide(scope.decision)}
                       aria-label={t(`${sessionCopy}.tooltip`)}
                     >
                       {t(`${sessionCopy}.button`)}
                     </Button>
                   </Tooltip>
                 )}
-                <Button
-                  prominence="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  onClick={() => void decide("reject")}
-                  aria-label={t("reject.ariaLabel")}
-                >
-                  {t("reject.button")}
-                </Button>
               </Section>
-            </div>
-          </div>
-        </CometEdge>
-      )}
-    </div>
+            </>
+          ) : (
+            decisions
+          )}
+        </>
+      }
+    />
   );
 }

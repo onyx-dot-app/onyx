@@ -29,7 +29,6 @@ def _build_xlsx() -> bytes:
     first_sheet.title = "Revenue"
     first_sheet.append(["Region", "Quarter", "Amount"])
     first_sheet.append(["EMEA", "Q1", 1250.5])
-    # Value with a comma + quote to exercise CSV escaping
     first_sheet.append(['APAC, "South"', "Q2", 900])
 
     second_sheet = workbook.create_sheet("Notes")
@@ -95,7 +94,6 @@ def test_parse_spreadsheet_for_preview_truncates_large_sheets() -> None:
     big_sheet = preview.sheets[0]
     assert big_sheet.truncated
     assert len(big_sheet.csv) <= 200
-    # Still valid CSV, cut on a row boundary
     rows = list(csv.reader(io.StringIO(big_sheet.csv)))
     assert rows
     assert all(len(row) == 2 for row in rows)

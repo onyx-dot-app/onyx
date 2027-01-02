@@ -53,7 +53,6 @@ done
 local_ref="${address}/craft-runtime:check"
 docker tag "$checked_id" "$local_ref"
 docker push "$local_ref" >/dev/null
-# ROOTFS_DAEMON_CMD: a --daemon-cmd for a test drive (check-kvm.sh).
 daemon_cmd=()
 [ -z "${ROOTFS_DAEMON_CMD:-}" ] || daemon_cmd=(--daemon-cmd "$ROOTFS_DAEMON_CMD")
 bash "$repo/deployment/craft-fc/rootfs/build-rootfs.sh" \
@@ -132,11 +131,10 @@ assert guest["egress"]["ca_install"] == "runtime"
 assert guest["drives"] == [
     {"drive_id": "rootfs", "guest_dev": "/dev/vda", "is_root_device": True, "is_read_only": True},
     {"drive_id": "scratch", "guest_dev": "/dev/vdb", "is_read_only": False, "fs": "ext4", "mount": "/mnt/scratch"},
-    {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4", "mount": "/mnt/skills"},
+    {"drive_id": "managed", "guest_dev": "/dev/vdc", "is_read_only": True, "fs": "ext4"},
 ]
 assert guest["managed_slots"] == {"a": "/dev/vdc", "b": "/dev/vdf"}
 assert guest["managed_mounts"] == [
-    {"name": "skills", "mount": "/mnt/skills", "a": "/dev/vdc", "b": "/dev/vdf"},
     {"name": "user-uploads", "mount": "/mnt/user-uploads", "a": "/dev/vdg", "b": "/dev/vdh"},
     {"name": "spaces", "mount": "/mnt/spaces", "a": "/dev/vdi", "b": "/dev/vdj"},
 ]

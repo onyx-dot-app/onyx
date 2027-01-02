@@ -168,6 +168,8 @@ def run(
         function_names=FUNCTIONS,
         plain_functions=program_store.functions,
         async_functions={"lookup": _lookup},
+        blocking_functions={},
+        global_values={},
         handler=counted,
         limits=limits,
         cancellation=cancellation or CancellationSignal(),
@@ -181,6 +183,47 @@ def run(
         store_writes=program_store.writes,
         tool_call_count=len(started),
     )
+
+
+def test_next_stops_at_first_matching_item() -> None:
+    # The last document has no content. Reading it would raise KeyError.
+    result = run(
+        "next(d['content'] for d in load('docs') if d['document'] == 2)",
+        store=StoreSnapshot(
+            values={
+                "docs": [
+                    {"document": 1},
+                    {"document": 2, "content": "first match"},
+                    {"document": 2},
+                ]
+            }
+        ),
+    )
+    assert result.status == "completed", result
+    assert result.result == "'first match'"
+
+
+def test_next_resumes_generator_after_worker_reload(
+    always_dumped: list[float], two_workers: Monty
+) -> None:
+    result = run(
+        "items = (n for n in range(2))\n"
+        "first = next(items)\n"
+        "await tools.slow(seconds=0.1)\n"
+        "[first, next(items), next(items, None)]",
+        pool=two_workers,
+    )
+    assert result.status == "completed", result
+    assert always_dumped
+    assert result.result == "[0, 1, None]"
+
+
+def test_generator_function_yields_from_an_iterable() -> None:
+    result = run(
+        "def numbers():\n    yield 1\n    yield from range(2, 4)\nlist(numbers())"
+    )
+    assert result.status == "completed", result
+    assert result.result == "[1, 2, 3]"
 
 
 def test_gather_runs_tool_calls_in_parallel() -> None:
@@ -289,7 +332,6 @@ def test_type_error_in_tool_call_stops_before_any_tool_runs() -> None:
 
 
 def test_non_tool_type_errors_do_not_stop_the_program() -> None:
-    # Rebinding a name to another type is valid Python but a type error.
     result = run("docs = await tools.search(query='a')\ndocs = None\nprint(docs)\n")
     assert result.status == "completed"
     assert result.stdout == "None\n"
@@ -322,7 +364,6 @@ def test_a_program_out_of_memory_is_told_to_keep_less() -> None:
     assert result.error is not None
     assert "MemoryError" in result.error
     assert result.error.endswith(PROGRAM_MEMORY_HINT)
-    # Other errors get no such hint.
     other = run("raise ValueError('bad')\n")
     assert other.error is not None and PROGRAM_MEMORY_HINT not in other.error
 
@@ -372,13 +413,21 @@ def test_allowed_modules_are_imported_in_every_program(
     )
     ran = run(code)
     assert (ran.status, ran.stdout) == ("completed", "[n, n]\n"), ran
-    # The type checker knows the modules too.
     assert diagnostics == []
-    # A traceback gives the program's own line numbers.
     failed = run(code + "raise ValueError('stop')\n")
     assert "line 6" in (failed.error or ""), failed.error
     explicit = run("import json\nfrom json import dumps\n[json.dumps(1), dumps(2)]\n")
     assert explicit.result == "['1', '2']", explicit
+
+
+def test_parse_and_summarize_in_memory_data() -> None:
+    result = run(
+        "import ast, io, statistics\n"
+        "data = io.StringIO('[1, 3, 8]')\n"
+        "statistics.median(ast.literal_eval(data.read()))"
+    )
+    assert result.status == "completed", result
+    assert result.result == "3"
 
 
 def test_store_and_load() -> None:
@@ -463,7 +512,6 @@ def test_store_size_limits() -> None:
     assert total_limit.status == "failed"
     assert "the limit is 1048576 bytes" in (total_limit.error or "")
 
-    # Replacing or deleting keys of a full store is allowed.
     shrink = run(
         "store('k0', 'small')\nstore('k1', None)\n", store=StoreSnapshot(values=full)
     )
@@ -616,7 +664,6 @@ def test_stop_during_computation_kills_the_worker(two_workers: Monty) -> None:
     assert result.error == "The execution was cancelled."
     # Far less than the compute limit.
     assert time.monotonic() - started < 5
-    # The pool replaces the killed worker.
     assert run("print(1)\n", pool=two_workers).stdout == "1\n"
 
 
@@ -648,7 +695,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
 @pytest.mark.parametrize(
     ("code", "error", "result"),
     [
-        # File system, environment and process functions are denied.
         ("os.environ\n", _DENIED, None),
         ("os.getenv('HOME')\n", _DENIED, None),
         ("os.listdir('/')\n", _DENIED, None),
@@ -666,9 +712,8 @@ _NO_ATTRIBUTE = "AttributeError: module"
         ("os.system('id')\n", _NO_ATTRIBUTE, None),
         ("os.getpid()\n", _NO_ATTRIBUTE, None),
         ("sys.exit(0)\n", _NO_ATTRIBUTE, None),
-        # Monty's fixed values, nothing from the host.
         ("os.getcwd()\n", None, "'/'"),
-        ("sys.version\n", None, "'3.14.0 (Monty)'"),
+        ("sys.version\n", None, "'3.15.3 (Monty)'"),
         ("sys.argv\n", None, "['main.py']"),
     ],
 )
@@ -884,12 +929,12 @@ def test_a_dump_that_cannot_fit_is_skipped(monkeypatch: pytest.MonkeyPatch) -> N
         function_names=FUNCTIONS,
         plain_functions={},
         async_functions={},
+        blocking_functions={},
         handler=lambda _call: None,
         cancellation=CancellationSignal(),
         on_print=lambda _text: None,
         on_yield=lambda: None,
     )
-    # A fake snapshot: skip the isinstance validation.
     waiting = ProgramWaiting.model_construct(state=cast(FunctionSnapshot, Snapshot()))
     monkeypatch.setattr(sandbox, "_worker_memory_bytes", lambda _pid: 0)
     worker = sandbox._Worker(pid=1, idle_bytes=0)
@@ -934,6 +979,23 @@ def test_the_worker_s_own_memory_does_not_count_toward_a_dump(
     assert _suspensions("dumped") == dumped + 1
 
 
+def test_prelude_memory_does_not_count_toward_a_dump(
+    monkeypatch: pytest.MonkeyPatch, two_workers: Monty
+) -> None:
+    monkeypatch.setattr(sandbox._worker_demand, "gives_up", lambda _wake: True)
+    dumped = _suspensions("dumped")
+    result = run(
+        "data = 'a' * (6 * 1024 * 1024)\n"
+        "print(await tools.slow(seconds=0.1), len(data))\n",
+        pool=two_workers,
+    )
+    assert (result.status, result.stdout) == (
+        "completed",
+        f"done {6 * 1024 * 1024}\n",
+    ), result
+    assert _suspensions("dumped") == dumped + 1
+
+
 def test_a_dump_that_runs_out_of_memory_fails_the_program_clearly(
     monkeypatch: pytest.MonkeyPatch, two_workers: Monty
 ) -> None:
@@ -961,7 +1023,6 @@ def test_each_waiting_program_claims_one_holder() -> None:
     with demand.holding(first), demand.holding(second):
         with demand.waiting(waiters[0]):
             assert woken == ["first"]
-            # A repeated claim adds none while the claim stands.
             demand.claim(waiters[0])
             assert woken == ["first"]
         # The waiter left before the holder gave up: the claim is withdrawn.
@@ -1083,22 +1144,31 @@ def _slow_counted_dumps(monkeypatch: pytest.MonkeyPatch, seconds: float) -> list
 def _holders(
     demand: sandbox._WorkerDemand, pool: Monty, holders: int
 ) -> Iterator[list[Ran]]:
-    """Run `holders` programs that keep their worker while a tool runs."""
+    """Run `holders` programs whose tool runs until the block ends."""
     results: list[Ran] = []
+    block_ended = threading.Event()
+
+    def hold(_call: ExternalCall) -> str:
+        assert block_ended.wait(LIMITS.lifetime_seconds)
+        return "done"
+
     threads = [
         threading.Thread(
             target=lambda: results.append(
-                run("print(await tools.slow(seconds=3))\n", pool=pool)
+                run("print(await tools.slow(seconds=3))\n", hold, pool=pool)
             )
         )
         for _ in range(holders)
     ]
     for thread in threads:
         thread.start()
-    until(lambda: len(demand._holders) == holders)
-    yield results
-    for thread in threads:
-        thread.join()
+    try:
+        until(lambda: len(demand._holders) == holders)
+        yield results
+    finally:
+        block_ended.set()
+        for thread in threads:
+            thread.join()
 
 
 def test_a_waiting_program_dumps_one_holder(
@@ -1169,20 +1239,27 @@ def test_a_dumped_program_resumes_for_a_batch_of_calls(
 def test_a_dumped_program_resumes_without_waiting_for_calls_it_does_not_await(
     always_dumped: list[float], two_workers: Monty
 ) -> None:
-    printed: list[float] = []
-    started = time.monotonic()
+    dumped = _suspensions("dumped")
+    printed = threading.Event()
+
+    def answer(call: ExternalCall) -> str:
+        if call.kwargs["query"] == "first":
+            # Ends only after the program resumed for the second call.
+            return "first" if printed.wait(5) else "resumed too late"
+        until(lambda: _suspensions("dumped") > dumped)
+        return "second"
+
     result = run(
-        "first = tools.slow(seconds=3)\n"
-        "second = tools.slow(seconds=0.2)\n"
+        "first = tools.search(query='first')\n"
+        "second = tools.search(query='second')\n"
         "print(await second)\n"
         "print(await first)\n",
-        on_stdout=lambda _text: printed.append(time.monotonic()),
+        answer,
+        on_stdout=lambda _text: printed.set(),
         pool=two_workers,
     )
-    assert (result.status, result.stdout) == ("completed", "done\ndone\n"), result
+    assert (result.status, result.stdout) == ("completed", "second\nfirst\n"), result
     assert always_dumped
-    # The first line comes soon after the second call, not after the first.
-    assert printed[0] - started < 1.5, printed[0] - started
 
 
 @pytest.mark.usefixtures("always_dumped")
@@ -1331,7 +1408,6 @@ def test_duration_excludes_waiting_for_a_worker() -> None:
         holder.join()
     assert result.status == "completed"
     assert waited > 0.5
-    # The run's duration leaves out most of the wait for the worker.
     assert result.duration_seconds < waited - 0.3
 
 
@@ -1480,7 +1556,8 @@ def test_tool_calls_beyond_the_concurrency_limit_wait_for_a_slot(
 
     result = run(
         "import asyncio\n"
-        "print(await asyncio.gather(*(tools.slow(seconds=0) for _ in range(5))))\n",
+        "calls = (tools.slow(seconds=0) for _ in range(5))\n"
+        "print(await asyncio.gather(*list(calls)))\n",
         handler,
     )
     assert result.status == "completed", result
@@ -1545,7 +1622,7 @@ def test_tool_calls_wait_for_a_free_process_thread(
 
     programs = [
         "import asyncio\n"
-        "print(len(await asyncio.gather(*(tools.slow(seconds=0) for _ in range(3)))))\n"
+        "print(len(await asyncio.gather(*[tools.slow(seconds=0) for _ in range(3)])))\n"
     ] * 2
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(lambda code: run(code, handler), programs))
@@ -1678,6 +1755,7 @@ def test_a_park_that_raises_returns_the_dump_reservation(
         function_names=FUNCTIONS,
         plain_functions={},
         async_functions={},
+        blocking_functions={},
         handler=lambda _call: None,
         cancellation=CancellationSignal(),
         on_print=lambda _text: None,

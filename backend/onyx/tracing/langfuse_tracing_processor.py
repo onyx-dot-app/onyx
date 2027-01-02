@@ -53,8 +53,6 @@ class LangfuseTracingProcessor(TracingProcessor):
         self._first_input: dict[str, Any] = {}
         self._last_output: dict[str, Any] = {}
         self._trace_metadata: dict[str, dict[str, Any]] = {}
-        # Correlating attributes (user, session, trace name) re-applied to every
-        # observation. See _propagated().
         self._trace_attributes: dict[str, dict[str, Any]] = {}
         # Langfuse IDs for thread-safe parent linking via trace_context
         self._langfuse_trace_ids: dict[
@@ -63,7 +61,9 @@ class LangfuseTracingProcessor(TracingProcessor):
         self._langfuse_span_ids: dict[
             str, str
         ] = {}  # framework_span_id -> langfuse_span.id
-        # Membership decides every later callback, immune to mid-trace changes.
+        # A span's Langfuse ID stays until its trace ends: a background agent's
+        # spans start under the tool call that started it, which ends first.
+        self._trace_span_ids: dict[str, set[str]] = {}
         self._suppressed_traces: set[str] = set()
 
     def _get_client(self) -> Langfuse:
@@ -168,10 +168,16 @@ class LangfuseTracingProcessor(TracingProcessor):
             trace_attributes = self._build_trace_attributes(trace.name, metadata)
 
             # Create a root span which implicitly creates a Langfuse trace.
-            # The span name becomes the trace name in Langfuse UI.
+            # The span name becomes the trace name in Langfuse UI. A trace
+            # that continues another joins its root's Langfuse trace.
             with self._propagated(trace_attributes):
                 langfuse_span = client.start_observation(
                     name=trace.name,
+                    trace_context={
+                        "trace_id": Langfuse.create_trace_id(
+                            seed=trace.root_trace_id or trace.trace_id
+                        )
+                    },
                 )
 
             with self._lock:
@@ -201,6 +207,8 @@ class LangfuseTracingProcessor(TracingProcessor):
                 self._langfuse_span_ids.pop(
                     trace.trace_id, None
                 )  # Clean up root span ID
+                for span_id in self._trace_span_ids.pop(trace.trace_id, set()):
+                    self._langfuse_span_ids.pop(span_id, None)
                 trace_first_input = self._first_input.pop(trace.trace_id, None)
                 trace_last_output = self._last_output.pop(trace.trace_id, None)
 
@@ -310,6 +318,11 @@ class LangfuseTracingProcessor(TracingProcessor):
                 self._spans[span.span_id] = langfuse_span
                 # Store Langfuse span ID for future children to reference
                 self._langfuse_span_ids[span.span_id] = langfuse_span.id
+                # Only a live trace's end clears the kept ID.
+                if span.trace_id in self._langfuse_trace_ids:
+                    self._trace_span_ids.setdefault(span.trace_id, set()).add(
+                        span.span_id
+                    )
         except Exception as e:
             logger.error("Error starting Langfuse span: %s", e)
 
@@ -318,7 +331,8 @@ class LangfuseTracingProcessor(TracingProcessor):
         try:
             with self._lock:
                 langfuse_span = self._spans.pop(span.span_id, None)
-                self._langfuse_span_ids.pop(span.span_id, None)  # Clean up ID mapping
+                if span.span_id not in self._trace_span_ids.get(span.trace_id, set()):
+                    self._langfuse_span_ids.pop(span.span_id, None)
 
             if not langfuse_span:
                 return
@@ -376,11 +390,12 @@ class LangfuseTracingProcessor(TracingProcessor):
                 # Agent spans don't have direct input/output
                 pass
 
-            # Handle errors
             if span.error:
                 langfuse_span.update(
                     level="ERROR",
-                    status_message=f"{span.error.get('message')}: {span.error.get('data')}",
+                    status_message=self._bound_and_mask(
+                        f"{span.error.get('message')}: {span.error.get('data')}"
+                    ),
                 )
 
             langfuse_span.end()

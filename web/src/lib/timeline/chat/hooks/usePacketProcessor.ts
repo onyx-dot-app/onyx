@@ -1,6 +1,4 @@
-/* oxlint-disable react-doctor/no-ref-current-in-render -- render-phase
-   incremental processing is the core design: the packet cursor makes
-   replays idempotent and consumers need the state in the same commit. */
+// The packet cursor makes replays idempotent. Consumers need the state in the same commit.
 import { useRef, useState, useMemo, useCallback } from "react";
 import {
   Packet,
@@ -12,12 +10,14 @@ import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
 import {
   ProcessorState,
-  PlacedImage,
+  PlacedOutput,
   PlacedPublishedFile,
   GroupedPacket,
   createInitialState,
   processPackets,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
+import { getToolKey } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import { isMentionCallGroup } from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 import {
   expandCodeModeSteps,
   transformPacketGroups,
@@ -26,7 +26,6 @@ import {
 } from "@/lib/timeline/chat/transformers";
 
 export interface UsePacketProcessorResult {
-  // Data
   toolGroups: GroupedPacket[];
   /** The final answer: message text after the last tool step. */
   displayGroups: GroupedPacket[];
@@ -35,6 +34,9 @@ export interface UsePacketProcessorResult {
    * the steps, without waiting for the final answer.
    */
   interimDisplayGroups: GroupedPacket[];
+  /** The calls that run the agents the question named. Each shows as an
+   * answer of its own, not as a step. */
+  mentionGroups: GroupedPacket[];
   toolTurnGroups: TurnGroup[];
   /** A code mode program works between tool calls; it has no step. */
   codeModeWorking: boolean;
@@ -42,22 +44,24 @@ export interface UsePacketProcessorResult {
   citationMap: CitationMap;
   documentMap: Map<string, OnyxDocument>;
 
-  // Status (derived from packets)
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
+  /** The response summarized the chat's older messages while it ran. */
+  contextCompacted: boolean;
   /** Packets through the latest accepted user message. */
   acceptedPacketCount: number;
-  generatedImages: PlacedImage[];
+  /** Images and visuals, each placed at the call that made it. */
+  placedOutputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
-  // Whether final answer is coming (MESSAGE_START seen)
+  /** The skills that each skill file tool call saved, in arrival order. */
+  savedSkillIds: string[];
+  /** The artifacts that the agent's calls hosted as pages. */
+  hostedPageIds: string[];
   finalAnswerComing: boolean;
-  // Tool processing duration from backend (via MESSAGE_START packet)
   toolProcessingDuration: number | undefined;
 
-  // Completion: stopped, and the answer (if any) finished rendering
   isComplete: boolean;
 
-  // Callbacks
   onRenderComplete: () => void;
   markAllToolsDisplayed: () => void;
 }
@@ -77,32 +81,27 @@ export function usePacketProcessor(
   rawPackets: Packet[],
   nodeId: number
 ): UsePacketProcessorResult {
-  // Processor in ref: incremental, synchronous, no double render
   const stateRef = useRef<ProcessorState>(createInitialState(nodeId));
 
   // Only TRUE UI state: "has renderer finished?"
   const [renderComplete, setRenderComplete] = useState(false);
 
-  // Optional override to force showing answer
   const [forceShowAnswer, setForceShowAnswer] = useState(false);
 
   // The last processed packet. Streams append to the array; a replay or a
   // reload replaces it, so the packet at that index changes.
   const lastProcessedRef = useRef<Packet | undefined>(undefined);
 
-  // Reset on nodeId change
   if (stateRef.current.nodeId !== nodeId) {
     stateRef.current = createInitialState(nodeId);
     setRenderComplete(false);
     setForceShowAnswer(false);
   }
 
-  // Track for transition detection
   const prevNextPacketIndex = stateRef.current.nextPacketIndex;
   const prevFinalAnswerComing = stateRef.current.finalAnswerComing;
   const previousDisplayGroup = stateRef.current.potentialDisplayGroups.at(-1);
 
-  // Detect stream reset (packets shrunk or replaced)
   if (
     prevNextPacketIndex > rawPackets.length ||
     (prevNextPacketIndex > 0 &&
@@ -130,13 +129,9 @@ export function usePacketProcessor(
     setRenderComplete(false);
   }
 
-  // Access state directly (result arrays are built in processPackets)
   const state = stateRef.current;
 
-  // Derive displayGroups (not state!)
   const effectiveFinalAnswerComing = state.finalAnswerComing || forceShowAnswer;
-  // Text that a later tool step of the same response section follows. A user
-  // message starts a new section.
   const interimDisplayGroups = useMemo(() => {
     const userTurns = state.potentialDisplayGroups
       .filter(isUserMessageGroup)
@@ -170,15 +165,25 @@ export function usePacketProcessor(
     interimDisplayGroups,
   ]);
 
-  // Transform toolGroups to timeline format
+  const mentionGroups = useMemo(
+    () => state.toolGroups.filter(isMentionCallGroup),
+    [state.toolGroups]
+  );
   const { toolTurnGroups, codeModeWorking } = useMemo(() => {
     const { steps, codeModeWorking } = expandCodeModeSteps(
-      transformPacketGroups(state.toolGroups)
+      transformPacketGroups(
+        state.toolGroups.filter(
+          (group) =>
+            !isMentionCallGroup(group) &&
+            !state.steplessGroupKeys.has(
+              getToolKey(group.turn_index, group.tab_index)
+            )
+        )
+      )
     );
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
-  }, [state.toolGroups]);
+  }, [state.toolGroups, state.steplessGroupKeys]);
 
-  // Callback reads from ref: always current value, no ref needed in component
   const onRenderComplete = useCallback(() => {
     if (stateRef.current.finalAnswerComing) {
       setRenderComplete(true);
@@ -190,34 +195,33 @@ export function usePacketProcessor(
   }, []);
 
   return {
-    // Data
     toolGroups: state.toolGroups,
     displayGroups,
     interimDisplayGroups,
+    mentionGroups,
     toolTurnGroups,
     codeModeWorking,
     citations: state.citations,
     citationMap: state.citationMap,
     documentMap: state.documentMap,
 
-    // Status (derived from packets)
     stopPacketSeen: state.stopPacketSeen,
     stopReason: state.stopReason,
+    contextCompacted: state.contextCompacted,
     acceptedPacketCount: state.acceptedPacketCount,
-    generatedImages: state.generatedImages,
+    placedOutputs: state.placedOutputs,
     publishedFiles: state.publishedFiles,
+    savedSkillIds: state.savedSkillIds,
+    hostedPageIds: state.hostedPageIds,
     finalAnswerComing: state.finalAnswerComing,
     toolProcessingDuration: state.toolProcessingDuration,
 
-    // Completion: the stream stopped, and the answer finished rendering or
-    // there is no answer to render
     isComplete:
       state.stopPacketSeen &&
       (renderComplete ||
         displayGroups.length === 0 ||
         displayGroups.at(-1)?.packets[0]?.obj.type === PacketType.USER_MESSAGE),
 
-    // Callbacks
     onRenderComplete,
     markAllToolsDisplayed,
   };

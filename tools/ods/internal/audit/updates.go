@@ -123,6 +123,7 @@ func RaiseMinimum(previous PackageUpdates, minimum string) (PackageUpdates, erro
 }
 
 // ObserveUpdate preserves each release's first observation across retries and newer releases.
+// When upstream moves back to an older release, it drops the releases above that one.
 func ObserveUpdate(previous PackageUpdates, version, minimum string, now time.Time) (PackageUpdates, error) {
 	if _, err := numericVersion(version); err != nil {
 		return previous, err
@@ -141,11 +142,13 @@ func ObserveUpdate(previous PackageUpdates, version, minimum string, now time.Ti
 		if err != nil {
 			return previous, err
 		}
-		if cmp < 0 {
-			return previous, fmt.Errorf("upstream version moved backwards")
-		}
 		if seen.IsZero() || seen.After(previous.CheckedAt) {
 			return previous, fmt.Errorf("invalid observation time")
+		}
+		// Upstream can withdraw a release from its stable channel. A withdrawn
+		// release must not set an update deadline, so forget it.
+		if cmp < 0 {
+			continue
 		}
 		result.Releases[release] = seen
 	}

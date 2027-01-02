@@ -305,7 +305,6 @@ func (k Key) CheckNode(n NodeKey) error {
 	add("cpu model", k.CPUModel, n.CPUModel)
 	add("host kernel", k.HostKernel, n.HostKernel)
 	add("guest kernel sha256", k.GuestKernelSHA256, n.GuestKernelSHA256)
-	// A template with no CA in its root drive fits every CA.
 	if n.CAFingerprint != "" && k.CAFingerprint != "" {
 		add("egress CA", k.CAFingerprint, n.CAFingerprint)
 	}
@@ -353,7 +352,6 @@ func SnapshotHash(layout int, keySHA string, files map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// check verifies the manifest's own hashes and fields.
 func (m *Manifest) check(version string) error {
 	if !SupportedLayout(m.Schema) || m.LayoutVersion != m.Schema {
 		return fmt.Errorf("manifest schema %d (layout %d), the agent reads %d to %d", m.Schema, m.LayoutVersion, OldestLayout, LayoutVersion)
@@ -388,8 +386,7 @@ func (m *Manifest) check(version string) error {
 // Template is a manifest and its directory.
 type Template struct {
 	Manifest
-	Dir string
-	// prints are the file fingerprints at the last full verification.
+	Dir    string
 	prints map[string]fingerprint
 }
 
@@ -404,12 +401,12 @@ func (t *Template) FileList() []string { return FilesFor(t.LayoutVersion) }
 const ManagedSlots = 2
 
 // ManagedMounts returns the managed mounts that the template's VMs can swap:
-// the layout must have their drives, and the guest daemon must serve them
-// (skills always).
+// the layout must have their drives, and the guest daemon must serve them.
+// A root drive that lists no managed mounts serves skills only.
 func (t *Template) ManagedMounts() []string {
 	var out []string
 	for _, m := range SwapMounts(t.LayoutVersion) {
-		if m == SkillsMount || slices.Contains(t.GuestMounts, m) {
+		if slices.Contains(t.GuestMounts, m) || (len(t.GuestMounts) == 0 && m == SkillsMount) {
 			out = append(out, m)
 		}
 	}
@@ -436,11 +433,9 @@ func (t *Template) CheckUnchanged() error {
 type Store struct {
 	Dir string
 
-	mu sync.Mutex
-	// verified holds the fingerprints of templates whose hashes were checked.
+	mu       sync.Mutex
 	verified map[string]verifiedPrints
-	// locks serialize the full hash check per template.
-	locks map[string]*sync.Mutex
+	locks    map[string]*sync.Mutex
 
 	// removeMu orders Pin with the in-use check and removal in
 	// RemoveUnused and GC.
@@ -448,8 +443,6 @@ type Store struct {
 	pins     map[string]int
 }
 
-// verifiedPrints are the file fingerprints of a full hash check and the
-// snapshot hash of the manifest that the check compared with.
 type verifiedPrints struct {
 	prints   map[string]fingerprint
 	snapshot string
@@ -527,7 +520,6 @@ func (s *Store) Verify(t *Template) error {
 				"template %q file %s has SHA256 %s, the manifest has %s", t.Version, f, sums[f], t.Files[f])
 		}
 	}
-	// A file that changed during the hash is not verified.
 	for _, f := range files {
 		p, err := statPrint(t.Path(f))
 		if err != nil || p != prints[f] {

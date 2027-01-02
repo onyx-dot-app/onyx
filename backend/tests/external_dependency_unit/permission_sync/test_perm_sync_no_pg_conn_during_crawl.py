@@ -72,8 +72,7 @@ def synced_cc_pair(
 def _run_perm_sync(cc_pair_id: int, doc_sync_func: DocSyncFuncType) -> None:
     """Drive the generator task with a stand-in connector crawl.
 
-    MULTI_TENANT is patched on so the session factory takes its
-    checked-out-Connection branch, the one a held session would pin.
+    Force schema translation so each session holds its connection until it closes.
     """
     sync_config = SyncConfig(
         doc_sync_config=DocSyncConfig(
@@ -83,7 +82,9 @@ def _run_perm_sync(cc_pair_id: int, doc_sync_func: DocSyncFuncType) -> None:
         )
     )
     with (
-        patch("onyx.db.engine.sql_engine.MULTI_TENANT", True),
+        patch(
+            "onyx.db.engine.sql_engine.requires_schema_translation", return_value=True
+        ),
         patch.object(perm_tasks, "validate_ccpair_for_user", return_value=True),
         patch.object(
             perm_tasks, "get_source_perm_sync_config", return_value=sync_config
@@ -115,8 +116,6 @@ def test_no_db_connection_held_during_crawl(
         fetch_all_existing_docs_ids_fn: FetchAllDocumentsIdsFunction,
         callback: IndexingHeartbeatInterface | None,  # noqa: ARG001
     ) -> Generator[ElementExternalAccess, None, None]:
-        # stands in for the source crawl: the long stretch between the task's
-        # own DB queries
         checked_out_during_crawl.append(pool.checkedout() - baseline)
         # connectors query the DB mid-crawl, so this must work on a fresh session
         fetched_existing_ids.append(fetch_all_existing_docs_ids_fn())
@@ -124,9 +123,7 @@ def test_no_db_connection_held_during_crawl(
 
     _run_perm_sync(synced_cc_pair.id, _fake_doc_sync)
 
-    # the crawl ran...
     assert len(checked_out_during_crawl) == 1
-    # ...with no connection checked out by the task at that moment
     assert checked_out_during_crawl[0] == 0
     assert fetched_existing_ids == [[]]
 

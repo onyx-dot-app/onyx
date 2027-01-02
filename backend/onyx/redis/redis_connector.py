@@ -5,7 +5,6 @@ from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 
-# TODO: reduce dependence on redis
 class RedisConnector:
     """Composes several classes to simplify interacting with a connector and its
     associated background tasks / associated redis interactions."""
@@ -59,7 +58,6 @@ class RedisConnector:
         Returns:
             str | None: The extracted object ID if the task ID is in the correct format, otherwise None.
         """
-        # example: task_id=documentset_1_cbfdc96a-80ca-4312-a242-0bb68da3c1dc
         parts = task_id.split("_")
         if len(parts) != 3:
             return None

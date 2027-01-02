@@ -43,7 +43,6 @@ func TestCreateCredential(t *testing.T) {
 	if !ok || payload["confluence_access_token"] != "real-secret" {
 		t.Errorf("configured secret must be sent verbatim, body: %s", captured.Body)
 	}
-	// Pydantic rejects a null where it expects a list.
 	if groups, ok := body["groups"].([]any); !ok || len(groups) != 0 {
 		t.Errorf("groups must serialize as an empty array, body: %s", captured.Body)
 	}

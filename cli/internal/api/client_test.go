@@ -151,23 +151,22 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotBody = r.URL.Path, nil
 		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		_, _ = w.Write([]byte(`{"question_request_id":"q1","continuation":{"stream_id":9,"response_ids":[4]}}`))
+		_, _ = w.Write([]byte(`{"question_request_id":"q1","answered_question_request_ids":["q1"],"continuation":{"stream_id":9,"response_ids":[4]}}`))
 	}))
 	defer srv.Close()
 
 	client := testutil.NewClient(srv.URL)
-	result, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Answers: []models.ToolQuestionAnswer{{QuestionID: "scope", OptionLabel: "Team"}}})
+	result, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Answers: []models.ToolQuestionAnswer{{QuestionID: "scope", OptionLabels: []string{"Team"}}}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if gotPath != "/api/chat/question-requests/q1/answers" {
 		t.Fatalf("path = %s", gotPath)
 	}
-	// Exactly one of answers and message is sent.
-	if want := map[string]any{"answers": []any{map[string]any{"question_id": "scope", "option_label": "Team"}}}; !reflect.DeepEqual(gotBody, want) {
+	if want := map[string]any{"answers": []any{map[string]any{"question_id": "scope", "option_labels": []any{"Team"}}}}; !reflect.DeepEqual(gotBody, want) {
 		t.Fatalf("body = %v, want %v", gotBody, want)
 	}
-	if want := (models.QuestionAnswersResult{QuestionRequestID: "q1", Continuation: &models.ChatStream{StreamID: 9, ResponseIDs: []int{4}}}); !reflect.DeepEqual(result, want) {
+	if want := (models.QuestionAnswersResult{QuestionRequestID: "q1", AnsweredQuestionRequestIDs: []string{"q1"}, Continuation: &models.ChatStream{StreamID: 9, ResponseIDs: []int{4}}}); !reflect.DeepEqual(result, want) {
 		t.Fatalf("result = %+v, want %+v", result, want)
 	}
 
@@ -175,6 +174,20 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if want := map[string]any{"message": "Only Ana"}; !reflect.DeepEqual(gotBody, want) {
+		t.Fatalf("body = %v, want %v", gotBody, want)
+	}
+
+	// A form's field goes as its value, and a form can be declined.
+	if _, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Answers: []models.ToolQuestionAnswer{{QuestionID: "note", Value: "Thanks"}}}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := map[string]any{"answers": []any{map[string]any{"question_id": "note", "value": "Thanks"}}}; !reflect.DeepEqual(gotBody, want) {
+		t.Fatalf("body = %v, want %v", gotBody, want)
+	}
+	if _, err := client.AnswerQuestions(t.Context(), "q1", models.QuestionAnswers{Decline: true}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := map[string]any{"decline": true}; !reflect.DeepEqual(gotBody, want) {
 		t.Fatalf("body = %v, want %v", gotBody, want)
 	}
 }
@@ -233,5 +246,25 @@ func TestApprovalPendingReachesStreamError(t *testing.T) {
 	}
 	if got.ErrorCode != api.ErrorCodeApprovalPending || got.StatusCode != http.StatusConflict {
 		t.Fatalf("error event = %+v", got)
+	}
+}
+
+func TestListAgents_LeavesOutAnAgentThatAnOlderOnyxUnlists(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":1,"name":"Support","is_listed":true},{"id":2,"name":"Support draft","is_listed":false},{"id":3,"name":"Sales"}]`))
+	}))
+	defer srv.Close()
+
+	agents, err := testutil.NewClient(srv.URL).ListAgents(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, agent := range agents {
+		ids = append(ids, agent.ID)
+	}
+	if !reflect.DeepEqual(ids, []int{1, 3}) {
+		t.Errorf("got agents %v, want [1 3]", ids)
 	}
 }

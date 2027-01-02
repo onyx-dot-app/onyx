@@ -1,5 +1,6 @@
 import builtins
 import math
+import time
 from collections.abc import Collection
 from itertools import batched, islice
 
@@ -10,8 +11,26 @@ from onyx.cache.interface import CacheBackend, CacheLock, CacheLockLostError
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 _SCAN_BATCH_SIZE = 100
+# Counting and clearing a namespace read the whole keyspace, so they ask for
+# larger pages.
+_COUNT_SCAN_BATCH_SIZE = 4096
 _EXISTS_BATCH_SIZE = 1000
 _SET_REPLACE_BATCH_SIZE = 1000
+
+# KEYS[1] = the set; ARGV = now, member expiry, cap, member. One script, so the
+# sweep of expired members, the add, the cap and the key's expiry are atomic.
+_EXPIRING_SET_ADD_SCRIPT = """
+local key = KEYS[1]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', ARGV[1])
+redis.call('ZADD', key, ARGV[2], ARGV[4])
+local extra = redis.call('ZCARD', key) - tonumber(ARGV[3])
+if extra > 0 then
+    redis.call('ZREMRANGEBYRANK', key, 0, extra - 1)
+end
+local newest = redis.call('ZRANGE', key, -1, -1, 'WITHSCORES')
+redis.call('PEXPIREAT', key, math.ceil(tonumber(newest[2]) * 1000))
+return 1
+"""
 
 
 class RedisCacheLock(CacheLock):
@@ -101,6 +120,9 @@ class RedisCacheBackend(CacheBackend):
             count, _ = pipeline.execute()
         return int(count)
 
+    def decr(self, key: str) -> int:
+        return int(self._r.incr(key, -1))
+
     def delete(self, key: str) -> None:
         self._r.delete(key)
 
@@ -121,6 +143,13 @@ class RedisCacheBackend(CacheBackend):
                 batch.clear()
         if batch:
             self._r.delete(*batch)
+
+    def delete_all_keys(self) -> None:
+        self._r.delete_namespace(count=_COUNT_SCAN_BATCH_SIZE)
+
+    def count_keys(self) -> int:
+        # With no pattern, the tenant client scans only its own `{prefix}:*` keys.
+        return sum(1 for _ in self._r.scan_iter(count=_COUNT_SCAN_BATCH_SIZE))
 
     def exists(self, key: str) -> bool:
         return bool(self._r.exists(key))
@@ -157,6 +186,35 @@ class RedisCacheBackend(CacheBackend):
         if limit < 1:
             raise ValueError("Cache set member limit must be positive")
         return list(islice(self._r.sscan_iter(key, count=_SCAN_BATCH_SIZE), limit))
+
+    # -- expiring sets -----------------------------------------------------
+    # A sorted set; the score of each member is its expiry in epoch seconds.
+
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        if ttl_s < 1 or cap < 1:
+            raise ValueError("Expiring set TTL and cap must be positive")
+        now = time.time()
+        self._r.eval(
+            _EXPIRING_SET_ADD_SCRIPT,
+            [key],
+            [repr(now), repr(now + ttl_s), str(cap), member],
+        )
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        if limit < 1:
+            raise ValueError("Expiring set member limit must be positive")
+        now = time.time()
+        # Expired members have the lowest scores, so they sort last.
+        newest = self._r.zrange(key, 0, limit - 1, desc=True, withscores=True)
+        return [
+            member.decode() if isinstance(member, bytes) else str(member)
+            for member, score in newest
+            if score > now
+        ]
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        if members:
+            self._r.zrem(key, *members)
 
     # -- TTL ---------------------------------------------------------------
 

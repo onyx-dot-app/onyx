@@ -1017,6 +1017,29 @@ def test_onedrive_slim_walk_fails_on_unselected_user_drive() -> None:
     gateway.get_default_drive.assert_called_once()
 
 
+def test_onedrive_slim_walk_skips_locked_user_drive() -> None:
+    connector, gateway = _connector()
+    gateway.list_users.side_effect = [
+        OneDriveUserPage(
+            users=[_user("locked@example.com")],
+            next_link="next-users",
+        ),
+        OneDriveUserPage(users=[_user("readable@example.com")]),
+    ]
+    gateway.get_default_drive.side_effect = [
+        OneDriveGraphError(423, "notAllowed", "Access to this site has been blocked"),
+        _drive(),
+    ]
+    gateway.get_delta_page.return_value = DriveDeltaFetchResult(page=DriveDeltaPage())
+
+    batches = list(connector.retrieve_all_slim_docs())
+
+    assert len(batches) == 1
+    assert isinstance(batches[0][0], HierarchyNode)
+    assert batches[0][0].display_name == "readable@example.com"
+    assert gateway.get_default_drive.call_count == 2
+
+
 def test_onedrive_slim_walk_skips_missing_configured_user() -> None:
     connector, gateway = _connector(
         users=["missing@example.com", "readable@example.com"]

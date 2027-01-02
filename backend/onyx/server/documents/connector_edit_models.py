@@ -49,12 +49,8 @@ class ConnectorEditPlanResponse(BaseModel):
     created_at: datetime
     expires_at: datetime
     proposed: ProposedPairState
-    # Steps, notes, the choices to make, validation, dry-run results and the
-    # indexed document count.
     plan: EditPlan
     validation_blocks_apply: bool
-    # POST here to run the slow checks on the proposed state, then GET the
-    # plan again for their results.
     dry_run_checks_path: str
 
     @classmethod
@@ -89,7 +85,6 @@ class ConnectorEditApplyResponse(BaseModel):
     plan_id: UUID
     # The steps that ran or are requested, in apply order.
     steps: list[EditStep]
-    # The pair was INVALID and the validation of the new state passed.
     reactivated: bool
 
 

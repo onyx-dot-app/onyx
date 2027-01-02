@@ -1,7 +1,7 @@
 import os
 from datetime import datetime, timezone
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.connectors.models import InputType
@@ -22,7 +22,6 @@ def test_connector_creation(reset: None) -> None:  # noqa: ARG001
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -59,7 +58,6 @@ def test_overlapping_connector_creation(reset: None) -> None:  # noqa: ARG001
     # when the indexing should have started
     now = datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,
@@ -118,7 +116,6 @@ def test_connector_pause_while_indexing(reset: None) -> None:  # noqa: ARG001
     # when the indexing should have started
     datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,
@@ -157,7 +154,7 @@ def test_connector_update_rejects_invalid_config(reset: None) -> None:  # noqa: 
     )
     connector.connector_specific_config = {"mock_server_host": "localhost"}
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         ConnectorManager.edit(connector, user_performing_action=admin_user)
 
     assert exc_info.value.response.status_code == 400
@@ -167,7 +164,7 @@ def test_connector_update_rejects_invalid_config(reset: None) -> None:  # noqa: 
 def test_connector_creation_rejects_invalid_config(reset: None) -> None:  # noqa: ARG001
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         ConnectorManager.create(
             user_performing_action=admin_user,
             source=DocumentSource.MOCK_CONNECTOR,

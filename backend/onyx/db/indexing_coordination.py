@@ -31,6 +31,17 @@ class CoordinationStatus(BaseModel):
     cancellation_requested: bool = False
 
 
+class StubBatchProgress(BaseModel):
+    """The stub batch counters of an attempt. ``stored`` and ``converted``
+    count from the attempt's first batch number and include batches taken
+    over from an earlier attempt. ``stored_documents`` counts only the
+    documents in the batches that this attempt's listing stored."""
+
+    stored: int = 0
+    converted: int = 0
+    stored_documents: int = 0
+
+
 class IndexingCoordination:
     """Database-based coordination for indexing tasks, replacing Redis fencing."""
 
@@ -54,9 +65,9 @@ class IndexingCoordination:
         try:
             # Check for existing active full-run attempts (the "fence" check).
             # Targeted reindex attempts are allowed to overlap with a full crawl
-            # by design (per-doc row-locks handle write conflicts), so they're
-            # excluded here. A backfill runs the connector like a full run, so
-            # it fences and is fenced.
+            # by design (per-document write locks keep their writes apart while
+            # the locks are held), so they're excluded here. A backfill runs
+            # the connector like a full run, so it fences and is fenced.
             existing_attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(
@@ -79,7 +90,6 @@ class IndexingCoordination:
                 )
                 return None
 
-            # Create new index attempt (this is setting the "fence")
             attempt_id = create_index_attempt(
                 connector_credential_pair_id=cc_pair_id,
                 search_settings_id=search_settings_id,
@@ -167,6 +177,16 @@ class IndexingCoordination:
         return completed or 0
 
     @staticmethod
+    def set_completed_batches__no_commit(
+        db_session: Session, index_attempt_id: int, completed_batches: int
+    ) -> None:
+        db_session.execute(
+            update(IndexAttempt)
+            .where(IndexAttempt.id == index_attempt_id)
+            .values(completed_batches=completed_batches)
+        )
+
+    @staticmethod
     def update_batch_completion_and_docs(
         db_session: Session,
         index_attempt_id: int,
@@ -177,16 +197,14 @@ class IndexingCoordination:
         """
         Update batch completion and document counts atomically.
         Returns (completed_batches, total_batches).
-        This extends the existing update_docs_indexed pattern.
         """
         try:
             attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(IndexAttempt.id == index_attempt_id)
-                .with_for_update()  # Same pattern as existing update_docs_indexed
+                .with_for_update()
             ).scalar_one()
 
-            # Existing document count updates
             attempt.total_docs_indexed = (
                 attempt.total_docs_indexed or 0
             ) + total_docs_indexed
@@ -194,7 +212,6 @@ class IndexingCoordination:
                 attempt.new_docs_indexed or 0
             ) + new_docs_indexed
 
-            # New coordination updates
             attempt.completed_batches = (attempt.completed_batches or 0) + 1
             attempt.total_chunks = (attempt.total_chunks or 0) + total_chunks
 
@@ -427,6 +444,28 @@ class IndexingCoordination:
             .values(heartbeat_counter=IndexAttempt.heartbeat_counter + 1)
         )
         db_session.commit()
+
+    @staticmethod
+    def get_stub_batch_progress(
+        db_session: Session, index_attempt_id: int
+    ) -> StubBatchProgress:
+        """The attempt's stub batch progress. All zero when the attempt does
+        not exist."""
+        row = db_session.execute(
+            select(
+                IndexAttempt.stub_batches_stored,
+                IndexAttempt.stub_batches_converted,
+                IndexAttempt.stubs_listed - IndexAttempt.stubs_skipped,
+            ).where(IndexAttempt.id == index_attempt_id)
+        ).one_or_none()
+        if row is None:
+            return StubBatchProgress()
+        # A batch is stored only when stubs are left after the unchanged
+        # ones are dropped, so the stored documents are the ones that this
+        # attempt listed and did not drop.
+        return StubBatchProgress(
+            stored=row[0], converted=row[1], stored_documents=row[2]
+        )
 
     @staticmethod
     def _get_stub_batches_converted(db_session: Session, index_attempt_id: int) -> int:

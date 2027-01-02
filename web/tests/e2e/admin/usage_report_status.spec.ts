@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "@tests/e2e/fixtures/base";
 import { UsageReportsPage } from "@tests/e2e/pages/UsageReportsPage";
 
 for (const status of ["PENDING", "FAILURE"] as const) {

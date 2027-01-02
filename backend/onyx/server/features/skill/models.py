@@ -4,7 +4,7 @@ import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
@@ -13,17 +13,24 @@ from onyx.db.enums import (
     SkillAccessLevel,
     SkillSharePermission,
 )
-from onyx.db.models import Plugin, Skill
+from onyx.db.models import Plugin
+from onyx.db.plugin import PublishAction, VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
-from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.built_in import (
+    ONYX_MARKETPLACE_ID,
+    ONYX_MARKETPLACE_NAME,
+    BuiltInSkillDefinition,
+)
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    PluginHook,
     PluginManifest,
     SkillBundleFile,
+    SkillName,
     UserPastWriteLimit,
 )
 
@@ -60,6 +67,7 @@ class PluginDetail(BaseModel):
     manifest: PluginManifest | None
     skills: list[PluginSkillSummary]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook] = Field(default_factory=list)
 
 
 class SkillMarketplace(BaseModel):
@@ -71,6 +79,11 @@ class SkillMarketplace(BaseModel):
     personal: bool
 
 
+class SkillDeniedReview(BaseModel):
+    version_number: int
+    reason: str | None
+
+
 class SkillResponse(BaseModel):
     source: Literal["builtin", "custom"]
     id: UUID
@@ -79,6 +92,7 @@ class SkillResponse(BaseModel):
     kind: Literal["skill", "plugin"] = "skill"
     available_count: int = 0
     needed_count: int = 0
+    integration_ids: list[int] = []
     plugin: PluginDetail | None = None
 
     is_available: bool | None = None
@@ -114,8 +128,6 @@ class SkillResponse(BaseModel):
     # False for a skill that an organization-wide manager sees only through
     # that permission. The member pages leave it out.
     member_visible: bool = True
-    # The user turned the skill on, but these skills hold one of its names.
-    name_held_by: list[str] = Field(default_factory=list)
     # The plugin version of a custom skill whose files this response shows.
     # Edits send it back as base_version_id. None for built-ins.
     current_version_id: UUID | None = None
@@ -124,13 +136,18 @@ class SkillResponse(BaseModel):
     published_version_number: int | None = None
     # The version that waits for an admin's review, if any.
     pending_version_number: int | None = None
+    # The admin's denial of the latest request, until a new request or a
+    # publish. Only for a user who can edit the skill.
+    denied_review: SkillDeniedReview | None = None
+    # What a publish of the current version by the caller does. None for
+    # built-ins.
+    publish_action: PublishAction | None = None
     marketplace: SkillMarketplace | None = None
     content_locked: bool = False
 
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
         definition: BuiltInSkillDefinition,
         db_session: Session,
         enabled: bool,
@@ -138,15 +155,39 @@ class SkillResponse(BaseModel):
     ) -> "SkillResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
+            kind="plugin" if definition.is_plugin else "skill",
+            plugin=(
+                PluginDetail(
+                    manifest=None,
+                    skills=[
+                        PluginSkillSummary(
+                            path=skill.path,
+                            name=skill.name,
+                            description=skill.description,
+                        )
+                        for skill in definition.skills
+                    ],
+                    needs=[],
+                )
+                if definition.is_plugin
+                else None
+            ),
             is_available=definition.is_available(db_session),
             unavailable_reason=definition.unavailable_reason,
             enabled=enabled,
             can_toggle=can_toggle,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
             user_permission=SkillAccessLevel.VIEWER,
+            marketplace=SkillMarketplace(
+                id=ONYX_MARKETPLACE_ID,
+                name=ONYX_MARKETPLACE_NAME,
+                kind=MarketplaceKind.ONYX,
+                repository=None,
+                personal=False,
+            ),
         )
 
     @classmethod
@@ -158,12 +199,12 @@ class SkillResponse(BaseModel):
         enabled: bool,
         can_toggle: bool = True,
         required_for_user: bool = False,
-        name_held_by: list[str] | None = None,
         user_permission: SkillAccessLevel | None = None,
         can_delete: bool = False,
         include_share_details: bool = False,
         group_summaries: list[SkillGroupSummary] | None = None,
         current_version_id: UUID | None = None,
+        publish_action: PublishAction | None = None,
         counts: NeedCounts | None = None,
         plugin_detail: PluginDetail | None = None,
     ) -> "SkillResponse":
@@ -186,18 +227,18 @@ class SkillResponse(BaseModel):
         return cls(
             source="custom",
             id=plugin.id,
-            name=access.name or plugin.name,
+            name=access.name,
             description=access.description,
             kind="skill" if access.is_skill else "plugin",
             available_count=counts.available_count if counts is not None else 0,
             needed_count=counts.needed_count if counts is not None else 0,
+            integration_ids=counts.integration_ids if counts is not None else [],
             plugin=plugin_detail,
             is_valid=access.is_valid,
             installation_policy=access.installation_policy,
             default_installation_policy=access.marketplace_default_policy,
             can_delete=can_delete,
             required_for_user=required_for_user,
-            name_held_by=name_held_by or [],
             enabled=enabled,
             can_toggle=can_toggle,
             author_user_id=access.author_user_id,
@@ -220,6 +261,16 @@ class SkillResponse(BaseModel):
             current_version_number=access.current_version_number,
             published_version_number=access.published_version_number,
             pending_version_number=access.pending_version_number,
+            publish_action=publish_action,
+            denied_review=(
+                SkillDeniedReview(
+                    version_number=access.denied_version_number,
+                    reason=access.denied_reason,
+                )
+                if access.denied_version_number is not None
+                and user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
+                else None
+            ),
             marketplace=SkillMarketplace(
                 id=access.marketplace_id,
                 name=access.marketplace_name,
@@ -234,6 +285,8 @@ class SkillResponse(BaseModel):
 class SkillsList(BaseModel):
     builtins: list[SkillResponse]
     customs: list[SkillResponse]
+    # What a publish of a new skill by the caller does.
+    publish_action: PublishAction
 
 
 class SkillPreviewResponse(BaseModel):
@@ -243,23 +296,25 @@ class SkillPreviewResponse(BaseModel):
     description: str
     author_email: str | None = None
     instructions_markdown: str
-    # The supporting files of the version the user runs; empty for a built-in.
+    # The supporting files of the skill the user runs, without SKILL.md.
     files: list[SkillBundleFile] = []
 
     @classmethod
     def from_builtin(
         cls,
-        skill: Skill,
+        definition: BuiltInSkillDefinition,
         *,
         instructions_markdown: str,
+        files: list[SkillBundleFile],
     ) -> "SkillPreviewResponse":
         return cls(
             source="builtin",
-            id=skill.id,
-            name=skill.name,
-            description=skill.description,
+            id=definition.id,
+            name=definition.name,
+            description=definition.description,
             author_email=None,
             instructions_markdown=instructions_markdown,
+            files=files,
         )
 
     @classmethod
@@ -274,7 +329,7 @@ class SkillPreviewResponse(BaseModel):
         return cls(
             source="custom",
             id=plugin.id,
-            name=access.name or plugin.name,
+            name=access.name,
             description=access.description,
             author_email=access.author_email,
             instructions_markdown=instructions_markdown,
@@ -293,7 +348,10 @@ class SkillVersionResponse(BaseModel):
     created_at: datetime.datetime
     created_by_email: str | None
     is_current: bool
-    review_status: Literal["draft", "pending", "published"]
+    # The version the caller runs: the current one for the author and a
+    # direct share, else the published one.
+    user_runs: bool
+    review_status: VersionReviewStatus
     # The version in plugin.json, for a plugin version that has one.
     manifest_version: str | None = None
 
@@ -306,8 +364,25 @@ class SkillVersionPreviewResponse(BaseModel):
     plugin: PluginDetail | None = None
 
 
-class PluginSkillInstructions(BaseModel):
-    instructions_markdown: str
+class SkillFileResponse(BaseModel):
+    """`text` is None for a binary or very large file."""
+
+    text: str | None
+
+
+class ChatSkillFilesResponse(BaseModel):
+    """The version of a custom chat skill and its files as stored, base64
+    encoded, by their path in the skill."""
+
+    version_id: UUID
+    files: dict[str, str]
+
+
+class SkillVersionFileResponse(SkillFileResponse):
+    """`published_text` is the published version's text at the same path,
+    when it differs."""
+
+    published_text: str | None
 
 
 class SkillVersionRestoreRequest(BaseModel):
@@ -322,6 +397,31 @@ class SkillPublishRequest(BaseModel):
 
     # The current version the user saw. 409 when it is not current.
     base_version_id: UUID | None = None
+
+
+# MAX_REASON_LENGTH in web/src/sections/skills/SkillReviewRequests.tsx
+# matches it.
+SKILL_REVIEW_REASON_MAX_LENGTH = 2000
+
+
+class SkillReviewDenyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Shown to the user who made the request. Blank means no reason.
+    reason: str | None = Field(default=None, max_length=SKILL_REVIEW_REASON_MAX_LENGTH)
+
+    @field_validator("reason")
+    @classmethod
+    def _blank_is_none(cls, reason: str | None) -> str | None:
+        if reason is None:
+            return None
+        return reason.strip() or None
+
+
+class PluginUsageResponse(BaseModel):
+    plugin_id: UUID
+    # The users who used the plugin in chat in the usage period.
+    users: int
 
 
 class SkillReviewRequestResponse(BaseModel):
@@ -348,19 +448,22 @@ class PluginUploadTarget(BaseModel):
     plugin_id: UUID | None
     plugin_name: str
     version_number: int
+    # A new plugin whose name the user's "My uploads" already holds. Saving
+    # it is refused until the user picks another name.
+    name_taken: bool = False
 
 
 class PluginUploadPreview(BaseModel):
     manifest: PluginManifest
     skills: list[PluginUploadSkill]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook]
     warnings: list[str]
     target: PluginUploadTarget
     # The plugin is on for the user after a save.
     will_enable: bool
-    # The skills and plugins that keep a new plugin off: they hold one of
-    # its skill names.
-    name_conflicts: list[str]
+    # The files equal the current version's files, so a save adds no version.
+    unchanged: bool
 
 
 class PluginUploadResponse(BaseModel):
@@ -369,7 +472,6 @@ class PluginUploadResponse(BaseModel):
     enabled: bool
     # The files equal the current version's files, so no version was added.
     unchanged: bool
-    name_conflicts: list[str]
 
 
 class SkillBundleInspectResponse(BaseModel):
@@ -381,7 +483,6 @@ class SkillBundleInspectResponse(BaseModel):
 
 class GitHubImportedSkill(BaseModel):
     skill: SkillResponse
-    disabled_reason: str | None = None
 
 
 class GitHubSkillNotImported(BaseModel):
@@ -411,7 +512,6 @@ class SkillLimitUsersResponse(BaseModel):
 
 class SkillEnableRequest(BaseModel):
     enabled: bool
-    replace_conflict: bool = False
 
 
 class SkillCreateRequest(BaseModel):
@@ -552,6 +652,8 @@ class SkillShareRequest(SkillBulkSharing):
 
 class TransferSkillOwnershipRequest(BaseModel):
     new_owner_user_id: UUID
+    # The name in the new owner's "My uploads". Omit to keep the current name.
+    name: SkillName | None = None
 
 
 class SkillBulkShareRequest(BaseModel):

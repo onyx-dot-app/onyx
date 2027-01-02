@@ -7,6 +7,7 @@ from onyx.db.enums import SystemUsageAttribution
 from onyx.db.models import ModelCostOverride
 from onyx.db.user_usage import UserUsageByDay as UsageDayModel
 from onyx.llm.cost import ModelPrice
+from onyx.server.models import MinimalUserSnapshot
 
 
 class CostOverrideRatesRequest(BaseModel):
@@ -29,11 +30,9 @@ class CostOverrideUpdateRequest(CostOverrideRatesRequest):
 
 class CostOverride(BaseModel):
     model_configuration_id: int
-    # The model's API name, and the name the admin UI shows.
     model_name: str
     model_display_name: str
     llm_provider_id: int
-    # The provider's own name (null when unnamed) and its type ("openai").
     llm_provider_name: str | None
     provider: str
     input_cost_per_mtok: float
@@ -49,9 +48,7 @@ class CostOverride(BaseModel):
             model_configuration_id=row.model_configuration_id,
             model_name=model_configuration.name,
             model_display_name=(
-                model_configuration.custom_display_name
-                or model_configuration.display_name
-                or model_configuration.name
+                model_configuration.display_name or model_configuration.name
             ),
             llm_provider_id=llm_provider.id,
             llm_provider_name=llm_provider.name,
@@ -86,6 +83,8 @@ class UsageExportTotals(BaseModel):
 
 class UsageExportUser(BaseModel):
     email: str
+    # None when the account is deleted: its usage stays, under a placeholder email.
+    user: MinimalUserSnapshot | None
     totals: UsageExportTotals
     records: list[UsageExportRecord]
 

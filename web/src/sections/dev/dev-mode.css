@@ -1,0 +1,24 @@
+[data-dev-mode-panel] {
+  position: relative;
+  overflow: visible;
+}
+
+[data-dev-guides-submenu] {
+  position: absolute;
+  inset-inline-end: calc(100% + 4px);
+  margin-inline-end: 1px;
+  bottom: 0;
+  width: 15rem;
+  max-height: calc(100dvh - 4rem);
+}
+
+@media (max-width: 600px) {
+  [data-dev-guides-submenu] {
+    inset-inline-end: 0;
+    bottom: calc(100% + 4px);
+    margin-inline-end: 0;
+    margin-bottom: 1px;
+    width: min(15rem, 100%);
+    max-height: 40dvh;
+  }
+}

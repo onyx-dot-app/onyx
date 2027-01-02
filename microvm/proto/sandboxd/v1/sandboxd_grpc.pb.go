@@ -19,29 +19,31 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Sandboxd_Health_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Health"
-	Sandboxd_SetKey_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/SetKey"
-	Sandboxd_Init_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/Init"
-	Sandboxd_Run_FullMethodName            = "/craft.sandboxd.v1.Sandboxd/Run"
-	Sandboxd_Start_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/Start"
-	Sandboxd_Stream_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Stream"
-	Sandboxd_Interact_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/Interact"
-	Sandboxd_Cancel_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Cancel"
-	Sandboxd_Inspect_FullMethodName        = "/craft.sandboxd.v1.Sandboxd/Inspect"
-	Sandboxd_List_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/List"
-	Sandboxd_ReadFile_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/ReadFile"
-	Sandboxd_WriteFile_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/WriteFile"
-	Sandboxd_UploadFile_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/UploadFile"
-	Sandboxd_ListFiles_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/ListFiles"
-	Sandboxd_DeleteFile_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/DeleteFile"
-	Sandboxd_StatFiles_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/StatFiles"
-	Sandboxd_ZipFiles_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/ZipFiles"
-	Sandboxd_CaptureSession_FullMethodName = "/craft.sandboxd.v1.Sandboxd/CaptureSession"
-	Sandboxd_RestoreSession_FullMethodName = "/craft.sandboxd.v1.Sandboxd/RestoreSession"
-	Sandboxd_BrowserStart_FullMethodName   = "/craft.sandboxd.v1.Sandboxd/BrowserStart"
-	Sandboxd_BrowserStop_FullMethodName    = "/craft.sandboxd.v1.Sandboxd/BrowserStop"
-	Sandboxd_ManagedStatus_FullMethodName  = "/craft.sandboxd.v1.Sandboxd/ManagedStatus"
-	Sandboxd_MountManaged_FullMethodName   = "/craft.sandboxd.v1.Sandboxd/MountManaged"
+	Sandboxd_Health_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Health"
+	Sandboxd_SetKey_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/SetKey"
+	Sandboxd_Init_FullMethodName               = "/craft.sandboxd.v1.Sandboxd/Init"
+	Sandboxd_Run_FullMethodName                = "/craft.sandboxd.v1.Sandboxd/Run"
+	Sandboxd_Start_FullMethodName              = "/craft.sandboxd.v1.Sandboxd/Start"
+	Sandboxd_Stream_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Stream"
+	Sandboxd_Interact_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/Interact"
+	Sandboxd_Cancel_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Cancel"
+	Sandboxd_Inspect_FullMethodName            = "/craft.sandboxd.v1.Sandboxd/Inspect"
+	Sandboxd_List_FullMethodName               = "/craft.sandboxd.v1.Sandboxd/List"
+	Sandboxd_ReadFile_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/ReadFile"
+	Sandboxd_WriteFile_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/WriteFile"
+	Sandboxd_UploadFile_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/UploadFile"
+	Sandboxd_ListFiles_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/ListFiles"
+	Sandboxd_DeleteFile_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/DeleteFile"
+	Sandboxd_StatFiles_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/StatFiles"
+	Sandboxd_ZipFiles_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/ZipFiles"
+	Sandboxd_CaptureSession_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/CaptureSession"
+	Sandboxd_RestoreSession_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/RestoreSession"
+	Sandboxd_InstallSkill_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/InstallSkill"
+	Sandboxd_BrowserStart_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/BrowserStart"
+	Sandboxd_BrowserStop_FullMethodName        = "/craft.sandboxd.v1.Sandboxd/BrowserStop"
+	Sandboxd_BrowserStageUpload_FullMethodName = "/craft.sandboxd.v1.Sandboxd/BrowserStageUpload"
+	Sandboxd_ManagedStatus_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/ManagedStatus"
+	Sandboxd_MountManaged_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/MountManaged"
 )
 
 // SandboxdClient is the client API for Sandboxd service.
@@ -157,9 +159,50 @@ type SandboxdClient interface {
 	// a limit fail with ARCHIVE_INVALID or LIMIT_EXCEEDED, and change
 	// nothing. A capture and a restore of one session never run at once.
 	RestoreSession(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[RestoreSessionRequest, RestoreSessionResponse], error)
-	// Reserved for the browser. They return UNIMPLEMENTED.
+	// InstallSkill puts one skill in the skills folder (--skills-root), as
+	// <skills root>/<name>/. The first message is the header, the later ones
+	// carry a plain tar (no zstd) whose members are all under <name>/. If the
+	// folder already has the header's version in <name>/.version, the call
+	// reads no data and returns installed=false. Else the daemon extracts
+	// into a staging directory, checks size and SHA-256, writes .version,
+	// and then replaces the folder. The files are root's: directories 0755,
+	// files 0644 (0755 with an execute bit). A reader never sees a mix of
+	// old and new files. Bad archives fail as in RestoreSession and
+	// change nothing. Installs run one at a time.
+	InstallSkill(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[InstallSkillRequest, InstallSkillResponse], error)
+	// BrowserStart makes sure that the VM's browser service runs, with the
+	// one headless Chrome that it launches and drives over a pipe. Chrome
+	// opens no DevTools port. The daemon owns both: they run as the browser
+	// user (--browser-user), with the command env, in their own cgroup outside
+	// the executions, so they stay up between commands. Before a launch the
+	// browser user gets the profile session directory and all in it. The call
+	// returns only when the service accepts connections. Vsock port 3011
+	// relays to the service. A repeat call while the service answers changes
+	// nothing. A service that exited, whose socket stops accepting
+	// connections, or that runs with another profile directory, is started
+	// again with a new Chrome. A daemon restart stops both; the next
+	// BrowserStart starts them again. A daemon with no browser
+	// (--browser-binary empty) turns off the service and the relay too, and
+	// returns UNIMPLEMENTED.
 	BrowserStart(ctx context.Context, in *BrowserStartRequest, opts ...grpc.CallOption) (*BrowserStartResponse, error)
+	// BrowserStop stops the service, which closes Chrome cleanly, so it
+	// writes its cookies to the profile, and kills what is left after 10 s.
+	// The profile stays.
 	BrowserStop(ctx context.Context, in *BrowserStopRequest, opts ...grpc.CallOption) (*BrowserStopResponse, error)
+	// BrowserStageUpload copies chat files for an upload in the browser into
+	// a new folder of the chat that only the browser user can open, and
+	// returns the paths of the copies for the browser service, which takes
+	// them only for that chat. The daemon opens the files as the command user
+	// through the chat session directory, so a path or a link never leaves
+	// it, a file that only the command user can read is sent too, and a file
+	// that it cannot read fails (INVALID_ARGUMENT). At most 20 files and 50
+	// MiB in all (LIMIT_EXCEEDED), checked before the copy, and at most what
+	// the waiting folders leave of 200 MiB and of 1024 files and folders.
+	// The service deletes the
+	// folder when the page takes the files, and keeps it when it refuses an
+	// answer. The daemon looks each minute and deletes a folder that waits
+	// more than 10 minutes.
+	BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.
 	ManagedStatus(ctx context.Context, in *ManagedStatusRequest, opts ...grpc.CallOption) (*ManagedStatusResponse, error)
@@ -426,6 +469,19 @@ func (c *sandboxdClient) RestoreSession(ctx context.Context, opts ...grpc.CallOp
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Sandboxd_RestoreSessionClient = grpc.ClientStreamingClient[RestoreSessionRequest, RestoreSessionResponse]
 
+func (c *sandboxdClient) InstallSkill(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[InstallSkillRequest, InstallSkillResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Sandboxd_ServiceDesc.Streams[8], Sandboxd_InstallSkill_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[InstallSkillRequest, InstallSkillResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Sandboxd_InstallSkillClient = grpc.ClientStreamingClient[InstallSkillRequest, InstallSkillResponse]
+
 func (c *sandboxdClient) BrowserStart(ctx context.Context, in *BrowserStartRequest, opts ...grpc.CallOption) (*BrowserStartResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BrowserStartResponse)
@@ -440,6 +496,16 @@ func (c *sandboxdClient) BrowserStop(ctx context.Context, in *BrowserStopRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BrowserStopResponse)
 	err := c.cc.Invoke(ctx, Sandboxd_BrowserStop_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sandboxdClient) BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BrowserStageUploadResponse)
+	err := c.cc.Invoke(ctx, Sandboxd_BrowserStageUpload_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -579,9 +645,50 @@ type SandboxdServer interface {
 	// a limit fail with ARCHIVE_INVALID or LIMIT_EXCEEDED, and change
 	// nothing. A capture and a restore of one session never run at once.
 	RestoreSession(grpc.ClientStreamingServer[RestoreSessionRequest, RestoreSessionResponse]) error
-	// Reserved for the browser. They return UNIMPLEMENTED.
+	// InstallSkill puts one skill in the skills folder (--skills-root), as
+	// <skills root>/<name>/. The first message is the header, the later ones
+	// carry a plain tar (no zstd) whose members are all under <name>/. If the
+	// folder already has the header's version in <name>/.version, the call
+	// reads no data and returns installed=false. Else the daemon extracts
+	// into a staging directory, checks size and SHA-256, writes .version,
+	// and then replaces the folder. The files are root's: directories 0755,
+	// files 0644 (0755 with an execute bit). A reader never sees a mix of
+	// old and new files. Bad archives fail as in RestoreSession and
+	// change nothing. Installs run one at a time.
+	InstallSkill(grpc.ClientStreamingServer[InstallSkillRequest, InstallSkillResponse]) error
+	// BrowserStart makes sure that the VM's browser service runs, with the
+	// one headless Chrome that it launches and drives over a pipe. Chrome
+	// opens no DevTools port. The daemon owns both: they run as the browser
+	// user (--browser-user), with the command env, in their own cgroup outside
+	// the executions, so they stay up between commands. Before a launch the
+	// browser user gets the profile session directory and all in it. The call
+	// returns only when the service accepts connections. Vsock port 3011
+	// relays to the service. A repeat call while the service answers changes
+	// nothing. A service that exited, whose socket stops accepting
+	// connections, or that runs with another profile directory, is started
+	// again with a new Chrome. A daemon restart stops both; the next
+	// BrowserStart starts them again. A daemon with no browser
+	// (--browser-binary empty) turns off the service and the relay too, and
+	// returns UNIMPLEMENTED.
 	BrowserStart(context.Context, *BrowserStartRequest) (*BrowserStartResponse, error)
+	// BrowserStop stops the service, which closes Chrome cleanly, so it
+	// writes its cookies to the profile, and kills what is left after 10 s.
+	// The profile stays.
 	BrowserStop(context.Context, *BrowserStopRequest) (*BrowserStopResponse, error)
+	// BrowserStageUpload copies chat files for an upload in the browser into
+	// a new folder of the chat that only the browser user can open, and
+	// returns the paths of the copies for the browser service, which takes
+	// them only for that chat. The daemon opens the files as the command user
+	// through the chat session directory, so a path or a link never leaves
+	// it, a file that only the command user can read is sent too, and a file
+	// that it cannot read fails (INVALID_ARGUMENT). At most 20 files and 50
+	// MiB in all (LIMIT_EXCEEDED), checked before the copy, and at most what
+	// the waiting folders leave of 200 MiB and of 1024 files and folders.
+	// The service deletes the
+	// folder when the page takes the files, and keeps it when it refuses an
+	// answer. The daemon looks each minute and deletes a folder that waits
+	// more than 10 minutes.
+	BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.
 	ManagedStatus(context.Context, *ManagedStatusRequest) (*ManagedStatusResponse, error)
@@ -661,11 +768,17 @@ func (UnimplementedSandboxdServer) CaptureSession(*CaptureSessionRequest, grpc.S
 func (UnimplementedSandboxdServer) RestoreSession(grpc.ClientStreamingServer[RestoreSessionRequest, RestoreSessionResponse]) error {
 	return status.Error(codes.Unimplemented, "method RestoreSession not implemented")
 }
+func (UnimplementedSandboxdServer) InstallSkill(grpc.ClientStreamingServer[InstallSkillRequest, InstallSkillResponse]) error {
+	return status.Error(codes.Unimplemented, "method InstallSkill not implemented")
+}
 func (UnimplementedSandboxdServer) BrowserStart(context.Context, *BrowserStartRequest) (*BrowserStartResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BrowserStart not implemented")
 }
 func (UnimplementedSandboxdServer) BrowserStop(context.Context, *BrowserStopRequest) (*BrowserStopResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BrowserStop not implemented")
+}
+func (UnimplementedSandboxdServer) BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BrowserStageUpload not implemented")
 }
 func (UnimplementedSandboxdServer) ManagedStatus(context.Context, *ManagedStatusRequest) (*ManagedStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ManagedStatus not implemented")
@@ -968,6 +1081,13 @@ func _Sandboxd_RestoreSession_Handler(srv interface{}, stream grpc.ServerStream)
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Sandboxd_RestoreSessionServer = grpc.ClientStreamingServer[RestoreSessionRequest, RestoreSessionResponse]
 
+func _Sandboxd_InstallSkill_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(SandboxdServer).InstallSkill(&grpc.GenericServerStream[InstallSkillRequest, InstallSkillResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Sandboxd_InstallSkillServer = grpc.ClientStreamingServer[InstallSkillRequest, InstallSkillResponse]
+
 func _Sandboxd_BrowserStart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(BrowserStartRequest)
 	if err := dec(in); err != nil {
@@ -1000,6 +1120,24 @@ func _Sandboxd_BrowserStop_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(SandboxdServer).BrowserStop(ctx, req.(*BrowserStopRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Sandboxd_BrowserStageUpload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BrowserStageUploadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SandboxdServer).BrowserStageUpload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sandboxd_BrowserStageUpload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SandboxdServer).BrowserStageUpload(ctx, req.(*BrowserStageUploadRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1100,6 +1238,10 @@ var Sandboxd_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Sandboxd_BrowserStop_Handler,
 		},
 		{
+			MethodName: "BrowserStageUpload",
+			Handler:    _Sandboxd_BrowserStageUpload_Handler,
+		},
+		{
 			MethodName: "ManagedStatus",
 			Handler:    _Sandboxd_ManagedStatus_Handler,
 		},
@@ -1147,6 +1289,11 @@ var Sandboxd_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "RestoreSession",
 			Handler:       _Sandboxd_RestoreSession_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "InstallSkill",
+			Handler:       _Sandboxd_InstallSkill_Handler,
 			ClientStreams: true,
 		},
 	},

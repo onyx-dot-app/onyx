@@ -13,4 +13,9 @@
 
 ## Additional Options
 
-- [ ] [Optional] Please cherry-pick this PR to the latest release version.
+- [ ] Deploy this PR to preview.
+- [ ] Cherry-pick to the latest release
+- [ ] Cherry-pick to the second-latest release
+- [ ] Cherry-pick to the third-latest release
+
+*Release versions are determined at merge time.*

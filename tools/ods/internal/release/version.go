@@ -90,8 +90,6 @@ func parseVersions(branchNames []string) []Version {
 	return versions
 }
 
-// listRemoteBranches returns the names (e.g. "release/v4.5") of all release
-// branches on origin.
 func listRemoteBranches() ([]string, error) {
 	cmd := exec.Command("git", "ls-remote", "--heads", "origin", "release/*")
 	output, err := cmd.Output()
@@ -104,7 +102,6 @@ func listRemoteBranches() ([]string, error) {
 
 	branches := []string{}
 	for _, line := range strings.Split(string(output), "\n") {
-		// Each line is "<sha>\trefs/heads/<branch>".
 		_, ref, found := strings.Cut(line, "\t")
 		if !found {
 			continue

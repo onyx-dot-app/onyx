@@ -8,9 +8,10 @@ export class IntegrationCredentialsDialog {
   constructor(page: Page) {
     this.page = page;
     this.dialog = page.getByRole("dialog").filter({
-      has: page.getByText("Enter your credentials. Only you use them.", {
-        exact: true,
-      }),
+      // One API key has its own words; other fields share one sentence.
+      has: page.getByText(
+        /^Enter your (API key\. Only you use it|credentials\. Only you use them)\.$/
+      ),
     });
   }
 

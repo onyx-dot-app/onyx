@@ -111,7 +111,7 @@ func TestEveryReasonHasACode(t *testing.T) {
 func TestBuildTemplateAndTemplateInfo(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := template.WriteFake(dir, "v5.1.0-0123456789ab", template.Key{
-		ImageRef: "onyxdotapp/sandbox:v5.1.0", VCPUs: 2, MemMiB: 4096, ScratchGiB: 1, FirecrackerVersion: "v1.17.0", CPUModel: "cpu-a",
+		ImageRef: "onyxdotapp/craft-runtime:v5.1.0", VCPUs: 2, MemMiB: 4096, ScratchGiB: 1, FirecrackerVersion: "v1.17.0", CPUModel: "cpu-a",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestBuildTemplateAndTemplateInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	ti := r.GetTemplate()
-	if !r.GetBuilt() || r.GetBuildMs() != 1234 || len(r.GetRemoved()) != 1 || ti.GetImageRef() != "onyxdotapp/sandbox:v5.1.0" ||
+	if !r.GetBuilt() || r.GetBuildMs() != 1234 || len(r.GetRemoved()) != 1 || ti.GetImageRef() != "onyxdotapp/craft-runtime:v5.1.0" ||
 		len(ti.GetKeySha256()) != 64 || len(ti.GetRootfsSha256()) != 64 || ti.GetBuiltAt() == nil {
 		t.Fatalf("response %v", r)
 	}

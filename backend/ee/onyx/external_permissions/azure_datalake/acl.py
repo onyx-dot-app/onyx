@@ -11,7 +11,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from ee.onyx.external_permissions.azure_datalake.principals import (
+from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
     PrincipalSet,
     PrincipalTerm,
     everyone_term,
@@ -21,7 +21,6 @@ from ee.onyx.external_permissions.azure_datalake.principals import (
 )
 from onyx.connectors.azure_datalake.models import AzureDataLakeAccessControl
 
-# Not a principal: the owner or owning group of a path nobody owns.
 SUPERUSER = "$superuser"
 _DEFAULT_SCOPE = "default"
 

@@ -12,12 +12,6 @@ class ResourceIssue(str, Enum):
     VECTOR_MEMORY = "vector_memory"
 
 
-class ResourceHealth(BaseModel):
-    checked_at: datetime | None = None
-    issues: list[ResourceIssue] = Field(default_factory=list)
-    stale: bool = True
-
-
 class ResourceSnapshot(BaseModel):
     checked_at: datetime
     issues: list[ResourceIssue]
@@ -95,7 +89,6 @@ class ClusterIssueKind(str, Enum):
     DISK = "disk"
     VECTOR_MEMORY = "vector_memory"
     JVM_MEMORY = "jvm_memory"
-    # The index that serves search is not in OpenSearch.
     INDEX_MISSING = "index_missing"
     # Data nodes that did not answer the stats request; value is their count.
     NODES_UNANSWERED = "nodes_unanswered"
@@ -111,8 +104,6 @@ class ClusterIssue(BaseModel):
     severity: ClusterIssueSeverity
     # Data nodes the issue applies to; empty for cluster-wide issues.
     node_names: list[str] = Field(default_factory=list)
-    # The highest usage among node_names, or the count of unassigned shards or
-    # unanswered nodes.
     value: float
 
 
@@ -135,7 +126,6 @@ class ClusterNodeStatus(BaseModel):
 
 class ClusterIndexStatus(BaseModel):
     index_name: str
-    # True for the index that serves search, False for the one a reindex builds.
     is_current: bool
     model_name: str
     model_dim: int
@@ -146,6 +136,14 @@ class ClusterIndexStatus(BaseModel):
     store_size_bytes: int
     primary_shards: int
     replicas: int
+
+
+class ClusterIssueState(BaseModel):
+    """What the admin notifications remember between cluster checks."""
+
+    # When each critical issue was first seen, by issue kind or "unreachable".
+    # A cleared issue leaves the map, so its return is a new occurrence.
+    first_seen: dict[str, datetime] = Field(default_factory=dict)
 
 
 class UsageThresholds(BaseModel):
@@ -188,7 +186,6 @@ class SearchResult(str, Enum):
 
 
 class SearchSample(BaseModel):
-    # Epoch milliseconds when the search finished.
     at_ms: int
     client_ms: float
     server_ms: int | None
@@ -199,7 +196,6 @@ class SearchSample(BaseModel):
 class SearchRatePoint(BaseModel):
     """The searches of one minute."""
 
-    # Epoch milliseconds at the start of the minute.
     minute_ms: int
     # 60, or the seconds elapsed so far for the current minute.
     seconds: float
@@ -216,11 +212,8 @@ class SearchActivity(BaseModel):
     error_count: int
     p90_ms: float | None
     rate: list[SearchRatePoint]
-    # A minute whose p90 is above this shows as slow.
     slow_p90_ms: int
-    # Every slow or failed search, and a random few of each minute's others.
     samples: list[SearchSample]
-    # True when more slow or failed searches happened than samples lists.
     sampled: bool
     # True when a minute had more batches than a read takes, so the counts and
     # percentiles cover only part of it.

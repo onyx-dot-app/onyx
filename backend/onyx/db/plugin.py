@@ -15,6 +15,7 @@ Many plugins are locked in id order.
 Functions here flush and never commit.
 """
 
+import datetime
 import hashlib
 from collections.abc import Callable, Collection, Iterable, Mapping
 from enum import Enum
@@ -22,18 +23,35 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Select, and_, case, delete, func, select, tuple_
+from sqlalchemy import (
+    Select,
+    and_,
+    case,
+    delete,
+    func,
+    select,
+    true,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
-from onyx.auth.permissions import has_global_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    has_permission,
+    request_token_allows,
+)
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.db.enums import (
     MarketplaceKind,
     Permission,
+    PermissionAuthority,
     PluginInstallationPolicy,
     PluginPublishingPolicy,
+    PluginReviewStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
@@ -41,17 +59,27 @@ from onyx.db.models import (
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
+    PluginReviewRequest,
     PluginSkill,
+    PluginUsage,
     PluginVersion,
     User,
+    User__UserGroup,
     UserPluginPreference,
 )
 from onyx.db.plugin_access import (
-    affected_user_ids_for_plugins,
+    get_version_user_runs,
     holds_one_root_skill,
     plugin_editable_by_user,
+    plugin_listed_for_user,
+    review_state,
     seen_by_organization,
+    version_user_runs,
     visible_plugin_ids,
+)
+from onyx.db.scoped_permissions import (
+    managed_group_member_ids_subquery,
+    scoped_group_ids_subquery,
 )
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.db.utils import (
@@ -65,18 +93,21 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
 from onyx.skills.models import (
+    PluginActivityEvent,
     PluginFileEntry,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginVersionContent,
 )
 
-# Same fixed id as the migration that made the plugin tables.
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
 _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
 
 NameClashAction = Literal["raise", "rename"]
+VersionReviewStatus = Literal["draft", "pending", "denied", "published"]
+PublishAction = Literal["publish", "review", "off"]
 SkillKey = tuple[UUID, str]
 _RENAME_ATTEMPTS = 3
 
@@ -102,7 +133,6 @@ def get_or_create_user_uploads__no_commit(user_id: UUID, db_session: Session) ->
     db_session.execute(
         insert(Marketplace)
         .values(
-            # Same id as SQL md5('user_uploads:' || user_id)::uuid.
             id=UUID(
                 hashlib.md5(
                     f"user_uploads:{user_id}".encode(), usedforsecurity=False
@@ -165,11 +195,10 @@ def get_organization_library_default(db_session: Session) -> PluginInstallationP
 
 def set_marketplace_default__no_commit(
     marketplace_id: UUID, policy: PluginInstallationPolicy, db_session: Session
-) -> set[UUID]:
-    """Set a marketplace default and return the users with a running sandbox
-    who could see a plugin that follows it, before or after. A company GitHub
-    marketplace can be REQUIRED, as in Claude; the Organization library
-    cannot, because one switch would force every published plugin on."""
+) -> None:
+    """Set a marketplace default. A company GitHub marketplace can be
+    REQUIRED, as in Claude; the Organization library cannot, because one
+    switch would force every published plugin on."""
     if marketplace_id == ORGANIZATION_LIBRARY_ID:
         if policy == PluginInstallationPolicy.REQUIRED:
             raise OnyxError(
@@ -182,18 +211,8 @@ def set_marketplace_default__no_commit(
     ).one_or_none()
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    affected_ids = list(
-        db_session.scalars(
-            select(Plugin.id).where(
-                Plugin.marketplace_id == marketplace_id,
-                Plugin.installation_policy.is_(None),
-            )
-        )
-    )
-    before = affected_user_ids_for_plugins(affected_ids, db_session)
     marketplace.default_installation_policy = policy
     db_session.flush()
-    return before | affected_user_ids_for_plugins(affected_ids, db_session)
 
 
 SYNCED_PLUGIN_LOCKED = "Change this plugin in GitHub."
@@ -210,6 +229,30 @@ def is_personal_synced(plugin: Plugin) -> bool:
 def refuse_if_synced(plugin: Plugin) -> None:
     if is_synced(plugin):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, SYNCED_PLUGIN_LOCKED)
+
+
+def plugin_name_taken(
+    marketplace_id: UUID,
+    name: str,
+    db_session: Session,
+    exclude_plugin_id: UUID | None = None,
+) -> bool:
+    stmt = select(Plugin.id).where(
+        Plugin.marketplace_id == marketplace_id, Plugin.name == name
+    )
+    if exclude_plugin_id is not None:
+        stmt = stmt.where(Plugin.id != exclude_plugin_id)
+    return db_session.scalar(stmt.limit(1)) is not None
+
+
+def plugin_name_taken_error(name: str, detail: str) -> OnyxError:
+    """CONFLICT for a plugin name that its marketplace already holds. The body
+    names it in ``taken_name`` so the client asks for another name."""
+    return OnyxError(
+        OnyxErrorCode.CONFLICT,
+        f"{detail} Pick a different name.",
+        extra={"taken_name": name},
+    )
 
 
 def free_plugin_name(
@@ -232,7 +275,7 @@ def free_plugin_name(
         is not None
     ):
         suffix += 1
-        base = name[: 64 - 1 - len(str(suffix))]
+        base = name[: 64 - 1 - len(str(suffix))].rstrip("-")
         candidate = f"{base}-{suffix}"
     return candidate
 
@@ -273,6 +316,14 @@ def _add_version_rows(
             if content.needs is not None
             else None
         ),
+        hooks=(
+            [
+                hook.model_dump(mode="json", exclude={"supported"})
+                for hook in content.hooks
+            ]
+            if content.hooks is not None
+            else None
+        ),
         created_by_user_id=created_by.id if created_by is not None else None,
         created_by_email=created_by.email if created_by is not None else None,
     )
@@ -300,20 +351,60 @@ def lock_plugin(plugin_id: UUID, db_session: Session) -> Plugin | None:
     ).one_or_none()
 
 
-def _manifest_matches(
+def _version_matches(
     current: PluginVersion,
-    content: PluginVersionContent,
+    file_manifest: list[PluginFileEntry] | None,
+    bundle_sha256: str | None,
+    skill_paths: list[str],
     previous_manifest: Callable[[], list[PluginFileEntry]] | None,
+    db_session: Session,
 ) -> bool:
-    if content.file_manifest is None:
-        return current.bundle_sha256 == content.bundle_sha256
-    new_manifest = [entry.model_dump() for entry in content.file_manifest]
-    if current.file_manifest is not None:
-        return current.file_manifest == new_manifest
+    """The current version has these files and these skill folders. The same
+    files can hold other skills when Onyx reads them differently."""
+    new_manifest = (
+        [entry.model_dump() for entry in file_manifest]
+        if file_manifest is not None
+        else None
+    )
+    if new_manifest is None:
+        files_match = current.bundle_sha256 == bundle_sha256
+    elif current.file_manifest is not None:
+        files_match = current.file_manifest == new_manifest
     # A version from before file lists were written has none.
-    if previous_manifest is not None:
-        return [entry.model_dump() for entry in previous_manifest()] == new_manifest
-    return current.bundle_sha256 == content.bundle_sha256
+    elif previous_manifest is not None:
+        files_match = [
+            entry.model_dump() for entry in previous_manifest()
+        ] == new_manifest
+    else:
+        files_match = current.bundle_sha256 == bundle_sha256
+    return files_match and sorted(skill_paths) == sorted(
+        db_session.scalars(
+            select(PluginSkill.path).where(PluginSkill.plugin_version_id == current.id)
+        )
+    )
+
+
+def unchanged_current_version(
+    plugin_id: UUID,
+    file_manifest: list[PluginFileEntry],
+    bundle_sha256: str,
+    skill_paths: list[str],
+    db_session: Session,
+) -> PluginVersion | None:
+    """The current version of the plugin when it has these files and skill
+    folders, so that
+    ``add_plugin_version__no_commit`` with ``skip_if_unchanged`` adds no
+    version for them."""
+    current = db_session.scalars(
+        select(PluginVersion)
+        .join(Plugin, Plugin.current_version_id == PluginVersion.id)
+        .where(Plugin.id == plugin_id)
+    ).one_or_none()
+    if current is None or not _version_matches(
+        current, file_manifest, bundle_sha256, skill_paths, None, db_session
+    ):
+        return None
+    return current
 
 
 def check_base_version(plugin: Plugin, base_version_id: UUID | None) -> None:
@@ -350,8 +441,8 @@ def add_plugin_version__no_commit(
 ) -> PluginVersion | None:
     """Add the next version of a plugin locked with ``lock_plugin`` and move its
     current_version_id. Returns None, and writes nothing, when
-    ``skip_if_unchanged`` is set and the files equal the current version's
-    files.
+    ``skip_if_unchanged`` is set and the files and skill folders equal the
+    current version's.
 
     ``base_version_id`` is checked with ``check_base_version``.
     ``previous_manifest`` supplies the current files when the current version
@@ -377,7 +468,14 @@ def add_plugin_version__no_commit(
                 f"'{current_names[0]}'",
             )
 
-    if skip_if_unchanged and _manifest_matches(current, content, previous_manifest):
+    if skip_if_unchanged and _version_matches(
+        current,
+        content.file_manifest,
+        content.bundle_sha256,
+        [skill.path for skill in content.skills],
+        previous_manifest,
+        db_session,
+    ):
         return None
 
     version = _add_version_rows(
@@ -404,25 +502,184 @@ def version_description(content: PluginVersionContent) -> str | None:
     return None
 
 
-def list_plugin_versions(
-    plugin_id: UUID, db_session: Session
-) -> list[tuple[PluginVersion, bool, bool, bool]]:
-    """Every version of a plugin, newest first, with whether it is the
-    current, the published and the pending version."""
-    return [
-        (version, bool(is_current), bool(is_published), bool(is_pending))
-        for version, is_current, is_published, is_pending in db_session.execute(
+# The period of the admin table's Users column.
+PLUGIN_USAGE_DAYS = 30
+
+
+# One thread writes the uses, so a blocked write must not hold the next ones.
+_PLUGIN_USAGE_WRITE_TIMEOUT = "2s"
+
+
+def bound_plugin_usage_write(db_session: Session) -> None:
+    """Give the rest of the transaction a short lock wait and statement time."""
+    for setting in ("lock_timeout", "statement_timeout"):
+        db_session.execute(
+            select(func.set_config(setting, _PLUGIN_USAGE_WRITE_TIMEOUT, True))
+        )
+
+
+def record_plugin_uses__no_commit(
+    plugin_ids: Collection[UUID],
+    user_id: UUID,
+    db_session: Session,
+    *,
+    used_on: datetime.date,
+) -> None:
+    """Record that the user used each plugin on ``used_on``, a UTC day. A
+    second use on the same day writes nothing."""
+    if not plugin_ids:
+        return
+    db_session.execute(
+        insert(PluginUsage)
+        .values(
+            [
+                {"plugin_id": plugin_id, "user_id": user_id, "used_on": used_on}
+                for plugin_id in sorted(set(plugin_ids))
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+
+
+def _usage_period_start() -> datetime.date:
+    """The first day of the last ``PLUGIN_USAGE_DAYS`` days, today included."""
+    return datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(
+        days=PLUGIN_USAGE_DAYS - 1
+    )
+
+
+def prune_plugin_uses__no_commit(db_session: Session) -> None:
+    """Remove the uses from before the period that the Users column counts."""
+    db_session.execute(
+        delete(PluginUsage).where(PluginUsage.used_on < _usage_period_start())
+    )
+
+
+def plugin_user_counts(viewer: User, db_session: Session) -> dict[UUID, int]:
+    """How many users used each plugin in the last ``PLUGIN_USAGE_DAYS`` days,
+    today included, for the plugins of the viewer's plugin list. A plugin that
+    no one used is not in the result."""
+    since = _usage_period_start()
+    return dict(
+        db_session.execute(
+            select(PluginUsage.plugin_id, func.count(PluginUsage.user_id.distinct()))
+            .join(Plugin, Plugin.id == PluginUsage.plugin_id)
+            .where(PluginUsage.used_on >= since, plugin_listed_for_user(viewer))
+            .group_by(PluginUsage.plugin_id)
+        )
+        .tuples()
+        .all()
+    )
+
+
+_REVIEW_DECISIONS: dict[PluginReviewStatus, Literal["approved", "denied"]] = {
+    PluginReviewStatus.APPROVED: "approved",
+    PluginReviewStatus.DENIED: "denied",
+}
+
+
+def list_plugin_activity(
+    plugin_id: UUID, db_session: Session, *, with_deciders: bool
+) -> list[PluginActivityEvent]:
+    """What the version and review request rows of a plugin record, newest
+    first: each saved version, each request to publish, and each approval or
+    denial. A publish with no review is not listed.
+    Without ``with_deciders`` a decision does not name the admin who made it."""
+    events = [
+        PluginActivityEvent(
+            kind="version_saved",
+            id=version_id,
+            at=created_at,
+            version_number=version_number,
+            by_email=created_by_email,
+        )
+        for version_id, created_at, version_number, created_by_email in db_session.execute(
             select(
-                PluginVersion,
-                PluginVersion.id == Plugin.current_version_id,
-                PluginVersion.id == Plugin.published_version_id,
-                PluginVersion.id == Plugin.pending_version_id,
-            )
-            .join(Plugin, Plugin.id == PluginVersion.plugin_id)
-            .where(PluginVersion.plugin_id == plugin_id)
-            .order_by(PluginVersion.version_number.desc())
+                PluginVersion.id,
+                PluginVersion.created_at,
+                PluginVersion.version_number,
+                PluginVersion.created_by_email,
+            ).where(PluginVersion.plugin_id == plugin_id)
         ).tuples()
     ]
+    requester = User.__table__.alias("requester")
+    decider = User.__table__.alias("decider")
+    for request, version_number, requester_email, decider_email in db_session.execute(
+        select(
+            PluginReviewRequest,
+            PluginVersion.version_number,
+            requester.c.email,
+            decider.c.email,
+        )
+        .join(PluginVersion, PluginVersion.id == PluginReviewRequest.version_id)
+        .outerjoin(
+            requester, requester.c.id == PluginReviewRequest.requested_by_user_id
+        )
+        .outerjoin(decider, decider.c.id == PluginReviewRequest.decided_by_user_id)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status != PluginReviewStatus.PUBLISHED,
+        )
+    ).tuples():
+        events.append(
+            PluginActivityEvent(
+                kind="review_requested",
+                id=request.id,
+                at=request.requested_at,
+                version_number=version_number,
+                by_email=requester_email,
+            )
+        )
+        decision = _REVIEW_DECISIONS.get(request.status)
+        if decision is not None and request.decided_at is not None:
+            events.append(
+                PluginActivityEvent(
+                    kind=decision,
+                    id=request.id,
+                    at=request.decided_at,
+                    version_number=version_number,
+                    by_email=decider_email if with_deciders else None,
+                    reason=request.reason,
+                )
+            )
+    return sorted(
+        events,
+        key=lambda event: (event.at, event.version_number, event.kind),
+        reverse=True,
+    )
+
+
+def list_plugin_versions(
+    plugin_id: UUID, db_session: Session
+) -> list[tuple[PluginVersion, bool, VersionReviewStatus]]:
+    """Every version of a plugin, newest first, with whether it is the
+    current version, and its review status."""
+    review = review_state()
+    versions: list[tuple[PluginVersion, bool, VersionReviewStatus]] = []
+    for version, is_current, is_published, is_pending, is_denied in db_session.execute(
+        select(
+            PluginVersion,
+            PluginVersion.id == Plugin.current_version_id,
+            PluginVersion.id == Plugin.published_version_id,
+            PluginVersion.version_number == review.c.pending_version_number,
+            PluginVersion.version_number == review.c.denied_version_number,
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .outerjoin(review, true())
+        .where(PluginVersion.plugin_id == plugin_id)
+        .order_by(PluginVersion.version_number.desc())
+    ).tuples():
+        status: VersionReviewStatus = (
+            "published"
+            if is_published
+            else "pending"
+            if is_pending
+            else "denied"
+            if is_denied
+            else "draft"
+        )
+        versions.append((version, bool(is_current), status))
+    return versions
 
 
 def get_plugin_version(
@@ -439,6 +696,110 @@ def get_plugin_version(
     return version
 
 
+def viewer_reads_version(
+    version_number: int, held_back: bool, runs_version_number: int | None
+) -> bool:
+    """Whether a user who cannot edit the plugin reads this version. The
+    version they run is always readable, even when it waits for review or an
+    admin denied it. An earlier version is readable unless it is held back
+    (``version_held_back``). A newer version is not readable."""
+    if runs_version_number is None:
+        return False
+    return version_number == runs_version_number or (
+        version_number < runs_version_number and not held_back
+    )
+
+
+def version_held_back() -> ColumnElement[bool]:
+    """The newest review request for the ``PluginVersion`` of the enclosing
+    query waits for review or was denied. A later publish of another version
+    does not change this."""
+    newest_status = (
+        select(PluginReviewRequest.status)
+        .where(
+            PluginReviewRequest.plugin_id == PluginVersion.plugin_id,
+            PluginReviewRequest.version_id == PluginVersion.id,
+        )
+        .order_by(
+            PluginReviewRequest.requested_at.desc(), PluginReviewRequest.id.desc()
+        )
+        .limit(1)
+        .correlate_except(PluginReviewRequest)
+        .scalar_subquery()
+    )
+    return func.coalesce(
+        newest_status.in_((PluginReviewStatus.PENDING, PluginReviewStatus.DENIED)),
+        False,
+    )
+
+
+def list_versions_user_reads(
+    plugin_id: UUID, user: User, db_session: Session
+) -> tuple[list[tuple[PluginVersion, bool, VersionReviewStatus]], UUID | None]:
+    """The versions the user may read, newest first, and the version they
+    run. An editor reads every version; anyone else, as in
+    ``viewer_reads_version``."""
+    versions = list_plugin_versions(plugin_id, db_session)
+    runs_version_id = get_version_user_runs(plugin_id, user.id, db_session)
+    editable = db_session.scalar(
+        select(Plugin.id).where(Plugin.id == plugin_id, plugin_editable_by_user(user))
+    )
+    if editable is not None:
+        return versions, runs_version_id
+    runs_number = next(
+        (
+            version.version_number
+            for version, _, _ in versions
+            if version.id == runs_version_id
+        ),
+        None,
+    )
+    held_back_ids = set(
+        db_session.scalars(
+            select(PluginVersion.id).where(
+                PluginVersion.plugin_id == plugin_id,
+                version_held_back(),
+            )
+        )
+    )
+    return [
+        (version, is_current, review_status)
+        for version, is_current, review_status in versions
+        if viewer_reads_version(
+            version.version_number, version.id in held_back_ids, runs_number
+        )
+    ], runs_version_id
+
+
+def get_version_user_reads(
+    plugin_id: UUID, version_id: UUID, user: User, db_session: Session
+) -> PluginVersion:
+    """One version that ``list_versions_user_reads`` gives. Any other version
+    is not found, as a version of another plugin."""
+    row = db_session.execute(
+        select(
+            PluginVersion,
+            plugin_editable_by_user(user),
+            version_held_back(),
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .where(PluginVersion.id == version_id, PluginVersion.plugin_id == plugin_id)
+    ).one_or_none()
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    version, editable, held_back = row.tuple()
+    if editable:
+        return version
+    runs_number = db_session.scalar(
+        select(PluginVersion.version_number)
+        .join(Plugin, PluginVersion.id == version_user_runs(Plugin, user.id))
+        .where(Plugin.id == plugin_id)
+    )
+    if not viewer_reads_version(version.version_number, held_back, runs_number):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    return version
+
+
 class StoredVersionContent(BaseModel):
     """What the database holds of one version's content. ``file_manifest`` and
     ``skill_md`` are None for a version copied from a legacy skill row."""
@@ -446,7 +807,6 @@ class StoredVersionContent(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     bundle_file_id: str | None
-    # Name and description in the frontmatter of the skill at the bundle root.
     name: str | None
     description: str | None
     file_manifest: list[PluginFileEntry] | None
@@ -454,8 +814,9 @@ class StoredVersionContent(BaseModel):
 
 
 def get_stored_version_content(
-    version_id: UUID, db_session: Session
+    version_id: UUID, db_session: Session, path: str = ""
 ) -> StoredVersionContent:
+    """The SKILL.md fields are those of the skill in folder ``path``."""
     row = db_session.execute(
         select(
             PluginVersion.bundle_file_id,
@@ -468,7 +829,7 @@ def get_stored_version_content(
             PluginSkill,
             and_(
                 PluginSkill.plugin_version_id == PluginVersion.id,
-                PluginSkill.path == "",
+                PluginSkill.path == path,
             ),
         )
         .where(PluginVersion.id == version_id)
@@ -523,6 +884,26 @@ def get_visible_versions_skill_md(
     }
 
 
+def get_skills_bundle_paths(
+    skills: Collection[SkillKey], db_session: Session
+) -> dict[SkillKey, list[str] | None]:
+    """The file paths of each skill's version bundle, None where the version
+    has no file list."""
+    if not skills:
+        return {}
+    rows = db_session.execute(
+        select(PluginVersion.id, PluginSkill.path, PluginVersion.file_manifest)
+        .join(PluginSkill, PluginSkill.plugin_version_id == PluginVersion.id)
+        .where(tuple_(PluginVersion.id, PluginSkill.path).in_(list(skills)))
+    ).tuples()
+    return {
+        (version_id, path): (
+            None if manifest is None else [str(entry["path"]) for entry in manifest]
+        )
+        for version_id, path, manifest in rows
+    }
+
+
 def get_versions_needs(
     version_ids: Iterable[UUID], db_session: Session
 ) -> dict[UUID, list[PluginNeed]]:
@@ -539,13 +920,82 @@ def get_versions_needs(
     }
 
 
-def get_version_manifest(
-    version_id: UUID, db_session: Session
-) -> PluginManifest | None:
-    manifest = db_session.scalar(
-        select(PluginVersion.manifest).where(PluginVersion.id == version_id)
-    )
-    return PluginManifest.model_validate(manifest) if manifest is not None else None
+class OrganizationPluginVersion(BaseModel):
+    plugin_id: UUID
+    name: str
+    version_id: UUID
+
+
+def list_organization_plugin_versions(
+    user_id: UUID, db_session: Session
+) -> list[OrganizationPluginVersion]:
+    """The published organization plugins that the user can see."""
+    return [
+        OrganizationPluginVersion(plugin_id=plugin_id, name=name, version_id=version_id)
+        for plugin_id, name, version_id in db_session.execute(
+            select(Plugin.id, Plugin.name, Plugin.published_version_id)
+            .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+            .where(
+                Marketplace.owner_user_id.is_(None),
+                Plugin.published_version_id.is_not(None),
+                Plugin.id.in_(visible_plugin_ids(user_id)),
+            )
+            .order_by(Plugin.name)
+        ).tuples()
+        if version_id is not None
+    ]
+
+
+def get_versions_manifests(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, PluginManifest]:
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: PluginManifest.model_validate(manifest)
+        for version_id, manifest in db_session.execute(
+            select(PluginVersion.id, PluginVersion.manifest).where(
+                PluginVersion.id.in_(ids)
+            )
+        ).tuples()
+        if manifest is not None
+    }
+
+
+def get_published_version_ids(
+    plugin_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, UUID]:
+    """The published version of each plugin that has one."""
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return {}
+    return {
+        plugin_id: version_id
+        for plugin_id, version_id in db_session.execute(
+            select(Plugin.id, Plugin.published_version_id).where(
+                Plugin.id.in_(ids), Plugin.published_version_id.is_not(None)
+            )
+        ).tuples()
+        if version_id is not None
+    }
+
+
+def get_versions_hooks(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[PluginHook]]:
+    """The hook entries of each version that stored them."""
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: [PluginHook.model_validate(hook) for hook in hooks or []]
+        for version_id, hooks in db_session.execute(
+            select(PluginVersion.id, PluginVersion.hooks).where(
+                PluginVersion.id.in_(ids), PluginVersion.hooks.is_not(None)
+            )
+        ).tuples()
+    }
 
 
 class VersionSkill(BaseModel):
@@ -556,19 +1006,27 @@ class VersionSkill(BaseModel):
     description: str
 
 
-def list_version_skills(version_id: UUID, db_session: Session) -> list[VersionSkill]:
-    return [
-        VersionSkill(path=path, name=name, description=description)
-        for path, name, description in db_session.execute(
-            select(
-                PluginSkill.path,
-                PluginSkill.frontmatter["name"].astext,
-                PluginSkill.frontmatter["description"].astext,
-            )
-            .where(PluginSkill.plugin_version_id == version_id)
-            .order_by(PluginSkill.path)
-        ).tuples()
-    ]
+def list_versions_skills(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[VersionSkill]]:
+    ids = sorted(set(version_ids))
+    skills: dict[UUID, list[VersionSkill]] = {version_id: [] for version_id in ids}
+    if not ids:
+        return skills
+    for version_id, path, name, description in db_session.execute(
+        select(
+            PluginSkill.plugin_version_id,
+            PluginSkill.path,
+            PluginSkill.frontmatter["name"].astext,
+            PluginSkill.frontmatter["description"].astext,
+        )
+        .where(PluginSkill.plugin_version_id.in_(ids))
+        .order_by(PluginSkill.plugin_version_id, PluginSkill.path)
+    ).tuples():
+        skills[version_id].append(
+            VersionSkill(path=path, name=name, description=description)
+        )
+    return skills
 
 
 def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID | None:
@@ -577,17 +1035,18 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     )
 
 
-def get_current_version_bundle_file_id(
-    plugin_id: UUID, db_session: Session
-) -> str | None:
-    return db_session.scalar(
-        select(PluginVersion.bundle_file_id)
-        .join(Plugin, Plugin.current_version_id == PluginVersion.id)
-        .where(Plugin.id == plugin_id)
-    )
-
-
-# --- Skill plugins and their access ----------------------------------------
+def assert_can_create_plugins(user: User | None) -> None:
+    """A scoped plugin manager holds the token by scope. The token of the
+    request must allow it too."""
+    if (
+        user is None
+        or has_permission(user, Permission.CREATE_PLUGINS) is PermissionAuthority.NONE
+        or not request_token_allows(Permission.CREATE_PLUGINS)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You do not have the permission to add plugins or skills. Ask an admin.",
+        )
 
 
 def create_plugin__no_commit(
@@ -597,13 +1056,18 @@ def create_plugin__no_commit(
     author: User,
     db_session: Session,
 ) -> Plugin:
+    assert_can_create_plugins(author)
     marketplace_id = get_or_create_user_uploads__no_commit(author.id, db_session)
+    if plugin_name_taken(marketplace_id, name, db_session):
+        raise plugin_name_taken_error(
+            name, f"You already have a skill or plugin named '{name}'."
+        )
     version_id = uuid4()
     try:
         with db_session.begin_nested():
             plugin = Plugin(
                 id=plugin_id,
-                name=free_plugin_name(marketplace_id, name, db_session),
+                name=name,
                 description=version_description(content) or "",
                 marketplace_id=marketplace_id,
                 author_user_id=author.id,
@@ -622,9 +1086,8 @@ def create_plugin__no_commit(
     except IntegrityError as exc:
         if not is_unique_violation(exc, _PLUGIN_NAME_INDEX):
             raise
-        raise OnyxError(
-            OnyxErrorCode.SKILL_NAME_CONFLICT,
-            f"Another skill named '{name}' was saved at the same time. Try again.",
+        raise plugin_name_taken_error(
+            name, f"Another skill or plugin named '{name}' was saved at the same time."
         ) from exc
     return plugin
 
@@ -638,6 +1101,8 @@ def create_synced_plugin__no_commit(
 ) -> Plugin:
     if content.manifest is None:
         raise RuntimeError("Bug: a synced plugin has a manifest.")
+    if marketplace.owner_user_id is not None:
+        assert_can_create_plugins(created_by)
     plugin_id = uuid4()
     version_id = uuid4()
     plugin = Plugin(
@@ -662,10 +1127,10 @@ def create_synced_plugin__no_commit(
     return plugin
 
 
-def find_upload_target(name: str, user_id: UUID, db_session: Session) -> Plugin | None:
-    """The plugin an upload of ``name`` adds a version to: one the user can
-    edit, in the user's uploads, then in another user's uploads (an EDITOR
-    share), then in the organization library."""
+def find_upload_target(name: str, user: User, db_session: Session) -> Plugin | None:
+    """The plugin an upload of ``name`` adds a version to: one the user
+    authored, in the user's uploads, then in the organization library. A new
+    version of another user's plugin is a bound upload (``plugin_id``)."""
     return db_session.scalars(
         select(Plugin)
         .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
@@ -674,15 +1139,11 @@ def find_upload_target(name: str, user_id: UUID, db_session: Session) -> Plugin 
             Marketplace.kind.in_(
                 (MarketplaceKind.USER_UPLOADS, MarketplaceKind.ORGANIZATION_LIBRARY)
             ),
-            plugin_editable_by_user(Plugin, user_id),
+            Plugin.author_user_id == user.id,
             ~holds_one_root_skill(Plugin.current_version_id.expression),
         )
         .order_by(
-            case(
-                (Marketplace.owner_user_id == user_id, 0),
-                (Marketplace.kind == MarketplaceKind.USER_UPLOADS, 1),
-                else_=2,
-            ),
+            case((Marketplace.owner_user_id == user.id, 0), else_=1),
             Plugin.id,
         )
         .limit(1)
@@ -696,36 +1157,17 @@ def _move_plugin__no_commit(
     on_name_clash: NameClashAction,
     clash_detail: Callable[[str], str],
     db_session: Session,
+    name: str | None = None,
 ) -> None:
-    # A plugin whose current version is a skill asks for its skill name, which
-    # a "-2" suffix in the old marketplace does not change.
-    rows = db_session.execute(
-        select(PluginSkill.path, PluginSkill.frontmatter["name"].astext).where(
-            PluginSkill.plugin_version_id == plugin.current_version_id
-        )
-    ).all()
-    preferred = (
-        rows[0][1]
-        if is_skill_version(path for path, _ in rows) and rows[0][1]
-        else plugin.name
-    )
+    """Move the plugin, under ``name`` when given, else under its own name."""
+    preferred = name or plugin.name
     # A concurrent writer can take the chosen name before this move commits.
     # "rename" then picks the next free name again.
     for attempt in range(1, _RENAME_ATTEMPTS + 1):
         name = preferred
-        name_taken = (
-            db_session.scalar(
-                select(Plugin.id).where(
-                    Plugin.marketplace_id == marketplace_id,
-                    Plugin.name == name,
-                    Plugin.id != plugin.id,
-                )
-            )
-            is not None
-        )
-        if name_taken:
+        if plugin_name_taken(marketplace_id, name, db_session, plugin.id):
             if on_name_clash == "raise":
-                raise OnyxError(OnyxErrorCode.CONFLICT, clash_detail(name))
+                raise plugin_name_taken_error(name, clash_detail(name))
             name = free_plugin_name(marketplace_id, name, db_session)
         try:
             with db_session.begin_nested():
@@ -737,7 +1179,7 @@ def _move_plugin__no_commit(
             if not is_unique_violation(exc, _PLUGIN_NAME_INDEX):
                 raise
             if on_name_clash == "raise" or attempt == _RENAME_ATTEMPTS:
-                raise OnyxError(OnyxErrorCode.CONFLICT, clash_detail(name)) from exc
+                raise plugin_name_taken_error(name, clash_detail(name)) from exc
 
 
 def private_plugins_blocking_user_delete(user_id: UUID) -> Select[tuple[Plugin]]:
@@ -759,10 +1201,10 @@ def publish_plugin__no_commit(
     on_name_clash: NameClashAction,
     db_session: Session,
 ) -> None:
-    """Publish a plugin to the organization: move it to the Organization library,
-    set published_version_id to current_version_id and clear the pending
-    request. Publishing is one-way. A plugin that is already in the
-    Organization library does not change.
+    """Publish a plugin to the organization: supersede the pending request,
+    move the plugin to the Organization library and set published_version_id
+    to current_version_id. Publishing is one-way. A plugin that is already in
+    the Organization library does not move.
 
     On a name clash in the Organization library, "raise" refuses with CONFLICT
     and "rename" takes the next free name (deploy-2)."""
@@ -770,6 +1212,9 @@ def publish_plugin__no_commit(
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
     library_id = get_or_create_organization_library__no_commit(db_session)
     if plugin.marketplace_id == library_id:
         return
@@ -784,41 +1229,122 @@ def publish_plugin__no_commit(
         db_session=db_session,
     )
     plugin.published_version_id = plugin.current_version_id
-    plugin.pending_version_id = None
     db_session.flush()
+
+
+def publish_version__no_commit(
+    plugin: Plugin, version_id: UUID, db_session: Session
+) -> None:
+    """Publish a version of a locked plugin, with no Publishing check: a
+    first publish moves the plugin to the Organization library."""
+    publish_plugin__no_commit(plugin.id, "raise", db_session)
+    plugin.published_version_id = version_id
+    db_session.flush()
+
+
+def end_pending_review__no_commit(
+    plugin_id: UUID,
+    status: PluginReviewStatus,
+    decided_by_user_id: UUID | None,
+    db_session: Session,
+    version_id: UUID | None = None,
+    reason: str | None = None,
+) -> PluginReviewRequest | None:
+    """End the plugin's pending review request with ``status``: any pending
+    request, or only the one for ``version_id``. Returns the ended request,
+    or None when there is none."""
+    return db_session.scalars(
+        update(PluginReviewRequest)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status == PluginReviewStatus.PENDING,
+            *(
+                [PluginReviewRequest.version_id == version_id]
+                if version_id is not None
+                else []
+            ),
+        )
+        .values(
+            status=status,
+            decided_by_user_id=decided_by_user_id,
+            decided_at=func.now(),
+            reason=reason,
+        )
+        .returning(PluginReviewRequest)
+        .execution_options(synchronize_session=False)
+    ).one_or_none()
+
+
+def publish_action(
+    actor: User | None,
+    policy: PluginPublishingPolicy,
+    hooks: Iterable[PluginHook],
+) -> PublishAction:
+    """What a publish by ``actor`` does: the one place the Publishing setting
+    applies. ``hooks`` are those of the new and the published version.
+    ``actor`` None (a system write) and an organization-wide plugin manager
+    always publish. A hook runs any file of its plugin in each user's sandbox,
+    so a member's publish of a plugin with a hook that Onyx runs needs an
+    admin's review."""
+    if actor is None or has_global_permission(actor, Permission.MANAGE_PLUGINS):
+        return "publish"
+    if policy == PluginPublishingPolicy.OFF:
+        return "off"
+    if policy == PluginPublishingPolicy.REQUIRES_REVIEW or any(
+        hook.supported for hook in hooks
+    ):
+        return "review"
+    return "publish"
 
 
 def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
     actor: User | None,
-    on_name_clash: NameClashAction,
+    policy: PluginPublishingPolicy,
+    hooks: Iterable[PluginHook],
     db_session: Session,
 ) -> None:
-    """Publish a version of a locked plugin, or make it the pending request
-    (replacing any older one) when the Publishing setting requires review for
-    ``actor``; OFF raises. The one place the setting applies. ``actor`` None
-    is a system or approved publish and always publishes. An organization-wide
-    plugin manager always publishes. A publish clears the pending request."""
+    """Publish a version of a locked plugin, or request a review of it, as
+    ``publish_action`` decides; OFF raises. ``policy`` is the Publishing
+    setting, read so that an error stops the publish. ``hooks`` are those of
+    the version and the published one. A new request or a publish supersedes
+    the pending request."""
     refuse_if_synced(plugin)
-    if actor is not None and not has_global_permission(
-        actor, Permission.MANAGE_PLUGINS
-    ):
-        # A setting that cannot be read stops the publish.
-        policy = load_settings(raise_on_error=True).plugin_publishing
-        if policy == PluginPublishingPolicy.OFF:
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Publishing to the organization is turned off. Ask an admin to "
-                "publish this skill.",
+    action = publish_action(actor, policy, hooks)
+    if action == "off":
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Publishing to the organization is turned off. Ask an admin to "
+            "publish this skill.",
+        )
+    if action == "publish" or actor is None:
+        publish_version__no_commit(plugin, version_id, db_session)
+        # The publish is the version's newest decision, so a denial no longer
+        # hides it (``version_held_back``).
+        if actor is not None:
+            db_session.add(
+                PluginReviewRequest(
+                    plugin_id=plugin.id,
+                    version_id=version_id,
+                    status=PluginReviewStatus.PUBLISHED,
+                    decided_by_user_id=actor.id,
+                    decided_at=func.now(),
+                )
             )
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW:
-            plugin.pending_version_id = version_id
             db_session.flush()
-            return
-    publish_plugin__no_commit(plugin.id, on_name_clash, db_session)
-    plugin.published_version_id = version_id
-    plugin.pending_version_id = None
+        return
+    end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
+    )
+    db_session.add(
+        PluginReviewRequest(
+            plugin_id=plugin.id,
+            version_id=version_id,
+            status=PluginReviewStatus.PENDING,
+            requested_by_user_id=actor.id,
+        )
+    )
     db_session.flush()
 
 
@@ -827,11 +1353,12 @@ def transfer_plugin__no_commit(
     new_author_user_id: UUID,
     db_session: Session,
     on_name_clash: NameClashAction = "raise",
+    name: str | None = None,
 ) -> None:
     """Set the plugin's author. A private plugin also moves to the new owner's
-    "My uploads". On a name clash there, "raise" refuses with CONFLICT and
-    "rename" takes the next free name. A published plugin stays in the
-    Organization library."""
+    "My uploads", under ``name`` when given. On a name clash there, "raise"
+    refuses with CONFLICT and "rename" takes the next free name. A published
+    plugin stays in the Organization library and keeps its name."""
     plugin = lock_plugin(plugin_id, db_session)
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
@@ -850,6 +1377,7 @@ def transfer_plugin__no_commit(
                 "Ask them to delete or rename it first."
             ),
             db_session=db_session,
+            name=name,
         )
     plugin.author_user_id = new_author_user_id
     db_session.flush()
@@ -904,9 +1432,6 @@ def set_plugin_preferences__no_commit(
     )
 
 
-# --- Access changes ----------------------------------------------------------
-
-
 class PluginAccessMode(str, Enum):
     """REPLACE: the supplied grants are the new set. ADD_ONLY: the supplied
     grants are added to the current ones or change their level; no grant is
@@ -949,8 +1474,7 @@ class PluginAccessChange(BaseModel):
 
     ``company_installation_policy``: UNSET keeps it, None means "use the
     marketplace default", and a value sets that value. ``group_settings`` apply
-    after ``group_grants``. ``on_name_clash`` applies when ``publish`` moves a
-    plugin to the Organization library."""
+    after ``group_grants``."""
 
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
@@ -958,19 +1482,16 @@ class PluginAccessChange(BaseModel):
     group_grants: tuple[PluginGroupGrant, ...] | None = None
     group_settings: tuple[PluginGroupSetting, ...] | None = None
     publish: bool = False
-    on_name_clash: NameClashAction = "raise"
     company_installation_policy: PluginInstallationPolicy | None | UnsetType = UNSET
     mode: PluginAccessMode = PluginAccessMode.REPLACE
 
 
 class PluginAccessResult(BaseModel):
-    """``affected_user_ids``: users with a running sandbox who could see one
-    of the plugins before or after the change. ``failures``: plugins whose
-    change was refused or failed and rolled back."""
+    """``failures``: plugins whose change was refused or failed and rolled
+    back."""
 
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
-    affected_user_ids: set[UUID]
     failures: dict[UUID, OnyxError]
 
     def raise_first_failure(self) -> None:
@@ -983,7 +1504,6 @@ class AccessRows(BaseModel):
 
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
-    # For an integration: its company setting is above NOT_AVAILABLE.
     published: bool
     user_grants: dict[UUID, SkillSharePermission]
     group_rows: dict[int, PluginGroupRow]
@@ -1328,14 +1848,82 @@ def _write_group_rows__no_commit(
         raise
 
 
+def _check_user_shares_in_managed_scope(
+    locked: _LockedPlugin, actor: User, db_session: Session
+) -> None:
+    """A scoped manager who edits a plugin only through their groups shares it
+    only with members of those groups. Another user share moves the plugin out
+    of their scope. Removing a share stays allowed. Editor rights the manager
+    can grant to themselves (a user share or a managed group's share) do not
+    lift this rule."""
+    added_user_ids = {
+        user_id
+        for user_id, permission in (locked.new_user_grants or {}).items()
+        if locked.user_grants.get(user_id) != permission
+    }
+    if not added_user_ids:
+        return
+    editor = SkillSharePermission.EDITOR
+    granted_editor_by_others = (
+        locked.plugin.author_user_id == actor.id
+        or locked.user_grants.get(actor.id) == editor
+        or db_session.scalar(
+            select(Plugin__UserGroup.plugin_id)
+            .join(
+                User__UserGroup,
+                User__UserGroup.user_group_id == Plugin__UserGroup.user_group_id,
+            )
+            .where(
+                Plugin__UserGroup.plugin_id == locked.plugin.id,
+                Plugin__UserGroup.permission == editor,
+                User__UserGroup.user_id == actor.id,
+                Plugin__UserGroup.user_group_id.not_in(
+                    scoped_group_ids_subquery(actor)
+                ),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+    if granted_editor_by_others:
+        return
+    if (locked.new_user_grants or {}).get(actor.id) == editor:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Group managers cannot make themselves an editor of a skill they "
+            "manage through their groups.",
+        )
+    members = set(
+        db_session.scalars(
+            managed_group_member_ids_subquery(actor).where(
+                User__UserGroup.user_id.in_(added_user_ids)
+            )
+        )
+    )
+    if added_user_ids - members:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Group managers can only share a skill with members of the groups "
+            "they manage.",
+        )
+
+
 def _apply_to_plugin__no_commit(
     locked: _LockedPlugin,
     change: PluginAccessChange,
     actor: User | None,
+    policy: PluginPublishingPolicy | None,
+    hooks: Mapping[UUID, list[PluginHook]],
     db_session: Session,
 ) -> None:
     plugin = locked.plugin
-    if change.publish:
+    if (
+        actor is not None
+        and has_permission(actor, Permission.MANAGE_PLUGINS)
+        is PermissionAuthority.SCOPED
+    ):
+        _check_user_shares_in_managed_scope(locked, actor, db_session)
+    if policy is not None:
         if (
             actor is not None
             and plugin.author_user_id != actor.id
@@ -1350,7 +1938,8 @@ def _apply_to_plugin__no_commit(
                 plugin,
                 plugin.current_version_id,
                 actor,
-                change.on_name_clash,
+                policy,
+                hooks.get(plugin.current_version_id, []),
                 db_session,
             )
 
@@ -1374,8 +1963,7 @@ def apply_plugin_access_change__no_commit(
     Locks the plugins in id order. Checks the rules once for the set and
     raises before any write when one fails. Then writes each plugin in its own
     savepoint: a refusal or failure on one plugin rolls back that plugin only and lands in
-    ``failures``. The affected users are read for the whole set before and
-    after the writes. The caller commits, then pushes once.
+    ``failures``. The caller commits.
 
     Rules: a company install setting needs organization-wide MANAGE_PLUGINS. A
     group install setting (``group_settings``) needs organization-wide
@@ -1390,16 +1978,33 @@ def apply_plugin_access_change__no_commit(
     still apply."""
     ids = sorted(set(plugin_ids))
     if not ids:
-        return PluginAccessResult(affected_user_ids=set(), failures={})
+        return PluginAccessResult(failures={})
     plugins, failures = _lock_for_access_change(ids, change, db_session)
     check_access_change(plugins.values(), change, actor, db_session)
+    # Read once for the set. A setting that cannot be read stops the publish.
+    policy = (
+        load_settings(raise_on_error=True).plugin_publishing if change.publish else None
+    )
+    # Only a private plugin publishes, so it has no published hooks.
+    hooks = (
+        get_versions_hooks(
+            (
+                locked.plugin.current_version_id
+                for locked in plugins.values()
+                if locked.plugin.published_version_id is None
+            ),
+            db_session,
+        )
+        if change.publish
+        else {}
+    )
 
-    before = affected_user_ids_for_plugins(plugins, db_session)
     for plugin_id, locked in plugins.items():
         try:
             with db_session.begin_nested():
-                _apply_to_plugin__no_commit(locked, change, actor, db_session)
+                _apply_to_plugin__no_commit(
+                    locked, change, actor, policy, hooks, db_session
+                )
         except OnyxError as exc:
             failures[plugin_id] = exc
-    after = affected_user_ids_for_plugins(plugins, db_session)
-    return PluginAccessResult(affected_user_ids=before | after, failures=failures)
+    return PluginAccessResult(failures=failures)

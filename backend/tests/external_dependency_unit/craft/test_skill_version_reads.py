@@ -10,17 +10,15 @@ from __future__ import annotations
 
 import io
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
-from types import SimpleNamespace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import Plugin, PluginVersion, User
@@ -31,20 +29,20 @@ from onyx.db.skill import (
     replace_skill_shares,
     set_skill_installation_policy,
 )
-from onyx.db.users import delete_user_from_db__no_commit
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.server.features.skill.api import (
+    diff_custom_skill_version,
     fetch_custom_skill_for_edit,
     list_skills_for_current_user,
     preview_skill_for_current_user,
 )
-from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
-from onyx.skills.push import build_skills_fileset_for_user, push_skills_for_users
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from tests.external_dependency_unit.craft.db_helpers import make_sandbox, make_user
+from onyx.skills.ingest import ingest_skill_bundle
+from tests.external_dependency_unit.craft.db_helpers import make_user
 
 
-def _bundle(name: str, version: str) -> bytes:
+def _bundle(name: str, version: str, extra_file: str | None = None) -> bytes:
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as bundle_zip:
         bundle_zip.writestr(
@@ -53,6 +51,8 @@ def _bundle(name: str, version: str) -> bytes:
             f"Instructions {version}\n",
         )
         bundle_zip.writestr("notes.md", f"notes {version}")
+        if extra_file is not None:
+            bundle_zip.writestr(extra_file, f"extra {version}")
     return output.getvalue()
 
 
@@ -64,31 +64,6 @@ class _PublishedSkill:
     org_only: User
     first_version_id: UUID
     current_version_id: UUID
-
-
-@pytest.fixture
-def bundle_ids() -> Iterator[list[str]]:
-    ids: list[str] = []
-    yield ids
-    file_store = get_default_file_store()
-    for bundle_file_id in ids:
-        delete_bundle_blob(file_store, bundle_file_id)
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users the module made. They go after the last test, once the skill
-    table restore has removed the plugins that their marketplaces hold."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture
@@ -144,7 +119,7 @@ def published_skill(
         _bundle(name, "one"), f"{name}.zip", file_store, expected_name=name
     )
     bundle_ids.append(first.bundle_file_id)
-    skill, _ = create_custom_skill__no_commit(
+    skill = create_custom_skill__no_commit(
         first,
         author,
         db_session,
@@ -190,80 +165,6 @@ def published_skill(
 
 def _notes(files: dict[str, bytes], name: str) -> bytes:
     return files[f"{name}/notes.md"]
-
-
-def test_org_only_user_runs_published_version_and_recipient_runs_current(
-    published_skill: _PublishedSkill, db_session: Session
-) -> None:
-    name = published_skill.skill.name
-
-    org_files = build_skills_fileset_for_user(published_skill.org_only, db_session)
-    recipient_files = build_skills_fileset_for_user(
-        published_skill.recipient, db_session
-    )
-    author_files = build_skills_fileset_for_user(published_skill.author, db_session)
-
-    assert _notes(org_files, name) == b"notes one"
-    assert b"Instructions one" in org_files[f"{name}/SKILL.md"]
-    assert _notes(recipient_files, name) == b"notes two"
-    assert _notes(author_files, name) == b"notes two"
-
-    org_preview = preview_skill_for_current_user(
-        published_skill.skill.id, user=published_skill.org_only, db_session=db_session
-    )
-    recipient_preview = preview_skill_for_current_user(
-        published_skill.skill.id,
-        user=published_skill.recipient,
-        db_session=db_session,
-    )
-    assert org_preview.instructions_markdown == "Instructions one"
-    assert recipient_preview.instructions_markdown == "Instructions two"
-
-
-class _RecordingSandboxManager:
-    def __init__(self) -> None:
-        self.pushes: list[dict[UUID, dict[str, bytes]]] = []
-
-    def push_to_sandboxes(
-        self, mount_path: str, sandbox_files: dict[UUID, dict[str, bytes]]
-    ) -> SimpleNamespace:
-        del mount_path
-        self.pushes.append(dict(sandbox_files))
-        return SimpleNamespace(failures=[])
-
-
-def test_push_sends_each_user_the_version_they_run(
-    published_skill: _PublishedSkill,
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    org_sandbox = make_sandbox(db_session, published_skill.org_only)
-    recipient_sandbox = make_sandbox(db_session, published_skill.recipient)
-    db_session.commit()
-    manager = _RecordingSandboxManager()
-    monkeypatch.setattr("onyx.skills.push.get_sandbox_manager", lambda: manager)
-    name = published_skill.skill.name
-    users = {published_skill.org_only.id, published_skill.recipient.id}
-
-    push_skills_for_users(users, db_session)
-    db_session.commit()
-
-    [first_push] = manager.pushes
-    assert _notes(first_push[org_sandbox.id], name) == b"notes one"
-    assert _notes(first_push[recipient_sandbox.id], name) == b"notes two"
-
-    # Publishing the update changes only what organization users run, so only
-    # their sandbox gets a new hash and a new push.
-    plugin = db_session.get(Plugin, published_skill.skill.id)
-    assert plugin is not None
-    plugin.published_version_id = published_skill.current_version_id
-    db_session.commit()
-    push_skills_for_users(users, db_session)
-    db_session.commit()
-
-    second_push = manager.pushes[1]
-    assert set(second_push) == {org_sandbox.id}
-    assert _notes(second_push[org_sandbox.id], name) == b"notes two"
 
 
 def test_editor_and_preview_make_no_file_store_read_for_stored_content(
@@ -364,7 +265,9 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
     name = published_skill.skill.name
     edit_version: list[UUID] = []
 
-    def save_by_someone_else(*_args: Any, **_kwargs: Any) -> None:
+    respond = skill_api._editable_skill_response
+
+    def save_by_someone_else(*args: Any, **kwargs: Any) -> Any:
         edit_version.append(_current_version_id(published_skill.skill.id, db_session))
         other = ingest_skill_bundle(
             _bundle(name, "three"),
@@ -381,10 +284,10 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
             skip_if_unchanged=False,
             db_session=db_session,
         )
+        return respond(*args, **kwargs)
 
-    monkeypatch.setattr(
-        skill_api, "push_skill_to_affected_sandboxes", save_by_someone_else
-    )
+    # The response is built after the edit commits: the gap another save fills.
+    monkeypatch.setattr(skill_api, "_editable_skill_response", save_by_someone_else)
     response = skill_api.remove_current_user_skill_file(
         published_skill.skill.id,
         path="notes.md",
@@ -396,3 +299,88 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
     latest = _current_version_id(published_skill.skill.id, db_session)
     assert edit_version and response.current_version_id == edit_version[0]
     assert latest != edit_version[0]
+
+
+def test_changes_compare_a_version_with_the_published_one_or_a_named_base(
+    db_session: Session, published_skill: _PublishedSkill
+) -> None:
+    def changes(version_id: UUID, base_version_id: UUID | None) -> set[tuple[str, str]]:
+        return {
+            (change.path, change.status)
+            for change in diff_custom_skill_version(
+                published_skill.skill.id,
+                version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+        }
+
+    both_modified = {("SKILL.md", "modified"), ("notes.md", "modified")}
+    first, current = (
+        published_skill.first_version_id,
+        published_skill.current_version_id,
+    )
+
+    # The organization runs the first version, so that is the default base.
+    assert changes(current, None) == both_modified
+    assert changes(first, None) == set()
+    assert changes(first, current) == both_modified
+
+
+def test_changes_name_a_file_as_added_or_removed_by_the_side_that_has_it(
+    db_session: Session, published_skill: _PublishedSkill, bundle_ids: list[str]
+) -> None:
+    name = published_skill.skill.name
+    third = ingest_skill_bundle(
+        _bundle(name, "three", extra_file="extra.md"),
+        f"{name}.zip",
+        get_default_file_store(),
+        expected_name=name,
+    )
+    bundle_ids.append(third.bundle_file_id)
+    replace_skill_bundle(
+        skill=published_skill.skill,
+        ingested=third,
+        base_version_id=None,
+        user=published_skill.author,
+        skip_if_unchanged=False,
+        db_session=db_session,
+    )
+    newest = _current_version_id(published_skill.skill.id, db_session)
+
+    def status_of_extra(version_id: UUID, base_version_id: UUID) -> str:
+        [status] = [
+            change.status
+            for change in diff_custom_skill_version(
+                published_skill.skill.id,
+                version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+            if change.path == "extra.md"
+        ]
+        return status
+
+    older = published_skill.current_version_id
+    assert status_of_extra(newest, older) == "added"
+    assert status_of_extra(older, newest) == "removed"
+
+
+def test_changes_refuse_a_base_that_is_no_version_of_the_skill(
+    db_session: Session,
+    published_skill: _PublishedSkill,
+    seeded_skill: Callable[..., Plugin],
+) -> None:
+    other = seeded_skill(f"other-{published_skill.author.id.hex[:8]}")
+    for base_version_id in (uuid4(), _current_version_id(other.id, db_session)):
+        with pytest.raises(OnyxError) as raised:
+            diff_custom_skill_version(
+                published_skill.skill.id,
+                published_skill.current_version_id,
+                base_version_id=base_version_id,
+                user=published_skill.author,
+                db_session=db_session,
+            )
+        assert raised.value.error_code == OnyxErrorCode.NOT_FOUND

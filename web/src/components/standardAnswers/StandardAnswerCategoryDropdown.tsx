@@ -1,9 +1,10 @@
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 import { FC } from "react";
 import { useTranslations } from "next-intl";
 import { StandardAnswerCategoryResponse } from "./getStandardAnswerCategoriesIfEE";
 import { Label } from "@/components/Field";
 import { Tag, InputSingleComboBox } from "@opal/components";
-import { StandardAnswerCategory } from "@/lib/types";
+
 import { ErrorCallout } from "../ErrorCallout";
 import { LoadingAnimation } from "../Loading";
 

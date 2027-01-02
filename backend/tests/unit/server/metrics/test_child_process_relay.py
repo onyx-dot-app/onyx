@@ -77,7 +77,6 @@ def test_gauges_merge_over_the_running_processes(tmp_path: Path) -> None:
     _write_as(tmp_path, 1, first)
     _write_as(tmp_path, 2, second, final=True)
     reader.merge_once()
-    # The final snapshot of the second process does not count as running.
     assert worker.value("relay_test_in_flight", {"pool": "listing"}) == 10
     assert worker.value("relay_test_budget", {"scope": "project"}) == 800
 
@@ -112,7 +111,6 @@ def test_a_process_that_stopped_writing_is_dropped(tmp_path: Path) -> None:
     reader.merge_once()
     assert worker.value("relay_test_in_flight", {"pool": "listing"}) == 4
 
-    # Killed with no last snapshot.
     _make_stale(tmp_path / f"{pid}.json")
     reader.merge_once()
 

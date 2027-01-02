@@ -1,4 +1,4 @@
-# The Craft sandbox node group's map key was `craft_sandbox`; it is now
+# The sandbox node group's map key was `craft_sandbox`; it is now
 # `sandbox`. The key is part of the upstream module's instance address, so
 # without this the group is destroyed and recreated, evicting its workloads.
 moved {
@@ -45,8 +45,9 @@ locals {
   )
 
   # Upstream v21 changed these node group defaults. Pin the v20 values so the
-  # upgrade does not roll nodes, change AMIs or resize groups. A node group can
-  # still override any of them.
+  # upgrade does not roll nodes, change AMIs or resize groups. The IMDS hop limit
+  # is var.node_imds_hop_limit, not the v20 value of 2. A node group can still
+  # override any of them.
   node_group_defaults = merge(
     {
       ami_type                       = "AL2023_x86_64_STANDARD"
@@ -56,7 +57,7 @@ locals {
       metadata_options = {
         http_endpoint               = "enabled"
         http_tokens                 = "required"
-        http_put_response_hop_limit = 2
+        http_put_response_hop_limit = var.node_imds_hop_limit
       }
     },
     local.node_group_iam_role_settings,
@@ -91,8 +92,14 @@ locals {
   # sleep the onyx chart sets, so api and web pods fail admission once the namespace
   # has the readiness-gate label. Its bundled IAM policy predates the actions below,
   # scoped as in the controller's docs/install/iam_policy.json.
+  # vpcId and region are set so the controller does not read them from IMDS,
+  # which pods cannot reach when the node hop limit is 1.
   aws_load_balancer_controller_settings = merge(local.addon_iam_role_settings, {
     chart_version = "3.6.2"
+    set = [
+      { name = "vpcId", value = var.vpc_id },
+      { name = "region", value = data.aws_region.current.region },
+    ]
     policy_statements = [
       {
         sid = "ControllerDescribeSinceModulePolicy"
@@ -173,7 +180,30 @@ locals {
     }
   } : {}
 
-  craft_sandbox_firecracker       = var.craft_sandbox_runtime == "firecracker"
+  # Keep these patterns in sync with the craft_sandbox_runtime validations.
+  craft_sandbox_nested_types = alltrue([
+    for t in var.craft_sandbox_node_instance_types :
+    can(regex("^(c8i|m8i|r8i)(-flex)?\\.[0-9]*x?large$", t))
+  ])
+  craft_sandbox_metal_types = alltrue([
+    for t in var.craft_sandbox_node_instance_types :
+    can(regex("^[a-z]+[0-9]+[b-fh-z]*\\.metal(-[0-9]+xl)?$", t)) && !startswith(t, "a1.") && !startswith(t, "mac")
+  ])
+  craft_sandbox_kvm_capable = length(var.craft_sandbox_node_instance_types) > 0 && (local.craft_sandbox_nested_types || local.craft_sandbox_metal_types)
+  craft_sandbox_runtime = (
+    var.craft_sandbox_runtime != "auto" ? var.craft_sandbox_runtime :
+    local.craft_sandbox_kvm_capable ? "firecracker" : "pod"
+  )
+  craft_sandbox_firecracker     = local.craft_sandbox_runtime == "firecracker"
+  craft_sandbox_disk_iops       = coalesce(var.craft_sandbox_node_disk_iops, local.craft_sandbox_firecracker ? 6000 : 3000)
+  craft_sandbox_disk_throughput = coalesce(var.craft_sandbox_node_disk_throughput, local.craft_sandbox_firecracker ? 500 : 125)
+  # "auto" picks Firecracker once a node from the KVM group registers, and
+  # hides chat sandbox tools until then.
+  sandbox_helm_values = yamlencode({
+    craft = {
+      sandboxRuntime = var.enable_craft && local.craft_sandbox_runtime == "pod" ? "pod" : "auto"
+    }
+  })
   craft_firecracker_max_map_count = 1048576
   craft_firecracker_sysctl_script = <<-EOT
     #!/bin/bash
@@ -202,7 +232,7 @@ locals {
     "k8s.io/cluster-autoscaler/${var.cluster_name}" = "owned"
   }
 
-  # Optional dedicated Craft sandbox node group. Sandbox pods pin here
+  # Optional dedicated sandbox node group. Sandbox pods pin here
   # via nodeSelector onyx.app/workload=sandbox + toleration of the workload taint.
   # IMDSv2 hop-limit 1 blocks sandboxed containers from the node metadata service.
   # The root disk is sized via craft_sandbox_node_disk_size_gb so ephemeral-storage
@@ -221,7 +251,7 @@ locals {
       )
       # Kubelet does not count microVM memory, so a Firecracker node also
       # carries the onyx.app/kvm taint. Only the host agent and preflight
-      # tolerate it; pod sandboxes and the image prepuller stay off.
+      # tolerate it; pod sandboxes stay off.
       taints = concat(
         [local.craft_sandbox_workload_taint],
         local.craft_sandbox_firecracker ? [{
@@ -239,8 +269,8 @@ locals {
             volume_type           = "gp3"
             encrypted             = true
             delete_on_termination = true
-            iops                  = var.craft_sandbox_node_disk_iops
-            throughput            = var.craft_sandbox_node_disk_throughput
+            iops                  = local.craft_sandbox_disk_iops
+            throughput            = local.craft_sandbox_disk_throughput
           }
         }
       }
@@ -266,8 +296,8 @@ locals {
 
   # Optional pod sandbox group beside a Firecracker group. It has the same
   # label and taint as a pod-runtime sandbox group but no onyx.app/kvm, so pod
-  # sandboxes and the image prepuller land here and not on the KVM nodes.
-  craft_pod_sandbox_node_groups = var.enable_craft && var.enable_craft_pod_sandbox_node_group ? {
+  # sandboxes land here and not on the KVM nodes.
+  craft_pod_sandbox_node_groups = var.enable_craft && local.craft_sandbox_firecracker && var.enable_craft_pod_sandbox_node_group ? {
     sandbox_pod = {
       name             = "sandbox-pod-group"
       instance_types   = var.craft_pod_sandbox_node_instance_types
@@ -293,6 +323,64 @@ locals {
       tags = local.craft_sandbox_autoscaler_tags
     }
   } : {}
+
+  # Every node group, with node_group_defaults under it.
+  eks_managed_node_groups = {
+    for k, v in merge(var.eks_managed_node_groups, local.gpu_node_groups, local.craft_sandbox_node_groups, local.craft_pod_sandbox_node_groups) : k => merge(local.node_group_defaults, v,
+      {
+        instance_types = v.instance_types != null ? v.instance_types : (
+          k == "main" ? var.main_node_instance_types :
+          k == "vespa" ? var.vespa_node_instance_types :
+          v.instance_types
+        )
+        # Upstream v21 takes taints as a map. Accept the list form too.
+        taints = try({ for i, t in tolist(v.taints) : tostring(i) => t }, v.taints, null)
+      },
+      # Only add subnet_ids override for the document-index node group if specified
+      k == "vespa" && length(var.vespa_node_subnet_ids) > 0 ? {
+        subnet_ids = var.vespa_node_subnet_ids
+      } : {},
+      # Only add subnet_ids override for main node group if specified
+      k == "main" && length(var.main_node_subnet_ids) > 0 ? {
+        subnet_ids = var.main_node_subnet_ids
+      } : {},
+      # Override main node group scaling bounds (defaults preserve prior behavior).
+      # Raising min_size forces the cluster-autoscaler to keep an always-on
+      # baseline. desired_size must be >= min_size or the EKS API rejects the
+      # node group at creation (the upstream module defaults desired to 1 and
+      # ignores changes to it after create).
+      k == "main" ? {
+        min_size     = coalesce(var.main_node_min_size, v.min_size)
+        max_size     = coalesce(var.main_node_max_size, v.max_size)
+        desired_size = try(v.desired_size, coalesce(var.main_node_min_size, v.min_size))
+      } : {},
+      # Disk override for the document-index node; null keeps the map
+      # default. Merge preserves any other device mappings on the group.
+      k == "vespa" && var.vespa_node_disk_size_gb != null ? {
+        block_device_mappings = merge(try(v.block_device_mappings, {}), {
+          xvda = {
+            device_name = "/dev/xvda"
+            ebs = merge(
+              try(v.block_device_mappings.xvda.ebs, {}),
+              { volume_size = var.vespa_node_disk_size_gb }
+            )
+          }
+        })
+      } : {}
+    ) if k != "vespa" || var.vespa_node_enabled
+  }
+}
+
+# The variable validation skips this when either value is null (resolved per runtime).
+resource "terraform_data" "craft_sandbox_disk_check" {
+  count = var.enable_craft ? 1 : 0
+
+  lifecycle {
+    precondition {
+      condition     = local.craft_sandbox_disk_throughput <= local.craft_sandbox_disk_iops * 0.25
+      error_message = "The sandbox node disk throughput (${local.craft_sandbox_disk_throughput} MiB/s) can be at most its IOPS (${local.craft_sandbox_disk_iops}) * 0.25 (gp3 limit). Set craft_sandbox_node_disk_iops higher or craft_sandbox_node_disk_throughput lower."
+    }
+  }
 }
 
 module "eks" {
@@ -341,50 +429,7 @@ module "eks" {
 
   addons = local.cluster_addons
 
-  eks_managed_node_groups = {
-    for k, v in merge(var.eks_managed_node_groups, local.gpu_node_groups, local.craft_sandbox_node_groups, local.craft_pod_sandbox_node_groups) : k => merge(local.node_group_defaults, v,
-      {
-        instance_types = v.instance_types != null ? v.instance_types : (
-          k == "main" ? var.main_node_instance_types :
-          k == "vespa" ? var.vespa_node_instance_types :
-          v.instance_types
-        )
-        # Upstream v21 takes taints as a map. Accept the list form too.
-        taints = try({ for i, t in tolist(v.taints) : tostring(i) => t }, v.taints, null)
-      },
-      # Only add subnet_ids override for the document-index node group if specified
-      k == "vespa" && length(var.vespa_node_subnet_ids) > 0 ? {
-        subnet_ids = var.vespa_node_subnet_ids
-      } : {},
-      # Only add subnet_ids override for main node group if specified
-      k == "main" && length(var.main_node_subnet_ids) > 0 ? {
-        subnet_ids = var.main_node_subnet_ids
-      } : {},
-      # Override main node group scaling bounds (defaults preserve prior behavior).
-      # Raising min_size forces the cluster-autoscaler to keep an always-on
-      # baseline. desired_size must be >= min_size or the EKS API rejects the
-      # node group at creation (the upstream module defaults desired to 1 and
-      # ignores changes to it after create).
-      k == "main" ? {
-        min_size     = coalesce(var.main_node_min_size, v.min_size)
-        max_size     = coalesce(var.main_node_max_size, v.max_size)
-        desired_size = try(v.desired_size, coalesce(var.main_node_min_size, v.min_size))
-      } : {},
-      # Disk override for the document-index node; null keeps the map
-      # default. Merge preserves any other device mappings on the group.
-      k == "vespa" && var.vespa_node_disk_size_gb != null ? {
-        block_device_mappings = merge(try(v.block_device_mappings, {}), {
-          xvda = {
-            device_name = "/dev/xvda"
-            ebs = merge(
-              try(v.block_device_mappings.xvda.ebs, {}),
-              { volume_size = var.vespa_node_disk_size_gb }
-            )
-          }
-        })
-      } : {}
-    ) if k != "vespa" || var.vespa_node_enabled
-  }
+  eks_managed_node_groups = local.eks_managed_node_groups
 
   tags = var.tags
 }
@@ -421,6 +466,8 @@ resource "helm_release" "nvidia_device_plugin" {
 
 # https://aws.amazon.com/blogs/containers/amazon-ebs-csi-driver-is-now-generally-available-in-amazon-eks-add-ons/
 data "aws_partition" "current" {}
+
+data "aws_region" "current" {}
 
 data "aws_iam_policy" "ebs_csi_policy" {
   arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"

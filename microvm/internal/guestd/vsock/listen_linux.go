@@ -54,6 +54,35 @@ func Listen(port uint32) (net.Listener, error) {
 	return &listener{f: f, rc: rc, addr: Addr{CID: unix.VMADDR_CID_ANY, Port: port}}, nil
 }
 
+// ListenHost listens on port and accepts only connections from the host
+// (CID 2). A guest process can reach a guest port through vsock loopback, and
+// the guest services trust their vsock callers.
+func ListenHost(port uint32) (net.Listener, error) {
+	ln, err := Listen(port)
+	if err != nil {
+		return nil, err
+	}
+	return HostOnly(ln), nil
+}
+
+// HostOnly closes each connection of ln that does not come from the host.
+func HostOnly(ln net.Listener) net.Listener { return hostOnly{ln} }
+
+type hostOnly struct{ net.Listener }
+
+func (h hostOnly) Accept() (net.Conn, error) {
+	for {
+		c, err := h.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if a, ok := c.RemoteAddr().(Addr); ok && a.CID == unix.VMADDR_CID_HOST {
+			return c, nil
+		}
+		_ = c.Close()
+	}
+}
+
 func (l *listener) Accept() (net.Conn, error) {
 	var nfd int
 	var sa unix.Sockaddr
@@ -63,8 +92,6 @@ func (l *listener) Accept() (net.Conn, error) {
 		return !errors.Is(aerr, unix.EAGAIN)
 	})
 	if err != nil {
-		// RawConn.Read returns the poller's own "use of closed file" error,
-		// not os.ErrClosed.
 		if l.closed.Load() || errors.Is(err, os.ErrClosed) {
 			return nil, net.ErrClosed
 		}
@@ -86,7 +113,6 @@ func (l *listener) Close() error {
 }
 func (l *listener) Addr() net.Addr { return l.addr }
 
-// conn is a vsock stream. os.File gives poller-backed reads and deadlines.
 type conn struct {
 	*os.File
 	local, remote Addr
@@ -113,7 +139,6 @@ func Dial(ctx context.Context, cid, port uint32) (net.Conn, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = f.SetWriteDeadline(dl)
 	}
-	// Cancel ends the wait for the connect through an expired write deadline.
 	cbDone := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		_ = f.SetWriteDeadline(time.Unix(1, 0))

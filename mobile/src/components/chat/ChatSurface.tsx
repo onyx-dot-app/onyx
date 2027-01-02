@@ -22,6 +22,7 @@ import { useChatController } from "@/hooks/useChatController";
 import { useChatSessionController } from "@/hooks/useChatSessionController";
 import { useLiveAgent } from "@/hooks/useLiveAgent";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { WidgetSendContext } from "@/components/chat/widgets/WidgetSendContext";
 import {
   ComposerToolsProvider,
   useComposerToolsState,
@@ -50,7 +51,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   const isProject = focus.kind === "project";
 
   const { sessions } = useChatSessions();
-  const { agents } = useAgents();
+  const { agents, agentsReady } = useAgents();
   const { agentId: agentIdParam } = useGlobalSearchParams<{
     agentId?: string;
   }>();
@@ -59,7 +60,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     ? sessions.find((chatSession) => chatSession.id === sessionId)
     : undefined;
 
-  // Landing: agent from the route param. Existing session: its creation-time persona wins.
   const parsedAgentId = agentIdParam != null ? Number(agentIdParam) : NaN;
   // Only a non-negative integer id is honored; a bogus deep-link param (Infinity/float/negative)
   // falls back to the default persona.
@@ -71,6 +71,8 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // data: it is only read when `sessionId` is null, i.e. when there is no session to describe. That
   // is what keeps this off the cycle personaId → controller → hydrated persona → liveAgent.
   const creationAgent = useLiveAgent(selectedAgentId, null);
+  // A new chat records its agent on the first send, so it waits for the agent.
+  const agentReady = sessionId != null || isProject || agentsReady;
   // Project chats create with the default agent; new/chat honors the picked one.
   const personaId = isProject
     ? DEFAULT_AGENT_ID
@@ -96,7 +98,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // one a new session would be created with.
   const isDefaultAgent =
     (liveAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID) === DEFAULT_AGENT_ID;
-  // re-attaches to an in-flight run when opened cold
   useChatSessionController(sessionId);
 
   // Per-conversation draft, keyed so navigation restores it and it can't leak across the
@@ -138,19 +139,23 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
   const sendWithAttachments = (message?: string) => {
-    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
+    if (
+      draft.hasBlockingFiles ||
+      !composerTools.toolOptionsReady ||
+      !agentReady
+    )
+      return;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    submit(
-      message ?? draft.text,
-      draft.descriptors,
-      clearDraft,
-      composerTools.resolveToolOptions(),
-      () => composerTools.notePendingSend(sentWithAgent),
-    );
+    void submit(message ?? draft.text, {
+      files: draft.descriptors,
+      onAccepted: clearDraft,
+      toolOptions: composerTools.resolveToolOptions(),
+      onCreated: () => composerTools.notePendingSend(sentWithAgent),
+    });
   };
 
   const composer = (
@@ -163,7 +168,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
         chatState={chatState}
         attachments={draft}
         answersQuestions={answersQuestions}
-        toolsReady={composerTools.toolOptionsReady}
+        toolsReady={composerTools.toolOptionsReady && agentReady}
         toolsFailed={composerTools.toolOptionsFailed}
         onRetryTools={composerTools.retryToolOptions}
       />
@@ -182,9 +187,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
           <ProjectChatSessionList
             chats={chats}
             agents={agents}
-            personaIdToFeatured={
-              details?.persona_id_to_is_featured ?? undefined
-            }
             isLoading={isLoading && !details}
             onSelect={(id) =>
               router.navigate({ pathname: "/chat/[id]", params: { id } })
@@ -235,11 +237,26 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
             exiting={FadeOut.duration(TRANSITION_MS)}
             className="flex-1"
           >
-            <MessageList
-              key={sessionId ?? "new"}
-              messages={messages}
-              agent={liveAgent}
-            />
+            <WidgetSendContext.Provider
+              value={async (text) => {
+                if (
+                  chatState !== "input" ||
+                  answersQuestions ||
+                  !composerTools.toolOptionsReady
+                )
+                  return "refused";
+                return submit(text, {
+                  destination: "next-message",
+                  toolOptions: composerTools.resolveToolOptions(),
+                });
+              }}
+            >
+              <MessageList
+                key={sessionId ?? "new"}
+                messages={messages}
+                agent={liveAgent}
+              />
+            </WidgetSendContext.Provider>
           </Animated.View>
         )}
       </ChatScreen>

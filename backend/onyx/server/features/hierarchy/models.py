@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onyx.configs.constants import DocumentSource
+from onyx.context.search.models import RecheckNotice
 from onyx.server.features.hierarchy.constants import DOCUMENT_PAGE_SIZE
 
 
@@ -22,26 +23,25 @@ class FolderPosition(str, Enum):
     MIXED = "mixed"
 
 
-class HierarchyNodesRequest(BaseModel):
-    source: DocumentSource
-
-
 class HierarchyNodeSummary(BaseModel):
     id: int
     title: str
     link: str | None
     parent_id: int | None
+    # True when the node's parent is not in the list, so the list puts the
+    # node under the source root instead.
+    parent_hidden: bool = False
 
 
 class HierarchyNodesResponse(BaseModel):
     nodes: list[HierarchyNodeSummary]
+    # Personal index: why nodes of the user's own index were left out.
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)
 
 
 class DocumentPageCursor(BaseModel):
-    # Fields for last_updated sorting
     last_modified: datetime | None = None
     last_synced: datetime | None = None
-    # Field for name sorting
     name: str | None = None
     # Document ID for tie-breaking (always required when cursor is set)
     document_id: str
@@ -57,7 +57,6 @@ class DocumentPageCursor(BaseModel):
                 name=document.title,
                 document_id=document.id,
             )
-        # Default: LAST_UPDATED
         return cls(
             last_modified=document.last_modified,
             last_synced=document.last_synced,
@@ -89,6 +88,10 @@ class HierarchyNodeDocumentsResponse(BaseModel):
     sort_field: DocumentSortField = DocumentSortField.LAST_UPDATED
     sort_direction: DocumentSortDirection = DocumentSortDirection.DESC
     folder_position: FolderPosition = FolderPosition.ON_TOP
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)
+    # Personal index: the request read its page limit and found only hidden
+    # documents, so it stopped with no cursor. More documents may follow.
+    more_results_hidden: bool = False
 
 
 class HierarchyNodeSearchSummary(BaseModel):
@@ -101,3 +104,4 @@ class HierarchyNodeSearchSummary(BaseModel):
 
 class HierarchyNodeSearchResponse(BaseModel):
     nodes: list[HierarchyNodeSearchSummary]
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)

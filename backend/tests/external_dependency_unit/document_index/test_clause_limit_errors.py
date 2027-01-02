@@ -1,6 +1,6 @@
 """External dependency tests for oversized search queries: OpenSearch rejects
-them under HTTP 400 or 500, the client classifies both as clause-limit errors
-from the nested cause, and the analyzer term limits exclude them."""
+them, the client classifies them as clause-limit errors from the nested cause,
+and the analyzer term limits exclude them."""
 
 import random
 import string
@@ -94,17 +94,13 @@ def _keyword(index: OpenSearchDocumentIndex, query: str) -> None:
 
 
 @pytest.mark.parametrize("search", [_hybrid, _keyword])
-@pytest.mark.parametrize(
-    ("word_count", "status_code"),
-    # Nested clauses overflow first (HTTP 500); a larger query fails while
-    # the query is built (HTTP 400).
-    [(600, 500), (1_200, 400)],
-)
+# Nested clauses overflow first. A larger query fails while the query is built.
+# Both return HTTP 400.
+@pytest.mark.parametrize("word_count", [600, 1_200])
 def test_oversized_queries_are_clause_limit_errors(
     document_index: OpenSearchDocumentIndex,
     search: Callable[[OpenSearchDocumentIndex, str], None],
     word_count: int,
-    status_code: int,
 ) -> None:
     record_error = MagicMock()
     with (
@@ -113,7 +109,7 @@ def test_oversized_queries_are_clause_limit_errors(
     ):
         search(document_index, _distinct_words(word_count))
 
-    assert raised.value.status_code == status_code
+    assert raised.value.status_code == 400
     assert is_clause_limit_error(raised.value)
     assert record_error.call_args.args[1] == "too_many_clauses"
 

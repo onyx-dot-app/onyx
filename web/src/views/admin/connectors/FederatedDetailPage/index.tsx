@@ -1,76 +1,46 @@
 "use client";
 
 import { notFound } from "@opal/navigation";
-import { useState, useEffect } from "react";
-import { useTranslations } from "next-intl";
-import { SvgLoader } from "@opal/icons";
+import { use } from "react";
+import { SettingsLayouts } from "@opal/layouts";
+import { useAdminRouteTitle } from "@/lib/adminNavLabels";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useFederatedConnector } from "@/lib/connectors/hooks";
 import { FederatedConnectorForm } from "@/components/admin/federated/FederatedConnectorForm";
+
+const route = ADMIN_ROUTES.INDEXING_STATUS;
 
 export default function EditFederatedConnectorPage(props: {
   params: Promise<{ id: string }>;
 }) {
-  const t = useTranslations("admin.federated");
-  const [params, setParams] = useState<{ id: string } | null>(null);
-
-  useEffect(() => {
-    props.params.then(setParams);
-  }, [props.params]);
-
+  const params = use(props.params);
+  const adminRouteTitle = useAdminRouteTitle();
   const { sourceType, connectorData, credentialSchema, isLoading, error } =
-    useFederatedConnector(params?.id ?? "");
+    useFederatedConnector(params.id);
 
-  if (isLoading) {
+  // The connector names the page, so the frame has the list's name until it
+  // loads.
+  if (isLoading || error) {
     return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <div className="flex flex-col items-center justify-center py-16">
-            <SvgLoader className="h-8 w-8 animate-spin text-blue-500 mb-4" />
-            <div className="text-center">
-              <p className="text-lg font-medium text-gray-700 mb-2">
-                {t("loading.title")}
-              </p>
-              <p className="text-sm text-gray-500">
-                {t("loading.description")}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <SettingsLayouts.Root loading={isLoading} error={error ?? false}>
+        <SettingsLayouts.Header
+          icon={route.icon}
+          title={adminRouteTitle(route)}
+          divider
+        />
+        <SettingsLayouts.Body />
+      </SettingsLayouts.Root>
     );
   }
 
-  if (error) {
-    return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-red-600 mb-4">
-              {t("error.title")}
-            </h1>
-            <p className="text-gray-600">{error}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!sourceType || !params) {
-    notFound();
-  }
-
-  const connectorId = parseInt(params.id);
+  if (!sourceType) notFound();
 
   return (
-    <div className="flex justify-center w-full h-full">
-      <div className="mt-12 w-full max-w-4xl mx-auto">
-        <FederatedConnectorForm
-          connector={sourceType}
-          connectorId={connectorId}
-          preloadedConnectorData={connectorData ?? undefined}
-          preloadedCredentialSchema={credentialSchema ?? undefined}
-        />
-      </div>
-    </div>
+    <FederatedConnectorForm
+      connector={sourceType}
+      connectorId={parseInt(params.id)}
+      preloadedConnectorData={connectorData ?? undefined}
+      preloadedCredentialSchema={credentialSchema ?? undefined}
+    />
   );
 }

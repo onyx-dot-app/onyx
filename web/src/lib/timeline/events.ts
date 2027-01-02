@@ -9,16 +9,7 @@ export type OnyxNotification =
   /** The agent compacted its context to continue. */
   | { method: "_onyx/compaction"; params: { summary: string | null } }
   /** The turn reached its time limit. ACP has no stop reason for this. */
-  | { method: "_onyx/timed_out"; params: Record<string, never> }
-  /** A tool waits until the user connects an external app. */
-  | {
-      method: "_onyx/connect_app_request";
-      params: {
-        requestId: string;
-        externalAppId: number;
-        reason: string | null;
-      };
-    };
+  | { method: "_onyx/timed_out"; params: Record<string, never> };
 
 /**
  * One event of an agent turn, in arrival order. Each product's adapter turns

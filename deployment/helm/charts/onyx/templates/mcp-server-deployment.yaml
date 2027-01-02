@@ -37,6 +37,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "mcpServer" .Values.mcpServer) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.mcpServer.podSecurityContext | nindent 8 }}
       {{- with .Values.mcpServer.nodeSelector }}
@@ -55,7 +58,7 @@ spec:
         - name: mcp-server
           securityContext:
             {{- include "onyx.containerSecurityContext" .Values.mcpServer.securityContext | nindent 12 }}
-          image: "{{ .Values.mcpServer.image.repository }}:{{ .Values.mcpServer.image.tag | default .Values.global.version }}"
+          image: "{{ .Values.mcpServer.image.repository }}:{{ .Values.mcpServer.image.tag | default (include "onyx.appVersion" .) }}"
           imagePullPolicy: {{ .Values.global.pullPolicy }}
           command: [{{ include "onyx.customCACerts.commandPrefix" . }}"python", "onyx/mcp_server_main.py"]
           ports:

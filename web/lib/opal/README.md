@@ -52,6 +52,16 @@ You also need to define the underlying CSS variables (`--text-01`, etc.) in your
 `colors.css` or import a copy from Onyx. The preset references them but does not define them —
 they live with the consumer so the consumer controls the palette.
 
+### 3. Reduced motion (optional)
+
+Opal stops or shortens its animations when the OS asks for reduced motion
+(`prefers-reduced-motion: reduce`). To force reduced motion from your app, for
+example from a user setting, set `data-motion="reduced"` on `<html>`. Remove the
+attribute to follow the OS setting again.
+
+Opal's stylesheets and `prefersReducedMotion()` from `@onyx-ai/opal/utils`
+follow both signals.
+
 ## Usage
 
 ```tsx
@@ -76,11 +86,11 @@ function MyComponent() {
 | ------------------------------- | ---------------------------------------------------- |
 | `@onyx-ai/opal/components`      | Buttons, Text, Tag, Tooltip, Popover, Table, etc.    |
 | `@onyx-ai/opal/layouts`         | Content, ContentAction, IllustrationContent, Section |
-| `@onyx-ai/opal/core`            | Interactive primitives, Hoverable, Disabled          |
+| `@onyx-ai/opal/core`            | Surface, Container, Border, Disabled                 |
 | `@onyx-ai/opal/icons`           | SVG icon components                                  |
 | `@onyx-ai/opal/illustrations`   | Larger SVG illustrations                             |
 | `@onyx-ai/opal/types`           | Shared types (`RichStr`, `IconProps`, etc.)          |
-| `@onyx-ai/opal/utils`           | `cn`, `markdown`, `stripBidiControls` helpers        |
+| `@onyx-ai/opal/utils`           | `cn` and `markdown` helpers                          |
 | `@onyx-ai/opal/styles.css`      | Bundled component CSS                                |
 | `@onyx-ai/opal/tailwind-preset` | Tailwind preset with tokens                          |
 
@@ -89,7 +99,7 @@ function MyComponent() {
 ```
 web/lib/opal/
 ├── src/
-│   ├── core/             # Low-level primitives (Interactive, Hoverable, Disabled)
+│   ├── core/             # Low-level primitives (Surface, Container, Border, Disabled)
 │   ├── components/       # High-level components (Button, Popover, Tooltip, Table, ...)
 │   ├── layouts/          # Layout primitives (Content, ContentAction, Section, ...)
 │   ├── icons/            # SVG icon components
@@ -162,7 +172,7 @@ The tag pattern must match `opal/v*.*.*` for the workflow to fire.
 - Imports inside the lib use the `@opal/` path alias; never `@/`.
 - Types/interfaces are declared at the top of `components.tsx` without `export`; everything is
   re-exported from a single `export { Foo, type FooProps };` block at the bottom.
-- For the bidi rule for untrusted text, see `stripBidiControls` in `src/utils.ts`.
+- Untrusted text: strip its bidi controls with `stripBidiControls` from `@onyx-ai/shared/utils`, and show it in an element with a `dir` attribute: `dir="ltr"` for code and paths, `dir="auto"` for labels.
 - See `web/AGENTS.md` for broader frontend standards.
 
 ## Third-party trademarks

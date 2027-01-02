@@ -1,11 +1,10 @@
+import type { PythonToolDelta, PythonToolStart } from "@onyx-ai/shared/api";
 import { useEffect } from "react";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
   PythonToolPacket,
-  PythonToolStart,
-  PythonToolDelta,
   ToolCallArgumentDelta,
   SectionEnd,
   isCodeInterpreterToolType,
@@ -13,11 +12,12 @@ import {
 import {
   MessageRenderer,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
+} from "@/lib/timeline/chat/message/messageComponents/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
+import { isFailedExitCode } from "@/lib/timeline/chat/transformers";
 import { ShadowDiv } from "@opal/components";
 
-// Helper function to construct current Python execution state
 function constructCurrentPythonState(packets: PythonToolPacket[]) {
   // Accumulate streaming code from argument deltas (arrives before PythonToolStart)
   const streamingCode = packets
@@ -44,7 +44,6 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
       packet.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
 
-  // Use complete code from PythonToolStart if available, else use streamed code.
   const code = pythonStart?.code || streamingCode;
   const stdout = pythonDeltas
     .map((delta) => delta?.stdout || "")
@@ -58,12 +57,16 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
   const isStreaming = !pythonStart && streamingCode.length > 0;
   const isExecuting = pythonStart && !pythonEnd;
   const isComplete = pythonStart && pythonEnd;
-  const hasError = stderr.length > 0;
+  const exitCode =
+    pythonDeltas.find((delta) => isFailedExitCode(delta.exit_code))
+      ?.exit_code ?? null;
+  const hasError = stderr.length > 0 || exitCode !== null;
 
   return {
     code,
     stdout,
     stderr,
+    exitCode,
     fileIds,
     isStreaming,
     isExecuting,
@@ -83,10 +86,11 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
     code,
     stdout,
     stderr,
+    exitCode,
     fileIds,
-    isStreaming,
     isExecuting,
     isComplete,
+    hasError,
   } = constructCurrentPythonState(packets);
 
   useEffect(() => {
@@ -96,33 +100,18 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   }, [isComplete, onComplete]);
 
   const status = t("python.running.status");
-  const doneStatus = t("python.ran.status");
+  // Error output or an error packet marks the step failed, so its title
+  // says so too.
+  const doneStatus =
+    hasError || hasToolError(packets)
+      ? t("python.failed.status")
+      : t("python.ran.status");
 
-  // Shared content for all states - used by both FULL and compact modes
+  // Nothing to open until the code starts streaming in.
+  const hasBody = code.trim().length > 0 || !!stdout || !!stderr || isComplete;
+
   const content = (
     <div className="flex flex-col space-y-2">
-      {/* Loading indicator when streaming or executing */}
-      {(isStreaming || isExecuting) && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <div className="flex gap-0.5">
-            <div className="w-1 h-1 bg-current rounded-full animate-pulse"></div>
-            <div
-              className="w-1 h-1 bg-current rounded-full animate-pulse"
-              style={{ animationDelay: "0.1s" }}
-            ></div>
-            <div
-              className="w-1 h-1 bg-current rounded-full animate-pulse"
-              style={{ animationDelay: "0.2s" }}
-            ></div>
-          </div>
-          <span>
-            {isStreaming
-              ? t("python.writingCode.status")
-              : t("python.runningCode.label")}
-          </span>
-        </div>
-      )}
-
       <CommandBody
         command={code.trim()}
         language="python"
@@ -130,12 +119,17 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
           isComplete && !stdout && !stderr ? t("python.noOutput.text") : stdout
         }
         error={stderr}
+        footer={
+          exitCode !== null
+            ? t("sandbox.exitCode.label", { exitCode })
+            : undefined
+        }
         // A finished run already carries its no-output text; before then,
         // empty means the code is still being written.
         emptyLabel=""
+        outputLoading={Boolean(isExecuting)}
       />
 
-      {/* File count */}
       {fileIds.length > 0 && (
         <div className="text-sm text-text-03">
           {t("python.generatedFiles.label", { count: fileIds.length })}
@@ -144,21 +138,19 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
     </div>
   );
 
-  // FULL mode: render content directly
   if (renderType === RenderType.FULL) {
     return children([
       {
         icon: STEP_ICONS.execute,
         status,
         doneStatus,
-        content,
+        content: hasBody ? content : null,
         supportsCollapsible: true,
         alwaysCollapsible: true,
       },
     ]);
   }
 
-  // Compact mode: wrap content in FadeDiv
   return children([
     {
       icon: STEP_ICONS.execute,
@@ -166,7 +158,7 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
       doneStatus,
       supportsCollapsible: true,
       alwaysCollapsible: true,
-      content: (
+      content: hasBody ? (
         <ShadowDiv
           shadowDirection="bottom-only"
           variant="mask"
@@ -175,7 +167,7 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
         >
           {content}
         </ShadowDiv>
-      ),
+      ) : null,
     },
   ]);
 };

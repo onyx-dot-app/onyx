@@ -176,34 +176,43 @@ export interface ToolApprovalRequest {
   arguments: Record<string, unknown>;
   // The subagent that asks; null or absent for the root agent's own requests
   agent_name?: string | null;
+  // False when the card must not offer "Approve for this chat"
+  can_approve_for_chat?: boolean;
+  can_approve_for_command?: boolean;
+  app_name?: string | null;
+  // When a command's request expires; set only for a command's requests
+  expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved {
   type: "tool_approval_resolved";
   approval_id: string;
-  // approved | approved_for_chat | rejected | disabled | cancelled;
+  // approved | approved_for_chat | approved_for_command | rejected | disabled |
+  // cancelled;
   // anything else is ignored
   outcome: string;
 }
 
 export interface ToolQuestionOption {
   label: string;
-  // What the choice means or changes
   description: string;
 }
 
 export interface ToolQuestion {
   id: string;
-  // A short label, at most 12 characters
   header: string;
   question: string;
   options: ToolQuestionOption[];
 }
 
-/** The user's answer to one question: one of its options, a note, or both. */
+/**
+ * The user's answer to one question: its chosen options, in the question's
+ * order, a note, or both. This card chooses at most one option, which also
+ * answers a multi-select question.
+ */
 export interface ToolQuestionAnswer {
   question_id: string;
-  option_label?: string | null;
+  option_labels: string[];
   user_note?: string | null;
 }
 
@@ -238,6 +247,7 @@ export interface ChatStream {
 export interface ApprovalDecisionResponse {
   decision: "APPROVED" | "REJECTED";
   // "POLICY": the action policy disabled the tool, so the approval rejected it.
+  // "COMMAND_GRANT": approved for the rest of a VM command.
   decided_via: string;
   // The stream that continues the response; null while other requests still
   // wait, or for a background agent's request, which continues without one
@@ -293,14 +303,12 @@ export interface ChatSessionDetail {
   messages: {
     message_id: number;
     message_type: string;
-    // The question an assistant message answers
     parent_message?: number | null;
     // The child on the selected branch; the load returns every branch
     latest_child_message?: number | null;
   }[];
   // One replay packet list for each assistant message, in message order
   packets: Packet[][];
-  // The status's `approvals_version` for the requests this load shows
   approvals_version?: string;
 }
 
@@ -313,10 +321,8 @@ export interface ChatSessionStatus {
   // Queued input or unread root results can start a turn; a paused queue
   // cannot
   has_startable_input: boolean;
-  // The newest response on the selected branch
   latest_response_id: number | null;
   current_stream: ChatStream | null;
-  // Changes when a request of the chat opens, is decided or is removed
   approvals_version: string | null;
 }
 
@@ -326,6 +332,8 @@ export interface SendMessageRequest {
   parent_message_id?: number | null;
   origin?: string;
   include_citations?: boolean;
+  /** The IANA time zone of the browser. Scheduled tasks that the chat creates run in it. */
+  timezone?: string;
 }
 
 export interface CreateSessionRequest {

@@ -21,7 +21,10 @@ from ee.onyx.background.celery.tasks.doc_permission_syncing.tasks import (
 from ee.onyx.background.celery.tasks.external_group_syncing.tasks import (
     is_external_group_sync_due,
 )
-from ee.onyx.db.connector_credential_pair import clear_perm_sync_pending__no_commit
+from ee.onyx.db.connector_credential_pair import (
+    PermSyncPendingPair,
+    clear_perm_sync_pending__no_commit,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector import mark_cc_pair_as_permissions_synced
 from onyx.db.connector_edit_requests import apply_access_change__no_commit
@@ -285,7 +288,6 @@ def test_public_and_private_switch_without_the_mark(
     assert _data_access_group_ids(db_session, pair.id) == {groups[0].id}
     assert _needs_metadata_sync(db_session, doc_id)
 
-    # Same type and groups: no document is marked again.
     mark_document_as_synced(doc_id, db_session)
     _change(db_session, pair, AccessType.PRIVATE, {groups[0].id})
     assert not _needs_metadata_sync(db_session, doc_id)
@@ -318,11 +320,16 @@ def _pending_pair(
 
 def _clear(db_session: Session, pair: ConnectorCredentialPair) -> bool:
     cleared = clear_perm_sync_pending__no_commit(
-        db_session, pair.id, needs_doc_sync=True, needs_group_sync=False
+        db_session,
+        [
+            PermSyncPendingPair(
+                cc_pair_id=pair.id, needs_doc_sync=True, needs_group_sync=False
+            )
+        ],
     )
     db_session.commit()
     db_session.refresh(pair)
-    return cleared
+    return pair.id in cleared
 
 
 def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
@@ -332,7 +339,6 @@ def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
     pending_since = pair.perm_sync_pending_since
     assert pending_since is not None
 
-    # No perm sync yet, or a failed one: last_time_perm_sync stays NULL.
     assert not _clear(db_session, pair)
 
     # A sync that started before the mark does not count.
@@ -341,7 +347,6 @@ def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
     )
     assert not _clear(db_session, pair)
 
-    # A later sync, but the chunks still carry the old access.
     mark_cc_pair_as_permissions_synced(
         db_session, pair.id, pending_since + timedelta(seconds=1)
     )
@@ -435,8 +440,6 @@ def test_beat_clears_a_stale_mark_on_a_source_without_doc_sync(
 ) -> None:
     pair = make_pair(AccessType.SYNC, DocumentSource.SALESFORCE)
     doc_id = _add_synced_document(db_session, pair)
-    # A mark that older code set, with no perm sync and a document that waits
-    # for metadata sync.
     pair.perm_sync_pending_since = datetime.now(tz=timezone.utc)
     pair.last_time_perm_sync = None
     db_session.commit()

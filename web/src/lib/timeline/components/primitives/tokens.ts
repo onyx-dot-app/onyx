@@ -23,7 +23,7 @@ export const timelineTokenDefaults: TimelineTokens = {
   headerTextPaddingX: "var(--padding-text-4)",
   headerTextPaddingY: "var(--padding-text-2)",
   stepTopPadding: "0.25rem",
-  agentMessagePaddingLeft: "0.12rem",
+  agentMessagePaddingLeft: "0.25rem",
   timelineCommonTextPadding: "0.12rem",
 };
 

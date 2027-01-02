@@ -31,9 +31,6 @@ type MCPAuthTemplate struct {
 
 // MCPServerWrite mirrors MCPToolCreateRequest, the auth-configuring upsert.
 // The same body creates and updates: ExistingServerID selects which.
-//
-// It does not carry available_in_craft, which only the PATCH endpoint accepts,
-// so a fully specified server costs two calls.
 type MCPServerWrite struct {
 	ExistingServerID *int64 `json:"existing_server_id,omitempty"`
 	Name             string `json:"name"`
@@ -63,14 +60,6 @@ type MCPServerWrite struct {
 	Users    *[]string `json:"users,omitempty"`
 }
 
-// MCPServerPatch carries the one field of MCPServerSimpleUpdateRequest the
-// upsert cannot reach. The request model holds more, and the endpoint also
-// covers per-tool Craft policies, but Onyx rejects a policy for a tool it has
-// never discovered, so nothing here would be able to set one.
-type MCPServerPatch struct {
-	AvailableInCraft *bool `json:"available_in_craft,omitempty"`
-}
-
 // MCPServer mirrors the MCPServer response model.
 //
 // Secrets are masked on the way out: an admin API token reads back as a run of
@@ -93,7 +82,6 @@ type MCPServer struct {
 	ToolCount        int64            `json:"tool_count"`
 	AuthTemplate     *MCPAuthTemplate `json:"auth_template"`
 	IsPublic         bool             `json:"is_public"`
-	AvailableInCraft bool             `json:"available_in_craft"`
 }
 
 type mcpServerCreateResponse struct {
@@ -111,17 +99,6 @@ func (c *Client) UpsertMCPServer(ctx context.Context, req MCPServerWrite) (int64
 		return 0, err
 	}
 	return resp.ServerID, nil
-}
-
-// PatchMCPServer applies the fields the upsert cannot reach and returns the
-// stored object.
-func (c *Client) PatchMCPServer(ctx context.Context, id int64, req MCPServerPatch) (*MCPServer, error) {
-	var server MCPServer
-	path := fmt.Sprintf("/admin/mcp/server/%d", id)
-	if err := c.doJSON(ctx, http.MethodPatch, path, req, &server); err != nil {
-		return nil, err
-	}
-	return &server, nil
 }
 
 // GetMCPServer reads one server; a missing server answers 404.

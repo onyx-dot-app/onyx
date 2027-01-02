@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
+import { DynamicConversationsContext } from "@/providers/AppearancePreferencesProvider";
 
 /** Placeholder height of a row that has never been measured. */
 export const ESTIMATED_ROW_HEIGHT_PX = 320;
@@ -27,10 +28,11 @@ export interface WindowedRowProps {
  * When a row above the viewport changes height (a placeholder mounts, or
  * mounted content grows), what is on screen must stay still. Browsers with
  * native scroll anchoring (`overflow-anchor`) do this themselves. In others,
- * the row moves the scroll position by the same amount.
+ * the controller corrects the scroll position once per layout.
  *
- * A row that holds focus stays mounted. Outside a ChatScrollContainer, the
- * row always renders its content.
+ * A row that holds focus stays mounted. Outside a ChatScrollContainer, or
+ * with dynamic conversations off (`DynamicConversationsContext`), the row
+ * always renders its content.
  */
 // The rows of each list (keyed by its height cache) whose content is mounted.
 // A row that remounts, such as when an older page regroups the turns, starts
@@ -55,7 +57,8 @@ export default function WindowedRow({
   children,
 }: WindowedRowProps) {
   const scrollContainer = useOptionalScrollContainer();
-  const scrollContainerRef = scrollContainer?.scrollContainerRef;
+  const dynamicConversations = useContext(DynamicConversationsContext);
+  const observeRowHeight = scrollContainer?.observeRowHeight;
   const observeNearViewport = scrollContainer?.observeNearViewport;
   const rowRef = useRef<HTMLDivElement>(null);
   const hasFocusRef = useRef(false);
@@ -65,7 +68,8 @@ export default function WindowedRow({
   const isIntersectingRef = useRef(startsMounted);
   const [nearViewport, setNearViewport] = useState(startsMounted);
 
-  const mounted = !scrollContainer || pinned || nearViewport;
+  const mounted =
+    !scrollContainer || !dynamicConversations || pinned || nearViewport;
 
   // An unmount keeps the record, so the row's next mount starts mounted.
   useEffect(() => {
@@ -75,44 +79,20 @@ export default function WindowedRow({
 
   useEffect(() => {
     const row = rowRef.current;
-    if (!observeNearViewport || !row) return;
+    if (!observeNearViewport || !dynamicConversations || !row) return;
 
     return observeNearViewport(row, (near) => {
       isIntersectingRef.current = near;
       if (near) setNearViewport(true);
       else if (!hasFocusRef.current) setNearViewport(false);
     });
-  }, [observeNearViewport]);
+  }, [observeNearViewport, dynamicConversations]);
 
   useEffect(() => {
-    const root = scrollContainerRef?.current;
     const row = rowRef.current;
-    if (!root || !row) return;
-
-    const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
-    let previousHeight = row.offsetHeight;
-    // Resize callbacks run after layout and before paint, so the correction
-    // is never painted.
-    const observer = new ResizeObserver(() => {
-      const height = row.offsetHeight;
-      const delta = height - previousHeight;
-      previousHeight = height;
-      heightCache.set(id, height);
-      if (delta === 0 || nativeAnchoring) return;
-
-      // At the end of the scroll range, the browser has already clamped the
-      // position by the amount the content shrank.
-      const atEnd = root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
-      if (delta < 0 && atEnd) return;
-
-      const previousBottom = row.getBoundingClientRect().bottom - delta;
-      if (previousBottom <= root.getBoundingClientRect().top) {
-        root.scrollTop += delta;
-      }
-    });
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [scrollContainerRef, heightCache, id]);
+    if (row)
+      return observeRowHeight?.(row, (height) => heightCache.set(id, height));
+  }, [observeRowHeight, heightCache, id]);
 
   return (
     <div

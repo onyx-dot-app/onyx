@@ -1,0 +1,16 @@
+name: onyx
+
+# Tests only: the Playwright stack's integration catalog, whose products are
+# the servers of the mock MCP vendor
+# (backend/tests/integration/mock_services/mcp_test_server/run_mock_mcp_vendor.py)
+# on host.docker.internal:8096. See TEST_INTEGRATION_CATALOG_PATH in
+# backend/onyx/configs/app_configs.py.
+x-mock-vendor-catalog: &mock-vendor-catalog
+  environment:
+    - TEST_INTEGRATION_CATALOG_PATH=/test-catalog/mock_vendor_catalog.json
+  volumes:
+    - ../../backend/tests/integration/mock_services/mcp_test_server/mock_vendor_catalog.json:/test-catalog/mock_vendor_catalog.json:ro
+
+services:
+  api_server: *mock-vendor-catalog
+  background: *mock-vendor-catalog

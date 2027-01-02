@@ -17,6 +17,10 @@ from onyx.connectors.cross_connector_utils.tabular_section_utils import (
     extract_and_stage_tabular_file,
     is_tabular_file,
 )
+from onyx.connectors.exceptions import (
+    CredentialExpiredError,
+    CredentialInvalidError,
+)
 from onyx.connectors.google_drive.constants import (
     DRIVE_FOLDER_TYPE,
     DRIVE_RESOURCE_KEY_FIELD,
@@ -36,9 +40,11 @@ from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
     is_transient_google_error,
+    reads_as_token_user,
 )
 from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.connectors.models import (
+    BasicExpertInfo,
     ConnectorFailure,
     Document,
     DocumentFailure,
@@ -197,7 +203,6 @@ def build_folder_path(
     """
     path_parts: list[str] = []
 
-    # Get drive_id from file if not provided
     if drive_id is None:
         drive_id = file.get("driveId")
     readers = (
@@ -206,19 +211,15 @@ def build_folder_path(
         else ReaderOrder([user_email])
     )
 
-    # Check if file is owned by the user (for distinguishing "My Drive" vs "Shared with me")
     owners = file.get("owners", [])
     is_owned_by_user = any(
         owner.get("emailAddress", "").lower() == user_email.lower() for owner in owners
     )
 
-    # Get the file's parent folder ID
     parents = file.get("parents", [])
     if not parents:
-        # File is at root level
         if drive_id:
             return [_get_drive_name(ops, readers, drive_id)]
-        # If not in a shared drive, check if it's owned by the user
         if is_owned_by_user:
             return ["My Drive"]
         else:
@@ -235,13 +236,10 @@ def build_folder_path(
 
         folder_name, next_parent = _get_folder_info(ops, readers, parent_id, drive_id)
 
-        # Check if we've reached the root (parent is the drive itself or no parent)
         if next_parent is None:
-            # This folder's name is either the drive root, My Drive, or Shared with me
             if drive_id:
                 path_parts.insert(0, _get_drive_name(ops, readers, drive_id))
             else:
-                # Not in a shared drive - determine if it's "My Drive" or "Shared with me"
                 if is_owned_by_user:
                     path_parts.insert(0, "My Drive")
                 else:
@@ -251,7 +249,6 @@ def build_folder_path(
             path_parts.insert(0, folder_name)
             parent_id = next_parent
 
-    # If we didn't find a root, determine the root based on ownership and drive
     if not path_parts:
         if drive_id:
             return [_get_drive_name(ops, readers, drive_id)]
@@ -263,30 +260,23 @@ def build_folder_path(
     return path_parts
 
 
-# This is not a standard valid unicode char, it is used by the docs advanced API to
-# represent smart chips (elements like dates and doc links).
 SMART_CHIP_CHAR = "\ue907"
 WEB_VIEW_LINK_KEY = "webViewLink"
-# Fallback templates for generating web links when Drive omits webViewLink.
 _FALLBACK_WEB_VIEW_LINK_TEMPLATES = {
     GDriveMimeType.DOC.value: "https://docs.google.com/document/d/{}/view",
     GDriveMimeType.SPREADSHEET.value: "https://docs.google.com/spreadsheets/d/{}/view",
     GDriveMimeType.PPT.value: "https://docs.google.com/presentation/d/{}/view",
     GDriveMimeType.FORM.value: "https://docs.google.com/forms/d/{}/view",
 }
-# Fallback template for non-native (uploaded binary) Drive files.
 _FALLBACK_BINARY_WEB_VIEW_LINK_TEMPLATE = "https://drive.google.com/file/d/{}/view"
 
 MAX_RETRIEVER_EMAILS = 20
-# Above this many advanced sections, skip align_basic_advanced (its heading
-# matching is ~O(headings x doc length)) and index the unaligned sections.
 ADVANCED_PARSE_MAX_SECTIONS = 2000
 # A Google Doc whose Docs API text is above 1/this of the size threshold is
 # also exported, so the export decides the size skip as before. The export
 # can hold some text the Docs API sections leave out, such as list bullets.
 _DOC_EXPORT_SIZE_MARGIN = 2
 
-# Mapping of Google Drive mime types to export formats
 GOOGLE_MIME_TYPES_TO_EXPORT = {
     GDriveMimeType.DOC.value: "text/plain",
     GDriveMimeType.SPREADSHEET.value: "text/csv",
@@ -328,7 +318,6 @@ def onyx_document_id_from_drive_file(file: GoogleDriveFileType) -> str:
     if spl_path and (spl_path[-1] in ["edit", "view", "preview"]):
         spl_path.pop()
         parsed_url = parsed_url._replace(path="/".join(spl_path))
-    # Remove query parameters and reconstruct URL
     return urlunparse(parsed_url)
 
 
@@ -442,7 +431,6 @@ def _read_google_export(read: _DriveFileRead) -> FileExtractionResult:
         logger.warning("Failed to export %s as %s", read.name, export_mime_type)
         return FileExtractionResult(sections=[])
     if export_mime_type in OnyxMimeTypes.TABULAR_MIME_TYPES:
-        # Synthesize an extension on the filename
         ext = ".xlsx" if export_mime_type == SPREADSHEET_MIME_TYPE else ".csv"
         return read.tabular(response, f"{read.name}{ext}", export_mime_type)
     if export_mime_type == PRESENTATION_MIME_TYPE:
@@ -503,7 +491,6 @@ def _read_pdf(read: _DriveFileRead) -> FileExtractionResult:
     sections: list[TextSection | ImageSection | TabularSection] = [
         TextSection(link=read.link, text=text)
     ]
-    # Process embedded images in the PDF
     try:
         for idx, (img_data, img_name) in enumerate(images):
             section, _ = store_image_and_create_section(
@@ -539,8 +526,6 @@ class _MimeHandler(NamedTuple):
 
 
 _TABULAR_HANDLER = _MimeHandler(_read_tabular, is_tabular=True)
-# For a mime type not in the table. Text extraction selects a parser by the
-# file extension.
 _EXTENSION_HANDLER = _MimeHandler(_read_by_extension)
 
 # Conversion reads a file with the handler for its mime type. The metadata
@@ -634,7 +619,6 @@ def align_basic_advanced(
     heading_start = 0
     for adv_ind in range(1, len(adv_sections)):
         heading = adv_sections[adv_ind].text.split(HEADING_DELIMITER)[0]
-        # retrieve the longest part of the heading that is not a smart chip
         heading_key = max(heading.split(SMART_CHIP_CHAR), key=len).strip()
         if heading_key == "":
             logger.warning(
@@ -644,7 +628,6 @@ def align_basic_advanced(
             continue
         heading_offset = heading.find(heading_key)
 
-        # count occurrences of heading str in previous section
         heading_count = adv_sections[adv_ind - 1].text.count(heading_key)
 
         prev_start = heading_start
@@ -668,7 +651,6 @@ def align_basic_advanced(
             )
         )
 
-    # handle last section
     new_sections.append(
         TextSection(link=adv_sections[-1].link, text=basic_full_text[heading_start:])
     )
@@ -727,8 +709,6 @@ def convert_drive_item_to_document(
     ops: GoogleDriveSourceOperations,
     allow_images: bool,
     size_threshold: int,
-    # if not specified, we will not sync permissions
-    # will also be a no-op if EE is not enabled
     permission_sync_context: PermissionSyncContext | None,
     retriever_emails: list[str],
     file: GoogleDriveFileType,
@@ -753,6 +733,7 @@ def convert_drive_item_to_document(
     first_error = None
     doc_or_failure = None
     retriever_emails = retriever_emails[:MAX_RETRIEVER_EMAILS]
+    reader_hints = list(dict.fromkeys(retriever_emails))
     # use seen instead of list(set()) to avoid re-ordering the retriever emails
     seen = set()
     for retriever_email in retriever_emails:
@@ -788,7 +769,7 @@ def convert_drive_item_to_document(
                 )
             )
         ):
-            return doc_or_failure
+            return _with_reader_hints(doc_or_failure, reader_hints)
 
         if first_error is None:
             first_error = doc_or_failure
@@ -810,7 +791,21 @@ def convert_drive_item_to_document(
             first_error.failure_message,
         )
         return None
-    return first_error
+    return _with_reader_hints(first_error, reader_hints)
+
+
+def _with_reader_hints(
+    result: Document | ConnectorFailure | None, reader_hints: list[str]
+) -> Document | ConnectorFailure | None:
+    """A document failure that names no readers gets ``reader_hints``: the
+    users that could list the file, which a later re-index tries."""
+    if (
+        isinstance(result, ConnectorFailure)
+        and result.failed_document is not None
+        and result.failed_document.reader_hints is None
+    ):
+        result.failed_document.reader_hints = reader_hints
+    return result
 
 
 def drive_file_size(file: GoogleDriveFileType) -> int | None:
@@ -843,7 +838,13 @@ def _advanced_doc_sections(
             max_response_bytes=GOOGLE_DRIVE_ADVANCED_PARSE_MAX_BYTES,
         )
     except Exception as e:
-        if is_transient_google_error(e):
+        # A refused token is not a Docs API failure: the document must fail
+        # (ConnectorFailure) and not be skipped as having no text.
+        if (
+            is_transient_google_error(e)
+            or isinstance(e, (CredentialExpiredError, CredentialInvalidError))
+            or (isinstance(e, GoogleDriveHttpError) and e.status_code == 401)
+        ):
             raise
         logger.warning("Error in advanced parsing: %s. Using basic extraction.", e)
         return None
@@ -871,9 +872,42 @@ def _needs_doc_export(doc_sections: list[TextSection], size_threshold: int) -> b
     if text_bytes * _DOC_EXPORT_SIZE_MARGIN > size_threshold:
         return True
     if len(doc_sections) > ADVANCED_PARSE_MAX_SECTIONS:
-        # Too many sections to align: the Docs API sections are used alone.
         return False
     return any(SMART_CHIP_CHAR in section.text for section in doc_sections)
+
+
+def _token_user_doc_sections(
+    file: GoogleDriveFileType,
+    doc_sections: list[TextSection] | None,
+    size_threshold: int,
+) -> FileExtractionResult:
+    """A Google Doc read with a personal index token: the Docs API sections
+    only, read without suggestions. The Drive export is not used: Google
+    does not document whether it holds suggested edits, which only editors
+    see. So the text of a smart chip stays out, and a doc that the Docs API
+    cannot read whole is skipped."""
+    if doc_sections is None:
+        return FileExtractionResult(
+            sections=[],
+            skip_reason=(
+                "the Docs API gave no text, and a personal index does not use "
+                "the Drive export"
+            ),
+        )
+    text_bytes = sum(len(section.text.encode("utf-8")) for section in doc_sections)
+    if text_bytes > size_threshold:
+        logger.info(
+            "Skipping %s: its text exceeds the size threshold of %s",
+            file.get("name"),
+            size_threshold,
+        )
+        return FileExtractionResult(
+            sections=[],
+            skip_reason=f"the text exceeds the size threshold of {size_threshold}",
+        )
+    return FileExtractionResult(
+        sections=cast(list[TextSection | ImageSection | TabularSection], doc_sections)
+    )
 
 
 def _read_google_doc(
@@ -889,6 +923,8 @@ def _read_google_doc(
     would be read and then dropped for the Docs API sections: one Drive
     request for nothing."""
     doc_sections = _advanced_doc_sections(ops, retriever_email, file)
+    if reads_as_token_user(ops):
+        return _token_user_doc_sections(file, doc_sections, size_threshold)
     if doc_sections is not None and not _needs_doc_export(doc_sections, size_threshold):
         return FileExtractionResult(
             sections=cast(
@@ -936,8 +972,6 @@ def _convert_drive_item_to_document(
     size_threshold: int,
     retriever_email: str,
     file: GoogleDriveFileType,
-    # if not specified, we will not sync permissions
-    # will also be a no-op if EE is not enabled
     permission_sync_context: PermissionSyncContext | None,
     raw_file_callback: RawFileCallback | None = None,
     folder_path: list[str] | None = None,
@@ -962,7 +996,6 @@ def _convert_drive_item_to_document(
             logger.info("Skipping %s: %s", file.get("name"), skip_reason)
             return None
 
-        # A Google Doc gets heading-aware sections from the Docs API.
         extraction = (
             _read_google_doc
             if file.get("mimeType") == GDriveMimeType.DOC.value
@@ -991,7 +1024,6 @@ def _convert_drive_item_to_document(
                 file=file,
                 company_domain=permission_sync_context.google_domain,
                 ops=ops,
-                # try both retriever_email and primary_admin_email if necessary
                 retriever_email=retriever_email,
                 admin_email=permission_sync_context.primary_admin_email,
                 fallback_user_email=retriever_email,
@@ -1000,18 +1032,23 @@ def _convert_drive_item_to_document(
             else None
         )
 
-        # Build doc_metadata with hierarchy information
         file_name = file.get("name", "")
         mime_type = file.get("mimeType", "")
         drive_id = file.get("driveId")
 
-        # Build full folder path by walking up the parent chain
-        # Pass retriever_email to determine if file is in "My Drive" vs "Shared with me"
-        source_path = (
-            folder_path
-            if folder_path is not None
-            else build_folder_path(file, ops, retriever_email, drive_id, path_readers)
-        )
+        if reads_as_token_user(ops):
+            # Drive lists only the parents that the reader can see, so the
+            # path differs by reader, and the copy is shared by every reader:
+            # a path would show one user's folder names to the others.
+            source_path: list[str] = []
+        else:
+            source_path = (
+                folder_path
+                if folder_path is not None
+                else build_folder_path(
+                    file, ops, retriever_email, drive_id, path_readers
+                )
+            )
 
         doc_metadata = {
             "hierarchy": {
@@ -1022,18 +1059,17 @@ def _convert_drive_item_to_document(
             }
         }
 
-        # Create the document
+        owners = _drive_file_owners(file)
+        owner_names = [o.display_name for o in owners if o.display_name]
+
         return Document(
             id=doc_id,
             sections=sections,
             source=DocumentSource.GOOGLE_DRIVE,
             semantic_identifier=file_name,
             doc_metadata=doc_metadata,
-            metadata={
-                "owner_names": ", ".join(
-                    owner.get("displayName", "") for owner in file.get("owners", [])
-                ),
-            },
+            metadata=({"owner_names": ", ".join(owner_names)} if owner_names else {}),
+            primary_owners=owners or None,
             doc_created_at=(
                 datetime.fromisoformat(created_time)
                 if (created_time := file.get("createdTime"))
@@ -1078,11 +1114,20 @@ def _convert_drive_item_to_document(
         )
 
 
+def _drive_file_owners(file: GoogleDriveFileType) -> list[BasicExpertInfo]:
+    return [
+        BasicExpertInfo(
+            display_name=owner.get("displayName") or None,
+            email=owner.get("emailAddress") or None,
+        )
+        for owner in file.get("owners") or []
+        if owner.get("displayName") or owner.get("emailAddress")
+    ]
+
+
 def build_slim_document(
     ops: GoogleDriveSourceOperations,
     file: GoogleDriveFileType,
-    # if not specified, we will not sync permissions
-    # will also be a no-op if EE is not enabled
     permission_sync_context: PermissionSyncContext | None,
     retriever_email: str,
 ) -> SlimDocument | None:
@@ -1180,10 +1225,7 @@ def build_slim_document_stub(
     file: GoogleDriveFileType,
     permission_sync_context: PermissionSyncContext | None,
     retriever_email: str,
-    # The path from the folders the listing returned. None when a parent is
-    # not listed yet: conversion then builds the path itself.
     folder_path: list[str] | None = None,
-    # More users who can read the file, for example the shared drive's members.
     other_reader_emails: Sequence[str] = (),
 ) -> SlimDocumentStub | None:
     """`build_slim_document`, plus what a later conversion needs."""

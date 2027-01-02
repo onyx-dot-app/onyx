@@ -40,7 +40,7 @@ def test_retrieve_all_slim_docs_skips_permission_resolution(
             "onyx.connectors.jira.connector._perform_jql_search",
             return_value=[_make_issue("TEST-1"), _make_issue("TEST-2")],
         ),
-        patch.object(JiraConnector, "_get_project_permissions") as mock_get_permissions,
+        patch.object(JiraConnector, "_get_issue_permissions") as mock_get_permissions,
         patch.object(
             JiraConnector, "_yield_project_hierarchy_node", return_value=iter([])
         ),
@@ -88,7 +88,7 @@ def test_retrieve_all_slim_docs_perm_sync_resolves_permissions(
         ),
         patch.object(
             JiraConnector,
-            "_get_project_permissions",
+            "_get_issue_permissions",
             return_value=external_access,
         ) as mock_get_permissions,
         patch.object(
@@ -116,4 +116,5 @@ def test_retrieve_all_slim_docs_perm_sync_resolves_permissions(
 
     assert [d.id for d in docs] == ["https://jira.example.com/browse/TEST-1"]
     assert all(d.external_access is external_access for d in docs)
-    mock_get_permissions.assert_called_once_with("TEST")
+    mock_get_permissions.assert_called_once()
+    assert mock_get_permissions.call_args.args[1] == "TEST"

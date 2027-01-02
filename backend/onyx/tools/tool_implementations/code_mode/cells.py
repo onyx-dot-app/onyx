@@ -1,6 +1,6 @@
 """Cells: code mode programs that keep running across the tool calls of a response.
 
-A cell is one running program. Each `execute_code` or `wait_code` call is one
+A cell is one running program. Each call of the run or wait tool is one
 observation: it reports what the cell did in one time window. `CodeCells` owns the
 cells of one response: ids, limits, store commit order and the closing records.
 `CodeCell` owns one program: its driver thread, tool calls, output window and
@@ -11,8 +11,8 @@ import json
 import threading
 import time
 import weakref
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable, Collection, Mapping, Sequence
+from copy import deepcopy
 from functools import partial
 from typing import Literal, cast
 
@@ -20,10 +20,15 @@ import pydantic_monty
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.agents.models import ReleaseFailed, ToolResultAmendment
-from onyx.agents.tool_execution import DENIED_CALL_MESSAGE, UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tool_execution import (
+    CHANGED_CALL_MESSAGE,
+    DENIED_CALL_MESSAGE,
+    UNAVAILABLE_CALL_MESSAGE,
+)
 from onyx.agents.tools import (
     BeforeToolCallFailed,
     InputDecision,
+    InputKind,
     NestedCallGate,
     NestedInputAnswer,
     NestedInputRequest,
@@ -32,10 +37,9 @@ from onyx.agents.tools import (
     ToolOutcome,
     ToolProgress,
 )
-from onyx.chat.files import build_python_chat_files_from_search_docs
-from onyx.chat.models import StagedChatFiles
-from onyx.chat.tool_results import merged_chat_files, staged_result_details
+from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
+from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
     Message,
@@ -45,26 +49,27 @@ from onyx.llm.models import (
     ToolResultMessage,
 )
 from onyx.server.metrics import code_mode as metrics
-from onyx.tools.constants import DEFAULT_MAX_OUTPUT_CHARS, PYTHON_TOOL_NAME
+from onyx.tools.constants import DEFAULT_MAX_OUTPUT_CHARS
 from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.interface import CITATIONS_PER_TOOL_CALL, Tool
 from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
     FileReadResult,
-    LlmPythonExecutionResult,
     ToolCallException,
     ToolContext,
     ToolExecutionError,
 )
 from onyx.tools.tool_implementations.code_mode.models import (
     CODE_MODE_CALL_DETAIL_TYPES,
+    MAX_SHOWN_IMAGES,
     STOPPED_BEFORE_END,
     CellCallRecord,
     CellClosing,
     CellClosingReason,
     CellEvent,
     CellObserver,
+    CellWindow,
     ClosedStatus,
     CodeModeCall,
     CodeModeCallDetails,
@@ -79,16 +84,20 @@ from onyx.tools.tool_implementations.code_mode.models import (
     LostStoreWrites,
     ObservationCut,
     ParkedProgram,
+    ProgramImage,
     SandboxLimits,
     SandboxResult,
     SavedCodeCell,
     SavedObserver,
     SavedProgram,
+    ShownImage,
     StoreCommit,
     StoreSnapshot,
     code_mode_results,
     entry_bytes,
     json_text,
+    nested_call_id,
+    shown_in,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
     closed_cell_text,
@@ -100,11 +109,13 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     AWAITS_INPUT,
     BUSY_MESSAGE,
     CHECKOUT_POLL_SECONDS,
+    IMAGE_FUNCTION,
     MAX_RUNNING_CELLS,
     StdoutCollector,
     execute_program,
     suspended_bytes,
 )
+from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
 from onyx.tools.tool_implementations.code_mode.store import (
     ProgramStore,
     changed_writes,
@@ -120,7 +131,15 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     program_value,
     tool_arguments,
 )
-from onyx.tools.tool_implementations.sandbox.models import SandboxExecResult
+from onyx.tools.tool_implementations.mcp.file_references import (
+    FileReferenceError,
+    ImageResolver,
+)
+from onyx.tools.tool_implementations.sandbox.models import (
+    CommandApprovalRequest,
+    CommandApprovalResolved,
+    SandboxExecResult,
+)
 from onyx.tools.tool_implementations.search.models import SearchPlanningResult
 from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tracing.framework.create import function_span
@@ -140,6 +159,10 @@ PARK_REFUSED_MESSAGE = (
     "program that keeps less data."
 )
 # The result of a parked program that another Monty version cannot load.
+# Bump when the values that programs get from the host change, so a program
+# parked before the change stops instead of reading the new values.
+_HOST_INTERFACE_VERSION = 4
+PROGRAM_VERSION = f"{pydantic_monty.__version__}+host{_HOST_INTERFACE_VERSION}"
 PROGRAM_VERSION_MESSAGE = (
     "The program that waited for approval could not continue after a server "
     "update, so it stopped and its calls that waited did not run. Run the "
@@ -150,19 +173,18 @@ PROGRAM_VERSION_MESSAGE = (
 MAX_SAVED_CALL_CHARS = 10_000
 MIN_SAVED_CALL_CHARS = 500
 MAX_SAVED_EXECUTION_CHARS = 200_000
-# Open cells per response.
 MAX_OPEN_CELLS = 4
 # Progress events kept for an observer while none is attached; call starts and
-# ends are always kept.
+# ends, and command approval cards, are always kept.
 MAX_BUFFERED_PROGRESS_EVENTS = 1_000
 # How long the end of the response waits for a stopped cell's program to end,
 # counted from the cell's first stop request (Stop or the end of the response).
 STOP_GRACE_SECONDS = 5.0
 # The tracing span of a cell, from its start to its program's end.
 CELL_SPAN_NAME = "code_mode_cell"
+# The statuses that a cell's result and its span report as an error.
+_ERROR_STATUSES = ("failed", "timed_out", "cancelled")
 
-# Printed text streamed while a cell runs: the default output budget. The
-# observation's saved output replaces it.
 LIVE_OUTPUT_CHARS = DEFAULT_MAX_OUTPUT_CHARS
 # Printed text for an attached observer goes out in batches: at this size, after
 # STDOUT_FLUSH_SECONDS, before the next call event, and when the observation ends.
@@ -172,31 +194,134 @@ STDOUT_FLUSH_SECONDS = 0.05
 StopReason = Literal["cancelled", "terminated"]
 
 
+class OtherProgramWaitsForInput(Exception):
+    """A sequence's turn belongs to another program's call that waits for
+    the user's input. Only the calls of that program wait behind it: a
+    program without a request of its own could not wait for an answer."""
+
+
 class SequentialCalls:
-    """Runs the calls to one sequential tool, or sequence group, one at a time,
-    as they run outside programs. A waiting call ends with AgentCancelled once
-    its cancellation is set."""
+    """The program calls of one sequential tool, or sequence group, in a turn.
+    They run one at a time, in the order that the programs make them, as
+    direct calls of the tool do: each call prepares its arguments, asks for
+    its approval and runs in its own turn. A call that waits for the user's
+    input keeps the turn, so the later calls of its program wait for input
+    too and run after it; a call of another program fails
+    (OtherProgramWaitsForInput). A call that waits for its turn ends with
+    AgentCancelled once its cancellation is set.
+
+    A call that waits for its turn holds one of the process's tool call
+    threads (sandbox.py:MAX_TOOL_CALL_THREADS) while it waits, so a long run
+    of one group's calls can delay the calls of other programs."""
 
     def __init__(self) -> None:
         self._changed = threading.Condition()
-        self._busy = False
+        # The calls that the programs made, in order, as (program call ID,
+        # call ID); the first one has the turn.
+        self._queue: list[tuple[str, str]] = []
+        # The call with the turn waits for the user's input.
+        self._awaiting_input = False
+        # The call that took the turn and has not released it.
+        self._running: str | None = None
+        # A running call whose program ended: it leaves the queue when it
+        # releases, as no answer can continue its program.
+        self._ended: str | None = None
 
-    @contextmanager
-    def turn(self, cancellation: CancellationSignal) -> Iterator[None]:
+    def queue(self, program_id: str, call_id: str) -> None:
+        """Add a call that a program made, in program order. A call that is
+        queued again runs again: a program that waited for its input
+        continues."""
+        with self._changed:
+            entry = (program_id, call_id)
+            if entry not in self._queue:
+                self._queue.append(entry)
+            elif self._queue[0] == entry:
+                self._awaiting_input = False
+            self._changed.notify_all()
+
+    def take(
+        self, program_id: str, call_id: str, cancellation: CancellationSignal
+    ) -> bool:
+        """Wait for the call's turn; False when an earlier call of its
+        program waits for the user's input, so this call waits for input
+        too. Raises OtherProgramWaitsForInput when another program's call
+        waits for input."""
+
         def wake() -> None:
             with self._changed:
                 self._changed.notify_all()
 
+        entry = (program_id, call_id)
         with cancellation.on_cancel(wake), self._changed:
-            self._changed.wait_for(lambda: not self._busy or cancellation.cancelled)
+            if entry not in self._queue:
+                self._queue.append(entry)
+            self._changed.wait_for(
+                lambda: (
+                    cancellation.cancelled
+                    or entry not in self._queue
+                    or self._queue[0] == entry
+                    or self._awaiting_input
+                )
+            )
             cancellation.check()
-            self._busy = True
-        try:
-            yield
-        finally:
-            with self._changed:
-                self._busy = False
-                self._changed.notify_all()
+            if entry not in self._queue:
+                # Its program ended, so the call left the sequence.
+                raise AgentCancelled()
+            if self._queue[0] == entry:
+                self._awaiting_input = False
+                self._running = call_id
+                return True
+            if self._queue[0][0] == program_id:
+                return False
+            self._queue.remove(entry)
+            self._changed.notify_all()
+            raise OtherProgramWaitsForInput(
+                "An earlier call of this function in another program waits for "
+                "the user's answer, so this call did not run. Call it again "
+                "after the user answers."
+            )
+
+    def release(self, call_id: str, *, awaits_input: bool) -> None:
+        """End the call's turn. A call that waits for input keeps it; a call
+        that waits behind one stays queued."""
+        with self._changed:
+            if self._running == call_id:
+                self._running = None
+            if self._ended == call_id:
+                self._ended = None
+                awaits_input = False
+            index = next(
+                (i for i, (_, queued) in enumerate(self._queue) if queued == call_id),
+                None,
+            )
+            if awaits_input:
+                if index == 0:
+                    self._awaiting_input = True
+            elif index is not None:
+                if index == 0:
+                    self._awaiting_input = False
+                del self._queue[index]
+            self._changed.notify_all()
+
+    def drop(self, call_ids: Collection[str]) -> None:
+        """Remove the calls of a program that ended. A call that still runs
+        keeps the turn until its own release, so no two calls of the group
+        run at once."""
+        with self._changed:
+            if (
+                self._queue
+                and self._queue[0][1] in call_ids
+                and self._queue[0][1] != self._running
+            ):
+                self._awaiting_input = False
+            if self._running in call_ids:
+                self._ended = self._running
+            self._queue = [
+                (program_id, call_id)
+                for program_id, call_id in self._queue
+                if call_id not in call_ids or call_id == self._running
+            ]
+            self._changed.notify_all()
 
 
 def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
@@ -210,19 +335,35 @@ def durable_details(details: BaseModel | None) -> CodeModeCallDetails | None:
             durable = as_base(details, kind)
             if (
                 isinstance(durable, CustomToolCallSummary)
-                and durable.structured_result is not None
+                and durable.call_result is not None
             ):
                 # Saved results exclude it; cleared so that the cell's call records
                 # do not hold it for the rest of the run. A copy, since `as_base`
                 # can return the live details.
-                durable = durable.model_copy(update={"structured_result": None})
-            # `kind` is a member of the CodeModeCallDetails union.
+                durable = durable.model_copy(update={"call_result": None})
             return cast(CodeModeCallDetails, durable)
     return None
 
 
 def _bounded(text: str, max_chars: int) -> str:
     return truncate_output(text, max_chars, label="code mode call", keep_tail=True)
+
+
+def _saved_window[Window: CellWindow](
+    window: Window, stdout: StdoutCollector, max_chars: int
+) -> Window:
+    """Bound each output field for history. The collector accounts for dropped stdout."""
+    return window.model_copy(
+        update={
+            "stdout": stdout.cut(max_chars),
+            "result": None
+            if window.result is None
+            else _bounded(window.result, max_chars),
+            "error": None
+            if window.error is None
+            else _bounded(window.error, max_chars),
+        }
+    )
 
 
 def _bounded_details(
@@ -234,13 +375,6 @@ def _bounded_details(
         if len(text) <= max_chars:
             return details
         return details.model_copy(update={"tool_result": _bounded(text, max_chars)})
-    if isinstance(details, LlmPythonExecutionResult):
-        return details.model_copy(
-            update={
-                "stdout": _bounded(details.stdout, max_chars),
-                "stderr": _bounded(details.stderr, max_chars),
-            }
-        )
     if isinstance(details, SandboxExecResult):
         output = _bounded(details.output, max_chars)
         return details.model_copy(
@@ -346,9 +480,21 @@ class CitationAllocator:
 
 
 def _call_result(
-    tool: Tool, invocation: ToolInvocation, context: ToolContext
-) -> ToolResult:
-    outcome = tool.run(invocation, context)
+    tool: Tool,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    resumed: NestedInputAnswer | None,
+) -> ToolResult | NestedInputRequest:
+    """The call's result, or the request that it opened while it ran, such as
+    an MCP server's form. `resumed` continues the call with the answer to
+    that request."""
+    outcome = (
+        tool.run(invocation, context)
+        if resumed is None
+        else tool.resume(invocation, context, [resumed])
+    )
+    if isinstance(outcome, NestedInputWait) and len(outcome.requests) == 1:
+        return outcome.requests[0]
     if not isinstance(outcome, ToolResult):
         # Tools that wait for child runs are DIRECT, never program functions.
         raise TypeError(f"{tool.name} returned no result inside a program")
@@ -420,6 +566,7 @@ def _closing_amendment(
     closing: CellClosing,
     *,
     max_chars: int,
+    wait_name: str,
     saved_closing: CellClosing | None = None,
     cell_calls: Sequence[CodeModeCall] = (),
     end: SandboxResult | None = None,
@@ -430,14 +577,15 @@ def _closing_amendment(
 
     The closing record reads like an observation of what the cell did after
     this one, cut to `max_chars`; the details save `saved_closing`, its parts
-    cut, when it is set. `cell_calls`, `end`, `discarded` and `elided_chars`
-    are as for `format_content`.
+    cut, when it is set. `cell_calls`, `end`, `discarded`, `elided_chars` and
+    `wait_name` are as for `format_content`.
     """
     closing_content = format_content(
         closing,
         heading=closing_heading(details.cell_id, closing),
         status=closing.status,
         cell_id=details.cell_id,
+        wait_name=wait_name,
         cell_calls=cell_calls,
         max_chars=max_chars,
         end=end,
@@ -462,7 +610,9 @@ def _closing_amendment(
 
 
 def _interrupted_amendments(
-    results: Sequence[ToolResultMessage], live_cell_ids: Collection[int]
+    results: Sequence[ToolResultMessage],
+    live_cell_ids: Collection[int],
+    wait_name: str,
 ) -> list[ToolResultAmendment]:
     """Closing records for cells of a restored run: their last saved observation
     reports them running, and no live cell continues them.
@@ -485,6 +635,7 @@ def _interrupted_amendments(
             CellClosing(reason="interrupted", status="cancelled"),
             # The saved results do not keep the observation's budget.
             max_chars=DEFAULT_MAX_OUTPUT_CHARS,
+            wait_name=wait_name,
             cell_calls=[
                 call if call.state != "running" else call.unfinished()
                 for _, call in sorted(calls[cell_id].items())
@@ -498,7 +649,7 @@ def _interrupted_amendments(
 
 
 def _unresumed_amendment(
-    saved: SavedCodeCell, results: Sequence[ToolResultMessage]
+    saved: SavedCodeCell, results: Sequence[ToolResultMessage], wait_name: str
 ) -> ToolResultAmendment | None:
     """The final record of a saved cell when the run ends before the cell
     resumes. The program stops as a live parked cell does, keeping its output
@@ -542,6 +693,7 @@ def _unresumed_amendment(
             stdout=stdout.text,
             calls=window_calls,
             tool_call_count=len(calls),
+            images=shown_in(saved.images, saved.window),
         )
         return _closing_amendment(
             message.tool_call_id,
@@ -550,9 +702,8 @@ def _unresumed_amendment(
             closing,
             # The saved results do not keep the observation's budget.
             max_chars=DEFAULT_MAX_OUTPUT_CHARS,
-            saved_closing=closing.model_copy(
-                update={"stdout": stdout.cut(DEFAULT_MAX_OUTPUT_CHARS)}
-            ),
+            wait_name=wait_name,
+            saved_closing=_saved_window(closing, stdout, DEFAULT_MAX_OUTPUT_CHARS),
             cell_calls=calls,
             end=end,
             discarded=discarded,
@@ -571,6 +722,7 @@ def _unresumed_amendment(
         calls=window_calls,
         commit=None,
         tool_call_count=len(calls),
+        images=shown_in(saved.images, saved.window),
         lost_store_writes=saved.lost_store_writes if first else None,
     )
     content = format_content(
@@ -578,6 +730,7 @@ def _unresumed_amendment(
         heading=observation_heading(details),
         status=details.status,
         cell_id=saved.cell_id,
+        wait_name=wait_name,
         cell_calls=calls,
         max_chars=observer.max_chars,
         end=end,
@@ -589,9 +742,7 @@ def _unresumed_amendment(
         call_id=observer.call_id,
         result=ToolResult(
             content=content.text,
-            details=details.model_copy(
-                update={"stdout": stdout.cut(observer.max_chars)}
-            ),
+            details=_saved_window(details, stdout, observer.max_chars),
             is_error=True,
             full_value=content.full_value,
         ),
@@ -675,7 +826,6 @@ class Program(BaseModel):
     code: str
     stubs: ToolStubs
     limits: SandboxLimits
-    # Calls to these tools, by tool name, run one at a time.
     sequential_calls: Mapping[str, SequentialCalls]
 
 
@@ -700,24 +850,27 @@ class CodeCell:
         *,
         cell_id: int,
         program: Program,
+        shape: CodeModeShape,
         citations: CitationAllocator,
         store: _StoreCommits,
         invocation: ToolInvocation,
         context: ToolContext,
+        image_resolver: ImageResolver | None,
         saved: SavedCodeCell | None = None,
     ) -> None:
         """A new cell, or with `saved` a parked one saved in another process,
-        which `invocation` continues or observes."""
+        which `invocation` continues or observes. `shape` names the tools in
+        the text the model reads."""
         self.id = cell_id
+        self._image_resolver = image_resolver
         self._program = program
+        self._shape = shape
         self._citations = citations
         self._store = store
-        # The execute_code call that started the cell; nested call ids use it.
+        # The run call that started the cell; nested call ids use it.
         self._call_id = invocation.call_id
         self._lock = threading.Lock()
         self._changed = threading.Condition(self._lock)
-        # Stops the program and its nested calls: set when the cell is stopped or
-        # its program ends.
         self._stopping = CancellationSignal()
         self._started_at = time.monotonic()
         self._tenant_id = metrics.current_tenant_id()
@@ -727,9 +880,13 @@ class CodeCell:
         # next observer while none is attached.
         self._window = 0
         self._stdout = self._collector()
+        # The images that the program showed, in order, once per file.
+        self._images: list[ProgramImage] = []
+        # image() calls that read a file now; with `_images`, they count
+        # toward MAX_SHOWN_IMAGES.
+        self._reading_images = 0
         self._events: list[CellEvent] = []
         self._progress_events = 0
-        # Printed text not yet sent to the attached observer.
         self._pending_stdout: list[str] = []
         self._pending_stdout_chars = 0
         # When the oldest pending text was printed; the observer's thread sends it
@@ -738,7 +895,6 @@ class CodeCell:
         # The attached observer. After Stop it stays attached; `close` saves it.
         self._observer: CellObserver | None = None
         self._observations = 0
-        # Context and messages of the latest observation, for nested calls.
         self._source = invocation
         self._context = context
         # Decides the program's calls. It stays the gate of the call that
@@ -748,17 +904,10 @@ class CodeCell:
         # started the cell, or for a cell rebuilt from a saved run, the step in
         # which it continued.
         self._gate: NestedCallGate | None = invocation.nested_calls
-        # Files of documents that nested calls found, for later Python calls of
-        # the program, as the chat stages them for direct calls.
-        self._stages_files = any(
-            function.tool.name == PYTHON_TOOL_NAME
-            for function in program.stubs.functions.values()
-        )
         self._staged_files: list[ChatFile] = []
         # Commits the store dropped before the cell started; observation 0
         # reports them.
         self._lost_store_writes: LostStoreWrites | None = None
-        # The observation that yield_control() ended, for its observer to format.
         self._yielded: ObservationCut | None = None
         self._stop: StopReason | None = None
         # When the first stop was requested; the grace to end counts from it.
@@ -784,7 +933,6 @@ class CodeCell:
         ) = None
         # Observations taken but not yet formatted; `close` waits for them.
         self._formatting = 0
-        # The store as the program sees it, from its start.
         self._program_store: ProgramStore | None = None
         # The parked program: it waits only for calls that wait for input. It
         # holds no worker and no running-cell slot.
@@ -795,16 +943,17 @@ class CodeCell:
         # The requests that calls wait for, by call index, until the program
         # resumes with their answers.
         self._requests: dict[int, NestedInputRequest] = {}
-        # How the calls that waited for input run when the program resumes, by
-        # call index: an answer to their request, or the result they get.
         self._answers: dict[int, NestedInputAnswer | ToolResult] = {}
+        # The IDs of the program's calls that wait in the turn's sequences.
+        self._sequenced: set[str] = set()
+        self._running_cells = _running_cells
         self._holds_slot = saved is None
         if saved is not None:
             self._restore(saved)
             return
         # Last, so a cell that exists holds a running-cell slot; `_end_program`
         # releases it.
-        if not _running_cells.acquire(self._tenant_id):
+        if not self._running_cells.acquire(self._tenant_id):
             raise _rejected(BUSY_MESSAGE)
 
     def _restore(self, saved: SavedCodeCell) -> None:
@@ -816,6 +965,7 @@ class CodeCell:
         self._saved_chars = saved.saved_chars
         self._window = saved.window
         self._stdout.write(saved.stdout)
+        self._images = list(saved.images)
         self._observations = saved.observations
         if saved.observer is not None:
             self._waiting = CellObserver(
@@ -877,6 +1027,7 @@ class CodeCell:
                 requests=dict(self._requests),
                 saved_chars=self._saved_chars,
                 stdout=self._stdout.text,
+                images=list(self._images),
                 lost_store_writes=self._lost_store_writes,
                 store=store.snapshot,
                 store_writes=store.writes,
@@ -972,19 +1123,25 @@ class CodeCell:
             answered = answers[request.request.request_id]
             record = self._calls[index]
             function = functions.get(record.call.function_name)
-            # The function name can now name another tool, whose suffix
-            # comes from the current tool set.
+            action = function.tool.integration_action if function is not None else None
             unchanged = (
                 function is not None
                 and function.tool.name == record.call.tool_name
                 and function.tool.id == record.call.tool_id
+                and (action.action_id if action is not None else None)
+                == record.call.integration_action_id
                 and function.tool.tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
-            # A denial stands; an approval runs only an unchanged tool.
+            # A denial stands; an approval runs, and a form's answer
+            # continues, only an unchanged tool.
             self._answers[index] = (
                 answered
-                if unchanged or answered.answer.decision != InputDecision.APPROVE
+                if unchanged
+                or (
+                    answered.answer.decision != InputDecision.APPROVE
+                    and answered.request.request.input_kind is not InputKind.FORM
+                )
                 else ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
             )
         self._requests.clear()
@@ -1021,12 +1178,19 @@ class CodeCell:
         max_chars: int,
         terminate: bool,
     ) -> ToolOutcome:
-        """A wait_code observation: new output, the final result, or termination."""
+        """A wait observation: new output, the final result, or termination."""
+        shape = self._shape
         with self._lock:
             if self._closed:
-                raise _rejected(closed_cell_text(self.id, None, returned_end=True))
+                raise _rejected(
+                    closed_cell_text(
+                        self.id, None, returned_end=True, run_name=shape.run_name
+                    )
+                )
             if self._observer is not None or self._waiting is not None:
-                raise _rejected(f"Cell {self.id} already has an active wait_code call.")
+                raise _rejected(
+                    f"Cell {self.id} already has an active {shape.wait_name} call."
+                )
             observer = self._attach(invocation, context, max_chars)
         if terminate:
             self.stop("terminated")
@@ -1128,7 +1292,6 @@ class CodeCell:
         if self._last is None:
             return None
         call_id, result, details, budget = self._last
-        # The run's prepare_tool_result can replace the result and its details.
         result = recorded.get(call_id, result)
         if isinstance(result.details, CodeModeExecutionResult):
             details = result.details
@@ -1143,6 +1306,7 @@ class CodeCell:
             calls=self._window_calls(final=True),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=shown_in(self._images, self._window),
             result=None if ended is None else ended.result,
             error=None if ended is None else ended.error,
         )
@@ -1152,24 +1316,13 @@ class CodeCell:
             details,
             closing,
             max_chars=budget,
-            saved_closing=closing.model_copy(
-                update={
-                    "stdout": self._stdout.cut(budget),
-                    "result": None
-                    if closing.result is None
-                    else _bounded(closing.result, budget),
-                    "error": None
-                    if closing.error is None
-                    else _bounded(closing.error, budget),
-                }
-            ),
+            wait_name=self._shape.wait_name,
+            saved_closing=_saved_window(closing, self._stdout, budget),
             cell_calls=self._cell_calls(final=True),
             end=end,
             discarded=self._discarded,
             elided_chars=self._stdout.dropped,
         )
-
-    # Observations
 
     def _attach(
         self,
@@ -1192,7 +1345,6 @@ class CodeCell:
         self._source = invocation
         self._context = context
         self._yielded = None
-        # Calls that were running when the previous observation ended.
         for _, record in sorted(self._calls.items()):
             if record.started_in < self._window and record.in_window(self._window):
                 self._publish(CodeModeCallStarted(call=record.call))
@@ -1232,9 +1384,6 @@ class CodeCell:
             cut, self._yielded = self._yielded, None
             if cut is None:
                 if cancellation.cancelled:
-                    # The run's cancellation also stops the cell. The observer
-                    # stays attached, so `close` saves this observation at the
-                    # run's end.
                     raise AgentCancelled()
                 if self._parked is not None:
                     self._flush_stdout()
@@ -1252,7 +1401,6 @@ class CodeCell:
                 failure, self._hook_failure = self._hook_failure, None
         result = self._formatted(cut)
         if failure is not None:
-            # The run fails, as when the hook raises for a direct call.
             raise failure
         return result
 
@@ -1307,24 +1455,13 @@ class CodeCell:
             calls=self._window_calls(final=final),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=shown_in(self._images, self._window),
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
-        )
-        # The saved observation keeps each part within about the budget.
-        saved = details.model_copy(
-            update={
-                "stdout": self._stdout.cut(budget),
-                "result": None
-                if details.result is None
-                else _bounded(details.result, budget),
-                "error": None
-                if details.error is None
-                else _bounded(details.error, budget),
-            }
         )
         cut = ObservationCut(
             call_id=observer.invocation.call_id,
             details=details,
-            saved=saved,
+            saved=_saved_window(details, self._stdout, budget),
             max_chars=budget,
             cell_calls=self._cell_calls(final=final),
             end=end,
@@ -1350,6 +1487,7 @@ class CodeCell:
                 heading=observation_heading(cut.details),
                 status=status,
                 cell_id=cut.details.cell_id,
+                wait_name=self._shape.wait_name,
                 cell_calls=cut.cell_calls,
                 max_chars=cut.max_chars,
                 end=cut.end,
@@ -1360,7 +1498,7 @@ class CodeCell:
             formatted = ToolResult(
                 content=content.text,
                 details=cut.saved,
-                is_error=status in ("failed", "timed_out", "cancelled"),
+                is_error=status in _ERROR_STATUSES,
                 full_value=content.full_value,
             )
             return formatted
@@ -1402,7 +1540,10 @@ class CodeCell:
             if isinstance(previous, CodeModeStdout):
                 events[-1] = CodeModeStdout(text=previous.text + details.text)
                 return
-        if isinstance(details, CodeModeCallProgress):
+        # An approval card shows once, so it is always kept.
+        if isinstance(details, CodeModeCallProgress) and not isinstance(
+            details.details, (CommandApprovalRequest, CommandApprovalResolved)
+        ):
             if self._progress_events >= MAX_BUFFERED_PROGRESS_EVENTS:
                 return
             self._progress_events += 1
@@ -1415,7 +1556,6 @@ class CodeCell:
             self._flush_stdout()
         elif len(self._pending_stdout) == 1:
             self._pending_since = time.monotonic()
-            # The waiting observer starts its flush interval.
             self._changed.notify_all()
 
     def _flush_stdout(self) -> None:
@@ -1444,9 +1584,9 @@ class CodeCell:
             end: SandboxResult | ParkedProgram
             if parked is None:
                 end = self._execute(invocation, None)
-            elif parked.monty_version != pydantic_monty.__version__:
+            elif parked.monty_version != PROGRAM_VERSION:
                 end = SandboxResult(status="failed", error=PROGRAM_VERSION_MESSAGE)
-            elif _running_cells.acquire(self._tenant_id, wait=self._stopping):
+            elif self._running_cells.acquire(self._tenant_id, wait=self._stopping):
                 with self._lock:
                     self._holds_slot = True
                     self._started_at = time.monotonic() - parked.state.elapsed_seconds
@@ -1462,6 +1602,8 @@ class CodeCell:
             with self._lock:
                 status = self._final_status()
                 span.span_data.output = status
+                if status in _ERROR_STATUSES:
+                    span.set_error({"message": end.error or status, "data": None})
                 span.span_data.metadata = {
                     "code_mode.cell_id": self.id,
                     "code_mode.status": status,
@@ -1486,6 +1628,8 @@ class CodeCell:
                 function_names=frozenset(program.stubs.functions),
                 plain_functions=store.functions,
                 async_functions=program.stubs.async_functions,
+                blocking_functions={IMAGE_FUNCTION: self._image},
+                global_values=program.stubs.global_values,
                 handler=self._call,
                 cancellation=self._stopping,
                 limits=program.limits,
@@ -1495,6 +1639,7 @@ class CodeCell:
                 on_call_started=None
                 if invocation.run_work is None
                 else invocation.run_work.track_detached,
+                on_call_queued=self._queue_call,
                 park=self._park,
                 parked=ParkedProgram(
                     state=parked.state, snapshot=parked.dump.restore().content
@@ -1542,7 +1687,9 @@ class CodeCell:
                             filename=f"code-cell-{self.id}.dump",
                             content=parked.snapshot,
                         ),
-                        monty_version=pydantic_monty.__version__,
+                        monty_version=PROGRAM_VERSION,
+                        # The full schema: a saved call can carry overridden
+                        # arguments that the model-facing schema omits.
                         parameters={
                             record.call.tool_name: functions[record.call.function_name]
                             .tool.tool_definition()
@@ -1574,16 +1721,19 @@ class CodeCell:
                     is_error=True,
                 )
             self._requests.clear()
-        if self._gate is not None:
+        ender = self._gate or self._source.input_requests
+        if ender is not None:
             for request in requests:
-                self._gate.withdraw(request)
+                ender.withdraw(request)
         return False
 
     def _release_slot(self) -> None:
         """Give back the running-cell slot; the caller holds the lock."""
         if self._holds_slot:
             self._holds_slot = False
-            _running_cells.release(self._tenant_id, time.monotonic() - self._started_at)
+            self._running_cells.release(
+                self._tenant_id, time.monotonic() - self._started_at
+            )
 
     def _end_program(self, end: SandboxResult) -> None:
         """Commit the program's store writes, make its end visible, end the
@@ -1593,6 +1743,10 @@ class CodeCell:
         try:
             # Calls the program never awaited stop with it.
             self._stopping.cancel()
+            with self._lock:
+                sequenced, self._sequenced = self._sequenced, set()
+            for sequential in self._program.sequential_calls.values():
+                sequential.drop(sequenced)
             with self._lock:
                 store = self._program_store
                 # Under the lock with the end, so the observation that reports the
@@ -1615,8 +1769,6 @@ class CodeCell:
                             store.writes, self._source.recorded_results
                         )
                     except StoreLimitError as error:
-                        # Against the store at commit time, which other cells
-                        # changed.
                         discarded = DiscardedWrites(keys=error.keys, reason=str(error))
                 self._commit = commit
                 self._discarded = discarded
@@ -1638,9 +1790,10 @@ class CodeCell:
         finally:
             with self._lock:
                 self._release_slot()
-            if self._gate is not None:
+            ender = self._gate or self._source.input_requests
+            if ender is not None:
                 for request in requests:
-                    self._gate.withdraw(request)
+                    ender.withdraw(request)
 
     def _print(self, text: str) -> None:
         with self._lock:
@@ -1656,18 +1809,113 @@ class CodeCell:
                 self._yielded = self._take(self._observer, final=False)
                 self._changed.notify_all()
 
+    def _image(self, ref: object) -> str:
+        """Answer a program's image() call, on a call thread: the model gets
+        the image that `ref` names with the observation of the window in
+        which it is shown. Returns its chat file ID."""
+        if not isinstance(ref, str) or not ref.strip():
+            raise TypeError(
+                "image() takes the ID of a file of this chat or the path of a "
+                "file in your VM, as a str."
+            )
+        if self._image_resolver is None:
+            raise ValueError("This chat keeps no files, so it shows no images.")
+        reference = ref.strip()
+        with self._lock:
+            # A chat file does not change, so a repeated ID reuses its image;
+            # a VM file can change, so each call reads its path again.
+            known = next(
+                (
+                    image.image.file_id
+                    for image in self._images
+                    if image.image.file_id == reference
+                    or (image.reference == reference and not image.image.saved)
+                ),
+                None,
+            )
+            if known is not None:
+                return known
+            if len(self._images) + self._reading_images >= MAX_SHOWN_IMAGES:
+                raise ValueError(
+                    f"A program can show at most {MAX_SHOWN_IMAGES} images."
+                )
+            self._reading_images += 1
+            reader = self._context.sandbox_read_file
+        try:
+            found = self._image_resolver(reference, reader, self._stopping)
+        except BaseException as error:
+            with self._lock:
+                self._reading_images -= 1
+            if isinstance(error, FileReferenceError):
+                raise ValueError(str(error)) from error
+            if isinstance(error, AgentCancelled):
+                raise RuntimeError(CANCELLED_CALL_MESSAGE) from error
+            raise
+        with self._lock:
+            # The read gives its slot to its image in one step, so a parallel
+            # call cannot take the slot.
+            self._reading_images -= 1
+            # A stopped program, or one that ended without awaiting the call,
+            # shows nothing more.
+            shown = not self._stopping.cancelled
+            if shown and all(
+                image.image.file_id != found.file_id for image in self._images
+            ):
+                self._images.append(
+                    ProgramImage(
+                        reference=reference,
+                        window=self._window,
+                        image=ShownImage(
+                            file_id=found.file_id, saved=found.saved_from_vm
+                        ),
+                    )
+                )
+        if not shown and found.saved_from_vm:
+            # The chat's delete finds only the files that its images list.
+            get_default_file_store().delete_file(found.file_id, error_on_missing=False)
+        return found.file_id
+
+    def _queue_call(self, external: ExternalCall) -> None:
+        """Queue a call of a sequential tool in its sequence, in program
+        order."""
+        function = self._program.stubs.functions.get(external.function_name)
+        sequential = (
+            None
+            if function is None
+            else self._program.sequential_calls.get(function.tool.name)
+        )
+        if sequential is None:
+            return
+        call_id = nested_call_id(self._call_id, external.index)
+        with self._lock:
+            self._sequenced.add(call_id)
+        sequential.queue(self._call_id, call_id)
+
     def _call(self, external: ExternalCall) -> object:
         with self._lock:
             record = self._calls.get(external.index)
-            # A call that waited for input runs again with its answer.
             answered = self._answers.pop(external.index, None)
+        resumed = (
+            answered
+            if isinstance(answered, NestedInputAnswer)
+            and answered.request.request.input_kind is InputKind.FORM
+            else None
+        )
         answer: ToolResult | None = (
             answered
             if isinstance(answered, ToolResult)
             else answered.answer.result
             or ToolResult(content=DENIED_CALL_MESSAGE, is_error=True)
             if answered is not None
+            and resumed is None
             and answered.answer.decision != InputDecision.APPROVE
+            else None
+        )
+        approval_id = (
+            answered.request.request.request_id
+            if isinstance(answered, NestedInputAnswer)
+            and answered.request.request.approval
+            and answer is None
             else None
         )
         function = self._program.stubs.functions.get(external.function_name)
@@ -1681,18 +1929,31 @@ class CodeCell:
                         _bounded_call(record.call.failed(text), MAX_SAVED_CALL_CHARS)
                     )
             raise RuntimeError(text)
+        sequential = self._program.sequential_calls.get(function.tool.name)
         # The tool gets all of the arguments; the cell keeps a bounded copy.
-        copied = tool_arguments(function, external.kwargs)
-        # A dict: tool_arguments copies one.
+        try:
+            copied = tool_arguments(function, external.kwargs)
+        except Exception:
+            # The call never takes its turn, so it leaves the sequence.
+            if sequential is not None:
+                sequential.release(
+                    nested_call_id(self._call_id, external.index), awaits_input=False
+                )
+            raise
         arguments = cast(dict[str, JsonValue], copied.value)
         with self._lock:
             if record is None:
                 record = CellCallRecord(
                     call=CodeModeCall(
                         index=external.index,
-                        id=f"{self._call_id}:{external.index}",
+                        id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
+                        integration_action_id=(
+                            function.tool.integration_action.action_id
+                            if function.tool.integration_action is not None
+                            else None
+                        ),
                         display_name=function.tool.display_name,
                         function_name=function.function_name,
                         arguments=_bounded_arguments(
@@ -1715,20 +1976,91 @@ class CodeCell:
                 }
             )
             source = self._source
-        call = ToolCall(id=started.id, name=function.tool.name, arguments=arguments)
         gate = self._gate
+        # The arguments that the tool runs with, and whether they are the
+        # result of the tool's `prepare_arguments`. The record of the call
+        # keeps the program's arguments.
+        run_arguments = arguments
+        prepared = False
+        behind_waiting_call = False
         try:
+            if sequential is not None and not sequential.take(
+                self._call_id, started.id, self._stopping
+            ):
+                behind_waiting_call = True
+                return AWAITS_INPUT
+            if (
+                isinstance(answered, NestedInputAnswer)
+                and answer is None
+                and answered.request.request.arguments_prepared
+                and answered.request.nested_call is not None
+            ):
+                # An approved call runs with the arguments that the user saw.
+                run_arguments = deepcopy(answered.request.nested_call.arguments)
+                prepared = True
+            elif (
+                answered is not None
+                and answer is None
+                and function.tool.prepares_arguments
+            ):
+                # The tool got its step while the call waited: its arguments
+                # would not be the arguments that the user approved.
+                answer = ToolResult(content=CHANGED_CALL_MESSAGE, is_error=True)
+            elif answer is None and function.tool.prepares_arguments:
+                # As for a direct call: before the run's hook and the
+                # user's approval, which get the prepared arguments.
+                try:
+                    run_arguments = function.tool.prepare_arguments(
+                        started.id,
+                        arguments,
+                        self._stopping,
+                        run_id=gate.run_id if gate is not None else None,
+                    )
+                    prepared = True
+                except ToolCallException as error:
+                    logger.warning(
+                        "Tool call rejected by %s: %s", function.tool.name, error
+                    )
+                    answer = ToolResult(content=error.llm_facing_message, is_error=True)
             # An answered call runs, or gets its answer's result; others ask
             # the run's hook, then the user's approval, as a direct call does.
             decided = (
-                answer if answered is not None or gate is None else gate.decide(call)
+                answer
+                if answered is not None or answer is not None or gate is None
+                else gate.decide(
+                    ToolCall(
+                        id=started.id, name=function.tool.name, arguments=run_arguments
+                    ),
+                    arguments_prepared=prepared,
+                )
             )
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
+                    # The call keeps its request's ID through its end, so
+                    # replay shows the request on the call.
+                    waiting = self._calls[external.index]
+                    waiting.call = waiting.call.model_copy(
+                        update={"approval_id": decided.request.request_id}
+                        if decided.request.approval
+                        else {
+                            "question_request_ids": [
+                                *waiting.call.question_request_ids,
+                                decided.request.request_id,
+                            ]
+                        }
+                    )
                 return AWAITS_INPUT
             return self._run_call(
-                function, started, arguments, context, source, decided
+                function,
+                started,
+                run_arguments,
+                context,
+                source,
+                decided,
+                arguments_prepared=prepared,
+                resumed=resumed,
+                approval_id=approval_id,
             )
         except AgentCancelled as error:
             # The program sees an error; the cell's end records the call as
@@ -1746,7 +2078,6 @@ class CodeCell:
             self._stopping.cancel()
             raise
         except Exception as error:
-            # The call ended with an exception, which the program sees.
             failed = started.failed(str(error) or type(error).__name__)
             with self._lock:
                 if self._calls[external.index].ended_in is None:
@@ -1755,6 +2086,9 @@ class CodeCell:
         finally:
             with self._lock:
                 self._calls[external.index].thread_alive = False
+                awaits_input = behind_waiting_call or external.index in self._requests
+            if sequential is not None:
+                sequential.release(started.id, awaits_input=awaits_input)
 
     def _run_call(
         self,
@@ -1764,6 +2098,10 @@ class CodeCell:
         context: ToolContext,
         source: ToolInvocation,
         decided: ToolResult | None,
+        *,
+        arguments_prepared: bool = False,
+        resumed: NestedInputAnswer | None = None,
+        approval_id: str | None = None,
     ) -> object:
         cites = function.result.cites and decided is None
         start = (
@@ -1776,25 +2114,37 @@ class CodeCell:
             if decided is not None:
                 result = decided
             else:
-                result = self._tool_result(
-                    function, started, arguments, context, source, start
+                outcome = self._tool_result(
+                    function,
+                    started,
+                    arguments,
+                    context,
+                    source,
+                    start,
+                    arguments_prepared=arguments_prepared,
+                    resumed=resumed,
+                    approval_id=approval_id,
                 )
+                if isinstance(outcome, NestedInputRequest):
+                    with self._lock:
+                        self._requests[started.index] = outcome
+                        waiting = self._calls[started.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={
+                                "question_request_ids": [
+                                    *waiting.call.question_request_ids,
+                                    outcome.request.request_id,
+                                ]
+                            }
+                        )
+                    return AWAITS_INPUT
+                result = outcome
             details = durable_details(result.details)
             if isinstance(details, SearchDocsResponse):
                 used = dict(details.citation_mapping)
         finally:
             if cites:
                 self._citations.release(used)
-        if self._stages_files:
-            known = {file.file_id for file in context.chat_files if file.file_id}
-            staged = staged_result_details(
-                result.details, known, build_python_chat_files_from_search_docs
-            )
-            if isinstance(staged, StagedChatFiles):
-                with self._lock:
-                    self._staged_files = merged_chat_files(
-                        self._staged_files, staged.staged_files
-                    )
         # Bounded before the lock; `_record` cuts it further once the cell's
         # budget is spent.
         ended = _bounded_call(
@@ -1823,7 +2173,11 @@ class CodeCell:
         context: ToolContext,
         source: ToolInvocation,
         citation_start: int,
-    ) -> ToolResult:
+        *,
+        arguments_prepared: bool = False,
+        resumed: NestedInputAnswer | None = None,
+        approval_id: str | None = None,
+    ) -> ToolResult | NestedInputRequest:
         inner_tool = function.tool
         inner_context = context.model_copy(
             update={
@@ -1839,6 +2193,11 @@ class CodeCell:
             call_id=started.id,
             call_index=0,
             arguments=arguments,
+            arguments_prepared=arguments_prepared,
+            in_program=True,
+            approval_id=approval_id,
+            input_requests=source.input_requests,
+            run_id=source.run_id,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(
@@ -1858,15 +2217,8 @@ class CodeCell:
                 "code_mode.function_name": started.function_name,
             },
         )
-        sequential = self._program.sequential_calls.get(inner_tool.name)
-        # Nested model and HTTP work stops when the cell stops or ends.
-        with (
-            sequential.turn(self._stopping)
-            if sequential is not None
-            else nullcontext(),
-            cancellation_scope(self._stopping),
-        ):
-            return _call_result(inner_tool, inner_invocation, inner_context)
+        with cancellation_scope(self._stopping):
+            return _call_result(inner_tool, inner_invocation, inner_context, resumed)
 
     def _record(self, call: CodeModeCall) -> None:
         """Bound, keep and send an ended call; the caller holds the lock."""
@@ -1891,7 +2243,13 @@ class CodeCells:
     user's input is saved when the run suspends (`saved`, `restore`).
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self, shape: CodeModeShape, image_resolver: ImageResolver | None = None
+    ) -> None:
+        """`image_resolver` reads the images that programs show with image();
+        None for a chat that keeps no files."""
+        self.shape = shape
+        self.image_resolver = image_resolver
         self._lock = threading.Lock()
         self._open()
 
@@ -1931,15 +2289,18 @@ class CodeCells:
             )
             if len(open_ids) >= MAX_OPEN_CELLS:
                 names = ", ".join(str(cell_id) for cell_id in open_ids)
+                wait = self.shape.wait_name
                 raise _rejected(
                     f"At most {MAX_OPEN_CELLS} cells can be open in one response. "
-                    f"Open cells: {names}. Get their results with wait_code, or stop "
-                    "one with wait_code(cell_id=N, terminate=true)."
+                    f"Open cells: {names}. Get their results with {wait}, or stop "
+                    f"one with {wait}(cell_id=N, terminate=true)."
                 )
             history = _recorded_cell_ids(invocation.recorded_results)
             cell_id = max(self._highest_id, *history, 0) + 1
             snapshot = self._store.snapshot(invocation.recorded_results)
             cell = CodeCell(
+                shape=self.shape,
+                image_resolver=self.image_resolver,
                 cell_id=cell_id,
                 program=program,
                 citations=self._citations,
@@ -1973,9 +2334,11 @@ class CodeCells:
             if cell is None and saved is not None:
                 if saved.observer is not None:
                     raise _rejected(
-                        f"Cell {cell_id} already has an active wait_code call."
+                        f"Cell {cell_id} already has an active {self.shape.wait_name} call."
                     )
                 cell = CodeCell(
+                    shape=self.shape,
+                    image_resolver=self.image_resolver,
                     cell_id=cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2005,6 +2368,7 @@ class CodeCells:
                             None,
                         ),
                         returned_end=observations[-1].status != "running",
+                        run_name=self.shape.run_name,
                     )
                 )
         if cell is None:
@@ -2041,6 +2405,8 @@ class CodeCells:
             )
             if saved is not None:
                 cell: CodeCell | None = CodeCell(
+                    shape=self.shape,
+                    image_resolver=self.image_resolver,
                     cell_id=saved.cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2084,6 +2450,8 @@ class CodeCells:
                     for request in saved.requests.values()
                 ):
                     self._cells[saved.cell_id] = CodeCell(
+                        shape=self.shape,
+                        image_resolver=self.image_resolver,
                         cell_id=saved.cell_id,
                         program=programs(saved.code, saved.limits),
                         citations=self._citations,
@@ -2113,11 +2481,10 @@ class CodeCells:
     def restore(self, saved: Sequence[SavedCodeCell]) -> None:
         """Take the saved cells of a suspended run; each waits until its
         observation continues (`resume`), or until its requests have answers
-        or wait_code observes it when no observation waits."""
+        or a wait call observes it when no observation waits."""
         with self._lock:
             for cell in saved:
                 self._saved[cell.cell_id] = cell
-                # Numbers and ids that the saved cells use stay taken.
                 self._citations.add(cell.citations)
                 self._highest_id = max(self._highest_id, cell.cell_id)
 
@@ -2168,7 +2535,6 @@ class CodeCells:
         with self._lock:
             cells = list(self._cells.values())
             saved_ids = set(self._saved)
-            # Saved cells that did not resume stay saved while the run pauses.
             unresumed = [] if reason == "suspended" else list(self._saved.values())
             if unresumed:
                 self._saved.clear()
@@ -2197,10 +2563,17 @@ class CodeCells:
             *(
                 amendment
                 for saved in unresumed
-                if (amendment := _unresumed_amendment(saved, results)) is not None
+                if (
+                    amendment := _unresumed_amendment(
+                        saved, results, self.shape.wait_name
+                    )
+                )
+                is not None
             ),
             *_interrupted_amendments(
-                results, {*(cell.id for cell in cells), *saved_ids}
+                results,
+                {*(cell.id for cell in cells), *saved_ids},
+                self.shape.wait_name,
             ),
         ]
         # A hook failure that no observation raised fails the run, as for a

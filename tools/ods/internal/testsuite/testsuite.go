@@ -84,7 +84,6 @@ func Names() []string {
 	return names
 }
 
-// byName looks up a suite by its canonical name or one of its aliases.
 func byName(name string) *Suite {
 	for i := range suites {
 		if suites[i].Name == name {
@@ -182,9 +181,6 @@ func HasTarget(args []string) bool {
 	return false
 }
 
-// relocate rewrites arguments that name an existing path into paths relative
-// to the suite's working directory, which is where the runner starts.
-// Everything else — flags and their values — passes through untouched.
 func relocate(root, cwd string, suite *Suite, args []string) []string {
 	out := make([]string, 0, len(args))
 	for _, arg := range args {
@@ -251,7 +247,6 @@ func suiteForPath(repoPath string) *Suite {
 	return matches[0]
 }
 
-// underPrefix reports whether repoPath is prefix itself or sits below it.
 func underPrefix(repoPath, prefix string) bool {
 	return repoPath == prefix || strings.HasPrefix(repoPath, prefix+"/")
 }
@@ -285,7 +280,6 @@ func repoRelative(root, cwd, arg string) (string, bool) {
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		// Re-attach the node id, if any, now that the file part is anchored.
 		rel = path(rel) + arg[len(filePart):]
 		return rel, true
 	}
@@ -316,8 +310,6 @@ func stripNodeID(arg string) string {
 	return arg
 }
 
-// path joins segments and normalizes to forward slashes, which is what both
-// go test and the prefix table expect.
 func path(segments ...string) string {
 	joined := filepath.Join(segments...)
 	return filepath.ToSlash(joined)

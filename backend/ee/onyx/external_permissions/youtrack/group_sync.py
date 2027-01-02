@@ -12,10 +12,10 @@ import time
 from collections.abc import Generator
 
 from ee.onyx.db.external_perm import ExternalUserGroup
+from ee.onyx.external_permissions.utils import instance_key
 from ee.onyx.external_permissions.youtrack.access import (
     GroupMembers,
     RoleGrants,
-    instance_key,
     override_group_id,
     project_group_id,
     user_group_id,
@@ -88,7 +88,6 @@ def project_groups(
         access: ProjectReaders = grants.project_readers(project.id, members)
         readers: set[str] = access.readers - customers
         allowed_by_project[project.id] = None if project.is_helpdesk else readers
-        # Bare ids: the source prefix is added when the groups are stored.
         yield ExternalUserGroup(
             id=project_group_id(instance, project.id),
             # Never public: guest reads also need a server-wide setting the

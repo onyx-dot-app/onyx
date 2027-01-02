@@ -10,10 +10,7 @@ from onyx.agents.tools import HumanToolAnswer, PendingToolInput, ToolProgress
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
-    TextDeltaEvent,
-    ThinkingDeltaEvent,
     ToolCall,
-    ToolCallDeltaEvent,
     ToolResult,
     UserMessage,
 )
@@ -32,6 +29,7 @@ class AgentEventType(str, Enum):
     TOOL_UPDATE = "tool_update"
     TOOL_END = "tool_end"
     TOOL_RESULT_AMENDED = "tool_result_amended"
+    CONTEXT_COMPACTED = "context_compacted"
 
 
 class _Event(BaseModel):
@@ -105,8 +103,6 @@ class InputRequiredEvent(_MessageEvent):
     type: Literal[AgentEventType.INPUT_REQUIRED] = AgentEventType.INPUT_REQUIRED
     tool_call: ToolCall
     request: PendingToolInput
-    # The call that `tool_call` makes for the model, such as a program's, when
-    # that call awaits the input.
     nested_call: ToolCall | None = None
 
 
@@ -132,6 +128,13 @@ class ToolResultAmendedEvent(_MessageEvent):
     display_name: str | None = None
 
 
+class ContextCompactedEvent(_AgentEvent):
+    """The run replaced older history with a summary or cut it, so later
+    requests do not send it."""
+
+    type: Literal[AgentEventType.CONTEXT_COMPACTED] = AgentEventType.CONTEXT_COMPACTED
+
+
 AgentEvent = Annotated[
     AgentStartEvent
     | AgentSuspendedEvent
@@ -144,23 +147,7 @@ AgentEvent = Annotated[
     | ToolStartEvent
     | ToolUpdateEvent
     | ToolEndEvent
-    | ToolResultAmendedEvent,
+    | ToolResultAmendedEvent
+    | ContextCompactedEvent,
     Field(discriminator="type"),
 ]
-
-
-def is_shareable_delta(event: AgentEvent) -> bool:
-    """Whether a complete delta event can be shared without copying."""
-    # Subclasses may add mutable fields.
-    if type(event) is not MessageUpdateEvent:
-        return False
-    update = event.generation_event
-    if update.request_params is not None:
-        return False
-    if type(update) is TextDeltaEvent:
-        return True
-    if type(update) is ThinkingDeltaEvent:
-        return update.blocks is None
-    if type(update) is ToolCallDeltaEvent:
-        return True
-    return False

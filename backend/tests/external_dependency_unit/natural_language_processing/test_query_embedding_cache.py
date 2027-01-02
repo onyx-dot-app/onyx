@@ -3,7 +3,6 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-from prometheus_client import REGISTRY
 from redis.exceptions import RedisError
 
 from onyx.cache.factory import get_cache_backend
@@ -19,28 +18,11 @@ def _unique_query() -> str:
     return f"hello world {uuid4().hex[:8]}"
 
 
-def _lookup_count(provider: str, outcome: str) -> float:
-    value = REGISTRY.get_sample_value(
-        "onyx_query_embedding_cache_lookups_total",
-        {"provider": provider, "outcome": outcome},
-    )
-    return value or 0.0
-
-
-def _write_count(provider: str, outcome: str) -> float:
-    value = REGISTRY.get_sample_value(
-        "onyx_query_embedding_cache_writes_total",
-        {"provider": provider, "outcome": outcome},
-    )
-    return value or 0.0
-
-
 class TestCacheThenRetrieve:
     def test_round_trip_preserves_floats(self, test_embedding: list[float]) -> None:
         """
         Tests that the cache round trip preserves the floats.
         """
-        # Precondition.
         query = _unique_query()
         cache_query_embeddings(
             queries=[query],
@@ -50,7 +32,6 @@ class TestCacheThenRetrieve:
             ttl_seconds=60,
         )
 
-        # Under test.
         got = get_cached_query_embeddings(
             queries=[query],
             model_cache_key="1",
@@ -58,7 +39,6 @@ class TestCacheThenRetrieve:
             ttl_seconds=60,
         )
 
-        # Postcondition.
         assert got[0] is not None
         assert got[0] == test_embedding
 
@@ -66,7 +46,6 @@ class TestCacheThenRetrieve:
         """
         Tests that a miss returns None.
         """
-        # Under test.
         got = get_cached_query_embeddings(
             queries=[_unique_query()],
             model_cache_key="1",
@@ -74,7 +53,6 @@ class TestCacheThenRetrieve:
             ttl_seconds=60,
         )
 
-        # Postcondition.
         assert got == [None]
 
 
@@ -83,7 +61,6 @@ class TestPartialFill:
         """
         Tests that the partial fill preserves the order of the queries.
         """
-        # Precondition.
         q_hit_a = _unique_query()
         q_hit_b = _unique_query()
         q_miss = _unique_query()
@@ -99,7 +76,6 @@ class TestPartialFill:
             ttl_seconds=60,
         )
 
-        # Under test.
         results = get_cached_query_embeddings(
             queries=[q_hit_a, q_miss, q_hit_b],
             model_cache_key="42",
@@ -107,7 +83,6 @@ class TestPartialFill:
             ttl_seconds=60,
         )
 
-        # Postcondition.
         assert results[0] is not None and results[0] == emb_a
         assert results[1] is None
         assert results[2] is not None and results[2] == emb_b
@@ -118,7 +93,6 @@ class TestModelIdIsolation:
         """
         Tests that different search settings IDs are isolated from each other.
         """
-        # Precondition.
         query = _unique_query()
         cache_query_embeddings(
             queries=[query],
@@ -128,7 +102,6 @@ class TestModelIdIsolation:
             ttl_seconds=60,
         )
 
-        # Under test.
         got = get_cached_query_embeddings(
             queries=[query],
             model_cache_key="101",  # Different search settings ID.
@@ -136,7 +109,6 @@ class TestModelIdIsolation:
             ttl_seconds=60,
         )
 
-        # Postcondition.
         assert got == [None]
 
 
@@ -145,7 +117,6 @@ class TestTenantIsolation:
         """
         Tests that tenants do not see entries for other tenants.
         """
-        # Precondition.
         query = _unique_query()
         cache_query_embeddings(
             queries=[query],
@@ -158,7 +129,6 @@ class TestTenantIsolation:
         other_tenant = f"tenant_test_other_{uuid4().hex[:8]}"
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(other_tenant)
         try:
-            # Under test.
             got = get_cached_query_embeddings(
                 queries=[query],
                 model_cache_key="200",
@@ -168,7 +138,6 @@ class TestTenantIsolation:
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        # Postcondition.
         assert got == [None]
 
 
@@ -177,20 +146,18 @@ class TestTTLRefresh:
         """
         Tests that a hit refreshes the TTL.
         """
-        # Precondition.
         query = _unique_query()
         cache_query_embeddings(
             queries=[query],
             embeddings=[[1.0]],
             model_cache_key="300",
             provider_type=None,
-            ttl_seconds=1,
+            ttl_seconds=60,
         )
         backend = get_cache_backend()
         key = _build_key(query, "300")
-        assert backend.ttl(key) <= 1
+        assert 0 < backend.ttl(key) <= 60
 
-        # Under test.
         get_cached_query_embeddings(
             queries=[query],
             model_cache_key="300",
@@ -199,9 +166,8 @@ class TestTTLRefresh:
         )
 
         # Postcondition.
-        # After hit, TTL should be back near the new ttl.
-        ttl_after = backend.ttl(key)
-        assert 1 <= ttl_after <= 600
+        # The hit sets the TTL that it was given. The margin covers a slow run.
+        assert 540 < backend.ttl(key) <= 600
 
 
 class TestFailOpen:
@@ -209,7 +175,6 @@ class TestFailOpen:
         """
         Tests that a get swallows a backend error.
         """
-        # Precondition.
         query = _unique_query()
         # Pre-populate so we'd otherwise hit; the error must still flow through
         # as a miss.
@@ -225,7 +190,6 @@ class TestFailOpen:
             "onyx.cache.redis_backend.RedisCacheBackend.get",
             side_effect=RedisError("boom"),
         ):
-            # Under test.
             got = get_cached_query_embeddings(
                 queries=[query],
                 model_cache_key="400",
@@ -233,14 +197,12 @@ class TestFailOpen:
                 ttl_seconds=60,
             )
 
-        # Postcondition.
         assert got == [None]
 
     def test_set_swallows_backend_error(self) -> None:
         """
         Tests that a set swallows a backend error.
         """
-        # Precondition.
         query = _unique_query()
         with patch(
             "onyx.cache.redis_backend.RedisCacheBackend.set",

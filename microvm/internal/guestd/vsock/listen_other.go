@@ -14,3 +14,6 @@ func Listen(uint32) (net.Listener, error) { return nil, errors.New("vsock needs 
 
 // Dial is Linux only.
 func Dial(context.Context, uint32, uint32) (net.Conn, error) { return nil, errors.New("vsock needs Linux") }
+
+// ListenHost is Linux only.
+func ListenHost(uint32) (net.Listener, error) { return nil, errors.New("vsock needs Linux") }

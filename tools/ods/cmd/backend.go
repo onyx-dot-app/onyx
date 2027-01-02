@@ -19,9 +19,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// devLicenseEnv names the variable that holds the license internal developers
-// seed to unlock paid features. With no license in the database the backend
-// runs as Community.
 const devLicenseEnv = "ONYX_DEV_LICENSE"
 
 // NewBackendCommand creates the parent "backend" command with subcommands for
@@ -132,6 +129,9 @@ func runBackendService(name, port string, args ...string) error {
 		return err
 	}
 	target, err := resolveRuntimeTarget()
+	if err == nil {
+		err = requireOwnData(target)
+	}
 	if err != nil {
 		return fmt.Errorf("resolve backend target: %v", err)
 	}

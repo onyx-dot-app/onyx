@@ -27,10 +27,6 @@ import {
   createPythonToolDeltaPacket,
 } from "./__tests__/testHelpers";
 
-// ============================================================================
-// Tests
-// ============================================================================
-
 describe("packetProcessor", () => {
   describe("createInitialState", () => {
     test("creates state with correct nodeId", () => {
@@ -101,7 +97,6 @@ describe("packetProcessor", () => {
       const result1 = processPackets(state, packets1);
       expect(result1.nextPacketIndex).toBe(2);
 
-      // Second call with 4 packets (2 new)
       const packets2 = [
         ...packets1,
         createMessageStartPacket({ turn_index: 1 }),
@@ -145,7 +140,6 @@ describe("packetProcessor", () => {
       const result1 = processPackets(state, packets);
       const toolGroups1 = result1.toolGroups;
 
-      // Process same packets again
       const result2 = processPackets(result1, packets);
 
       // Same reference since no new packets processed
@@ -157,7 +151,6 @@ describe("packetProcessor", () => {
     test("resets state when packets array shrinks", () => {
       const state = createInitialState(1);
 
-      // Process 5 packets
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
         createSearchToolQueriesPacket(["query1"], { turn_index: 0 }),
@@ -171,11 +164,9 @@ describe("packetProcessor", () => {
       expect(result1.nextPacketIndex).toBe(5);
       expect(result1.documentMap.size).toBe(1);
 
-      // Process with shorter array (simulating reset)
       const shorterPackets = [createSearchToolStartPacket({ turn_index: 0 })];
       const result2 = processPackets(result1, shorterPackets);
 
-      // State should be reset
       expect(result2.nextPacketIndex).toBe(1);
       expect(result2.documentMap.size).toBe(0);
     });
@@ -189,7 +180,6 @@ describe("packetProcessor", () => {
       ];
       const result1 = processPackets(state, packets);
 
-      // Shrink array to trigger reset
       const shorterPackets = [createSearchToolStartPacket({ turn_index: 0 })];
       const result2 = processPackets(result1, shorterPackets);
 
@@ -250,7 +240,6 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
-        // These delta packets should not affect categorization
         createSearchToolQueriesPacket(["query"], { turn_index: 0 }),
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
       ];
@@ -299,7 +288,6 @@ describe("packetProcessor", () => {
       expect(result.toolGroupKeys.size).toBe(0);
     });
 
-    // Parameterized tests for tool packet types
     test.each([
       [PacketType.SEARCH_TOOL_START, "SEARCH_TOOL_START"],
       [PacketType.PYTHON_TOOL_START, "PYTHON_TOOL_START"],
@@ -318,7 +306,6 @@ describe("packetProcessor", () => {
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });
 
-    // Parameterized tests for display packet types
     test.each([[PacketType.MESSAGE_START, "MESSAGE_START"]])(
       "%s categorizes as display group",
       (packetType) => {
@@ -406,7 +393,6 @@ describe("packetProcessor", () => {
       const packets = [
         createSearchToolStartPacket({ turn_index: 0, tab_index: 0 }),
         createSearchToolStartPacket({ turn_index: 0, tab_index: 1 }),
-        // Turn changes
         createMessageStartPacket({ turn_index: 1 }),
       ];
       const result = processPackets(state, packets);
@@ -462,6 +448,39 @@ describe("packetProcessor", () => {
         "what is AI",
         "machine learning",
       ]);
+    });
+
+    test("MESSAGE_START adds the answer's documents that no step found", () => {
+      const state = createInitialState(1);
+      const found = { document_id: "doc-1", semantic_identifier: "Found" };
+      const result = processPackets(state, [
+        createSearchToolStartPacket({ turn_index: 0 }),
+        createSearchToolDocumentsPacket([found], { turn_index: 0 }),
+        createPacket(
+          PacketType.MESSAGE_START,
+          { turn_index: 1 },
+          {
+            id: "msg-1",
+            content: "",
+            final_documents: [
+              { document_id: "doc-1", semantic_identifier: "Final copy" },
+              { document_id: "doc-agent", semantic_identifier: "From agent" },
+            ],
+          }
+        ),
+        createCitationPacket(1, "doc-agent", { turn_index: 1 }),
+      ]);
+
+      expect(result.documentMap.get("doc-1")).toEqual(found);
+      expect(result.documentMap.get("doc-agent")?.semantic_identifier).toBe(
+        "From agent"
+      );
+      expect(
+        result.citations.map(
+          (citation) =>
+            result.documentMap.get(citation.document_id)?.document_id
+        )
+      ).toEqual(["doc-agent"]);
     });
 
     test("SEARCH_TOOL_DOCUMENTS_DELTA extracts documents to documentMap", () => {
@@ -670,7 +689,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // ERROR counts as section end
       expect(result.groupKeysWithSectionEnd.has("0-0")).toBe(true);
     });
   });
@@ -840,16 +858,6 @@ describe("packetProcessor", () => {
       expect(result.finalAnswerComing).toBe(true);
     });
 
-    test("does not start the answer on IMAGE_GENERATION_TOOL_START", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-
-      expect(result.finalAnswerComing).toBe(false);
-    });
-
     test("captures toolProcessingDuration from MESSAGE_START", () => {
       const state = createInitialState(1);
       const packets = [createMessageStartPacket({ turn_index: 0 }, 2.5)];
@@ -880,7 +888,6 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
-        // No explicit SECTION_END
         createStopPacket(),
       ];
       const result = processPackets(state, packets);
@@ -957,7 +964,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // Reasoning is just thinking, not an actual tool call
       expect(result.finalAnswerComing).toBe(true);
     });
 
@@ -1006,7 +1012,6 @@ describe("packetProcessor", () => {
         createPythonToolStartPacket("print(1)", { turn_index: 0 }),
       ]);
       expect(result.finalAnswerComing).toBe(false);
-      // The call is still running: the message did not end its section.
       expect(
         result.groupedPacketsMap
           .get("0-0")
@@ -1035,7 +1040,6 @@ describe("packetProcessor", () => {
         ),
       ]);
       expect(result.finalAnswerComing).toBe(false);
-      // The call is still running: the message did not end its section.
       expect(
         result.groupedPacketsMap
           .get("0-0")
@@ -1045,26 +1049,6 @@ describe("packetProcessor", () => {
   });
 
   describe("image generation counting", () => {
-    test("categorizes image generation as a tool step", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-      expect(result.toolGroupKeys.has("0-0")).toBe(true);
-    });
-
-    test("counts images from IMAGE_GENERATION_TOOL_DELTA", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-        createImageDeltaPacket(2, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-
-      expect(result.generatedImages.length).toBe(2);
-    });
-
     test("collects images from nested image calls", () => {
       const state = createInitialState(1);
       const packets = [
@@ -1090,11 +1074,11 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.map((i) => i.file_id)).toEqual([
-        "top-0",
-        "top-1",
-        "nested-0",
-      ]);
+      expect(
+        result.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["top-0", "top-1", "nested-0"]);
     });
 
     test("deduplicates images from repeated DELTA packets", () => {
@@ -1107,7 +1091,157 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.generatedImages.length).toBe(2);
+      expect(result.placedOutputs.length).toBe(2);
+    });
+  });
+
+  describe("visuals", () => {
+    const widgetDelta = (
+      argument_deltas: Record<string, string>,
+      placement = { turn_index: 1 }
+    ) =>
+      createPacket(PacketType.TOOL_CALL_ARGUMENT_DELTA, placement, {
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas,
+      });
+    const widgetStart = (code: string, complete = true) =>
+      createPacket(
+        PacketType.SHOW_WIDGET_START,
+        { turn_index: 1 },
+        { title: "sales_chart", widget_code: code, complete }
+      );
+    const widgets = (packets: Packet[]) =>
+      processPackets(createInitialState(1), packets).placedOutputs;
+
+    test("collects the streamed title and code, then completes at its call", () => {
+      const state = createInitialState(1);
+      let result = processPackets(state, [
+        widgetDelta({ title: "sales_" }),
+        widgetDelta({ title: "chart", widget_code: "<svg>" }),
+      ]);
+      expect(result.placedOutputs).toEqual([
+        {
+          kind: "widget",
+          turnIndex: 1,
+          tabIndex: 0,
+          subTurnIndex: null,
+          title: "sales_chart",
+          code: "<svg>",
+          state: "streaming",
+        },
+      ]);
+      // A streaming call is a step before its start packet.
+      expect(result.toolGroups.map((group) => group.turn_index)).toEqual([1]);
+      const streaming = result.placedOutputs;
+
+      result = processPackets(result, [
+        widgetDelta({ title: "sales_" }),
+        widgetDelta({ title: "chart", widget_code: "<svg>" }),
+        widgetStart("<svg></svg>"),
+      ]);
+      expect(result.placedOutputs).toEqual([
+        expect.objectContaining({ code: "<svg></svg>", state: "complete" }),
+      ]);
+      // A new array, so memoized consumers see the change.
+      expect(result.placedOutputs).not.toBe(streaming);
+    });
+
+    test("a replayed start packet alone gives the whole visual", () => {
+      expect(widgets([widgetStart("<svg></svg>")])).toEqual([
+        expect.objectContaining({
+          title: "sales_chart",
+          code: "<svg></svg>",
+          state: "complete",
+        }),
+      ]);
+    });
+
+    test("a call that the run stopped is stopped, with its partial code", () => {
+      expect(
+        widgets([widgetDelta({ widget_code: "<svg" }), createStopPacket()])
+      ).toEqual([expect.objectContaining({ code: "<svg", state: "stopped" })]);
+      expect(widgets([widgetStart("<svg", false)])).toEqual([
+        expect.objectContaining({ code: "<svg", state: "stopped" }),
+      ]);
+    });
+
+    test("a wait for the user does not stop a visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg" }),
+          createStopPacket(StopReason.AWAITING_USER),
+        ])
+      ).toEqual([expect.objectContaining({ state: "streaming" })]);
+    });
+
+    test("an error at the call fails the visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg" }),
+          createPacket(PacketType.ERROR, { turn_index: 1 }, { message: "x" }),
+          createPacket(PacketType.SECTION_END, { turn_index: 1 }),
+        ])
+      ).toEqual([expect.objectContaining({ state: "failed" })]);
+    });
+
+    test("each call keeps its own visual", () => {
+      expect(
+        widgets([
+          widgetDelta({ widget_code: "<svg>a" }),
+          widgetDelta({ widget_code: "<svg>b" }, { turn_index: 2 }),
+        ]).map((output) => output.kind === "widget" && output.code)
+      ).toEqual(["<svg>a", "<svg>b"]);
+    });
+
+    test("the guide step is a tool step", () => {
+      const result = processPackets(createInitialState(1), [
+        createPacket(
+          PacketType.WIDGET_GUIDE_START,
+          { turn_index: 0 },
+          { modules: ["chart"] }
+        ),
+      ]);
+      expect(result.toolGroupKeys.has("0-0")).toBe(true);
+      expect(result.toolGroups).toHaveLength(1);
+      expect(result.placedOutputs).toEqual([]);
+    });
+  });
+
+  describe("hosted pages", () => {
+    const hostCall = (turnIndex: number, delta: Record<string, unknown>) => [
+      createPacket(
+        PacketType.CUSTOM_TOOL_START,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", display_name: "Publish artifact" }
+      ),
+      createPacket(
+        PacketType.CUSTOM_TOOL_DELTA,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", ...delta }
+      ),
+      createPacket(PacketType.SECTION_END, { turn_index: turnIndex }),
+    ];
+
+    test("collects the artifact of each call that hosted a page", () => {
+      const result = processPackets(createInitialState(1), [
+        ...hostCall(0, {
+          response_type: "json",
+          data: { library_file_id: "a", name: "a.html", title: null },
+        }),
+        ...hostCall(1, { response_type: "error" }),
+        createPacket(
+          PacketType.CUSTOM_TOOL_DELTA,
+          { turn_index: 2 },
+          {
+            tool_name: "another_tool",
+            response_type: "json",
+            data: { library_file_id: "b", name: "b.html", title: null },
+          }
+        ),
+      ]);
+
+      expect(result.hostedPageIds).toEqual(["a"]);
     });
   });
 
@@ -1121,7 +1255,7 @@ describe("packetProcessor", () => {
       mime_type: "text/csv",
     });
 
-    test("collects every publish_files result once per file", () => {
+    test("collects every publishing call's result once per file", () => {
       const state = createInitialState(1);
       const packets = [
         createPacket(
@@ -1138,7 +1272,7 @@ describe("packetProcessor", () => {
         createPacket(
           PacketType.CODE_MODE_START,
           { turn_index: 1 },
-          { code: "await publish_files(files=[...])" }
+          { code: "await library__create_library_file(files=[...])" }
         ),
         createPacket(
           PacketType.PUBLISH_FILES_END,
@@ -1151,7 +1285,6 @@ describe("packetProcessor", () => {
             error: null,
           }
         ),
-        // A repeated report of the same call adds nothing.
         createPacket(
           PacketType.PUBLISH_FILES_END,
           { turn_index: 1, sub_turn_index: 0 },
@@ -1199,7 +1332,6 @@ describe("packetProcessor", () => {
       const packets = [createPacket(PacketType.SECTION_END, { turn_index: 0 })];
       const result = processPackets(state, packets);
 
-      // Group should exist in map but not in result arrays
       expect(result.groupedPacketsMap.has("0-0")).toBe(true);
       expect(result.toolGroups.length).toBe(0);
       expect(result.potentialDisplayGroups.length).toBe(0);
@@ -1229,9 +1361,7 @@ describe("packetProcessor", () => {
       const mapPackets = result.groupedPacketsMap.get("0-0");
       const resultPackets = result.toolGroups[0]?.packets;
 
-      // Should be different array references
       expect(resultPackets).not.toBe(mapPackets);
-      // But same content
       expect(resultPackets).toEqual(mapPackets);
     });
 
@@ -1256,7 +1386,6 @@ describe("packetProcessor", () => {
     test("Search + Python + Fetch in same conversation", () => {
       const state = createInitialState(1);
       const packets = [
-        // Turn 0: Search
         createSearchToolStartPacket({ turn_index: 0, tab_index: 0 }),
         createSearchToolDocumentsPacket([{ document_id: "search-doc" }], {
           turn_index: 0,
@@ -1264,7 +1393,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 0, tab_index: 0 }),
 
-        // Turn 1: Python
         createPythonToolStartPacket("analyze()", {
           turn_index: 1,
           tab_index: 0,
@@ -1275,7 +1403,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 1, tab_index: 0 }),
 
-        // Turn 2: Fetch
         createFetchToolStartPacket({ turn_index: 2, tab_index: 0 }),
         createFetchToolUrlsPacket(["https://api.example.com"], {
           turn_index: 2,
@@ -1287,7 +1414,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 2, tab_index: 0 }),
 
-        // Turn 3: Final answer
         createMessageStartPacket({ turn_index: 3, tab_index: 0 }),
         createStopPacket(),
       ];
@@ -1348,7 +1474,6 @@ describe("packetProcessor", () => {
           turn_index: 1,
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 1 }),
-        // Then actual final answer
         createMessageStartPacket({ turn_index: 2 }),
         createStopPacket(),
       ];
@@ -1363,13 +1488,17 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-        createImageDeltaPacket(1, { turn_index: 0 }),
+        createImageDeltaPacket(2, { turn_index: 0 }),
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
         createStopPacket(),
       ];
-      const result = processPackets(state, packets);
+      const started = processPackets(state, packets.slice(0, 1));
+      expect(started.finalAnswerComing).toBe(false);
+      expect(started.toolGroupKeys.has("0-0")).toBe(true);
 
-      expect(result.generatedImages.length).toBe(1);
+      const result = processPackets(started, packets);
+
+      expect(result.placedOutputs.length).toBe(2);
       expect(result.finalAnswerComing).toBe(false);
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });
@@ -1422,7 +1551,6 @@ describe("packetProcessor", () => {
 
       const result = processPackets(state, packets);
 
-      // Should handle sparse array
       expect(result.nextPacketIndex).toBe(6);
     });
 
@@ -1590,11 +1718,12 @@ describe("packetProcessor", () => {
           type: PacketType.CODE_MODE_DELTA,
           response_ended: true,
         });
-        // A late packet of a known step is not a new tool call.
         expect(result.finalAnswerComing).toBe(true);
-        expect(result.generatedImages.map((i) => i.file_id)).toEqual([
-          "closing-0",
-        ]);
+        expect(
+          result.placedOutputs.flatMap((output) =>
+            output.kind === "image" ? [output.file_id] : []
+          )
+        ).toEqual(["closing-0"]);
       });
 
       test("a replayed response gives the same steps as the live one", () => {
@@ -1623,7 +1752,7 @@ describe("packetProcessor", () => {
         expect(replay.groupKeysWithSectionEnd).toEqual(
           live.groupKeysWithSectionEnd
         );
-        expect(replay.generatedImages).toEqual(live.generatedImages);
+        expect(replay.placedOutputs).toEqual(live.placedOutputs);
         expect(live.finalAnswerComing).toBe(true);
         expect(replay.finalAnswerComing).toBe(true);
       });
@@ -1754,5 +1883,27 @@ describe("nested calls", () => {
     const [afterReport] = reported.toolGroups;
     expect(afterReport!.nestedCalls).toBe(afterEnd!.nestedCalls);
     expect(afterReport!.packets).toEqual([parentStart, report]);
+  });
+});
+
+describe("context compaction", () => {
+  test("marks the response and opens no group", () => {
+    const search = createSearchToolStartPacket({ turn_index: 0 });
+    const state = processPackets(createInitialState(1), [
+      search,
+      createPacket(PacketType.CONTEXT_COMPACTION, { turn_index: 1 }),
+    ]);
+    expect(state.contextCompacted).toBe(true);
+    expect(state.seenGroupKeys.has("1-0")).toBe(false);
+    // The search step still runs: a compaction ends no group.
+    expect(state.groupKeysWithSectionEnd.size).toBe(0);
+  });
+
+  test("is false without the packet", () => {
+    const state = processPackets(createInitialState(1), [
+      createMessageStartPacket(),
+      createStopPacket(StopReason.FINISHED),
+    ]);
+    expect(state.contextCompacted).toBe(false);
   });
 });

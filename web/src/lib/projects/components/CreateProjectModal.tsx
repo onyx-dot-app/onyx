@@ -2,7 +2,7 @@
 
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -13,17 +13,12 @@ import { SvgFolderPlus } from "@opal/icons";
 import { Modal } from "@opal/components";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 
-interface CreateProjectModalProps {
-  initialProjectName?: string;
-}
-
-export default function CreateProjectModal({
-  initialProjectName,
-}: CreateProjectModalProps) {
+export default function CreateProjectModal() {
   const t = useTranslations("chat");
   const { createProject } = useProjectsContext();
   const appPosition = useAppPosition();
   const modal = useModal();
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const validationSchema = useMemo(
     () =>
       Yup.object({
@@ -36,7 +31,13 @@ export default function CreateProjectModal({
 
   return (
     <Modal open={modal.isOpen} onOpenChange={modal.toggle}>
-      <Modal.Content width="sm">
+      <Modal.Content
+        width="sm"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          nameInputRef.current?.focus();
+        }}
+      >
         <Modal.Header
           icon={SvgFolderPlus}
           title={t("projects.createModal.title")}
@@ -44,10 +45,9 @@ export default function CreateProjectModal({
           onClose={() => modal.toggle(false)}
         />
         <Formik
-          initialValues={{ projectName: initialProjectName ?? "" }}
+          initialValues={{ projectName: "" }}
           validationSchema={validationSchema}
           validateOnMount
-          enableReinitialize
           onSubmit={async (values, { setSubmitting }) => {
             const name = values.projectName.trim();
             try {
@@ -71,6 +71,7 @@ export default function CreateProjectModal({
                   withLabel="projectName"
                 >
                   <InputTypeInField
+                    ref={nameInputRef}
                     name="projectName"
                     placeholder={t("projects.createModal.name.placeholder")}
                     clearButton

@@ -37,6 +37,7 @@ import {
 import { chatStream, idle, offer, runs } from "./session-status";
 import type { ChatMessage } from "../src/types/widget-types";
 import { OnyxChatWidget } from "../src/widget";
+import { saveSession } from "../src/utils/storage";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -129,6 +130,56 @@ describe("approval packets", () => {
   });
 });
 
+describe("saved session", () => {
+  it("keeps command approval cards out of the host page's storage, not app cards", () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+      removeItem: (key: string) => saved.delete(key),
+    };
+    const original = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "sessionStorage"
+    );
+    Object.defineProperty(globalThis, "sessionStorage", {
+      value: storage,
+      configurable: true,
+    });
+    try {
+      const command: ApprovalEntry = {
+        request: {
+          ...request("2", "POST"),
+          arguments: { path: "/v1/send?token=secret" },
+          can_approve_for_chat: false,
+          can_approve_for_command: true,
+          app_name: "Gmail",
+          expires_at: "2026-01-01T00:00:00Z",
+        },
+        outcome: null,
+      };
+      const appCall: ApprovalEntry = {
+        request: { ...request("3"), app_name: "Gmail" },
+        outcome: null,
+      };
+      saveSession(
+        "s",
+        [streamingMessage([entry("1"), command, appCall])],
+        "id"
+      );
+      const stored = saved.get("onyx-widget-session") ?? "";
+      expect(stored).not.toContain("secret");
+      const messages: ChatMessage[] = JSON.parse(stored).messages;
+      expect(
+        messages[0]?.approvals?.map((e) => e.request.approval_id)
+      ).toEqual(["1", "3"]);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+      else Reflect.deleteProperty(globalThis, "sessionStorage");
+    }
+  });
+});
+
 describe("approval status", () => {
   it("trusts the server outcome, then the local decision", () => {
     expect(approvalStatus(entry("a", "cancelled"), "approved")).toBe("closed");
@@ -136,6 +187,9 @@ describe("approval status", () => {
     expect(approvalStatus(entry("a", "approved_for_chat"), undefined)).toBe(
       "approvedForSession"
     );
+    expect(
+      approvalStatus(entry("a", "approved_for_command"), undefined)
+    ).toBe("approvedForSession");
     expect(approvalStatus(entry("a"), "rejected")).toBe("rejected");
     expect(approvalStatus(entry("a"), "submitting")).toBe("pending");
     expect(approvalStatus(entry("a"), undefined)).toBe("pending");
@@ -195,6 +249,7 @@ describe("approval status", () => {
   it.each([
     ["APPROVED", "USER", "approved"],
     ["APPROVED", "SESSION_GRANT", "approvedForSession"],
+    ["APPROVED", "COMMAND_GRANT", "approvedForSession"],
     ["REJECTED", "USER", "rejected"],
     ["REJECTED", "POLICY", "disabled"],
   ] as const)(
@@ -209,6 +264,9 @@ describe("approval status", () => {
   it("writes one-line records", () => {
     expect(approvalRecord("approvedForSession", "Send email")).toBe(
       "Approved for this chat: Send email"
+    );
+    expect(approvalRecord("approvedForSession", "GET /x", "command")).toBe(
+      "Approved for this command: GET /x"
     );
     expect(approvalRecord("closed", "Send email")).toBe(
       "No longer waiting: Send email"
@@ -295,6 +353,69 @@ describe("approval arguments from the model", () => {
 
     expanded.add(JSON.stringify(["a"]));
     expect(card()).toContain(last);
+  });
+
+  it("offer only the wider approval that the server allows", () => {
+    function decisions(approval: ApprovalEntry): string[] {
+      const sent: string[] = [];
+      const card = renderApprovalCard(approval, "pending", {
+        ...view(new Set()),
+        onDecide: (_request, decision) => sent.push(decision),
+      });
+      const visit = (value: unknown): void => {
+        if (Array.isArray(value)) value.forEach(visit);
+        else if (typeof value === "function") value();
+        else if (typeof value === "object" && value !== null && "values" in value)
+          visit((value as { values: unknown[] }).values);
+      };
+      visit(card);
+      return sent;
+    }
+    const withFlags = (
+      flags: Partial<ToolApprovalRequest>
+    ): ApprovalEntry => ({ request: { ...request("a"), ...flags }, outcome: null });
+
+    expect(decisions(entry("a"))).toEqual([
+      "approve_once",
+      "approve_session",
+      "reject",
+    ]);
+    expect(decisions(withFlags({ can_approve_for_chat: false }))).toEqual([
+      "approve_once",
+      "reject",
+    ]);
+    const command = withFlags({
+      can_approve_for_chat: false,
+      can_approve_for_command: true,
+      app_name: "Gmail",
+    });
+    expect(decisions(command)).toEqual([
+      "approve_once",
+      "approve_command",
+      "reject",
+    ]);
+    const shown = shownText(
+      renderApprovalCard(command, "pending", view(new Set()))
+    );
+    expect(shown).toContain("Approval requested: Send email in Gmail");
+    expect(shown).toContain("Approve for this command");
+    expect(shown).not.toContain("Approve for this chat");
+  });
+
+  it("record a command grant as approved for this command", () => {
+    const command: ApprovalEntry = {
+      request: { ...request("a"), can_approve_for_command: true },
+      outcome: "approved_for_command",
+    };
+    const shown = shownText(
+      renderApprovalCard(
+        command,
+        approvalStatus(command, undefined),
+        view(new Set())
+      )
+    );
+    expect(shown).toContain("Approved for this command");
+    expect(shown).not.toContain("Approved for this chat");
   });
 
   it("name the subagent that asks", () => {
@@ -408,7 +529,6 @@ describe("approval decisions", () => {
       streamId: 1,
       cursor: 2,
     })) {
-      // drained
     }
     expect(urls).toEqual([
       "https://onyx.test/api/chat/chat-session/s/resume-stream?cursor=0",
@@ -444,7 +564,6 @@ describe("approval decisions", () => {
         message = processPacket(packet, message).message;
     }
     expect(message?.approvals).toEqual([entry("a")]);
-    // It starts no answer, sets no status and ends nothing.
     expect(processPacket({ obj: { type: "replay_end" } }, null)).toEqual({
       message: null,
     });
@@ -539,7 +658,6 @@ describe("widget while a request waits", () => {
         awaitingUser: true,
       },
     ];
-    // The suspended response has no running stream.
     api.resumeStream = mock(async function* (): AsyncGenerator<
       Packet | StreamCursor,
       ResumeEnd
@@ -565,7 +683,6 @@ describe("widget while a request waits", () => {
 
   it("follows the continuation the decision names from its start, while a sibling still shows as waiting", async () => {
     const { widget, api } = waitingWidget();
-    // "Approve for this chat" also approved b on the server.
     api.submitApprovalDecision = mock(async () => ({
       ...continuation(9),
       decided_via: "SESSION_GRANT",
@@ -631,7 +748,6 @@ describe("widget while a request waits", () => {
         awaitingUser: true,
       },
     ];
-    // Another turn held the chat when the decision landed.
     api.submitApprovalDecision = mock(async () => ({
       decision: "APPROVED" as const,
       decided_via: "USER",
@@ -859,8 +975,6 @@ describe("widget while a request waits", () => {
       let release!: () => void;
       const released = new Promise<void>((done) => (release = done));
       const { widget, api } = sendingWidget(() => released);
-      // The decision found the live response: it names no continuation, or
-      // the stream the widget reads.
       api.submitApprovalDecision = mock(async () => ({
         decision: "APPROVED" as const,
         decided_via: "USER",
@@ -1067,7 +1181,6 @@ describe("widget while a request waits", () => {
         isStreaming: false,
       },
     ];
-    // The version of the load that showed the transcript.
     widget["approvalsVersion"] = "v0";
     let version = "v1";
     api.waitForSessionIdle = mock(async () =>
@@ -1185,7 +1298,6 @@ describe("widget while a request waits", () => {
       },
     ];
     widget["approvalsVersion"] = "v0";
-    // The decision moves the version from v1 to v2.
     let version = "v1";
     api.waitForSessionIdle = mock(async () =>
       idle({ approvals_version: version })
@@ -1323,7 +1435,6 @@ describe("widget while a request waits", () => {
       yield { obj: { type: "stop" } };
       throw new TypeError("network connection lost");
     });
-    // The stopped turn started a background agent.
     const statuses = [idle({ has_active_subagents: true }), idle()];
     const waitForSessionIdle = mock(async () => statuses.shift() ?? idle());
     api.waitForSessionIdle = waitForSessionIdle;
@@ -1409,7 +1520,6 @@ describe("widget while a request waits", () => {
       if (url.endsWith("/status"))
         return Response.json({ is_processing: false });
       if (url.includes("/get-chat-session/"))
-        // Answer 2 has the abandoned question 3 and the selected question 5.
         return Response.json({
           messages: [
             { message_id: 1, message_type: "user", latest_child_message: 2 },
@@ -1764,7 +1874,6 @@ describe("widget while a request waits", () => {
       "https://onyx.test/api",
       async () => "key"
     );
-    // Saved while the request waited
     widget["messages"] = [streamingMessage([entry("a")])];
     return widget;
   }
@@ -1899,7 +2008,6 @@ describe("widget while a request waits", () => {
     widget["currentIdentity"] = async () => "shared";
     try {
       widget["restoreSession"]();
-      // The saved session replaces the stored transcript.
       await waitUntil(() => stored.get("onyx-widget-session") !== initial);
     } finally {
       restore();
@@ -2338,7 +2446,6 @@ describe("widget while a request waits", () => {
 
     try {
       widget["restoreSession"]();
-      // The follow ends at the saved session.
       await waitUntil(() => getChatSession.mock.calls.length > 0);
     } finally {
       restore();
@@ -2389,7 +2496,6 @@ describe("widget while a request waits", () => {
 
     try {
       widget["restoreSession"]();
-      // The follow ends at the saved session, which finishes the answer.
       await waitUntil(() => getChatSession.mock.calls.length > 0);
       await waitUntil(() => saved()?.at(-1)?.isStreaming === false);
     } finally {
@@ -2413,7 +2519,6 @@ describe("widget while a request waits", () => {
     widget["config"] = { backendUrl: "https://onyx.test/api", apiKey: "key" };
     const api = new ApiService("https://onyx.test/api", async () => "key");
     api.createChatSession = mock(async () => "session");
-    // The status reports the sent stream 2 while it runs.
     api.waitForSessionIdle = mock(
       async (
         _session: string,

@@ -282,7 +282,6 @@ def active_secondary_port_target(db_session: Session) -> SearchSettings | None:
 def get_active_search_settings(db_session: Session) -> ActiveSearchSettings:
     """Returns active search settings. Secondary search settings may be None."""
 
-    # Get the primary and secondary search settings
     primary_search_settings = get_current_search_settings(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
     return ActiveSearchSettings(
@@ -339,23 +338,6 @@ def update_current_search_settings(
     update_search_settings(current_settings, search_settings, preserved_fields)
     db_session.commit()
     logger.info("Current search settings updated successfully")
-
-
-def update_secondary_search_settings(
-    db_session: Session,
-    search_settings: SavedSearchSettings,
-    preserved_fields: list[str] = PRESERVED_SEARCH_FIELDS,
-) -> None:
-    secondary_settings = get_secondary_search_settings(db_session)
-    if not secondary_settings:
-        logger.warning("No secondary search settings found to update")
-        return
-
-    preserved_fields = PRESERVED_SEARCH_FIELDS
-    update_search_settings(secondary_settings, search_settings, preserved_fields)
-
-    db_session.commit()
-    logger.info("Secondary search settings updated successfully")
 
 
 def update_search_settings_status__no_commit(

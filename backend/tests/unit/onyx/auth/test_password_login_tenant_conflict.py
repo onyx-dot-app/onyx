@@ -108,4 +108,37 @@ async def test_asyncmock_is_not_required_for_the_lookup() -> None:
         with pytest.raises(RuntimeError, match="stop after resolution"):
             await _manager().authenticate(_credentials("user@example.com"))
 
-    lookup.assert_called_once_with(email="user@example.com")
+    lookup.assert_called_once_with("user@example.com")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("email", "allowed"),
+    [("user@onyx.app", True), ("user@example.com", False)],
+)
+async def test_password_sign_in_checks_the_workspace_email_domains(
+    email: str, allowed: bool
+) -> None:
+    """A correct password does not get an email outside the workspace list
+    in."""
+    user = MagicMock(email=email)
+    manager = _manager()
+    manager.user_db = MagicMock(get_by_email=AsyncMock(return_value=user))
+    with (
+        patch(f"{_AUTH_MODULE}.MULTI_TENANT", False),
+        patch(f"{_AUTH_MODULE}.get_security_settings") as settings,
+        patch(f"{_AUTH_MODULE}._tenant_for_email", return_value="public"),
+        patch.object(manager, "_tenant_session_with_bound_user_db"),
+        patch.object(
+            manager.password_helper, "verify_and_update", return_value=(True, None)
+        ),
+        patch(f"{_AUTH_MODULE}.emit_audit_event"),
+        patch(f"{_AUTH_MODULE}.count_failure"),
+    ):
+        settings.return_value.password_auth_enabled = True
+        settings.return_value.valid_email_domains = ("onyx.app",)
+        if allowed:
+            assert await manager.authenticate(_credentials(email)) is user
+        else:
+            with pytest.raises(Exception, match="EMAIL_DOMAIN_NOT_ALLOWED"):
+                await manager.authenticate(_credentials(email))

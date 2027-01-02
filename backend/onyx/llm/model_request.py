@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
@@ -10,8 +13,17 @@ from pydantic import BaseModel, Field, JsonValue
 
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
-from onyx.llm.model_capabilities import model_needs_formatting_reenabled
-from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
+from onyx.llm.model_capabilities import (
+    is_mistral_family_name,
+    model_identity_names,
+    model_needs_formatting_reenabled,
+)
+from onyx.llm.models import (
+    AnyThinkingBlock,
+    ContentPart,
+    ReasoningItemBlock,
+    TextContentPart,
+)
 from onyx.tools.tool_name import sanitize_tool_name
 
 if TYPE_CHECKING:
@@ -21,7 +33,6 @@ if TYPE_CHECKING:
 CODE_BLOCK_MARKDOWN = "Formatting re-enabled. "
 
 
-# Tool call structures
 class RequestFunctionCall(BaseModel):
     """Complete function call sent in conversation history."""
 
@@ -35,12 +46,8 @@ class ToolCall(BaseModel):
     function: RequestFunctionCall
 
 
-# Message types
-
-
 # Base class for all cacheable messages
 class CacheableMessage(BaseModel):
-    # Some providers support prompt caching controls at the message level (passed through via LiteLLM).
     cache_control: dict[str, JsonValue] | None = None
     # Where a provider that places its own markers (OpenAI's
     # prompt_cache_breakpoint) ends a cached prefix. Excluded from model_dump;
@@ -84,12 +91,74 @@ class AssistantMessage(CacheableMessage):
 
 class ToolMessage(CacheableMessage):
     role: Literal["tool"] = "tool"
-    content: str
+    # Parts only on a route that takes images in a tool result
+    # (`tool_results_take_images`).
+    content: str | list[ContentPart]
     tool_call_id: str
 
 
-# Union type for all OpenAI Chat Completions messages
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
+
+
+def cacheable_message_count(messages: Sequence[app.Message]) -> int:
+    """Count the leading cacheable messages, which end the cacheable prefix
+    that provider prompt caching marks."""
+    return next(
+        (index for index, message in enumerate(messages) if not message.cacheable),
+        len(messages),
+    )
+
+
+# custom_config keys that hold credentials: a name segment such as key, token
+# or credentials (api_key, AWS_SECRET_ACCESS_KEY, vertex_credentials), not a
+# routing key that only contains one (portkey_api_mode).
+_CREDENTIAL_CONFIG_KEY = re.compile(
+    r"(^|_)(key|secret|token|credentials?|password)(_|$)", re.IGNORECASE
+)
+
+
+def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> str:
+    """A short digest of what decides whether `request` can read the prompt
+    cache entry of an earlier request: the model configuration, including its
+    reasoning settings, endpoint and the routing in `custom_config` (region,
+    project, API surface), without credentials; the system prompt, the tools
+    and the options that key the cache (all but the output limit); and the
+    cacheable messages before the first model output. Those messages hold the instructions and files that assembly
+    places before the conversation, which can change while the chat is idle.
+    A change in any of them makes the cache miss."""
+    cacheable = request.messages[: cacheable_message_count(request.messages)]
+    head = next(
+        (
+            cacheable[:index]
+            for index, message in enumerate(cacheable)
+            if isinstance(message, app.AssistantMessage)
+        ),
+        cacheable,
+    )
+    payload = json.dumps(
+        [
+            # Every setting that shapes the provider request, without
+            # credentials and the settings that do not key the cache.
+            config.model_dump(
+                mode="json",
+                exclude={"api_key", "custom_config", "temperature", "max_input_tokens"},
+            ),
+            {
+                key: value
+                for key, value in (config.custom_config or {}).items()
+                if not _CREDENTIAL_CONFIG_KEY.search(key)
+            },
+            request.system_prompt,
+            [message.model_dump(mode="json", exclude={"id"}) for message in head],
+            [tool.model_dump(mode="json") for tool in request.tools],
+            sorted(request.allowed_tool_names)
+            if request.allowed_tool_names is not None
+            else None,
+            request.options.model_dump(mode="json", exclude={"max_tokens"}),
+        ],
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def serialize_request(
@@ -102,16 +171,21 @@ def serialize_request(
         else []
     ) + request.messages
     messages: list[ChatCompletionMessage] = []
-    # The last message for which cacheable is true
-    # AND is true for all previous messages
-    # (counting from the start of the history)
-    # represents the end of the cacheable prefix
-    # used for prompt caching
-    cacheable_prefix = 0
-    ollama = config.model_provider == LlmProviderNames.OLLAMA_CHAT
-    for index, message in enumerate(history):
-        if message.cacheable and cacheable_prefix == index:
-            cacheable_prefix += 1
+    cacheable_prefix = cacheable_message_count(history)
+    # Ollama sends no tool call id with an assistant message, and a Mistral
+    # model rejects a tool result whose id it did not see. Only for those
+    # models, the tool history goes as text. Any other model gets real tool
+    # messages: a model that reads its calls as text writes its next call as
+    # text too.
+    flatten_tool_history = (
+        config.model_provider == LlmProviderNames.OLLAMA_CHAT
+        and is_mistral_family_name(
+            model_identity_names(
+                config.model_name, config.deployment_name, config.base_model
+            )
+        )
+    )
+    for message in history:
         if isinstance(message, app.AssistantMessage):
             content = [
                 block.model_copy(update={"name": sanitize_tool_name(block.name)})
@@ -120,7 +194,7 @@ def serialize_request(
                 for block in message.content
             ]
             message = message.model_copy(update={"content": content})
-            if ollama and message.tool_calls:
+            if flatten_tool_history and message.tool_calls:
                 calls = [
                     f"[Tool Call] name={call.name} id={call.id} args={json.dumps(call.arguments)}"
                     for call in message.tool_calls
@@ -135,7 +209,7 @@ def serialize_request(
                 continue
         if isinstance(message, app.ToolResultMessage) and not message.tool_call_id:
             raise ValueError("Provider tool messages require tool_call_id")
-        if ollama and isinstance(message, app.ToolResultMessage):
+        if flatten_tool_history and isinstance(message, app.ToolResultMessage):
             messages.append(
                 UserMessage(
                     content=f"[Tool Result] id={message.tool_call_id}\n{message.text}"
@@ -143,7 +217,9 @@ def serialize_request(
             )
         else:
             messages.append(format_provider_message(message))
-    if model_needs_formatting_reenabled(config.model_name, config.deployment_name):
+    if model_needs_formatting_reenabled(
+        config.model_name, config.deployment_name, config.base_model
+    ):
         for index, message in enumerate(messages):
             if isinstance(message, SystemMessage):
                 messages[index] = SystemMessage(
@@ -208,18 +284,25 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     if isinstance(message, app.ToolResultMessage):
         if not message.tool_call_id:
             raise ValueError("Provider tool messages require tool_call_id")
-        return ToolMessage(content=message.content, tool_call_id=message.tool_call_id)
+        return ToolMessage(
+            content=[TextContentPart(text=message.content), *message.model_parts]
+            if message.model_parts
+            else message.content,
+            tool_call_id=message.tool_call_id,
+        )
     raise TypeError(f"Unsupported message type: {type(message).__name__}")
 
 
 def serialize_tools(tools: Sequence[app.ToolDefinition]) -> list[dict[str, JsonValue]]:
+    """Provider tool declarations that own their schemas: LiteLLM's Vertex AI
+    route changes a schema in place."""
     return [
         {
             "type": "function",
             "function": {
                 "name": tool.name,
                 "description": tool.description,
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
                 "strict": tool.strict,
             },
         }
@@ -238,7 +321,6 @@ def cache_split_stats(
     """Describe the serialized prefix using already resolved image/token estimates."""
     stats = {
         "cacheable_prefix_msgs": str(prefix_length),
-        # Counts prepared messages, including notices added during image selection.
         "history_msgs": str(len(request.messages) + bool(request.system_prompt)),
     }
     prefix_tokens = 0
@@ -251,6 +333,8 @@ def cache_split_stats(
             isinstance(message, app.UserMessage)
             and not isinstance(message.content, str)
             and any(isinstance(part, app.ImageContentPart) for part in message.content)
+            or isinstance(message, app.ToolResultMessage)
+            and message.model_parts
             or isinstance(message, app.AssistantMessage)
             and any(not isinstance(part, app.TextContent) for part in message.content)
         ):

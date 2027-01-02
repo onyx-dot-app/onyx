@@ -41,9 +41,12 @@ deletion task flows and the shared document cleanup task they use.
 
 The backend AGENTS file lists the workers and their roles, and states the task
 rules that are not repeated here: `@shared_task`, `expires=` on every send, and
-Celery time limits that do nothing in thread pools. The `-Q` flags in the
-supervisord config and in the Helm worker templates are the truth for which
-worker reads which queue.
+Celery time limits that do nothing in thread pools.
+`configs/constants.py:CELERY_WORKER_QUEUES` is the truth for which worker reads
+which queue. Each worker config reads its entry, so supervisord and the dev
+launchers pass no `-Q`. The Helm worker templates keep `-Q`, because a chart can
+run an older image, and the `celery-queue-consumers` pre-commit hook keeps them
+equal to the map.
 
 Its neighbours own:
 - [[indexing-pipeline]]: docfetching and docprocessing.
@@ -63,14 +66,37 @@ build ships EE code (`fetch_versioned_implementation`). Every app sets
 `background/celery/apps/app_base.py:TenantAwareTask` as its task class, and all
 workers use thread pools.
 
+| Worker | Role |
+| --- | --- |
+| `primary` | Connector management and deletion, document-index sync, pruning checks, LLM model updates, user file sync |
+| `docfetching` | Fetches documents from connectors and sends docprocessing tasks; watchdog for stuck connectors |
+| `docconversion` | Turns stub batches from a listing into document batches, then sends docprocessing tasks |
+| `docprocessing` | Indexing pipeline: upsert documents to Postgres, chunk, embed through the model server, write chunks to the document index, update metadata |
+| `light` | Metadata sync, permissions upsert, checkpoint and index-attempt cleanup |
+| `heavy` | Pruning, document permissions sync, external group sync, CSV generation |
+| `monitoring` | Health monitoring and metrics collection |
+| `user_file_processing` | User file indexing and project sync |
+| `scheduled_tasks` | Runs user-scheduled tasks |
+| `beat` | Periodic task scheduler (`DynamicTenantScheduler`) |
+
 **Where Celery does not run.** The Helm chart with `vectorDB.enabled` off and
 the Lite compose overlay start no Celery. There, a poller in the API server runs
 user-file recovery and a few periodic tasks
 (`background/periodic_poller.py:start_periodic_poller`). Celery runs with
 `DISABLE_VECTOR_DB` only when an operator starts workers with the flag set
 ([[#vector-db-beat-tasks]]). A worker that is down or a queue that is backed up
-shows only as a stale "last indexed" or "last synced" time; queue depth is in
-the monitoring ([[observability]]).
+shows in the product as a stale "last indexed" or "last synced" time. Queue
+depth is in the monitoring ([[observability]]). On a self-hosted EE deployment
+the admin Service Status page also lists them
+(`ee/onyx/server/service_status/celery_status.py:collect_celery_status`,
+cached 30 seconds): `inspect` broadcasts give each live worker's concurrency,
+queues, and running and reserved tasks (after `stats`, each call stops when
+every worker that answered it has replied); the broker lists give each queue's waiting
+count, the oldest `enqueued_at`, and the task names of the first 200 messages
+in worker order (highest priority first). A queue with waiting tasks and no reader gets a warning,
+unless a worker answered `stats` but not `active_queues` (`queues_known`
+false): its queues are then unknown. The
+route refuses Cloud and the Postgres cache backend (no broker).
 
 **Beat.** `background/celery/apps/beat.py:DynamicTenantScheduler` generates the
 schedule every 60 seconds and replaces it only when it or the multiplier
@@ -87,7 +113,9 @@ changed.
   Two template options steer the fan-out. `skip_gated` (default true) skips
   gated tenants. `work_gated` (default false) skips tenants with no recent
   activity when tenant work gating is on; such a task reaches an inactive
-  tenant only on a full-fanout cycle.
+  tenant only on a full-fanout cycle. Every template skips a tenant in the
+  deleting set (`ee/onyx/server/tenants/deleting_tenants.py`) while
+  [[multi-tenancy]] deletes its data.
 - System-wide cloud tasks (`beat_cloud_tasks`) run once, not per tenant, and
   the multiplier does not stretch them. Their Celery task names start with the
   cloud prefix, so `on_task_postrun` skips its tenant taskset cleanup for them.
@@ -108,8 +136,21 @@ monitor_ccpair_pruning_taskset             called by check_for_pruning per fence
                                            SyncRecord when the taskset drains
 validate_pruning_fences                    rate-limited; resets a fence whose task
                                            Celery does not hold, and fails its
-                                           SyncRecord (fail_orphaned_prune_records)
+                                           SyncRecord (fail_orphaned_prune_records);
+                                           drops a prune whose generator expired
+                                           unstarted (drop_expired_prune)
 ```
+
+**Priority on the heavy worker.** kombu reads every queue's higher priority
+before any queue's lower one, so a heavy task sent below MEDIUM waits while doc
+permission or external group syncs are queued. The prune generator is sent at
+MEDIUM for this reason; at LOW it waited for hours, and its fence held off
+every other prune. Within one priority, the broker uses
+`queue_order_strategy: "round_robin"` (`background/celery/configs/base.py`):
+the queue just read goes to the end, so the queues of one priority take turns.
+With `"priority"`, the order came from a set (`active_queues`), not from the
+`-Q` list. It was random for each worker process, and a busy queue could hold
+off another queue of the same priority on that worker.
 
 On a self-hosted start, the primary worker runs
 `background/celery/tasks/pruning/tasks.py:reset_prune_fences_on_startup`
@@ -126,9 +167,20 @@ beat sends the request again after a lost task or failure, even without
 `prune_freq`. Under the pair lock, the dispatcher counts the prune records since
 the request. After three, it clears the request and keeps the failed records in
 the run history. A dispatch whose fence write or task send fails deletes its
-record and resets the fence, so it is not an attempt. Request and record
+record and resets the fence, so it is not an attempt. So does a dispatch whose
+generator expired in the queue before a worker took it: Celery discards that
+message only when a worker takes it, so the validator drops the prune once
+`submitted` is past the generator's expiry and `started` is unset. It checks
+`started` again under the pair's row lock, which the generator holds while it
+marks the start, and holds that lock until the fence is reset. Request and record
 timestamps use `clock_timestamp()`, because an open beat transaction can predate
 a new request. Scheduled pruning without a request keeps its retry behavior.
+
+**Incomplete listings.** The generator deletes nothing when the listing names
+an `EntityFailure`. A short or empty listing still prunes. It raises
+`PruneListingIncompleteError` before any write, so the prune record fails with
+the reason and the failure backoff applies. It logs "Pruning skipped, nothing
+deleted".
 
 **Pruning without a slim listing.** A connector with no slim listing is
 pruned by a full load or poll
@@ -150,14 +202,17 @@ in tasks of `DOCUMENT_CLEANUP_BATCH_SIZE` documents. When a pass drains,
 `monitor_connector_deletion_taskset` queues the next one. It fails the deletion
 when a pass does not lower the linked count. The fence and the sync record
 count documents, not tasks.
-For a File connector, the route that starts the deletion
-(`server/manage/administrative.py:create_deletion_attempt_for_connector_id`)
-deletes the uploaded files from the file store after it sends
-`CHECK_FOR_CONNECTOR_DELETION`. The two are not ordered, so cleanup can start
-before the files are gone.
+A File connector owns the uploads that its `file_locations` lists, so
+document cleanup keeps them (`onyx/db/document.py:without_connector_owned_files`).
+When the finalize deletes the connector row, it deletes those uploads from
+the file store, except files that another connector still lists.
 
 **The cleanup task.** `background/celery/tasks/shared/tasks.py:document_batch_by_cc_pair_cleanup_task`
-serves both flows and takes a batch of documents. It locks the batch rows in id
+serves both flows and takes a batch of documents. It holds the document write
+lock of each document across its row and index writes
+([[indexing-pipeline#no-transaction-across-index-write]]), so an indexing batch
+cannot write a document while it is deleted. The last-retry fallback writes
+only rows and runs without the lock. It locks the batch rows in id
 order. For a document that only this pair links, it deletes the chunks from both
 index generations with one `terms` delete per index, then the `Document` row.
 For a document another pair still links, it removes this pair's link, bumps
@@ -166,6 +221,30 @@ are already gone. On its last retry it removes the link of every remaining
 document in the batch and marks them modified, so the metadata sync corrects
 the index. The per-document `document_by_cc_pair_cleanup_task` only drains
 messages queued before an upgrade.
+
+**Personal index revocation.** A retrieval re-check that gets REVOKED calls
+`ee/onyx/personal_index/revocation.py:handle_revoked`. It adds the documents to
+the user's exclusion set (a `CacheBackend` expiring set, 10 minutes, 1,000 IDs),
+sets a pending key per (pair, document) with SET NX, and sends one
+`personal_index_revoke_documents_task` per user pair to the `connector_deletion`
+queue. The task checks again with the source and calls
+`cleanup_documents_for_cc_pair` (the cleanup task's body) only on a second
+REVOKED. GRANTED, UNKNOWN and credential errors keep the rows. Then it removes
+the pair's claims on folders with no document left, and the pending keys. A
+document that the pair no longer holds keeps its exclusion entry and cached
+REVOKED answer for a full TTL, because its chunks can name the user until the
+index update is visible. A document that the pair still holds loses both. The
+source calls of one task stop after `_SOURCE_CHECK_BUDGET_S`; the ids not
+checked count as UNKNOWN. `personal_index_revoke_nodes_task` does the same for
+hierarchy nodes. The scheduled prune of a user pair is the
+safety net for documents nobody retrieves and for revoke tasks that expired:
+it always runs (`PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S`, 30 days, when the
+template sets no `prune_freq`), and each pair's next prune is offset by
+`background/celery/tasks/pruning/tasks.py:prune_offset`, a hash of the pair ID.
+The first prune counts from the creation of the pair's credential (the
+connect), not from the template's creation: the first index already listed
+everything. Index attempts are not the anchor, because their cleanup moves the
+earliest one forward.
 
 **User exports.** Query-history and manual usage exports claim their pending task row with a
 conditional update. The hourly cleanup fails pending rows after one hour plus
@@ -226,10 +305,16 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
    longer must set `acks_late=False`, as docfetching, docprocessing, pruning,
    the permission syncs and the Craft scheduled run do. Otherwise a second
    worker runs the same task while the first is still running.
-3. `queue-needs-worker` **A queue must be in some worker's `-Q` list.** A task
-   sent to a queue that no worker reads waits until it expires, with no error
-   anywhere. Change `backend/supervisord.conf` and every Helm worker template
-   (`deployment/helm/charts/onyx/templates/`) together.
+3. `queue-needs-worker` **A queue must be in exactly one worker of
+   `configs/constants.py:CELERY_WORKER_QUEUES`.** A task sent to a queue that no
+   worker reads stays in the broker, with no send-time error. The
+   `celery-queue-consumers` pre-commit hook fails a queue with no worker or with
+   two, a Helm `-Q` list that differs from the map, and a `-Q` in supervisord,
+   the dev script or the editor launchers. A worker started with a `-Q` that
+   leaves out a configured queue logs an error when it is ready
+   (`background/celery/apps/app_base.py:on_worker_ready`). A deployment that
+   starts workers with its own `-Q`, such as an external manifest, must add a
+   new queue to that worker too.
 4. `no-session-across-external-call` **Do not hold a database session across a
    long external call.** Postgres kills an idle-in-transaction session, and
    under fan-out the held sessions use up the pool. Read, close, call, then
@@ -285,11 +370,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
 
 ## Known issues
 
-- **`backend/onyx/background/README.md` is out of date.** It lists a
-  consolidated worker that no file defines, omits the `scheduled_tasks` worker,
-  and lists fewer queues than the supervisord config.
-- **The Helm primary worker reads a `periodic_tasks` queue** that no task or beat
-  entry sends to. It looks like dead configuration.
+- **`backend/onyx/background/README.md` is out of date.** Its worker details
+  omit the `scheduled_tasks` and `docconversion` workers.
 - **`BackgroundError` has writers but no reader.** Only the EE group sync code
   writes it, and no route returns it. Do not expect an admin to see it.
 - **A docstring points to a removed function.**
@@ -333,20 +415,22 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
   goes in `beat_cloud_tasks`. Copy
   `backend/tests/unit/onyx/background/celery/tasks/test_port_wiring.py` to check
   that the entry is scheduled and a worker registers the task.
-- `add-queue` **A queue.** Add it to `OnyxCeleryQueues`, to the `-Q` list in
-  `backend/supervisord.conf`, and to the matching Helm worker template.
+- `add-queue` **A queue.** Add it to `OnyxCeleryQueues` and to one worker in
+  `CELERY_WORKER_QUEUES`, the worker whose app registers its tasks. Run
+  `python3 backend/lint/check_celery_queue_consumers.py --fix` to update the Helm
+  `-Q` list, and bump the chart version.
 - `add-worker` **A worker.** Copy the light worker: its app, versioned app and
-  config modules, a supervisord program, and a Helm template. Update the worker
-  table in the backend AGENTS file. Then add the worker to each list of
-  workers, or it is missing from dev, EE and monitoring:
+  config modules (the config reads `CELERY_WORKER_QUEUES[OnyxCeleryWorker.<NAME>]`),
+  an `OnyxCeleryWorker` member named after the versioned app, a
+  `CELERY_WORKER_QUEUES` entry, a supervisord program, and a Helm template with
+  `-Q`. Update the worker table in the backend AGENTS file. Then add the worker
+  to each list of workers, or it is missing from dev, EE and monitoring:
   `.vscode/launch.json` (the normal and k8s configs, and each compound that
   lists the other workers), `.zed/debug.json`, `.zed/tasks.json` and
   `.zed/process-compose.k8s.yaml`, `tools/ods/internal/devstack/launch.go`
   (profiles and metrics port) with its tests, an EE versioned app in
   `ee/onyx/background/celery/apps/` that loads the log export tasks,
-  `ee/onyx/server/log_export/api.py:WORKER_COLLECT_QUEUES`, the metrics port in
-  `server/metrics/metrics_server.py`, the worker list in
-  `backend/tests/integration/conftest.py`, `_UNACKED_QUEUES` in
+  the metrics port in `server/metrics/metrics_server.py`, `_UNACKED_QUEUES` in
   `server/metrics/indexing_pipeline.py` and the queue log line in
   `background/celery/tasks/monitoring/tasks.py`, and the Helm CI values
   (`deployment/helm/charts/onyx/ci/ct-values.yaml`) so CI renders an optional
@@ -356,7 +440,8 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
   task count and the `beat_multiplier`. Read the queue depth with
   `background/celery/celery_redis.py:celery_get_queue_length`; a raw `LLEN`
   undercounts, because the transport splits a queue into one list per priority.
-  Check that a worker's `-Q` list holds the queue.
+  Check that the worker's startup log has no "does not consume" error for the
+  queue.
 - `investigate-stuck-fence` **Investigate a stuck fence.** Compare the
   `sync_record` rows with status `IN_PROGRESS` against the tenant's Redis
   `active_fences` set. A fence with no live task is what the validator resets; a

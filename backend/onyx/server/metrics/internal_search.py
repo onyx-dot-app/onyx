@@ -24,12 +24,10 @@ class QueryAdmission(str, Enum):
     ANALYZED = "analyzed"
     TOO_MANY_TERMS = "too_many_terms"
     TOO_LONG = "too_long"
-    # The lane searches anyway.
     ANALYZER_FAILED = "analyzer_failed"
 
 
 class SearchLane(str, Enum):
-    # The lane's text is the user's message.
     USER_MESSAGE = "user_message"
     GENERATED = "generated"
 

@@ -119,6 +119,38 @@ the waiting tool approval requests. So when the stopped response still shows
 a request without an outcome, the send reloads the saved session once the
 server is idle. The device never marks a card rejected by itself.
 
+**Visuals and diagrams.** `chat/messageProcessor.ts` collects `show_widget`
+argument deltas by placement in `widgets`. Direct calls and guide calls have
+no timeline step. `MessageRow` places visuals by turn with `orderCardsByTurn`.
+`MessageTextRenderer` uses the Markdown syntax tree in `chat/splitMermaid.ts` to
+separate closed top-level Mermaid fences and preserve reference links across cards.
+Web and mobile use `parseCodeFence` to read fence languages and file names.
+`components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
+Web and mobile use the same `@onyx-ai/shared/widgets` document and message
+contract. The runtime, libraries and policy use `widget-libs/` under the
+instance URL, including its path prefix. Only API calls add the API prefix.
+Expo web points readers to the web app. If the server lacks the frame runtime,
+the native app links to the web app for visuals and shows the source for Mermaid diagrams.
+On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
+
+A link in an answer opens in the in-app browser
+(`chat/openSource.ts:openUrl`). The app has no view for a published artifact
+([[hosted-pages]]), so the page's path on the Onyx server
+(`/artifacts/{artifact_id}`) also opens there, as the page's full address does.
+Any other path does not open.
+
+The WebView loads a blank document with no bearer token. The host validates the
+document secret and requires a recent touch for each direct send. Keyboard
+sends and links require native confirmation. `ChatSurface` submits visual
+text without draft files. `useChatController` reports acceptance on the
+message ID. If the stream ends before that ID arrives, the controller restores
+the previous transcript. Recovery can then load a saved turn.
+`VisualCard` owns Retry across frame replacements and offers
+it only after a confirmed refusal. An uncertain result asks the user to
+check the chat. The Android patch in `mobile/patches/`
+blocks navigation even if the JS callback times out. A new native build
+must include the WebView module and patch.
+
 **Readiness.** When delivery ends, the session goes to `settling` and
 `chat/sessionReadiness.ts:waitForSessionIdle` polls
 `GET /chat/chat-session/{id}/status` until `is_processing` is `false`. Only
@@ -208,7 +240,23 @@ recovery reader drops a continuation's `replay_end` packet. A repeated
 starts `recoverChatSession` with no stream when no reader runs. Another turn
 can hold the chat until this response resumes, such as a multi-model sibling's
 resume. The recovery reads status while the server processes, follows each new
-`current_stream`, and reloads the saved session once the server is idle. A subagent's request (`agent_name`) shows the label "{agent}
+`current_stream`, and reloads the saved session once the server is idle. A request from a scheduled task tool (`CronCreate` or
+`automations_create` with `kind: "scheduled_task_create"`, or
+`automations_update` with `kind: "scheduled_task_resume"`, an agent that
+turns a paused task on) shows a compact scheduled-task card
+(`components/chat/ScheduledTaskApproval.tsx:scheduledTaskApproval`). The
+card does not collapse. Its title is "Create scheduled task" or "Resume
+scheduled task"; the subtitle gives the server's schedule description and the
+timezone, after the task name for a resume. A two-line prompt preview
+expands only itself. The footer row has one meta line on the left and the
+buttons on the right; on a narrow card the meta line wraps above them. The
+meta line counts the integrations (with a logo stack and a sign-in warning
+glyph) and the skills; each count opens a bottom sheet that lists the items.
+A resume adds a link to the task page in the browser. The buttons are Create
+or Resume (one approval) and Reject. A decided card's record ("Approved:
+Create scheduled task") opens the schedule, prompt and meta line. Other tools, other arguments, or
+a payload that does not match show the generic `ApprovalPayload`. Approval
+text shows without bidi controls (`@onyx-ai/shared/utils:stripBidiControls`). A subagent's request (`agent_name`) shows the label "{agent}
 wants to run {tool}". It and its outcome arrive only in the session replay,
 never live in the answer's stream, and it never blocks a send. A decided agent
 that waits to resume counts in `has_active_subagents`, so a decision on an
@@ -221,8 +269,11 @@ with `awaiting_user`, and the timeline header reads "Waiting for your answer".
 `mobile/src/chat/toolQuestions.ts:readToolQuestions` reads
 `tool_question_request` and `tool_question_resolved` packets, which name no
 timeline step. `mobile/src/components/chat/ToolQuestionCard.tsx` shows one
-question per page with its options and an "Other" choice, one choice per
-question. Other answers with typed text in place of an option. A card with more than one question shows "Question N of M" and
+question per page with its options and an "Other" choice. A single-select
+question takes one choice: Other answers with typed text in place of an
+option. A question with `multi_select` shows checkboxes: the user toggles any
+options and can add an Other note without clearing them, and the answer sends
+every chosen label and the note. A card with more than one question shows "Question N of M" and
 Back and Next buttons; choices and notes stay when the user changes pages.
 Submit replaces Next on the last page, is enabled when each question has an
 option or a note, and names the unanswered questions. The card
@@ -236,6 +287,9 @@ with attachments, a 409 `APPROVAL_PENDING` (an approval of the response
 waits) or another refusal keeps the draft; a 404 or 409 closes the questions
 and reloads the session. The card and the composer follow the `continuation`
 through `mobile/src/hooks/followUserAnswer.ts`, as an approval decision does.
+A subagent's question card (`agent_name`) shows the label "{agent} wants
+your answer" and takes answers only on the card, not from the composer; its card answer, which names no `continuation`, starts
+`watchBackgroundAgents`, as a decision on an agent's approval card does.
 An answer made on the device shows until its resolution packet arrives
 (`mobile/src/chat/toolQuestions.ts:useToolQuestionUi`); a question that
 already has a local status keeps it, so the answer that the server took
@@ -297,8 +351,8 @@ search off clears the sources.
    `api/auth/sessionManager.ts:purgeCache` resets it by hand. A new store that holds user data must join `purgeCache`.
 5. `mmkv-snapshot-unencrypted` **The MMKV query snapshot is unencrypted.**
    `query/client.ts:isNonPersistedKey` keeps every `chat-*` key and the keys in
-   `NON_PERSISTED_KEY_PREFIXES` (identity, agents, workspace settings, projects,
-   recent files) out of it. A new key with chat content, the name of a person
+   `NON_PERSISTED_KEY_PREFIXES` (identity, agents, agent states, workspace
+   settings, projects, recent files) out of it. A new key with chat content, the name of a person
    or a file name must start with `chat-` or join that list.
 6. `token-in-secure-store` **The token stays in `expo-secure-store`.** Do not
    put it in MMKV, Query state or a store. Read and write it only through
@@ -351,9 +405,9 @@ search off clears the sources.
 
 ## Known issues
 
-- **Tool timeline details are not rendered.** Every tool family falls through to
-  `null` in `components/chat/renderers/findRenderer.ts`. The comments mark each
-  slot as planned work. Generated images render separately above the answer.
+- **Tool timeline details are not rendered.** Tool families fall through to
+  `null` in `components/chat/renderers/findRenderer.ts`. Generated images
+  render separately above the answer. Visuals render in the answer.
 - **The mobile enum keeps packet types that the backend never sends**
   (`MESSAGE_END`, `TOP_LEVEL_BRANCHING`), and `chat/messageProcessor.ts` still
   checks `MESSAGE_END` for `isComplete` ([[streaming-protocol]]).

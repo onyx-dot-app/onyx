@@ -8,7 +8,6 @@ from typing import Any
 # Ideally we don't pass those to the LLM but it's fine if we want to trace them in full.
 MASKING_LENGTH = int(os.environ.get("TRACING_MASKING_LENGTH", "500000"))
 _PRIVATE_KEY = re.compile("private_key", re.IGNORECASE)
-# "Authorization: Bearer <token>", in any case.
 _BEARER_TOKEN = re.compile(r"(authorization:\s*bearer\s+)\S+", re.IGNORECASE)
 
 
@@ -34,11 +33,9 @@ def bound_trace_data(data: Any) -> Any:
     - Strings: redacts private_key patterns and Authorization Bearer tokens, then truncates long strings
     - Other types: truncates if string representation exceeds threshold
     """
-    # Handle dictionaries recursively
     if isinstance(data, dict):
         masked_dict = {}
         for key, value in data.items():
-            # Mask private keys and authorization headers
             if isinstance(key, str) and (
                 "private_key" in key.lower() or "authorization" in key.lower()
             ):
@@ -47,18 +44,15 @@ def bound_trace_data(data: Any) -> Any:
                 masked_dict[key] = bound_trace_data(value)
         return masked_dict
 
-    # Handle lists recursively
     if isinstance(data, list):
         return [bound_trace_data(item) for item in data]
 
-    # Handle strings
     if isinstance(data, str):
         if _PRIVATE_KEY.search(data):
             return "***REDACTED***"
         data = _BEARER_TOKEN.sub(r"\1***REDACTED***", data)
         return _truncate_str(data) if len(data) > MASKING_LENGTH else data
 
-    # For other types, check length
     if len(str(data)) <= MASKING_LENGTH:
         return data
     return _truncate_str(str(data))

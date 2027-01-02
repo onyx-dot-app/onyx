@@ -1,5 +1,7 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
+
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -25,7 +27,8 @@ import {
   ToolCallMetadata,
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
-import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { ONE_SHOT_SEARCH_PARAMS, SEARCH_PARAM_NAMES } from "./searchParams";
+import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
 import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import { isSessionEndedResponse } from "@/lib/auth/utils";
@@ -178,7 +181,6 @@ export interface LLMOverride {
 export interface SendMessageParams {
   message: string;
   fileDescriptors?: FileDescriptor[];
-  // What the user tagged in the message with `@`, one per tile.
   mentions?: ComposedMention[];
   parentMessageId: number | null;
   chatSessionId: string;
@@ -186,22 +188,29 @@ export interface SendMessageParams {
   // is a preference; invocation is not guaranteed.
   toolOptions: ChatToolOptions;
   signal?: AbortSignal;
-  deepResearch?: boolean;
-  // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
   modelConfigurationId?: number | null;
   temperature?: number;
-  // Multi-model: send multiple LLM overrides for parallel generation
   llmOverrides?: LLMOverride[];
-  // Origin of the message for telemetry tracking
   origin?: MessageOrigin;
   // Additional context injected into the LLM call but not stored/shown in chat.
   // Used e.g. by Chrome extension "Read this tab" feature.
   additionalContext?: string;
+  // The extension side panel's Chrome window and tab
+  chromeContext?: ChromeContext | null;
+  // The chat's "Your Chrome" switch, when the user flipped it
+  browser?: "chrome" | "sandbox" | null;
 }
 
-export class ChatSendRejectedError extends Error {}
+export class ChatSendRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly errorCode?: string
+  ) {
+    super(message);
+  }
+}
 
 /** The chat waits for a tool approval or answers; the server saved nothing. */
 export class ApprovalPendingError extends ChatSendRejectedError {}
@@ -214,7 +223,6 @@ export async function* sendMessage({
   chatSessionId,
   toolOptions,
   signal,
-  deepResearch,
   modelProvider,
   modelVersion,
   modelConfigurationId,
@@ -222,8 +230,9 @@ export async function* sendMessage({
   llmOverrides,
   origin,
   additionalContext,
+  chromeContext,
+  browser,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
-  // Build payload for new send-chat-message API
   const payload = {
     message: message,
     chat_session_id: chatSessionId,
@@ -231,7 +240,6 @@ export async function* sendMessage({
     file_descriptors: fileDescriptors,
     mentions: requestMentions(mentions ?? []),
     tool_options: toolOptions,
-    deep_research: deepResearch ?? false,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null
         ? {
@@ -241,14 +249,14 @@ export async function* sendMessage({
             model_configuration_id: modelConfigurationId ?? null,
           }
         : null,
-    // Multi-model: list of LLM overrides for parallel generation
     llm_overrides: llmOverrides ?? null,
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
-    // The web chat shows responses that background agents start later.
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    chrome_context: chromeContext ?? null,
+    browser: browser ?? null,
     accepts_follow_ups: true,
-    // The web chat updates the sidebar when the server names a new chat.
     accepts_chat_session_name: true,
   };
 
@@ -280,6 +288,9 @@ export async function* sendMessage({
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
         model: data.model,
+        shared_model_budget: data.shared_model_budget,
+        limit_type: data.limit_type,
+        policy: data.policy,
       };
       const streamingError: StreamingError = {
         error: data.detail ?? "You've reached your usage limit.",
@@ -302,7 +313,7 @@ export async function* sendMessage({
       throw new ApprovalPendingError(message);
     }
     if (response.status < 500 && response.status !== 408) {
-      throw new ChatSendRejectedError(message);
+      throw new ChatSendRejectedError(message, data.error_code);
     }
     throw new Error(message);
   }
@@ -345,14 +356,16 @@ async function* withoutHeartbeats(
 }
 
 // Cursors apply only to the named stream and its retained packet prefix.
+// A shared reader reads a public chat through its share link.
 export async function* resumeStream(
   chatSessionId: string,
   streamId: number,
   cursor: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { shared = false }: { shared?: boolean } = {}
 ): AsyncGenerator<PacketType | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${chatSessionId}/resume-stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
 
@@ -447,9 +460,12 @@ export async function removeChatFeedback(messageId: number) {
   return response;
 }
 
+/** A `null` name asks the server to generate one; `regenerate` replaces a
+ * saved name too. */
 export async function renameChatSession(
   chatSessionId: string,
-  newName: string
+  newName: string | null,
+  regenerate = false
 ) {
   const response = await fetch(`/api/chat/rename-chat-session`, {
     method: "PUT",
@@ -459,19 +475,38 @@ export async function renameChatSession(
     body: JSON.stringify({
       chat_session_id: chatSessionId,
       name: newName,
+      regenerate,
     }),
   });
   return response;
 }
 
-export async function deleteChatSession(chatSessionId: string) {
+/** Throws when the server does not delete the session. */
+export async function deleteChatSession(chatSessionId: string): Promise<void> {
   const response = await fetch(
     `/api/chat/delete-chat-session/${chatSessionId}`,
     {
       method: "DELETE",
     }
   );
-  return response;
+  if (!response.ok) {
+    throw new Error(`Failed to delete chat session: ${response.status}`);
+  }
+  forgetChatPlaces(chatSessionId);
+}
+
+/** Pins the chat to the user's sidebar, or removes the pin. Throws when the
+ * server refuses. */
+export async function setChatSessionPinned(
+  chatSessionId: string,
+  pinned: boolean
+): Promise<void> {
+  const response = await fetch(`/api/chat/chat-session/${chatSessionId}/pin`, {
+    method: pinned ? "PUT" : "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to change the pin: ${response.status}`);
+  }
 }
 
 export async function deleteAllChatSessions() {
@@ -481,6 +516,7 @@ export async function deleteAllChatSessions() {
       "Content-Type": "application/json",
     },
   });
+  if (response.ok) forgetChatPlaces();
   return response;
 }
 
@@ -512,8 +548,6 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // for existing messages, use the message_id as the nodeId
-      // all that matters is that the nodeId is unique for a given chat session
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
@@ -538,10 +572,25 @@ export function processRawChatHistory(
       latestChildNodeId: messageInfo.latest_child_message,
       overridden_model: messageInfo.overridden_model,
       packets: packetsForMessage || [],
+      restoredPacketCount:
+        messageInfo.message_type === "assistant"
+          ? packetsForMessage?.length
+          : undefined,
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
-      // Multi-model answer generation
+      timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      agent:
+        messageInfo.persona_id != null && messageInfo.persona_name != null
+          ? {
+              id: messageInfo.persona_id,
+              name: messageInfo.persona_name,
+              icon_name: messageInfo.persona_icon_name ?? undefined,
+              uploaded_image_id:
+                messageInfo.persona_uploaded_image_id ?? undefined,
+            }
+          : null,
+      isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
     // Only agent messages carry these fields, so that a reloaded message is
@@ -556,6 +605,7 @@ export function processRawChatHistory(
       message.citations = messageInfo?.citations || {};
       message.processingDurationSeconds =
         messageInfo.processing_duration_seconds;
+      message.contextCompacted = messageInfo.context_compacted ?? false;
     }
 
     messages.set(messageInfo.message_id, message);
@@ -570,7 +620,6 @@ export function processRawChatHistory(
     }
   });
 
-  // Populate childrenMessageIds for each message
   parentMessageChildrenMap.forEach((childrenIds, parentId) => {
     childrenIds.sort((a, b) => a - b);
     const parentMesage = messages.get(parentId);
@@ -583,10 +632,7 @@ export function processRawChatHistory(
 }
 
 const PARAMS_TO_SKIP = [
-  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
-  SEARCH_PARAM_NAMES.USER_PROMPT,
-  SEARCH_PARAM_NAMES.SKILLS,
-  SEARCH_PARAM_NAMES.TITLE,
+  ...ONE_SHOT_SEARCH_PARAMS,
   // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,
@@ -599,8 +645,7 @@ export function buildChatUrl(
   existingSearchParams: URLSearchParams | null,
   chatSessionId: string | null,
   personaId: number | null,
-  search?: boolean,
-  skipReload?: boolean
+  search?: boolean
 ) {
   const finalSearchParams: string[] = [];
   if (chatSessionId) {
@@ -619,10 +664,6 @@ export function buildChatUrl(
       finalSearchParams.push(`${key}=${value}`);
     }
   });
-
-  if (skipReload) {
-    finalSearchParams.push(`${SEARCH_PARAM_NAMES.SKIP_RELOAD}=true`);
-  }
 
   const finalSearchParamsString = finalSearchParams.join("&");
 

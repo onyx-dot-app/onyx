@@ -1,0 +1,89 @@
+@reference "#reference.css";
+
+/* The strip has the look of the `contained` list of `Tabs`: a tinted bar, and
+   one surface that slides to the selected option. */
+.opal-input-choice {
+  /* The strip is 36px tall. An option sits 2px inside it, and its corners
+     follow the corners of the strip. */
+  --choice-inset: 0.125rem;
+  --choice-bar-radius: var(--radius-12);
+  --choice-radius: calc(var(--choice-bar-radius) - var(--choice-inset));
+  --choice-size: calc(2.25rem - 2 * var(--choice-inset));
+
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0;
+  padding: var(--choice-inset);
+  overflow-x: auto;
+  border-radius: var(--choice-bar-radius);
+  background-color: var(--background-tint-03);
+}
+
+.opal-input-choice-option {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  /* An option is never narrower than it is tall, and its label is one line. */
+  height: var(--choice-size);
+  min-width: var(--choice-size);
+  white-space: nowrap;
+  border-radius: var(--choice-radius);
+}
+
+.opal-input-choice-option[data-size="sm"] {
+  --choice-size: calc(1.75rem - 2 * var(--choice-inset));
+}
+
+/* The button fills its option, so a click anywhere in the option selects it,
+   and its content sits in the middle. */
+.opal-input-choice-option .interactive {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* A set height, not a stretch: a stretch does nothing on a button that has
+     a height of its own, and the button then sits at the top. */
+  height: var(--choice-size);
+  flex: 1 1 auto;
+  min-width: var(--choice-size);
+  padding-inline: 0.25rem;
+  border-radius: var(--choice-radius);
+}
+
+.opal-input-choice-option:has(.interactive:focus-visible) {
+  outline: 0.125rem solid var(--border-04);
+  outline-offset: -0.125rem;
+}
+
+.opal-input-choice-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border: 1px solid var(--border-01);
+  border-radius: var(--choice-radius);
+  background-color: var(--background-neutral-00);
+  box-shadow: var(--shadow-box-00);
+  will-change: transform, width, height;
+}
+
+.opal-input-choice-surface[data-animate] {
+  transition:
+    transform 200ms ease-out,
+    width 200ms ease-out,
+    height 200ms ease-out,
+    opacity 200ms ease-out;
+}
+
+/* The Opal variant: it also matches the Motion setting of Appearance. */
+.opal-input-choice-surface {
+  @variant motion-reduce {
+    transition: none !important;
+  }
+}

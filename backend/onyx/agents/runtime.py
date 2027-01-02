@@ -6,18 +6,20 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack, closing
 from contextvars import copy_context
+from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, Protocol, TypedDict, cast
 from uuid import uuid4
 
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from onyx.agents.compaction import (
     CheckpointMismatchError,
     ContextLimitError,
     cached_request_tokens,
+    checkpoint_covers_any,
     compact_history,
     context_budget,
     count_tokens,
@@ -38,6 +40,7 @@ from onyx.agents.events import (
     AgentEvent,
     AgentStartEvent,
     AgentSuspendedEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -59,9 +62,12 @@ from onyx.agents.models import (
     InputMessageMetadata,
     PreparedStep,
     ReleaseFailed,
+    ReleaseHook,
     RunAction,
+    RunConfig,
     RunFailure,
     RunFailureKind,
+    RunHooks,
     RunOutcome,
     RunProgress,
     RunResult,
@@ -99,6 +105,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
@@ -112,6 +119,7 @@ from onyx.llm.models import (
     GenerationRequest,
     Message,
     NamedToolChoice,
+    SentRequest,
     ToolCall,
     ToolChoiceOptions,
     ToolDefinition,
@@ -119,6 +127,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
     apply_generation_event,
+    without_fallback_images,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
 from onyx.utils.logger import setup_logger
@@ -200,7 +209,6 @@ def result_from_snapshot(record: RunState) -> RunResult:
     return RunResult(
         run_id=record.run_id,
         steps=len(record.steps),
-        # validate_run_completion restricts successful outcomes to these statuses.
         stop_reason=cast(Literal[RunStatus.COMPLETE, RunStatus.LIMIT], record.status),
         output=output.model_copy(deep=True),
     )
@@ -229,25 +237,24 @@ def _capture_unsettled_child(state: RunState) -> RunState:
     return snapshot
 
 
-# Called with the run's recorded tool results; returns final results of its calls,
-# or raises ReleaseFailed to fail the run after it applies them.
-ReleaseHook = Callable[[list[ToolResultMessage]], list[ToolResultAmendment]]
+class AgentFeature(Protocol):
+    """Application state and decisions of an agent, such as chat's citations
+    and code cells. A feature never holds its Agent or a Run, so a finished
+    agent and its runs are freed by reference counting."""
 
-
-class RestorableFeature(Protocol):
-    """Capture and restore feature-owned state at safe execution boundaries."""
-
-    def capture_state(self) -> BaseModel:
-        """Return state for immediate serialization; nested values may be borrowed."""
+    def bind(self) -> RunHooks:
+        """The tools and hooks of a run that starts now."""
         ...
 
     def restore_state(self, state: Mapping[str, JsonValue]) -> None:
-        """Read borrowed state without mutation; validate into an owned feature model."""
+        """Before the run starts again elsewhere, restore what `capture_state`
+        saved; read borrowed state without changing it."""
         ...
 
 
 class Agent:
-    """A conversation with resolved model, tools, and optional step decisions."""
+    """A conversation with resolved model, tools, and an optional feature that
+    decides its steps. One run executes at a time."""
 
     def __init__(
         self,
@@ -259,61 +266,29 @@ class Agent:
         tools: Sequence[AgentTool] = (),
         tool_phases: Mapping[str, Sequence[str]] | None = None,
         options: GenerationOptions | None = None,
-        prepare_step: Callable[[StepInput], PreparedStep] | None = None,
-        after_step: Callable[[StepResult], bool] | None = None,
-        before_tool_call: Callable[
-            [ToolCallContext], ToolResult | PendingToolInput | None
-        ]
-        | None = None,
-        after_tool_call: Callable[[ToolCallContext, ToolResult], ToolResult]
-        | None = None,
-        prepare_tool_result: Callable[[ToolResultContext], ToolResult] | None = None,
-        on_finish: ReleaseHook | None = None,
-        on_suspend: ReleaseHook | None = None,
+        feature: AgentFeature | None = None,
         on_drained: Callable[[], None] | None = None,
         agent_id: str | None = None,
         previous_run_id: str | None = None,
-        restoration: "RestorableFeature | None" = None,
     ) -> None:
+        """`on_drained`: see RunConfig."""
         if generation_context.flow is None:
             raise ValueError("Agent generation context requires an LLMFlow")
-        if len({tool.name for tool in tools}) != len(tools):
-            raise ValueError("Tool names must be unique")
         self._id = agent_id or str(uuid4())
         self.llm = llm
         self._tools = tuple(tool.snapshot() for tool in tools)
-        configured_names = {tool.name for tool in self._tools}
         phases: dict[str, frozenset[str]] = {}
         for name, names in (tool_phases or {}).items():
             selected = frozenset(names)
-            if (
-                not name
-                or len(selected) != len(names)
-                or not selected <= configured_names
-            ):
+            if not name or len(selected) != len(names):
                 raise ValueError("Tool phases require unique configured tool names")
             phases[name] = selected
         self._tool_phases = MappingProxyType(phases)
         self.system_prompt = system_prompt
         self.options = options or GenerationOptions()
         self.generation_context = generation_context
-        self.prepare_step = prepare_step
-        self.after_step = after_step
-        self.before_tool_call = before_tool_call
-        self.after_tool_call = after_tool_call
-        # Replaces a completed result before the run records and streams it,
-        # so the live events, the saved history and the model see the same
-        # result. Results arrive one at a time, in the order calls complete.
-        self.prepare_tool_result = prepare_tool_result
-        self.on_finish = on_finish
-        # Called when the run suspends, before its state is captured.
-        self.on_suspend = on_suspend
-        # Called after each finish or suspension, once the run's work (its tool
-        # threads and the work of its foreground children) has drained, on the
-        # thread that ended that work, so it must be short. Errors, including
-        # AgentCancelled, are logged and do not stop the run's cleanup.
+        self.feature = feature
         self.on_drained = on_drained
-        self._restoration = restoration
         self._state = (state or AgentState()).snapshot()
         for message in self._state.messages:
             if message.id is None:
@@ -322,10 +297,22 @@ class Agent:
         self._lock = threading.RLock()
         self._latest_run: Run | None = None
 
+    def _bind(self) -> tuple[RunHooks, tuple[AgentTool, ...]]:
+        """The feature's hooks for a new run, and the run's tools: the agent's,
+        then the feature's."""
+        hooks = self.feature.bind() if self.feature is not None else RunHooks()
+        tools = (*self._tools, *hooks.tools)
+        names = {tool.name for tool in tools}
+        if len(names) != len(tools):
+            raise ValueError("Tool names must be unique")
+        if not all(phase <= names for phase in self._tool_phases.values()):
+            raise ValueError("Tool phases require unique configured tool names")
+        return hooks, tools
+
     @property
     def tools(self) -> tuple[AgentTool, ...]:
-        """Detached inspection copies; configured tools cannot change after construction."""
-        return tuple(tool.snapshot() for tool in self._tools)
+        """Detached inspection copies of the tools that a run starting now gets."""
+        return tuple(tool.snapshot() for tool in self._bind()[1])
 
     @property
     def id(self) -> str:
@@ -346,21 +333,7 @@ class Agent:
             latest_run = self._latest_run
             if latest_run is None:
                 return self._state.snapshot()
-            with latest_run.execution_lock:
-                record = latest_run._state
-                return AgentState(
-                    messages=[
-                        message.model_copy(deep=True)
-                        for message in [
-                            *latest_run._history.messages,
-                            *record.input_messages,
-                            *record.messages,
-                        ]
-                    ],
-                    checkpoint=record.checkpoint.model_copy(deep=True)
-                    if record.checkpoint
-                    else None,
-                )
+            return latest_run.conversation()
 
     def start(
         self,
@@ -385,6 +358,9 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
+        hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
         AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
@@ -436,7 +412,6 @@ class Agent:
                         parent_tool_call_id=parent_tool_call_id,
                         parent_message_id=parent_message_id,
                         status=RunStatus.RUNNING,
-                        # Child instructions have identities within their own conversation.
                         input_messages=[
                             message.model_copy(
                                 deep=True,
@@ -465,9 +440,29 @@ class Agent:
                         logger.exception("Agent start reservation rollback failed")
                 raise
             self._latest_run = run
+        config = RunConfig(
+            llm=self.llm,
+            defaults=self._step_defaults(),
+            tools=tools,
+            tool_phases=self._tool_phases,
+            approval_tools=tuple(
+                tool.approval_tool for tool in tools if tool.approval_tool is not None
+            ),
+            generation_context=self.generation_context.model_copy(
+                update={
+                    "cancellation": run.cancellation_signal,
+                    "user_identity": self.generation_context.user_identity.model_copy()
+                    if self.generation_context.user_identity
+                    else None,
+                }
+            ),
+            hooks=hooks,
+            on_drained=self.on_drained,
+        )
         try:
             run._start(
                 self,
+                config,
                 coordinator=coordinator,
                 background=background,
                 external_cancellation=external_cancellation,
@@ -477,6 +472,43 @@ class Agent:
                 self._latest_run = previous
             raise
         return run
+
+    def step_request(self, *, max_steps: int) -> GenerationRequest:
+        """The request that a run starting now, with no input, sends at its
+        first step when it needs no compaction. It prepares that step and calls
+        no model, so it can rebuild a request that the provider has cached."""
+        hooks, tools = self._bind()
+        state = self.state
+        phase_tools, prepared = _prepare_step(
+            self._step_defaults(),
+            hooks,
+            tools,
+            self._tool_phases,
+            StepInput(
+                history=tuple(state.messages),
+                input_messages=(),
+                messages=(),
+                step=AgentStep(index=0, limit=max_steps),
+                checkpoint=state.checkpoint,
+            ),
+        )
+        request, _ = _working_request(
+            prepared,
+            state.messages,
+            state.checkpoint,
+            tools=[tool.definition for tool in phase_tools],
+            input_start=None,
+        )
+        return _limit_output(
+            resolve_token_budget(self.llm), request, request_tokens(request)
+        )
+
+    def _step_defaults(self) -> PreparedStep:
+        """The settings of a step that the feature does not prepare."""
+        return PreparedStep(
+            system_prompt=self.system_prompt,
+            options=self.options.model_copy(deep=True),
+        )
 
     def resume(
         self,
@@ -491,7 +523,9 @@ class Agent:
         """Restore a suspended run after its previous owner has released execution.
 
         `answers` answer saved requests before execution starts, as `Run.submit`
-        does. `deadline_at` replaces the saved deadline.
+        does. `deadline_at` replaces the saved deadline. The feature's state is
+        restored before the run starts, so a start that fails leaves it
+        restored; resume a freshly built agent.
         """
         if snapshot.status != RunStatus.SUSPENDED or snapshot.progress is None:
             raise ValueError("Only a suspended execution snapshot can resume")
@@ -521,6 +555,10 @@ class Agent:
                     raise ValueError(
                         "Finalized tool must have a call and result in the current step"
                     )
+        if progress.feature_state is not None:
+            if self.feature is None:
+                raise ValueError("Feature restoration is required for this state")
+            self.feature.restore_state(progress.feature_state)
         return self.start(
             max_steps=progress.step_limit,
             coordinator=coordinator,
@@ -555,6 +593,13 @@ class Run:
         self._state = state
         self._history = history if history is not None else AgentState()
         self._token_counts: dict[str, int] = {}
+        # The last model request and its epoch start time, which starts the
+        # clock of the provider's cache entry. Read after the run ends.
+        self.last_request: GenerationRequest | None = None
+        self.last_request_started_at: float | None = None
+        # Set when the provider rejected image input; later requests of the
+        # run send the fallback text of each image that has one.
+        self.images_rejected = False
         # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
@@ -570,41 +615,44 @@ class Run:
         # Reserve execution through cleanup, even after output becomes terminal.
         self._execution_active = True
         self._execution_request = ExecutionRequest.NONE
-        # Set by `notify_tool_activity` until the tool phase's next cycle.
-        self._tool_activity = False
         self._watched_children: dict[str, Future[RunState]] = {}
-        self._llm: LLM | None = None
-        self._defaults = PreparedStep()
-        self._configured_tools: tuple[AgentTool, ...] = ()
-        self._tool_phases: Mapping[str, frozenset[str]] = {}
-        self._generation_context = GenerationContext()
-        self._prepare_step: Callable[[StepInput], PreparedStep] | None = None
-        self._after_step: Callable[[StepResult], bool] | None = None
-        self.before_tool_call: (
-            Callable[[ToolCallContext], ToolResult | PendingToolInput | None] | None
-        ) = None
-        # Calls that wait for the user's approval before they run; see
-        # AgentTool.approval_required.
-        self.approval_required: frozenset[str] = frozenset()
-        self.after_tool_call: (
-            Callable[[ToolCallContext, ToolResult], ToolResult] | None
-        ) = None
-        self._prepare_tool_result: Callable[[ToolResultContext], ToolResult] | None = (
-            None
-        )
+        # Set while the run can execute; see RunConfig.
+        self._config: RunConfig | None = None
         # Serializes prepare_tool_result and recording, so each call of the
         # hook sees every result recorded before it.
         self._result_lock = threading.Lock()
-        self._on_finish: ReleaseHook | None = None
-        self._on_suspend: ReleaseHook | None = None
-        self._on_drained: Callable[[], None] | None = None
-        self._restoration: RestorableFeature | None = None
         self._step_tools: list[AgentTool] | None = None
-        self.work = ExecutionWork(self._execution_condition, self.notify_tool_activity)
+        self.work = ExecutionWork(self._execution_condition)
         self.coordination: RunCoordination | None = None
         self._thread_context = copy_context()
         self._cancellation_link = ExitStack()
         self._released = False
+
+    @property
+    def config(self) -> RunConfig:
+        """The configuration of the run's current execution."""
+        config = self._config
+        if config is None:
+            raise RuntimeError("Run has no execution owner")
+        return config
+
+    def conversation(self) -> AgentState:
+        """An isolated copy of the conversation through this run: the history
+        before it, its input and its output."""
+        with self.execution_lock:
+            return AgentState(
+                messages=[
+                    message.model_copy(deep=True)
+                    for message in [
+                        *self._history.messages,
+                        *self._state.input_messages,
+                        *self._state.messages,
+                    ]
+                ],
+                checkpoint=self._state.checkpoint.model_copy(deep=True)
+                if self._state.checkpoint
+                else None,
+            )
 
     @classmethod
     def from_snapshot(cls, snapshot: RunState) -> "Run":
@@ -667,11 +715,36 @@ class Run:
                 state = state.model_copy(update={"child_runs": []})
             return state.model_copy(deep=True)
 
-    def cancel(self, reason: CancelReason = "requested") -> None:
+    def cancel(
+        self,
+        reason: CancelReason = "requested",
+        *,
+        answers: Sequence[HumanToolAnswer] = (),
+    ) -> None:
+        """Cancel the run and end its waiting requests with `answers`. The run
+        applies them only after it sees the cancellation. An answer that the
+        run does not take is logged and never blocks the cancellation.
+
+        Do not call this while holding `execution_lock`: a cancellation
+        callback can wait for a tool that needs the lock to report progress."""
         with self.execution_lock:
             if self._released or self._completed.done():
                 return
-        self.cancellation_signal.cancel(reason)
+            for answer in answers:
+                try:
+                    self.submit(answer)
+                except InputNotWaiting:
+                    logger.debug(
+                        "Run %s no longer waits for request %s",
+                        self.id,
+                        answer.request_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Run %s did not take an answer as it was cancelled", self.id
+                    )
+            notify = self.cancellation_signal.begin_cancel(reason)
+        notify()
         self._wake_execution()
 
     def suspend(self) -> None:
@@ -691,7 +764,7 @@ class Run:
                 raise RunReleased("Resume the saved run state in a new Agent")
             if self._completed.done():
                 raise ValueError("Cannot resume a terminal run")
-            if self._llm is None:
+            if self._config is None:
                 raise RuntimeError("Run has no execution owner")
             self._wake_execution(resume=True)
 
@@ -770,20 +843,6 @@ class Run:
         """Keep this execution busy until the child's current workers drain."""
         self.work.track_operation(child.idle)
 
-    def notify_tool_activity(self) -> None:
-        """Wake the tool phase for another cycle: a call or held work ended,
-        or the run was cancelled."""
-        with self._execution_condition:
-            self._tool_activity = True
-            self._execution_condition.notify_all()
-
-    @property
-    def tool_phase_idle(self) -> bool:
-        """Whether no held work runs and none ended since the tool phase's
-        cycle began; read under the lock that `self.work` ends held jobs in."""
-        with self._execution_condition:
-            return self.work.held.idle and not self._tool_activity
-
     @property
     def suspension_requested(self) -> bool:
         with self.execution_lock:
@@ -814,12 +873,36 @@ class Run:
                     )
                 )
 
+    def record_executed_arguments(
+        self, call: ToolCall, arguments: dict[str, JsonValue]
+    ) -> None:
+        """Save the arguments that a started call runs with; see
+        `ToolExecutionRecord.executed_arguments`."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = deepcopy(arguments)
+
+    def clear_executed_arguments(self, call: ToolCall) -> None:
+        """Drop the saved arguments of a call that does not run."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = None
+
+    def executed_arguments(self, call: ToolCall) -> dict[str, JsonValue] | None:
+        """A copy of the arguments saved for a call of the current step."""
+        with self.execution_lock:
+            execution = self._state.steps[self._progress.step_index].tools.get(call.id)
+            if execution is None or execution.executed_arguments is None:
+                return None
+            return deepcopy(execution.executed_arguments)
+
     def record_tool_results(
         self, result: ToolResult, calls: Sequence[ToolCall]
     ) -> None:
         """Record the result of calls, after `prepare_tool_result` replaces
         it; `finish_tool` later ends them. Call without the execution lock."""
-        prepare = self._prepare_tool_result
+        config = self._config
+        prepare = config.hooks.prepare_tool_result if config is not None else None
         if prepare is None:
             with self.execution_lock:
                 record, message_id = self._accepting_tool_step()
@@ -870,7 +953,9 @@ class Run:
         """The caller holds the execution lock."""
         for call in calls:
             execution = record.tools[call.id]
-            execution.result = _tool_result_message(result, call, message_id)
+            recorded = execution.result = _tool_result_message(
+                result, call, message_id
+            ).model_copy(deep=True)
             execution.status = (
                 ExecutionStatus.ERROR if result.is_error else ExecutionStatus.COMPLETE
             )
@@ -881,8 +966,8 @@ class Run:
                     step_index=self._progress.step_index,
                     tool_call=call,
                     progress=ToolProgress(
-                        content="" if result.is_error else result.text,
-                        details=result.details,
+                        content="" if recorded.is_error else recorded.text,
+                        details=recorded.details,
                     ),
                 )
             )
@@ -890,6 +975,7 @@ class Run:
     def record_pending_tool(
         self, call: ToolCall, pending: PendingToolInput | ChildRunWait | NestedInputWait
     ) -> None:
+        pending = pending.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
             shown: list[NestedInputRequest] = []
@@ -901,14 +987,13 @@ class Run:
                 if len(request_ids) != len(pending.requests):
                     raise ValueError("Input request IDs must be unique within a run")
                 for nested in pending.requests:
-                    # A request that the gate opened is already shown.
                     if (
                         self._progress.open_inputs.pop(nested.request.request_id, None)
                         is None
                     ):
                         self._check_new_request_id(nested.request.request_id)
                         shown.append(nested)
-            self._progress.pending_tool_calls[call.id] = pending.model_copy(deep=True)
+            self._progress.pending_tool_calls[call.id] = pending
             self._state.revision += 1
             if self.is_accepting and self.event_delivery:
                 for wait in shown:
@@ -928,12 +1013,11 @@ class Run:
     def open_nested_input(self, request: NestedInputRequest) -> None:
         """Show an open request of a call that a tool makes for the model; see
         NestedCallGate."""
+        request = request.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
             self._check_new_request_id(request.request.request_id)
-            self._progress.open_inputs[request.request.request_id] = request.model_copy(
-                deep=True
-            )
+            self._progress.open_inputs[request.request.request_id] = request
             self._state.revision += 1
             self.publish_event(
                 InputRequiredEvent(**self.event_context, **dict(request))
@@ -960,14 +1044,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(
@@ -1025,7 +1109,7 @@ class Run:
                 )
                 execution.result = _tool_result_message(
                     result, call, waits[0].message_id
-                )
+                ).model_copy(deep=True)
                 execution.status = (
                     ExecutionStatus.ERROR
                     if result.is_error
@@ -1096,18 +1180,21 @@ class Run:
                 terminate=result_message.terminate,
             )
         finalized = False
+        after_tool_call = self.config.hooks.after_tool_call
         try:
-            if self.after_tool_call is not None:
+            if after_tool_call is not None:
                 if context is None:
                     raise RuntimeError("Tool finalization requires callback context")
                 self.cancellation_signal.check()
-                result = self.after_tool_call(context, result.model_copy(deep=True))
+                result = after_tool_call(context, result)
                 self.cancellation_signal.check()
             finalized = True
         finally:
             with self.execution_lock:
                 if self.is_accepting and not self.cancellation_signal.cancelled:
-                    if finalized and self.after_tool_call is not None:
+                    if finalized and after_tool_call is not None:
+                        # Built from the recorded result: the hook returns a
+                        # new result and keeps nothing.
                         execution.result = _tool_result_message(
                             result, call, message_id
                         )
@@ -1136,6 +1223,11 @@ class Run:
         return not self._released and not self._state.status.is_terminal
 
     @property
+    def token_counts(self) -> Mapping[str, int]:
+        """The run's counts of the texts that its last request held."""
+        return MappingProxyType(self._token_counts)
+
+    @property
     def event_context(self) -> _Ancestry:
         run_state = self._state
         return _Ancestry(
@@ -1156,6 +1248,7 @@ class Run:
     def _start(
         self,
         agent: "Agent",
+        config: RunConfig,
         *,
         coordinator: "AgentCoordinator | None",
         background: bool,
@@ -1174,41 +1267,7 @@ class Run:
                         )
                     )
                 )
-            if state.progress is not None:
-                feature_state = state.progress.feature_state
-                if feature_state is not None:
-                    if agent._restoration is None:
-                        raise ValueError(
-                            "Feature restoration is required for this state"
-                        )
-                    agent._restoration.restore_state(feature_state)
-            self._llm = agent.llm
-            self._defaults = PreparedStep(
-                system_prompt=agent.system_prompt,
-                options=agent.options.model_copy(deep=True),
-            )
-            self._configured_tools = agent._tools
-            self._tool_phases = agent._tool_phases
-            self._generation_context = agent.generation_context.model_copy(
-                update={
-                    "cancellation": self.cancellation_signal,
-                    "user_identity": agent.generation_context.user_identity.model_copy()
-                    if agent.generation_context.user_identity
-                    else None,
-                }
-            )
-            self._prepare_step = agent.prepare_step
-            self._after_step = agent.after_step
-            self.before_tool_call = agent.before_tool_call
-            self.approval_required = frozenset(
-                name for tool in agent._tools for name in tool.approval_required
-            )
-            self.after_tool_call = agent.after_tool_call
-            self._prepare_tool_result = agent.prepare_tool_result
-            self._on_finish = agent.on_finish
-            self._on_suspend = agent.on_suspend
-            self._on_drained = agent.on_drained
-            self._restoration = agent._restoration
+            self._config = config
             self._thread_context = copy_context()
             if coordinator is not None:
                 self.coordination = coordinator.bind(self)
@@ -1254,9 +1313,7 @@ class Run:
             if resuming:
                 self._idle = Future()
                 self._settled = Future()
-                self.work = ExecutionWork(
-                    self._execution_condition, self.notify_tool_activity
-                )
+                self.work = ExecutionWork(self._execution_condition)
             self._execution_active = True
             self._state.status = RunStatus.RUNNING
             if self.event_delivery is not None:
@@ -1284,7 +1341,7 @@ class Run:
 
     def _wake_execution(self, *, resume: bool = False) -> None:
         with self._execution_condition:
-            if not self.is_accepting or self._llm is None:
+            if not self.is_accepting or self._config is None:
                 return
             if resume or self._execution_request != ExecutionRequest.SUSPEND:
                 self._execution_request = ExecutionRequest.WAKE
@@ -1299,30 +1356,26 @@ class Run:
         """Acknowledge pending wakeups and return whether new work may start."""
         with self.execution_lock:
             self.cancellation_signal.check()
-            self._tool_activity = False
+            self.work.begin_cycle()
             if self._execution_request == ExecutionRequest.SUSPEND:
                 return False
             self._execution_request = ExecutionRequest.NONE
             return True
 
     def wait_for_tool_activity(self) -> None:
-        """Wait for `notify_tool_activity`, an accepted input, or cancellation."""
-        with self._execution_condition:
-            ready = self._execution_condition.wait_for(
-                lambda: (
-                    self.cancellation_signal.cancelled
-                    or self._execution_request == ExecutionRequest.WAKE
-                    or self._tool_activity
-                ),
-                OPERATION_TIMEOUT_SECONDS,
-            )
+        """Wait for work activity, an accepted input, or cancellation."""
+        ready = self.work.wait_for_activity(
+            lambda: (
+                self.cancellation_signal.cancelled
+                or self._execution_request == ExecutionRequest.WAKE
+            ),
+            OPERATION_TIMEOUT_SECONDS,
+        )
         if not ready:
             raise TimeoutError("Agent tool exceeded its execution bound")
 
     def _execute(self) -> None:
-        llm = self._llm
-        if llm is None:
-            raise RuntimeError("Run has no execution owner")
+        llm = self.config.llm
         outcome = RunStatus.ERROR
         suspended = False
         try:
@@ -1387,7 +1440,7 @@ class Run:
             completion.add_done_callback(lambda _future: self._wake_execution())
 
     def _suspend(self) -> None:
-        amendments, failure = self._release_amendments(self._on_suspend)
+        amendments, failure = self._release_amendments(self.config.hooks.on_suspend)
         if amendments:
             with self.execution_lock:
                 self._apply_amendments(amendments)
@@ -1397,9 +1450,10 @@ class Run:
         if failure is not None:
             # The run fails instead of suspending.
             raise failure
-        if self._restoration is not None:
+        capture_state = self.config.hooks.capture_state
+        if capture_state is not None:
             feature_state = _FEATURE_STATE.validate_python(
-                self._restoration.capture_state().model_dump(mode="json")
+                capture_state().model_dump(mode="json")
             )
             self.cancellation_signal.check()
             with self.execution_lock:
@@ -1450,10 +1504,9 @@ class Run:
 
     def _finish(self, outcome: RunOutcome, llm: LLM) -> None:
         self._cancellation_link.close()
-        amendments, failure = self._release_amendments(self._on_finish)
+        amendments, failure = self._release_amendments(self.config.hooks.on_finish)
         if failure is not None:
             if outcome == RunStatus.CANCELLED:
-                # A Stop or deadline wins: the run stays cancelled.
                 logger.warning(
                     "Run %s was cancelled; its release hook also failed: %s",
                     self.id,
@@ -1574,7 +1627,7 @@ class Run:
         except Exception:
             logger.exception("Run release hook failed: %s", self.id)
             return [], None
-        prepare = self._prepare_tool_result
+        prepare = self.config.hooks.prepare_tool_result
         if prepare is None or not amendments:
             return amendments, error
         # Amended results go through prepare_tool_result as recorded ones do,
@@ -1594,7 +1647,6 @@ class Run:
                         (None, None),
                     )
                 if message_id is None or call is None:
-                    # _apply_amendments logs and skips it.
                     prepared.append(amendment)
                     continue
                 try:
@@ -1608,7 +1660,6 @@ class Run:
                         )
                     )
                 except AgentCancelled:
-                    # The call gets the amendment as the hook made it.
                     logger.info(
                         "Run %s stopped preparing the amendment of %s",
                         self.id,
@@ -1653,7 +1704,9 @@ class Run:
                 )
                 continue
             index, message_id, execution, call = located
-            execution.result = _tool_result_message(amendment.result, call, message_id)
+            execution.result = _tool_result_message(
+                amendment.result, call, message_id
+            ).model_copy(deep=True)
             amended_ids.add(execution.result.id)
             if self.event_delivery:
                 self.event_delivery.publish(
@@ -1667,17 +1720,16 @@ class Run:
                     )
                 )
         checkpoint = self._state.checkpoint
-        if checkpoint is None or not amended_ids:
-            return
-        order = [message.id for message in self._state.messages]
-        if checkpoint.covered_through_message_id in order:
-            covered = order[: order.index(checkpoint.covered_through_message_id) + 1]
-            if amended_ids.intersection(covered):
-                self._state.checkpoint = None
+        if (
+            checkpoint
+            and amended_ids
+            and checkpoint_covers_any(checkpoint, self._state.messages, amended_ids)
+        ):
+            self._state.checkpoint = None
 
     def _work_drained(self) -> None:
         """Call the agent's on_drained hook; the run's work has drained."""
-        hook = self._on_drained
+        hook = self._config.on_drained if self._config is not None else None
         if hook is None:
             return
         # Cleanup goes on whatever the hook raises: the run must still become
@@ -1693,23 +1745,10 @@ class Run:
             logger.exception("Run on_drained hook failed: %s", self.id)
 
     def _clear_execution_config(self) -> None:
-        self._token_counts.clear()
-        self._llm = None
+        # The token counts stay: they cover only the last request's texts, and
+        # the run's owner reads them after the run ends (`token_counts`).
         self._step_tools = None
-        self._defaults = PreparedStep()
-        self._configured_tools = ()
-        self._tool_phases = {}
-        self._generation_context = GenerationContext()
-        self._prepare_step = None
-        self._after_step = None
-        self.before_tool_call = None
-        self.approval_required = frozenset()
-        self.after_tool_call = None
-        self._prepare_tool_result = None
-        self._on_finish = None
-        self._on_suspend = None
-        self._on_drained = None
-        self._restoration = None
+        self._config = None
 
     def _drain_workers(self) -> None:
         delivery = self.event_delivery
@@ -1785,6 +1824,7 @@ class Run:
                 save(checkpoint)
             self._released = True
             self._clear_execution_config()
+            self._token_counts.clear()
             coordination = self.coordination
             self.coordination = None
             delivery = self.event_delivery
@@ -1848,35 +1888,35 @@ def _advance_loop(
             if not run.begin_work_cycle():
                 return RunStatus.SUSPENDED
             step = AgentStep(index=progress.step_index, limit=progress.step_limit)
-            prepare = run._prepare_step
-            prepared = run._defaults
             ownership = (
                 run.coordination.coordinator.ownership if run.coordination else None
             )
             received = ownership.receive_inputs(run) if ownership is not None else []
-            if prepare is not None:
-                previous = (
-                    _step_result(
-                        run,
-                        progress.previous_options,
-                        progress.step_index - 1,
+            phase_tools, prepared = _prepare_step(
+                run.config.defaults,
+                run.config.hooks,
+                run.config.tools,
+                run.config.tool_phases,
+                StepInput.model_construct(
+                    history=tuple(run._history.messages),
+                    input_messages=tuple(run._state.input_messages),
+                    messages=tuple(run._state.messages),
+                    step=step,
+                    previous=_step_result(
+                        run, progress.previous_options, progress.step_index - 1
                     )
                     if progress.step_index > 0
-                    else None
+                    else None,
+                    received_inputs=tuple(received),
+                    checkpoint=run._state.checkpoint,
                 )
-                decision = StepInput(
-                    history=run._history.messages,
-                    input_messages=run._state.input_messages,
-                    messages=run._state.messages,
-                    step=step,
-                    previous=previous,
-                    received_inputs=received,
-                ).model_copy(deep=True)
-                prepared = prepare(decision)
-                cancellation_signal.check()
+                if run.config.hooks.prepare_step is not None
+                else None,
+            )
+            cancellation_signal.check()
             if prepared.input_messages is None:
                 prepared = prepared.model_copy(update={"input_messages": received})
-            if not _advance_step(run, llm, prepared, step):
+            if not _advance_step(run, llm, prepared, phase_tools, step):
                 continue
         if progress.action == RunAction.TOOLS:
             if not _execute_tools(run):
@@ -1886,19 +1926,29 @@ def _advance_loop(
     raise RuntimeError("Run exhausted its steps without a terminal decision")
 
 
-def _resolve_step_tools(
-    run: Run, prepared: PreparedStep
+def _prepare_step(
+    defaults: PreparedStep,
+    hooks: RunHooks,
+    tools: Sequence[AgentTool],
+    tool_phases: Mapping[str, frozenset[str]],
+    step_input: StepInput | None,
 ) -> tuple[tuple[AgentTool, ...], PreparedStep]:
-    """Resolve fixed schemas and validate step permissions before model or tool effects."""
+    """The step's settings, from the feature's preparation of `step_input`
+    or the agent's defaults, and its tools. Resolves fixed schemas and
+    validates step permissions before model or tool effects."""
+    if hooks.prepare_step is None:
+        prepared = defaults
+    elif step_input is None:
+        raise RuntimeError("Bug: a prepared step needs its step input")
+    else:
+        prepared = hooks.prepare_step(step_input)
     phase_names = None
     if prepared.tool_phase is not None:
-        phase_names = run._tool_phases.get(prepared.tool_phase)
+        phase_names = tool_phases.get(prepared.tool_phase)
         if phase_names is None:
             raise ValueError(f"Unknown tool phase {prepared.tool_phase!r}")
     phase_tools = tuple(
-        tool
-        for tool in run._configured_tools
-        if phase_names is None or tool.name in phase_names
+        tool for tool in tools if phase_names is None or tool.name in phase_names
     )
     advertised_names = frozenset(tool.name for tool in phase_tools)
     allowed = prepared.allowed_tool_names
@@ -1906,14 +1956,14 @@ def _resolve_step_tools(
         allowed = advertised_names
     elif not allowed <= advertised_names:
         raise ValueError("Step permissions must select tools in the configured phase")
-    options = prepared.options.model_copy(deep=True)
+    options = prepared.options
     if isinstance(options.tool_choice, NamedToolChoice):
         if options.tool_choice.name not in allowed:
             raise ValueError("Named tool choice must be allowed for this step")
     elif not allowed:
         if options.tool_choice == ToolChoiceOptions.REQUIRED:
             raise ValueError("Required tool choice needs an allowed tool")
-        options.tool_choice = ToolChoiceOptions.NONE
+        options = options.model_copy(update={"tool_choice": ToolChoiceOptions.NONE})
     prepared = prepared.model_copy(
         update={
             "allowed_tool_names": frozenset()
@@ -1925,34 +1975,81 @@ def _resolve_step_tools(
     return phase_tools, prepared
 
 
+def _known_tool_call_ids(run: Run, source: Sequence[Message]) -> set[str]:
+    """The IDs of the calls that the run's messages hold, kept on the run."""
+    if run._tool_call_ids is None:
+        run._tool_call_ids = {
+            call.id
+            for message in source
+            if isinstance(message, AssistantMessage)
+            for call in message.tool_calls
+        }
+    return run._tool_call_ids
+
+
+def _write_scripted_step(
+    run: Run,
+    recorded_step: StepRecord,
+    calls: list[ToolCall],
+    prepared: PreparedStep,
+    phase_tools: tuple[AgentTool, ...],
+    step_index: int,
+) -> None:
+    """End a step whose message is `calls`, which the application wrote, as
+    a generated step ends; its tools then run as usual."""
+    allowed = prepared.allowed_tool_names
+    names = {tool.name for tool in run._step_tools or ()}
+    unknown = [call.name for call in calls if call.name not in names]
+    if unknown:
+        raise ValueError(f"A scripted step calls tools it does not offer: {unknown}")
+    with run.execution_lock:
+        run.cancellation_signal.check()
+        recorded_step.message = recorded_step.message.model_copy(
+            update={"content": list(calls)}
+        )
+        recorded_step.generation_status = ExecutionStatus.COMPLETE
+        if run._tool_call_ids is not None:
+            run._tool_call_ids.update(call.id for call in calls)
+        if run.event_delivery:
+            run.event_delivery.publish(
+                MessageEndEvent(
+                    **run.event_context,
+                    message_id=recorded_step.message.id or "",
+                    step_index=step_index,
+                    message=recorded_step.message,
+                    status=ExecutionStatus.COMPLETE,
+                )
+            )
+        run._progress.options = prepared.options
+        run._progress.tools = [tool.definition for tool in phase_tools]
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
+        run._progress.allowed_tool_names = allowed
+        run._progress.action = RunAction.TOOLS
+        run._state.revision += 1
+
+
 def _advance_step(
     run: Run,
     llm: LLM,
     prepared: PreparedStep,
+    phase_tools: tuple[AgentTool, ...],
     step: AgentStep,
 ) -> bool:
     """Record the step and generate; return False when another owner took its input."""
     cancellation_signal = run.cancellation_signal
-    phase_tools, prepared = _resolve_step_tools(run, prepared)
     allowed = prepared.allowed_tool_names
-    prepared = prepared.model_copy(
-        update={
-            "output_metadata": prepared.output_metadata.model_copy(deep=True)
-            if prepared.output_metadata
-            else None,
-        }
-    )
     run._step_tools = [
         tool for tool in phase_tools if allowed is None or tool.name in allowed
     ]
     definitions = tuple(tool.definition for tool in phase_tools)
-    generation_context = run._generation_context.model_copy(
+    generation_context = run.config.generation_context.model_copy(
         update={
             "stall_timeout_s": prepared.stall_timeout_s
-            or run._generation_context.stall_timeout_s,
+            or run.config.generation_context.stall_timeout_s,
         }
     )
-    # Compaction tells the task question from later input by this metadata.
     if any(
         not isinstance(message.metadata, InputMessageMetadata)
         and not is_input_context(message)
@@ -1980,23 +2077,18 @@ def _advance_step(
         *run._state.messages,
         *inputs,
     ]
-    call_ids = run._tool_call_ids
-    if call_ids is None:
-        call_ids = run._tool_call_ids = {
-            call.id
-            for message in source
-            if isinstance(message, AssistantMessage)
-            for call in message.tool_calls
-        }
+    call_ids = _known_tool_call_ids(run, source)
     # Compaction can leave calls out of the request; new calls must not reuse them.
     reserved = frozenset(call_ids)
+    scripted = prepared.scripted_tool_calls
     request = (
         _compact_context(
             run, llm, source, prepared, generation_context, tools=definitions
         ).model_copy(update={"reserved_tool_call_ids": reserved})
-        if not inputs
+        if not inputs and scripted is None
         else None
     )
+    _drop_unmatched_checkpoint(run, source, prepared, definitions, inputs)
     message_id = f"{run._state.run_id}:{step.index}"
     started = MessageStartEvent(
         message_id=message_id,
@@ -2009,12 +2101,7 @@ def _advance_step(
         cancellation_signal.check()
         recorded_step = StepRecord(
             input_messages=inputs,
-            message=AssistantMessage(
-                id=message_id,
-                metadata=prepared.output_metadata.model_copy(deep=True)
-                if prepared.output_metadata
-                else None,
-            ),
+            message=AssistantMessage(id=message_id, metadata=prepared.output_metadata),
             generation_status=ExecutionStatus.RUNNING,
         )
         ownership = run.coordination.coordinator.ownership if run.coordination else None
@@ -2028,11 +2115,16 @@ def _advance_step(
         if run.event_delivery:
             run.event_delivery.publish(started)
 
+    if scripted is not None:
+        _write_scripted_step(
+            run, recorded_step, scripted, prepared, phase_tools, step.index
+        )
+        return True
     if request is None:
         request = _compact_context(
             run, llm, source, prepared, generation_context, tools=definitions
         ).model_copy(update={"reserved_tool_call_ids": reserved})
-    execution_options = request.options.model_copy(deep=True)
+    execution_options = request.options
 
     timeout = generation_context.total_timeout_s
     deadline = time.monotonic() + min(
@@ -2048,9 +2140,20 @@ def _advance_step(
             "Agent run %s step %d: generation started", run._state.run_id, step.index
         )
         generation_started = time.monotonic()
+        sent = _request_to_send(run, request)
+        sent_at = datetime.now(timezone.utc)
+        with run.execution_lock:
+            recorded_step.message.request = SentRequest(
+                sent_at=sent_at,
+                provider=llm.config.model_provider,
+                model=llm.config.model_name,
+                tool_family=llm.config.tool_family,
+            )
+        run.last_request = sent
+        run.last_request_started_at = sent_at.timestamp()
         completed = False
         try:
-            with closing(llm.stream(request, generation_context)) as events:
+            with closing(llm.stream(sent, generation_context)) as events:
                 for event in events:
                     cancellation_signal.check()
                     # Socket timeouts bound blocked reads; check the total budget between events.
@@ -2063,9 +2166,9 @@ def _advance_step(
                         if not run.is_accepting:
                             raise AgentCancelled()
                         if event.request_params:
-                            run._state.request_params = event.request_params.model_copy(
-                                deep=True
-                            )
+                            # The event owns a copy and does not change after
+                            # publication.
+                            run._state.request_params = event.request_params
                         message = recorded_step.message
                         apply_generation_event(message, event)
                         if run.event_delivery and not isinstance(
@@ -2097,6 +2200,8 @@ def _advance_step(
 
     try:
         generate()
+    except LLMImageInputError as error:
+        _retry_with_images_as_text(run, llm, request, recorded_step, error, generate)
     except LLMContextLimitError:
         partial = recorded_step.message
         if partial.content:
@@ -2110,7 +2215,7 @@ def _advance_step(
             tools=definitions,
             force=True,
         ).model_copy(update={"reserved_tool_call_ids": reserved})
-        execution_options = request.options.model_copy(deep=True)
+        execution_options = request.options
         with run.execution_lock:
             recorded_step.message = AssistantMessage(
                 id=message_id, metadata=recorded_step.message.metadata
@@ -2130,11 +2235,80 @@ def _advance_step(
         if run.event_delivery:
             run.event_delivery.publish(ended)
         run._progress.options = execution_options
-        run._progress.tools = [tool.model_copy(deep=True) for tool in definitions]
+        run._progress.tools = list(definitions)
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
         run._progress.allowed_tool_names = allowed
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
     return True
+
+
+def _request_to_send(run: Run, request: GenerationRequest) -> GenerationRequest:
+    """The request, with the fallback text of each image once the provider
+    rejected image input in this run."""
+    if not run.images_rejected:
+        return request
+    messages = without_fallback_images(request.messages)
+    return (
+        request
+        if messages is None
+        else request.model_copy(update={"messages": messages})
+    )
+
+
+def _retry_with_images_as_text(
+    run: Run,
+    llm: LLM,
+    request: GenerationRequest,
+    step: StepRecord,
+    error: LLMImageInputError,
+    generate: Callable[[], None],
+) -> None:
+    """Generate again after the provider rejected image input for a model that
+    Onyx thinks takes images. The rest of the run then sends the fallback text
+    of each image that has one. Raises `error` after output streamed, when no
+    image has a fallback text, and on a second rejection in the run."""
+    if (
+        run.images_rejected
+        or step.message.content
+        or without_fallback_images(request.messages) is None
+    ):
+        raise error
+    logger.warning(
+        "The provider rejected image input; sending tool images as text "
+        "markers for the rest of the run: provider=%s model=%s",
+        llm.config.model_provider,
+        llm.config.model_name,
+    )
+    run.images_rejected = True
+    with run.execution_lock:
+        step.message = AssistantMessage(
+            id=step.message.id, metadata=step.message.metadata
+        )
+    generate()
+
+
+def _drop_unmatched_checkpoint(
+    run: Run,
+    source: list[Message],
+    prepared: PreparedStep,
+    tools: Sequence[ToolDefinition],
+    inputs: Sequence[Message],
+) -> None:
+    """Clear a checkpoint whose cutoff the history does not hold, as
+    compaction does, for a step that does not compact: a scripted step."""
+    previous = run._state.checkpoint
+    if previous is None or prepared.scripted_tool_calls is None or inputs:
+        return
+    input_start = len(run._history.messages) if run._state.input_messages else None
+    _, applied = _working_request(
+        prepared, source, previous, tools=tools, input_start=input_start
+    )
+    if applied is None:
+        with run.execution_lock:
+            run._state.checkpoint = None
 
 
 def _compact_context(
@@ -2150,16 +2324,13 @@ def _compact_context(
     cancellation_signal = run.cancellation_signal
     previous = run._state.checkpoint
     input_start = len(run._history.messages) if run._state.input_messages else None
-    try:
-        messages = working_messages(source, previous, input_start=input_start)
-    except CheckpointMismatchError as error:
-        logger.info("Ignoring compaction checkpoint: %s", error)
+    request, applied = _working_request(
+        prepared, source, previous, tools=tools, input_start=input_start
+    )
+    if applied is None and previous is not None:
         previous = None
-        messages = list(source)
         with run.execution_lock:
             run._state.checkpoint = None
-    cancellation_signal.check()
-    request = prepared.generation_request(messages, tools=tools)
     cancellation_signal.check()
     budget = context_budget(llm)
     output = resolve_token_budget(llm)
@@ -2187,6 +2358,11 @@ def _compact_context(
             generation_context,
             partial(count_tokens, cached_counts=run._token_counts),
             input_start=input_start,
+            # The provider rejected the forced request, so it cannot hold the
+            # summary instruction either.
+            step_request=None
+            if force
+            else _limit_output(output, request, original_size),
         )
         cancellation_signal.check()
     except Exception:
@@ -2225,7 +2401,28 @@ def _compact_context(
     with run.execution_lock:
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
+    if run.event_delivery and selected_checkpoint != previous:
+        run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
+
+
+def _working_request(
+    prepared: PreparedStep,
+    source: list[Message],
+    checkpoint: CompactionCheckpoint | None,
+    *,
+    tools: Sequence[ToolDefinition],
+    input_start: int | None,
+) -> tuple[GenerationRequest, CompactionCheckpoint | None]:
+    """The step's request over the history that the checkpoint leaves, and
+    the checkpoint it applied. A checkpoint that does not match the history
+    is ignored: the request then holds the whole history, with None."""
+    try:
+        messages = working_messages(source, checkpoint, input_start=input_start)
+    except CheckpointMismatchError as error:
+        logger.info("Ignoring compaction checkpoint: %s", error)
+        return prepared.generation_request(source, tools=tools), None
+    return prepared.generation_request(messages, tools=tools), checkpoint
 
 
 def _truncate_context(
@@ -2268,31 +2465,40 @@ def _limit_output(
     budget: TokenBudget, request: GenerationRequest, input_tokens: int
 ) -> GenerationRequest:
     allowance = budget.output_allowance(input_tokens)
-    if allowance is not None:
-        request.options.max_tokens = (
-            min(request.options.max_tokens, allowance)
-            if request.options.max_tokens is not None
-            else allowance
-        )
-    return request
+    if allowance is None:
+        return request
+    max_tokens = request.options.max_tokens
+    return request.model_copy(
+        update={
+            "options": request.options.model_copy(
+                update={
+                    "max_tokens": min(max_tokens, allowance)
+                    if max_tokens is not None
+                    else allowance
+                }
+            )
+        }
+    )
 
 
 def _execute_tools(run: Run) -> bool:
     progress = run._progress
     if run._step_tools is None:
-        available = {tool.name: tool for tool in run._configured_tools}
+        available = {tool.name: tool for tool in run.config.tools}
         allowed = progress.allowed_tool_names
         if allowed is not None and not allowed <= {
             tool.name for tool in progress.tools
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
         # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
+        # made with, and that run what the step's tool ran (the same binding);
+        # descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
             if (tool := available.get(declaration.name)) is not None
             and tool.definition.parameters == declaration.parameters
+            and tool.binding == progress.tool_bindings.get(declaration.name)
             and (allowed is None or tool.name in allowed)
         ]
     recorded = [
@@ -2325,7 +2531,7 @@ def _execute_tools(run: Run) -> bool:
 
 def _complete_step(run: Run) -> None:
     cancellation_signal = run.cancellation_signal
-    after_step = run._after_step
+    after_step = run.config.hooks.after_step
     cancellation_signal.check()
     progress = run._progress
     step = run._state.steps[progress.step_index]
@@ -2336,14 +2542,9 @@ def _complete_step(run: Run) -> None:
         if (execution := step.tools.get(call.id)) is not None
         and execution.result is not None
     ]
-    # A step whose tool results all set `terminate` ends the run.
     terminated = bool(results) and all(result.terminate for result in results)
     should_continue = (
-        after_step(
-            _step_result(run, progress.options, progress.step_index).model_copy(
-                deep=True
-            )
-        )
+        after_step(_step_result(run, progress.options, progress.step_index))
         if after_step is not None
         else bool(calls)
     ) and not terminated
@@ -2365,9 +2566,12 @@ def _complete_step(run: Run) -> None:
             and bool(previous.message.tool_calls)
         )
         should_continue = bool(calls) and not took_extra_step
+        accepts_empty = run.config.hooks.accepts_empty_answer
         if should_continue:
             step_limit = progress.step_index + 2
-        elif not step.message.text.strip():
+        elif not step.message.text.strip() and not (
+            not calls and accepts_empty is not None and accepts_empty(step.message)
+        ):
             raise RuntimeError(
                 "The model did not return a final answer after tool execution."
             )
@@ -2410,6 +2614,7 @@ def _complete_step(run: Run) -> None:
             progress.pending_tool_calls = {}
             progress.options = None
             progress.tools = []
+            progress.tool_bindings = {}
             progress.allowed_tool_names = None
         run._state.revision += 1
 
@@ -2417,19 +2622,19 @@ def _complete_step(run: Run) -> None:
 def _step_result(
     run: Run, options: GenerationOptions | None, step_index: int
 ) -> StepResult:
-    """Reference recorded output; callers copy it before invoking feature callbacks."""
+    """The recorded output of a step, not a copy."""
     if options is None:
         raise ValueError("Saved step is missing generation options")
     step = run._state.steps[step_index]
-    return StepResult(
+    return StepResult.model_construct(
         step=AgentStep(index=step_index, limit=run._progress.step_limit),
         message=step.message,
-        tool_results=[
+        tool_results=tuple(
             execution.result
             for call in step.message.tool_calls
             if (execution := step.tools.get(call.id)) is not None
             and execution.result is not None
-        ],
+        ),
         options=options,
     )
 
@@ -2447,7 +2652,7 @@ def _tool_result_message(
         terminate=result.terminate,
         tool_call_id=call.id,
         tool_name=call.name,
-    ).model_copy(deep=True)
+    )
 
 
 def _record_answer(

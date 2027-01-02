@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -32,7 +33,6 @@ def _extract_text_from_paragraph(paragraph: dict[str, Any]) -> str:
         if "textRun" in element:
             text_elements.append(element["textRun"].get("content", ""))
 
-        # Handle links
         if "textStyle" in element and "link" in element["textStyle"]:
             text_elements.append(f"({element['textStyle']['link'].get('url', '')})")
 
@@ -78,11 +78,25 @@ def _extract_text_from_table(table: dict[str, Any]) -> str:
     return "\n".join(row_strs)
 
 
-def get_document_sections(doc: dict[str, Any], doc_id: str) -> list[TextSection]:
-    """Extract heading-aware sections from a Docs API document."""
-    tabs = doc.get("tabs", {})
-    sections: list[TextSection] = []
+# Google Docs nests tabs 3 levels deep. The limit stops a malformed answer
+# from running the recursion out of stack.
+_MAX_TAB_DEPTH = 10
+
+
+def _all_tabs(tabs: list[dict[str, Any]], depth: int = 1) -> Iterator[dict[str, Any]]:
+    """Each tab, then its child tabs, in document order. Tabs below
+    ``_MAX_TAB_DEPTH`` levels are left out."""
     for tab in tabs:
+        yield tab
+        if depth < _MAX_TAB_DEPTH:
+            yield from _all_tabs(tab.get("childTabs", []), depth + 1)
+
+
+def get_document_sections(doc: dict[str, Any], doc_id: str) -> list[TextSection]:
+    """Extract heading-aware sections from a Docs API document, child tabs
+    included."""
+    sections: list[TextSection] = []
+    for tab in _all_tabs(doc.get("tabs", [])):
         sections.extend(get_tab_sections(tab, doc_id))
     return sections
 
@@ -114,9 +128,7 @@ def _add_finished_section(
     """
     if not (current_section or current_heading.text):
         return
-    # If we were building a previous section, add it to sections list
 
-    # this is unlikely to ever matter, but helps if the doc contains weird headings
     header_text = current_heading.text.replace(HEADING_DELIMITER, "")
     section_text = f"{header_text}{HEADING_DELIMITER}" + "\n".join(current_section)
     sections.append(
@@ -139,7 +151,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
         if "paragraph" in element:
             paragraph = element["paragraph"]
 
-            # If this is not a heading, add content to current section
             if not _is_heading(paragraph):
                 text = _extract_text_from_paragraph(paragraph)
                 if text.strip():
@@ -152,7 +163,6 @@ def get_tab_sections(tab: dict[str, Any], doc_id: str) -> list[TextSection]:
 
             current_section = []
 
-            # Start new heading
             heading_id = _extract_id_from_heading(paragraph)
             heading_text = _extract_text_from_paragraph(paragraph)
             current_heading = CurrentHeading(

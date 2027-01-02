@@ -2,8 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { MinimalOnyxDocument } from "@/lib/search/types";
+import { documentFileId } from "@/lib/search/utils";
 import { Modal, type ModalContentProps } from "@opal/components";
-import { stripBidiControls } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
 import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
@@ -40,7 +41,7 @@ function PreviewModalContent({
   const size: Required<Pick<ModalContentProps, "width" | "height">> =
     kind === "code"
       ? { width: "xl", height: "lg" }
-      : kind === "unsupported" || kind === "tooLarge"
+      : kind === "unsupported" || kind === "unavailable" || kind === "tooLarge"
         ? { width: "xl", height: "full" }
         : { width: "full", height: "full" };
 
@@ -84,7 +85,7 @@ function PreviewModalContent({
           description={description}
           onClose={onClose}
         />
-        <FilePreviewBody preview={preview} fileName={displayName} actions />
+        <FilePreviewBody preview={preview} fileName={displayName} />
       </Modal.Content>
     </Modal>
   );
@@ -95,10 +96,7 @@ function PreviewModalContent({
  * Another file gets its own preview scope, so the last file's bytes go.
  */
 export default function PreviewModal(props: PreviewModalProps) {
-  // A citation's document ID carries the file ID after its source prefix
-  const fileId =
-    props.presentingDocument.document_id.split("__")[1] ||
-    props.presentingDocument.document_id;
+  const fileId = documentFileId(props.presentingDocument);
   return (
     <FilePreviewScope key={fileId}>
       <PreviewModalContent {...props} fileId={fileId} />

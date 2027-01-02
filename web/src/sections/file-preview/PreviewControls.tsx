@@ -18,19 +18,17 @@ interface DocumentToolbarProps {
   thumbnailsLabel: string;
   previousLabel: string;
   nextLabel: string;
-  // The page or slide counter between the arrows
   counter: string | RichStr;
   page: number;
   pageCount: number;
   showThumbnails: boolean;
   onToggleThumbnails: () => void;
   onPageChange: (page: number) => void;
-  // Controls at the toolbar's end, such as zoom
   children?: ReactNode;
 }
 
 /**
- * The toolbar over a paged preview (PDF, slides), as Craft's: the thumbnail
+ * The toolbar over a paged preview (PDF, slides): the thumbnail
  * toggle and the page arrows around a counter, then the host's controls.
  */
 export function DocumentToolbar({
@@ -46,7 +44,6 @@ export function DocumentToolbar({
   onPageChange,
   children,
 }: DocumentToolbarProps) {
-  // The chevrons mirror in a right-to-left page on their own
   return (
     <div
       role="toolbar"
@@ -63,7 +60,7 @@ export function DocumentToolbar({
         <Section flexDirection="row" width="fit" gap={1}>
           <Button
             icon={SvgSidebar}
-            size="xs"
+            size="md"
             prominence={showThumbnails ? "secondary" : "tertiary"}
             aria-label={thumbnailsLabel}
             aria-pressed={showThumbnails}
@@ -71,7 +68,7 @@ export function DocumentToolbar({
           />
           <Button
             icon={SvgChevronLeft}
-            size="xs"
+            size="md"
             prominence="tertiary"
             aria-label={previousLabel}
             disabled={page <= 1}
@@ -82,7 +79,7 @@ export function DocumentToolbar({
           </Text>
           <Button
             icon={SvgChevronRight}
-            size="xs"
+            size="md"
             prominence="tertiary"
             aria-label={nextLabel}
             disabled={page >= pageCount}
@@ -95,38 +92,22 @@ export function DocumentToolbar({
   );
 }
 
-/**
- * The step that an arrow key takes in a vertical list of pages or slides: Up
- * and the reading direction's back arrow go back one, Down and its forward
- * arrow go on one. Other keys take no step.
- */
-export function listArrowStep(key: string, rtl: boolean): -1 | 0 | 1 {
-  if (key === "ArrowUp" || key === (rtl ? "ArrowRight" : "ArrowLeft"))
-    return -1;
-  if (key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight"))
-    return 1;
-  return 0;
-}
-
 const MIN_SIDEBAR_WIDTH = 88;
 const MAX_SIDEBAR_WIDTH = 320;
-// The most of the preview's width that the sidebar takes
 const MAX_SIDEBAR_SHARE = 0.4;
 const KEY_STEP = 10;
 
 interface PreviewSidebarProps {
-  // The resize handle's label
   label: string;
   initialWidth: number;
   // The preview's width (`useThumbnailColumn`); 0 when not measured
   previewWidth: number;
   hidden: boolean;
-  // The thumbnails, at the sidebar's width
-  children: (width: number) => ReactNode;
+  children: ReactNode;
 }
 
 /**
- * The thumbnail column of a paged preview, as Craft's: the user drags its
+ * The thumbnail column of a paged preview: the user drags its
  * edge, or uses the arrow keys, Home and End on it, to resize it within
  * 88px and the lesser of 320px and 40% of the preview.
  */
@@ -191,7 +172,7 @@ export function PreviewSidebar({
         style={{ width }}
         className="min-h-0 shrink-0 overflow-hidden"
       >
-        {children(width)}
+        {children}
       </div>
       <div
         role="separator"

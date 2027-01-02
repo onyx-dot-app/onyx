@@ -1,349 +1,229 @@
 "use client";
 
-import { useState } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  LineItemButton,
-  useCreateModal,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { toast } from "@opal/layouts";
+import { useMemo, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgCheckCircle,
-  SvgPlus,
-  SvgShare,
-  SvgSort,
-  SvgTrash,
-  SvgXCircle,
-} from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { SvgPlug, SvgPlus } from "@opal/icons";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import { newSkillHref, pluginHref, skillHref } from "@/lib/customize/paths";
 import {
-  SKILL_GROUPS,
-  groupSkills,
-  visibleSkills,
-  type SkillGroup,
-  type SkillSort,
-  type SkillStatusFilter,
+  usePluginEntries,
+  useSkillActions,
+  useSkillName,
+} from "@/lib/customize/hooks";
+import { searchItems } from "@/lib/customize/catalog";
+import {
+  customizeTabHref,
+  newSkillHref,
+  pluginHref,
+  pluginSkillHref,
+  skillHref,
+} from "@/lib/customize/paths";
+import { placeItem } from "@/lib/customize/placement";
+import {
+  listSkills,
+  skillSearchText,
+  type SkillListItem,
 } from "@/lib/customize/skills";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { useSettings } from "@/lib/settings/hooks";
-import { deleteUserSkill } from "@/lib/skills/api";
-import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import {
-  useSkillEnablement,
-  type SkillEnablement,
-  useRefreshSkillLists,
+  useChatBuiltInSkillIds,
+  usePluginDelete,
+  usePluginEnablement,
+  useRefreshPluginLists,
 } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
-import { needsAttention } from "@/lib/plugins/needs";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
+import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
+  CustomizeCatalog,
   CustomizeEmpty,
-  CustomizeGroup,
-  CustomizeRowActions,
-  StatusFilter,
+  useCatalogQuery,
+  type CatalogCard,
+  type PlacedCard,
 } from "@/sections/customize/CustomizeList";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import { skillIcon } from "@/sections/customize/skillIcon";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
-import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
-import SkillSwitchModal from "@/sections/modals/skills/SkillSwitchModal";
-import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
-
-const RECENT_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function canEdit(skill: Skill): boolean {
-  return (
-    skill.user_permission === "OWNER" || skill.user_permission === "EDITOR"
-  );
-}
-
-interface SkillRowProps {
-  skill: Skill;
-  group: SkillGroup;
-  enablement: SkillEnablement;
-  onOpen: (skill: Skill) => void;
-  onShare: (skill: Skill) => void;
-  onRemove: (skill: Skill) => void;
-}
-
-function SkillRow({
-  skill,
-  group,
-  enablement,
-  onOpen,
-  onShare,
-  onRemove,
-}: SkillRowProps) {
-  const t = useTranslations("customize.skills");
-  const cardCopy = useTranslations("cards");
-  const format = useFormatter();
-  const enabled = enablement.enabledOf(skill);
-  const busy = enablement.isPending(skill.id);
-  const updated = skill.updated_at ? new Date(skill.updated_at) : null;
-  const now = new Date();
-  const date =
-    updated === null
-      ? null
-      : now.getTime() - updated.getTime() < RECENT_DAYS * DAY_MS
-        ? format.relativeTime(updated, { now, style: "narrow" })
-        : updated.getFullYear() === now.getFullYear()
-          ? format.dateTime(updated, { month: "short", day: "numeric" })
-          : format.dateTime(updated, {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            });
-  const source =
-    group === "marketplace" && skill.marketplace
-      ? t("source.marketplace", {
-          name: skill.marketplace.name,
-          scope: skill.marketplace.personal ? "personal" : "company",
-        })
-      : group === "mine"
-        ? t("source.mine")
-        : group === "organization"
-          ? t("source.organization")
-          : group === "builtin"
-            ? t("source.builtin")
-            : skill.owner
-              ? t("source.sharedBy", { email: skill.owner.email })
-              : t("source.shared");
-  const menu: DropdownMenuItem[] = [
-    ...(skill.can_toggle
-      ? [
-          {
-            kind: "action" as const,
-            id: "toggle",
-            icon: enabled ? SvgXCircle : SvgCheckCircle,
-            title: enabled ? t("menu.turnOff") : t("menu.turnOn"),
-            disabled: busy,
-            onSelect: () => void enablement.setEnabled(skill, !enabled),
-          },
-        ]
-      : []),
-    ...(skill.source === "custom" && canEdit(skill)
-      ? [
-          {
-            kind: "action" as const,
-            id: "share",
-            icon: SvgShare,
-            title: t("menu.share"),
-            onSelect: () => onShare(skill),
-          },
-        ]
-      : []),
-    ...(skill.source === "custom" && skill.can_delete
-      ? [
-          {
-            kind: "group" as const,
-            items: [
-              {
-                kind: "action" as const,
-                id: "remove",
-                icon: SvgTrash,
-                title: t("menu.remove"),
-                danger: true,
-                onSelect: () => onRemove(skill),
-              },
-            ],
-          },
-        ]
-      : []),
-  ];
-  return (
-    <LineItemButton
-      icon={skillIcon(skill)}
-      title={skill.name}
-      titleMaxLines={1}
-      description={
-        skill.description
-          ? t("subtitle", { source, description: skill.description })
-          : source
-      }
-      descriptionMaxLines={1}
-      badge={
-        skill.is_valid === false
-          ? { title: t("tag.invalid"), color: "error" }
-          : !enabled
-            ? { title: t("tag.off") }
-            : skill.required_for_user
-              ? { title: t("tag.required"), color: "info" }
-              : skill.pending_version_number !== null && canEdit(skill)
-                ? { title: t("tag.pending"), color: "warning" }
-                : canEdit(skill) && hasUnpublishedChanges(skill)
-                  ? {
-                      title: cardCopy("skill.tags.unpublished.label"),
-                      color: "warning",
-                      tooltip: cardCopy("skill.tags.unpublished.tooltip", {
-                        number: skill.published_version_number ?? 0,
-                      }),
-                    }
-                  : undefined
-      }
-      aria-label={t("open", { name: skill.name })}
-      onClick={() => onOpen(skill)}
-      rightChildren={
-        <CustomizeRowActions
-          turnOn={
-            !enabled && skill.can_toggle
-              ? {
-                  label: t("menu.turnOn"),
-                  disabled: busy,
-                  onClick: () => void enablement.setEnabled(skill, true),
-                }
-              : undefined
-          }
-          date={date}
-          menuLabel={t("menu.label", { name: skill.name })}
-          menu={menu}
-        />
-      }
-    />
-  );
-}
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
-  const skillCopy = useTranslations("skills");
+  const catalogCopy = useTranslations("customize.catalog");
+  const placementCopy = useTranslations("customize.catalog.placement");
+  const partOfCopy = useTranslations("plugins.member.detail.skills");
   const locale = useLocale();
   const navigation = useNavigation();
-  const settings = useSettings();
-  const { user, isAdmin } = useUser();
-  const revalidate = useRefreshSkillLists();
+  const params = useParams<{ id?: string }>();
+  const openId = params.id;
+  const pathname = usePathname();
+  const creating = pathname.endsWith("/new");
+  const { isAdmin } = useUser();
+  const revalidate = useRefreshPluginLists();
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
+  const canCreate = useCanCreatePlugins();
   const { data, error, isLoading, refresh } = useUserSkills();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<SkillStatusFilter>("all");
-  const [sort, setSort] = useState<SkillSort>("updated");
-  const removeModal = useCreateModal();
-  const [removeTarget, setRemoveTarget] = useState<Skill | null>(null);
-  const [removing, setRemoving] = useState(false);
-  const [shareTarget, setShareTarget] = useState<Skill | null>(null);
-  const [preview, setPreview] = useState<Skill | null>(null);
-
-  const craftEnabled = settings.onyx_craft_enabled === true;
-  const all = data ? visibleSkills(data, craftEnabled) : [];
-  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
-  const enablement = useSkillEnablement(all, refresh, (skill) => {
-    if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
+  const [query, setQuery] = useCatalogQuery("skills");
+  const chatBuiltInIds = useChatBuiltInSkillIds();
+  const skillName = useSkillName();
+  const { entries: pluginEntries } = usePluginEntries("customize");
+  const enablement = usePluginEnablement(refresh);
+  const deletion = usePluginDelete({ noun: "skill" });
+  // The share dialog of a row, as Share or as Move or Request for
+  // organization.
+  const [sharing, setSharing] = useState<{
+    skill: Skill;
+    toOrganization: boolean;
+  } | null>(null);
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (skill, toOrganization) => setSharing({ skill, toOrganization }),
+    onDelete: deletion.ask,
   });
-  const groups = data
-    ? groupSkills(data, {
-        userId: user?.id ?? null,
-        craftEnabled,
-        query,
-        status,
-        sort,
-        locale,
-      })
-    : null;
-  const shownCount = groups
-    ? SKILL_GROUPS.reduce((count, group) => count + groups[group].length, 0)
+  // Listed only when the skills change; the search filters them.
+  const items = useMemo(
+    () => (data ? listSkills(data, chatBuiltInIds, skillName, locale) : []),
+    [data, chatBuiltInIds, skillName, locale]
+  );
+  const search = (list: readonly SkillListItem[]) =>
+    searchItems(list, query, locale, skillSearchText);
+  // The plugins to add that have a matching skill; the search points to
+  // them on Plugins.
+  const pluginMatches = query.trim()
+    ? pluginEntries.filter(
+        ({ skill: plugin, state }) =>
+          state === "install" &&
+          search(
+            (plugin.plugin?.skills ?? []).map((entry) => ({
+              type: "pluginSkill" as const,
+              plugin,
+              entry,
+              state,
+              name: entry.name,
+            }))
+          ).length > 0
+      ).length
     : 0;
 
-  function open(skill: Skill): void {
-    if (skill.source === "builtin") setPreview(skill);
-    else if (skill.kind === "plugin") navigation.go(pluginHref(skill.id));
-    else navigation.go(skillHref(skill.id));
-  }
+  // A skill, a plugin's skill and the create pages are subpages in place of
+  // the catalog. The skill page sends a plugin to Plugins.
+  if (creating) return <SkillCreatePages onImported={revalidate} />;
+  if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
-  async function remove(): Promise<void> {
-    if (!removeTarget || removing) return;
-    setRemoving(true);
-    try {
-      await deleteUserSkill(removeTarget.id);
-      revalidate();
-      removeModal.toggle(false);
-      toast.success(
-        skillCopy("editor.toasts.deleted", { name: removeTarget.name })
-      );
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error
-          ? failure.message
-          : skillCopy("editor.toasts.deleteFailed")
-      );
-    } finally {
-      setRemoving(false);
-    }
-  }
-
-  const controls = (
-    <>
-      <StatusFilter
-        value={status}
-        onChange={setStatus}
-        allLabel={t("filter.all")}
-      />
-      <Dropdown align="end" width={60}>
-        <Dropdown.Trigger asChild>
-          <Button
-            prominence="tertiary"
-            icon={SvgSort}
-            aria-label={t("sort.label")}
-            tooltip={t("sort.label")}
+  // The rows are the standalone skills. A skill inside a plugin, also one
+  // of Onyx's, shows on its plugin's page.
+  const rows = items.flatMap((item): PlacedCard[] => {
+    if (item.type !== "skill") return [];
+    const { skill, name } = item;
+    // An in-flight enable or disable moves the row at once.
+    const shown = { ...skill, enabled: enablement.enabledOf(skill) };
+    const placement = placeItem({ kind: "skill", skill: shown });
+    if (!placement) return [];
+    const actions = skillActions(skill, placement);
+    const menu = [
+      actions.share,
+      actions.move,
+      actions.admin,
+      actions.marketplace,
+      actions.disable,
+      actions.delete,
+    ].filter((item) => item !== null);
+    return [
+      {
+        placement,
+        searchText: skillSearchText(item),
+        card: {
+          id: skill.id,
+          icon: skillIcon(skill),
+          title: name,
+          description: skill.description,
+          href: skillHref(skill.id),
+          control: (
+            <RowControl
+              id={skill.id}
+              name={name}
+              verb="enable"
+              placement={placement}
+              onPrimary={
+                placement.primary === "enable"
+                  ? () => void enablement.setEnabled(skill, true)
+                  : undefined
+              }
+              menu={
+                menu.length > 0 && (
+                  <MoreMenu
+                    label={catalogCopy("state.menuLabel", { name })}
+                    items={menu}
+                    disabled={enablement.isPending(skill.id)}
+                  />
+                )
+              }
+              disabled={enablement.isPending(skill.id)}
+            />
+          ),
+        },
+      },
+    ];
+  });
+  // A search also finds the skills inside the user's plugins, which open on
+  // their plugin's page.
+  const partOf = search(items).flatMap((item): CatalogCard[] => {
+    if (item.type !== "pluginSkill") return [];
+    const plugin = item.plugin;
+    const href = pluginHref(plugin.id);
+    return [
+      {
+        id: `${plugin.id}/${item.entry.path}`,
+        icon: skillIcon({ id: item.entry.path, ...item.entry }),
+        title: item.name,
+        description: item.entry.description,
+        note: partOfCopy("partOf", { plugin: plugin.name }),
+        href: pluginSkillHref(href, item.entry.path),
+        control: (
+          <MoreMenu
+            label={catalogCopy("state.menuLabel", { name: item.name })}
+            items={[
+              {
+                kind: "action",
+                id: "plugin",
+                icon: SvgPlug,
+                // A plugin the user cannot enable or disable is theirs to view
+                // only.
+                title: placementCopy(
+                  plugin.can_toggle ? "links.managePlugin" : "links.viewPlugin"
+                ),
+                onSelect: () => navigation.go(href),
+              },
+            ]}
           />
-        </Dropdown.Trigger>
-        <Dropdown.Data
-          label={t("sort.label")}
-          items={[
-            { kind: "option", value: "updated", title: t("sort.updated") },
-            { kind: "option", value: "name", title: t("sort.name") },
-          ]}
-          value={sort}
-          onSelect={(option) =>
-            setSort(option.value === "name" ? "name" : "updated")
-          }
-        />
-      </Dropdown>
-      <AddSkillMenu />
-    </>
-  );
+        ),
+      },
+    ];
+  });
 
   return (
-    <CustomizeLayout
+    <CustomizeCatalog
       tab="skills"
       query={query}
       onQueryChange={setQuery}
-      controls={controls}
-      loading={isLoading}
-      error={error ? t("loadFailed") : false}
-    >
-      {canManageOrgSkills && !isAdmin && (
-        <SkillReviewRequests onReviewed={revalidate} />
-      )}
-      {groups && shownCount === 0 ? (
+      rows={rows}
+      searchRows={partOf}
+      empty={rows.length === 0}
+      emptyState={
         <CustomizeEmpty
           illustration={SvgNoResult}
-          title={all.length > 0 ? t("noMatches.title") : t("empty.title")}
-          description={
-            all.length > 0 ? t("noMatches.description") : t("empty.description")
-          }
+          title={t("empty.title")}
+          description={t("empty.description")}
           action={
-            all.length > 0 ? (
-              <Button
-                prominence="secondary"
-                onClick={() => {
-                  setQuery("");
-                  setStatus("all");
-                }}
-              >
-                {t("noMatches.clear")}
-              </Button>
-            ) : (
+            canCreate && (
               <Button
                 icon={SvgPlus}
                 onClick={() => navigation.go(newSkillHref())}
@@ -353,76 +233,46 @@ export default function CustomizeSkillsPage() {
             )
           }
         />
-      ) : (
-        groups &&
-        SKILL_GROUPS.map((group) => (
-          <CustomizeGroup key={group} title={t(`groups.${group}`)}>
-            {groups[group].map((skill) => (
-              <SkillRow
-                key={skill.id}
-                skill={skill}
-                group={group}
-                enablement={enablement}
-                onOpen={open}
-                onShare={setShareTarget}
-                onRemove={(target) => {
-                  setRemoveTarget(target);
-                  removeModal.toggle(true);
-                }}
-              />
-            ))}
-          </CustomizeGroup>
-        ))
+      }
+      searchHint={
+        pluginMatches > 0 && (
+          <MessageCard
+            variant="info"
+            title={catalogCopy("pluginMatches", { count: pluginMatches })}
+            rightChildren={
+              <Button
+                size="sm"
+                prominence="secondary"
+                {...navigation.linkTo(
+                  `${customizeTabHref("plugins")}?${new URLSearchParams([["q", query.trim()]])}`
+                )}
+              >
+                {catalogCopy("viewPlugins")}
+              </Button>
+            }
+          />
+        )
+      }
+      adminLink={isAdmin}
+      controls={canCreate && <AddSkillMenu />}
+      loading={isLoading}
+      error={error ? t("loadFailed") : false}
+    >
+      {canManageOrgSkills && !isAdmin && (
+        <SkillReviewRequests onReviewed={revalidate} />
       )}
-
-      <SkillSwitchModal enablement={enablement} />
-      {turnedOn && (
-        <PluginTurnOnModal
-          plugin={turnedOn}
-          onClose={() => setTurnedOn(null)}
-        />
-      )}
-      {shareTarget && (
+      {sharing && (
         <ShareSkillModal
           mode="edit"
-          skillId={shareTarget.id}
-          fallbackTitle={shareTarget.name}
+          skillId={sharing.skill.id}
+          fallbackTitle={sharing.skill.name}
+          toOrganization={sharing.toOrganization}
           open
-          onClose={() => setShareTarget(null)}
-          onSaved={revalidate}
+          onClose={() => setSharing(null)}
+          onSaved={() => void revalidate()}
         />
       )}
-      <SkillPreviewModal
-        open={preview !== null}
-        skillId={preview?.id ?? null}
-        fallbackTitle={preview?.name}
-        unavailableReason={
-          preview && preview.source === "builtin" && !preview.is_available
-            ? (preview.unavailable_reason ??
-              skillCopy("page.preview.unavailableFallback"))
-            : null
-        }
-        onClose={() => setPreview(null)}
-      />
-      <removeModal.Provider>
-        {removeTarget && (
-          <ConfirmEntityModal
-            danger
-            entityType={skillCopy("editor.deleteModal.entityType")}
-            entityName={removeTarget.name}
-            additionalDetails={skillCopy("editor.delete.description")}
-            actionButtonText={skillCopy(
-              removing
-                ? "editor.deleteModal.pendingLabel"
-                : "editor.deleteModal.label"
-            )}
-            onClose={() => {
-              if (!removing) removeModal.toggle(false);
-            }}
-            onSubmit={() => void remove()}
-          />
-        )}
-      </removeModal.Provider>
-    </CustomizeLayout>
+      {deletion.modal}
+    </CustomizeCatalog>
   );
 }

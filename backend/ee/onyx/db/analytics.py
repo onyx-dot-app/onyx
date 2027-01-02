@@ -2,10 +2,11 @@ import datetime
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Date, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, Date, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
+from onyx.db.fleet_telemetry import message_id_at
 from onyx.db.models import (
     ChatMessage,
     ChatMessageFeedback,
@@ -14,6 +15,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.persona import can_view_persona_stats
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, MENTIONED_AGENT_PREFIX
 
 
 def fetch_query_analytics(
@@ -127,8 +129,6 @@ def fetch_onyxbot_analytics(
         .subquery()
     )
 
-    # Get the chat message ids and most recent feedback for each of those chat messages,
-    # not including the messages that have no feedback
     subquery_last_feedback = (
         db_session.query(
             ChatMessageFeedback.chat_message_id.label("chat_message_id"),
@@ -184,6 +184,38 @@ def fetch_onyxbot_analytics(
     return [tuple(row) for row in results]
 
 
+def _agent_answers(
+    db_session: Session,
+    agent_id: int,
+    start: datetime.datetime,
+    end: datetime.datetime,
+) -> tuple[ColumnElement[bool], ...]:
+    """The answers that `agent_id` gave in the range: in chats, and in the
+    subagent chats of its delegated runs (`agent:<id>`) and of the runs that
+    a user's `@` started (`mention:<id>`), not in other subagent chats. An
+    answer's agent is its chat's. chat_message has no index
+    on its agent or send time, so an ID bound keeps the read to the range."""
+    # The API takes a date with no offset as UTC, as PostgreSQL compares it;
+    # the ID bound compares in Python, which needs an offset.
+    aware_start = start if start.tzinfo else start.replace(tzinfo=datetime.timezone.utc)
+    return (
+        ChatMessage.id >= message_id_at(db_session, aware_start),
+        ChatSession.persona_id == agent_id,
+        ChatMessage.time_sent >= start,
+        ChatMessage.time_sent <= end,
+        ChatMessage.message_type == MessageType.ASSISTANT,
+        or_(
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatSession.agent_type.in_(
+                (
+                    f"{DELEGATED_AGENT_PREFIX}{agent_id}",
+                    f"{MENTIONED_AGENT_PREFIX}{agent_id}",
+                )
+            ),
+        ),
+    )
+
+
 def fetch_persona_message_analytics(
     db_session: Session,
     persona_id: int,
@@ -201,11 +233,7 @@ def fetch_persona_message_analytics(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == persona_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, persona_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -231,11 +259,7 @@ def fetch_persona_unique_users(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == persona_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, persona_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -263,11 +287,7 @@ def fetch_assistant_message_analytics(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -295,11 +315,7 @@ def fetch_assistant_unique_users(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
         .group_by(cast(ChatMessage.time_sent, Date))
         .order_by(cast(ChatMessage.time_sent, Date))
@@ -326,11 +342,7 @@ def fetch_assistant_unique_users_total(
             ChatMessage.chat_session_id == ChatSession.id,
         )
         .where(
-            ChatSession.persona_id == assistant_id,
-            ChatMessage.time_sent >= start,
-            ChatMessage.time_sent <= end,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatSession.spawned_by_message_id.is_(None),
+            *_agent_answers(db_session, assistant_id, start, end),
         )
     )
 

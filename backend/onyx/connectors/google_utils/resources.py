@@ -1,8 +1,10 @@
 from enum import Enum
 from typing import Literal, overload
 
+import httplib2
 from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
+from google_auth_httplib2 import AuthorizedHttp
 from googleapiclient.discovery import Resource, build
 
 from onyx.utils.logger import setup_logger
@@ -26,11 +28,16 @@ class GmailService(Resource):
     pass
 
 
+class GroupsSettingsService(Resource):
+    pass
+
+
 class GoogleService(Enum):
     DOCS = ("docs", "v1")
     DRIVE = ("drive", "v3")
     ADMIN = ("admin", "directory_v1")
     GMAIL = ("gmail", "v1")
+    GROUPS_SETTINGS = ("groupssettings", "v1")
 
 
 @overload
@@ -65,20 +72,51 @@ def get_google_service(
 ) -> GmailService: ...
 
 
+@overload
+def get_google_service(
+    service: Literal[GoogleService.GROUPS_SETTINGS],
+    creds: ServiceAccountCredentials | OAuthCredentials,
+    user_email: str | None = None,
+) -> GroupsSettingsService: ...
+
+
 def get_google_service(
     service: GoogleService,
     creds: ServiceAccountCredentials | OAuthCredentials,
     user_email: str | None = None,
-) -> GoogleDriveService | GoogleDocsService | AdminService | GmailService:
+) -> (
+    GoogleDriveService
+    | GoogleDocsService
+    | AdminService
+    | GmailService
+    | GroupsSettingsService
+):
     return build_google_service(service, get_impersonated_creds(creds, user_email))
 
 
 def build_google_service(
-    service: GoogleService, creds: ServiceAccountCredentials | OAuthCredentials
-) -> GoogleDriveService | GoogleDocsService | AdminService | GmailService:
-    """A client that uses `creds` as given: impersonate before calling this."""
+    service: GoogleService,
+    creds: ServiceAccountCredentials | OAuthCredentials,
+    timeout_seconds: float | None = None,
+) -> (
+    GoogleDriveService
+    | GoogleDocsService
+    | AdminService
+    | GmailService
+    | GroupsSettingsService
+):
+    """A client that uses `creds` as given: impersonate before calling this.
+    With `timeout_seconds`, each socket operation of the client (and of its
+    batch requests) waits at most that long."""
     service_name, service_version = service.value
-    resource: Resource = build(service_name, service_version, credentials=creds)
+    if timeout_seconds is None:
+        resource: Resource = build(service_name, service_version, credentials=creds)
+    else:
+        resource = build(
+            service_name,
+            service_version,
+            http=AuthorizedHttp(creds, http=httplib2.Http(timeout=timeout_seconds)),
+        )
     return resource  # ty: ignore[invalid-return-type]
 
 

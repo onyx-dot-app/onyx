@@ -11,6 +11,7 @@ import (
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/dotenv"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
@@ -73,6 +74,9 @@ func runObjectStoreMigrate(keepMinio bool) error {
 	if err != nil {
 		return err
 	}
+	if err := requireOwnContainers(target); err != nil {
+		return err
+	}
 	release, err := lockRuntimeTarget(target, true)
 	if err != nil {
 		return err
@@ -114,7 +118,7 @@ func runObjectStoreMigrate(keepMinio bool) error {
 		fmt.Sprintf("%s=http://localhost:%d", legacyEndpointVar, minioPort),
 		"LEGACY_COPY_ALL_OBJECTS=true",
 	}
-	env := devstack.MergeEnv(devstack.HostServiceEnv(map[string]int{
+	env := devstack.MergeEnv(devstack.HostServiceEnv("", map[string]int{
 		"POSTGRES_HOST_PORT":   databasePort,
 		objectStore.ComposeVar: objectStorePort,
 	}).With(fileVars), overrides)
@@ -130,7 +134,7 @@ func runObjectStoreMigrate(keepMinio bool) error {
 		return fatalErrorf("Failed to copy MinIO's files: %w", err)
 	}
 
-	if err := removeEnvKey(envFile, legacyEndpointVar); err != nil {
+	if err := dotenv.Remove(envFile, legacyEndpointVar); err != nil {
 		return fatalErrorf("Failed to update %s: %v", envFile, err)
 	}
 	log.Infof("MinIO's files are in the object store and %s no longer names MinIO.", envFile)

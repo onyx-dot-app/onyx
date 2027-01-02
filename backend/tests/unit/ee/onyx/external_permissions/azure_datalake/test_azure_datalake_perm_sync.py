@@ -91,7 +91,6 @@ def test_slim_walk_names_bare_groups_on_files_and_nodes() -> None:
     assert document_access.external_user_group_ids == {GROUP_A, RBAC_GROUP}
     node_access = nodes[f"azure_datalake:{ACCOUNT}:{CONTAINER}:docs"].external_access
     assert node_access is not None
-    # Storage adds the source prefix to both.
     assert node_access.external_user_group_ids == {GROUP_A, RBAC_GROUP}
     container_access = nodes[f"azure_datalake:{ACCOUNT}:{CONTAINER}"].external_access
     assert container_access is not None

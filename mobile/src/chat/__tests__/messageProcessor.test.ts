@@ -94,6 +94,7 @@ describe("messageProcessor", () => {
               { label: "Small", description: "One file." },
               { label: "Large", description: "The whole app." },
             ],
+            multi_select: false,
           },
         ],
       },
@@ -109,7 +110,6 @@ describe("messageProcessor", () => {
     expect(waiting.potentialDisplayGroups).toEqual([]);
     expect(waiting.stopPacketSeen).toBe(false);
 
-    // The continuation replays the question, resolves it, and answers.
     const answered = processPackets(createInitialState(1), [
       question,
       {
@@ -138,12 +138,12 @@ describe("messageProcessor", () => {
     let state = createInitialState(1);
     state = processPackets(state, [
       makeMessageStartPacket(),
-      makePacket({ type: "custom_tool_start", tool_name: "wait_agents" }, 1),
+      makePacket({ type: "custom_tool_start", tool_name: "wait_agent" }, 1),
     ]);
     expect(state.finalAnswerComing).toBe(false);
     state = processPackets(state, [
       makeMessageStartPacket(),
-      makePacket({ type: "custom_tool_start", tool_name: "wait_agents" }, 1),
+      makePacket({ type: "custom_tool_start", tool_name: "wait_agent" }, 1),
       makeStopPacket(),
     ]);
     expect(state.finalAnswerComing).toBe(true);
@@ -224,5 +224,83 @@ describe("messageProcessor", () => {
     ]);
     expect(state.toolGroups).toEqual([]);
     expect(state.potentialDisplayGroups).toEqual([]);
+  });
+});
+
+describe("visual placement", () => {
+  const delta = makePacket(
+    {
+      type: "tool_call_argument_delta",
+      tool_type: "show_widget",
+      tool_id: "one",
+      argument_deltas: { title: "A", widget_code: "B" },
+    },
+    1,
+  );
+  const start = makePacket(
+    {
+      type: "show_widget_start",
+      title: "Title",
+      widget_code: "Final",
+      complete: true,
+    },
+    1,
+  );
+
+  it("streams without a timeline step and replaces partial arguments on replay", () => {
+    const state = processPackets(createInitialState(1), [
+      makePacket({ type: "widget_guide_start" }),
+      delta,
+      delta,
+    ]);
+    expect(state.toolGroups).toHaveLength(0);
+    expect([...state.widgets.values()]).toMatchObject([
+      { title: "AA", code: "BB", status: "streaming" },
+    ]);
+    const completed = processPackets(state, [
+      makePacket({ type: "widget_guide_start" }),
+      delta,
+      delta,
+      start,
+    ]);
+    expect([...completed.widgets.values()]).toMatchObject([
+      { title: "Title", code: "Final", status: "complete" },
+    ]);
+    expect(processPackets(completed, [start]).widgets).toEqual(
+      completed.widgets,
+    );
+  });
+
+  it.each([
+    [makePacket({ type: "stop" }), "stopped"],
+    [
+      makePacket({ type: "stop", stop_reason: StopReason.AWAITING_USER }),
+      "streaming",
+    ],
+    [makePacket({ type: "section_end" }, 1), "stopped"],
+    [makePacket({ type: "error" }, 1), "failed"],
+    [
+      makePacket(
+        {
+          type: "show_widget_start",
+          title: "",
+          widget_code: "",
+          complete: false,
+        },
+        1,
+      ),
+      "stopped",
+    ],
+  ] satisfies [Packet, string][])("handles %j", (packet, status) => {
+    const state = processPackets(createInitialState(1), [delta, packet]);
+    expect([...state.widgets.values()]).toMatchObject([{ status }]);
+  });
+  it("returns a refused call to the timeline", () => {
+    const state = processPackets(createInitialState(1), [
+      delta,
+      makePacket({ type: "custom_tool_start", tool_name: "show_widget" }, 1),
+    ]);
+    expect(state.widgets.size).toBe(0);
+    expect(state.toolGroups).toHaveLength(1);
   });
 });

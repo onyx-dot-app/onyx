@@ -55,6 +55,10 @@ from onyx.server.oauth_provider.protocol import router as protocol_router
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -621,10 +625,11 @@ def native_oauth_server(
     user: User = create_test_user(
         db_session, "mcp_native_client", assign_default_group=False
     )
-    user.effective_permissions = [
-        Permission.READ_SEARCH.value,
-        Permission.CREATE_USER_API_KEYS.value,
-    ]
+    grant_group_id = grant_through_group(
+        db_session,
+        user,
+        [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+    ).id
     db_session.commit()
     strategy: TenantAwareRedisStrategy = get_redis_strategy()
     session_token: str = event_loop.run_until_complete(strategy.write_token(user))
@@ -739,6 +744,7 @@ def native_oauth_server(
         db_session.execute(
             delete(OAuthProviderGrant).where(OAuthProviderGrant.user_id == user.id)
         )
+        delete_grant_group(db_session, grant_group_id)
         delete_test_user(db_session, user)
         db_session.commit()
         with get_catalog_session() as catalog:

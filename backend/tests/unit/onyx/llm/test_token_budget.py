@@ -31,6 +31,24 @@ def llm() -> Mock:
 
 
 @pytest.mark.parametrize(
+    "context,expected_output",
+    [(None, 4096), (5000, 3000)],
+)
+def test_catalog_input_limit_is_separate_from_context(
+    model_map: ModelMap, llm: Mock, context: int | None, expected_output: int
+) -> None:
+    model_map["openai/model"] = {
+        "max_input_tokens": 2000,
+        "max_tokens": context,
+        "max_output_tokens": 4096,
+    }
+    llm.config = llm.config.model_copy(update={"max_input_tokens": 2000})
+    budget = resolve_token_budget(llm)
+    assert budget.context_tokens == context
+    assert budget.output_allowance(1900) == expected_output
+
+
+@pytest.mark.parametrize(
     "limits,input_config,outputs",
     [
         (

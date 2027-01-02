@@ -1,6 +1,5 @@
 import { Packet } from "./streamingModels";
 
-// agent_results is the hidden question node of an automatic follow-up response.
 export type MessageType =
   "user" | "assistant" | "agent_results" | "system" | "error";
 
@@ -52,7 +51,6 @@ export interface Message {
   processingDurationSeconds?: number | null;
 }
 
-// Subset of a loaded session-snapshot row (GET get-chat-session).
 export interface BackendMessage {
   response_status?: Message["responseStatus"];
   message_id: number;
@@ -73,7 +71,6 @@ export interface ChatStream {
   response_ids: number[];
 }
 
-// `packets` is indexed by assistant-message ordinal.
 export interface BackendChatSession {
   chat_session_id: string;
   description: string;
@@ -83,6 +80,5 @@ export interface BackendChatSession {
   time_created: string;
   time_updated?: string;
   current_stream?: ChatStream | null; // set while a run is in flight
-  // The status route's `approvals_version` for the requests this load shows.
   approvals_version?: string;
 }

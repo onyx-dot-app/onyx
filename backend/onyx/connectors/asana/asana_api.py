@@ -80,8 +80,6 @@ class AsanaAPI:
                 logger.info("Processed %s projects", project_count)
 
         logger.info("Found %s projects to process", len(projects_list))
-        # Asana tasks can belong to multiple projects and thus tasks
-        # can get reported multiple times
         seen_task_gids: set[str] = set()
         for project_gid in projects_list:
             for task in self._get_tasks_for_project(
@@ -257,6 +255,3 @@ class AsanaAPI:
     def format_date(self, date_str: str) -> str:
         date = datetime.fromisoformat(date_str)
         return time.strftime("%Y-%m-%d", date.timetuple())
-
-    def get_time(self) -> str:
-        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())

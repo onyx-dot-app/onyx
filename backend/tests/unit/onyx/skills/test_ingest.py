@@ -8,6 +8,13 @@ import pytest
 
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore
+from onyx.skills.bundle import (
+    SKILL_MD_MAX_BYTES,
+    SKILL_MD_NAME,
+    build_single_file_bundle,
+    build_skill_md,
+    rewrite_custom_bundle_skill_md,
+)
 from onyx.skills.ingest import (
     IngestedBundle,
     ingest_skill_bundle,
@@ -89,12 +96,20 @@ def test_ingest_rejects_missing_frontmatter() -> None:
     file_store.save_file.assert_not_called()
 
 
-def test_ingest_rejects_built_in_name() -> None:
-    skill_md = b"---\nname: pptx\ndescription: Desc\n---\n\nBody\n"
+def test_ingest_rejects_the_onyx_namespace_and_takes_a_built_in_name() -> None:
     file_store = MagicMock(spec=FileStore)
+    file_store.save_file.return_value = "stored-bundle"
 
-    with pytest.raises(OnyxError, match="skill name 'pptx' is reserved"):
-        ingest_skill_bundle(skill_md, "SKILL.md", file_store)
+    with pytest.raises(OnyxError, match="The name 'onyx' is reserved"):
+        ingest_skill_bundle(
+            b"---\nname: onyx\ndescription: Desc\n---\n\nBody\n",
+            "SKILL.md",
+            file_store,
+        )
+    ingested = ingest_skill_bundle(
+        b"---\nname: pptx\ndescription: Desc\n---\n\nBody\n", "SKILL.md", file_store
+    )
+    assert ingested.canonical_name == "pptx"
 
 
 def test_ingest_replacement_rejects_changed_name() -> None:
@@ -109,6 +124,48 @@ def test_ingest_replacement_rejects_changed_name() -> None:
             file_store,
             expected_name="existing-skill",
         )
+
+
+def test_ingest_replacement_with_public_name_checks_the_rewritten_size() -> None:
+    """The stored SKILL.md takes the former name, which can make it too large."""
+    expected_name = "e" * 60
+    header = b"---\nname: a\ndescription: Desc\n---\n\n"
+    body = b"x" * (SKILL_MD_MAX_BYTES - len(header) - 10)
+    file_store = MagicMock(spec=FileStore)
+
+    with pytest.raises(OnyxError, match="SKILL.md exceeds"):
+        ingest_skill_bundle(
+            header + body,
+            "SKILL.md",
+            file_store,
+            expected_name=expected_name,
+            public_name="a",
+        )
+    file_store.save_file.assert_not_called()
+
+
+def test_ingest_replacement_with_public_name_changes_only_the_name() -> None:
+    """A renamed skill's upload under its public name keeps the rest of
+    SKILL.md, including an empty body and extra frontmatter."""
+    skill_md = b"---\nname: zeta-2\ndescription: Desc\nlicense: MIT\n---\n"
+    file_store = MagicMock(spec=FileStore)
+    file_store.save_file.return_value = "stored-bundle"
+
+    ingested = ingest_skill_bundle(
+        skill_md,
+        "SKILL.md",
+        file_store,
+        expected_name="zeta",
+        public_name="zeta-2",
+    )
+
+    assert ingested.canonical_name == "zeta"
+    stored_skill_md = ingested.content.skills[0].skill_md
+    if stored_skill_md is None:
+        raise AssertionError("stored SKILL.md is missing")
+    assert "name: zeta\n" in stored_skill_md
+    assert "license: MIT" in stored_skill_md
+    assert stored_skill_md.rstrip().endswith("---")
 
 
 def test_ingest_zip_uses_frontmatter_name_instead_of_filename() -> None:
@@ -176,3 +233,44 @@ def test_ingested_skill_bundle_deletes_new_blob_on_failure(
             raise RuntimeError("db write failed")
 
     delete_bundle_blob.assert_called_once_with(file_store, "new-bundle")
+
+
+def test_ingest_stores_editor_skill_md_with_lf_line_endings() -> None:
+    """The browser sends the editor's instructions as a form field, which turns
+    every LF into CRLF. A later JSON edit sends LF, so the first stored
+    version must also use LF for the review diff to show one changed line."""
+    created_skill_md = build_skill_md(
+        name="line-endings",
+        description="Line endings",
+        instructions_markdown="First line.\r\nSecond line.\r\nThird line.",
+    ).encode("utf-8")
+    file_store = MagicMock(spec=FileStore)
+    file_store.save_file.return_value = "stored-bundle"
+
+    ingested = ingest_skill_bundle(
+        build_single_file_bundle(SKILL_MD_NAME, created_skill_md),
+        "line-endings.zip",
+        file_store,
+    )
+
+    saved_bytes = file_store.save_file.call_args.kwargs["content"].getvalue()
+    edited = rewrite_custom_bundle_skill_md(
+        saved_bytes,
+        canonical_name="line-endings",
+        description="Line endings",
+        instructions_markdown="First line.\nSecond line, edited.\nThird line.",
+    )
+    with (
+        zipfile.ZipFile(io.BytesIO(saved_bytes)) as created_zip,
+        zipfile.ZipFile(io.BytesIO(edited)) as edited_zip,
+    ):
+        created_lines = created_zip.read(SKILL_MD_NAME).decode().splitlines(True)
+        edited_lines = edited_zip.read(SKILL_MD_NAME).decode().splitlines(True)
+
+    assert ingested.content.skills[0].skill_md == "".join(created_lines)
+    changed = [
+        (before, after)
+        for before, after in zip(created_lines, edited_lines, strict=True)
+        if before != after
+    ]
+    assert changed == [("Second line.\n", "Second line, edited.\n")]

@@ -19,15 +19,17 @@ from uuid import UUID
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock
 from onyx.chat.chat_utils import convert_chat_history_basic
+from onyx.chat.session_model import allows_external_processing
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_history_chain,
     get_chat_session_by_id,
-    save_chat_session_name_if_unnamed,
+    save_generated_chat_session_name,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import LLMModelFlowType, record_mode_persists_content
+from onyx.db.enums import ModelRole, record_mode_persists_content
 from onyx.db.models import ChatMessage, User
+from onyx.db.user_preferences import fetch_user_preferences
 from onyx.llm.factory import (
     get_default_utility_llm,
     get_llm_for_persona,
@@ -52,7 +54,6 @@ logger = setup_logger()
 _MAX_TOKENS_FOR_NAMING = 3000
 # Generating a name takes seconds; the lock outlives it if its holder dies.
 _NAMING_LOCK_SECONDS = 60
-# How long a naming request waits for a name the chat turn is generating.
 _NAMING_WAIT_SECONDS = 30
 
 
@@ -95,18 +96,22 @@ def generate_chat_session_name_or_fallback(
     chat_session_id: UUID,
     get_chat_llm: Callable[[], LLM],
     additional_headers: dict[str, str] | None,
+    raise_on_failure: bool = False,
 ) -> str:
     """Generate a name from `chat_history`, or fall back to the first question
     when generation is not allowed or fails. `get_chat_llm` gives the chat's
-    model; it is called only when no chat-naming model is set."""
+    model; it is called only when no chat-naming model is set. With
+    `raise_on_failure` a failure raises instead."""
     user_id = user.id
     fallback_name = get_fallback_chat_session_name(chat_history)
+    if not allows_external_processing(chat_session_id):
+        return fallback_name
 
     try:
         check_token_rate_limits(user)
         llm = get_default_utility_llm(
             additional_headers=additional_headers,
-            flow_type=LLMModelFlowType.CHAT_NAMING,
+            role=ModelRole.CHAT_NAMING,
         )
         if llm is None:
             llm = get_chat_llm()
@@ -115,16 +120,27 @@ def generate_chat_session_name_or_fallback(
                     db_session=db_session,
                     tenant_id=get_current_tenant_id(),
                     llm_provider_api_key=llm.config.api_key,
+                    provider=llm.config.model_provider,
+                    custom_config=llm.config.custom_config,
                 )
             check_model_spend_limits(user, llm.config.model_configuration_id)
 
         token_counter = get_llm_token_counter(llm)
-        simple_chat_history = convert_chat_history_basic(
-            chat_history=chat_history,
+        convert = partial(
+            convert_chat_history_basic,
             token_counter=token_counter,
             max_individual_message_tokens=_MAX_TOKENS_FOR_NAMING,
             max_total_tokens=_MAX_TOKENS_FOR_NAMING,
         )
+        # A reply in another language pulls the name into that language, so
+        # the replies are read only when no question fits.
+        simple_chat_history = convert(
+            chat_history=[
+                message
+                for message in chat_history
+                if message.message_type == MessageType.USER
+            ]
+        ) or convert(chat_history=chat_history)
         with ensure_trace(
             "chat_session_naming",
             group_id=str(chat_session_id),
@@ -133,11 +149,16 @@ def generate_chat_session_name_or_fallback(
                 user_id=str(user_id) if user_id else None,
             ).model_dump(),
         ):
-            return generate_chat_session_name(
+            name = generate_chat_session_name(
                 chat_history=simple_chat_history,
                 llm=llm,
             )
+        if raise_on_failure and not name.strip():
+            raise ValueError("The model returned an empty chat name")
+        return name
     except Exception as error:
+        if raise_on_failure:
+            raise
         logger.warning("Failed to generate chat session name: %s", error)
         return fallback_name
 
@@ -157,7 +178,6 @@ def name_new_chat_session(
     naming request.
     """
     with _naming_lock(chat_session_id, wait_seconds=0) as may_proceed:
-        # A naming request already holds it and names the chat.
         if not may_proceed:
             return None
         with get_session_with_current_tenant() as db_session:
@@ -189,10 +209,11 @@ def name_new_chat_session(
             additional_headers=additional_headers,
         )
         with get_session_with_current_tenant() as db_session:
-            saved = save_chat_session_name_if_unnamed(
+            saved = save_generated_chat_session_name(
                 db_session=db_session,
                 user_id=user.id,
                 chat_session_id=chat_session_id,
+                expected_name=None,
                 name=name,
             )
         return name if saved else None
@@ -203,10 +224,12 @@ def name_chat_session(
     chat_session_id: UUID,
     user: User,
     additional_headers: dict[str, str] | None,
+    regenerate: bool = False,
 ) -> str:
     """Name a chat from its whole history unless it has a name, and return
     the chat's name. A name the chat turn is still generating is awaited and
-    returned, not generated a second time."""
+    returned, not generated a second time. With `regenerate`, a named chat
+    gets a new name; a failed generation raises and keeps the old one."""
     with _naming_lock(chat_session_id, wait_seconds=_NAMING_WAIT_SECONDS):
         with get_session_with_current_tenant() as db_session:
             chat_session = get_chat_session_by_id(
@@ -215,14 +238,16 @@ def name_chat_session(
                 db_session=db_session,
                 eager_load_persona=True,
             )
-            if chat_session.description:
-                return chat_session.description
+            previous_name = chat_session.description
+            if previous_name and not regenerate:
+                return previous_name
             chat_history = create_chat_history_chain(
                 chat_session_id=chat_session_id,
                 db_session=db_session,
             )
             persona = chat_session.persona
             llm_override = chat_session.llm_override
+            user_defaults = fetch_user_preferences(user, db_session).chat_defaults
 
         name = generate_chat_session_name_or_fallback(
             chat_history=chat_history,
@@ -232,20 +257,23 @@ def name_chat_session(
                 get_llm_for_persona,
                 persona=persona,
                 user=user,
+                user_defaults=user_defaults,
                 llm_override=llm_override,
                 additional_headers=additional_headers,
             ),
             additional_headers=additional_headers,
+            raise_on_failure=regenerate and bool(previous_name),
         )
         with get_session_with_current_tenant() as db_session:
-            if save_chat_session_name_if_unnamed(
+            saved = save_generated_chat_session_name(
                 db_session=db_session,
                 user_id=user.id,
                 chat_session_id=chat_session_id,
+                expected_name=previous_name if regenerate else None,
                 name=name,
-            ):
+            )
+            if saved:
                 return name
-            # Renamed while this name was generated: the rename stands.
             return (
                 get_chat_session_by_id(
                     chat_session_id=chat_session_id,

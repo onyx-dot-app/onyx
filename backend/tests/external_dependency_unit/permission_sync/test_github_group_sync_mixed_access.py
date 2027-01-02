@@ -156,8 +156,6 @@ def pairs(
     synced = _add_pair(db_session, credential, AccessType.SYNC)
     db_session.commit()
 
-    # The public repositories leave group sync nothing to test, on the public
-    # pair's own run and on the shared credential's run.
     _store_group_report(
         db_session, public, CapabilityCheckStatus.SKIPPED, public.connector_id
     )
@@ -191,7 +189,6 @@ def pairs(
             Connector.id.in_([public.connector_id, synced.connector_id])
         )
     )
-    # Cascades the capability reports.
     db_session.execute(delete(Credential).where(Credential.id == credential.id))
     delete_test_user(db_session, user)
     db_session.commit()
@@ -226,7 +223,6 @@ def test_public_pair_checks_do_not_stop_group_sync_for_the_synced_pair(
     assert get_first_indexing_hold(db_session, pairs.synced) is None
     assert get_first_indexing_hold(db_session, pairs.public) is None
 
-    # The dispatched task runs the synced pair's group sync to completion.
     attempt_id = try_create_external_group_sync_attempt(
         synced_id, f"task-{uuid4().hex[:8]}", db_session
     )

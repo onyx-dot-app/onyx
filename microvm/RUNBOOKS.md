@@ -224,7 +224,10 @@ The refusal message and `ErrorInfo.metadata` give the numbers (`mem_available_mi
 
 **Fix.**
 
-- Capacity on all nodes: add sandbox nodes (node group size).
+- Capacity on all nodes: add sandbox nodes (node group size). Node demand
+  (`craft.hostAgent.nodeDemand`, README.md "Cluster autoscaler") adds nodes for VM slot demand
+  only (`CAPACITY_VM_SLOTS`), not for `CAPACITY_MEMORY` or `CAPACITY_DISK`. With it on, check the
+  node group maximum and the heavy worker log for `sandbox_fc_node_demand_failed`.
 - Capacity on one node: look for VMs that should have stopped (`agent List`). Stop the ones the
   api_server does not know (see "Purge data").
 - `CAPACITY_DISK`: look for large spools in `<data-dir>/captures` and old templates in
@@ -489,7 +492,7 @@ bump must wait for the KVM tests, suppress the advisory with an expiry (step 2) 
    In the same change, set `ARTIFACTS_TAG` in `microvm/Dockerfile` to the new tag and update the
    binary pins in `microvm/internal/binaries`. The host agent build checks that `ARTIFACTS_TAG`
    matches `Dockerfile.artifacts`. If no kernel tag of the series has the fix yet, escalate.
-4. Do the boot test, and run the "Craft Firecracker Host Agent KVM" workflow (full lane) on the
+4. Do the boot test, and run the "Sandbox Host Agent KVM Tests" workflow (full lane) on the
    branch. Until the new artifacts tag is published, CI builds the artifacts from the branch.
 5. Merge. Then publish `craft-fc-artifacts` from `main` (it pushes the `-source` tag first),
    before the next Onyx release tag. The host agent release publish needs the published tag.

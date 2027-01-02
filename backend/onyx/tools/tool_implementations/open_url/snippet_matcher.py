@@ -15,8 +15,6 @@ class SnippetMatchResult(BaseModel):
 
 NegativeSnippetMatchResult = SnippetMatchResult(snippet_located=False)
 
-# Fuzzy alignment time grows with the square of the snippet length and holds the
-# GIL. Long snippets align by this many leading characters.
 MAX_FUZZY_SNIPPET_CHARS = 256
 
 
@@ -59,33 +57,22 @@ def _normalize_and_match(content: str, snippet: str) -> SnippetMatchResult:
     if pos != -1:
         original_start = content_map[pos]
 
-        # Account for leading characters stripped from snippet during normalization
-        # (e.g., leading punctuation like "[![]![]]" that was removed)
         if url_snippet_map:
             first_snippet_orig_pos = url_snippet_map[0]
             if first_snippet_orig_pos > 0:
-                # There were leading characters stripped from snippet
-                # Extend start position backwards to include them from content
                 original_start = max(original_start - first_snippet_orig_pos, 0)
 
-        # Determine end position, including any trailing characters that were
-        # normalized away (e.g., punctuation)
         match_end_norm = pos + len(normalized_snippet)
         if match_end_norm >= len(content_map):
-            # Match extends to end of normalized content - include all trailing chars
             original_end = len(content) - 1
         else:
             # Match is in the middle - end at character before next normalized char
             original_end = content_map[match_end_norm] - 1
 
-        # Account for trailing characters stripped from snippet during normalization
-        # (e.g., trailing punctuation like "\n[" that was removed)
         if url_snippet_map:
             last_snippet_orig_pos = url_snippet_map[-1]
             trailing_stripped = len(snippet) - last_snippet_orig_pos - 1
             if trailing_stripped > 0:
-                # Extend end position to include trailing characters from content
-                # that correspond to the stripped trailing snippet characters
                 original_end = min(original_end + trailing_stripped, len(content) - 1)
 
         return SnippetMatchResult(
@@ -110,7 +97,6 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
 
     original_text = text
 
-    # Step 1: NFC normalization with position mapping
     nfc_text = unicodedata.normalize("NFC", text)
 
     # Map NFD positions → original positions.
@@ -120,9 +106,6 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
         nfd_of_char = unicodedata.normalize("NFD", orig_char)
         nfd_to_orig.extend([orig_idx] * len(nfd_of_char))
 
-    # Map NFC positions → NFD positions.
-    # Each NFC char, when decomposed, tells us exactly how many NFD
-    # chars it was composed from.
     nfc_to_orig: list[int] = []
     nfd_idx = 0
     for nfc_char in nfc_text:
@@ -133,7 +116,6 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
         nfd_of_nfc = unicodedata.normalize("NFD", nfc_char)
         nfd_idx += len(nfd_of_nfc)
 
-    # Work with NFC text from here
     text = nfc_text
 
     html_entities = {
@@ -163,7 +145,6 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
     last_was_space = True  # Track to avoid leading spaces
 
     while i < len(text):
-        # Convert NFC position to original position
         orig_pos = nfc_to_orig[i] if i < len(nfc_to_orig) else len(original_text) - 1
         char = text[i]
         output = None
@@ -176,22 +157,17 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
                 step = len(entity)
                 break
 
-        # If no entity matched, process single character
         if output is None:
-            # Skip zero-width characters
             if is_zero_width_char(char):
                 i += 1
                 continue
 
             output = normalize_char(char)
 
-        # Add output to result, normalizing each character from entity output
         if output:
             for out_char in output:
-                # Normalize entity output the same way as regular chars
                 normalized = normalize_char(out_char)
 
-                # Handle whitespace collapsing
                 if normalized == " ":
                     if not last_was_space:
                         result_chars.append(" ")
@@ -204,7 +180,6 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
 
         i += step
 
-    # Remove trailing space if present
     if result_chars and result_chars[-1] == " ":
         result_chars.pop()
         result_map.pop()

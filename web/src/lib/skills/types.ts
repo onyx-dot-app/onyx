@@ -3,6 +3,12 @@
  * `backend/onyx/server/features/skill/models.py`.
  */
 
+import type {
+  ChatSkillOption,
+  GitHubSkillNotImported,
+  SkillBundleFile,
+  SkillDeniedReview,
+} from "@onyx-ai/shared/api";
 import type { SkillMarketplace } from "@/lib/marketplaces/types";
 import type { PluginDetail } from "@/lib/plugins/types";
 
@@ -41,7 +47,7 @@ export interface SkillGroupShare {
 }
 
 /** One group row of a skill: a share, a group install setting, or both. */
-export interface SkillGroupSummary {
+interface SkillGroupSummary {
   group_id: number;
   group_name: string;
   /** Null for a row that holds only a setting. */
@@ -92,9 +98,6 @@ export interface Skill {
   /** False for a skill an organization-wide manager sees only through that
    * permission. The member lists leave it out. */
   member_visible: boolean;
-  /** The user turned the skill on, but these skills hold one of its names,
-   * so it is off. */
-  name_held_by: string[];
   /** Newest plugin version of a custom skill. Edits send it back as
    * `base_version_id`, so a save over a newer version gets a 409. */
   current_version_id: string | null;
@@ -103,9 +106,16 @@ export interface Skill {
   published_version_number: number | null;
   /** The version that waits for an admin's review. */
   pending_version_number: number | null;
+  /** An admin's denial of the latest publish request, until a new request
+   * or a publish. Null for a user who cannot edit the skill. */
+  denied_review: SkillDeniedReview | null;
+  /** What a publish of the current version by the caller does, as the
+   * server decides it. Null for a built-in. */
+  publish_action: PublishAction | null;
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
+  integration_ids: number[];
   plugin: PluginDetail | null;
   marketplace: SkillMarketplace | null;
   content_locked: boolean;
@@ -120,20 +130,15 @@ export type CustomSkill = Skill & {
   source: "custom";
 };
 
-/** A skill that chat agents get: a custom skill at the version the user runs, or a built-in. */
-export interface ChatSkill {
-  name: string;
-  description: string;
-  /** `metadata.short-description` in the SKILL.md frontmatter. */
-  short_description: string | null;
-  version_id: string;
-  /** Set for a built-in, which needs the turn's sandbox tools. */
-  built_in_skill_id: string | null;
-}
+/** A skill that chat agents get: a custom skill at the version the user
+ * runs, or a built-in (`GET /api/plugins/chat-skills`). */
+export type ChatSkill = ChatSkillOption;
 
 export interface SkillsList {
   builtins: Skill[];
   customs: Skill[];
+  /** What a publish of a new skill by the caller does. */
+  publish_action: PublishAction;
 }
 
 export interface SkillPreview {
@@ -143,7 +148,7 @@ export interface SkillPreview {
   description: string;
   author_email: string | null;
   instructions_markdown: string;
-  /** The supporting files of the version the user runs; empty for a built-in. */
+  /** The supporting files of the skill the user runs, without SKILL.md. */
   files: SkillBundleFile[];
 }
 
@@ -152,22 +157,12 @@ export type SkillEditableDetail = CustomSkill & {
   files: SkillBundleFile[];
 };
 
-export type SkillVersionReviewStatus = "draft" | "pending" | "published";
-
-export interface SkillVersion {
-  id: string;
-  version_number: number;
-  created_at: string;
-  created_by_email: string | null;
-  is_current: boolean;
-  review_status: SkillVersionReviewStatus;
-  /** The version in plugin.json, for a plugin version that has one. */
-  manifest_version: string | null;
-}
+export type PublishAction = "publish" | "review" | "off";
 
 export interface SkillVersionPreview {
   description: string;
   instructions_markdown: string;
+  files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
 }
@@ -184,11 +179,6 @@ export interface SkillReviewRequest {
   version_created_at: string;
 }
 
-export interface SkillBundleFile {
-  path: string;
-  size: number;
-}
-
 export interface SkillBundleContents {
   name: string;
   description: string;
@@ -198,13 +188,6 @@ export interface SkillBundleContents {
 
 export interface GitHubImportedSkill {
   skill: CustomSkill;
-  disabled_reason: string | null;
-}
-
-export interface GitHubSkillNotImported {
-  path: string;
-  name: string;
-  reason: string;
 }
 
 export interface GitHubSkillsImportResult {

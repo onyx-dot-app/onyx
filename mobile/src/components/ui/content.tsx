@@ -6,16 +6,11 @@ import { Icon } from "@/components/ui/icon";
 import { Text, type TextColor, type TextFont } from "@/components/ui/text";
 import type { IconFunctionComponent } from "@/icons/types";
 
-// RN port of Opal `Content` / `ContentAction` — minimal subset (ContentXl
-// headline/section + ContentMd main-*). Unported layouts (Lg, Sm/body,
-// editing, tag/aux, responsive grid) throw rather than render wrong.
-
 type ContentSizePreset =
   "headline" | "section" | "main-content" | "main-ui" | "secondary";
 type ContentVariant = "heading" | "section" | "body";
 type ContentColor = "default" | "muted" | "danger";
 
-// web's data-content-color modes
 const CONTENT_COLORS: Record<ContentColor, { title: TextColor; icon: string }> =
   {
     default: { title: "text-04", icon: "text-text-04" },
@@ -23,7 +18,6 @@ const CONTENT_COLORS: Record<ContentColor, { title: TextColor; icon: string }> =
     danger: { title: "status-error-05", icon: "text-status-error-05" },
   };
 
-// min-height = web line-height
 const XL_PRESETS = {
   headline: {
     titleFont: "heading-headline",
@@ -42,7 +36,6 @@ const XL_PRESETS = {
   { titleFont: TextFont; iconSize: number; iconMinH: string; iconRowMb: string }
 >;
 
-// descIndent aligns the description under the title, past the icon
 const MD_PRESETS = {
   "main-content": {
     titleFont: "main-content-emphasis",
@@ -199,7 +192,6 @@ function Content({
 
 type ContentPadding = "fit" | "sm" | "md" | "lg";
 
-// web p-0/p-1/p-1/p-2 → mobile px
 const ACTION_PADDING: Record<ContentPadding, string> = {
   fit: "p-0",
   sm: "p-4",

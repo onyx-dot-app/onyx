@@ -6,10 +6,6 @@ import { SvgRefreshCw } from "@opal/icons";
 import { useNavigation } from "@opal/navigation/hooks";
 import type { IconFunctionComponent } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type ToastLevel = "success" | "error" | "warning" | "info" | "default";
 
 /**
@@ -21,6 +17,9 @@ export interface ToastAction {
   icon: IconFunctionComponent;
   /** The button's tooltip and accessible name. */
   label: string;
+  /** Show `label` as the button text, not only in the tooltip, for an
+   * action that an icon alone does not explain. */
+  showLabel?: boolean;
   onClick: () => void;
 }
 
@@ -31,16 +30,28 @@ export interface ToastOptions {
   /** @default "info" */
   level?: ToastLevel;
   description?: string;
-  /** Milliseconds before auto-dismiss. Infinity keeps the toast persistent. @default 4000 */
+  /**
+   * Milliseconds before auto-dismiss. Infinity keeps the toast persistent.
+   * @default 4000, or Infinity after `toast.setPersistentByDefault(true)`
+   */
   duration?: number;
-  /** Shows the close button. @default true */
+  /** Shows the close button. A persistent toast always shows it. @default true */
   dismissible?: boolean;
   action?: ToastAction;
 }
 
 export interface Toast extends ToastOptions {
   id: string;
+  /** The resolved auto-dismiss time: the caller's, or the default. */
+  duration: number;
+  /** True when the caller gave no `duration`, so the toast follows the default. */
+  defaultDuration: boolean;
   createdAt: number;
+  /**
+   * Changes each time the toast is fired, and only then: a preference update
+   * keeps it. A staggered close uses it to skip a toast fired meanwhile.
+   */
+  generation: number;
   /** True while the exit animation plays. */
   leaving?: boolean;
   /**
@@ -56,15 +67,13 @@ export interface Toast extends ToastOptions {
   leavingFromPile?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 export const MAX_VISIBLE_TOASTS = 3;
 // Matches opal-toast-leave in styles.css: a 200ms slide and fade, then a
 // 300ms collapse in step with the pile's transitions.
 const LEAVE_SLIDE_MS = 200;
 const LEAVE_DURATION_MS = 500;
+/** The gap between each toast's exit when all close, top to bottom. */
+const CLOSE_ALL_STAGGER_MS = 50;
 const DEFAULT_DURATION = 4000;
 const TOAST_CONSOLE_METHOD: Record<
   ToastLevel,
@@ -76,10 +85,6 @@ const TOAST_CONSOLE_METHOD: Record<
   success: "log",
   default: "log",
 };
-
-// ---------------------------------------------------------------------------
-// Module-level store (external to React)
-// ---------------------------------------------------------------------------
 
 let toasts: Toast[] = [];
 const subscribers = new Set<() => void>();
@@ -93,6 +98,9 @@ const running = new Map<
 >();
 
 let nextId = 0;
+let nextGeneration = 0;
+// For toasts fired without a duration. See `toast.setPersistentByDefault`.
+let defaultDuration = DEFAULT_DURATION;
 
 function notify() {
   subscribers.forEach((cb) => cb());
@@ -147,7 +155,7 @@ export function shownToasts(list: Toast[]): Toast[] {
 
 function addToast(options: ToastOptions): string {
   const id = options.id ?? `toast-${++nextId}-${Date.now()}`;
-  const duration = options.duration ?? DEFAULT_DURATION;
+  const duration = options.duration ?? defaultDuration;
 
   const level = options.level ?? "info";
 
@@ -155,8 +163,12 @@ function addToast(options: ToastOptions): string {
     ...options,
     id,
     level,
-    dismissible: options.dismissible ?? true,
+    duration,
+    defaultDuration: options.duration === undefined,
+    // A toast that never times out must be closable.
+    dismissible: duration === Infinity || (options.dismissible ?? true),
     createdAt: Date.now(),
+    generation: ++nextGeneration,
   };
 
   const method = TOAST_CONSOLE_METHOD[level];
@@ -200,8 +212,6 @@ function closeToast(id: string): void {
   let entry = toasts.find((t) => t.id === id);
   setTimeout(() => {
     if (toasts.find((t) => t.id === id) !== entry) return;
-    // Slid away: its space closes, and the next toast rises out of the pile
-    // into the freed slot. That toast's timer starts now.
     toasts = toasts.map((t) => (t.id === id ? { ...t, collapsing: true } : t));
     entry = toasts.find((t) => t.id === id);
     notify();
@@ -227,6 +237,25 @@ function markLeaving(id: string): void {
   notify();
 }
 
+/**
+ * Animates every toast out, one after another from the top, each with its own
+ * exit (`closeToast`). A toast fired meanwhile stays.
+ */
+function closeAll(): void {
+  // Newest first: the stack shows the newest toast at the top. A toast fired
+  // with the same id meanwhile has a new generation and stays.
+  const entries = [...toasts].reverse();
+  entries.forEach((entry, index) => {
+    const close = () => {
+      const current = toasts.find((t) => t.id === entry.id);
+      if (current?.generation !== entry.generation) return;
+      closeToast(entry.id);
+    };
+    if (index === 0) close();
+    else setTimeout(close, index * CLOSE_ALL_STAGGER_MS);
+  });
+}
+
 function clearAll(): void {
   running.forEach((run) => clearTimeout(run.timer));
   running.clear();
@@ -245,10 +274,6 @@ function subscribe(cb: () => void): () => void {
 function getSnapshot(): Toast[] {
   return toasts;
 }
-
-// ---------------------------------------------------------------------------
-// Imperative API (works anywhere: components, hooks, plain .ts files)
-// ---------------------------------------------------------------------------
 
 interface ToastFn {
   (options: ToastOptions): string;
@@ -270,6 +295,8 @@ interface ToastFn {
   ) => string;
   /** Animates the toast out, then removes it. */
   dismiss: (id: string) => void;
+  /** Animates every toast out, one after another from the top. */
+  closeAll: () => void;
   /** Removes every toast at once, without animating. */
   clearAll: () => void;
   /**
@@ -277,6 +304,11 @@ interface ToastFn {
    * the toast persistent.
    */
   setAutoDismiss: (id: string, duration: number) => void;
+  /**
+   * Keeps toasts fired without a `duration` on screen until the user closes
+   * them, including the ones already on screen.
+   */
+  setPersistentByDefault: (persistent: boolean) => void;
 }
 
 function toastBase(options: ToastOptions): string {
@@ -293,13 +325,25 @@ export const toast: ToastFn = Object.assign(toastBase, {
   info: (message: string, opts?: Omit<ToastOptions, "message" | "level">) =>
     addToast({ ...opts, message, level: "info" }),
   dismiss: closeToast,
+  closeAll,
   clearAll,
   setAutoDismiss,
+  setPersistentByDefault: (persistent: boolean) => {
+    defaultDuration = persistent ? Infinity : DEFAULT_DURATION;
+    if (!persistent) return;
+    // A toast fired before the preference loaded stays too.
+    const pending = toasts.filter(
+      (t) => t.defaultDuration && t.duration !== Infinity && !t.leaving
+    );
+    if (pending.length === 0) return;
+    const ids = new Set(pending.map((t) => t.id));
+    toasts = toasts.map((t) =>
+      ids.has(t.id) ? { ...t, duration: Infinity, dismissible: true } : t
+    );
+    notify();
+    ids.forEach((id) => setAutoDismiss(id, Infinity));
+  },
 });
-
-// ---------------------------------------------------------------------------
-// React hooks
-// ---------------------------------------------------------------------------
 
 export interface UseErrorToastOptions {
   /** The toast's id: callers sharing an id share one toast. */
@@ -391,13 +435,8 @@ export function useToastFromQuery(messages: ToastFromQueryMessages) {
         });
       }
     }
-    // Fires once on mount by design, the query param is consumed and removed.
   }, []);
 }
-
-// ---------------------------------------------------------------------------
-// Store accessors
-// ---------------------------------------------------------------------------
 
 export const toastStore = {
   subscribe,

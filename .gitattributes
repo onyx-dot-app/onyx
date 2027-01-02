@@ -3,3 +3,6 @@ cli/internal/deploy/deployfiles/embedded/** linguist-generated=true
 
 # Generated gRPC stubs (backend/onyx/microvm/generated/regenerate.sh).
 backend/onyx/microvm/generated/** linguist-generated=true
+
+# Generated API types (web/tools/openapi-types/generate.sh).
+web/lib/shared/src/api/openapi.ts linguist-generated=true

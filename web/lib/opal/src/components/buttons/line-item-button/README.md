@@ -2,13 +2,13 @@
 
 **Import:** `import { LineItemButton, type LineItemButtonProps } from "@opal/components";`
 
-A composite component that wraps `Interactive.Stateful > Interactive.Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
+A composite component that wraps `Surface > Container > ContentAction` into a single API. Use it for selectable list rows such as model pickers, menu items, or any row that acts like a button.
 
 ## Architecture
 
 ```
-Interactive.Stateful         <- selectVariant, state, interaction, onClick, href, ref
-  └─ Interactive.Container   <- width, rounding
+Surface         <- selectVariant, state, interaction, onClick, href, ref
+  └─ Container   <- width, rounding
        └─ ContentAction      <- padding
             ├─ Content       <- icon, title, description, font, ...
             └─ rightChildren
@@ -23,22 +23,22 @@ keyboard handling, where a second button would mean double tab stops and double 
 `padding` is forwarded to the inner `ContentAction`, on top of the row's own `p-1.5` inset.
 
 It is not an open `Spacing`: the prop is inherited from `ContentActionProps`, which narrows it to
-`0 | 0.5 | 1 | 2` — the four paddings `Interactive.Container` applies at its size presets, so that a
+`0 | 0.5 | 1 | 2` — the four paddings `Container` applies at its size presets, so that a
 row's label lines up with an adjacent button. A step outside that set is a type error.
 
 ## Props
 
-### Interactive surface
+### Surface
 
 | Prop             | Type                               | Default          | Description                                                                                                                                                                                                                            |
 | ---------------- | ---------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `selectVariant`  | `"select-light" \| "select-heavy"` | `"select-light"` | Interactive select variant                                                                                                                                                                                                             |
-| `state`          | `InteractiveStatefulState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
-| `interaction`    | `InteractiveStatefulInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
+| `selectVariant`  | `"select-light" \| "select-heavy"` | `"select-light"` | `Surface` select variant                                                                                                                                                                                                             |
+| `state`          | `SurfaceState`         | `"empty"`        | Value state (`"empty"`, `"filled"`, `"selected"`)                                                                                                                                                                                      |
+| `interaction`    | `SurfaceInteraction`   | `"rest"`         | JS-controlled interaction state override                                                                                                                                                                                               |
 | `onClick`        | `MouseEventHandler<HTMLElement>`   | —                | Click handler                                                                                                                                                                                                                          |
 | `href`           | `string`                           | —                | Renders an anchor instead of a div                                                                                                                                                                                                     |
 | `target`         | `string`                           | —                | Anchor target (e.g. `"_blank"`)                                                                                                                                                                                                        |
-| `group`          | `string`                           | —                | Interactive group key                                                                                                                                                                                                                  |
+| `group`          | `string`                           | —                | `Surface` group key                                                                                                                                                                                                                  |
 | `ref`            | `React.Ref<HTMLElement>`           | —                | Forwarded ref                                                                                                                                                                                                                          |
 | `disabled`       | `boolean`                          | `false`          | Disabled colors; suppresses the row's own click only — nested `rightChildren` stay clickable                                                                                                                                           |
 | `presentational` | `boolean`                          | `false`          | Render as plain markup (`role="presentation"`, no tab stop, no Enter/Space) for rows nested inside another interactive primitive — e.g. a Radix `Select.Item`. The palette stays: drive it with `state` / `interaction` from the owner |
@@ -75,6 +75,7 @@ meanings in one prop. Use `tooltip` for hover text.
 | `padding`     | `0 \| 0.5 \| 1 \| 2` | `0.5`    | Padding around the inner `ContentAction`, as a spacing step (`N / 4` rem) |
 | `tooltip`     | `string \| RichStr`  | —        | Tooltip shown on hover; markdown, e.g. a link                             |
 | `tooltipSide` | `TooltipSide`        | `"top"`  | Tooltip side                                                              |
+| `tooltipAlign` | `TooltipAlign`      | —        | Where the tooltip sits along that side; `"follow"` tracks the pointer     |
 
 ### Content (pass-through to ContentAction)
 
@@ -83,12 +84,12 @@ meanings in one prop. Use `tooltip` for hover text.
 | `title`               | `string`                | **(required)**  | Row label                                                                                                                                                                                                                    |
 | `titleMaxLines`       | `number`                | —               | Cap the title at N lines and truncate the rest. Unset wraps without a limit — a row showing a user-authored name usually wants `1`                                                                                           |
 | `icon`                | `IconFunctionComponent` | —               | Left icon                                                                                                                                                                                                                    |
-| `description`         | `string`                | —               | Description below the title                                                                                                                                                                                                  |
+| `description`         | `string \| RichStr \| RichNodes` | —               | Description below the title (see `Content`) |
 | `descriptionMaxLines` | `number`                | —               | Cap the description at N lines and truncate the rest. Unset wraps without a limit — a row showing user-authored text usually wants `1`                                                                                       |
 | `suffix`              | `string`                | —               | Muted text beside the title, like "(Default)"                                                                                        |
-| `badge`         | `BadgeProps`         | —        | Badge beside the title, like a plan badge                                 |
+| `badge`         | `BadgeProps \| BadgeProps[]` | —        | Badges beside the title, like a plan badge, in order                      |
 | `font`                | `TextFont`              | `"main-ui-action"` | The title's font; sets every size |
-| `rightChildren`       | `ReactNode`             | —               | Content after the label (e.g. action button)                                                                                                                                                                                 |
+| `rightChildren`       | `ReactNode`             | —               | Content after the label (e.g. action button). Without a `description`, it centers vertically on the title                                                                                                                    |
 | `color`               | `StatusColor \| "interactive"` | `"interactive"` | Content colour mode. Defaults to `"interactive"`, which is what lets the row's hover / selected / disabled colours reach its title and icon — passing anything else opts out of that. `undefined` counts as not passing one. |
 | `strikethrough`       | `boolean`               | `false`         | Strike the label through, e.g. a row switched off                                                                                                                                                                            |
 
@@ -118,7 +119,7 @@ import { Badge, LineItemButton } from "@opal/components";
   selectVariant="select-heavy"
   state={isSelected ? "selected" : "empty"}
   onClick={handleClick}
-  title="claude-opus-4"
+  title="claude-opus-5-6"
   rightChildren={<Badge title="Default" color="info" />}
 />
 ```

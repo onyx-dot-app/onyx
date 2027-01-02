@@ -130,8 +130,6 @@ export const noNakedNavigationRule = defineRule({
       },
       AssignmentExpression(node) {
         const left = node.left as NodeLike;
-        // `window.location = …`, or a write to any of its parts (`href`,
-        // `pathname`, `search`, `hash`).
         const writesLocation =
           isLocation(left) ||
           (left.type === "MemberExpression" && isLocation(left.object));
@@ -162,7 +160,6 @@ export const noNakedNavigationRule = defineRule({
           });
           return;
         }
-        // `history.pushState`, `window.history.back`.
         if (HISTORY_METHODS.has(method) && objectName === "history") {
           context.report({
             node,

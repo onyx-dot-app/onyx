@@ -10,9 +10,7 @@ export type SessionWait =
   // `backgroundWork`: background agents run, or queued input or their results can start a turn;
   // only the saved session shows the requests they open, and the turn starts without a reader.
   | { kind: "idle"; stale: boolean; backgroundWork: boolean }
-  // A running stream that the caller follows.
   | { kind: "stream"; stream: ChatStream }
-  // The caller no longer owns the session.
   | { kind: "released" };
 
 // Whether the saved session holds what this device does not show: approval requests or questions

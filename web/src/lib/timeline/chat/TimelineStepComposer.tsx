@@ -1,20 +1,21 @@
 import React from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { RunStep } from "@/lib/timeline/components/RunStep";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 import { TimelineRendererOutput } from "./TimelineRendererComponent";
 
 export interface TimelineStepComposerProps {
   /** Results produced by the active renderer. */
   results: TimelineRendererOutput;
-  /** Whether the overall step is the last in the timeline (affects connector). */
-  isLastStep: boolean;
-  /** Whether the overall step is the first in the timeline (affects connector). */
-  isFirstStep: boolean;
-  /** Whether StepContainer should show collapse controls. */
-  collapsible?: boolean;
   /** The step's status; it decides the first row's icon and failed tint. */
   status?: TimelineEntryStatus;
+  /** The step's key: its rows keep their open state in the run card. */
+  stepId?: string;
+  /** A short status on the first row, such as what the step waits for. */
+  note?: StepNote;
+  /** The first row's title while the step waits or stopped: the call's name
+   *  as its request names it. */
+  neutralTitle?: string;
 }
 
 /**
@@ -23,10 +24,10 @@ export interface TimelineStepComposerProps {
  */
 export function TimelineStepComposer({
   results,
-  isLastStep,
-  isFirstStep,
-  collapsible = true,
   status = "done",
+  stepId,
+  note,
+  neutralTitle,
 }: TimelineStepComposerProps) {
   return (
     <>
@@ -36,20 +37,17 @@ export function TimelineStepComposer({
         ) : (
           <RunStep
             key={index}
+            id={stepId === undefined ? undefined : `${stepId}:${index}`}
             status={index === 0 ? status : "done"}
-            position={{
-              isFirst: index === 0 && isFirstStep,
-              isLast: index === results.length - 1 && isLastStep,
-            }}
             icon={result.icon as IconFunctionComponent | undefined}
             title={result.status ?? undefined}
             doneTitle={result.doneStatus ?? undefined}
+            neutralTitle={index === 0 ? neutralTitle : undefined}
             titleKey={result.statusKey}
             defaultExpanded={result.isExpanded}
-            expandable={collapsible}
-            isHover={result.isHover}
-            surfaceBackground={result.surfaceBackground}
             body={result.content}
+            headerAccessory={result.headerAccessory}
+            note={index === 0 ? note : undefined}
           />
         )
       )}

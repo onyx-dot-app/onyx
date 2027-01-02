@@ -14,7 +14,6 @@ import (
 func TestRunAuditTrack_readsPaginatedAlertsAndUpdatesTheHistory(t *testing.T) {
 	dir := t.TempDir()
 	alerts := filepath.Join(dir, "alerts.json")
-	// gh api --paginate prints one array per page.
 	pages := `[{"state":"open","created_at":"2026-10-01T00:00:00Z","rule":{"id":"CVE-1","security_severity_level":"critical"},"most_recent_instance":{"category":"image-audit-sandbox"}}]
 [{"state":"fixed","created_at":"2026-09-01T00:00:00Z","rule":{"id":"CVE-2","severity":"error"},"most_recent_instance":{"category":"image-audit-sandbox"}}]`
 	if err := os.WriteFile(alerts, []byte(pages), 0644); err != nil {

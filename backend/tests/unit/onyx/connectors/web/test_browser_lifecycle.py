@@ -61,7 +61,6 @@ def test_download_is_not_retried_and_does_not_relaunch_browser(
         web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.SINGLE.value,
     )
 
-    # a lone download yields no documents, which surfaces as the usual error
     with pytest.raises(RuntimeError):
         list(connector.load_from_state())
 

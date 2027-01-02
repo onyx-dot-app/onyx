@@ -15,7 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// dbCallSeparator ends the argv of one recorded fake-binary invocation.
 const dbCallSeparator = "--end-of-call--"
 
 // dbPostgresEnv lists every POSTGRES_* variable the db commands read. The dev
@@ -47,9 +46,6 @@ func dbSetup(t *testing.T) string {
 	return binDir
 }
 
-// dbFakeBinary writes a shell script called name to binDir. The script records
-// its argv, one argument per line, then runs behaviour. It returns a function
-// that reads the recorded invocations.
 func dbFakeBinary(t *testing.T, binDir, name, behaviour string) func() [][]string {
 	t.Helper()
 	record := filepath.Join(binDir, name+".calls")
@@ -109,7 +105,6 @@ func dbDockerExecs(calls [][]string) [][]string {
 	return kept
 }
 
-// dbCaptureLog sends logrus output to a buffer for the rest of the test.
 func dbCaptureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer

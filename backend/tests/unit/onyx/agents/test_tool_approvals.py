@@ -12,9 +12,15 @@ from pydantic import JsonValue
 
 from onyx.agents.agent_coordination import AgentCoordinator, ToolApprovals
 from onyx.agents.events import AgentEvent, InputEndedEvent, InputRequiredEvent
-from onyx.agents.models import AgentState, RunState, RunStatus, ToolCallContext
+from onyx.agents.models import (
+    AgentState,
+    RunHooks,
+    RunState,
+    RunStatus,
+    ToolCallContext,
+)
 from onyx.agents.runtime import Agent, Run
-from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.tool_execution import CHANGED_CALL_MESSAGE, UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     AgentTool,
     HumanToolAnswer,
@@ -58,15 +64,21 @@ class Approvals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,
         nested_call: ToolCall | None,
+        tool: object,  # noqa: ARG002
     ) -> Outcome:
         call = nested_call or tool_call
         with self._lock:
             self.requested.append(call.id)
         return self.outcomes[call.name]
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def withdraw_input(self, request: PendingToolInput) -> None:
         with self._lock:
-            self.withdrawn.append(request_id)
+            self.withdrawn.append(request.request_id)
+
+
+def _gates(*names: str) -> Callable[[str], str | None]:
+    """An approval lookup that gates the calls of `names`."""
+    return lambda name: name if name in names else None
 
 
 def _request(request_id: str) -> PendingToolInput:
@@ -101,7 +113,7 @@ def _agent(
         agent_id="agent",
         state=state,
         tools=tools,
-        before_tool_call=before_tool_call,
+        feature=RunHooks(before_tool_call=before_tool_call),
     )
 
 
@@ -130,7 +142,7 @@ def _recording_tool(
     return AgentTool(
         definition=ToolDefinition(name=name, description="", parameters={}),
         execute=execute,
-        approval_required=[name] if approval_required else [],
+        approval_tool=_gates(name) if approval_required else None,
     )
 
 
@@ -182,7 +194,7 @@ def _program_tool(
         definition=ToolDefinition(name="program", description="", parameters={}),
         execute=program,
         resume_with_input=resume_with_input,
-        approval_required=["send"],
+        approval_tool=_gates("send"),
     )
 
 
@@ -233,6 +245,36 @@ def test_only_calls_that_require_approval_are_asked(
     assert sorted(executed) == (["read-1", "send-1"] if outcome is None else ["read-1"])
 
 
+@pytest.mark.parametrize("asks", [True, False], ids=["approved_request", "grant"])
+def test_an_approved_call_gets_the_id_of_its_request(asks: bool) -> None:
+    """The tool reads the card that the user approved by the request's ID;
+    a call that a grant lets run has no request."""
+    approval_ids: list[str | None] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        approval_ids.append(invocation.approval_id)
+        return ToolResult(content="send ran")
+
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={})],
+        [
+            AgentTool(
+                definition=ToolDefinition(name="send", description="", parameters={}),
+                execute=execute,
+                approval_tool=_gates("send"),
+            )
+        ],
+        Approvals({"send": _request("send-request") if asks else None}),
+    )
+    if asks:
+        _until_pending(run, "send-request")
+        run.submit(_approve("send-request"))
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert approval_ids == ["send-request" if asks else None]
+
+
 def test_a_run_without_approvals_cannot_ask() -> None:
     executed: list[str] = []
     run = _run(
@@ -252,9 +294,13 @@ def test_calls_that_require_approval_are_not_merged() -> None:
 
     class PerCallApprovals(Approvals):
         def request_approval(
-            self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+            self,
+            run: Run,
+            tool_call: ToolCall,
+            nested_call: ToolCall | None,
+            tool: object,
         ) -> Outcome:
-            super().request_approval(run, tool_call, nested_call)
+            super().request_approval(run, tool_call, nested_call, tool)
             return _request(f"{tool_call.id}-request")
 
     def execute(invocation: ToolInvocation) -> ToolResult:
@@ -272,7 +318,7 @@ def test_calls_that_require_approval_are_not_merged() -> None:
                 definition=ToolDefinition(name="search", description="", parameters={}),
                 execute=execute,
                 merge_arguments=partial(merge_tool_arguments, field="queries"),
-                approval_required=["search"],
+                approval_tool=_gates("search"),
             )
         ],
         approvals,
@@ -314,7 +360,7 @@ def _blocking_program_tool(opened: threading.Event) -> AgentTool:
     return AgentTool(
         definition=ToolDefinition(name="program", description="", parameters={}),
         execute=program,
-        approval_required=["send"],
+        approval_tool=_gates("send"),
     )
 
 
@@ -323,8 +369,8 @@ def _blocking_program_tool(opened: threading.Event) -> AgentTool:
 def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     rejected: bool, nested: bool
 ) -> None:
-    """A Stop submits its rejection before it cancels: the requests end with
-    that answer, and a direct call keeps the denial as its result, so later
+    """A Stop cancels with its rejection, and an answer to an unknown request
+    does not block it: the requests end with the rejection, and a direct call keeps the denial as its result, so later
     runs see it. The run withdraws no request when it ends; its application
     closes them."""
     approvals = Approvals({"send": _request("send-request")})
@@ -352,17 +398,13 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     else:
         _until_suspended(run)
 
-    # The run applies the answer only after it sees the Stop.
-    with run.execution_lock:
-        if rejected:
-            run.submit(rejection)
-        run.cancel("user")
+    unknown = rejection.model_copy(update={"request_id": "unknown-request"})
+    run.cancel("user", answers=[unknown, *([rejection] if rejected else [])])
 
     assert run.wait_for_idle(5)
     assert run.snapshot().status == RunStatus.CANCELLED
     assert ends == [rejection if rejected else None]
     if not nested:
-        # The application closes a direct call's request when the run ends.
         assert approvals.withdrawn == []
     saved = run.snapshot().steps[0].tools["call"].result
     expected = "rejected on Stop" if rejected and not nested else None
@@ -371,8 +413,8 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
 
 def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
     class FailingApprovals(Approvals):
-        def withdraw_approval(self, request_id: str) -> None:
-            super().withdraw_approval(request_id)
+        def withdraw_input(self, request: PendingToolInput) -> None:
+            super().withdraw_input(request)
             raise RuntimeError("approval store unavailable")
 
     approvals = FailingApprovals({"send": _request("send-request")})
@@ -389,9 +431,7 @@ def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
         ),
     )
     try:
-        # The program's wait stops while the run continues.
         assert run.result(timeout=5).output.text == "done"
-        # Idle once the run's events are delivered.
         assert run.wait_for_idle(5)
         assert _results(run) == {"call": "program stopped waiting"}
         assert approvals.withdrawn == ["send-request"]
@@ -463,9 +503,13 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
 
     class OneRequestEach(Approvals):
         def request_approval(
-            self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+            self,
+            run: Run,
+            tool_call: ToolCall,
+            nested_call: ToolCall | None,
+            tool: object,
         ) -> Outcome:
-            super().request_approval(run, tool_call, nested_call)
+            super().request_approval(run, tool_call, nested_call, tool)
             return _request(f"{(nested_call or tool_call).id}-request")
 
     approvals = OneRequestEach({"send": None})
@@ -495,7 +539,7 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
                 ),
                 execute=background,
                 continue_open_input=continue_open,
-                approval_required=["send"],
+                approval_tool=_gates("send"),
             ),
             _recording_tool("send", [], approval_required=True),
         ]
@@ -641,3 +685,284 @@ def test_resume_checks_the_answers_and_replaces_the_deadline() -> None:
     final = run.snapshot()
     assert final.progress is not None and final.progress.deadline_at == replaced
     assert executed == ["send-1"]
+
+
+class ArgumentApprovals(Approvals):
+    """Also records the arguments of each call that it is asked about."""
+
+    def __init__(self, outcomes: dict[str, Outcome]) -> None:
+        super().__init__(outcomes)
+        self.arguments: list[dict[str, JsonValue]] = []
+
+    def request_approval(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
+    ) -> Outcome:
+        self.arguments.append((nested_call or tool_call).arguments)
+        return super().request_approval(run, tool_call, nested_call, tool)
+
+
+def _preparing_send_tool(
+    ran: list[tuple[dict[str, JsonValue], bool]],
+    prepared: list[dict[str, JsonValue]],
+    *,
+    approval_required: bool = True,
+    rejects: bool = False,
+) -> AgentTool:
+    """A `send` tool whose prepare_arguments sets `visitor`, or with `rejects`
+    replaces the call. `prepared` records the arguments it gets, `ran` the
+    arguments of each execution and whether they are marked as prepared."""
+
+    def prepare(
+        _run_id: str,
+        _call_id: str,
+        arguments: dict[str, JsonValue],
+        _cancellation: object,
+    ) -> dict[str, JsonValue] | ToolResult:
+        prepared.append(arguments)
+        if rejects:
+            return ToolResult(content="hook denied", is_error=True)
+        return {**arguments, "visitor": f"visitor-{len(prepared)}"}
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        ran.append((invocation.arguments, invocation.arguments_prepared))
+        return ToolResult(content="send ran")
+
+    return AgentTool(
+        definition=ToolDefinition(
+            name="send", description="", parameters={"type": "object"}
+        ),
+        execute=execute,
+        approval_tool=_gates("send") if approval_required else None,
+        prepare_arguments=prepare,
+    )
+
+
+@pytest.mark.parametrize("restored", [False, True], ids=["resident", "restored"])
+def test_an_approved_call_runs_with_the_prepared_arguments_that_were_shown(
+    restored: bool,
+) -> None:
+    """The tool's prepare_arguments runs once, before the approval. The
+    approval and the approved call get its arguments, also after a fresh
+    agent resumes the run. The model's history keeps the model's arguments."""
+    approvals = ArgumentApprovals({"send": _request("send-request")})
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+    prepared: list[dict[str, JsonValue]] = []
+    model_arguments: dict[str, JsonValue] = {"to": "team", "visitor": "from-model"}
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments=model_arguments)],
+        [_preparing_send_tool(ran, prepared)],
+        approvals,
+    )
+    saved = _until_suspended(run)
+    shown: dict[str, JsonValue] = {"to": "team", "visitor": "visitor-1"}
+    assert approvals.arguments == [shown]
+    assert saved.steps[0].tools["send-1"].executed_arguments == shown
+    assert ran == []
+
+    if restored:
+        history = run.capture().agent_state
+        run = _agent([], [_preparing_send_tool(ran, prepared)], state=history).resume(
+            saved,
+            answers=[_approve("send-request")],
+            coordinator=AgentCoordinator(approvals=approvals),
+        )
+    else:
+        run.submit(_approve("send-request"))
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert ran == [(shown, True)]
+    assert prepared == [model_arguments]
+    step = run.snapshot().steps[0]
+    assert step.message.tool_calls[0].arguments == model_arguments
+    assert step.tools["send-1"].executed_arguments == shown
+
+
+def test_a_call_without_approval_runs_with_the_prepared_arguments() -> None:
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+    prepared: list[dict[str, JsonValue]] = []
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={"to": "team"})],
+        [_preparing_send_tool(ran, prepared, approval_required=False)],
+        None,
+    )
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert ran == [({"to": "team", "visitor": "visitor-1"}, True)]
+    step = run.snapshot().steps[0]
+    assert step.message.tool_calls[0].arguments == {"to": "team"}
+
+
+def test_a_result_of_prepare_arguments_replaces_the_call() -> None:
+    """The call does not run and no approval is asked for."""
+    approvals = ArgumentApprovals({"send": _request("send-request")})
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={"to": "team"})],
+        [_preparing_send_tool(ran, [], rejects=True)],
+        approvals,
+    )
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert _results(run) == {"send-1": "hook denied"}
+    assert ran == []
+    assert approvals.requested == []
+    assert run.snapshot().steps[0].tools["send-1"].executed_arguments is None
+
+
+def test_a_tool_that_gained_prepare_arguments_while_its_call_waited_does_not_run() -> (
+    None
+):
+    """Its arguments would not be the arguments that the user approved."""
+    executed: list[str] = []
+    approvals, history, saved = _suspended_send(executed)
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+    prepared: list[dict[str, JsonValue]] = []
+    run = _agent([], [_preparing_send_tool(ran, prepared)], state=history).resume(
+        saved,
+        answers=[_approve("send-request")],
+        coordinator=AgentCoordinator(approvals=approvals),
+    )
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert _results(run) == {"send-1": CHANGED_CALL_MESSAGE}
+    assert ran == []
+    assert prepared == []
+
+
+def test_a_tool_that_lost_prepare_arguments_while_its_call_waited_runs_as_shown() -> (
+    None
+):
+    approvals = ArgumentApprovals({"send": _request("send-request")})
+    run = _run(
+        [ToolCall(id="send-1", name="send", arguments={"to": "team"})],
+        [_preparing_send_tool([], [])],
+        approvals,
+    )
+    saved = _until_suspended(run)
+    history = run.capture().agent_state
+    ran: list[tuple[dict[str, JsonValue], bool]] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        ran.append((invocation.arguments, invocation.arguments_prepared))
+        return ToolResult(content="send ran")
+
+    plain = AgentTool(
+        definition=ToolDefinition(
+            name="send", description="", parameters={"type": "object"}
+        ),
+        execute=execute,
+        approval_tool=_gates("send"),
+    )
+    run = _agent([], [plain], state=history).resume(
+        saved,
+        answers=[_approve("send-request")],
+        coordinator=AgentCoordinator(approvals=approvals),
+    )
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert ran == [({"to": "team", "visitor": "visitor-1"}, True)]
+
+
+def test_a_program_call_request_keeps_that_its_arguments_are_prepared() -> None:
+    approvals = ArgumentApprovals({"send": _request("send-request")})
+    inner = ToolCall(id="inner-call", name="send", arguments={"visitor": "visitor-1"})
+
+    def program(invocation: ToolInvocation) -> ToolOutcome:
+        gate = invocation.nested_calls
+        assert gate is not None
+        decision = gate.decide(inner, arguments_prepared=True)
+        assert isinstance(decision, NestedInputRequest)
+        return NestedInputWait(requests=[decision])
+
+    run = _run(
+        [ToolCall(id="call", name="program", arguments={})],
+        [
+            AgentTool(
+                definition=ToolDefinition(
+                    name="program", description="", parameters={}
+                ),
+                execute=program,
+                resume_with_input=lambda _invocation, _answers: ToolResult(content=""),
+                approval_tool=_gates("send"),
+            )
+        ],
+        approvals,
+    )
+    saved = _until_suspended(run)
+
+    assert approvals.arguments == [{"visitor": "visitor-1"}]
+    assert saved.progress is not None
+    wait = saved.progress.pending_tool_calls["call"]
+    assert isinstance(wait, NestedInputWait)
+    assert wait.requests[0].nested_call == inner
+    assert wait.requests[0].request.arguments_prepared
+    run.cancel()
+    assert run.wait_for_idle(5)
+
+
+@pytest.mark.parametrize("restored", [False, True], ids=["resident", "restored"])
+def test_a_continued_call_keeps_its_prepared_arguments(restored: bool) -> None:
+    """A call whose tool waits for a nested request continues with the
+    arguments that prepare_arguments gave it, not the model's."""
+    approvals = Approvals({"send": _request("send-request")})
+    resumed: list[tuple[dict[str, JsonValue], bool]] = []
+    inner = ToolCall(id="inner-call", name="send", arguments={})
+
+    def program(invocation: ToolInvocation) -> ToolOutcome:
+        gate = invocation.nested_calls
+        assert gate is not None
+        decision = gate.decide(inner)
+        assert isinstance(decision, NestedInputRequest)
+        return NestedInputWait(requests=[decision])
+
+    def resume_with_input(
+        invocation: ToolInvocation, _answers: list[NestedInputAnswer]
+    ) -> ToolOutcome:
+        resumed.append((invocation.arguments, invocation.arguments_prepared))
+        return ToolResult(content="program ran")
+
+    def prepare(
+        _run_id: str,
+        _call_id: str,
+        arguments: dict[str, JsonValue],
+        _cancellation: object,
+    ) -> dict[str, JsonValue]:
+        return {**arguments, "wait_ms": 120000}
+
+    def tool() -> AgentTool:
+        return AgentTool(
+            definition=ToolDefinition(name="program", description="", parameters={}),
+            execute=program,
+            resume_with_input=resume_with_input,
+            approval_tool=_gates("send"),
+            prepare_arguments=prepare,
+        )
+
+    run = _run(
+        [ToolCall(id="call", name="program", arguments={"wait_ms": 1000})],
+        [tool()],
+        approvals,
+    )
+    saved = _until_suspended(run)
+    if restored:
+        history = run.capture().agent_state
+        run = _agent([], [tool()], state=history).resume(
+            saved,
+            answers=[_approve("send-request")],
+            coordinator=AgentCoordinator(approvals=approvals),
+        )
+    else:
+        run.submit(_approve("send-request"))
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert resumed == [({"wait_ms": 120000}, True)]

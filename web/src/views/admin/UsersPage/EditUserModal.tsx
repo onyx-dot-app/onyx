@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Divider } from "@opal/components";
 import { SvgUsers, SvgUser, SvgLogOut } from "@opal/icons";
@@ -12,23 +12,16 @@ import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
 import { Tooltip } from "@opal/components";
 import useGroups from "@/hooks/useGroups";
+import { getUserName } from "@/lib/users/svc";
 import { addUserToGroup, removeUserFromGroup } from "./svc";
 import type { UserRow } from "./types";
 import { cn } from "@opal/utils";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface EditUserModalProps {
   user: UserRow & { id: string };
   onClose: () => void;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function EditUserModal({
   user,
@@ -54,7 +47,6 @@ export default function EditUserModal({
     () => new Set(initialMemberGroupIds)
   );
 
-  // Dropdown shows all groups filtered by search term
   const dropdownGroups = useMemo(() => {
     if (!allGroups) return [];
     if (searchTerm.length === 0) return allGroups;
@@ -62,7 +54,6 @@ export default function EditUserModal({
     return allGroups.filter((g) => g.name.toLowerCase().includes(lower));
   }, [allGroups, searchTerm]);
 
-  // Joined groups shown in the modal body
   const joinedGroups = useMemo(() => {
     if (!allGroups) return [];
     return allGroups.filter((g) => memberGroupIds.has(g.id));
@@ -123,7 +114,6 @@ export default function EditUserModal({
       toast.success(t("editModal.toasts.updated"));
       onClose();
     } catch (err) {
-      // refresh to show partially-applied state
       onMutate();
       refreshGroups();
       toast.error(
@@ -134,26 +124,19 @@ export default function EditUserModal({
     }
   };
 
-  const displayName = user.personal_name ?? user.email;
-  const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
-  const contentRef = useCallback((node: HTMLDivElement | null) => {
-    setContentEl(node);
-  }, []);
+  const name = getUserName(user);
+  const displayName = name ?? user.email;
 
   return (
     <Modal
       open
       onOpenChange={(isOpen) => !isOpen && !isSubmitting && onClose()}
     >
-      <Modal.Content width="sm" ref={contentRef}>
+      <Modal.Content width="sm">
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title")}
-          description={
-            user.personal_name
-              ? `${user.personal_name} (${user.email})`
-              : user.email
-          }
+          description={name ? `${name} (${user.email})` : user.email}
           onClose={isSubmitting ? undefined : onClose}
         />
         <Modal.Body twoTone>
@@ -166,17 +149,12 @@ export default function EditUserModal({
               justifyContent="start"
               className="bg-background-tint-02 rounded-08"
             >
-              <Dropdown
-                open={popoverOpen}
-                onOpenChange={setPopoverOpen}
-                container={contentEl}
-              >
+              <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <Dropdown.Trigger asChild typeIn behavior="open">
                   <InputTypeIn
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}

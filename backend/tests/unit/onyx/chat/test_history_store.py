@@ -17,7 +17,7 @@ from onyx.agents.models import (
 )
 from onyx.cache.interface import CacheBackend
 from onyx.chat import incognito_context
-from onyx.chat.agent import ChatAgent
+from onyx.chat.agent import ChatFeature
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.citation_utils import message_citation_sources
 from onyx.chat.history_store import (
@@ -35,7 +35,7 @@ from onyx.chat.models import (
     IncognitoAgentResponse,
     IncognitoState,
     SavedAgentContext,
-    picked_skill_messages,
+    mention_messages,
 )
 from onyx.chat.presentation import project_response
 from onyx.chat.restoration import restore_subagent
@@ -81,8 +81,11 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
 ) -> None:
     """An agent at the nesting limit keeps every agent tool except spawn_agent."""
     setup = Mock(spec=ChatTurnSetup)
-    setup.new_msg_req = Mock(deep_research=True, include_citations=True)
+    setup.search_only = False
+    setup.new_msg_req = Mock(deep_research=True, include_citations=True, timezone="UTC")
+    setup.chat_session_id = None
     setup.custom_agent_prompt = None
+    setup.session_files_prompt = None
     setup.extracted_context_files = ExtractedContextFiles(
         file_texts=[],
         image_files=[],
@@ -93,11 +96,13 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     )
     setup.persona = None
     setup.base_system_prompt = "Current request settings"
+    setup.files_section = "# Files\nThis turn cannot create files."
     setup.user_memory_context = None
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []
     setup.reasoning_effort = ReasoningEffort.AUTO
-    setup.has_chat_skills = False
+    setup.chat_skills = []
+    setup.agent_definitions = ()
     setup.all_injected_file_metadata = {}
     setup.incognito_record_mode = None
     configuration = ChatConfiguration(kind="chat")
@@ -115,9 +120,11 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
         assert any(message.text == "Earlier answer" for message in request.messages)
         assert any(message.text == "Follow-up task" for message in request.messages)
         assert request.messages[0].text.startswith("Current request settings")
+        assert setup.files_section in request.messages[0].text
         return AssistantMessage(content=[TextContent(text="Continued")])
 
     llm = FakeModelClient(reply)
+    hooked: list[str] = []
     restored = restore_subagent(
         history,
         depth,
@@ -125,10 +132,15 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
         llm=llm,
         tools=[],
         inject_memories=False,
+        attach_tool_hooks=lambda tools: hooked.extend(tool.name for tool in tools),
     )
-    assert isinstance(restored, ChatAgent)
+    feature = restored.feature
+    assert isinstance(feature, ChatFeature)
     assert restored.id == "child"
-    names = {tool.name for tool in restored.application_tools}
+    assert feature.capture_state().files_section == setup.files_section
+    names = {tool.name for tool in feature.application_tools}
+    # The PreToolUse hooks also cover the restored child's own agent tools.
+    assert set(hooked) == names
     assert (SPAWN_AGENT_TOOL_NAME in names) == (depth < MAX_CHILD_DEPTH)
     assert {"list_agents", "interrupt_agent", SEND_MESSAGE_TOOL_NAME} <= names
     assert (
@@ -379,6 +391,7 @@ def test_agent_lookup_uses_its_tenant_and_restores_the_callers_context(
             cache=cache,
             follow_up_steps=4,
             user=User(),
+            persona_id=0,
             control_cache=cache,
         )
         CURRENT_TENANT_ID_CONTEXTVAR.set("caller-tenant")
@@ -450,7 +463,7 @@ def test_incognito_regeneration_preserves_results_before_selected_question() -> 
 
 def _skill_message(question_id: str) -> UserMessage:
     version_id = uuid4()
-    return picked_skill_messages(
+    return mention_messages(
         question_id,
         [RecordedSkillMention(name="triage", version_id=version_id)],
         [
@@ -505,7 +518,6 @@ def test_incognito_history_keeps_saved_skills_with_their_questions() -> None:
     )
     with patch("onyx.chat.history_store.load_incognito_context", return_value=cached):
         prepared_history, _, _ = store.prepare_messages(
-            # The content-free rows carry no skill text.
             ChatHistoryResult(
                 messages=[
                     UserMessage(id="chat:15", content=""),

@@ -14,6 +14,8 @@ import { ExpandedTimelineContent } from "@/components/chat/timeline/ExpandedTime
 import type { FullChatState } from "@/components/chat/renderers/timelineContract";
 import type { AwaitingUser } from "@/hooks/timeline/useTimelineHeader";
 
+jest.mock("@/state/storage");
+
 // StreamingMarkdown pulls a native markdown module; render its text so bodies stay assertable.
 jest.mock("@/components/chat/StreamingMarkdown", () => {
   const { Text } = jest.requireActual<typeof import("@/components/ui/text")>(
@@ -221,7 +223,6 @@ describe("AgentTimeline", () => {
     renderTimeline([start, ...search(true)]);
     expect(screen.getByText("Working")).toBeTruthy();
 
-    // A program that yields runs on, but the model acts next.
     renderTimeline([
       start,
       ...search(true),
@@ -276,7 +277,6 @@ describe("AgentTimeline", () => {
     const view = render(expanded(packets));
     const direct = screen.getByText("direct thinking");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(expanded([...packets, ...call("lookup_refunds", 1)]));
 
     // The same node: React kept the step and its state, such as expanded.

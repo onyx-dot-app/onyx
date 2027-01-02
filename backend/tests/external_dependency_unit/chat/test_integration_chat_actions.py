@@ -4,12 +4,14 @@ user's approval, keyed by its integration."""
 
 import json
 from collections.abc import Generator
+from io import BytesIO
 from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 import requests
+import urllib3
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,8 @@ from onyx.server.query_and_chat.streaming_models import (
     OverallStop,
     Packet,
 )
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.code_mode_helpers import (
     ChatLLM,
@@ -40,6 +43,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     make_openapi_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.tools.test_code_mode import (  # noqa: F401
     mcp_server_url,
@@ -61,18 +65,22 @@ ORDERS_SPEC: dict[str, Any] = {
 
 
 class Agent:
-    def __init__(self, persona: Persona, mcp_id: int, api_id: int) -> None:
+    def __init__(
+        self, persona: Persona, mcp_id: int, server_id: int, api_id: int, api_name: str
+    ) -> None:
         self.persona = persona
         self.mcp_id = mcp_id
+        self.server_id = server_id
         self.api_id = api_id
+        self.api_name = api_name
 
     @property
     def hello(self) -> str:
-        return normalize_external_tool_name(f"mcp__{self.mcp_id}__{SERVER}__hello")
+        return model_tool_name(SERVER, "hello")
 
     @property
     def list_orders(self) -> str:
-        return normalize_external_tool_name(f"custom__{self.api_id}__listOrders")
+        return model_tool_name(self.api_name, "listOrders")
 
 
 @pytest.fixture
@@ -82,7 +90,7 @@ def agent(
     mcp_server_url: str,  # noqa: F811
 ) -> Generator[tuple[Agent, User], None, None]:
     user = make_test_user("integration_chat_actions")
-    mcp, _ = make_mcp_integration(
+    mcp, server = make_mcp_integration(
         db_session,
         server_url=mcp_server_url,
         name=SERVER,
@@ -106,7 +114,6 @@ def agent(
         document_sets=[],
         user_id=user.id,
         groups=[],
-        is_listed=True,
         is_public=True,
         display_priority=None,
         starter_messages=None,
@@ -117,7 +124,7 @@ def agent(
     link_persona(db_session, persona.id, mcp.id)
     link_persona(db_session, persona.id, api.id)
     try:
-        yield Agent(persona, mcp.id, api.id), user
+        yield Agent(persona, mcp.id, server.id, api.id, api.name), user
     finally:
         delete_integrations(db_session, ids)
 
@@ -138,7 +145,10 @@ def _orders_response(
         response = requests.Response()
         response.status_code = 200
         response.headers["Content-Type"] = "application/json"
-        response._content = json.dumps({"orders": ["A-1"]}).encode()
+        response.raw = urllib3.HTTPResponse(
+            body=BytesIO(json.dumps({"orders": ["A-1"]}).encode()),
+            preload_content=False,
+        )
         return response
 
     return respond
@@ -149,12 +159,18 @@ def test_a_chat_calls_an_mcp_action(
     db_session: Session, agent: tuple[Agent, User], code_mode: bool
 ) -> None:
     integration_agent, user = agent
-    set_policy(db_session, integration_agent.mcp_id, "hello", ALLOW)
+    set_policy(
+        db_session,
+        integration_agent.mcp_id,
+        "hello",
+        ALLOW,
+    )
     chat = _chat(db_session, integration_agent, user)
     first = (
         code_step(
+            OPENAI_CODE_MODE,
             "call",
-            f"r = await tools.{integration_agent.hello}(name='alpha')\nprint(r['result'])\n",
+            f"r = await tools.{integration_agent.hello}(name='alpha')\nprint(r['structuredContent']['result'])\n",
         )
         if code_mode
         else tool_step(integration_agent.hello, "call", {"name": "alpha"})
@@ -175,8 +191,10 @@ def test_a_chat_calls_an_openapi_action(
     chat = _chat(db_session, integration_agent, user)
     first = (
         code_step(
+            OPENAI_CODE_MODE,
             "call",
-            f"r = await tools.{integration_agent.list_orders}()\nprint(r)\n",
+            # A program calls the tool by its Python name.
+            f"r = await tools.{integration_agent.list_orders.replace('-', '_')}()\nprint(r)\n",
         )
         if code_mode
         else tool_step(integration_agent.list_orders, "call", {})
@@ -185,7 +203,7 @@ def test_a_chat_calls_an_openapi_action(
     sent: list[dict[str, str]] = []
 
     with patch(
-        "onyx.tools.tool_implementations.custom.custom_tool.ssrf_safe_request",
+        "onyx.tools.tool_implementations.http_request.ssrf_safe_request",
         side_effect=_orders_response(sent),
     ):
         parts = send(chat.id, user, llm, "List orders.", code_mode=code_mode)
@@ -203,6 +221,7 @@ def test_an_ask_action_in_a_program_opens_one_request(
     llm = ChatLLM(
         [
             code_step(
+                OPENAI_CODE_MODE,
                 "call",
                 f"r = await tools.{integration_agent.hello}(name='alpha')\nprint(r)\n",
             )
@@ -223,7 +242,10 @@ def test_an_ask_action_in_a_program_opens_one_request(
             select(ApprovalRequest).where(ApprovalRequest.chat_session_id == chat.id)
         )
     )
-    assert [(row.integration_id, row.action_id) for row in rows] == [
-        (integration_agent.mcp_id, "hello")
+    assert [(row.integration_id, row.integration_action_id) for row in rows] == [
+        (
+            integration_agent.mcp_id,
+            stored_action_id(db_session, integration_agent.mcp_id, "hello"),
+        )
     ]
     assert rows[0].gated_app_id is None

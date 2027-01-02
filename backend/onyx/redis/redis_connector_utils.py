@@ -29,7 +29,6 @@ def _get_deletion_status(
         fence = redis_connector.delete.payload
         fenced = fence is not None
     except (UnicodeDecodeError, ValidationError):
-        # The fence is up but unreadable: the deletion runs, its start is unknown.
         fence = None
         fenced = True
     if fenced:

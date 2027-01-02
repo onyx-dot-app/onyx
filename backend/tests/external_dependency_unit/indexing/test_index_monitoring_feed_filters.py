@@ -137,7 +137,6 @@ def test_fleet_feed_lists_and_counts_only_the_named_pairs(
     assert narrowed.status_counts[CCPairRunStatusGroup.FAILED] == 2
     assert narrowed.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 0
 
-    # No pair filter means every readable pair.
     everything = _fleet(db_session, admin, mark)
     assert everything.total_items == 4
 

@@ -6,7 +6,6 @@ import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { DocumentSetCreationForm } from "../DocumentSetCreationForm";
 import { useConnectorStatus } from "@/lib/hooks";
-import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { refreshDocumentSets } from "../hooks";
 import CardSection from "@/components/admin/CardSection";
@@ -19,19 +18,10 @@ function Main() {
   const navigation = useNavigation();
   const { vectorDbEnabled } = useSettings();
 
-  const {
-    data: ccPairs,
-    isLoading: isCCPairsLoading,
-    error: ccPairsError,
-  } = useConnectorStatus(30000, vectorDbEnabled);
-
-  if (vectorDbEnabled && isCCPairsLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <PageLoader />
-      </div>
-    );
-  }
+  const { data: ccPairs, error: ccPairsError } = useConnectorStatus(
+    30000,
+    vectorDbEnabled
+  );
 
   if (vectorDbEnabled && (ccPairsError || !ccPairs)) {
     return (
@@ -60,8 +50,13 @@ function Main() {
 export default function Page() {
   const t = useTranslations("admin.documents");
 
+  const { vectorDbEnabled } = useSettings();
+  const { isLoading: isCCPairsLoading } = useConnectorStatus(
+    30000,
+    vectorDbEnabled
+  );
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={vectorDbEnabled && isCCPairsLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={t("sets.new.header.title")}

@@ -5,14 +5,13 @@ import { createElement } from "react";
 import type { ComponentType } from "react";
 import { render } from "@testing-library/react";
 import SvgSparkle from "@opal/icons/sparkle";
-import SvgClipboard from "@opal/icons/clipboard";
 import { BADGE_COLORS, badgeTextClass } from "@opal/components/badge/colors";
 import type { StatusColor } from "@opal/types";
 import { createRichInputTileNode } from "@/lib/richInputTile";
 
 // Guards the raw-DOM tiles against drift from their source of truth (the Opal
 // Badge + icons): the mirrored path must equal the real icon, and the fill/text
-// colors must come from the badge colours (blue for skill, gray for paste).
+// colors must come from the badge colours (blue for skill).
 
 function expectIconMirrors(tile: HTMLElement, realIcon: ComponentType) {
   const { container } = render(createElement(realIcon));
@@ -65,9 +64,9 @@ describe("skill mention tile stays in sync with the Opal Badge + sparkle icon", 
   });
 });
 
-describe("paste tile stays in sync with the Opal Badge + clipboard icon", () => {
-  function pasteTile() {
-    return createRichInputTileNode({
+describe("paste tile", () => {
+  it("is an empty host that React renders into", () => {
+    const tile = createRichInputTileNode({
       type: "paste",
       text: "some long pasted text",
       preview: "some long pasted…",
@@ -75,13 +74,8 @@ describe("paste tile stays in sync with the Opal Badge + clipboard icon", () => 
       label: "Pasted text",
       removeLabel: "Remove pasted text",
     });
-  }
-
-  it("mirrors the real SvgClipboard path + stroke-linecap", () => {
-    expectIconMirrors(pasteTile(), SvgClipboard);
-  });
-
-  it("sources fill + text colors from BADGE_COLORS.gray", () => {
-    expectColorsFromTag(pasteTile(), "default");
+    expect(tile.childNodes).toHaveLength(0);
+    expect(tile.getAttribute("data-text")).toBe("some long pasted text");
+    expect(tile.getAttribute("contenteditable")).toBe("false");
   });
 });

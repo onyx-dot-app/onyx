@@ -45,7 +45,6 @@ def test_ceiling_sums_distinct_guards_once_plus_instantiation_slack(
     ]
     monkeypatch.setattr(runner, "get_capability_checks", lambda _source: checks)
 
-    # Under test.
     ceiling = runner.capability_check_run_ceiling_seconds(DocumentSource.SLACK)
     lease = runner.capability_check_run_lease(DocumentSource.SLACK)
 

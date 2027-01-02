@@ -86,7 +86,6 @@ def _zoom_documents(meeting_id: str) -> list[Document]:
     client.get_past_meeting_details.return_value = past_meeting_details(
         topic="Weekly Sync"
     )
-    # Shared under a domain rule, with viewers who had to register to watch.
     rule = domain_rule(domains="example.com")
     with_recording_access(
         client,
@@ -142,6 +141,5 @@ class TestZoomAccessListReachesPostgres:
             "owner@example.com",
             "approved@example.com",
         }
-        # Prefixed with the source, the way the group sync will prefix its rows.
         assert list(row.external_user_group_ids or []) == ["zoom_domain:example.com"]
         assert row.is_public is False

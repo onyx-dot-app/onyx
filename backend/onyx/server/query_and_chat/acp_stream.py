@@ -1,8 +1,7 @@
 """Chat's v2 wire: the v1 packet stream as ACP updates.
 
 A client that sends ``protocol_version=2`` gets each streamed object as an
-ACP-shaped update instead of a v1 packet, the shape Craft already sends (see
-``server/features/build/sandbox/opencode/serve_client.py``):
+ACP-shaped update instead of a v1 packet:
 
 - Answer text is an ``agent_message_chunk``; reasoning is an
   ``agent_thought_chunk``.
@@ -26,10 +25,12 @@ from collections.abc import Iterator
 from typing import Any
 
 from onyx.chat.renderer import CODE_ARGUMENT_TOOLS
+from onyx.tools.tool_implementations.images.image_generation_tool import (
+    ImageGenerationTool,
+)
 
 ONYX_CHAT_WIRE_VERSION = 2
 
-# A tool's start packet: its ACP kind and title.
 _TOOL_STARTS: dict[str, tuple[str, str]] = {
     "search_tool_start": ("search", "Searching"),
     "open_url_start": ("fetch", "Reading"),
@@ -57,6 +58,9 @@ _PRE_STARTS: dict[str, tuple[str, str]] = {
     "file_tool_progress": ("edit", "Editing files"),
 }
 _CODE_ARGUMENTS = ("execute", "Writing code")
+_ARGUMENT_STARTS: dict[str, tuple[str, str]] = {
+    ImageGenerationTool.NAME: _TOOL_STARTS["image_generation_start"],
+}
 
 _MESSAGE_TYPES = {"message_start", "message_delta"}
 _REASONING_TYPES = {"reasoning_start", "reasoning_delta", "reasoning_done"}
@@ -80,6 +84,12 @@ def _reports_failure(packet_type: str, packet: dict[str, Any]) -> bool:
         return True
     if packet_type == "code_mode_delta":
         return packet.get("status") == "failed" or bool(packet.get("error"))
+    if packet_type == "postgres_tool_documents":
+        # An empty error is a failure whose text is withheld.
+        return packet.get("error") is not None
+    if packet_type == "python_tool_delta":
+        exit_code = packet.get("exit_code")
+        return type(exit_code) is int and exit_code != 0
     if packet_type in (
         "exec_end",
         "apply_patch_end",
@@ -95,7 +105,6 @@ class ChatAcpTranslator:
     updates. Holds the open tool calls, keyed by their placement."""
 
     def __init__(self) -> None:
-        # Open tool calls: id -> whether an error arrived for it.
         self._open: dict[str, bool] = {}
 
     def translate(self, obj: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -125,11 +134,8 @@ class ChatAcpTranslator:
             return
 
         if packet_type == "stop":
-            # The stream's end, whatever its placement: close the calls still
-            # open, then report the stop.
             stop_reason = packet.get("stop_reason")
             cancelled = stop_reason == "user_cancelled"
-            # A user stop or a deadline interrupted the calls still open.
             yield from self._close_open(
                 failed=cancelled or stop_reason == "timed_out", cancelled=cancelled
             )
@@ -139,11 +145,15 @@ class ChatAcpTranslator:
         call_id = _call_id(placement)
         opening = _TOOL_STARTS.get(packet_type) or _PRE_STARTS.get(packet_type)
         if call_id not in self._open and opening is not None:
+            tool_type = (
+                packet.get("tool_type")
+                if packet_type == "tool_call_argument_delta"
+                else None
+            )
             kind, title = (
                 _CODE_ARGUMENTS
-                if packet_type == "tool_call_argument_delta"
-                and packet.get("tool_type") in CODE_ARGUMENT_TOOLS
-                else opening
+                if tool_type in CODE_ARGUMENT_TOOLS
+                else _ARGUMENT_STARTS.get(str(tool_type), opening)
             )
             self._open[call_id] = False
             yield {
@@ -165,7 +175,6 @@ class ChatAcpTranslator:
                 "_meta": _onyx_meta(packet=packet, placement=placement),
             }
             if packet_type in _TOOL_STARTS:
-                # The start of a call that a pre-start packet opened.
                 update["kind"], update["title"] = _TOOL_STARTS[packet_type]
             if packet_type == "section_end":
                 failed = self._open.pop(call_id)
@@ -173,7 +182,6 @@ class ChatAcpTranslator:
             yield update
             return
 
-        # A packet outside any tool call (stop, a top-level error, citations).
         yield self._notice(obj, packet_type)
 
     def _close_open(

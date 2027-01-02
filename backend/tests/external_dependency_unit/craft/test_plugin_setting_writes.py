@@ -7,18 +7,12 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
-from onyx.db.external_app import (
-    delete_external_app__no_commit,
-)
 from onyx.db.models import (
     Plugin,
-    Plugin__UserGroup,
     User,
-    UserPluginPreference,
 )
 from onyx.db.plugin import (
     PluginAccessChange,
@@ -32,7 +26,7 @@ from onyx.db.plugin import (
     lock_plugin,
     set_plugin_preferences__no_commit,
 )
-from onyx.db.plugin_access import load_user_plugin_states, order_skill_names
+from onyx.db.plugin_access import load_user_plugin_states
 from onyx.db.skill import (
     delete_skill_for_user__no_commit,
     set_skill_enabled_for_user,
@@ -41,9 +35,9 @@ from onyx.db.skill import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.models import PluginSkillContent, PluginVersionContent
+from onyx.skills.naming import name_custom_skills
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
-    make_external_app,
     make_group,
     make_skill,
     make_user,
@@ -137,7 +131,6 @@ def test_one_name_in_two_marketplaces(
         )
     )
     assert [plugin.name for plugin in plugins] == [name, name, name]
-    # A second one in the same marketplace takes the next free name.
     assert (
         _create(
             db_session,
@@ -149,13 +142,26 @@ def test_one_name_in_two_marketplaces(
     )
 
 
+def test_a_free_name_never_ends_its_base_with_a_hyphen(
+    db_session: Session,
+    test_user: User,  # noqa: ARG001
+) -> None:
+    """A cut base that ends with "-" loses it, so the free name has no "--"."""
+    user = make_user(db_session, standard_account=True)
+    uploads_id = get_or_create_user_uploads__no_commit(user.id, db_session)
+    name = f"{uuid4().hex[:8]}{'a' * 53}-bc"
+    _create(db_session, uploads_id, name, user.id)
+
+    assert free_plugin_name(uploads_id, name, db_session) == f"{name[:61]}-2"
+
+
 def test_a_version_with_a_new_skill_name(
     db_session: Session,
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A plugin version can add a skill whose name another plugin uses. The
-    write never compares a skill name with plugin.name; the name order keeps
-    one of the two for the user."""
+    write never compares a skill name with plugin.name, and both skills load
+    under their own names."""
     user = make_user(db_session, standard_account=True)
     uploads_id = get_or_create_user_uploads__no_commit(user.id, db_session)
     taken = f"deploy-{uuid4().hex[:8]}"
@@ -182,8 +188,12 @@ def test_a_version_with_a_new_skill_name(
     assert locked.name == plugin_name
     set_plugin_preferences__no_commit(user.id, [holder.id, plugin.id], True, db_session)
 
-    hidden = order_skill_names(load_user_plugin_states([user.id], db_session))
-    assert len(hidden & {holder.id, plugin.id}) == 1
+    names = name_custom_skills(load_user_plugin_states([user.id], db_session))
+    assert {
+        address.name
+        for (plugin_id, _), address in names.addresses.items()
+        if plugin_id in (holder.id, plugin.id)
+    } >= {taken, f"{plugin_name}:{taken}"}
 
 
 def test_toggle_and_auto_enable_read_the_group_setting(
@@ -191,8 +201,8 @@ def test_toggle_and_auto_enable_read_the_group_setting(
     test_user: User,  # noqa: ARG001
 ) -> None:
     """A group REQUIRED setting makes a skill required for its members, and a
-    new same-name upload is not turned on over it. The toggle refusal is
-    tested through the route (test_skill_setting_writes.py)."""
+    member's own skill with the same name still turns on. The toggle refusal
+    is tested through the route (test_skill_setting_writes.py)."""
     member = make_user(db_session, standard_account=True)
     group = make_group(db_session)
     add_user_to_group(db_session, member, group)
@@ -213,11 +223,11 @@ def test_toggle_and_auto_enable_read_the_group_setting(
         required.id
     ].required
     upload = make_skill(db_session, name=name, author_user_id=member.id)
-    with pytest.raises(OnyxError) as exc_info:
-        set_skill_enabled_for_user(
-            skill_id=upload.id, enabled=True, user=member, db_session=db_session
-        )
-    assert exc_info.value.error_code == OnyxErrorCode.SKILL_NAME_CONFLICT
+    set_skill_enabled_for_user(
+        skill_id=upload.id, enabled=True, user=member, db_session=db_session
+    )
+    states = skill_user_states(member, [required.id, upload.id], db_session)
+    assert states[required.id].enabled and states[upload.id].enabled
 
 
 def test_only_a_global_manager_deletes_a_group_required_skill(
@@ -268,47 +278,6 @@ def test_only_a_global_manager_deletes_a_group_required_skill(
         with pytest.raises(OnyxError) as exc_info:
             delete_skill_for_user__no_commit(skill, owner, db_session)
         assert exc_info.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
-
-
-def test_external_app_delete(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    """The app has no link to the skill: a delete keeps the plugin's company
-    setting, group settings and every choice."""
-    user = make_user(db_session, standard_account=True)
-    other = make_user(db_session, standard_account=True)
-    group = make_group(db_session)
-    skill = make_skill(db_session, is_public=True)
-    app = make_external_app(
-        db_session, skill=skill, auth_template={"Authorization": "Bearer {token}"}
-    )
-    db_session.execute(
-        update(Plugin)
-        .where(Plugin.id == skill.id)
-        .values(installation_policy=PluginInstallationPolicy.REQUIRED)
-    )
-    share_plugin_with_group(
-        db_session, skill.id, group.id, None, PluginInstallationPolicy.DEFAULT
-    )
-    set_plugin_preferences__no_commit(user.id, [skill.id], True, db_session)
-    set_plugin_preferences__no_commit(other.id, [skill.id], False, db_session)
-
-    delete_external_app__no_commit(db_session, app.id)
-    db_session.expire_all()
-    plugin = db_session.get(Plugin, skill.id)
-    assert (
-        plugin is not None
-        and plugin.installation_policy == PluginInstallationPolicy.REQUIRED
-    )
-    group_setting = db_session.scalar(
-        select(Plugin__UserGroup.installation_policy).where(
-            Plugin__UserGroup.plugin_id == skill.id
-        )
-    )
-    assert group_setting == PluginInstallationPolicy.DEFAULT
-    assert db_session.get(UserPluginPreference, (user.id, skill.id)) is not None
-    assert db_session.get(UserPluginPreference, (other.id, skill.id)) is not None
 
 
 def test_two_same_name_skills_can_both_install_automatically(

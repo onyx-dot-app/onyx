@@ -1,81 +1,82 @@
 import re
-from collections.abc import Sequence
-from urllib.parse import unquote
+from collections.abc import Collection, Mapping, Sequence
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from mitmproxy import http
 from sqlalchemy.orm import Session
 
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    ActionPolicy,
-    ExternalAppType,
+    ApiAppType,
     IntegrationActionPolicyValue,
     IntegrationActionSource,
 )
 from onyx.db.integration import (
-    get_external_app_for_integration,
+    get_api_app_for_integration,
     get_integration_by_id,
-    get_openapi_tool_for_integration,
-    integration_action_from_spec,
     list_integration_actions,
+    list_unwritten_api_integration_ids,
     lock_integration__no_commit,
     replace_integration_actions__no_commit,
 )
-from onyx.db.models import ExternalApp, Integration, IntegrationAction
-from onyx.db.models import Tool as ToolModel
+from onyx.db.integration_access import is_member_private
+from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.matching.engine import (
-    WHOLE_DOMAIN_ACTION_TYPE,
-    recognize_actions,
-    url_matches_patterns,
-)
-from onyx.external_apps.matching.request import ProxiedRequest
-from onyx.external_apps.providers.registry import get_endpoint_catalog
 from onyx.integrations.kinds.base import IntegrationKindHandler
+from onyx.integrations.kinds.graphql_parsing import (
+    document_invocations,
+    request_queries,
+)
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
     ApiConfig,
     ApiShape,
     IntegrationActionSpec,
     MatchedIntegrationAction,
     RequestMatch,
 )
+from onyx.integrations.policy import stored_default_policy
+from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
     CraftMCPTarget,
     IntegrationMatchTarget,
     match_request,
     normalized_request_path,
 )
-from onyx.server.features.mcp.models import merge_mcp_headers
 from onyx.tools.interface import Tool
 from onyx.tools.models import DynamicSchemaInfo
-from onyx.tools.tool_implementations.custom.custom_tool import (
-    build_custom_tools_from_openapi_schema_and_headers,
+from onyx.tools.tool_implementations.api_app.graphql_tool import (
+    GraphQLTool,
+    graphql_action_description,
+    graphql_action_parameters,
+    graphql_root_fields,
+    parse_graphql_schema,
 )
-from onyx.tools.tool_implementations.custom.openapi_parsing import (
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     MethodSpec,
     openapi_to_method_specs,
     openapi_to_url,
+    parse_openapi_document,
 )
-from onyx.utils.headers import header_dict_to_header_list
+from onyx.tools.tool_implementations.api_app.rest_tool import (
+    build_rest_tools,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-CATALOG_POLICY_VALUES: dict[ActionPolicy, IntegrationActionPolicyValue] = {
-    ActionPolicy.ALWAYS: IntegrationActionPolicyValue.ALLOW,
-    ActionPolicy.ASK: IntegrationActionPolicyValue.ASK,
-    ActionPolicy.DENY: IntegrationActionPolicyValue.BLOCKED,
-}
 
 
 def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
     """One OpenAPI operation as an action: GET runs, each other method asks."""
     is_get = method_spec.method.upper() == "GET"
+    input_schema = method_spec.to_tool_definition().parameters
+    required = method_spec.required_argument_names()
     return IntegrationActionSpec(
         key=method_spec.raw_name,
         source=IntegrationActionSource.OPENAPI,
-        display_name=method_spec.spec.get("summary") or method_spec.raw_name,
+        display_name=method_spec.display_name,
         description=method_spec.summary,
         read_only=is_get,
         default_policy=(
@@ -83,10 +84,44 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
             if is_get
             else IntegrationActionPolicyValue.ASK
         ),
-        input_schema=method_spec.to_tool_definition().parameters,
+        input_schema={**input_schema, "required": required}
+        if required
+        else input_schema,
         http_method=method_spec.method.upper(),
         path_template=method_spec.path,
     )
+
+
+def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:
+    """One action per root field: a query runs, a mutation asks."""
+    try:
+        schema = parse_graphql_schema(sdl)
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    fields = graphql_root_fields(schema)
+    parameters = graphql_action_parameters(schema)
+    if not fields:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The GraphQL schema has no query or mutation fields.",
+        )
+    return [
+        IntegrationActionSpec(
+            key=key,
+            source=IntegrationActionSource.GRAPHQL,
+            display_name=key.split(".", 1)[1],
+            description=graphql_action_description(key, field),
+            read_only=key.startswith("query."),
+            default_policy=(
+                IntegrationActionPolicyValue.ALLOW
+                if key.startswith("query.")
+                else IntegrationActionPolicyValue.ASK
+            ),
+            input_schema=parameters[key],
+            http_method="POST",
+        )
+        for key, field in fields
+    ]
 
 
 _PATH_PARAMETER = re.compile(r"\{[^{}/]+\}")
@@ -128,113 +163,113 @@ def _openapi_path_matches(template: str, path: str) -> bool:
     )
 
 
-def _whole_domain_action(
-    integration_id: int, description: str
+_API_SOURCES = (
+    IntegrationActionSource.OPENAPI,
+    IntegrationActionSource.GRAPHQL,
+    IntegrationActionSource.EXTERNAL_APP,
+)
+
+
+def _matched_action(
+    integration_id: int, action: IntegrationAction
 ) -> MatchedIntegrationAction:
     return MatchedIntegrationAction(
         integration_id=integration_id,
-        action_key=WHOLE_DOMAIN_ACTION_TYPE,
-        display_name="Perform action",
+        action_key=action.key,
+        display_name=action.display_name,
+        description=action.description or "",
+        default_policy=stored_default_policy(action),
+        action_id=action.id,
+    )
+
+
+def _other_request_action(
+    integration_id: int,
+    description: str,
+    actions: Mapping[str, IntegrationAction],
+) -> MatchedIntegrationAction:
+    stored = actions.get(OTHER_REQUEST_ACTION_KEY)
+    return MatchedIntegrationAction(
+        integration_id=integration_id,
+        action_key=OTHER_REQUEST_ACTION_KEY,
+        display_name="Any other request",
         description=description,
         default_policy=IntegrationActionPolicyValue.ASK,
+        action_id=stored.id if stored is not None else None,
     )
 
 
 class ApiKindHandler(IntegrationKindHandler):
-    """An HTTP API. The kind row decides the shape: an OpenAPI ``tool`` row
-    (each operation is an action), an ``external_app`` with a preset (the
-    catalog of the preset gives the actions), or a CUSTOM ``external_app``
-    (one action for all of its URLs)."""
-
-    def _openapi_config(
-        self, integration: Integration, db_session: Session
-    ) -> ApiConfig | None:
-        if integration.tool_id is None:
-            return None
-        tool = get_openapi_tool_for_integration(integration.id, db_session)
-        return self.openapi_config_from_tool(tool) if tool is not None else None
+    """An HTTP API. The ``api_app`` row decides the shape: REST (each OpenAPI
+    operation is an action) or GraphQL (each query or mutation root field is
+    an action)."""
 
     @staticmethod
-    def openapi_config_from_tool(tool: ToolModel) -> ApiConfig | None:
-        if tool.openapi_schema is None:
+    def config_from_api_app(app: ApiApp) -> ApiConfig | None:
+        if app.api_type is ApiAppType.GRAPHQL and app.graphql_schema is not None:
+            return ApiConfig(
+                shape=ApiShape.GRAPHQL,
+                base_url=app.base_url,
+                graphql_schema=app.graphql_schema,
+            )
+        if app.api_type is not ApiAppType.REST or app.openapi_document is None:
             return None
         try:
-            base_url: str | None = openapi_to_url(tool.openapi_schema)
+            spec = parse_openapi_document(app.openapi_document)
+        except ValueError as e:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        try:
+            base_url: str | None = openapi_to_url(spec)
         except ValueError:
             # A spec with no single server URL matches no request; it must not
             # break the readers that only need the shape.
             base_url = None
         return ApiConfig(
             shape=ApiShape.OPENAPI,
-            tool_id=tool.id,
-            openapi_spec=tool.openapi_schema,
+            openapi_spec=spec,
             base_url=base_url,
         )
 
     def load_config(self, integration: Integration, db_session: Session) -> ApiConfig:
-        config = self._openapi_config(integration, db_session)
-        if config is not None:
-            return config
-        app = self._external_app(integration, db_session)
-        return ApiConfig(
-            shape=(
-                ApiShape.CUSTOM
-                if app.app_type == ExternalAppType.CUSTOM
-                else ApiShape.PRESET
-            ),
-            app_type=app.app_type,
+        app = (
+            get_api_app_for_integration(integration.id, db_session)
+            if integration.api_app_id is not None
+            else None
         )
-
-    def _external_app(
-        self, integration: Integration, db_session: Session
-    ) -> ExternalApp:
-        app = get_external_app_for_integration(integration.id, db_session)
-        if app is None:
+        config = self.config_from_api_app(app) if app is not None else None
+        if config is None:
             raise OnyxError(
                 OnyxErrorCode.NOT_FOUND,
                 f"Integration {integration.id} has no API settings.",
             )
-        return app
-
-    def _method_specs(self, config: ApiConfig) -> list[MethodSpec]:
-        if config.openapi_spec is None:
-            return []
-        try:
-            return openapi_to_method_specs(config.openapi_spec)
-        except ValueError as e:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        return config
 
     def discover_actions(
         self, integration: Integration, db_session: Session
     ) -> list[IntegrationActionSpec]:
-        """Makes no network call."""
+        """Makes no network call. Each shape has the other-request action, so
+        policies and approvals of a request that matches no other action
+        point at a stored row."""
         config = self.load_config(integration, db_session)
-        if config.shape is ApiShape.OPENAPI:
-            return [openapi_action_spec(spec) for spec in self._method_specs(config)]
-        if config.shape is ApiShape.CUSTOM:
-            return [
-                IntegrationActionSpec(
-                    key=WHOLE_DOMAIN_ACTION_TYPE,
-                    source=IntegrationActionSource.EXTERNAL_APP,
-                    display_name=integration.name,
-                    description=f"Any request to {integration.name}.",
-                    read_only=None,
-                    default_policy=IntegrationActionPolicyValue.ASK,
-                )
-            ]
-        if config.app_type is None:
-            return []
-        return [
-            IntegrationActionSpec(
-                key=endpoint.id.value,
-                source=IntegrationActionSource.EXTERNAL_APP,
-                display_name=endpoint.normalised_name,
-                description=endpoint.description,
-                read_only=endpoint.default_policy is ActionPolicy.ALWAYS,
-                default_policy=CATALOG_POLICY_VALUES[endpoint.default_policy],
-            )
-            for endpoint in get_endpoint_catalog(config.app_type)
-        ]
+        other_requests = IntegrationActionSpec(
+            key=OTHER_REQUEST_ACTION_KEY,
+            source=IntegrationActionSource.EXTERNAL_APP,
+            display_name="Any other request",
+            description=f"A request to {integration.name} that is no other action.",
+            read_only=None,
+            default_policy=IntegrationActionPolicyValue.ASK,
+        )
+        if config.shape is ApiShape.OPENAPI and config.openapi_spec is not None:
+            try:
+                return [
+                    openapi_action_spec(spec)
+                    for spec in openapi_to_method_specs(config.openapi_spec)
+                ] + [other_requests]
+            except ValueError as e:
+                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+        if config.graphql_schema is not None:
+            return graphql_action_specs(config.graphql_schema) + [other_requests]
+        return [other_requests]
 
     def build_chat_tools(
         self,
@@ -243,8 +278,8 @@ class ApiKindHandler(IntegrationKindHandler):
         ctx: ChatToolContext,
         db_session: Session,
     ) -> list[Tool]:
-        """OpenAPI only. A preset or custom app has no chat tools in release N:
-        only Craft uses it."""
+        """An OpenAPI tool for each operation, or a GraphQL tool for each root
+        field."""
         if not actions:
             return []
         config = (
@@ -252,33 +287,56 @@ class ApiKindHandler(IntegrationKindHandler):
             if isinstance(ctx.config, ApiConfig)
             else self.load_config(integration, db_session)
         )
+        member_private = is_member_private(integration, db_session)
         if (
-            config.shape is not ApiShape.OPENAPI
-            or config.tool_id is None
-            or config.openapi_spec is None
+            config.shape is ApiShape.GRAPHQL
+            and config.graphql_schema is not None
+            and config.base_url is not None
         ):
+            schema = parse_graphql_schema(config.graphql_schema)
+            fields = dict(graphql_root_fields(schema))
+            parameters = graphql_action_parameters(schema)
+            return [
+                GraphQLTool(
+                    integration_id=integration.id,
+                    action_id=action.id,
+                    integration_name=integration.name,
+                    action_key=action.key,
+                    schema=schema,
+                    field=fields[action.key],
+                    parameters=parameters[action.key],
+                    endpoint_url=config.base_url,
+                    headers=ctx.additional_headers,
+                    approval=ctx.approval_for(action.id),
+                    credentials=ctx.credentials,
+                    acting_user_id=ctx.user_id,
+                    member_private=member_private,
+                    namespace_description=integration.description,
+                )
+                for action in actions
+                if action.key in fields
+            ]
+        if config.shape is not ApiShape.OPENAPI or config.openapi_spec is None:
             return []
-        keys = {action.key for action in actions}
-        tools = build_custom_tools_from_openapi_schema_and_headers(
-            integration_id=integration.id,
-            openapi_schema=config.openapi_spec,
-            # The credential wins over a request header of the same name.
-            custom_headers=header_dict_to_header_list(
-                merge_mcp_headers(ctx.additional_headers, ctx.credentials.headers)
-            ),
-            dynamic_schema_info=DynamicSchemaInfo(
-                chat_session_id=ctx.chat_session_id,
-                message_id=ctx.message_id,
-                user_id=ctx.user_id,
-                user_email=ctx.user_email,
-            ),
-            approval_for=ctx.approval_for,
-        )
         return [
-            tool
-            for tool in tools
-            if tool.integration_action is not None
-            and tool.integration_action.action in keys
+            *build_rest_tools(
+                integration_id=integration.id,
+                action_ids={action.key: action.id for action in actions},
+                integration_name=integration.name,
+                openapi_schema=config.openapi_spec,
+                headers=ctx.additional_headers,
+                dynamic_schema_info=DynamicSchemaInfo(
+                    chat_session_id=ctx.chat_session_id,
+                    message_id=ctx.message_id,
+                    user_id=ctx.user_id,
+                    user_email=ctx.user_email,
+                ),
+                approval_for=ctx.approval_for,
+                credentials=ctx.credentials,
+                acting_user_id=ctx.user_id,
+                member_private=member_private,
+                namespace_description=integration.description,
+            )
         ]
 
     def match_request(
@@ -290,29 +348,14 @@ class ApiKindHandler(IntegrationKindHandler):
     ) -> RequestMatch | None:
         if request.url is None:
             return None
-        if target.endpoint is not None:
-            return self._match_openapi(
-                integration.id, target.endpoint, request.method, request.url, db_session
+        if target.endpoint is not None and target.graphql:
+            return self._match_graphql(
+                integration.id, target.endpoint, request.url, request, db_session
             )
-        if target.app_type is None or not url_matches_patterns(
-            request.url, target.url_regexes
-        ):
+        if target.endpoint is None:
             return None
-        matched = recognize_actions(
-            target.app_type,
-            request.model_copy(update={"path": request.path.split("?", 1)[0]}),
-        )
-        return RequestMatch(
-            actions=[
-                MatchedIntegrationAction(
-                    integration_id=integration.id,
-                    action_key=action.action_type,
-                    display_name=action.display_name,
-                    description=action.description,
-                    default_policy=CATALOG_POLICY_VALUES[action.policy],
-                )
-                for action in matched
-            ]
+        return self._match_openapi(
+            integration.id, target.endpoint, request.method, request.url, db_session
         )
 
     def _match_openapi(
@@ -332,9 +375,13 @@ class ApiKindHandler(IntegrationKindHandler):
         path = normalized_request_path(proxied.path or "")
         relative_path = path[len(target.path_prefix) :] or "/"
         method = method.upper()
+        actions = {
+            action.key: action
+            for action in list_integration_actions(integration_id, db_session)
+        }
         path_matches = [
             (action, action.path_template)
-            for action in api_integration_actions(integration_id, db_session)
+            for action in actions.values()
             if action.path_template is not None
             and _openapi_path_matches(action.path_template, relative_path)
         ]
@@ -349,64 +396,98 @@ class ApiKindHandler(IntegrationKindHandler):
             for action, template in path_matches
             if _literal_length(template) == longest and action.http_method == method
         ]
-        matched = [
-            MatchedIntegrationAction(
-                integration_id=integration_id,
-                action_key=action.key,
-                display_name=action.display_name,
-                description=action.description or "",
-                default_policy=action.default_policy
-                or IntegrationActionPolicyValue.ASK,
-            )
-            for action in winners
-        ]
+        matched = [_matched_action(integration_id, action) for action in winners]
         return RequestMatch(
             actions=matched
-            or [_whole_domain_action(integration_id, f"{method} {path}")],
+            or [_other_request_action(integration_id, f"{method} {path}", actions)],
             path_prefix_length=len(target.path_prefix),
         )
+
+    def _match_graphql(
+        self,
+        integration_id: int,
+        target: CraftMCPTarget,
+        url: str,
+        request: ProxiedRequest,
+        db_session: Session,
+    ) -> RequestMatch | None:
+        """A request to the endpoint URL calls the action of each root field
+        in its body and in the ``query`` of its URL (the GET form). A request
+        with no root field, with a document that names none, or with a root
+        field that is no action, also calls the other-request action, which asks. A request to another path under the
+        endpoint is no match."""
+        proxied = http.Request.make(request.method, url)
+        if match_request((target,), proxied) is None or normalized_request_path(
+            proxied.path or ""
+        ) != (target.path_prefix or "/"):
+            return None
+        actions = {
+            action.key: action
+            for action in list_integration_actions(integration_id, db_session)
+        }
+        documents = document_invocations(
+            [
+                *request_queries(request.body),
+                *parse_qs(urlsplit(url).query).get("query", []),
+            ]
+        )
+        invoked = {
+            f"{operation}.{field}"
+            for invocations in documents
+            for operation, field in invocations
+        }
+        matched = [
+            _matched_action(integration_id, actions[key])
+            for key in sorted(invoked)
+            if key in actions
+        ]
+        # A document that names no root field could run any operation.
+        if not invoked or not all(documents) or len(matched) < len(invoked):
+            matched.append(
+                _other_request_action(
+                    integration_id,
+                    f"{request.method.upper()} {request.path}",
+                    actions,
+                )
+            )
+        return RequestMatch(actions=matched, path_prefix_length=len(target.path_prefix))
 
 
 def sync_integration_actions__no_commit(
     integration: Integration, db_session: Session
 ) -> None:
-    """A stored source that the kind no longer finds loses its rows. The kind
+    """Write the actions that the stored settings give. The settings give the
+    whole list, so a stored action that they leave out goes. The kind
     settings are read under the integration lock, so a sync that started
     earlier cannot write an older action list over a newer one."""
     lock_integration__no_commit(integration.id, db_session)
-    specs = ApiKindHandler().discover_actions(integration, db_session)
-    stored_sources = {
-        action.source for action in list_integration_actions(integration.id, db_session)
-    }
-    for source in sorted(stored_sources | {spec.source for spec in specs}):
-        replace_integration_actions__no_commit(
-            integration.id,
-            source,
-            [spec for spec in specs if spec.source == source],
-            db_session,
-        )
+    replace_integration_actions__no_commit(
+        integration.id,
+        _API_SOURCES,
+        ApiKindHandler().discover_actions(integration, db_session),
+        db_session,
+        authoritative=True,
+    )
 
 
-def api_integration_actions(
-    integration_id: int, db_session: Session
-) -> list[IntegrationAction]:
-    """The stored actions. The migration of the integration tables writes no
-    API actions: with no stored rows, the actions come from the settings and
-    stay unsaved, so a read path never writes. An admin save of the actions,
-    an edit or a refresh writes them."""
-    stored = list_integration_actions(integration_id, db_session)
-    if stored:
-        return stored
-    integration = get_integration_by_id(integration_id, db_session)
-    if integration is None:
-        return []
-    try:
-        specs = ApiKindHandler().discover_actions(integration, db_session)
-    except OnyxError as error:
-        logger.warning(
-            "Integration %s: the API settings give no actions: %s",
-            integration_id,
-            error.detail,
-        )
-        return []
-    return [integration_action_from_spec(integration_id, spec) for spec in specs]
+def write_unwritten_api_actions(integration_ids: Collection[int] | None = None) -> None:
+    """Write the actions of each API integration (of ``integration_ids`` when
+    given) that has no available action, from its stored settings, with no
+    network call. Each integration commits in its own session, so a bad spec
+    does not stop the others. A periodic task calls it for every integration,
+    and a request that needs the ids of named actions calls it for those."""
+    with get_session_with_current_tenant() as db_session:
+        unwritten = list_unwritten_api_integration_ids(db_session, integration_ids)
+    for integration_id in unwritten:
+        try:
+            with get_session_with_current_tenant() as db_session:
+                integration = get_integration_by_id(integration_id, db_session)
+                if integration is None:
+                    continue
+                sync_integration_actions__no_commit(integration, db_session)
+                db_session.commit()
+        except Exception:
+            logger.exception(
+                "Integration %s: could not write the actions from the settings",
+                integration_id,
+            )

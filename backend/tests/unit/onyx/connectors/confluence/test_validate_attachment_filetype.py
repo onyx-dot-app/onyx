@@ -6,11 +6,8 @@ from onyx.connectors.confluence.utils import validate_attachment_filetype
 @pytest.mark.parametrize(
     ("title", "media_type", "expected"),
     [
-        # A supported image media type wins over the title.
         ("diagram", "image/png", True),
-        # An image media type that Onyx does not read wins over the title.
         ("anim.png", "image/gif", False),
-        # Any other media type: the title extension decides.
         ("report.pdf", "application/pdf", True),
         ("photo.jpg", "application/octet-stream", True),
         ("archive.zip", "application/zip", False),

@@ -1,8 +1,8 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
 
-/** The Integrations menu of the chat tools popover: the agent's
- * integrations. */
+/** The Integrations view of the chat tools menu: the agent's
+ * integrations. It takes the place of the menu's first list. */
 export class ChatIntegrationsPopover {
   readonly page: Page;
   readonly toggle: Locator;
@@ -12,13 +12,13 @@ export class ChatIntegrationsPopover {
   constructor(page: Page) {
     this.page = page;
     this.actions = new ToolsPopover(page);
-    this.toggle = page.getByRole("button", {
+    this.toggle = page.getByRole("menuitem", {
       name: "Integrations",
       exact: true,
     });
-    this.popover = page.getByRole("dialog").filter({
-      has: page.getByRole("searchbox", {
-        name: "Search integrations",
+    this.popover = this.actions.popover.filter({
+      has: page.getByRole("menuitem", {
+        name: "Browse integrations",
         exact: true,
       }),
     });
@@ -39,17 +39,9 @@ export class ChatIntegrationsPopover {
     await this.actions.close();
   }
 
-  integrationSwitch(name: string): Locator {
-    return this.popover.getByRole("switch", {
-      name: `Use ${name} with this agent`,
-      exact: true,
-    });
-  }
-
-  private integrationRow(name: string): Locator {
-    return this.popover.getByRole("presentation").filter({
-      has: this.page.getByText(name, { exact: true }),
-    });
+  /** A row mentions the integration in the message. */
+  integrationRow(name: string): Locator {
+    return this.popover.getByRole("menuitem", { name, exact: true });
   }
 
   async expectIntegrationVisible(name: string): Promise<void> {
@@ -57,36 +49,8 @@ export class ChatIntegrationsPopover {
     await expect(this.integrationRow(name)).toBeVisible();
   }
 
-  async expectIntegrationEnabled(
-    name: string,
-    enabled: boolean
-  ): Promise<void> {
-    await this.expectIntegrationVisible(name);
-    await expect(this.integrationSwitch(name)).toHaveAttribute(
-      "aria-checked",
-      String(enabled)
-    );
-  }
-
-  async setIntegrationEnabled(name: string, enabled: boolean): Promise<void> {
-    await this.expectIntegrationVisible(name);
-    const toggle = this.integrationSwitch(name);
-    await expect(toggle).toBeEnabled();
-    if ((await toggle.getAttribute("aria-checked")) !== String(enabled)) {
-      await toggle.click();
-    }
-    await this.expectIntegrationEnabled(name, enabled);
-  }
-
+  /** The menu lists only connected integrations. */
   async expectConnected(name: string): Promise<void> {
     await this.expectIntegrationVisible(name);
-    await expect(this.integrationSwitch(name)).toBeVisible();
-    await expect(this.integrationSwitch(name)).toBeEnabled();
-    await expect(
-      this.integrationRow(name).getByRole("button", {
-        name: "Connect",
-        exact: true,
-      })
-    ).toBeHidden();
   }
 }

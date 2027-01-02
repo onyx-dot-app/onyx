@@ -1,33 +1,41 @@
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select
+from pydantic import ValidationError
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import MessageType
 from onyx.db.enums import (
     ApprovalDecidedVia,
-    IntegrationActionPolicyValue,
-    ScheduledTaskRunStatus,
+    LinkValue,
 )
+from onyx.db.integration import check_integration_action_ids
 from onyx.db.models import (
     ApprovalRequest,
-    ChatMessage,
     ChatSession,
     Integration,
+    IntegrationAction,
     IntegrationActionPolicy,
+    MCPServer,
     Persona__Integration,
+    Persona__IntegrationAction,
+    ScheduledTask,
     ScheduledTask__Integration,
+    ScheduledTask__IntegrationAction,
+    ScheduledTask__RemovedIntegration,
     ScheduledTaskRun,
     Tool,
 )
 from onyx.integrations.models import (
     ActionSettings,
-    LinkValue,
     PersonaIntegrationLink,
     PersonaIntegrationSnapshot,
     PolicyRows,
 )
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 
 def get_policy_rows(
@@ -35,29 +43,6 @@ def get_policy_rows(
 ) -> PolicyRows:
     """The admin rows, and the rows of ``user_id`` when given."""
     return list_policy_rows(db_session, [integration_id], user_id)[integration_id]
-
-
-def list_admin_policy_rows(
-    db_session: Session, integration_ids: Collection[int]
-) -> dict[int, dict[str, IntegrationActionPolicyValue]]:
-    """The admin rows of each integration, by action key."""
-    rows: dict[int, dict[str, IntegrationActionPolicyValue]] = {
-        integration_id: {} for integration_id in integration_ids
-    }
-    if not integration_ids:
-        return rows
-    for integration_id, action, policy in db_session.execute(
-        select(
-            IntegrationActionPolicy.integration_id,
-            IntegrationActionPolicy.action,
-            IntegrationActionPolicy.policy,
-        ).where(
-            IntegrationActionPolicy.integration_id.in_(integration_ids),
-            IntegrationActionPolicy.user_id.is_(None),
-        )
-    ).tuples():
-        rows[integration_id][action] = policy
-    return rows
 
 
 def list_policy_rows(
@@ -68,121 +53,256 @@ def list_policy_rows(
         return rows
     owner = IntegrationActionPolicy.user_id.is_(None)
     if user_id is not None:
-        owner = or_(owner, IntegrationActionPolicy.user_id == user_id)
-    for integration_id, row_user_id, action, policy in db_session.execute(
+        owner = owner | (IntegrationActionPolicy.user_id == user_id)
+    for integration_id, row_user_id, action_id, policy in db_session.execute(
         select(
             IntegrationActionPolicy.integration_id,
             IntegrationActionPolicy.user_id,
-            IntegrationActionPolicy.action,
+            IntegrationActionPolicy.action_id,
             IntegrationActionPolicy.policy,
-        ).where(IntegrationActionPolicy.integration_id.in_(integration_ids), owner)
+        ).where(
+            IntegrationActionPolicy.integration_id.in_(integration_ids),
+            owner,
+        )
     ).tuples():
         row = rows[integration_id]
-        (row.admin if row_user_id is None else row.user)[action] = policy
+        (row.admin if row_user_id is None else row.user)[action_id] = policy
     return rows
 
 
 def list_session_granted_actions(
-    db_session: Session, chat_session_id: UUID | None, integration_ids: Collection[int]
-) -> dict[int, set[str]]:
-    granted: dict[int, set[str]] = {key: set() for key in integration_ids}
+    db_session: Session,
+    chat_session_id: UUID | None,
+    integration_ids: Collection[int],
+) -> dict[int, set[int]]:
+    """The ids of the actions of each integration that "Approve for this
+    chat" approved in the chat."""
+    granted: dict[int, set[int]] = {key: set() for key in integration_ids}
     if chat_session_id is None or not integration_ids:
         return granted
-    for integration_id, action in db_session.execute(
-        select(ApprovalRequest.integration_id, ApprovalRequest.action_id).where(
+    for integration_id, action_id in db_session.execute(
+        select(
+            ApprovalRequest.integration_id, ApprovalRequest.integration_action_id
+        ).where(
             ApprovalRequest.chat_session_id == chat_session_id,
             ApprovalRequest.integration_id.in_(integration_ids),
+            ApprovalRequest.integration_action_id.is_not(None),
             ApprovalRequest.decided_via == ApprovalDecidedVia.SESSION_GRANT,
         )
     ).tuples():
-        if integration_id is not None:
-            granted[integration_id].add(action)
+        if integration_id is not None and action_id is not None:
+            granted[integration_id].add(action_id)
     return granted
 
 
 def get_session_granted_actions(
     db_session: Session, chat_session_id: UUID, integration_id: int
-) -> set[str]:
-    """The actions of the integration that "Approve for this chat" approved
-    in the chat."""
+) -> set[int]:
+    """The ids of the actions of the integration that "Approve for this
+    chat" approved in the chat."""
     return list_session_granted_actions(db_session, chat_session_id, [integration_id])[
         integration_id
     ]
 
 
-def list_persona_integration_links(
+def get_session_granted_builtin_actions(
+    db_session: Session, chat_session_id: UUID
+) -> set[str]:
+    """The built-in actions that "Approve for this chat" approved in the
+    chat."""
+    return {
+        action
+        for action in db_session.scalars(
+            select(ApprovalRequest.builtin_action).where(
+                ApprovalRequest.chat_session_id == chat_session_id,
+                ApprovalRequest.builtin_action.is_not(None),
+                ApprovalRequest.decided_via == ApprovalDecidedVia.SESSION_GRANT,
+            )
+        )
+        if action is not None
+    }
+
+
+def _link_settings(
+    links: Iterable[tuple[int, LinkValue]],
+    rows: Iterable[tuple[int, int, LinkValue | None, dict[str, str]]],
+) -> dict[int, ActionSettings]:
+    """The settings of each link, by integration id, from its default and
+    its action rows (integration id, action id, setting, argument
+    overrides). Settings that do not validate block each action of the link,
+    so a bad row never opens an action."""
+    actions: dict[int, dict[int, LinkValue]] = {}
+    overrides: dict[int, dict[int, dict[str, str]]] = {}
+    for integration_id, action_id, policy, arguments in rows:
+        if policy is not None:
+            actions.setdefault(integration_id, {})[action_id] = policy
+        if arguments:
+            overrides.setdefault(integration_id, {})[action_id] = arguments
+    settings: dict[int, ActionSettings] = {}
+    for integration_id, default in links:
+        try:
+            settings[integration_id] = ActionSettings(
+                default=default,
+                actions=actions.get(integration_id, {}),
+                argument_overrides=overrides.get(integration_id, {}),
+            )
+        except ValidationError:
+            logger.warning(
+                "Invalid action settings of integration %s; blocking the link",
+                integration_id,
+            )
+            settings[integration_id] = ActionSettings(default=LinkValue.BLOCKED)
+    return settings
+
+
+def list_persona_link_settings(
     db_session: Session, persona_id: int
-) -> list[Persona__Integration]:
-    return list(
-        db_session.scalars(
-            select(Persona__Integration)
+) -> dict[int, ActionSettings]:
+    """The settings of each integration link of the agent, in integration
+    order."""
+    return _link_settings(
+        db_session.execute(
+            select(
+                Persona__Integration.integration_id, Persona__Integration.default_policy
+            )
             .where(Persona__Integration.persona_id == persona_id)
             .order_by(Persona__Integration.integration_id)
-        ).all()
+        ).tuples(),
+        db_session.execute(
+            select(
+                Persona__IntegrationAction.integration_id,
+                Persona__IntegrationAction.integration_action_id,
+                Persona__IntegrationAction.policy,
+                Persona__IntegrationAction.argument_overrides,
+            ).where(Persona__IntegrationAction.persona_id == persona_id)
+        ).tuples(),
     )
 
 
-def get_chat_session_persona_id(
+def list_task_link_settings(
+    db_session: Session, task_id: UUID
+) -> dict[int, ActionSettings]:
+    """The settings of each integration link of the task, in integration
+    order."""
+    return _link_settings(
+        db_session.execute(
+            select(
+                ScheduledTask__Integration.integration_id,
+                ScheduledTask__Integration.default_policy,
+            )
+            .where(ScheduledTask__Integration.scheduled_task_id == task_id)
+            .order_by(ScheduledTask__Integration.integration_id)
+        ).tuples(),
+        db_session.execute(
+            select(
+                ScheduledTask__IntegrationAction.integration_id,
+                ScheduledTask__IntegrationAction.integration_action_id,
+                ScheduledTask__IntegrationAction.policy,
+                ScheduledTask__IntegrationAction.argument_overrides,
+            ).where(ScheduledTask__IntegrationAction.scheduled_task_id == task_id)
+        ).tuples(),
+    )
+
+
+def list_task_integration_ids(
+    db_session: Session, task_ids: Collection[UUID]
+) -> list[tuple[UUID, int]]:
+    return list(
+        db_session.execute(
+            select(
+                ScheduledTask__Integration.scheduled_task_id,
+                ScheduledTask__Integration.integration_id,
+            )
+            .where(ScheduledTask__Integration.scheduled_task_id.in_(task_ids))
+            .order_by(ScheduledTask__Integration.integration_id)
+        ).tuples()
+    )
+
+
+def list_removed_integrations(
+    db_session: Session, task_ids: Collection[UUID]
+) -> Sequence[ScheduledTask__RemovedIntegration]:
+    return db_session.scalars(
+        select(ScheduledTask__RemovedIntegration)
+        .where(ScheduledTask__RemovedIntegration.scheduled_task_id.in_(task_ids))
+        .order_by(ScheduledTask__RemovedIntegration.id)
+    ).all()
+
+
+def delete_removed_integration__no_commit(
+    db_session: Session, task_id: UUID, removed_id: int
+) -> None:
+    db_session.execute(
+        delete(ScheduledTask__RemovedIntegration).where(
+            ScheduledTask__RemovedIntegration.id == removed_id,
+            ScheduledTask__RemovedIntegration.scheduled_task_id == task_id,
+        )
+    )
+
+
+def list_chat_task_link_settings(
     db_session: Session, chat_session_id: UUID
-) -> int | None:
+) -> dict[int, ActionSettings] | None:
+    """The settings of the integration links of the task whose run made the
+    chat, by integration id. None: no run made the chat, and the chat uses
+    its agent. A run chat keeps the task's scope after the run ends, so a
+    command that outlives the run never gains the agent's integrations.
+    Empty once the task is deleted."""
+    task = db_session.execute(
+        select(ScheduledTask.id, ScheduledTask.deleted)
+        .join(ScheduledTaskRun, ScheduledTaskRun.task_id == ScheduledTask.id)
+        .where(ScheduledTaskRun.chat_session_id == chat_session_id)
+    ).first()
+    if task is None:
+        return None
+    if task.deleted:
+        return {}
+    return list_task_link_settings(db_session, task.id)
+
+
+def get_chat_agent_id(db_session: Session, chat_session_id: UUID) -> int | None:
+    """The chat's own agent; None for a chat without one."""
     return db_session.scalar(
         select(ChatSession.persona_id).where(ChatSession.id == chat_session_id)
     )
 
 
-def list_task_integration_links(
-    db_session: Session, task_id: UUID
-) -> list[ScheduledTask__Integration]:
-    return list(
-        db_session.scalars(
-            select(ScheduledTask__Integration)
-            .where(ScheduledTask__Integration.scheduled_task_id == task_id)
-            .order_by(ScheduledTask__Integration.integration_id)
-        ).all()
-    )
+def _check_link_actions(
+    db_session: Session, settings_by_integration: Mapping[int, ActionSettings]
+) -> None:
+    """Each action that a link's settings name is an action of the link's
+    integration."""
+    for integration_id, settings in settings_by_integration.items():
+        check_integration_action_ids(
+            integration_id,
+            settings.actions.keys() | settings.argument_overrides.keys(),
+            db_session,
+        )
 
 
-def list_in_flight_task_links(
-    db_session: Session, chat_session_id: UUID
-) -> list[ScheduledTask__Integration] | None:
-    """The integration links of the task whose run is in flight in the chat.
-    None: no run is in flight there, and the chat uses its agent. The run's
-    response decides: the run status follows a resumed response only at the
-    next dispatch tick."""
-    task_id = db_session.scalar(
-        select(ScheduledTaskRun.task_id).where(
-            ScheduledTaskRun.chat_session_id == chat_session_id,
-            ScheduledTaskRun.status.in_(
-                (
-                    ScheduledTaskRunStatus.RUNNING,
-                    ScheduledTaskRunStatus.AWAITING_APPROVAL,
-                )
-            ),
+def _setting_rows(
+    integration_id: int, settings: ActionSettings
+) -> list[dict[str, Any]]:
+    """The action rows of a link's settings, with no owner column: one for
+    each action with a setting, also Inherit, or with argument overrides."""
+    return [
+        {
+            "integration_id": integration_id,
+            "integration_action_id": action_id,
+            "policy": settings.actions.get(action_id),
+            "argument_overrides": settings.argument_overrides.get(action_id, {}),
+        }
+        for action_id in sorted(
+            settings.actions.keys() | settings.argument_overrides.keys()
         )
-    )
-    if task_id is None:
-        return None
-    # The run's response is the first response of its chat.
-    response_status = db_session.scalar(
-        select(ChatMessage.response_status)
-        .where(
-            ChatMessage.chat_session_id == chat_session_id,
-            ChatMessage.message_type == MessageType.ASSISTANT,
-            ChatMessage.response_status.is_not(None),
-        )
-        .order_by(ChatMessage.id)
-        .limit(1)
-    )
-    if response_status is not None and response_status.is_terminal:
-        return None
-    return list_task_integration_links(db_session, task_id)
+    ]
 
 
 def replace_task_integration_links__no_commit(
-    db_session: Session, task_id: UUID, links: Mapping[int, dict[str, object]]
+    db_session: Session, task_id: UUID, links: Mapping[int, ActionSettings]
 ) -> None:
-    """Replace the integrations of a task, each with its raw
-    ``action_settings``."""
+    """Replace the integrations of a task, each with its settings."""
+    _check_link_actions(db_session, links)
     db_session.execute(
         delete(ScheduledTask__Integration).where(
             ScheduledTask__Integration.scheduled_task_id == task_id
@@ -192,9 +312,15 @@ def replace_task_integration_links__no_commit(
         ScheduledTask__Integration(
             scheduled_task_id=task_id,
             integration_id=integration_id,
-            action_settings=settings,
+            default_policy=settings.default,
         )
         for integration_id, settings in links.items()
+    )
+    db_session.flush()
+    db_session.add_all(
+        ScheduledTask__IntegrationAction(scheduled_task_id=task_id, **row)
+        for integration_id, settings in links.items()
+        for row in _setting_rows(integration_id, settings)
     )
     db_session.flush()
 
@@ -213,32 +339,41 @@ def legacy_tool_integration_links(
     custom_tool_ids = [tool.id for tool in tools if tool.openapi_schema is not None]
     if not custom_tool_ids and not mcp_tool_names:
         return []
-    links: list[PersonaIntegrationLink] = []
-    for integration_id, tool_id, server_id in db_session.execute(
-        select(Integration.id, Integration.tool_id, Integration.mcp_server_id)
-        .where(
-            or_(
-                Integration.tool_id.in_(custom_tool_ids),
-                Integration.mcp_server_id.in_(mcp_tool_names),
-            )
+    links = [
+        PersonaIntegrationLink(integration_id=integration_id)
+        for integration_id in db_session.scalars(
+            select(Integration.id).where(Integration.tool_id.in_(custom_tool_ids))
         )
-        .order_by(Integration.id)
+    ]
+    # Tools of two servers of one integration give one link with the actions
+    # of both.
+    selected: dict[int, set[int]] = {
+        integration_id: set()
+        for integration_id in db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.id.in_(mcp_tool_names))
+        )
+    }
+    for integration_id, action_id, server_id, key in db_session.execute(
+        select(
+            IntegrationAction.integration_id,
+            IntegrationAction.id,
+            IntegrationAction.mcp_server_id,
+            IntegrationAction.key,
+        ).where(IntegrationAction.mcp_server_id.in_(mcp_tool_names))
     ).tuples():
-        if tool_id is not None:
-            links.append(PersonaIntegrationLink(integration_id=integration_id))
-        elif server_id is not None:
-            links.append(
-                PersonaIntegrationLink(
-                    integration_id=integration_id,
-                    action_settings=ActionSettings(
-                        default=LinkValue.BLOCKED,
-                        actions=dict.fromkeys(
-                            sorted(mcp_tool_names[server_id]), LinkValue.INHERIT
-                        ),
-                    ),
-                )
-            )
-    return links
+        if server_id is not None and key in mcp_tool_names[server_id]:
+            selected.setdefault(integration_id, set()).add(action_id)
+    links += [
+        PersonaIntegrationLink(
+            integration_id=integration_id,
+            action_settings=ActionSettings(
+                default=LinkValue.BLOCKED,
+                actions=dict.fromkeys(sorted(action_ids), LinkValue.INHERIT),
+            ),
+        )
+        for integration_id, action_ids in selected.items()
+    ]
+    return sorted(links, key=lambda link: link.integration_id)
 
 
 def list_persona_openapi_tools(
@@ -263,25 +398,33 @@ def list_persona_openapi_tools(
 
 def list_persona_mcp_tools(
     persona_id: int, db_session: Session
-) -> list[tuple[int, Tool, bool]]:
+) -> list[tuple[int, Tool, int | None, bool]]:
     """The old MCP tool rows of each MCP integration of the agent, with the
-    integration id and whether the link selects the tool (does not block its
-    action). The selected rows are the old MCP tool ids of the agent."""
+    integration id, the action of the tool, and whether the link selects the
+    tool (does not block its action). The selected rows are the old MCP tool
+    ids of the agent."""
+    settings = list_persona_link_settings(db_session, persona_id)
     return [
         (
             integration_id,
             tool,
-            ActionSettings.model_validate(settings or {}).value_for(tool.name)
+            action_id,
+            settings.get(integration_id, ActionSettings()).value_for(action_id)
             is not LinkValue.BLOCKED,
         )
-        for integration_id, settings, tool in db_session.execute(
-            select(
-                Persona__Integration.integration_id,
-                Persona__Integration.action_settings,
-                Tool,
+        for integration_id, tool, action_id in db_session.execute(
+            select(Persona__Integration.integration_id, Tool, IntegrationAction.id)
+            .join(
+                MCPServer,
+                MCPServer.integration_id == Persona__Integration.integration_id,
             )
-            .join(Integration, Integration.id == Persona__Integration.integration_id)
-            .join(Tool, Tool.mcp_server_id == Integration.mcp_server_id)
+            .join(Tool, Tool.mcp_server_id == MCPServer.id)
+            .outerjoin(
+                IntegrationAction,
+                (IntegrationAction.integration_id == MCPServer.integration_id)
+                & (IntegrationAction.mcp_server_id == MCPServer.id)
+                & (IntegrationAction.key == Tool.name),
+            )
             .where(Persona__Integration.persona_id == persona_id)
             .order_by(Tool.id)
         ).tuples()
@@ -294,45 +437,61 @@ def write_persona_integration_links__no_commit(
     db_session: Session,
 ) -> None:
     """Make the integration links of an agent equal ``links``."""
+    wanted = {link.integration_id: link.action_settings for link in links}
+    _check_link_actions(db_session, wanted)
     existing = {
-        link.integration_id: link
-        for link in list_persona_integration_links(db_session, persona_id)
+        row.integration_id: row
+        for row in db_session.scalars(
+            select(Persona__Integration).where(
+                Persona__Integration.persona_id == persona_id
+            )
+        )
     }
-    wanted = {link.integration_id: link for link in links}
+    stored = list_persona_link_settings(db_session, persona_id)
     for integration_id, row in existing.items():
         if integration_id not in wanted:
             db_session.delete(row)
-    for integration_id, link in wanted.items():
-        settings = link.action_settings.model_dump(mode="json", exclude_defaults=True)
+    db_session.flush()
+    for integration_id, settings in wanted.items():
+        if stored.get(integration_id) == settings:
+            continue
         row = existing.get(integration_id)
         if row is None:
             db_session.add(
                 Persona__Integration(
                     persona_id=persona_id,
                     integration_id=integration_id,
-                    action_settings=settings,
+                    default_policy=settings.default,
                 )
             )
-        elif row.action_settings != settings:
-            row.action_settings = settings
+        else:
+            row.default_policy = settings.default
+        db_session.execute(
+            delete(Persona__IntegrationAction).where(
+                Persona__IntegrationAction.persona_id == persona_id,
+                Persona__IntegrationAction.integration_id == integration_id,
+            )
+        )
+        db_session.flush()
+        db_session.add_all(
+            Persona__IntegrationAction(persona_id=persona_id, **row_values)
+            for row_values in _setting_rows(integration_id, settings)
+        )
     db_session.flush()
 
 
 def list_persona_integration_snapshots(
     persona_id: int, db_session: Session
 ) -> list[PersonaIntegrationSnapshot]:
+    settings = list_persona_link_settings(db_session, persona_id)
     return [
         PersonaIntegrationSnapshot(
             integration_id=integration_id,
             integration_name=name,
-            action_settings=ActionSettings.model_validate(settings or {}),
+            action_settings=settings[integration_id],
         )
-        for integration_id, name, settings in db_session.execute(
-            select(
-                Persona__Integration.integration_id,
-                Integration.name,
-                Persona__Integration.action_settings,
-            )
+        for integration_id, name in db_session.execute(
+            select(Persona__Integration.integration_id, Integration.name)
             .join(Integration, Integration.id == Persona__Integration.integration_id)
             .where(Persona__Integration.persona_id == persona_id)
             .order_by(Integration.name, Integration.id)

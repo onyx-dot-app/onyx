@@ -24,6 +24,7 @@ from onyx.connectors.microsoft_utils.graph_client import (
     backoff_seconds,
     sleep_and_retry,
 )
+from onyx.connectors.microsoft_utils.request_pacer import sdk_client_pacer
 from onyx.connectors.teams.models import (
     ChannelLibrary,
     ChannelMember,
@@ -144,6 +145,11 @@ def request_with_retry(
         # Transient Graph errors (rate limits + 5xx gateway/server hiccups) are
         # retried with backoff; any other status is surfaced immediately.
         if response.status_code in GRAPH_API_RETRYABLE_STATUSES:
+            pacer = sdk_client_pacer(graph_client)
+            if pacer is not None:
+                pacer.report_response(
+                    response.status_code, response.headers.get("Retry-After")
+                )
             cooldown = backoff_seconds(
                 attempt=retry_number,
                 retry_after=response.headers.get("Retry-After"),
@@ -217,7 +223,6 @@ def iter_values(
         url = next_page_url(graph_client, json_response, url)
 
 
-# The most ids Graph names in one getByIds request.
 USER_LOOKUP_BATCH_SIZE = 1000
 USER_LOOKUP_URL = "directoryObjects/getByIds?$select=id,userPrincipalName"
 
@@ -352,7 +357,6 @@ def fetch_channel_member_emails(
     return list(dict.fromkeys(emails))
 
 
-# The largest page Graph serves for channel messages.
 MESSAGE_PAGE_SIZE = 50
 
 
@@ -452,8 +456,6 @@ def fetch_messages(
         yield Message(**_sanitize_message_user_display_name(value))
 
 
-# Graph answers a drive's identity under this key, with a capital P, while
-# drive items and lists answer under SHAREPOINT_IDS_PROPERTY.
 DRIVE_SHAREPOINT_IDS_PROPERTY: str = "sharePointIds"
 
 
@@ -500,9 +502,6 @@ def resolve_channel_library(
     )
 
 
-# An image pasted into a message is hosted content, and its img tag points at
-# the Graph route that serves the bytes. Images linked from elsewhere carry no
-# such route and are left out.
 _HOSTED_CONTENT_PATH = re.compile(r"/hostedContents/[^/?#]+/\$value$")
 
 

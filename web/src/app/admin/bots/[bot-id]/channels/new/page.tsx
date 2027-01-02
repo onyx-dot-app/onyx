@@ -1,7 +1,6 @@
 "use client";
 
 import { useNavigation } from "@opal/navigation";
-import { IconLoader } from "@opal/loaders";
 import { use, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { SlackChannelConfigCreationForm } from "@/app/admin/bots/[bot-id]/channels/SlackChannelConfigCreationForm";
@@ -20,31 +19,12 @@ function NewChannelConfigContent({ slackBotId }: { slackBotId: number }) {
   const t = useTranslations("admin.slackBots");
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
-  const {
-    data: documentSets,
-    isLoading: isDocSetsLoading,
-    error: docSetsError,
-  } = useDocumentSets();
+  const { data: documentSets, error: docSetsError } = useDocumentSets();
 
-  const {
-    agents,
-    isLoading: isAgentsLoading,
-    error: agentsError,
-  } = useAgents();
+  const { agents, error: agentsError } = useAgents();
 
-  const {
-    data: standardAnswerCategories,
-    isLoading: isStdAnswerLoading,
-    error: stdAnswerError,
-  } = useStandardAnswerCategories();
-
-  if (
-    isDocSetsLoading ||
-    isAgentsLoading ||
-    (enterpriseTier && isStdAnswerLoading)
-  ) {
-    return <IconLoader />;
-  }
+  const { data: standardAnswerCategories, error: stdAnswerError } =
+    useStandardAnswerCategories();
 
   if (docSetsError || !documentSets) {
     return (
@@ -93,6 +73,10 @@ export default function Page(props: { params: Promise<{ "bot-id": string }> }) {
   const t = useTranslations("admin.slackBots");
   const unwrappedParams = use(props.params);
   const navigation = useNavigation();
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const { isLoading: isDocSetsLoading } = useDocumentSets();
+  const { isLoading: isAgentsLoading } = useAgents();
+  const { isLoading: isStdAnswerLoading } = useStandardAnswerCategories();
 
   const slack_bot_id_raw = unwrappedParams?.["bot-id"] || null;
   const slack_bot_id = slack_bot_id_raw
@@ -110,7 +94,13 @@ export default function Page(props: { params: Promise<{ "bot-id": string }> }) {
   }
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root
+      loading={
+        isDocSetsLoading ||
+        isAgentsLoading ||
+        (enterpriseTier && isStdAnswerLoading)
+      }
+    >
       <SettingsLayouts.Header
         icon={SvgSlack}
         title={t("newChannel.header.title")}

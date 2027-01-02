@@ -74,15 +74,6 @@ imports = "tests.integration.mock_services.mock_google_drive_server"
 reason = "The benchmark points the connector at the mock Drive server, which is part of the integration tests."
 
 [[contract]]
-name = "sandbox-daemon-is-standalone"
-rule = "The sandbox image code must not import a backend package"
-reason = "sandbox_daemon ships alone in the sandbox image as the top-level package `sandbox_daemon`."
-instead = "Keep the code inside sandbox_daemon/. Where the API server needs the same value, define it on both sides and name the twin in a comment."
-source = ["onyx/server/features/build/sandbox/image/"]
-standalone = true
-forbidden = ["onyx", "ee", "shared_configs", "model_server", "scripts", "lint", "tests"]
-
-[[contract]]
 name = "builtin-skills-are-standalone"
 rule = "A built-in skill script must not import a backend package"
 reason = "Built-in skill scripts run inside the sandbox, which has no backend code."
@@ -106,7 +97,6 @@ rule = "onyx and ee must not import a process entry point"
 reason = "An entry point builds its application at import and sits at the top of the graph, so an import of it makes a cycle."
 instead = "Move the shared function into the package that owns it, for example onyx/server or onyx/setup.py, and import it from both places."
 source = ["onyx/", "ee/"]
-# ee/onyx/main.py is the Enterprise entry point. It extends the Community application.
 source_exclude = ["ee/onyx/main.py"]
 forbidden = ["onyx.main", "ee.onyx.main", "onyx.mcp_server_main", "onyx.webhook_server_main"]
 
@@ -136,6 +126,20 @@ instead = "Use the current module, for example onyx/file_store for file storage.
 source = ["onyx/", "ee/", "scripts/", "model_server/"]
 source_exclude = ["onyx/db/_deprecated/"]
 forbidden = ["onyx.db._deprecated"]
+
+[[contract]]
+name = "sessions-come-from-tenant-helpers"
+rule = "Only onyx/db/engine may import get_sqlalchemy_engine"
+reason = "A session on the raw engine reads the default schema, not the schema and shard of the current tenant."
+instead = "Open sessions with get_session_with_current_tenant or get_session_with_tenant, or catalog sessions with get_catalog_session."
+source = ["onyx/", "ee/"]
+source_exclude = ["onyx/db/engine/"]
+forbidden = ["onyx.db.engine.sql_engine.get_sqlalchemy_engine"]
+
+[[contract.exception]]
+importer = "onyx/background/celery/apps/app_base.py"
+imports = "onyx.db.engine.sql_engine.get_sqlalchemy_engine"
+reason = "The worker readiness probe runs SELECT NOW() and reads no tenant table."
 
 [[contract]]
 name = "community-does-not-import-enterprise"
@@ -183,7 +187,6 @@ rule = "alembic must not import ee"
 reason = "Community Edition runs the same migrations without the ee package."
 instead = "Keep a migration self-contained. Put an Enterprise data change behind fetch_versioned_implementation in onyx/."
 source = ["alembic/", "alembic_tenants/"]
-# The two multi-tenant runners are Enterprise tools, not migrations.
 source_exclude = ["alembic/check_tenant_snapshot.py", "alembic/run_multitenant_migrations.py"]
 forbidden = ["ee"]
 
@@ -194,8 +197,7 @@ reason = "Each connector changes alone, and a copied import ties two sources tog
 instead = "Move the shared code to the helper package for the vendor, or to cross_connector_utils/."
 type = "independence"
 container = "onyx/connectors"
-shared = ["cross_connector_utils", "google_utils", "microsoft_utils"]
-# capability_checks and edit_plan run every connector through one framework.
+shared = ["cross_connector_utils", "google_utils", "microsoft_utils", "personal_index"]
 hubs = ["capability_checks", "edit_plan"]
 
 [[contract.exception]]
@@ -279,6 +281,7 @@ source_exclude = [
     "onyx/tracing/",
     "onyx/image_gen/providers/",
     "onyx/voice/providers/",
+    "onyx/natural_language_processing/embedding_providers/",
     "onyx/natural_language_processing/search_nlp_models.py",
     "ee/onyx/server/gateway/",
 ]

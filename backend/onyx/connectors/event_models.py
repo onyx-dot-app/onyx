@@ -16,7 +16,6 @@ class ParsedEvent(BaseModel):
     document_id: str
     event_type: ConnectorEventType = ConnectorEventType.UPSERT
 
-    # The provider's delivery id, if it sends one.
     event_key: str = ""
 
     # Never the document body; `file_id` points at that.

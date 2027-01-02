@@ -1,3 +1,8 @@
+import type {
+  GroupSpendingLimitsResponse,
+  SpendingLimitView,
+} from "@onyx-ai/shared/api";
+
 export enum Period {
   DAILY = "DAILY",
   WEEKLY = "WEEKLY",
@@ -11,52 +16,31 @@ export enum LimitAction {
   ALERT_ONLY = "ALERT_ONLY",
 }
 
-/** One limit as the API returns it. Budgets: tokens in thousands, cost in cents. */
-export interface SpendingLimit {
-  id: number;
-  period: Period;
-  model_configuration_id: number | null;
-  model_name: string | null;
-  token_budget: number | null;
-  cost_budget_cents: number | null;
-  action: LimitAction;
-  threshold_percent: number | null;
-  reset_at: string;
-  // Pool cards only.
-  used_tokens: number | null;
-  used_cost_cents: number | null;
-}
+export const LIMIT_ACTIONS = [LimitAction.BLOCK, LimitAction.ALERT_ONLY];
 
-export interface SpendingLimitCard {
-  enabled: boolean;
-  limits: SpendingLimit[];
-}
+export type {
+  GroupSpendingLimits,
+  GroupSpendingLimitsResponse,
+  SpendingLimitCard,
+  SpendingLimitCardUpdate,
+  SpendingLimitExpectation,
+  SpendingLimitRequest,
+  SpendingLimitsResponse,
+  SpendingLimitUpdate,
+  SpendingLimitView as SpendingLimit,
+} from "@onyx-ai/shared/api";
 
-export interface GroupSpendingLimitCards {
-  pool: SpendingLimitCard;
-  per_member: SpendingLimitCard;
-}
+/** A group's two cards, as both the admin listing and the group's own
+ *  route return them. */
+export type GroupSpendingLimitCards = Pick<
+  GroupSpendingLimitsResponse,
+  "pool" | "per_member"
+>;
 
-export interface GroupSpendingLimits extends GroupSpendingLimitCards {
-  user_group_id: number;
-  group_name: string;
-  member_count: number;
-}
-
-export interface SpendingLimitsResponse {
-  workspace_pool: SpendingLimitCard;
-  workspace_per_user: SpendingLimitCard;
-  groups: GroupSpendingLimits[];
-}
-
-export interface SpendingLimitRequest {
-  period: Period;
-  model_configuration_id: number | null;
-  token_budget: number | null;
-  cost_budget_cents: number | null;
-  action: LimitAction;
-  threshold_percent: number | null;
-}
+/** Empty for a limit on all models. */
+export const spendingLimitModelIds = (
+  limit: SpendingLimitView
+): readonly number[] => limit.model_configuration_ids ?? [];
 
 export type CardPath =
   | "workspace/pool"

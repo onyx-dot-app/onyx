@@ -3,7 +3,6 @@
 import { useNavigation } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
-import { PageLoader } from "@opal/loaders";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SettingsLayouts } from "@opal/layouts";
 import { ErrorCallout } from "@/components/ErrorCallout";
@@ -23,12 +22,8 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 const route = ADMIN_ROUTES.OAUTH_TEST;
 
-// Runs the normal OIDC login flow and lands back on this page — the backend
-// re-captures the claims on every login.
 const RERUN_URL =
   "/api/auth/oidc/authorize?next=/admin/oauth-test&redirect=true";
-
-// --- Types ---
 
 interface OAuthClaimsSnapshot {
   found: boolean;
@@ -43,8 +38,6 @@ interface OAuthClaimsSnapshot {
   enrichment_enabled: boolean;
   token_meta: Record<string, JsonValue> | null;
 }
-
-// --- Components ---
 
 function formatClaimValue(value: JsonValue): string {
   if (typeof value === "string") return value;
@@ -100,21 +93,17 @@ function ClaimsTable({
   );
 }
 
-function Main() {
-  const t = useTranslations("admin.oauthTest");
-  const navigation = useNavigation();
-  const {
-    data: snapshot,
-    error,
-    isLoading,
-  } = useSWR<OAuthClaimsSnapshot>(
+function useOAuthClaimsSnapshot() {
+  return useSWR<OAuthClaimsSnapshot>(
     SWR_KEYS.adminOAuthTestClaims,
     errorHandlingFetcher
   );
+}
 
-  if (isLoading) {
-    return <PageLoader />;
-  }
+function Main() {
+  const t = useTranslations("admin.oauthTest");
+  const navigation = useNavigation();
+  const { data: snapshot, error } = useOAuthClaimsSnapshot();
 
   if (error || !snapshot) {
     return (
@@ -204,8 +193,9 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading } = useOAuthClaimsSnapshot();
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}

@@ -41,9 +41,7 @@ if __name__ == "__main__":
 
     result = get_tenant_index_name(tenant_id)
 
-    # Output result as JSON to stdout for easy parsing
     print(json.dumps(result))
 
-    # Exit with error code if failed
     if result["status"] == "error":
         sys.exit(1)

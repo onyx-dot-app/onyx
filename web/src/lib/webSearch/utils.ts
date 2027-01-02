@@ -22,8 +22,6 @@ import type {
   WebSearchTranslate,
 } from "@/lib/webSearch/types";
 
-// ── Search provider registry ──────────────────────────────────────────────────
-
 export const SEARCH_PROVIDER_DETAILS: Record<
   WebSearchProviderType,
   SearchProviderDetail
@@ -52,6 +50,7 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     subtitle: "Google",
     logo: SvgGoogle,
     apiKeyUrl: "https://programmablesearchengine.google.com/controlpanel/all",
+    retired: true,
   },
   searxng: {
     label: "SearXNG",
@@ -102,8 +101,6 @@ export function isBuiltInSearchProviderType(
     providerType
   );
 }
-
-// ── Search provider capabilities (internal) ───────────────────────────────────
 
 type SearchProviderCapabilities = {
   requiresApiKey: boolean;
@@ -190,21 +187,6 @@ export function isSearchProviderConfigured(
   return true;
 }
 
-export function canConnectSearchProvider(
-  providerType: string,
-  apiKey: string,
-  searchEngineIdOrBaseUrl: string
-): boolean {
-  const caps = getSearchCapabilities(providerType);
-  if (caps.requiresApiKey && apiKey.trim().length === 0) return false;
-  if (
-    caps.requiredConfigKeys.length > 0 &&
-    searchEngineIdOrBaseUrl.trim().length === 0
-  )
-    return false;
-  return true;
-}
-
 export function buildSearchProviderConfig(
   providerType: string,
   searchEngineIdOrBaseUrl: string
@@ -234,8 +216,6 @@ export function getSingleConfigFieldValueForForm(
   );
 }
 
-// ── Content provider registry ─────────────────────────────────────────────────
-
 export const CONTENT_PROVIDER_DETAILS: Record<string, ContentProviderDetail> = {
   onyx_web_crawler: {
     label: "Onyx Web Crawler",
@@ -261,8 +241,6 @@ export const CONTENT_PROVIDER_DETAILS: Record<string, ContentProviderDetail> = {
 export const CONTENT_PROVIDER_ORDER = Object.keys(
   CONTENT_PROVIDER_DETAILS
 ) as WebContentProviderType[];
-
-// ── Content provider capabilities (internal) ──────────────────────────────────
 
 type ContentProviderCapabilities = {
   requiresApiKey: boolean;
@@ -354,18 +332,6 @@ export function buildContentProviderConfig(
   return config;
 }
 
-export function canConnectContentProvider(
-  providerType: WebContentProviderType,
-  apiKey: string,
-  baseUrl: string
-): boolean {
-  const caps = getContentCapabilities(providerType);
-  if (caps.requiresApiKey && apiKey.trim().length === 0) return false;
-  if (caps.requiredConfigKeys.length > 0 && baseUrl.trim().length === 0)
-    return false;
-  return true;
-}
-
 export function getSingleContentConfigFieldValueForForm(
   providerType: WebContentProviderType,
   provider: ContentProviderLike,
@@ -380,8 +346,6 @@ export function getSingleContentConfigFieldValueForForm(
     defaultValue
   );
 }
-
-// ── Config field specs ────────────────────────────────────────────────────────
 
 export function getSearchConfigField(
   providerType: string,

@@ -26,7 +26,6 @@ describe("readOnce", () => {
     expect(readOnce(cache, packets, watched, read)).toBe(3);
     expect(read).toHaveBeenCalledTimes(2);
 
-    // A replay replaces the array, which reads again
     expect(readOnce(cache, [...packets], watched, read)).toBe(3);
     expect(read).toHaveBeenCalledTimes(3);
   });

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.enums import HierarchyNodeType, IndexingStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -37,6 +38,7 @@ from onyx.db.models import (
     HierarchyNodeByConnectorCredentialPair,
     IndexAttempt,
 )
+from onyx.db.new_parent_backfill import request_new_parent_backfill__no_commit
 from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
@@ -44,14 +46,8 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 logger = setup_logger()
 
 _ANCESTOR_SEED_BATCH_SIZE = 1000
+_PARENT_UPDATE_BATCH_SIZE = 1000
 
-# Sources where hierarchy nodes can also be documents.
-# For these sources, pages/items can be both a hierarchy node (with children)
-# AND a document with indexed content. For example:
-# - Notion: Pages with child pages are hierarchy nodes, but also documents
-# - Confluence: Pages can have child pages and also contain content
-# Other sources like Google Drive have folders as hierarchy nodes, but folders
-# are not documents themselves.
 SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS: set[DocumentSource] = {
     DocumentSource.NOTION,
     DocumentSource.CONFLUENCE,
@@ -136,9 +132,7 @@ def ensure_source_node_exists(
     # Try to get existing SOURCE node first
     existing_node = get_source_hierarchy_node(db_session, source)
     if existing_node:
-        if (
-            not existing_node.is_public
-        ):  # fix for earlier bug where SOURCE nodes were not public
+        if not existing_node.is_public:
             existing_node.is_public = True
             if commit:
                 db_session.commit()
@@ -146,17 +140,16 @@ def ensure_source_node_exists(
                 db_session.flush()
         return existing_node
 
-    # Create the SOURCE node
     display_name = _get_source_display_name(source)
 
     source_node = HierarchyNode(
-        raw_node_id=source.value,  # Use source name as raw_node_id
+        raw_node_id=source.value,
         display_name=display_name,
         link=None,
         source=source,
         node_type=HierarchyNodeType.SOURCE,
         document_id=None,
-        parent_id=None,  # SOURCE nodes have no parent
+        parent_id=None,
         is_public=True,
     )
 
@@ -171,7 +164,6 @@ def ensure_source_node_exists(
         existing_node = get_source_hierarchy_node(db_session, source)
         if existing_node:
             return existing_node
-        # If still not found, re-raise the original exception
         raise
 
     if commit:
@@ -229,6 +221,7 @@ def upsert_parents(
     node_by_id: dict[str, PydanticHierarchyNode],
     done_ids: set[str],
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Upsert the in-batch ancestors of ``node`` in oldest-to-newest order.
@@ -253,8 +246,6 @@ def upsert_parents(
         ):
             break
         if parent_raw_id in visiting:
-            # Cycle in the parent chain (e.g. A -> B -> A or A -> A). Stop
-            # walking.
             logger.warning(
                 "Cycle detected in hierarchy parent chain for source=%s "
                 "at raw_node_id=%s (raw_parent_id=%s); falling back to SOURCE "
@@ -280,6 +271,7 @@ def upsert_parents(
                 source,
                 commit=False,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         done_ids.add(parent_node.raw_node_id)
@@ -293,9 +285,14 @@ def upsert_hierarchy_node(
     source: DocumentSource,
     commit: bool = True,
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Upsert a hierarchy node from a Pydantic model.
+
+    With ``claim_only`` (a personal index USER pair), an existing node that
+    is not a STUB stays as it is: the user's listing sees only part of the
+    tree, so its parent, name and link must not change the node for others.
 
     If a node with the same raw_node_id and source exists, updates it.
     Otherwise, creates a new node.
@@ -317,6 +314,10 @@ def upsert_hierarchy_node(
             detect and replace the fallback with a STUB for missing cross-batch parents.
     """
     ret: list[HierarchyNode] = []
+    if claim_only:
+        stored = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
+        if stored is not None and stored.node_type != HierarchyNodeType.STUB:
+            return [stored]
     if node.node_type == HierarchyNodeType.SOURCE:
         parent_id: int | None = None
     elif node.raw_parent_id is None:
@@ -361,11 +362,9 @@ def upsert_hierarchy_node(
         external_user_emails = None
         external_user_group_ids = None
 
-    # Check if node already exists
     existing_node = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
 
     if existing_node:
-        # Update existing node
         existing_node.display_name = node.display_name
         existing_node.link = node.link
         existing_node.node_type = node.node_type
@@ -376,7 +375,6 @@ def upsert_hierarchy_node(
             existing_node.external_user_group_ids = external_user_group_ids
         hierarchy_node = existing_node
     else:
-        # Create new node
         hierarchy_node = HierarchyNode(
             raw_node_id=node.raw_node_id,
             display_name=node.display_name,
@@ -405,6 +403,7 @@ def upsert_hierarchy_nodes_batch(
     source: DocumentSource,
     commit: bool = True,
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Batch upsert hierarchy nodes.
@@ -447,6 +446,7 @@ def upsert_hierarchy_nodes_batch(
                 node_by_id,
                 done_ids,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         all_nodes.extend(
@@ -457,6 +457,7 @@ def upsert_hierarchy_nodes_batch(
                 source,
                 commit=False,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         done_ids.add(node.raw_node_id)
@@ -502,11 +503,10 @@ def link_hierarchy_nodes_to_documents(
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
         HierarchyNode.raw_node_id.in_(document_ids),
-        HierarchyNode.document_id.is_(None),  # Only update if not already linked
+        HierarchyNode.document_id.is_(None),
     )
     nodes_to_update = list(db_session.execute(stmt).scalars().all())
 
-    # Update document_id for each matching node
     for node in nodes_to_update:
         node.document_id = node.raw_node_id
 
@@ -523,41 +523,12 @@ def link_hierarchy_nodes_to_documents(
     return len(nodes_to_update)
 
 
-def get_hierarchy_node_children(
-    db_session: Session,
-    parent_id: int,
-    limit: int = 100,
-    offset: int = 0,
-) -> list[HierarchyNode]:
-    """Get children of a hierarchy node, paginated."""
-    stmt = (
-        select(HierarchyNode)
-        .where(HierarchyNode.parent_id == parent_id)
-        .order_by(HierarchyNode.display_name)
-        .limit(limit)
-        .offset(offset)
-    )
-    return list(db_session.execute(stmt).scalars().all())
-
-
 def get_hierarchy_node_by_id(
     db_session: Session,
     node_id: int,
 ) -> HierarchyNode | None:
     """Get a hierarchy node by its database ID."""
     return db_session.get(HierarchyNode, node_id)
-
-
-def get_root_hierarchy_nodes_for_source(
-    db_session: Session,
-    source: DocumentSource,
-) -> list[HierarchyNode]:
-    """Get all root-level hierarchy nodes for a source (children of SOURCE node)."""
-    source_node = get_source_hierarchy_node(db_session, source)
-    if not source_node:
-        return []
-
-    return get_hierarchy_node_children(db_session, source_node.id)
 
 
 def get_all_hierarchy_nodes_for_source(
@@ -583,7 +554,7 @@ def get_all_hierarchy_nodes_for_source(
 
 # MIT hierarchy queries intentionally omit permission filters.
 # Supported Community connectors are public; private/group and permission-sync
-# connector access are Business features handled by the EE implementation.
+# connector access are Enterprise features handled by the EE implementation.
 def _get_accessible_hierarchy_nodes_for_source(
     db_session: Session,
     source: DocumentSource,
@@ -775,23 +746,25 @@ def update_document_parent_hierarchy_nodes(
     if not doc_parent_map:
         return 0
 
-    doc_ids = list(doc_parent_map.keys())
-    existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
-
-    by_parent: dict[int | None, list[str]] = defaultdict(list)
-    for doc_id, desired_parent_id in doc_parent_map.items():
-        current = existing.get(doc_id)
-        if current == desired_parent_id or doc_id not in existing:
-            continue
-        by_parent[desired_parent_id].append(doc_id)
-
     updated = 0
-    for desired_parent_id, ids in by_parent.items():
-        db_session.query(Document).filter(Document.id.in_(ids)).update(
-            {Document.parent_hierarchy_node_id: desired_parent_id},
-            synchronize_session=False,
-        )
-        updated += len(ids)
+    # A prune passes every document of the connector; one IN over 1M ids
+    # costs the worker far more memory than batches do.
+    for doc_ids in batch_generator(doc_parent_map, _PARENT_UPDATE_BATCH_SIZE):
+        existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
+
+        by_parent: dict[int | None, list[str]] = defaultdict(list)
+        for doc_id in doc_ids:
+            desired_parent_id = doc_parent_map[doc_id]
+            if doc_id not in existing or existing[doc_id] == desired_parent_id:
+                continue
+            by_parent[desired_parent_id].append(doc_id)
+
+        for desired_parent_id, ids in by_parent.items():
+            db_session.query(Document).filter(Document.id.in_(ids)).update(
+                {Document.parent_hierarchy_node_id: desired_parent_id},
+                synchronize_session=False,
+            )
+            updated += len(ids)
 
     if commit:
         db_session.commit()
@@ -860,14 +833,15 @@ def upsert_hierarchy_node_cc_pair_entries(
     connector_id: int,
     credential_id: int,
     commit: bool = True,
-) -> None:
+) -> set[int]:
     """Insert rows into HierarchyNodeByConnectorCredentialPair, ignoring conflicts.
 
     This records that the given cc_pair "owns" these hierarchy nodes. Used by
-    indexing, pruning, and hierarchy-fetching paths.
+    indexing, pruning, and hierarchy-fetching paths. Returns the ids of the
+    nodes that the cc_pair did not own before.
     """
     if not hierarchy_node_ids:
-        return
+        return set()
 
     _M = HierarchyNodeByConnectorCredentialPair
     stmt = pg_insert(_M).values(
@@ -880,13 +854,43 @@ def upsert_hierarchy_node_cc_pair_entries(
             for node_id in hierarchy_node_ids
         ]
     )
-    stmt = stmt.on_conflict_do_nothing()
-    db_session.execute(stmt)
+    stmt = stmt.on_conflict_do_nothing().returning(_M.hierarchy_node_id)
+    new_node_ids = set(db_session.scalars(stmt).all())
 
     if commit:
         db_session.commit()
     else:
         db_session.flush()
+    return new_node_ids
+
+
+def _parents_to_backfill(
+    nodes: list[PydanticHierarchyNode],
+    upserted: list[HierarchyNode],
+    new_node_ids: set[int],
+    backfill: NewParentBackfill,
+) -> list[str]:
+    """The raw ids of the yielded parents that are new on the pair and can
+    hold documents from before ``backfill.covered_from``. A stub parent that
+    the upsert made for a missing ancestor is not a yielded node."""
+    yielded = {node.raw_node_id: node for node in nodes}
+    parent_raw_ids: list[str] = []
+    for db_node in upserted:
+        node = yielded.get(db_node.raw_node_id)
+        if (
+            node is None
+            or db_node.id not in new_node_ids
+            or db_node.node_type != backfill.node_type
+        ):
+            continue
+        if (
+            backfill.covered_from is not None
+            and node.created_at is not None
+            and node.created_at >= backfill.covered_from
+        ):
+            continue
+        parent_raw_ids.append(db_node.raw_node_id)
+    return parent_raw_ids
 
 
 def persist_hierarchy_nodes_for_cc_pair(
@@ -895,14 +899,26 @@ def persist_hierarchy_nodes_for_cc_pair(
     source: DocumentSource,
     connector_id: int,
     credential_id: int,
+    *,
+    new_parent_backfill: NewParentBackfill | None,
+    claim_only: bool,
     is_connector_public: bool = False,
     commit: bool = True,
 ) -> list[HierarchyNode]:
     """Upsert nodes and their cc_pair ownership links in one transaction.
 
+    ``claim_only`` is for a personal index USER pair: see
+    ``upsert_hierarchy_node``.
+
     Orphan cleanup deletes nodes with no join-table row. The node insert and
     ownership insert must commit together so a concurrent cleanup cannot
     remove a node before its link exists.
+
+    With ``new_parent_backfill``, the same transaction queues a backfill of
+    the parents that are new on the pair, so a run that fails later cannot
+    lose the request. The first link of a parent is the only sign that it is
+    new, so each caller states its choice: None only when its run and the
+    update runs after it read the parent from the indexing start.
     """
     if not nodes:
         return []
@@ -913,14 +929,29 @@ def persist_hierarchy_nodes_for_cc_pair(
         source=source,
         commit=False,
         is_connector_public=is_connector_public,
+        claim_only=claim_only,
     )
-    upsert_hierarchy_node_cc_pair_entries(
+    new_node_ids = upsert_hierarchy_node_cc_pair_entries(
         db_session=db_session,
         hierarchy_node_ids=[n.id for n in upserted],
         connector_id=connector_id,
         credential_id=credential_id,
         commit=False,
     )
+    if new_parent_backfill is not None and new_node_ids:
+        parent_raw_ids = _parents_to_backfill(
+            nodes, upserted, new_node_ids, new_parent_backfill
+        )
+        if parent_raw_ids and request_new_parent_backfill__no_commit(
+            db_session, connector_id, credential_id, parent_raw_ids
+        ):
+            logger.info(
+                "Queued a backfill of parents that are new on the pair: "
+                "connector=%s credential=%s parents=%s",
+                connector_id,
+                credential_id,
+                len(parent_raw_ids),
+            )
     if commit:
         db_session.commit()
     return upserted
@@ -1163,7 +1194,6 @@ def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
             .where(HierarchyNode.parent_id.in_(stub_ids))
             .values(parent_id=source_node.id)
         )
-        # The cc_pair links go with the nodes.
         deleted = db_session.execute(
             delete(HierarchyNode)
             .where(HierarchyNode.id.in_(stub_ids))
@@ -1280,7 +1310,6 @@ def get_hierarchy_node_ids_with_ancestors(
                 HierarchyNode.raw_node_id.in_(raw_batch),
             ),
         )
-    # A node already found has its ancestors in the result too.
     for id_batch in batch_generator(
         sorted(node_ids - result), _ANCESTOR_SEED_BATCH_SIZE
     ):
@@ -1388,6 +1417,119 @@ def cleanup_unowned_hierarchy_nodes(
     return deleted_raw_ids, reparented_nodes
 
 
+def get_node_ids_of_documents(
+    db_session: Session, document_ids: Collection[str]
+) -> set[int]:
+    """The hierarchy nodes that are these documents (a Confluence page), as
+    ``hierarchy_node_own_document_id`` matches them."""
+    if not document_ids:
+        return set()
+    ids = sorted(set(document_ids))
+    # The same rule as hierarchy_node_own_document_id, written out so that
+    # each branch can use its index (a coalesce() IN cannot).
+    return set(
+        db_session.scalars(
+            select(HierarchyNode.id).where(
+                or_(
+                    HierarchyNode.document_id.in_(ids),
+                    and_(
+                        HierarchyNode.document_id.is_(None),
+                        HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
+                        HierarchyNode.raw_node_id.in_(ids),
+                    ),
+                )
+            )
+        )
+    )
+
+
+def remove_pair_claims_without_documents__no_commit(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    hierarchy_node_ids: Collection[int],
+) -> list[int]:
+    """Removes the pair's claim on each node (and its ancestors) under which
+    the pair holds no document. A node that is itself a document the pair
+    holds (e.g. a Confluence page) keeps its claim. SOURCE roots keep theirs.
+
+    The personal index revoke task calls this for the parents of the documents
+    it removed, so a folder leaves the user's tree with its last document.
+    Returns the ids of the nodes whose claim was removed."""
+    if not hierarchy_node_ids:
+        return []
+    link = HierarchyNodeByConnectorCredentialPair
+    candidate_ids: set[int] = set()
+    for batch in batch_generator(
+        sorted(set(hierarchy_node_ids)), _ANCESTOR_SEED_BATCH_SIZE
+    ):
+        candidate_ids |= _get_ids_with_ancestors(
+            db_session, HierarchyNode.id.in_(batch)
+        )
+    claimed_ids = sorted(
+        db_session.execute(
+            select(link.hierarchy_node_id)
+            .join(HierarchyNode, HierarchyNode.id == link.hierarchy_node_id)
+            .where(
+                link.connector_id == connector_id,
+                link.credential_id == credential_id,
+                link.hierarchy_node_id.in_(candidate_ids),
+                HierarchyNode.node_type != HierarchyNodeType.SOURCE,
+            )
+        ).scalars()
+    )
+    pair_doc = DocumentByConnectorCredentialPair
+    held_by_pair = and_(
+        pair_doc.connector_id == connector_id,
+        pair_doc.credential_id == credential_id,
+    )
+    removed: list[int] = []
+    for batch in batch_generator(claimed_ids, _ANCESTOR_SEED_BATCH_SIZE):
+        # (claimed node, node in its subtree). UNION drops repeated rows, so a
+        # parent cycle ends the walk.
+        walk = (
+            select(HierarchyNode.id.label("root_id"), HierarchyNode.id.label("node_id"))
+            .where(HierarchyNode.id.in_(batch))
+            .cte("claim_subtree", recursive=True)
+        )
+        child = aliased(HierarchyNode)
+        walk = walk.union(
+            select(walk.c.root_id, child.id).join(
+                walk, child.parent_id == walk.c.node_id
+            )
+        )
+        kept_ids = set(
+            db_session.execute(
+                select(walk.c.root_id)
+                .join(Document, Document.parent_hierarchy_node_id == walk.c.node_id)
+                .join(pair_doc, and_(pair_doc.id == Document.id, held_by_pair))
+                .union(
+                    select(walk.c.root_id)
+                    .join(HierarchyNode, HierarchyNode.id == walk.c.node_id)
+                    .join(
+                        pair_doc,
+                        and_(
+                            pair_doc.id == hierarchy_node_own_document_id(),
+                            held_by_pair,
+                        ),
+                    )
+                )
+            ).scalars()
+        )
+        unclaim_ids = [node_id for node_id in batch if node_id not in kept_ids]
+        if not unclaim_ids:
+            continue
+        db_session.execute(
+            delete(link).where(
+                link.connector_id == connector_id,
+                link.credential_id == credential_id,
+                link.hierarchy_node_id.in_(unclaim_ids),
+            )
+        )
+        removed.extend(unclaim_ids)
+    return removed
+
+
 def get_hierarchy_nodes_for_cc_pair(
     db_session: Session,
     connector_id: int,
@@ -1422,11 +1564,7 @@ def get_hierarchy_nodes_for_cc_pair(
 
 
 class SubtreeDocumentCounts(BaseModel):
-    # Root node id -> the cc-pair's indexed documents in its subtree. A root
-    # with no such document is left out.
     by_root: dict[int, int]
-    # The cc-pair's indexed documents in no root's subtree, and not one of the
-    # standalone documents.
     other: int
 
 
@@ -1479,7 +1617,6 @@ def get_subtree_document_counts_for_cc_pair(
         .offset(0)
         .lateral("breakdown_children")
     )
-    # UNION (not UNION ALL) ends the walk at a parent cycle.
     subtree = subtree.union(
         select(subtree.c.root_id, children.c.id).select_from(
             subtree.join(children, true())

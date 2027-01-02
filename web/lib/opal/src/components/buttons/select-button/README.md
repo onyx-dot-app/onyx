@@ -2,7 +2,7 @@
 
 **Import:** `import { SelectButton, type SelectButtonProps } from "@opal/components";`
 
-A stateful button — the stateful counterpart to `Button`. Built on `Interactive.Stateful` > `Interactive.Container`. One component covers three jobs:
+A stateful button — the stateful counterpart to `Button`. Built on `Surface` > `Container`. One component covers three jobs:
 
 - **Toggle** — a togglable selection, optionally with a `rightIcon`.
 - **Dropdown trigger** — `chevron` adds a trailing chevron that rotates while the trigger is open.
@@ -17,24 +17,26 @@ Inside a Radix trigger (`data-state="open"`) or an Opal `Dropdown.Trigger` (`ari
 ```
 Tooltip
   └─ div.relative?                   (only with onClear — positions the clear button)
-       ├─ Interactive.Stateful       <- variant, state, interaction, disabled, onClick
-       │    └─ Interactive.Container <- height, rounding, padding (from `size`)
+       ├─ Surface       <- variant, state, interaction, disabled, onClick
+       │    └─ Container <- height, rounding, padding (from `size`)
        │         └─ div.opal-select-content
        │              ├─ Icon?
-       │              ├─ [Foldable]?  (wraps label + trailing icon when foldable)
+       │              ├─ [fold]?      (wraps label + trailing icon when foldable)
        │              │    ├─ label
        │              │    └─ rightIcon | chevron
        │              └─ label? / rightIcon | chevron  (non-foldable)
        └─ clear Button?              (onClear, while state="selected")
 ```
 
-`foldable` uses `interactive-foldable-host` + `Interactive.Foldable`: the left icon stays visible while the label and trailing icon collapse until hover.
+A label change animates as in `Button`: both render the label with `buttons/button/label.tsx:ButtonLabel`.
+
+`foldable` is the button's own fold (`.opal-select-fold` in its stylesheet): the left icon stays visible while the label and trailing icon collapse until hover. With `foldable={false}` the fold stays in the tree and open (`data-unfolded` on the host), so a change of `foldable` animates. Leave the prop out for a button that never folds.
 
 ## Props
 
 | Prop             | Type                                                       | Default          | Description                                                            |
 | ---------------- | ---------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
-| `variant`        | `"select-light" \| "select-heavy" \| "select-filter" \| …` | `"select-heavy"` | Stateful color variant                                                 |
+| `variant`        | `"select-light" \| "select-heavy" \| "select-filter" \| …` | —                | Required. The select variant of the surface. `prominence` exists only for `select-heavy` and `select-filter` |
 | `state`          | `"empty" \| "filled" \| "selected"`                        | `"empty"`        | Current value state                                                    |
 | `interaction`    | `"rest" \| "hover" \| "active"`                            | auto             | Overrides the open-state detection                                     |
 | `icon`           | `IconFunctionComponent`                                    | —                | Left icon                                                              |
@@ -60,6 +62,7 @@ import { SvgFilter, SvgStar } from "@opal/icons";
 
 // Toggle
 <SelectButton
+  variant="select-heavy"
   icon={SvgStar}
   state={isFavorite ? "selected" : "empty"}
   onClick={toggleFavorite}
@@ -70,7 +73,7 @@ import { SvgFilter, SvgStar } from "@opal/icons";
 // Dropdown trigger — the chevron rotates while open
 <Dropdown>
   <Dropdown.Trigger asChild>
-    <SelectButton chevron icon={SvgStar}>
+    <SelectButton variant="select-heavy" chevron icon={SvgStar}>
       Sort
     </SelectButton>
   </Dropdown.Trigger>

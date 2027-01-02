@@ -1,8 +1,10 @@
 """The tenant's users and group members from Microsoft Graph, each read once
 per sync."""
 
-from ee.onyx.external_permissions.azure_datalake.principals import EntraDirectory
 from ee.onyx.external_permissions.microsoft_utils.entra_groups import normalize_email
+from ee.onyx.external_permissions.microsoft_utils.principal_sets import (
+    PrincipalDirectory,
+)
 from onyx.connectors.azure_datalake.models import AzureDataLakeCredentials
 from onyx.connectors.azure_datalake.source_operations import (
     AzureDataLakeNotFoundError,
@@ -62,7 +64,7 @@ class GroupMembersUnreadableError(Exception):
     """Microsoft Graph refuses to list a group's members."""
 
 
-class GraphDirectory(EntraDirectory):
+class GraphDirectory(PrincipalDirectory):
     def __init__(self, ops: AzureDataLakeSourceOperations) -> None:
         self._ops = ops
         self._emails: dict[str, str] | None = None
@@ -100,7 +102,6 @@ class GraphDirectory(EntraDirectory):
                 if member.odata_type in (None, EntraDirectoryObjectType.USER):
                     members.add(member.id)
         except AzureDataLakeNotFoundError:
-            # An ACL can still name a deleted group, which holds nobody.
             logger.info("Entra group %s no longer exists", group_id)
             members = set()
         except InsufficientPermissionsError as e:

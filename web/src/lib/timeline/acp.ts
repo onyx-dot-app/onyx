@@ -1,21 +1,21 @@
 /**
  * Agent Client Protocol (ACP) types the timeline reads.
  *
- * A subset of the ACP schema, matching the `agent-client-protocol` package
- * the backend uses (v0.7.1, `backend/onyx/server/features/build/sandbox/event_schema.py`).
+ * A subset of the ACP schema (v0.7.1 of the `agent-client-protocol` package),
+ * matching what `backend/onyx/server/query_and_chat/acp_stream.py` sends.
  * Field names are the JSON wire names. Add types here as a producer starts
  * sending them; do not rename fields.
  */
 
 /** One web search result, as Onyx's web search returns it. */
-export interface OnyxSearchResult {
+interface OnyxSearchResult {
   title: string;
   url: string;
   snippet: string;
 }
 
-/** A web search's queries and results (Craft's `web_search` tool). */
-export interface OnyxSearch {
+/** A web search's queries and results. */
+interface OnyxSearch {
   queries: string[];
   results: OnyxSearchResult[];
 }
@@ -59,6 +59,8 @@ export type OnyxToolType =
   | "image_generation"
   | "custom"
   | "file_reader"
+  | "widget_guide"
+  | "show_widget"
   | "memory"
   | "deep_research_plan"
   | "research_agent";

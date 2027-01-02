@@ -27,57 +27,61 @@ export class InputBar {
   readonly container: Locator;
   readonly textbox: Locator;
   readonly sendButton: Locator;
+  readonly micButton: Locator;
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
-  readonly subagentActivity: Locator;
-  readonly stopSubagentsButton: Locator;
   readonly skillPicker: Locator;
+  /** The `@name` tiles of the agents that the message names. */
+  readonly agentMentionTiles: Locator;
 
   readonly tile: Locator;
   readonly tileRemoveButton: Locator;
   readonly tilePopover: Locator;
   readonly tilePopoverTextarea: Locator;
-  readonly tilePopoverBackdrop: Locator;
   readonly tilePopoverExpandButton: Locator;
-  readonly tilePreview: Locator;
-  readonly tileMeta: Locator;
+  readonly tilePopoverSize: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.container = page.locator("#onyx-chat-input");
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
+    this.micButton = page.getByLabel("Start Recording");
     this.processingFileChips = this.container.getByText("Processing...");
-    this.subagentActivity = page.getByTestId("subagent-activity");
-    this.stopSubagentsButton = this.subagentActivity.getByRole("button", {
-      name: "Stop subagents",
-      exact: true,
-    });
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(
       "pending-message-hint"
     );
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
+    this.agentMentionTiles = this.textbox.locator(
+      '[data-mention-type="agent"]'
+    );
 
-    this.tile = page.locator("[data-rich-tile]");
-    this.tileRemoveButton = page.locator("[data-rich-tile-remove]");
+    this.tile = this.container.locator("[data-rich-tile]");
+    this.tileRemoveButton = this.container.locator(
+      "[data-rich-tile-remove], [data-rich-tile] [data-opal-tag-remove]"
+    );
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
     this.tilePopoverTextarea = this.tilePopover.locator("textarea");
-    this.tilePopoverBackdrop = page.getByTestId("paste-tile-backdrop");
     this.tilePopoverExpandButton = this.tilePopover.getByRole("button", {
-      name: "Expand into input bar",
+      name: "Replace",
     });
-    this.tilePreview = page.locator(".rich-input-tile-preview");
-    this.tileMeta = page.locator(".rich-input-tile-meta");
+    this.tilePopoverSize = this.tilePopover.getByText(
+      /\d+ (lines|characters?)/
+    );
   }
 
-  // ---------------------------------------------------------------------------
-  // Text input
-  // ---------------------------------------------------------------------------
+  /** Types `@query` and picks agent `agentId` from the `@` menu: a tile
+   * that runs the agent as a subagent for one message. */
+  async pickAgent(query: string, agentId: number): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`@${query}`);
+    await this.page.getByTestId(`agent-picker-row-${agentId}`).click();
+  }
 
   async fill(text: string): Promise<void> {
     await this.textbox.fill(text);
@@ -127,10 +131,6 @@ export class InputBar {
     await this.page.keyboard.press("ControlOrMeta+a");
     await this.page.keyboard.press("Backspace");
   }
-
-  // ---------------------------------------------------------------------------
-  // Paste
-  // ---------------------------------------------------------------------------
 
   async paste(text: string): Promise<void> {
     await this.page.evaluate((t) => {
@@ -211,16 +211,17 @@ export class InputBar {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Submission
-  // ---------------------------------------------------------------------------
-
-  async stopSubagents(): Promise<void> {
-    await this.stopSubagentsButton.click();
-  }
-
   async send(): Promise<void> {
     await this.page.keyboard.press("Enter");
+  }
+
+  /** Sends, and waits for the server's reply to the send. */
+  async sendAndWaitForReply(): Promise<void> {
+    const reply = this.page.waitForResponse((response) =>
+      response.url().includes("/api/chat/send-chat-message")
+    );
+    await this.send();
+    await reply;
   }
 
   async queue(): Promise<void> {
@@ -267,14 +268,10 @@ export class InputBar {
     await this.sendButton.click();
   }
 
-  // ---------------------------------------------------------------------------
-  // Skill picker
-  // ---------------------------------------------------------------------------
-
-  /** Types `@query`, then opens Customize from the menu's Manage skills row. */
+  /** Types `/query`, then opens Customize from the menu's Manage skills row. */
   async openManageSkills(query: string): Promise<void> {
     await this.textbox.click();
-    await this.textbox.pressSequentially(`@${query}`);
+    await this.textbox.pressSequentially(`/${query}`);
     await expect(this.skillPicker).toBeVisible();
     await this.skillPicker.getByText("Manage skills", { exact: true }).click();
   }
@@ -294,10 +291,6 @@ export class InputBar {
     }
     await expect(this.skillPicker).toBeHidden();
   }
-
-  // ---------------------------------------------------------------------------
-  // Tile interactions
-  // ---------------------------------------------------------------------------
 
   async clickTile(index = 0): Promise<void> {
     await this.tile.nth(index).click();
@@ -320,14 +313,10 @@ export class InputBar {
     await expect(this.tilePopover).toHaveCount(0);
   }
 
-  async dismissPopoverViaBackdrop(): Promise<void> {
-    await this.tilePopoverBackdrop.click();
+  async dismissPopoverViaOutsideClick(): Promise<void> {
+    await this.page.mouse.click(4, 4);
     await expect(this.tilePopover).toHaveCount(0);
   }
-
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
 
   async expectFocused(): Promise<void> {
     await expect(this.textbox).toBeFocused();
@@ -365,12 +354,13 @@ export class InputBar {
     await expect(this.textbox).toContainText(text);
   }
 
-  async expectNoText(text: string): Promise<void> {
-    await expect(this.textbox).not.toContainText(text);
-  }
-
   async expectTileCount(count: number): Promise<void> {
     await expect(this.tile).toHaveCount(count);
+  }
+
+  /** The text that a tile shows, once React has filled its host. */
+  async expectTilePreview(text: string, index = 0): Promise<void> {
+    await expect(this.tile.nth(index)).toHaveText(text);
   }
 
   async expectTileData(text: string | RegExp, index = 0): Promise<void> {
@@ -425,7 +415,9 @@ export class InputBar {
   async expectScrollable(): Promise<void> {
     await poll(() =>
       this.page.evaluate(() => {
-        const el = document.getElementById("onyx-chat-input-textbox")!;
+        const el = document.getElementById(
+          "onyx-chat-input-textbox"
+        )!.parentElement!;
         return el.scrollHeight > el.clientHeight;
       })
     ).toBe(true);

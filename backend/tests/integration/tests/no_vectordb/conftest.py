@@ -9,9 +9,6 @@ import os
 
 import pytest
 
-from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
-from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
-
 # Skip the entire module when vector DB is enabled. The env var is the
 # source of truth because pytestmark is evaluated at module import time
 # — the api_server fixture hasn't started yet, so querying the server
@@ -22,9 +19,3 @@ pytestmark = pytest.mark.skipif(
     not _VECTOR_DB_DISABLED,
     reason="DISABLE_VECTOR_DB is not true; skipping no-vectordb tests",
 )
-
-
-@pytest.fixture()
-def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
-    """Ensure an LLM provider exists for the test session."""
-    return LLMProviderManager.create(user_performing_action=admin_user)

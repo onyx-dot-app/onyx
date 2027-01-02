@@ -24,18 +24,21 @@ import {
   OutputTileFrame,
 } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
-import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
+import {
+  useIsHostedPage,
+  usePageData,
+  useRecordHostedPageOpen,
+} from "@/lib/hostedPages/hooks";
+import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { PageDataContext } from "@/sections/chat/WidgetCard";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import {
   FilePreviewBody,
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
 
-const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
-// A text tile shows the start of its file, as Craft's: files up to this size
-// load for it
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
 // A chat file never changes, so a tile's preview loads once per session. A
@@ -50,16 +53,15 @@ const TILE_PREVIEW_SWR_OPTIONS = {
 
 interface TextTilePreviewProps {
   file: PublishedFile;
-  markdown: boolean;
-  // Shown when the text does not load
+  format: "text" | "markdown" | "svg";
   fallback: ReactNode;
 }
 
 /**
- * The start of a text or markdown file as its tile's preview, scaled down as
- * Craft's. It loads once the tile nears the view.
+ * The start of a text, markdown or CSV file as its tile's preview, scaled
+ * down, or an SVG's image. It loads once the tile nears the view.
  */
-function TextTilePreview({ file, markdown, fallback }: TextTilePreviewProps) {
+function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const near = useInView(ref, { margin: "200px", once: true });
   const { data } = useSWR(
@@ -68,9 +70,13 @@ function TextTilePreview({ file, markdown, fallback }: TextTilePreviewProps) {
       try {
         // The preview's loader, which reads at most its format's limit
         const preview = await loadChatFilePreview(file.file_id, file.name);
-        return preview.kind === "code" || preview.kind === "markdown"
-          ? preview.text.slice(0, TILE_TEXT_CHARACTERS)
-          : null;
+        if (preview.kind === "code" && preview.render === "svg")
+          return preview.text;
+        if (preview.kind === "code" || preview.kind === "markdown")
+          return preview.text.slice(0, TILE_TEXT_CHARACTERS);
+        if (preview.kind === "csv")
+          return preview.sheets[0].csv.slice(0, TILE_TEXT_CHARACTERS);
+        return null;
       } catch {
         return null;
       }
@@ -87,9 +93,16 @@ function TextTilePreview({ file, markdown, fallback }: TextTilePreviewProps) {
         typeof data === "string" && "bg-background-neutral-00"
       )}
     >
-      {typeof data === "string" ? (
+      {typeof data === "string" && format === "svg" ? (
+        <div className="h-full w-full p-4">
+          <OutputImageThumbnail
+            src={svgDataUrl(data)}
+            fallback={<Section>{fallback}</Section>}
+          />
+        </div>
+      ) : typeof data === "string" ? (
         <div className="absolute start-0 top-0 w-[222%] origin-top-left scale-45 p-5 rtl:origin-top-right">
-          {markdown ? (
+          {format === "markdown" ? (
             <MarkdownFilePreview text={data} thumbnail />
           ) : (
             <div className="whitespace-pre-wrap">
@@ -116,7 +129,6 @@ function TextTilePreview({ file, markdown, fallback }: TextTilePreviewProps) {
 interface PublishedFilesGridProps {
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
-  // Files to mark with Craft's new-file marker
   unseenFileIds: string[];
   // Shown in place of the tiles when `files` is empty
   emptyLabel: string | RichStr;
@@ -124,7 +136,7 @@ interface PublishedFilesGridProps {
 }
 
 /**
- * The Files tab of the chat's right panel: Craft's output tiles for the files
+ * The Files tab of the chat's right panel: output tiles for the files
  * the model published. Files of one shown name also show their path.
  */
 export const PublishedFilesGrid = memo(function PublishedFilesGrid({
@@ -151,8 +163,15 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
             ? publishedFilePath(file)
             : publishedFileLabel(file);
           const FileIcon = getFileIcon(file.name);
-          const { kind } = resolveFilePreviewFormat(file.name, file.mime_type);
-          const textKind = kind === "markdown" || kind === "code" ? kind : null;
+          const format = resolveFilePreviewFormat(file.name, file.mime_type);
+          const tileFormat =
+            format.kind === "markdown"
+              ? "markdown"
+              : format.kind === "code" && format.render === "svg"
+                ? "svg"
+                : format.kind === "code" || format.kind === "csv"
+                  ? "text"
+                  : null;
           const icon = (
             <FileIcon
               size={32}
@@ -173,7 +192,7 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
                   downloadFile(file.name, { url: buildImgUrl(file.file_id) })
                 }
                 preview={
-                  IMAGE_FILE.test(file.name) ? (
+                  format.kind === "image" ? (
                     <OutputImageThumbnail
                       src={buildImgUrl(file.file_id)}
                       fallback={icon}
@@ -187,10 +206,11 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
                       fallback={icon}
                       lazy
                     />
-                  ) : textKind !== null && file.size <= TILE_TEXT_MAX_BYTES ? (
+                  ) : tileFormat !== null &&
+                    file.size <= TILE_TEXT_MAX_BYTES ? (
                     <TextTilePreview
                       file={file}
-                      markdown={textKind === "markdown"}
+                      format={tileFormat}
                       fallback={icon}
                     />
                   ) : (
@@ -206,11 +226,15 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
   );
 });
 
-interface PublishedFilePreviewProps {
-  file: PublishedFile;
+interface PublishedFilePreviewContentProps {
+  file: Pick<PublishedFile, "file_id" | "name" | "title">;
+  runsAsPage: boolean | null;
 }
 
-function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
+function PublishedFilePreviewContent({
+  file,
+  runsAsPage,
+}: PublishedFilePreviewContentProps) {
   const t = useTranslations("chat.publishedFiles");
   const preview = useChatFilePreview(file.file_id, file.name);
 
@@ -227,23 +251,46 @@ function PublishedFilePreviewContent({ file }: PublishedFilePreviewProps) {
       alignItems="stretch"
       className="outline-none"
     >
-      <FilePreviewBody preview={preview} fileName={file.name} actions={false} />
+      <FilePreviewBody
+        preview={preview}
+        fileName={file.name}
+        runsAsPage={runsAsPage}
+      />
     </Section>
   );
 }
 
+interface PublishedFilePreviewProps {
+  file: PublishedFilePreviewContentProps["file"];
+  // The artifact that the file is the newest version of, when the user can
+  // host it as a page: a hosted page runs in the preview
+  pageArtifactId?: string | null;
+  // The version of that artifact that the file is, for its data requests.
+  pageVersion?: number | null;
+}
+
 /**
- * A published file's preview, the content of its tab. Memoized on the file,
- * so streamed packets that change nothing in the panel do not render it. Each
- * version mounts its own preview: a tab that moves to another version drops
- * the old bytes, stops the old download and starts with fresh controls.
+ * A chat file's preview, the content of its tab: a published file, or an
+ * uploaded file that the chat cites or that a question attached. Memoized on
+ * the file, so streamed packets that change nothing in the panel do not
+ * render it. Each file mounts its own preview: a tab that moves to another
+ * version drops the old bytes, stops the old download and starts with fresh
+ * controls.
  */
 export const PublishedFilePreview = memo(function PublishedFilePreview({
   file,
+  pageArtifactId = null,
+  pageVersion = null,
 }: PublishedFilePreviewProps) {
+  // Read outside the preview's own cache, so hosting the file updates it.
+  const runsAsPage = useIsHostedPage(pageArtifactId);
+  useRecordHostedPageOpen(runsAsPage ? pageArtifactId : null);
+  const pageData = usePageData(runsAsPage ? pageArtifactId : null, pageVersion);
   return (
-    <FilePreviewScope key={file.file_id}>
-      <PublishedFilePreviewContent file={file} />
-    </FilePreviewScope>
+    <PageDataContext.Provider value={pageData}>
+      <FilePreviewScope key={file.file_id}>
+        <PublishedFilePreviewContent file={file} runsAsPage={runsAsPage} />
+      </FilePreviewScope>
+    </PageDataContext.Provider>
   );
 });

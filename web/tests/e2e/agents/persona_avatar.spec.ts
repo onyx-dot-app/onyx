@@ -1,8 +1,9 @@
-import { test, expect, Browser } from "@playwright/test";
+import { test, expect, Browser } from "@tests/e2e/fixtures/base";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { CHECKERED_PNG } from "@tests/e2e/fixtures/images";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
 test.describe("Persona avatar", () => {
   test.describe.configure({ mode: "serial" });
@@ -98,19 +99,18 @@ test.describe("Persona avatar", () => {
   });
 
   test("renders the persona avatar in the chat UI", async ({ page }) => {
-    expect(agentId).not.toBeNull();
+    if (agentId === null) throw new Error("No agent was created.");
     await page.goto(`/app?agentId=${agentId}`);
     await page.waitForLoadState("networkidle");
 
-    const avatarImg = page
-      .locator(`img[src="/api/persona/${agentId}/avatar"]`)
-      .first();
-    await expect(avatarImg).toBeVisible({ timeout: 10000 });
+    const chat = new ChatPage(page);
+    await expect(chat.agentAvatarImage(agentId)).toBeVisible({
+      timeout: 10000,
+    });
 
     // Capture the rendered avatar so we catch regressions in how the bytes
     // are decoded, cropped, and framed by the AgentAvatar component.
-    const avatarContainer = avatarImg.locator("..");
-    await expectElementScreenshot(avatarContainer, {
+    await expectElementScreenshot(chat.agentAvatarFrame(agentId), {
       name: "persona-avatar-chat",
     });
   });

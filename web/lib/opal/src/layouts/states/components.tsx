@@ -6,10 +6,6 @@ import { IllustrationContent } from "@opal/layouts/illustration-content/componen
 import { PageCenter } from "@opal/layouts/page-center/components";
 import SvgPlugBroken from "@opal/illustrations/plug-broken";
 
-// ---------------------------------------------------------------------------
-// ErrorState
-// ---------------------------------------------------------------------------
-
 interface ErrorStateProps {
   /** What failed, e.g. "Agents failed to load". */
   title: string | RichStr;

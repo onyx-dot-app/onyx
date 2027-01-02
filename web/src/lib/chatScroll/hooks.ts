@@ -1,5 +1,7 @@
-import { RefObject, useEffect, useRef } from "react";
+import { RefObject, useCallback, useEffect, useRef } from "react";
 import type { ChatScrollContainerHandle } from "@/lib/chatScroll/components/ChatScrollContainer";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
+import { prefersReducedMotion } from "@opal/utils";
 
 /**
  * After a send adds a new turn, glide to the end. The latest turn fills the
@@ -28,4 +30,48 @@ export function useScrollToNewTurn(
       scrollRef.current?.scrollToNewTurn();
     }
   }, [sessionId, anchorSelector, sending, scrollRef]);
+}
+
+/**
+ * Brings a row into view after the user opens it. Put `rowRef` on the row and
+ * call `onToggle` with the new open state when the user opens or closes it.
+ * Outside a chat scroll container it does nothing.
+ */
+export function useRevealOnOpen() {
+  const scroll = useOptionalScrollContainer();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<(() => void) | undefined>(undefined);
+  const cancelPendingReveal = useCallback(() => {
+    cancelRef.current?.();
+    cancelRef.current = undefined;
+  }, []);
+  const onToggle = useCallback(
+    (open: boolean) => {
+      // A row closed again stops its ease.
+      cancelPendingReveal();
+      const row = rowRef.current;
+      if (!open || !row) return;
+      const reveal = scroll?.prepareReveal(row);
+      if (!reveal) return;
+      if (prefersReducedMotion()) {
+        // The toggle runs before the open state commits, and a reduced
+        // motion reveal measures the row one time: wait for the open row.
+        const frame = requestAnimationFrame(() => {
+          cancelRef.current = undefined;
+          reveal();
+        });
+        cancelRef.current = () => {
+          cancelAnimationFrame(frame);
+          reveal(true);
+        };
+        return;
+      }
+      // The view eases the row into view while its fold opens.
+      reveal();
+      cancelRef.current = () => reveal(true);
+    },
+    [scroll, cancelPendingReveal]
+  );
+  useEffect(() => cancelPendingReveal, [cancelPendingReveal]);
+  return { rowRef, onToggle };
 }

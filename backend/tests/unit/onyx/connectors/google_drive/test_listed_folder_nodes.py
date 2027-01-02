@@ -234,7 +234,6 @@ def test_a_checkpoint_with_emails_for_each_parent_still_loads(
 
     assert _readers(state) == {"top": [_LISTER], "other": [_LISTER]}
     assert state.reader_emails == [_LISTER]
-    # It saves in the new form and loads back the same.
     again = DriveListingState.model_validate_json(state.model_dump_json())
     assert _readers(again) == _readers(state)
 
@@ -476,7 +475,6 @@ def test_a_folder_read_with_no_parent_is_read_again_for_a_later_child(
         (node.raw_node_id, node.raw_parent_id) for batch in batches for node in batch
     ]
     assert ("C", "P") in nodes
-    # The last node yielded for P has its parent.
     assert [node for node in nodes if node[0] == "P"][-1] == ("P", "top")
 
 

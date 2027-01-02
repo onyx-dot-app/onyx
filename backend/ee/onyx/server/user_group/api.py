@@ -21,6 +21,7 @@ from ee.onyx.db.user_group import (
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
+    picks_from_every_user_group,
     prepare_user_group_for_deletion,
     rename_user_group,
     set_group_manager__no_commit,
@@ -51,6 +52,7 @@ from onyx.auth.permission_projection import user_group_permissions
 from onyx.auth.permissions import (
     NON_TOGGLEABLE_PERMISSIONS,
     PERMISSION_REGISTRY,
+    RESOURCE_GRANTING_PERMISSIONS,
     PermissionRegistryEntry,
     get_effective_permissions,
     has_global_permission,
@@ -82,11 +84,9 @@ from onyx.db.user_group import (
     assert_group_permissions_editable,
     group_permission_toggles_allowed,
 )
-from onyx.db.users import lock_group_membership
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.store import get_security_settings
-from onyx.skills.push import enqueue_skill_push
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -214,13 +214,43 @@ def list_minimal_user_groups(
     include_default: bool = False,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+    manageable_for: Permission | None = None,
 ) -> list[MinimalUserGroupSnapshot]:
-    # An organization-wide skill or action manager sets the access of any
-    # group, so it picks from every group.
-    if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
-        has_global_permission(user, permission)
-        for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)
+    """``manageable_for``: only the groups whose shares the user can change
+    with that permission. A scoped manager gets the groups they manage, and a
+    user without the permission gets none. For agents, a global groups admin
+    sets any group's shares too (`_assert_group_share_within_scope`)."""
+    if (
+        manageable_for is not None
+        and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+        and manageable_for is not Permission.MANAGE_AGENTS
     ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "manageable_for must be a permission that gives resources.",
+        )
+    manages_every_group = manageable_for is not None and (
+        Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user)
+        or has_global_permission(user, manageable_for)
+        or (
+            manageable_for is Permission.MANAGE_AGENTS
+            and has_global_permission(user, Permission.MANAGE_USER_GROUPS)
+        )
+    )
+    if manageable_for is not None and not manages_every_group:
+        managed = (
+            get_scoped_groups(user, db_session, manageable_for)
+            if has_permission(user, manageable_for) is PermissionAuthority.SCOPED
+            else set()
+        )
+        return [
+            MinimalUserGroupSnapshot.from_model(user_group)
+            for user_group in fetch_user_groups(
+                db_session, only_up_to_date=False, include_default=include_default
+            )
+            if user_group.id in managed
+        ]
+    if manages_every_group or picks_from_every_user_group(user):
         user_groups = fetch_user_groups(
             db_session,
             only_up_to_date=False,
@@ -336,7 +366,6 @@ def create_user_group(
             "cc_pair_ids": list(user_group.cc_pair_ids),
         },
     )
-    enqueue_skill_push(user_group.user_ids)
 
     return UserGroup.from_model(
         db_user_group,
@@ -423,10 +452,6 @@ def patch_user_group(
     ),
     db_session: Session = Depends(get_session),
 ) -> UserGroup:
-    # The write takes this lock again; holding it from the roster read stops a
-    # concurrent membership write from landing between the read and the write.
-    lock_group_membership(db_session)
-    members_before = fetch_user_group_member_ids(db_session, user_group_id)
     try:
         db_user_group = update_user_group(
             db_session=db_session,
@@ -436,9 +461,6 @@ def patch_user_group(
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
-    enqueue_skill_push(
-        members_before ^ fetch_user_group_member_ids(db_session, user_group_id)
-    )
     return UserGroup.from_model(
         db_user_group,
         mask_credential_prefix=get_security_settings().mask_credential_prefix,
@@ -558,10 +580,6 @@ def add_users(
     ),
     db_session: Session = Depends(get_session),
 ) -> UserGroup:
-    # The write takes this lock again; holding it from the roster read stops a
-    # concurrent membership write from landing between the read and the write.
-    lock_group_membership(db_session)
-    members_before = fetch_user_group_member_ids(db_session, user_group_id)
     try:
         db_user_group = add_users_to_user_group(
             db_session=db_session,
@@ -571,9 +589,6 @@ def add_users(
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
-    enqueue_skill_push(
-        fetch_user_group_member_ids(db_session, user_group_id) - members_before
-    )
     return UserGroup.from_model(
         db_user_group,
         mask_credential_prefix=get_security_settings().mask_credential_prefix,
@@ -592,14 +607,15 @@ def delete_user_group(
     # Deletion drops every membership, so capture the roster before it runs.
     existing = fetch_user_group(db_session, user_group_id)
     group_name = existing.name if existing else None
-    member_uuids = [member.id for member in existing.users] if existing else []
-    member_ids = [str(member_id) for member_id in member_uuids]
+    member_ids = [
+        str(member_id)
+        for member_id in fetch_user_group_member_ids(db_session, user_group_id)
+    ]
 
     try:
         prepare_user_group_for_deletion(db_session, user_group_id)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
-    enqueue_skill_push(member_uuids)
 
     emit_audit_event(
         AuditAction.USER_GROUP_DELETE,
@@ -793,21 +809,15 @@ def set_group_manager(
     assert_group_config_is_editable(db_session, user_group_id, "assign a manager on")
 
     group = fetch_user_group(db_session, user_group_id)
-    target = (
-        next((member for member in group.users if member.id == request.user_id), None)
-        if group
-        else None
-    )
 
     try:
-        set_group_manager__no_commit(
+        target_email = set_group_manager__no_commit(
             db_session,
             user_id=request.user_id,
             group_id=user_group_id,
             is_manager=request.is_manager,
         )
     except ValueError as e:
-        # Target isn't a member of the group (a manager is always a member).
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
     db_session.commit()
 
@@ -820,7 +830,7 @@ def set_group_manager(
         extra={
             "group_name": group.name if group else None,
             "target_user_id": str(request.user_id),
-            "target_email": target.email if target else None,
+            "target_email": target_email,
             "is_manager": request.is_manager,
         },
     )

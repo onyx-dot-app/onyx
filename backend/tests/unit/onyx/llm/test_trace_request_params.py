@@ -45,7 +45,10 @@ def test_request_params_recorded_on_generation_span() -> None:
     params = span.span_data.request_params
     assert params is not None
     assert params["reasoning_effort"] == "xhigh"
-    assert params["sent_kwargs"]["thinking"] == {"type": "adaptive"}
+    assert params["sent_kwargs"]["thinking"] == {
+        "type": "adaptive",
+        "display": "summarized",
+    }
     assert params["sent_kwargs"]["output_config"] == {"effort": "xhigh"}
 
 

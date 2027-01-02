@@ -1,5 +1,6 @@
 "use client";
 
+import type { TenantByDomainResponse } from "@onyx-ai/shared/api";
 import type { Route } from "next";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
@@ -19,11 +20,6 @@ import {
   SvgPlus,
 } from "@opal/icons";
 import type { ErrorResponseBody } from "@/lib/fetcher";
-export interface TenantByDomainResponse {
-  tenant_id: string;
-  number_of_users: number;
-  creator_email: string;
-}
 
 export default function NewTeamModal() {
   const t = useTranslations("admin.modals.newTeam");
@@ -46,32 +42,6 @@ export default function NewTeamModal() {
   const { is_playground } = useSettings();
   const settingsLoaded = is_playground !== undefined;
   const isPlayground = is_playground === true;
-
-  useEffect(() => {
-    const hasNewTeamParam = searchParams?.has("new_team");
-    if (hasNewTeamParam && settingsLoaded) {
-      if (!isPlayground) {
-        setShowNewTeamModal(true);
-        fetchTenantInfo();
-      }
-
-      // Remove the new_team parameter from the URL without page reload
-      const newParams = new URLSearchParams(searchParams?.toString() || "");
-      newParams.delete("new_team");
-      const newUrl =
-        window.location.pathname +
-        (newParams.toString() ? `?${newParams.toString()}` : "");
-      // SAFETY: the current pathname with its query trimmed is a page of the
-      // app.
-      navigation.go(newUrl as Route, { replace: true, shallow: true });
-    }
-  }, [
-    searchParams,
-    setShowNewTeamModal,
-    navigation,
-    isPlayground,
-    settingsLoaded,
-  ]);
 
   const fetchTenantInfo = async () => {
     setIsLoading(true);
@@ -98,6 +68,32 @@ export default function NewTeamModal() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    const hasNewTeamParam = searchParams?.has("new_team");
+    if (hasNewTeamParam && settingsLoaded) {
+      if (!isPlayground) {
+        setShowNewTeamModal(true);
+        fetchTenantInfo();
+      }
+
+      // Remove the new_team parameter from the URL without page reload
+      const newParams = new URLSearchParams(searchParams?.toString() || "");
+      newParams.delete("new_team");
+      const newUrl =
+        window.location.pathname +
+        (newParams.toString() ? `?${newParams.toString()}` : "");
+      // SAFETY: the current pathname with its query trimmed is a page of the
+      // app.
+      navigation.go(newUrl as Route, { replace: true, shallow: true });
+    }
+  }, [
+    searchParams,
+    setShowNewTeamModal,
+    navigation,
+    isPlayground,
+    settingsLoaded,
+  ]);
 
   const handleRequestInvite = async () => {
     if (!existingTenant) return;
@@ -143,7 +139,6 @@ export default function NewTeamModal() {
     setShowNewTeamModal(false);
   };
 
-  // Update the close handler to use the context
   const handleClose = () => {
     setShowNewTeamModal(false);
   };

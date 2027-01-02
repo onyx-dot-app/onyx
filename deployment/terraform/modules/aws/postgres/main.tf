@@ -12,9 +12,6 @@ moved {
   to   = aws_security_group.this[0]
 }
 
-# Skipped when the caller supplies existing networking. Joining the subnet group
-# and security groups an existing database already uses is the reliable way to
-# inherit its reachability rather than re-deriving it.
 resource "aws_db_subnet_group" "this" {
   count      = var.db_subnet_group_name == null ? 1 : 0
   name       = "${var.identifier}-subnet-group"
@@ -58,7 +55,6 @@ resource "aws_db_instance" "this" {
   storage_throughput    = var.storage_throughput
   username              = var.username
 
-  # Mutually exclusive: the provider rejects both being set.
   password                    = var.manage_master_user_password ? null : var.password
   manage_master_user_password = var.manage_master_user_password ? true : null
 
@@ -67,7 +63,6 @@ resource "aws_db_instance" "this" {
   performance_insights_enabled = var.performance_insights_enabled
   maintenance_window           = var.maintenance_window
 
-  # Enable IAM authentication for the RDS instance
   iam_database_authentication_enabled = var.enable_rds_iam_auth
 
   db_subnet_group_name   = var.db_subnet_group_name != null ? var.db_subnet_group_name : aws_db_subnet_group.this[0].name
@@ -76,7 +71,6 @@ resource "aws_db_instance" "this" {
   deletion_protection    = true
   storage_encrypted      = true
 
-  # Automated backups
   backup_retention_period = var.backup_retention_period
   backup_window           = var.backup_window
 
@@ -92,7 +86,6 @@ resource "aws_db_instance" "this" {
   }
 }
 
-# CloudWatch alarm for CPU utilization monitoring
 resource "aws_cloudwatch_metric_alarm" "cpu_utilization" {
   alarm_name          = "${var.identifier}-cpu-utilization"
   alarm_description   = "RDS CPU utilization for ${var.identifier}"
@@ -115,7 +108,6 @@ resource "aws_cloudwatch_metric_alarm" "cpu_utilization" {
   tags = var.tags
 }
 
-# CloudWatch alarm for disk IO monitoring
 resource "aws_cloudwatch_metric_alarm" "read_iops" {
   alarm_name          = "${var.identifier}-read-iops"
   alarm_description   = "RDS ReadIOPS for ${var.identifier}"
@@ -138,9 +130,6 @@ resource "aws_cloudwatch_metric_alarm" "read_iops" {
   tags = var.tags
 }
 
-# FreeStorageSpace floor. A full data volume (WAL runaway, unpurged logs, an
-# inactive replication slot) wedges the writer. Default trips at 15% of the base
-# allocated storage.
 resource "aws_cloudwatch_metric_alarm" "free_storage" {
   alarm_name          = "${var.identifier}-free-storage"
   alarm_description   = "RDS free storage low for ${var.identifier}"
@@ -187,7 +176,6 @@ resource "aws_cloudwatch_metric_alarm" "database_connections" {
   tags = var.tags
 }
 
-# CloudWatch alarm for freeable memory monitoring
 resource "aws_cloudwatch_metric_alarm" "freeable_memory" {
   alarm_name          = "${var.identifier}-freeable-memory"
   alarm_description   = "RDS freeable memory for ${var.identifier}"

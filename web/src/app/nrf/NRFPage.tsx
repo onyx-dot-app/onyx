@@ -1,11 +1,14 @@
 "use client";
 
 import { useSearchParams, useNavigation } from "@opal/navigation";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useUser } from "@/providers/UserProvider";
 import { toast, Section } from "@opal/layouts";
-import AppInputBar, { AppInputBarHandle } from "@/sections/input/AppInputBar";
+import AppInputBar, {
+  type AppInputBarHandle,
+  type ComposerSubmission,
+} from "@/sections/input/AppInputBar";
 import { Button } from "@opal/components";
 import { Modal } from "@opal/components";
 import { useLlmManager } from "@/lib/hooks";
@@ -16,12 +19,16 @@ import { useSendMessageToParent } from "@/lib/extension/hooks";
 import { useNRFPreferences } from "@/components/context/NRFPreferencesContext";
 import SidePanelHeader from "@/app/nrf/side-panel/SidePanelHeader";
 import { CHROME_MESSAGE } from "@/lib/extension/constants";
+import { rememberChromeContext } from "@/lib/extension/chromeContext";
 import { SettingsPanel } from "@/app/components/nrf/SettingsPanel";
 import LoginPage from "@/app/auth/login/LoginPage";
 import { useAgents } from "@/lib/agents/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import type { ComposedMessage, UnsentMessage } from "@/lib/chat/types";
-import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
+import type {
+  ComposedMessage,
+  MessageEdit,
+  UnsentMessage,
+} from "@/lib/chat/types";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import useChatController from "@/hooks/useChatController";
 import useChatSessionController from "@/hooks/useChatSessionController";
@@ -35,6 +42,12 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import ChatUI from "@/sections/chat/ChatUI";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
+import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import { buildModelProviderLookup } from "@/lib/languageModels/options";
+import ChatActivity from "@/sections/chat/ChatActivity";
+import { SubagentLinksContext } from "@/lib/chat/subagents";
 import { messageRowId } from "@/lib/chat/rowIds";
 import { useScrollToNewTurn } from "@/lib/chatScroll/hooks";
 import ChatScrollContainer, {
@@ -48,15 +61,23 @@ import { SvgUser, SvgMenu, SvgAlertTriangle } from "@opal/icons";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
-import DocumentsSidebar from "@/sections/document-sidebar/DocumentsSidebar";
+import { SourcesPanel } from "@/sections/chat/SourcesPanel";
+import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
+import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { paidTierGated } from "@/ce";
 import EESearchUI from "@/ee/sections/SearchUI";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
+import { resendFiles } from "@/lib/projects/utils";
+import {
+  usePlaygroundReadOnly,
+  useRefreshPlaygroundTrial,
+} from "@/lib/playground-trial/hooks";
 
 const SearchUI = paidTierGated(EESearchUI);
 
@@ -64,26 +85,24 @@ interface NRFPageProps {
   isSidePanel?: boolean;
 }
 
-// Reserve half of the context window for the model's response output
-
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
-  const { appName } = useSettings();
+  const { appName, chrome_browser_available } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
+  // The NRF routes mount no chrome, so they refresh the trial themselves: an
+  // extension unlocks the composer without a reload.
+  useRefreshPlaygroundTrial();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
   const navigation = useNavigation();
-  // Shared with the tools popover in AppInputBar below. Mounted by the route.
   const { user, authTypeMetadata, refreshUser } = useUser();
 
-  // Chat sessions
   const { refreshChatSessions } = useChatSessions();
   const existingChatSessionId = null; // NRF always starts new chats
 
-  // Get agents for agent selection
   const { agents: availableAgents } = useAgents();
 
-  // Projects context for file handling
   const {
     currentMessageFiles,
     setCurrentMessageFiles,
@@ -91,7 +110,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     clearLastFailedFiles,
   } = useProjectsContext();
 
-  // Show toast if any files failed
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -105,7 +123,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     }
   }, [lastFailedFiles, clearLastFailedFiles, t]);
 
-  // Assistant controller
   const activeAgent = useActiveAgent();
 
   // LLM manager for model selection.
@@ -116,6 +133,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   // If no LLM provider is configured (e.g., fresh signup), the input bar is
   // disabled and a "Set up an LLM" button is shown (see bottom of component).
   const llmManager = useLlmManager(undefined, activeAgent ?? undefined);
+  const modelProviderLookup = useMemo(
+    () => buildModelProviderLookup(llmManager.llmProviders),
+    [llmManager.llmProviders]
+  );
   const multiModel = useMultiModelChat(llmManager);
 
   // Sync single-model selection to llmManager so the submission path
@@ -145,24 +166,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const toolConfiguration = useToolConfiguration();
 
-  // Deep research toggle
-  const { deepResearchEnabled, toggleDeepResearch } = useDeepResearchToggle({
-    chatSessionId: existingChatSessionId,
-    agentId: activeAgent?.id,
-    toolConfiguration,
-  });
+  // A side panel chat with Chrome reads the user's tab itself, so the panel
+  // offers "Read this tab" only without Chrome or to multi-model turns.
+  const tabReading =
+    isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
-  // State
-  const [message, setMessage] = useState("");
+  const [linkContent, setLinkContent] = useState<ComposedMessage | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [tabReadingEnabled, setTabReadingEnabled] = useState<boolean>(false);
   const [currentTabUrl, setCurrentTabUrl] = useState<string | null>(null);
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  // Document sidebar state (from store)
   const sourcesPanelVisible = useSourcesShown();
-  // The message whose sources the panel shows
   const sourcesNodeId = useSelectedNodeForDocDisplay();
   const updateCurrentRightPanel = useChatSessionStore(
     (state) => state.updateCurrentRightPanel
@@ -173,13 +189,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
+  const activity = currentSessionId ? (
+    <ChatActivity
+      key={currentSessionId}
+      sessionId={currentSessionId}
+      showFiles={false}
+      isSidePanel={isSidePanel}
+    />
+  ) : null;
 
-  // Memoized callback for closing document sidebar
   const handleDocumentSidebarClose = useCallback(() => {
     updateCurrentRightPanel({ type: "closePanel" });
   }, [updateCurrentRightPanel]);
 
-  // Initialize message from URL input parameter (for Chrome extension)
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;
@@ -187,29 +209,23 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     const urlParams = new URLSearchParams(window.location.search);
     const userPrompt = urlParams.get("user-prompt");
     if (userPrompt) {
-      setMessage(userPrompt);
+      setLinkContent({ message: userPrompt, mentions: [] });
     }
   }, []);
 
-  // Chat background from context
   const { hasBackground, appBackgroundUrl } = useAppBackground();
 
-  // Modals
   const [showTurnOffModal, setShowTurnOffModal] = useState<boolean>(false);
 
-  // Refs
   const inputRef = useRef<HTMLDivElement>(null);
   const chatInputBarRef = useRef<AppInputBarHandle | null>(null);
   const submitOnLoadPerformed = useRef<boolean>(false);
 
-  // Access chat state from store
   const currentChatState = useCurrentChatState();
   const messageHistory = useCurrentMessageHistory();
 
-  // Determine if we should show centered welcome or messages
   const hasMessages = messageHistory.length > 0;
 
-  // Resolved assistant to use throughout the component
   const resolvedAgent = activeAgent ?? undefined;
 
   // Auto-scroll preference from user settings (matches ChatPage pattern)
@@ -222,10 +238,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const isStreamDraining = useCurrentIsStreamDraining();
   const isStreaming = currentChatState === "streaming";
 
-  // Query controller for search/chat classification (EE feature)
   const { submit: submitQuery, state } = useQueryController();
 
-  // Check if we're in search mode
   const isSearch =
     state.phase === "searching" || state.phase === "search-results";
 
@@ -237,7 +251,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     ? `#${messageRowId(anchorMessage)}`
     : undefined;
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
-  // A send glides to the new turn: its message at the top.
   useScrollToNewTurn(
     scrollContainerRef,
     "nrf-session",
@@ -264,7 +277,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     };
   }, [user, refreshUser]);
 
-  // Listen for tab URL updates from the Chrome extension
   useEffect(() => {
     if (!isSidePanel) return;
 
@@ -277,6 +289,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       if (event.source !== window.parent) return;
       if (event.data?.type === CHROME_MESSAGE.TAB_URL_UPDATED) {
         setCurrentTabUrl(event.data.url as string);
+      } else {
+        rememberChromeContext(event);
       }
     }
 
@@ -306,16 +320,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   // Reset input bar after sending
   const resetInputBar = useCallback(() => {
-    setMessage("");
+    setLinkContent(null);
     setCurrentMessageFiles([]);
     chatInputBarRef.current?.reset();
-  }, [setMessage, setCurrentMessageFiles]);
+  }, [setCurrentMessageFiles]);
 
   const restoreInputBar = useCallback((unsent: UnsentMessage) => {
     chatInputBarRef.current?.restore(unsent);
   }, []);
 
-  // Chat controller for submitting messages
+  const editMessage = useCallback((edit: MessageEdit) => {
+    chatInputBarRef.current?.editMessage(edit);
+  }, []);
+
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
       llmManager,
@@ -323,18 +340,15 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       availableAgents: availableAgents || [],
       activeAgent,
       existingChatSessionId,
-      selectedDocuments: [],
       searchParams: searchParams!,
       resetInputBar,
       restoreInputBar,
     });
 
-  // Chat session controller for loading sessions
   const { queue } = useChatSessionController({
     existingChatSessionId,
     searchParams: searchParams!,
     firstMessage: undefined,
-    setSelectedDocuments: () => {}, // No-op: NRF doesn't support document selection
     setCurrentMessageFiles,
     chatSessionIdRef: { current: null },
     loadedIdSessionRef: { current: null },
@@ -345,7 +359,17 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     onSubmit,
   });
 
-  // Handle file upload
+  const sendWidgetPrompt = useWidgetSend({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
+  });
+
   const handleFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
       handleMessageSpecificFileUpload(acceptedFiles);
@@ -353,26 +377,24 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     [handleMessageSpecificFileUpload]
   );
 
-  // Handle submit from AppInputBar - routes through query controller for search/chat classification
   const handleChatInputSubmit = useCallback(
-    async (composed: ComposedMessage) => {
-      if (!composed.message.trim()) return;
+    async (composed: ComposerSubmission) => {
+      // Attached files are a message by themselves.
+      if (!composed.message.trim() && currentMessageFiles.length === 0) return;
 
       const additionalContext =
-        tabReadingEnabled && currentTabUrl
-          ? `The user is currently viewing: ${currentTabUrl}. Use the open_url tool to read this page and use its content as additional context for your response.`
+        tabReading && tabReadingEnabled && currentTabUrl
+          ? `The user is currently viewing: ${currentTabUrl}. Read this page with your URL reading tool and use its content as additional context for your response.`
           : undefined;
 
       const selectedModels = multiModel.isMultiModelActive
         ? multiModel.selectedModels
         : undefined;
 
-      // Build an onChat closure that captures additionalContext for this submission
       const onChat = () => {
         onSubmit({
           ...composed,
           currentMessageFiles: currentMessageFiles,
-          deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
           additionalContext,
           selectedModels,
         });
@@ -388,16 +410,17 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       // - Route to search (sets phase to "searching"/"search-results" and shows SearchUI)
       // - Route to chat (calls onChat callback)
       // Search cannot use mentions, so a message with mentions routes to chat.
+      // Files with no text also do: there is no query to search for.
       await submitQuery(composed.message, onChat, {
-        chatOnly: composed.mentions.length > 0,
+        chatOnly: composed.mentions.length > 0 || !composed.message,
       });
     },
     [
       hasMessages,
       onSubmit,
       currentMessageFiles,
-      deepResearchEnabled,
       submitQuery,
+      tabReading,
       tabReadingEnabled,
       currentTabUrl,
       multiModel.isMultiModelActive,
@@ -405,7 +428,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     ]
   );
 
-  // Handle resubmit last message on error
   const handleResubmitLastMessage = useCallback(() => {
     const lastUserMsg = messageHistory
       .slice()
@@ -419,20 +441,11 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     onSubmit({
       message: lastUserMsg.message,
       mentions: lastUserMsg.mentions ?? [],
-      currentMessageFiles: currentMessageFiles,
-      deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
+      currentMessageFiles: resendFiles(lastUserMsg, currentMessageFiles),
       messageIdToResend: lastUserMsg.messageId,
     });
-  }, [
-    messageHistory,
-    onSubmit,
-    currentMessageFiles,
-    deepResearchEnabled,
-    multiModel.isMultiModelActive,
-    t,
-  ]);
+  }, [messageHistory, onSubmit, currentMessageFiles, t]);
 
-  // Start a new chat session in the side panel
   const handleNewChat = useCallback(() => {
     setCurrentSession(null);
     setTabReadingEnabled(false);
@@ -461,103 +474,135 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     );
   }, [tabReadingEnabled]);
 
-  // Handle search result document click
   const handleSearchDocumentClick = useCallback(
     (doc: MinimalOnyxDocument) => setPresentingDocument(doc),
     []
   );
 
   return (
-    <div
-      className={cn(
-        "relative w-full h-full flex flex-col overflow-hidden",
-        isSidePanel
-          ? "bg-background"
-          : hasBackground && "bg-cover bg-center bg-fixed"
-      )}
-      style={
-        !isSidePanel && hasBackground
-          ? { backgroundImage: `url(${appBackgroundUrl})` }
-          : undefined
-      }
-    >
-      {/* Semi-transparent overlay for readability when background is set */}
-      {!isSidePanel && hasBackground && (
-        <div className="absolute inset-0 bg-background/80 pointer-events-none" />
-      )}
+    // Its right side shows only Sources, so it opens no subagent
+    <SubagentLinksContext.Provider value={false}>
+      <div
+        className={cn(
+          "relative w-full h-full flex flex-col overflow-hidden",
+          isSidePanel
+            ? "bg-background"
+            : hasBackground && "bg-cover bg-center bg-fixed"
+        )}
+        style={
+          !isSidePanel && hasBackground
+            ? { backgroundImage: `url(${appBackgroundUrl})` }
+            : undefined
+        }
+      >
+        {!isSidePanel && hasBackground && (
+          <div className="absolute inset-0 bg-background/80 pointer-events-none" />
+        )}
 
-      {/* Side panel header */}
-      {isSidePanel && (
-        <SidePanelHeader
-          onNewChat={handleNewChat}
-          chatSessionId={currentSessionId}
-        />
-      )}
-
-      {/* Settings button */}
-      {!isSidePanel && (
-        <div className="absolute top-0 end-0 p-4 z-10">
-          <Button
-            prominence="secondary"
-            icon={SvgMenu}
-            onClick={toggleSettings}
-            tooltip={t("nrf.page.settingsButton.tooltip")}
+        {isSidePanel && (
+          <SidePanelHeader
+            onNewChat={handleNewChat}
+            chatSessionId={currentSessionId}
+            activity={activity}
           />
-        </div>
-      )}
+        )}
 
-      {/* noPaste: the input bar already uploads pasted files itself. */}
-      <Dropzone onDrop={handleFileUpload} noClick noPaste>
-        {({ getRootProps }) => (
-          <div
-            {...getRootProps()}
-            className={cn(
-              "relative flex-1 min-h-0 w-full flex flex-col items-center outline-hidden",
-              isSidePanel && "px-3"
-            )}
-          >
-            {/* Chat area with messages */}
-            {hasMessages && resolvedAgent && (
-              <>
-                {/* Fake header - pushes content below absolute settings button (non-side-panel only) */}
-                {!isSidePanel && <Spacer rem={2} />}
-                <ChatScrollContainer
-                  ref={scrollContainerRef}
-                  sessionId="nrf-session"
-                  anchorSelector={anchorSelector}
-                  autoScroll={autoScrollEnabled}
-                  pauseFollowing={isStreamDraining}
-                  isStreaming={isStreaming}
-                  hideScrollbar={isSidePanel}
-                >
-                  <ChatUI
-                    activeAgent={resolvedAgent}
-                    llmManager={llmManager}
-                    currentMessageFiles={currentMessageFiles}
-                    setPresentingDocument={setPresentingDocument}
-                    onSubmit={onSubmit}
-                    onMessageSelection={() => {}}
-                    stopGenerating={stopGenerating}
-                    onResubmit={handleResubmitLastMessage}
-                    deepResearchEnabled={deepResearchEnabled}
-                    anchorNodeId={anchorNodeId}
-                    selectedModels={multiModel.selectedModels}
+        {!isSidePanel && (
+          <div className="absolute top-0 end-0 p-4 z-10">
+            <Section flexDirection="row" width="fit" height="fit" gap={0.5}>
+              {activity}
+              <Button
+                prominence="secondary"
+                icon={SvgMenu}
+                onClick={toggleSettings}
+                tooltip={t("nrf.page.settingsButton.tooltip")}
+              />
+            </Section>
+          </div>
+        )}
+
+        <Dropzone onDrop={handleFileUpload} noClick noPaste>
+          {({ getRootProps }) => (
+            <div
+              {...getRootProps()}
+              className={cn(
+                "relative flex-1 min-h-0 w-full flex flex-col items-center outline-hidden",
+                isSidePanel && "px-3"
+              )}
+            >
+              {hasMessages && resolvedAgent && (
+                <>
+                  {/* Fake header - pushes content below absolute settings button (non-side-panel only) */}
+                  {!isSidePanel && <Spacer rem={2} />}
+                  <ChatScrollContainer
+                    ref={scrollContainerRef}
+                    sessionId="nrf-session"
+                    anchorSelector={anchorSelector}
+                    autoScroll={autoScrollEnabled}
+                    pauseFollowing={isStreamDraining}
+                    isStreaming={isStreaming}
+                    hideScrollbar={isSidePanel}
+                  >
+                    <WidgetSendContext.Provider value={sendWidgetPrompt}>
+                      <ChatUI
+                        activeAgent={resolvedAgent}
+                        llmManager={llmManager}
+                        setPresentingDocument={setPresentingDocument}
+                        onSubmit={onSubmit}
+                        onMessageSelection={() => {}}
+                        stopGenerating={stopGenerating}
+                        onResubmit={handleResubmitLastMessage}
+                        anchorNodeId={anchorNodeId}
+                        onEditMessage={editMessage}
+                      />
+                    </WidgetSendContext.Provider>
+                  </ChatScrollContainer>
+                </>
+              )}
+
+              {!hasMessages && !isSearch && (
+                <div className="relative w-full flex-1 flex flex-col items-center justify-end">
+                  <Section
+                    flexDirection="row"
+                    justifyContent="between"
+                    alignItems="end"
+                    className="max-w-(--app-page-main-content-width)"
+                  >
+                    <WelcomeMessage isDefaultAgent />
+                    {activeAgent && (
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
+                    )}
+                  </Section>
+                  <Spacer rem={1.5} />
+                </div>
+              )}
+
+              {/* Keeps the input bar below the absolute settings button when pinned to the top */}
+              {!hasMessages && isSearch && !isSidePanel && <Spacer rem={4} />}
+
+              <div
+                ref={inputRef}
+                className={cn(
+                  "w-full flex flex-col",
+                  !isSidePanel && "max-w-(--app-page-main-content-width)"
+                )}
+              >
+                {hasMessages && (
+                  <ToolRequestsDock
+                    modelProviderLookup={modelProviderLookup}
+                    onEmptied={() => chatInputBarRef.current?.focus()}
                   />
-                </ChatScrollContainer>
-              </>
-            )}
-
-            {/* Welcome message - centered when no messages and not in search mode */}
-            {!hasMessages && !isSearch && (
-              <div className="relative w-full flex-1 flex flex-col items-center justify-end">
-                <Section
-                  flexDirection="row"
-                  justifyContent="between"
-                  alignItems="end"
-                  className="max-w-(--app-page-main-content-width)"
-                >
-                  <WelcomeMessage isDefaultAgent />
-                  {activeAgent && (
+                )}
+                {!isSearch && <ReadAloudCard />}
+                {hasMessages && activeAgent && (
+                  <div className="pb-1">
                     <MultiModelSelector
                       selectedModels={multiModel.selectedModels}
                       onAdd={multiModel.addModel}
@@ -566,187 +611,163 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       temperatureManager={llmManager}
                       reasoningManager={llmManager}
                     />
-                  )}
-                </Section>
-                <Spacer rem={1.5} />
+                  </div>
+                )}
+                <AppInputBar
+                  // The extension shares this origin's storage with the web
+                  // app, so its drafts would overwrite the web app's.
+                  persistDraft={false}
+                  queue={queue}
+                  toolConfiguration={toolConfiguration}
+                  ref={chatInputBarRef}
+                  isMultiModelActive={multiModel.isMultiModelActive}
+                  llmManager={llmManager}
+                  initialContent={linkContent}
+                  stopGenerating={stopGenerating}
+                  onSubmit={handleChatInputSubmit}
+                  chatState={currentChatState}
+                  activeAgent={activeAgent}
+                  handleFileUpload={handleFileUpload}
+                  setPresentingDocument={setPresentingDocument}
+                  disabled={
+                    (!llmManager.isLoadingProviders &&
+                      !llmManager.hasAnyProvider) ||
+                    playgroundReadOnly
+                  }
+                  {...(tabReading && {
+                    tabReadingEnabled,
+                    currentTabUrl,
+                    onToggleTabReading: handleToggleTabReading,
+                  })}
+                />
+                <Spacer rem={isSidePanel ? 1 : 0.5} />
               </div>
-            )}
 
-            {/* Keeps the input bar below the absolute settings button when pinned to the top */}
-            {!hasMessages && isSearch && !isSidePanel && <Spacer rem={4} />}
-
-            {/* AppInputBar container - in normal flex flow like AppPage */}
-            <div
-              ref={inputRef}
-              className={cn(
-                "w-full flex flex-col",
-                !isSidePanel && "max-w-(--app-page-main-content-width)"
-              )}
-            >
-              {hasMessages && activeAgent && (
-                <div className="pb-1">
-                  <MultiModelSelector
-                    selectedModels={multiModel.selectedModels}
-                    onAdd={multiModel.addModel}
-                    onRemove={multiModel.removeModel}
-                    onReplace={multiModel.replaceModel}
-                    temperatureManager={llmManager}
-                    reasoningManager={llmManager}
-                  />
+              {isSearch && (
+                <div
+                  className={cn(
+                    "flex-1 w-full max-w-(--app-page-main-content-width) px-4 min-h-0 overflow-hidden flex flex-col",
+                    !isSidePanel &&
+                      "pb-[calc(var(--nrf-footer-height,0px)_+_0.5rem)]"
+                  )}
+                >
+                  <Spacer rem={0.75} />
+                  <SearchUI onDocumentClick={handleSearchDocumentClick} />
                 </div>
               )}
-              <AppInputBar
-                queue={queue}
-                toolConfiguration={toolConfiguration}
-                ref={chatInputBarRef}
-                deepResearchEnabled={deepResearchEnabled}
-                toggleDeepResearch={toggleDeepResearch}
-                isMultiModelActive={multiModel.isMultiModelActive}
-                llmManager={llmManager}
-                initialMessage={message}
-                stopGenerating={stopGenerating}
-                onSubmit={handleChatInputSubmit}
-                chatState={currentChatState}
-                activeAgent={activeAgent}
-                handleFileUpload={handleFileUpload}
-                disabled={
-                  !llmManager.isLoadingProviders && !llmManager.hasAnyProvider
-                }
-                {...(isSidePanel && {
-                  tabReadingEnabled,
-                  currentTabUrl,
-                  onToggleTabReading: handleToggleTabReading,
-                })}
-              />
-              <Spacer rem={isSidePanel ? 1 : 0.5} />
+
+              {!hasMessages && !isSearch && <div className="flex-1 w-full" />}
             </div>
+          )}
+        </Dropzone>
 
-            {/* Search results - shown when query is classified as search */}
-            {isSearch && (
-              <div
-                className={cn(
-                  "flex-1 w-full max-w-(--app-page-main-content-width) px-4 min-h-0 overflow-hidden flex flex-col",
-                  !isSidePanel &&
-                    "pb-[calc(var(--nrf-footer-height,0px)_+_0.5rem)]"
-                )}
-              >
-                <Spacer rem={0.75} />
-                <SearchUI onDocumentClick={handleSearchDocumentClick} />
-              </div>
-            )}
-
-            {/* Spacer to push content up when showing welcome message */}
-            {!hasMessages && !isSearch && <div className="flex-1 w-full" />}
-          </div>
-        )}
-      </Dropzone>
-
-      {/* Document sidebar - shown when sources are clicked */}
-      <ChatSidePanel
-        open={sourcesPanelVisible}
-        onEscape={handleDocumentSidebarClose}
-        shows={sourcesNodeId === null ? undefined : String(sourcesNodeId)}
-        className="absolute end-0 top-0 z-20"
-      >
-        <DocumentsSidebar
-          setPresentingDocument={setPresentingDocument}
-          closeSidebar={handleDocumentSidebarClose}
-          selectedDocuments={[]}
-        />
-      </ChatSidePanel>
-
-      {/* Text/document preview modal */}
-      {presentingDocument && (
-        <PreviewModal
-          presentingDocument={presentingDocument}
-          onClose={() => setPresentingDocument(null)}
-        />
-      )}
-
-      {/* Modals - only show when not in side panel mode */}
-      {!isSidePanel && (
-        <>
-          <SettingsPanel
-            settingsOpen={settingsOpen}
-            toggleSettings={toggleSettings}
-            handleUseOnyxToggle={handleUseOnyxToggle}
+        <ChatSidePanel
+          open={sourcesPanelVisible}
+          onEscape={handleDocumentSidebarClose}
+          shows={sourcesNodeId === null ? undefined : String(sourcesNodeId)}
+          className="absolute end-0 top-0 z-20"
+        >
+          <SourcesPanel
+            setPresentingDocument={setPresentingDocument}
+            id={panelContentDomId(RIGHT_PANEL_SOURCES_TAB)}
+            onClose={handleDocumentSidebarClose}
           />
+        </ChatSidePanel>
 
-          <Modal open={showTurnOffModal} onOpenChange={setShowTurnOffModal}>
-            <Modal.Content width="sm">
+        {presentingDocument && (
+          <PreviewModal
+            presentingDocument={presentingDocument}
+            onClose={() => setPresentingDocument(null)}
+          />
+        )}
+
+        {/* Modals - only show when not in side panel mode */}
+        {!isSidePanel && (
+          <>
+            <SettingsPanel
+              settingsOpen={settingsOpen}
+              toggleSettings={toggleSettings}
+              handleUseOnyxToggle={handleUseOnyxToggle}
+            />
+
+            <Modal open={showTurnOffModal} onOpenChange={setShowTurnOffModal}>
+              <Modal.Content width="sm">
+                <Modal.Header
+                  icon={SvgAlertTriangle}
+                  title={t("nrf.page.turnOffModal.title", { appName })}
+                  description={t("nrf.page.turnOffModal.description", {
+                    appName,
+                  })}
+                  onClose={() => setShowTurnOffModal(false)}
+                />
+                <Modal.Footer>
+                  <Button
+                    prominence="secondary"
+                    onClick={() => setShowTurnOffModal(false)}
+                  >
+                    {t("nrf.page.turnOffModal.cancelButton.label")}
+                  </Button>
+                  <Button variant="danger" onClick={confirmTurnOff}>
+                    {t("nrf.page.turnOffModal.confirmButton.label")}
+                  </Button>
+                </Modal.Footer>
+              </Modal.Content>
+            </Modal>
+          </>
+        )}
+
+        {!user && (
+          <Modal open onOpenChange={() => {}}>
+            <Modal.Content width="sm" height="sm">
               <Modal.Header
-                icon={SvgAlertTriangle}
-                title={t("nrf.page.turnOffModal.title", { appName })}
-                description={t("nrf.page.turnOffModal.description", {
-                  appName,
-                })}
-                onClose={() => setShowTurnOffModal(false)}
+                icon={SvgUser}
+                title={t("nrf.page.loginModal.title", { appName })}
               />
-              <Modal.Footer>
-                <Button
-                  prominence="secondary"
-                  onClick={() => setShowTurnOffModal(false)}
-                >
-                  {t("nrf.page.turnOffModal.cancelButton.label")}
-                </Button>
-                <Button variant="danger" onClick={confirmTurnOff}>
-                  {t("nrf.page.turnOffModal.confirmButton.label")}
-                </Button>
-              </Modal.Footer>
+              <Modal.Body>
+                {/* Every new tab opens this page, so it never bounces to the IdP on its own. */}
+                {authTypeMetadata?.multiTenant === false ? (
+                  <LoginPage
+                    authUrl={null}
+                    authTypeMetadata={authTypeMetadata ?? null}
+                    nextUrl="/nrf"
+                    autoRedirectToSso={false}
+                  />
+                ) : (
+                  <div className="flex flex-col items-center">
+                    <Button
+                      width="full"
+                      prominence="secondary"
+                      onClick={() => {
+                        if (window.top) {
+                          window.top.location.href = "/auth/login";
+                        } else {
+                          navigation.load("/auth/login");
+                        }
+                      }}
+                    >
+                      {t("nrf.page.loginModal.loginButton.label")}
+                    </Button>
+                  </div>
+                )}
+              </Modal.Body>
             </Modal.Content>
           </Modal>
-        </>
-      )}
+        )}
 
-      {!user && (
-        <Modal open onOpenChange={() => {}}>
-          <Modal.Content width="sm" height="sm">
-            <Modal.Header
-              icon={SvgUser}
-              title={t("nrf.page.loginModal.title", { appName })}
-            />
-            <Modal.Body>
-              {/* Every new tab opens this page, so it never bounces to the IdP on its own. */}
-              {authTypeMetadata?.multiTenant === false ? (
-                <LoginPage
-                  authUrl={null}
-                  authTypeMetadata={authTypeMetadata ?? null}
-                  nextUrl="/nrf"
-                  autoRedirectToSso={false}
-                />
-              ) : (
-                <div className="flex flex-col items-center">
-                  <Button
-                    width="full"
-                    prominence="secondary"
-                    onClick={() => {
-                      if (window.top) {
-                        window.top.location.href = "/auth/login";
-                      } else {
-                        navigation.load("/auth/login");
-                      }
-                    }}
-                  >
-                    {t("nrf.page.loginModal.loginButton.label")}
-                  </Button>
-                </div>
-              )}
-            </Modal.Body>
-          </Modal.Content>
-        </Modal>
-      )}
-
-      {user && !llmManager.isLoadingProviders && !llmManager.hasAnyProvider && (
-        <Button
-          width="full"
-          prominence="secondary"
-          onClick={() => {
-            navigation.load(ADMIN_ROUTES.LLM_MODELS.path);
-          }}
-        >
-          {t("nrf.page.setupLlmButton.label")}
-        </Button>
-      )}
-    </div>
+        {user &&
+          !llmManager.isLoadingProviders &&
+          !llmManager.hasAnyProvider && (
+            <Button
+              width="full"
+              prominence="secondary"
+              onClick={() => {
+                navigation.load(ADMIN_ROUTES.AI_PROVIDERS.path);
+              }}
+            >
+              {t("nrf.page.setupLlmButton.label")}
+            </Button>
+          )}
+      </div>
+    </SubagentLinksContext.Provider>
   );
 }

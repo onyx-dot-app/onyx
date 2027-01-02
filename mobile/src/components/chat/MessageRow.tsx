@@ -25,6 +25,7 @@ import type { FullChatState } from "@/components/chat/renderers/registry";
 import { ReasoningTextSheet } from "@/components/chat/timeline/ReasoningTextSheet";
 import { ToolApprovalCard } from "@/components/chat/ToolApprovalCard";
 import { ToolQuestionCard } from "@/components/chat/ToolQuestionCard";
+import { VisualCard } from "@/components/chat/widgets/VisualCard";
 import { UserMessageBubble } from "@/components/chat/UserMessageBubble";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -55,7 +56,6 @@ function UserMessage({ node }: { node: Message }) {
   );
 }
 
-// Web ErrorBanner. No regenerate action yet.
 function ErrorMessage({ node }: { node: Message }) {
   return (
     <View className="py-6">
@@ -115,10 +115,15 @@ function AssistantMessage({
     () => typedAnswerShownBy(toolQuestions),
     [toolQuestions],
   );
-  // Each card follows the answer text of its own and earlier turns.
   const sectionEntries = useMemo(
     () =>
       orderCardsByTurn(pacedDisplayGroups, [
+        ...Array.from(processed.widgets, ([key, widget]) => ({
+          kind: "widget" as const,
+          key,
+          turnIndex: widget.turnIndex,
+          widget,
+        })),
         ...toolApprovals.map((approval) => ({
           kind: "approval" as const,
           turnIndex: approval.turnIndex,
@@ -130,7 +135,7 @@ function AssistantMessage({
           question,
         })),
       ]),
-    [pacedDisplayGroups, toolApprovals, toolQuestions],
+    [pacedDisplayGroups, processed.widgets, toolApprovals, toolQuestions],
   );
   // An approval decision comes before an answer, since the server refuses a typed answer while an
   // approval of the response waits.
@@ -147,7 +152,8 @@ function AssistantMessage({
   // Which step's text the full-text reader is showing. Owned here, not in the step: the timeline
   // auto-collapses when the answer starts, which would unmount the step mid-read.
   const [fullTextKey, setFullTextKey] = useState<string | null>(null);
-  const hasDisplayContent = pacedDisplayGroups.length > 0;
+  const hasDisplayContent =
+    pacedDisplayGroups.length > 0 || processed.widgets.size > 0;
 
   // Re-derived every flush so the reader keeps up with a step that is still streaming; parking the
   // string at open time would freeze the body and make Copy yield a truncated prefix.
@@ -193,7 +199,6 @@ function AssistantMessage({
         codeModeWorking={codeModeWorking}
         awaitingUser={awaitingUser}
       />
-      {/* Images from every image generation step lead the answer. */}
       {generatedImages.length > 0 ? (
         <View className="flex-row flex-wrap gap-8 px-12">
           {generatedImages.map((image) => (
@@ -207,11 +212,22 @@ function AssistantMessage({
         </View>
       ) : null}
       {sectionEntries.length > 0 ? (
-        // px-12 aligns the answer under the avatar rail (web's px-3).
         <View className="gap-12 px-12">
           {sectionEntries.map((entry) => {
             if (entry.kind === "card") {
               const { card } = entry;
+              if (card.kind === "widget") {
+                const { title, code, status } = card.widget;
+                return (
+                  <VisualCard
+                    key={`widget-${card.key}`}
+                    cacheKey={`${node.nodeId}-widget-${card.key}`}
+                    title={title}
+                    code={code}
+                    status={status}
+                  />
+                );
+              }
               return card.kind === "approval" ? (
                 <ToolApprovalCard
                   key={card.approval.request.approval_id}

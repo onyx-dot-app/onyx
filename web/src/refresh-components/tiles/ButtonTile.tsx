@@ -2,12 +2,8 @@ import type { FunctionComponent } from "react";
 
 import { cn } from "@opal/utils";
 import { Text } from "@opal/components";
-import { Interactive } from "@opal/core";
+import { Surface } from "@opal/core";
 import type { IconProps } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface ButtonTileProps {
   title?: string;
@@ -16,10 +12,6 @@ interface ButtonTileProps {
   onClick?: () => void;
   disabled?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// ButtonTile
-// ---------------------------------------------------------------------------
 
 export default function ButtonTile({
   title,
@@ -31,7 +23,7 @@ export default function ButtonTile({
   const Icon = icon;
 
   return (
-    <Interactive.Stateless
+    <Surface
       variant="default"
       prominence="secondary"
       group="group/Tile"
@@ -74,6 +66,6 @@ export default function ButtonTile({
           </div>
         )}
       </div>
-    </Interactive.Stateless>
+    </Surface>
   );
 }

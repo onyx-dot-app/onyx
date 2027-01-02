@@ -11,16 +11,18 @@ import pytest
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
 from onyx.configs.constants import MessageType
+from onyx.integrations.models import ActionSettings
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
     ChatSessionDetailResponse,
     ChatSessionProcessingStatus,
+    ChatSubagent,
     PendingChatMessageRequest,
 )
 from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import link_persona
@@ -28,13 +30,13 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.integration import IntegrationManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
     requires_code_mode,
 )
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
+    RecordedRequest,
     Reply,
     RequestConditions,
     ToolCall,
@@ -141,7 +143,6 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
             held = executor.submit(
                 ChatSessionManager.send_message, session.id, question, admin_user
             )
-            # The answer is running once the model receives its request.
             _wait_until(
                 lambda: bool(mock_llm.requests_in(nonce)), "the answer is running"
             )
@@ -167,7 +168,6 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
             _submit(session.id, admin_user, edited)
             assert _pending(session.id, admin_user) == [first, sent_now, edited]
 
-            # Stop ends the answer and pauses the queue.
             client.post(
                 f"{API_SERVER_URL}/chat/stop-chat-session/{session.id}",
                 headers=admin_user.headers,
@@ -307,7 +307,7 @@ def test_background_agent_result_wakes_the_idle_chat(
                 ToolCall(
                     id="spawn-research",
                     name="spawn_agent",
-                    arguments={"name": "research", "instruction": child_task},
+                    arguments={"task_name": "research", "message": child_task},
                 )
             ]
         ),
@@ -330,8 +330,11 @@ def test_background_agent_result_wakes_the_idle_chat(
         Reply(text=child_result, pause_after_first_chunk=child_task),
         conditions=RequestConditions(prompt_contains=[child_task]),
     )
-    chosen = MockLLMManager.create(
-        mock_llm.api_base, admin_user, model_name=CHOSEN_MODEL, make_default=False
+    chosen = LLMProviderManager.create(
+        admin_user,
+        api_base=mock_llm.api_base,
+        default_model_name=CHOSEN_MODEL,
+        set_as_default=False,
     )
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
@@ -361,7 +364,6 @@ def test_background_agent_result_wakes_the_idle_chat(
             lambda: bool(mock_llm.requests_in(child_task)), "the child is running"
         )
 
-        # The finished root releases the chat while its child works.
         def released_with_active_child() -> bool:
             status = _status(session.id, admin_user)
             return status.has_active_subagents and not status.is_processing
@@ -381,7 +383,6 @@ def test_background_agent_result_wakes_the_idle_chat(
         _wait_until(queued_answered, "the queued message is answered")
         assert _status(session.id, admin_user).has_active_subagents
 
-        # The child's result wakes the idle chat.
         mock_llm.release_gate(child_task)
 
         def follow_up_finished() -> bool:
@@ -398,7 +399,6 @@ def test_background_agent_result_wakes_the_idle_chat(
         LLMProviderManager.delete(chosen, user_performing_action=admin_user)
 
     detail = _detail(session.id, admin_user)
-    # The follow-up's question is hidden and has no text.
     assert _texts(detail, MessageType.USER) == [question, queued]
     assert _texts(detail, MessageType.AGENT_RESULTS) == [""]
     assert _texts(detail, MessageType.ASSISTANT) == [
@@ -409,10 +409,86 @@ def test_background_agent_result_wakes_the_idle_chat(
     status = _status(session.id, admin_user)
     assert not status.has_active_subagents
     assert not status.has_startable_input
-    # The queued turn and the result follow-up both use the chosen model.
     root_requests = mock_llm.requests_in(nonce)
     assert len(root_requests) == 4
     assert {request.body["model"] for request in root_requests} == {CHOSEN_MODEL}
+
+
+def _agents(session_id: UUID, user: DATestUser) -> list[ChatSubagent]:
+    response = client.get(
+        f"{API_SERVER_URL}/chat/chat-session/{session_id}/agents",
+        headers=user.headers,
+    )
+    response.raise_for_status()
+    return [ChatSubagent.model_validate(agent) for agent in response.json()]
+
+
+def test_the_agent_list_follows_a_background_agent(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """The chat's agent list shows a spawned agent with its instruction, running
+    while it works and complete once it finishes."""
+    nonce = uuid4().hex
+    child_task = f"Count the stars. {uuid4().hex}"
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[
+                ToolCall(
+                    id="spawn-counter",
+                    name="spawn_agent",
+                    arguments={"task_name": "counter", "message": child_task},
+                )
+            ]
+        ),
+        Reply(
+            text="Counting started.",
+            conditions=RequestConditions(has_results_for=["spawn-counter"]),
+        ),
+        Reply(text="Done counting."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        child_task,
+        Reply(text="Seven stars.", pause_after_first_chunk=child_task),
+        conditions=RequestConditions(prompt_contains=[child_task]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+    assert _agents(session.id, admin_user) == []
+    try:
+        started = ChatSessionManager.send_message(
+            session.id,
+            f"Count in the background. {nonce}",
+            admin_user,
+            accepts_follow_ups=True,
+        )
+        assert started.error is None
+        _wait_until(
+            lambda: bool(mock_llm.requests_in(child_task)), "the child is running"
+        )
+        [running] = _agents(session.id, admin_user)
+        assert running.path == "/root/counter"
+        assert running.status == RunStatus.RUNNING
+        assert not running.stopped_by_user
+    finally:
+        mock_llm.release_gate(child_task)
+
+    _wait_until(
+        lambda: (
+            [agent.status for agent in _agents(session.id, admin_user)]
+            == [RunStatus.COMPLETE]
+        ),
+        "the child completes",
+    )
+
+    def root_answered() -> bool:
+        detail = _detail(session.id, admin_user)
+        return (
+            "Done counting." in _texts(detail, MessageType.ASSISTANT)
+            and not detail.is_processing
+        )
+
+    _wait_until(root_answered, "the root answers the child's result")
 
 
 @requires_code_mode(True)
@@ -430,7 +506,7 @@ def test_a_background_agent_runs_programs_in_code_mode(
                 ToolCall(
                     id="spawn-compute",
                     name=SPAWN_AGENT_TOOL_NAME,
-                    arguments={"name": "compute", "instruction": child_task},
+                    arguments={"task_name": "compute", "message": child_task},
                 )
             ],
             conditions=RequestConditions(
@@ -497,39 +573,45 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     enabled, blocked = "Queued with the tool", "Queued without the tool"
     created = IntegrationManager.create(
         {
-            "for_organization": True,
             "name": f"options-{nonce}",
             "description": "Ping a service",
             "auth_mode": "none",
             "auth_method": None,
             "config": {
                 "shape": "openapi",
-                "openapi_spec": {
-                    "openapi": "3.0.0",
-                    "info": {
-                        "title": "Ping",
-                        "description": "Ping",
-                        "version": "1.0.0",
-                    },
-                    "servers": [{"url": "https://example.com"}],
-                    "paths": {
-                        "/ping": {
-                            "get": {
-                                "summary": "Ping the service",
-                                "operationId": "ping",
-                                "responses": {"200": {"description": "ok"}},
+                "openapi_document": json.dumps(
+                    {
+                        "openapi": "3.0.0",
+                        "info": {
+                            "title": "Ping",
+                            "description": "Ping",
+                            "version": "1.0.0",
+                        },
+                        "servers": [{"url": "https://example.com"}],
+                        "paths": {
+                            "/ping": {
+                                "get": {
+                                    "summary": "Ping the service",
+                                    "operationId": "ping",
+                                    "responses": {"200": {"description": "ok"}},
+                                }
                             }
-                        }
-                    },
-                },
+                        },
+                    }
+                ),
             },
         },
         admin_user,
     )
     integration_id = created.id
-    tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
+    [ping_id] = [
+        action.id
+        for action in IntegrationManager.get_actions(integration_id, admin_user).actions
+        if action.key == "ping"
+    ]
+    tool_name = model_tool_name(f"options-{nonce}", "ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(persona.id, integration_id, {})
+    link_persona(persona.id, integration_id, ActionSettings())
     mock_llm.conversation(
         nonce,
         Reply(text="Answer without the tool."),
@@ -562,7 +644,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
                     {
                         "type": "integration",
                         "integration_id": integration_id,
-                        "actions": ["ping"],
+                        "action_ids": [ping_id],
                     }
                 ],
                 "Answer with the tool.",
@@ -585,14 +667,30 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
 
             _wait_until(answered, f"the queued turn answers: {answer}")
     finally:
-        assert PersonaManager.delete(persona, user_performing_action=admin_user)
+        PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
-    # Code mode defers the tool: a program finds it with `tool_search`.
-    assert [
-        tool_name in request.tools
-        or "tool_search(" in json.dumps(request.body.get("tools", []))
-        for request in mock_llm.requests_in(nonce)
-    ] == [False, True, False]
+    namespace = model_tool_name(f"options-{nonce}", "").removesuffix("__")
+
+    def offers_tool(request: RecordedRequest) -> bool:
+        # Code mode defers integration functions: the last namespace list
+        # that names the integration says whether the turn has it.
+        offered = tool_name in request.tools
+        heading = ""
+        for message in request.messages:
+            if message.role == "tool":
+                continue
+            for line in message.content.splitlines():
+                if line.endswith("namespaces:"):
+                    heading = line
+                elif line == f"- {namespace}" or line.startswith(f"- {namespace}: "):
+                    offered = not heading.startswith("Removed")
+        return offered
+
+    assert [offers_tool(request) for request in mock_llm.requests_in(nonce)] == [
+        False,
+        True,
+        False,
+    ]
 
 
 @pytest.fixture
@@ -652,7 +750,6 @@ def test_incognito_chat_has_no_child_agents(
             "Deep research is not available in incognito. "
             "Start a normal chat to use it."
         )
-        # The rejected request saved no question or response.
         assert not [
             message
             for message in _detail(private_id, admin_user).messages

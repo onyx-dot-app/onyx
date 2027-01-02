@@ -1,12 +1,13 @@
 import type React from "react";
-import { Interactive, type InteractiveStatefulProps } from "@opal/core";
+import { Surface, Container, type SurfaceSelectProps } from "@opal/core";
 import type {
   ExtremaSizeVariants,
   IconFunctionComponent,
+  RichNodes,
   RichStr,
   Rounding,
 } from "@opal/types";
-import { Tooltip, type TooltipSide } from "@opal/components";
+import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import type { BadgeProps } from "@opal/components/badge/components";
 import { ContentAction } from "@opal/layouts";
 import type {
@@ -20,10 +21,6 @@ import {
   handleRowKeyDown,
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * The `ContentAction` props a row actually uses. Listed rather than spread, so
@@ -44,13 +41,12 @@ type RowContentProps = {
   icon?: IconFunctionComponent;
 
   /** Secondary line under the title. */
-  description?: string | RichStr;
+  description?: string | RichStr | RichNodes;
 
   /** Muted text beside the title, like "(Default)". */
   suffix?: string;
 
-  /** Badge beside the title, like a plan badge. */
-  badge?: BadgeProps;
+  badge?: BadgeProps | BadgeProps[];
 
   /**
    * Cap the description at N lines and truncate the rest. Unset wraps without
@@ -81,7 +77,7 @@ type RowContentProps = {
 
   /**
    * Padding around the inner `ContentAction`, on top of the row's own inset.
-   * Narrowed to the four `Interactive.Container` applies at its size presets,
+   * Narrowed to the four `Container` applies at its size presets,
    * which is what lines a label up with an adjacent button.
    *
    * @default 0.5
@@ -108,17 +104,14 @@ type LineItemButtonModeProps =
       href?: never;
       target?: never;
     }
-  | ({ presentational?: false } & Pick<
-      InteractiveStatefulProps,
-      "href" | "target"
-    >);
+  | ({ presentational?: false } & Pick<SurfaceSelectProps, "href" | "target">);
 
 type LineItemButtonOwnProps = Pick<
-  InteractiveStatefulProps,
+  SurfaceSelectProps,
   "state" | "interaction" | "onClick" | "group" | "ref" | "disabled"
 > &
   LineItemButtonModeProps & {
-    /** Interactive select variant. @default "select-light" */
+    /** `Surface` select variant. @default "select-light" */
     selectVariant?: "select-light" | "select-heavy";
 
     /** Corner rounding step (height is always content-driven). @default 3 */
@@ -132,6 +125,9 @@ type LineItemButtonOwnProps = Pick<
 
     /** Which side the tooltip appears on. @default "top" */
     tooltipSide?: TooltipSide;
+
+    /** Where the tooltip sits along that side; `"follow"` tracks the pointer. */
+    tooltipAlign?: TooltipAlign;
   };
 
 /**
@@ -144,12 +140,7 @@ type LineItemButtonProps = LineItemButtonOwnProps &
   RowContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "color" | "children">;
 
-// ---------------------------------------------------------------------------
-// LineItemButton
-// ---------------------------------------------------------------------------
-
 function LineItemButton({
-  // Interactive surface
   selectVariant = "select-light",
   state,
   interaction,
@@ -160,14 +151,13 @@ function LineItemButton({
   ref,
   disabled,
 
-  // Sizing
   rounding = 3,
   width = "full",
   tooltip,
   tooltipSide = "top",
+  tooltipAlign,
   presentational,
 
-  // Content
   title,
   titleMaxLines,
   icon,
@@ -233,18 +223,20 @@ function LineItemButton({
         };
 
   const item = (
-    <Interactive.Stateful
+    <Surface
       variant={selectVariant}
       state={state}
       interaction={interaction}
       onClick={guardNestedInteractiveClick(onClick)}
+      // The owner of a presentational row acts on the click.
+      passive={presentational ? false : undefined}
       href={href}
       target={target}
       group={group}
       ref={ref}
       disabled={disabled}
     >
-      <Interactive.Container
+      <Container
         width={width}
         size="fit"
         rounding={rounding}
@@ -261,6 +253,8 @@ function LineItemButton({
             suffix={suffix}
             badge={badge}
             rightChildren={rightChildren}
+            // Without a description, the right side centers on the title
+            center={!description}
             font={font}
             strikethrough={strikethrough}
             color={color}
@@ -268,12 +262,12 @@ function LineItemButton({
             padding={padding ?? 0.5}
           />
         </div>
-      </Interactive.Container>
-    </Interactive.Stateful>
+      </Container>
+    </Surface>
   );
 
   return (
-    <Tooltip tooltip={tooltip} side={tooltipSide}>
+    <Tooltip tooltip={tooltip} side={tooltipSide} align={tooltipAlign}>
       {item}
     </Tooltip>
   );

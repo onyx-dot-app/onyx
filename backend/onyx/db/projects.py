@@ -27,7 +27,6 @@ class CategorizedFilesResult(BaseModel):
     user_files: list[UserFile]
     rejected_files: list[RejectedFile]
     id_to_temp_id: dict[str, str]
-    # Allow SQLAlchemy ORM models inside this result container
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @property
@@ -54,10 +53,7 @@ def create_user_files(
     When given, it sets the ID of each file, also an empty one. `temp_id_map`,
     by `build_hashed_file_key`, serves a client that sends no `temp_ids`;
     files of one name and size share its key."""
-    # Categorize the files
     categorized_files = categorize_uploaded_files(files, db_session)
-    # NOTE: At the moment, zip metadata is not used for user files.
-    # Should revisit to decide whether this should be a feature.
     upload_response = upload_files(categorized_files.acceptable, FileOrigin.USER_FILE)
     user_files = []
     rejected_files = categorized_files.rejected
@@ -65,7 +61,6 @@ def create_user_files(
     temp_id_by_upload = (
         dict(zip(files, temp_ids, strict=True)) if temp_ids is not None else None
     )
-    # Pair returned storage paths with the same set of acceptable files we uploaded
     for file_path, file, token_count, should_skip in zip(
         upload_response.file_paths,
         categorized_files.acceptable,
@@ -118,9 +113,7 @@ def create_user_files(
 def check_project_ownership(
     project_id: int, user_id: UUID | None, db_session: Session
 ) -> bool:
-    # In no-auth mode, all projects are accessible
     if user_id is None:
-        # Verify project exists
         return (
             db_session.query(UserProject).filter(UserProject.id == project_id).first()
             is not None
@@ -164,27 +157,6 @@ def get_project_user_files_by_file_ids(
     )
 
 
-def get_project_instructions(db_session: Session, project_id: int | None) -> str | None:
-    """Return the project's instruction text from the project, else None.
-
-    Safe helper that swallows DB errors and returns None on any failure.
-    """
-    if not project_id:
-        return None
-    try:
-        project = (
-            db_session.query(UserProject)
-            .filter(UserProject.id == project_id)
-            .one_or_none()
-        )
-        if not project or not project.instructions:
-            return None
-        instructions = project.instructions.strip()
-        return instructions or None
-    except Exception:
-        return None
-
-
 def get_project_token_count(
     project_id: int | None,
     user_id: UUID | None,
@@ -211,7 +183,45 @@ def get_project_token_count(
 
 
 def get_user_projects(user_id: UUID, db_session: Session) -> list[UserProject]:
-    return db_session.query(UserProject).filter(UserProject.user_id == user_id).all()
+    """The user's projects in the order the user gave them. A project the user
+    has not placed comes after the placed ones, oldest first."""
+    return (
+        db_session.query(UserProject)
+        .filter(UserProject.user_id == user_id)
+        .order_by(UserProject.display_priority.asc().nulls_last(), UserProject.id.asc())
+        .all()
+    )
+
+
+def set_user_project_order__no_commit(
+    project_ids: list[int], user_id: UUID, db_session: Session
+) -> list[UserProject]:
+    """Puts the user's projects in the order of `project_ids` and returns them
+    in their new order. A project of the user that the list leaves out loses
+    its place, so it comes after the listed ones.
+
+    Raises:
+        ValueError: The list repeats an id, or names a project that the user
+            does not own.
+    """
+    if len(set(project_ids)) != len(project_ids):
+        raise ValueError("A project is in the order more than once")
+    projects = {
+        project.id: project
+        for project in db_session.query(UserProject)
+        .filter(UserProject.user_id == user_id)
+        .with_for_update()
+        .all()
+    }
+    unknown = [project_id for project_id in project_ids if project_id not in projects]
+    if unknown:
+        raise ValueError(f"The user has no project with id {unknown[0]}")
+    for project in projects.values():
+        project.display_priority = None
+    for place, project_id in enumerate(project_ids):
+        projects[project_id].display_priority = place
+    db_session.flush()
+    return get_user_projects(user_id, db_session)
 
 
 def get_owned_user_project(

@@ -30,10 +30,6 @@ interface SharedGroupResourcesProps {
   attachedAgents?: Agent[];
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 // Stable identity for the default — an inline [] would re-run the merge every render.
 const NO_ATTACHED_AGENTS: Agent[] = [];
 
@@ -82,10 +78,6 @@ function SourceIconStack({ sources }: SourceIconStackProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 function SharedGroupResources({
   selectedCcPairIds,
   onCcPairIdsChange,
@@ -115,8 +107,6 @@ function SharedGroupResources({
     ];
   }, [allAgents, attachedAgents]);
 
-  // --- Derived data ---
-
   const selectedCcPairSet = useMemo(
     () => new Set(selectedCcPairIds),
     [selectedCcPairIds]
@@ -142,8 +132,6 @@ function SharedGroupResources({
     () => agents.filter((a) => selectedAgentSet.has(a.id)),
     [agents, selectedAgentSet]
   );
-
-  // --- Popover sections ---
 
   const connectorDocSetSections: PopoverSection[] = useMemo(() => {
     const q = connectorSearch.toLowerCase();
@@ -294,8 +282,6 @@ function SharedGroupResources({
     t,
   ]);
 
-  // --- Handlers ---
-
   function removeConnector(id: number) {
     onCcPairIdsChange(selectedCcPairIds.filter((cid) => cid !== id));
   }
@@ -325,7 +311,6 @@ function SharedGroupResources({
             justifyContent="start"
             width="full"
           >
-            {/* Connectors & Document Sets */}
             <Section
               gap={2}
               height="auto"
@@ -396,7 +381,6 @@ function SharedGroupResources({
 
             <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-            {/* Agents */}
             <Section
               gap={2}
               height="auto"

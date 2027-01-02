@@ -29,7 +29,6 @@ class BraintrustConfig(BaseModel):
 
     api_key: SkipValidation[str]
     project: SkipValidation[str]
-    # Optional custom API URL for self-hosted / non-default Braintrust deployments.
     api_url: SkipValidation[str | None] = None
 
 
@@ -121,6 +120,15 @@ def _langfuse_from_row(row: TracingProviderConfig) -> LangfuseConfig | None:
         public_key=public_key,
         host=config.get("host") or None,
     )
+
+
+def env_tracing_configured(provider_type: TracingProviderType) -> bool:
+    """Whether env vars configure the provider, whatever a DB row says."""
+    if provider_type == TracingProviderType.BRAINTRUST:
+        return _env_braintrust() is not None
+    if provider_type == TracingProviderType.LANGFUSE:
+        return _env_langfuse() is not None
+    return False
 
 
 def resolve_effective_tracing_config() -> EffectiveTracingConfig:

@@ -2,6 +2,7 @@
 for all integrations, so their query count does not grow with the number of
 integrations."""
 
+import json
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -13,15 +14,21 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode
+from onyx.db.enums import (
+    IntegrationAuthMethod,
+    IntegrationAuthMode,
+    IntegrationOAuthProviderMode,
+)
 from onyx.db.models import Integration, Persona, Persona__Integration, User
 from onyx.integrations.connections import connect_with_fields__no_commit
 from onyx.server.features.integrations import admin_api, api
 from onyx.server.features.integrations.models import (
     IntegrationCreate,
     McpServerConfigInput,
+    OAuthClientInput,
     OpenApiConfigInput,
 )
+from onyx.server.features.mcp.models import MCPToolListing
 from onyx.server.features.persona.api import get_persona
 from onyx.server.features.tool import api as tool_api
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -29,6 +36,10 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_openapi_integration,
+)
+from tests.external_dependency_unit.integrations.conftest import (
+    TOKEN_URL,
+    FakeTokenEndpoint,
 )
 
 
@@ -79,12 +90,13 @@ def _add_integrations(
         name = f"count-api-{uuid4().hex[:8]}"
         detail = admin_api.create_integration(
             IntegrationCreate(
-                for_organization=True,
                 name=name,
                 auth_mode=IntegrationAuthMode.SHARED,
                 auth_method=IntegrationAuthMethod.API_KEY,
                 header_template={"X-Api-Key": "{api_key}"},
-                config=OpenApiConfigInput(openapi_spec=_openapi_spec(name)),
+                config=OpenApiConfigInput(
+                    openapi_document=json.dumps(_openapi_spec(name))
+                ),
             ),
             admin,
             db_session,
@@ -96,11 +108,13 @@ def _add_integrations(
             integration, None, {"api_key": "org-key"}, db_session
         )
         db_session.commit()
-    with patch("onyx.integrations.service.discover_mcp_tools", return_value=[]):
+    with patch(
+        "onyx.integrations.service.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
         ids.extend(
             admin_api.create_integration(
                 IntegrationCreate(
-                    for_organization=True,
                     name=f"count-mcp-{uuid4().hex[:8]}",
                     auth_mode=IntegrationAuthMode.NONE,
                     config=McpServerConfigInput(
@@ -112,10 +126,33 @@ def _add_integrations(
             ).id
             for _ in range(3)
         )
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        ids.append(
+            admin_api.create_integration(
+                IntegrationCreate(
+                    name=f"count-mcp-cc-{uuid4().hex[:8]}",
+                    auth_mode=IntegrationAuthMode.SHARED,
+                    auth_method=IntegrationAuthMethod.CLIENT_CREDENTIALS,
+                    config=McpServerConfigInput(
+                        server_url="https://mcp.example.com/mcp"
+                    ),
+                    oauth_client=OAuthClientInput(
+                        provider_mode=IntegrationOAuthProviderMode.MANUAL,
+                        token_url=TOKEN_URL,
+                        client_id="client",
+                        client_secret="secret",
+                    ),
+                ),
+                admin,
+                db_session,
+            ).id
+        )
     for index in range(2):
         detail = admin_api.create_integration(
             IntegrationCreate(
-                for_organization=True,
                 name=f"count-mcp-key-{uuid4().hex[:8]}",
                 auth_mode=IntegrationAuthMode.INDIVIDUAL,
                 auth_method=IntegrationAuthMethod.API_KEY,
@@ -159,7 +196,11 @@ def created(
 
 
 def test_list_views_do_not_query_once_per_integration(
-    db_session: Session, admin: User, member: User, created: list[int]
+    db_session: Session,
+    admin: User,
+    member: User,
+    created: list[int],
+    token_endpoint: FakeTokenEndpoint,  # noqa: ARG001
 ) -> None:
     views: dict[str, tuple[list[User], Callable[[], object]]] = {
         "admin list": (
@@ -211,9 +252,11 @@ def test_persona_detail_batches_openapi_snapshots(
                     )
                 )
                 db_session.flush()
-                expected[tool.id] = tool_api.openapi_tool_snapshot(
-                    tool, integration, db_session
-                ).model_dump()
+                expected[tool.id] = (
+                    tool_api.openapi_tool_snapshot(tool, integration, db_session)
+                    .model_copy(update={"custom_headers": None})
+                    .model_dump()
+                )
             db_session.commit()
 
             def read(expected_size: int = size) -> None:

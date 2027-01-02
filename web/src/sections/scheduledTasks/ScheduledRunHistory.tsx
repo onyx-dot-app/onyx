@@ -1,24 +1,29 @@
 "use client";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR, { mutate } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { useTranslations } from "next-intl";
 import {
   Button,
+  IconTooltip,
   Table,
   Text,
   Tooltip,
   type TableColumn,
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
+import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { SvgLongWait } from "@opal/illustrations";
-import UnseenMarker from "@/app/craft/components/UnseenMarker";
-import { formatRunDuration, isRunUnviewed } from "@/app/craft/v1/tasks/utils";
+import { useScreenSize } from "@opal/hooks";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
+import { formatRunDuration, isRunUnviewed } from "@/lib/scheduledTasks/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
-  revalidateChatScheduledRunViews,
+  revalidateScheduledRunViews,
   useScheduledTaskFormat,
 } from "@/lib/scheduledTasks/hooks";
 import {
@@ -31,34 +36,89 @@ import type {
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
-import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  isDroppedRun,
+  RunStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
+import { answerPlainText } from "@/lib/chatFind/match";
 
 const RUNS_PAGE_SIZE = 50;
 const RUNS_MAX_PAGE_SIZE = 100;
 const REFRESH_INTERVAL_MS = 5000;
 
-type ClosedReason = "queued" | "skipped" | "noChat";
+type ClosedReason = "queued" | "skipped" | "deleted" | "noChat" | "retired";
 
 /** Why a run has no chat to open, or null when it has one. */
 function closedReason(run: ScheduledRunSummary): ClosedReason | null {
   if (run.chat_session_id) return null;
   if (run.status === "QUEUED" || run.status === "RUNNING") return "queued";
   if (run.status === "SKIPPED") return "skipped";
-  return "noChat";
+  if (run.error_class === "chat_deleted") return "deleted";
+  // A chat run can end before its chat starts, but it never succeeds without
+  // one: a succeeded run with no chat ran before scheduled tasks moved to chat.
+  return run.status === "SUCCEEDED" ? "retired" : "noChat";
 }
 
 interface ClosedCellProps {
   run: ScheduledRunSummary;
   children: ReactNode;
+  /** Replaces why the run does not open, such as a detail the cell cuts off. */
+  tooltip?: string;
 }
 
-function ClosedCell({ run, children }: ClosedCellProps) {
-  const t = useTranslations("scheduledTasks.runs.closed");
+function ClosedCell({ run, children, tooltip }: ClosedCellProps) {
+  const t = useTranslations("scheduledTasks.runs");
   const reason = closedReason(run);
+  const cellRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [tapped, setTapped] = useState(false);
+
+  useEffect(() => {
+    if (!tapped) return;
+    function closeOnOutsidePress(event: PointerEvent) {
+      if (!cellRef.current?.contains(event.target as Node)) setTapped(false);
+    }
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [tapped]);
+
   if (!reason) return <>{children}</>;
   return (
-    <Tooltip tooltip={t(reason)} side="top">
-      <div data-run-closed className="w-full cursor-not-allowed opacity-60">
+    // Not dimmed: a run without a chat (queued, skipped or older) is still a
+    // run to read. The tooltip says why it does not open. The cell tracks its
+    // own hover, so the whole cell shows it, and a tap shows it on touch.
+    <Tooltip
+      tooltip={
+        tooltip ||
+        // A sign-in skip and a dropped run name what to do next, which the
+        // cell can cut off.
+        (run.skip_reason === "needs_sign_in" && run.error_detail
+          ? run.error_detail
+          : run.error_class && isDroppedRun(run.status, run.error_class)
+            ? t("errorClass", {
+                errorClass: run.error_class,
+                hasChat: run.chat_session_id ? "true" : "false",
+              })
+            : t(`closed.${reason}`))
+      }
+      side="top"
+      open={hovered || tapped}
+    >
+      <div
+        ref={cellRef}
+        data-run-closed
+        className="w-full cursor-default"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setHovered(true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setHovered(false);
+        }}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "mouse") setTapped((open) => !open);
+        }}
+      >
         {children}
       </div>
     </Tooltip>
@@ -73,7 +133,9 @@ export default function ScheduledRunHistory({
   taskId,
 }: ScheduledRunHistoryProps) {
   const t = useTranslations("scheduledTasks.runs");
+  const { isMobile } = useScreenSize();
   const tTasks = useTranslations("scheduledTasks");
+  const demo = isFixtureId(taskId);
   const appPosition = useAppPosition();
   const timeFormat = useScheduledTaskFormat();
   const [markingViewed, setMarkingViewed] = useState(false);
@@ -91,15 +153,17 @@ export default function ScheduledRunHistory({
     mutate: refreshRuns,
   } = useSWRInfinite<ScheduledRunListResponse>(
     (index, previous: ScheduledRunListResponse | null) =>
-      index === 0
-        ? SWR_KEYS.chatScheduledTaskRunsPage(taskId, RUNS_PAGE_SIZE)
-        : previous?.next_cursor
-          ? SWR_KEYS.chatScheduledTaskRunsPage(
-              taskId,
-              RUNS_PAGE_SIZE,
-              previous.next_cursor
-            )
-          : null,
+      demo
+        ? null
+        : index === 0
+          ? SWR_KEYS.chatScheduledTaskRunsPage(taskId, RUNS_PAGE_SIZE)
+          : previous?.next_cursor
+            ? SWR_KEYS.chatScheduledTaskRunsPage(
+                taskId,
+                RUNS_PAGE_SIZE,
+                previous.next_cursor
+              )
+            : null,
     errorHandlingFetcher,
     {
       refreshInterval: REFRESH_INTERVAL_MS,
@@ -118,14 +182,17 @@ export default function ScheduledRunHistory({
     }
   );
   const { data: unviewedProbe } = useSWR<ScheduledRunListResponse>(
-    SWR_KEYS.chatScheduledTaskHasUnviewedRuns(taskId),
+    demo ? null : SWR_KEYS.chatScheduledTaskHasUnviewedRuns(taskId),
     errorHandlingFetcher,
     { refreshInterval: REFRESH_INTERVAL_MS }
   );
 
-  const runs: ScheduledRunSummary[] = [];
+  const example = useSeeds().automations?.find((row) => row.id === taskId);
+  const runs: ScheduledRunSummary[] = example?.history ?? [];
   const seen = new Set<string>();
-  for (const run of (pages ?? []).flatMap((page) => page.items)) {
+  for (const run of (example ? [] : (pages ?? [])).flatMap(
+    (page) => page.items
+  )) {
     if (seen.has(run.id)) continue;
     seen.add(run.id);
     runs.push(run);
@@ -145,6 +212,7 @@ export default function ScheduledRunHistory({
   }
 
   async function markAllViewed() {
+    if (demo) return;
     setMarkingViewed(true);
     let marked = false;
     try {
@@ -163,7 +231,7 @@ export default function ScheduledRunHistory({
       toast.error(t("markAllViewedFailed"));
     } finally {
       if (marked) {
-        await revalidateChatScheduledRunViews(taskId).catch(() => undefined);
+        await revalidateScheduledRunViews(taskId).catch(() => undefined);
       }
       // Also when nothing was left to mark: another tab may have viewed a
       // loaded row.
@@ -172,48 +240,31 @@ export default function ScheduledRunHistory({
     }
   }
 
-  const columns: TableColumn<ScheduledRunSummary>[] = [
-    {
-      kind: "data",
-      field: "started_at",
-      title: t("columns.started"),
-      weight: 26,
-      cell: (startedAt, row) => (
-        <ClosedCell run={row}>
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            height="auto"
-            gap={1.5}
-          >
-            {isRunUnviewed(row) && (
-              <UnseenMarker
-                label={tTasks("unviewedResults")}
-                className="shrink-0"
-              />
-            )}
-            <Tooltip tooltip={timeFormat.relative(startedAt)} side="top">
-              <Text as="p" font="main-ui-body" color="text-04" maxLines={1}>
-                {timeFormat.absolute(startedAt)}
-              </Text>
-            </Tooltip>
-          </Section>
-        </ClosedCell>
-      ),
-    },
-    {
-      kind: "data",
-      field: "status",
-      title: t("columns.status"),
-      weight: 18,
-      cell: (status, row) => (
-        <ClosedCell run={row}>
-          <div data-run-status={status}>
-            <RunStatusBadge status={status} />
-          </div>
-        </ClosedCell>
-      ),
-    },
+  function runDetail(run: ScheduledRunSummary): string {
+    // The summary is the answer's markdown; one line of it reads as text.
+    // One of only images or citations has none, so the rest still apply.
+    const summary = run.summary ? answerPlainText(run.summary) : "";
+    if (summary) return summary;
+    if (closedReason(run) === "retired") return t("retiredDetail");
+    // Each sentence ends with the next step, which depends on a chat to open.
+    const hasChat = run.chat_session_id ? "true" : "false";
+    if (run.error_class === "needs_integration" && run.error_detail)
+      return t("needsIntegration", { names: run.error_detail });
+    if (run.error_class === "agent_exception" && run.error_detail)
+      return t("errorDetail", {
+        detail: run.error_detail.replace(/[.!\s]+$/, ""),
+        hasChat,
+      });
+    if (run.error_class)
+      return t("errorClass", { errorClass: run.error_class, hasChat });
+    if (run.skip_reason === "needs_sign_in" && run.error_detail)
+      return run.error_detail;
+    if (run.skip_reason) return t("skipReason", { reason: run.skip_reason });
+    return "";
+  }
+
+  // Phone screens drop these, so the table fits the screen width.
+  const secondaryColumns: TableColumn<ScheduledRunSummary>[] = [
     {
       kind: "display",
       id: "duration",
@@ -240,25 +291,102 @@ export default function ScheduledRunHistory({
         </ClosedCell>
       ),
     },
+  ];
+
+  const columns: TableColumn<ScheduledRunSummary>[] = [
     {
-      kind: "display",
-      id: "detail",
-      title: t("columns.detail"),
-      width: { weight: 30 },
-      cell: (row) => (
+      kind: "data",
+      field: "started_at",
+      title: t("columns.started"),
+      weight: 20,
+      cell: (startedAt, row) => (
         <ClosedCell run={row}>
-          <Text
-            as="p"
-            font="main-ui-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={1.5}
           >
-            {row.summary ??
-              (row.error_class
-                ? t("errorClass", { errorClass: row.error_class })
-                : (row.skip_reason ?? ""))}
-          </Text>
+            {isRunUnviewed(row) && (
+              <UnseenMarker
+                label={tTasks("unviewedResults")}
+                className="shrink-0"
+              />
+            )}
+            <Tooltip
+              tooltip={timeFormat.relative(startedAt)}
+              side="top"
+              suppressed={closedReason(row) !== null}
+            >
+              <Text as="p" font="main-ui-body" color="text-04" maxLines={1}>
+                {timeFormat.absolute(startedAt)}
+              </Text>
+            </Tooltip>
+          </Section>
+        </ClosedCell>
+      ),
+    },
+    {
+      kind: "data",
+      field: "status",
+      title: t("columns.status"),
+      weight: 18,
+      cell: (status, row) => (
+        <ClosedCell run={row}>
+          <Section
+            width="fit"
+            height="auto"
+            alignItems="start"
+            data-run-status={status}
+          >
+            <RunStatusBadge run={row} />
+          </Section>
+        </ClosedCell>
+      ),
+    },
+    ...(isMobile ? [] : secondaryColumns),
+    {
+      kind: "data",
+      id: "detail",
+      value: runDetail,
+      title: t("columns.detail"),
+      weight: 36,
+      sortable: false,
+      // Long failure text must not widen the table on a phone.
+      truncate: true,
+      cell: (_detail, row) => (
+        // The next step is at the end of the detail, where the cell cuts it.
+        <ClosedCell run={row} tooltip={runDetail(row)}>
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={1}
+          >
+            {/* The keyboard reaches a skip or failure reason that the cell
+                cuts off; the cell's own tooltip opens only on hover and tap. */}
+            {row.status === "SKIPPED" && runDetail(row) && (
+              <IconTooltip
+                icon={SvgAlertTriangle}
+                status="warning"
+                tooltip={runDetail(row)}
+              />
+            )}
+            {closedReason(row) !== null &&
+              row.status === "FAILED" &&
+              runDetail(row) && (
+                <IconTooltip icon={SvgXCircle} tooltip={runDetail(row)} />
+              )}
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip={closedReason(row) === null}
+            >
+              {runDetail(row)}
+            </Text>
+          </Section>
         </ClosedCell>
       ),
     },
@@ -291,7 +419,7 @@ export default function ScheduledRunHistory({
         <Button
           prominence="tertiary"
           size="sm"
-          disabled={markingViewed || !hasUnviewed}
+          disabled={demo || markingViewed || !hasUnviewed}
           onClick={() => void markAllViewed()}
         >
           {t("markAllViewed")}
@@ -304,8 +432,10 @@ export default function ScheduledRunHistory({
         getRowId={(row) => row.id}
         pageSize={false}
         onRowClick={(row) => {
-          if (row.chat_session_id) appPosition.openChat(row.chat_session_id);
+          if (row.chat_session_id)
+            appPosition.openScheduledRun(taskId, row.chat_session_id);
         }}
+        canClickRow={(row) => Boolean(row.chat_session_id)}
         getRowLabel={(row) =>
           t("open", { time: timeFormat.absolute(row.started_at) })
         }

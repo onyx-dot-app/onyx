@@ -71,7 +71,6 @@ class TestXlsxToText:
             }
         )
         result = xlsx_to_text(xlsx)
-        # TEXT_SECTION_SEPARATOR is "\n\n"
         assert "\n\n" in result
         parts = result.split("\n\n")
         assert any("a" in p for p in parts)
@@ -144,7 +143,6 @@ class TestXlsxToText:
         # Each row should have 4 fields (a + 2 empty + b), not 5
         # csv format: a,,,b (3 commas = 4 fields)
         first_line = lines[0].strip()
-        # Count commas to verify column reduction
         assert first_line.count(",") == 3
 
     def test_short_empty_runs_kept(self) -> None:
@@ -407,7 +405,6 @@ class TestXlsxSheetExtraction:
         # Order preserved from workbook sheet order
         titles = [title for _csv, title in sheets]
         assert titles == ["Revenue", "Expenses"]
-        # Content present in the right tuple
         revenue_csv, _ = sheets[0]
         expenses_csv, _ = sheets[1]
         assert "Month" in revenue_csv

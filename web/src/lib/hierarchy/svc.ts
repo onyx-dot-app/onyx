@@ -16,9 +16,7 @@ async function extractErrorDetail(
   try {
     const body: ErrorResponseBody = await response.json();
     if (body.detail) return body.detail;
-  } catch {
-    // JSON parsing failed — fall through to fallback
-  }
+  } catch {}
   return fallback;
 }
 

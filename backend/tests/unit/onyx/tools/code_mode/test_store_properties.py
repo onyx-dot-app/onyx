@@ -62,7 +62,6 @@ def test_size_is_the_encoded_json_and_the_limit_is_exact(value: object) -> None:
     assert copied.text == json_text(copied.value)
     assert copied.size == len(copied.text.encode("utf-8"))
     assert json.loads(copied.text) == copied.value
-    # The copy accepts exactly its own size and rejects one byte less.
     assert json_value(value, "v", copied.size).size == copied.size
     with pytest.raises(
         ValueError, match=f"v exceeds the limit of {copied.size - 1} bytes"
@@ -81,7 +80,6 @@ def test_size_is_the_encoded_json_and_the_limit_is_exact(value: object) -> None:
 def test_shared_references_end_in_a_copy_or_a_size_error(
     doublings: int, max_bytes: int, leaf: object
 ) -> None:
-    # x = [x, x]: the JSON doubles with each step, the object graph does not.
     value: object = [leaf]
     for _ in range(doublings):
         value = [value, value]
@@ -91,7 +89,6 @@ def test_shared_references_end_in_a_copy_or_a_size_error(
     except ValueError as error:
         message = str(error)
         assert len(message) < 2048
-        # The value nests doublings + 1 lists.
         if doublings < MAX_VALUE_DEPTH:
             assert f"exceeds the limit of {max_bytes} bytes" in message
         else:
@@ -188,7 +185,6 @@ def test_store_limits_match_the_entry_sizes_and_the_commit_check(
             try:
                 program.store(key, value)
             except ValueError:
-                # A deletion always passes.
                 assert value is not None
                 continue
             assert after <= store_limit or after <= before

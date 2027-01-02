@@ -31,7 +31,6 @@ def test_persona_owner_email_redacted_for_non_owner(
         user_performing_action=permission_admin_user,
     )
 
-    # The owner (admin here) still sees their own email.
     admin_resp = client.get(
         f"{API_SERVER_URL}/persona",
         headers=permission_admin_user.headers,
@@ -43,8 +42,6 @@ def test_persona_owner_email_redacted_for_non_owner(
     assert admin_entry["owner"] is not None
     assert admin_entry["owner"]["email"] == permission_admin_user.email
 
-    # A basic, non-owner user sees the persona and its owner id (needed for
-    # ownership / creator filtering) but NOT the owner email.
     basic_resp = client.get(
         f"{API_SERVER_URL}/persona",
         headers=permission_basic_user.headers,

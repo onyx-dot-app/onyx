@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR, { mutate } from "swr";
+import { mutate } from "swr";
 import {
   Button,
   Card,
@@ -10,62 +10,56 @@ import {
   InputSwitch,
   Text,
 } from "@opal/components";
-import { InputHorizontal, Section, toast, useErrorToast } from "@opal/layouts";
+import { InputHorizontal, Section, toast } from "@opal/layouts";
 import { DropdownLoader } from "@opal/loaders";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
+import {
+  PluginHooksPolicy,
+  PluginPublishingPolicy,
+} from "@/lib/settings/types";
 import { updateAdminSettings } from "@/lib/settings/svc";
+import { ORGANIZATION_LIBRARY_POLICIES } from "@/lib/marketplaces/utils";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
-import { usePolicyOptions } from "@/lib/skills/hooks";
-import type {
-  OrganizationLibraryDefaultAccess,
-  OrganizationLibraryDefaultPolicy,
-} from "@/lib/skills/types";
-
-const DEFAULT_ACCESS_POLICIES = [
-  "AVAILABLE",
-  "DEFAULT",
-  "NOT_AVAILABLE",
-] as const satisfies readonly OrganizationLibraryDefaultPolicy[];
+import {
+  useAnnouncedOrganizationLibraryDefault,
+  usePolicyOptions,
+} from "@/lib/skills/hooks";
+import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 function isPublishingPolicy(value: string): value is PluginPublishingPolicy {
   return Object.values<string>(PluginPublishingPolicy).includes(value);
 }
 
+function isHooksPolicy(value: string): value is PluginHooksPolicy {
+  return Object.values<string>(PluginHooksPolicy).includes(value);
+}
+
 function isDefaultAccessPolicy(
   value: string
 ): value is OrganizationLibraryDefaultPolicy {
-  return DEFAULT_ACCESS_POLICIES.some((policy) => policy === value);
+  return ORGANIZATION_LIBRARY_POLICIES.some((policy) => policy === value);
 }
 
-/** The admin skill policies: Publishing, Default access of the Organization
- * library, and Sharing. */
+/** The admin policies of skills and plugins: publishing, the default access
+ * of the Organization library, sharing and plugin hooks. */
 export default function SkillPublishingCard() {
-  const t = useTranslations("admin.craftPreferences.publishing");
+  const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();
   const policy = settings.plugin_publishing ?? PluginPublishingPolicy.OPEN;
   const sharing = settings.plugin_sharing ?? true;
+  const hooks = settings.plugin_hooks ?? PluginHooksPolicy.ALL;
   const {
     data: defaultAccess,
     error: defaultAccessError,
     mutate: reloadDefaultAccess,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
-    SWR_KEYS.organizationLibraryDefaultAccess,
-    errorHandlingFetcher
-  );
-  useErrorToast(defaultAccessError, {
-    id: "skill-default-access-load-failed",
-    message: t("defaultAccess.loadFailed"),
-    retry: {
-      label: t("defaultAccess.retry"),
-      onRetry: () => void reloadDefaultAccess(),
-    },
-  });
+  } = useAnnouncedOrganizationLibraryDefault(true);
   const [isSaving, setIsSaving] = useState(false);
+  // The switch shows the value being saved at once, and goes back if the
+  // save fails. `null` when it is not the control that saves.
+  const [savingSharing, setSavingSharing] = useState<boolean | null>(null);
   const defaultAccessOptions = usePolicyOptions({
-    levels: DEFAULT_ACCESS_POLICIES,
+    levels: ORGANIZATION_LIBRARY_POLICIES,
   });
 
   async function saveSetting(run: () => Promise<void>, key: string) {
@@ -97,11 +91,25 @@ export default function SkillPublishingCard() {
     }, SWR_KEYS.organizationLibraryDefaultAccess);
   }
 
-  async function saveSharing(next: boolean) {
+  async function saveHooks(next: PluginHooksPolicy) {
+    if (next === hooks) return;
     await saveSetting(
-      () => updateAdminSettings({ plugin_sharing: next }),
+      () => updateAdminSettings({ plugin_hooks: next }),
       SWR_KEYS.settings
     );
+  }
+
+  async function saveSharing(next: boolean) {
+    if (isSaving) return;
+    setSavingSharing(next);
+    try {
+      await saveSetting(
+        () => updateAdminSettings({ plugin_sharing: next }),
+        SWR_KEYS.settings
+      );
+    } finally {
+      setSavingSharing(null);
+    }
   }
 
   const descriptions = {
@@ -117,6 +125,7 @@ export default function SkillPublishingCard() {
           title={t("title")}
           description={descriptions[policy]}
           withLabel
+          responsive
         >
           <InputSingleSelect
             value={policy}
@@ -140,9 +149,9 @@ export default function SkillPublishingCard() {
           title={t("defaultAccess.title")}
           description={t("defaultAccess.description")}
           withLabel
+          responsive
         >
           {defaultAccessError ? (
-            // A failed read shows no level rather than a wrong one.
             <Section flexDirection="row" gap={1} height="auto" width="auto">
               <Text font="secondary-body" color="text-03">
                 {t("defaultAccess.loadFailed")}
@@ -175,9 +184,36 @@ export default function SkillPublishingCard() {
           withLabel
         >
           <InputSwitch
-            checked={sharing}
-            disabled={isSaving}
+            checked={savingSharing ?? sharing}
+            // Its own save shows in the switch. A save of another setting
+            // disables it, as it does the other controls.
+            loading={savingSharing !== null}
+            disabled={isSaving && savingSharing === null}
             onCheckedChange={(checked: boolean) => void saveSharing(checked)}
+          />
+        </InputHorizontal>
+        <InputHorizontal
+          title={t("hooks.title")}
+          description={t(`hooks.${hooks}.description`)}
+          withLabel
+          responsive
+        >
+          <InputSingleSelect
+            value={hooks}
+            defaultOption={PluginHooksPolicy.ALL}
+            placeholder={t("hooks.title")}
+            disabled={isSaving}
+            onValueChange={(value: string) => {
+              if (isHooksPolicy(value)) void saveHooks(value);
+            }}
+            options={[
+              { value: PluginHooksPolicy.ALL, title: t("hooks.ALL.label") },
+              {
+                value: PluginHooksPolicy.ORG_INSTALLED,
+                title: t("hooks.ORG_INSTALLED.label"),
+              },
+              { value: PluginHooksPolicy.OFF, title: t("hooks.OFF.label") },
+            ]}
           />
         </InputHorizontal>
       </Section>

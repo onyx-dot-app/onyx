@@ -1,3 +1,5 @@
+import type { OAuthTokenEndpointAuthMethod } from "@/lib/integrations/types";
+
 export enum MCPTransportType {
   STDIO = "STDIO",
   STREAMABLE_HTTP = "STREAMABLE_HTTP",
@@ -10,6 +12,7 @@ export interface MCPOAuthDiscovery {
   supports_client_metadata: boolean | null;
   authorization_endpoint: string | null;
   token_endpoint: string | null;
+  token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | null;
 }
 
 export type MCPSetupProbeResult =
@@ -23,10 +26,13 @@ export type MCPSetupProbeResult =
       kind: "oauth";
       transport: MCPTransportType.STREAMABLE_HTTP | MCPTransportType.SSE | null;
       discovery: MCPOAuthDiscovery;
+      /** The name in the server's protected resource metadata (RFC 9728). */
+      resource_name?: string | null;
     }
   | {
       kind: "auth_unknown";
       transport: MCPTransportType.STREAMABLE_HTTP | MCPTransportType.SSE | null;
+      resource_name?: string | null;
     }
   | { kind: "unreachable"; reason: "blocked" | "connection_failed" };
 

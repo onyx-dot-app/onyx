@@ -1,8 +1,7 @@
 @import "@onyx-ai/opal/root.css";
 @import "./css/content-editable.css" layer(base);
 @import "./css/card.css" layer(base);
-@import "./css/comet.css" layer(base);
-@import "./css/color-swatch.css" layer(base);
+@import "./css/chat-find.css" layer(base);
 @import "./css/divider.css" layer(base);
 @import "./css/general-layouts.css" layer(base);
 @import "./css/inputs.css" layer(base);
@@ -10,8 +9,6 @@
 @import "./css/line-item.css" layer(base);
 @import "./css/square-button.css" layer(base);
 @import "./css/z-index.css" layer(base);
-/* Imported unlayered (and gated on html.onyx-desktop) so it overrides the
-   frozen desktop-wrapper shim regardless of source order. */
 @import "./css/desktop-titlebar.css";
 @config '../../tailwind.config.js';
 
@@ -23,6 +20,15 @@
   If we ever want to remove these styles, we need to add an explicit border
   color utility to any element that depends on these defaults.
 */
+/* The page content's room for the closed chat panel's toggle: its 28px md
+   button and the 2px gap between md buttons, beyond the header's end inset.
+   Registered for its 30px default where no open panel sets it. */
+@property --panel-toggle-reserve {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 30px;
+}
+
 @layer base {
   *,
   ::after,
@@ -38,7 +44,6 @@
 }
 
 @utility radial-00 {
-  /* RADIAL GRADIENTS */
   background: radial-gradient(
     236.31% 141.42% at 0% 0%,
     var(--background-tint-00) 0%,
@@ -47,6 +52,18 @@
 }
 
 @layer base {
+  :root {
+    /* Keep reading width continuous where the desktop sidebar folds. */
+    --chat-reading-width: clamp(
+      35rem,
+      calc(
+        100vw - var(--sidebar-width-expanded) - var(--sidebar-width-folded) -
+          3.625rem
+      ),
+      var(--width-chat-message-max)
+    );
+  }
+
   * {
     @apply border-border;
   }
@@ -63,8 +80,8 @@
     align-items: start;
   }
 
-  /* CJK system-font tail for the app font variables (composed into
-     --font-hanken-grotesk / --font-dm-mono in src/app/layout.tsx). Font
+  /* CJK system-font tail for the app font variables (composed into the
+     --font-* variables in src/app/layout.tsx). Font
      selection is per-character and first-match-wins, and macOS/Windows
      preinstall the fonts for every CJK language — so the active locale's
      fonts must come first or shared Han codepoints render with another
@@ -88,12 +105,6 @@
       "Hiragino Sans", "Yu Gothic UI";
   }
 
-  /* CJK line breaking. The server layout sets <html lang> per locale, so
-     :lang() matches the whole document in that UI language.
-     - ja/zh: no word spaces; `strict` applies full kinsoku rules (no line
-       starting with a small kana or closing bracket, etc.).
-     - ko: spaces separate words; `keep-all` breaks at spaces like Latin
-       instead of inside words. */
   :lang(ja),
   :lang(zh) {
     line-break: strict;
@@ -104,21 +115,59 @@
   }
 }
 
-/* Markdown chat overrides — placed in `utilities` so they sit in the same
-   cascade layer as `@tailwindcss/typography` (which v4 emits there). The
-   plugin's selectors use `:where()` (zero specificity), so our regular
-   selectors win within the layer. Leaving these in `@layer base` would let
-   the plugin's utilities-layer rules override them regardless of specificity. */
+:root[data-interface-font="system"] {
+  --font-interface: var(--font-system);
+}
+
+:root[data-interface-font="opendyslexic"] {
+  --font-interface: var(--font-opendyslexic);
+  --font-interface-letter-spacing: -0.06em;
+  --font-interface-word-spacing: -0.2em;
+  --font-content-letter-spacing: -0.06em;
+  --font-content-word-spacing: -0.2em;
+}
+
+:root[data-interface-font="opendyslexic"]
+  :is(code, pre, kbd, samp, .font-mono) {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+:root[data-interface-font="atkinson"] {
+  --font-interface: var(--font-atkinson-hyperlegible-next);
+}
+
+:root[data-response-font="default"] .response-text {
+  --font-content: var(--font-hanken-grotesk);
+}
+
+:root[data-response-font="serif"] .response-text {
+  --font-content: var(--font-ibm-plex-serif);
+}
+
+:root:is([data-response-font="default"], [data-response-font="serif"])
+  .response-text {
+  --font-content-letter-spacing: 0em;
+  --font-content-word-spacing: normal;
+}
+
+:root:is(
+    [data-interface-font="default"][data-response-font="match"],
+    [data-response-font="default"]
+  )
+  .response-text
+  :where(em) {
+  font-family: var(--font-system);
+}
+
 @layer utilities {
   ol > li > p,
   ul > li > p {
     margin-top: 0;
     margin-bottom: 0;
     display: inline;
-    /* Make paragraphs inline to reduce vertical space */
   }
 
-  /* Reduce spacing for markdown elements in chat */
   .prose h1,
   .prose h2,
   .prose h3,
@@ -131,31 +180,79 @@
 
   .prose ul,
   .prose ol {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
   }
 
   .prose ol {
     list-style-type: decimal;
-    padding-inline-start: 1.5rem;
+    padding-inline-start: var(--chat-indent);
     margin-inline-start: 0;
+  }
+
+  /* The number starts on the content rail, left-aligned in the list's
+     gutter, as the text's own 2px padding does. A marker can only align to
+     the item's end, so the number is drawn from the list-item counter. */
+  .prose ol > li:not(.list-none) {
+    position: relative;
+    list-style-type: none;
+  }
+  .prose ol > li:not(.list-none)::before {
+    content: counter(list-item) ".";
+    position: absolute;
+    inset-inline-start: calc(-1 * var(--chat-indent));
+    padding-inline-start: var(--padding-text-2);
+    color: var(--tw-prose-counters);
   }
 
   /* Arabic reads Eastern Arabic-Indic digits, list markers included. */
   :lang(ar) .prose ol {
     list-style-type: arabic-indic;
   }
+  :lang(ar) .prose ol > li:not(.list-none)::before {
+    content: counter(list-item, arabic-indic) ".";
+  }
 
   .prose ul {
     list-style-type: disc;
-    padding-inline-start: 1.5rem;
+    padding-inline-start: var(--chat-indent);
     margin-inline-start: 0;
   }
 
+  /* The bullet starts on the content rail too, as the numbers do. */
+  .prose ul > li:not(.list-none) {
+    position: relative;
+    list-style-type: none;
+  }
+  .prose ul > li:not(.list-none)::before {
+    content: "\2022";
+    position: absolute;
+    inset-inline-start: calc(-1 * var(--chat-indent));
+    padding-inline-start: var(--padding-text-2);
+    color: var(--tw-prose-bullets);
+  }
+
+  /* Item text keeps the text's 2px setback past the indent, the same
+     as quote text. A paragraph inside an item takes it from the item. */
   .prose li {
     margin-top: 0.25em;
     margin-bottom: 0.25em;
+    padding-inline-start: var(--padding-text-2);
     display: list-item;
+  }
+  .prose li > p {
+    padding-inline: 0;
+  }
+  /* A nested list starts on its item's text box, not past its setback, so
+     each level is one indent in from the last. */
+  .prose li > :is(ul, ol) {
+    margin-inline-start: calc(-1 * var(--padding-text-2));
+  }
+
+  /* Inside a list the list's own margin covers it; at the answer's end it
+     would add to the gap below. */
+  .prose li:last-child {
+    margin-bottom: 0;
   }
 
   .prose hr {
@@ -164,27 +261,23 @@
   }
 
   .prose p {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
   }
 
-  /* Remove top margin from first child to align with icon */
   .prose > :first-child {
     margin-top: 0;
   }
 
-  /* Remove bottom margin from last child to avoid extra space */
   .prose > :last-child {
     margin-bottom: 0;
   }
 }
 
 @layer utilities {
-  /* SCROLL BAR */
-
   .default-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #888 transparent;
+    scrollbar-color: var(--border-02) transparent;
     overflow-y: scroll;
     overflow-x: hidden;
   }
@@ -205,13 +298,7 @@
   }
 }
 
-/* DBG */
-
 @utility dbg-red {
-  /* DEBUGGING UTILITIES
-  If you ever want to highlight a component for debugging purposes, just type in `className="dbg-red ..."`, and a red box should appear around it.
-  This helps with placing things properly on the screen and seeing how they look during active development.
-  */
   border: 1px solid red;
 }
 
@@ -223,10 +310,6 @@
   border: 1px solid green;
 }
 
-/* TEXTAREA */
-
-/* In `base` so utility classes (e.g. `resize-none`) can override; an
-   unlayered rule would beat every layered Tailwind utility. */
 @layer base {
   textarea {
     resize: vertical;
@@ -251,10 +334,8 @@
   display: none !important;
 }
 
-/* Used to create alternatie to React Markdown */
 .preserve-lines {
   white-space: pre-wrap;
-  /* Preserves whitespace and wraps text */
 }
 
 .collapsible {
@@ -275,8 +356,6 @@
   overscroll-behavior-y: none;
 }
 
-/* CUSTOM ANIMATIONS */
-
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -293,7 +372,25 @@
   animation: fadeIn 0.2s ease-out forwards;
 }
 
-/* Recording waveform animation */
+/* The chat browser agent cursor's click ripple: one ping that ends hidden */
+@keyframes agent-cursor-ripple {
+  to {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+
+.animate-agent-cursor-ripple {
+  animation: agent-cursor-ripple 1s cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-agent-cursor-ripple {
+    animation: none;
+    visibility: hidden;
+  }
+}
+
 @keyframes waveform {
   0%,
   100% {
@@ -310,4 +407,41 @@
 
 .container {
   margin-bottom: 1rem;
+}
+
+@media (hover: none) {
+  .chat-message-actions button {
+    position: relative;
+    overflow: visible;
+    margin: 5px;
+  }
+
+  .chat-message-actions button::after {
+    position: absolute;
+    inset: -5px;
+    content: "";
+  }
+}
+
+/* A centred chat column starts and ends on even whole pixels: centring in an
+   odd-width area would put every rail on a half pixel. Unlayered, so it
+   wins over the self-center / mx-auto centring utilities. */
+.chat-column-snap {
+  align-self: flex-start;
+  margin-inline-start: max(
+    0px,
+    round(
+      down,
+      (100% - var(--app-chat-column-width, var(--width-chat-message-max))) / 2,
+      2px
+    )
+  );
+  margin-inline-end: auto;
+  /* Even when it fills a narrow area, so its end edge stays even too. */
+  width: round(down, 100%, 2px);
+}
+
+/* One indent level: a step's text past its icon, and list and quote text. */
+:root {
+  --chat-indent: 1.875rem;
 }

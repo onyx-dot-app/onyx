@@ -1,13 +1,9 @@
 "use client";
 
-import "@opal/components/cards/shared.css";
 import "@opal/components/cards/fold/styles.css";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
+import { Border } from "@opal/core/interactive/border/components";
 import type { BorderVariants, StatusColor } from "@opal/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 /**
  * How tall the fold's body may grow, on Tailwind's spacing scale: `N` is
@@ -45,10 +41,6 @@ interface CardFoldProps {
 
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// CardFold
-// ---------------------------------------------------------------------------
 
 /**
  * The animating body of an expandable card, shared by `Card` and
@@ -88,28 +80,21 @@ function CardFold({
       open={expanded}
       keepMounted={keepMounted}
       frame={(content) => (
-        <div
-          className="opal-card-fold-body"
-          style={frameStyle}
-          data-border={border}
-          data-opal-status-border={borderColor}
-        >
-          <div
-            className="opal-card-fold-scroll"
-            data-content-height={contentHeight}
-          >
-            {content}
+        <Border border={border} borderColor={borderColor}>
+          <div className="opal-card-fold-body" style={frameStyle}>
+            <div
+              className="opal-card-fold-scroll"
+              data-content-height={contentHeight}
+            >
+              {content}
+            </div>
           </div>
-        </div>
+        </Border>
       )}
     >
       {children}
     </Fold>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { CardFold, type CardFoldProps, type CardFoldHeight };

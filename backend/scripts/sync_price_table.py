@@ -45,7 +45,6 @@ OUTPUT_DIR = Path(__file__).resolve().parent.parent / "onyx" / "llm" / "price_ta
 # Onyx provider key -> models.dev provider slugs, in preference order.
 # Later slugs fill gaps; earlier entries win on model-id collisions.
 PROVIDER_MAP: dict[str, list[str]] = {
-    # Well-known providers (onyx/llm/constants.py LlmProviderNames)
     "openai": ["openai"],
     "anthropic": ["anthropic"],
     "google": ["google"],
@@ -59,7 +58,6 @@ PROVIDER_MAP: dict[str, list[str]] = {
     "lm_studio": ["lmstudio"],
     "mistral": ["mistral"],
     "nebius_tokenfactory": ["nebius"],
-    # Custom-provider keys (onyx/llm/constants.py PROVIDER_DISPLAY_NAMES)
     "azure_ai": ["azure", "azure-cognitive-services"],
     "cohere_chat": ["cohere"],
     "deepinfra": ["deepinfra"],
@@ -110,13 +108,9 @@ _SCALAR_FIELDS = (
 )
 _DICT_FIELDS = ("cost", "limit", "modalities")
 
-# Bedrock cross-region inference-profile prefixes (us., eu., global., apac., ...).
 _REGION_PREFIX_RE = re.compile(r"^(us|eu|global|apac|ap|ca|au|jp|sa|af|me)\.")
-# Vertex-style revision suffix: claude-sonnet-4@20250514
 _AT_SUFFIX_RE = re.compile(r"@[^@]+$")
-# Bedrock version suffix: ...-v1:0
 _VERSION_SUFFIX_RE = re.compile(r"-v\d+:\d+$")
-# Dated model variant: ...-20250929
 _DATE_SUFFIX_RE = re.compile(r"-\d{8}$")
 
 
@@ -323,8 +317,6 @@ def build_price_table(api: dict[str, Any]) -> dict[str, Any]:
 # flagship before models.dev does.
 # ---------------------------------------------------------------------------
 
-# litellm_provider tag -> Onyx provider keys it should enrich. Vertex uses a
-# zoo of suffixed tags handled by prefix match.
 _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "openai": ("openai",),
     "azure": ("azure", "azure_ai"),
@@ -358,7 +350,6 @@ _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "minimax": ("minimax",),
 }
 
-# Per-token litellm cost fields -> our per-Mtok cost keys.
 _LITELLM_TOKEN_COST_FIELDS = {
     "input_cost_per_token": "input",
     "output_cost_per_token": "output",
@@ -367,7 +358,6 @@ _LITELLM_TOKEN_COST_FIELDS = {
     "cache_creation_input_token_cost_above_1hr": "cache_write_above_1hr",
 }
 
-# Per-unit litellm cost fields -> our cost keys, USD per unit (image, second).
 _LITELLM_UNIT_COST_FIELDS = {
     "output_cost_per_image": "image",
     "input_cost_per_image": "image_input",
@@ -487,7 +477,6 @@ def merge_litellm(providers: dict[str, Any], litellm_map: dict[str, Any]) -> Non
         if not onyx_keys:
             continue
 
-        # litellm keys are bare model ids or "<litellm_provider>/<id>".
         model_id = model_key
         provider_tag = entry.get("litellm_provider") or ""
         if model_key.startswith(f"{provider_tag}/"):
@@ -579,7 +568,6 @@ def _openrouter_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
                     cost[dst_key] = amount * 1_000_000
         except (TypeError, ValueError):
             continue
-    # pricing.image is USD per image, not per token.
     try:
         if pricing.get("image") is not None:
             amount = float(pricing["image"])
@@ -633,8 +621,6 @@ def merge_openrouter(
         existing = models.get(model_id)
         if existing is None:
             existing = models.get(section["aliases"].get(model_id, ""))
-        # Router status is independent of pricing — a free router still has
-        # no declared endpoint.
         if existing is not None:
             if _is_unbounded_router(raw):
                 existing["unbounded"] = True
@@ -684,25 +670,59 @@ def _preserve_unbounded_flags(providers: dict[str, Any], output_dir: Path) -> No
         )
 
 
+def _preserve_retired_models(providers: dict[str, Any], output_dir: Path) -> None:
+    """Keep each vendored model that left the upstream feeds, as it was.
+    Deployments still name such models, and without an entry an OpenAI model
+    loses its responses-API routing, limits and prices. Upstream also drops
+    ids it only renamed (gpt-image-2 kept its dated snapshot), so the status
+    stays what upstream last said."""
+    preserved = 0
+    for provider, section in providers.items():
+        try:
+            vendored_text = (output_dir / f"{provider}.json").read_text()
+        except FileNotFoundError:
+            continue
+        vendored: dict[str, Any] = json.loads(vendored_text)
+        models: dict[str, Any] = section["models"]
+        aliases: dict[str, Any] = section["aliases"]
+        for model_id, entry in (vendored.get("models") or {}).items():
+            if model_id in models or model_id in aliases:
+                continue
+            models[model_id] = entry
+            preserved += 1
+        for alias, target in (vendored.get("aliases") or {}).items():
+            if alias not in aliases and alias not in models and target in models:
+                aliases[alias] = target
+    if preserved:
+        print(
+            f"kept {preserved} models that left the upstream feeds",
+            file=sys.stderr,
+        )
+
+
 def _check_litellm_schema(litellm_map: dict[str, Any]) -> None:
     """litellm entries must carry litellm_provider/mode and token-cost fields —
-    a schema change would silently degrade the merge."""
-    total = tagged = priced = 0
+    a schema change would silently degrade the merge. Only chat entries count
+    toward the token-cost share: image, video and audio entries are priced per
+    image, second or character, and they grow faster than chat entries."""
+    total = tagged = chat = priced = 0
     for entry in litellm_map.values():
         if not isinstance(entry, dict):
             continue
         total += 1
         if entry.get("litellm_provider") and entry.get("mode"):
             tagged += 1
-        if entry.get("input_cost_per_token") is not None:
-            priced += 1
+        if entry.get("mode") in _LITELLM_CHAT_MODES:
+            chat += 1
+            if entry.get("input_cost_per_token") is not None:
+                priced += 1
     assert total > 1000, f"litellm map has only {total} entries — upstream regression?"
     assert tagged / total >= 0.95, (
         f"only {tagged / total:.0%} of litellm entries carry "
         "litellm_provider+mode — upstream renamed or dropped the fields"
     )
-    assert priced / total >= 0.70, (
-        f"only {priced / total:.0%} of litellm entries carry "
+    assert chat and priced / chat >= 0.85, (
+        f"only {priced / max(chat, 1):.0%} of litellm chat entries carry "
         "input_cost_per_token — upstream renamed or dropped the field"
     )
 
@@ -812,6 +832,7 @@ def main() -> int:
         merge_openrouter(providers, openrouter_models)
     else:
         _preserve_unbounded_flags(providers, args.output_dir)
+    _preserve_retired_models(providers, args.output_dir)
 
     table = {
         "schema_version": 2,

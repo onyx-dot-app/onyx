@@ -24,16 +24,22 @@ port outright, `mark_port_in_progress` starts only NOT_STARTED (no double writer
 `cancel_active_port_attempts` (the swap path) uses the same two-phase rule.
 """
 
-from collections.abc import Generator
+import threading
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DocumentSource
+from onyx.background.celery.tasks.port import tasks as port_tasks
+from onyx.background.celery.tasks.port.tasks import warm_index_before_swap_task
+from onyx.background.celery.versioned_apps.client import app as client_app
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import DocumentSource, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db import swap_index
 from onyx.db.document import (
     PortedScope,
@@ -48,6 +54,7 @@ from onyx.db.enums import (
     PortAttemptStatus,
     SwitchoverType,
     UserFileStatus,
+    VectorQuantization,
 )
 from onyx.db.index_attempt import (
     create_index_attempt,
@@ -83,10 +90,22 @@ from onyx.db.swap_index import (
     _required_cc_pairs_for_switchover,
     _verification_backoff_key,
     check_and_perform_index_swap,
+    lock_index_swap,
 )
 from onyx.db.user_file import PortedUserScope, sample_ported_user_file_ids
+from onyx.document_index.opensearch import pre_swap_warmup
+from onyx.document_index.opensearch.pre_swap_warmup import (
+    pre_swap_warmup_key,
+    warm_index_before_swap,
+)
 from onyx.redis.redis_pool import get_redis_client
-from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from onyx.server.manage.search_settings import cancel_new_embedding
+from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
+from tests.external_dependency_unit.conftest import (
+    create_test_user,
+    delete_test_user,
+    wait_for_lock_waiter,
+)
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     cleanup_cc_pair_and_future,
@@ -478,13 +497,11 @@ def test_required_cc_pairs_for_switchover_scopes_by_mode(
     db_session.commit()
     all_ccp = [active, paused, deleting]
     try:
-        # REINDEX uses indexable_statuses (incl PAUSED, excl DELETING)
         reindex = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.REINDEX
         )
         assert {c.id for c in reindex} == {active.id, paused.id}
 
-        # ACTIVE_ONLY uses active_statuses (excl PAUSED + DELETING)
         active_only = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.ACTIVE_ONLY
         )
@@ -585,6 +602,94 @@ def test_instant_swap_never_commits_a_state_without_present(
     # The status flip and the backfill pin land in the same commit.
     first_promoted = next(o for o in observed if o[1] == future_id)
     assert first_promoted[2] == old_present_id
+
+
+def test_concurrent_swaps_promote_future_once(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """Startup, the indexing beat and a test reset can all run the swap at once.
+    The second caller waits for the first one's commit, then finds no FUTURE row
+    to promote and does nothing."""
+    _, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    future_ss.use_port_flow = True
+    future_ss.switchover_type = SwitchoverType.INSTANT
+    db_session.commit()
+    old_present_id = get_current_search_settings(db_session).id
+
+    first_swap_pid: list[int] = []
+    first_swap_holds = threading.Event()
+    release_first_swap = threading.Event()
+    resync = swap_index.resync_cc_pair
+
+    def hold_first_swap_at_first_write(
+        cc_pair: ConnectorCredentialPair,
+        search_settings_id: int,
+        db_session: Session,
+        commit: bool = True,
+    ) -> None:
+        if not first_swap_holds.is_set():
+            first_swap_pid.append(db_session.scalar(text("SELECT pg_backend_pid()")))
+            first_swap_holds.set()
+            assert release_first_swap.wait(30)
+        resync(cc_pair, search_settings_id, db_session, commit)
+
+    def swap_in_own_session() -> int | None:
+        with get_session_with_current_tenant() as session:
+            old = check_and_perform_index_swap(session)
+            return old.id if old else None
+
+    try:
+        with (
+            patch.object(swap_index, "get_default_document_index"),
+            patch.object(
+                swap_index,
+                "resync_cc_pair",
+                side_effect=hold_first_swap_at_first_write,
+            ),
+        ):
+            first = run_in_background(swap_in_own_session)
+            assert first_swap_holds.wait(30)
+            second = run_in_background(swap_in_own_session)
+            try:
+                wait_for_lock_waiter(db_session, first_swap_pid[0])
+            finally:
+                release_first_swap.set()
+            results = [wait_on_background(first), wait_on_background(second)]
+        assert results == [old_present_id, None]
+    finally:
+        _restore_present(db_session, future_id, old_present_id)
+
+
+def test_cancel_during_a_swap_waits_and_finds_the_swap_done(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """An admin cancels the new model while a swap promotes it. The cancel
+    waits for the swap's commit, then finds no FUTURE row, so the promoted
+    model stays live."""
+    _, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    old_present_id = get_current_search_settings(db_session).id
+
+    def cancel_in_own_session() -> None:
+        with get_session_with_current_tenant() as session:
+            cancel_new_embedding(MagicMock(), session)
+
+    try:
+        lock_index_swap(db_session)
+        cancel = run_in_background(cancel_in_own_session)
+        wait_for_lock_waiter(db_session)
+        with patch.object(swap_index, "get_default_document_index"):
+            assert _perform_index_swap(db_session, future_ss, all_cc_pairs=[])
+        wait_on_background(cancel)
+
+        db_session.expire_all()
+        promoted = db_session.get(SearchSettings, future_id)
+        assert promoted is not None and promoted.status == IndexModelStatus.PRESENT
+    finally:
+        _restore_present(db_session, future_id, old_present_id)
 
 
 def test_legacy_path_does_not_consult_port_helpers(
@@ -1074,7 +1179,6 @@ def test_zero_retry_delay_writes_no_backoff_key(
         patch.object(swap_index, "find_documents_with_no_chunks", return_value=[]),
     ):
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
-    # With no backoff key the next tick re-checks immediately.
     assert not get_redis_client().exists(_verification_backoff_key(future_id))
 
 
@@ -1172,3 +1276,146 @@ def test_port_swap_blocks_when_a_ported_user_file_is_missing(
         delete_test_user(db_session, user)
         db_session.commit()
         _clear_verification_backoff(future_id)
+
+
+@contextmanager
+def _single_tenant(max_queries: int = 500) -> Iterator[None]:
+    with (
+        patch.object(pre_swap_warmup, "MULTI_TENANT", False),
+        patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", max_queries),
+    ):
+        yield
+
+
+def _clear_warmup_state(future_id: int) -> None:
+    get_cache_backend().delete(pre_swap_warmup_key(future_id))
+
+
+def test_pre_swap_warmup_holds_the_swap_until_it_finishes(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    """On a single-tenant deployment the gate sends one warm-up task and holds the
+    swap. It passes once the warm-up has finished, even a failed one."""
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(client_app, "send_task") as send_task,
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            send_task.assert_called_once()
+            assert send_task.call_args.args[0] == OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP
+            assert send_task.call_args.kwargs["kwargs"] == {
+                "search_settings_id": future_id
+            }
+            assert send_task.call_args.kwargs["queue"] == OnyxCeleryQueues.PORT
+            assert send_task.call_args.kwargs["expires"] > 0
+
+            # In flight: the next tick holds without sending a second task.
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            send_task.assert_called_once()
+
+            warm_index_before_swap(
+                future_id,
+                f"missing_index_{uuid4().hex[:8]}",
+                8,
+                VectorQuantization.NONE,
+            )
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+            send_task.assert_called_once()
+    finally:
+        _clear_warmup_state(future_id)
+
+
+def test_pre_swap_warmup_task_releases_the_swap_when_settings_fail_to_load(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(client_app, "send_task"),
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            with patch.object(
+                port_tasks,
+                "get_search_settings_by_id",
+                side_effect=RuntimeError("database unavailable"),
+            ):
+                warm_index_before_swap_task(search_settings_id=future_id)
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+    finally:
+        _clear_warmup_state(future_id)
+
+
+def test_pre_swap_warmup_send_failure_retries_next_tick(
+    db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    try:
+        with (
+            _single_tenant(),
+            patch.object(
+                swap_index, "find_documents_missing_from_index", return_value=[]
+            ),
+            patch.object(
+                client_app, "send_task", side_effect=[RuntimeError("broker down"), None]
+            ) as send_task,
+        ):
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
+            assert send_task.call_count == 2
+    finally:
+        _clear_warmup_state(future_id)
+
+
+@pytest.mark.parametrize(
+    ("multi_tenant", "max_queries"),
+    [(True, 500), (False, 0)],
+    ids=["multi_tenant", "turned_off"],
+)
+def test_pre_swap_warmup_does_not_hold_outside_its_scope(
+    db_session: Session,
+    cc_pair_and_future: tuple[ConnectorCredentialPair, int],
+    multi_tenant: bool,
+    max_queries: int,
+) -> None:
+    cc_pair, future_id = cc_pair_and_future
+    future_ss = db_session.get(SearchSettings, future_id)
+    assert future_ss is not None
+    _make_success_port(db_session, cc_pair.id, future_id)
+    _clear_verification_backoff(future_id)
+    _clear_warmup_state(future_id)
+
+    with (
+        patch.object(pre_swap_warmup, "MULTI_TENANT", multi_tenant),
+        patch.object(pre_swap_warmup, "PRE_SWAP_WARMUP_MAX_QUERIES", max_queries),
+        patch.object(swap_index, "find_documents_missing_from_index", return_value=[]),
+        patch.object(client_app, "send_task") as send_task,
+    ):
+        assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
+        send_task.assert_not_called()

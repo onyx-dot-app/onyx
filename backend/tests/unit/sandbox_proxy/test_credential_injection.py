@@ -11,12 +11,12 @@ from unittest.mock import MagicMock
 import pytest
 from mitmproxy import http
 
-from onyx.external_apps.matching.engine import AllMatchedActions
 from onyx.sandbox_proxy.credential_injection import (
     CredentialInjectionDispatcher,
     CredentialResolver,
     CredentialUnavailableError,
 )
+from onyx.sandbox_proxy.matching import AllMatchedActions
 from onyx.sandbox_proxy.models import InjectionContext, InjectionOutcome
 from tests.unit.sandbox_proxy.conftest import (
     RecordingCredentialResolver,

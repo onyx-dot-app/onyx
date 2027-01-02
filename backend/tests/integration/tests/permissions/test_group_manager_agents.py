@@ -24,13 +24,12 @@ import os
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User__UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
@@ -55,7 +54,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         updated = (
             db_session.query(User__UserGroup)
@@ -70,8 +69,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -161,7 +158,7 @@ def _assert_manager(
     path: str,
     expected: str,
     body: dict[str, Any] | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Call ``path`` as the scoped manager and assert the permission gate's verdict."""
     resp = call_endpoint(method, path, body, env.manager.headers, env.manager.cookies)
     assert_response(resp, method, path, "manager", expected)
@@ -181,7 +178,7 @@ def test_manager_cannot_grant_skill_to_unmanaged_group(env: _ScopedEnv) -> None:
     _assert_manager(
         env,
         "PATCH",
-        f"/skills/custom/{skill.id}/share",
+        f"/plugins/{skill.id}/share",
         "denied",
         {
             "group_shares": [
@@ -200,7 +197,7 @@ def test_manager_cannot_publish_skill(env: _ScopedEnv) -> None:
     _assert_manager(
         env,
         "PATCH",
-        f"/skills/custom/{skill.id}",
+        f"/plugins/{skill.id}",
         "denied",
         {"public_permission": "VIEWER"},
     )
@@ -219,7 +216,7 @@ def test_manager_cannot_delete_skill_it_does_not_own(env: _ScopedEnv) -> None:
     skill = SkillManager.create_custom(
         env.admin, is_public=False, group_ids=[env.managed_group.id]
     )
-    _assert_manager(env, "DELETE", f"/skills/custom/{skill.id}", "denied")
+    _assert_manager(env, "DELETE", f"/plugins/{skill.id}", "denied")
 
 
 def test_manager_skill_list_is_scoped(env: _ScopedEnv) -> None:
@@ -230,7 +227,7 @@ def test_manager_skill_list_is_scoped(env: _ScopedEnv) -> None:
         env.admin, is_public=False, group_ids=[env.other_group.id]
     )
     resp = call_endpoint(
-        "GET", "/skills", None, env.manager.headers, env.manager.cookies
+        "GET", "/plugins", None, env.manager.headers, env.manager.cookies
     )
     assert resp.status_code == 200, resp.text
     custom_ids = {c["id"] for c in resp.json()["customs"]}
@@ -326,6 +323,32 @@ def test_manager_cannot_delete_unowned_agent(env: _ScopedEnv) -> None:
     assert resp.status_code == 403, resp.text
 
 
+def test_manager_bulk_deletes_own_agent_only(env: _ScopedEnv) -> None:
+    # Admin → Agents opens for a scoped manager, so its bulk route must too; each
+    # agent's own check still refuses the agent the manager does not own.
+    own = PersonaManager.create(
+        user_performing_action=env.manager,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    unowned = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {"action": "delete", "persona_ids": [own.id, unowned.id]},
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == [own.id]
+    assert [failure["persona_id"] for failure in result["failed"]] == [unowned.id]
+
+
 def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     # Publishing an admin-owned managed agent is owner-only: the manager may edit it, but
     # upsert_persona drops the is_public silently, so it must not become public.
@@ -346,6 +369,39 @@ def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     )
     assert read_back.status_code == 200, read_back.text
     assert read_back.json()["is_public"] is False
+
+
+@pytest.mark.parametrize("make_public", [True, False])
+def test_manager_bulk_org_access_change_on_unowned_agent_fails(
+    env: _ScopedEnv, make_public: bool
+) -> None:
+    """A manager may edit an admin-owned agent shared into a managed group,
+    but organization access is the owner's call. A bulk change of it reports
+    a failure for that agent instead of a success that changed nothing."""
+    agent = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=not make_public,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {
+            "action": "share",
+            "persona_ids": [agent.id],
+            "sharing": {"is_public": make_public},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == []
+    assert [failure["persona_id"] for failure in result["failed"]] == [agent.id]
+    read_back = call_endpoint(
+        "GET", f"/persona/{agent.id}", None, env.admin.headers, env.admin.cookies
+    )
+    assert read_back.json()["is_public"] is (not make_public)
 
 
 def test_manager_cannot_capture_public_agent_via_share(env: _ScopedEnv) -> None:
@@ -465,7 +521,6 @@ def test_manager_rosters_agent_shared_to_managed_group(env: _ScopedEnv) -> None:
     assert resp.status_code == 200, resp.text
 
 
-# Custom actions: owner-or-admin gating (not group-scoped like skills/agents).
 def test_manager_creates_own_action(env: _ScopedEnv) -> None:
     _create_custom_tool(env.manager)
 
@@ -500,19 +555,16 @@ def test_manager_cannot_delete_unowned_action(env: _ScopedEnv) -> None:
     _assert_manager(env, "DELETE", f"/admin/tool/custom/{tool_id}", "denied")
 
 
-# MCP servers: owner-or-admin gating (not group-scoped like skills/agents).
-
-
-# Disabled: these tests check the permission gate, not enforcement.
-_SPENDING_LIMIT_CARD: dict[str, Any] = {
-    "enabled": False,
-    "limits": [{"period": "MONTHLY", "cost_budget_cents": 500}],
-}
+_SPENDING_LIMIT: dict[str, Any] = {"period": "MONTHLY", "cost_budget_cents": 500}
+_CARD_OFF: dict[str, Any] = {"enabled": False}
 
 
 def test_manager_sets_pool_on_managed_group(env: _ScopedEnv) -> None:
     group_path = f"/admin/spending-limits/groups/{env.managed_group.id}"
-    _assert_manager(env, "PUT", f"{group_path}/pool", "allowed", _SPENDING_LIMIT_CARD)
+    _assert_manager(env, "PATCH", f"{group_path}/pool", "allowed", _CARD_OFF)
+    _assert_manager(
+        env, "POST", f"{group_path}/pool/limits", "allowed", _SPENDING_LIMIT
+    )
     _assert_manager(env, "GET", group_path, "allowed")
 
 
@@ -521,8 +573,9 @@ def test_manager_cannot_lift_member_allowances(env: _ScopedEnv) -> None:
     admin may set or delete one, even on the manager's own group."""
     group_path = f"/admin/spending-limits/groups/{env.managed_group.id}"
     _assert_manager(
-        env, "PUT", f"{group_path}/per-member", "denied", _SPENDING_LIMIT_CARD
+        env, "POST", f"{group_path}/per-member/limits", "denied", _SPENDING_LIMIT
     )
+    _assert_manager(env, "PATCH", f"{group_path}/per-member", "denied", _CARD_OFF)
     _assert_manager(env, "DELETE", group_path, "denied")
 
 
@@ -531,7 +584,10 @@ def test_manager_cannot_set_spending_limits_on_unmanaged_group(
     env: _ScopedEnv, card: str
 ) -> None:
     group_path = f"/admin/spending-limits/groups/{env.other_group.id}"
-    _assert_manager(env, "PUT", f"{group_path}/{card}", "denied", _SPENDING_LIMIT_CARD)
+    _assert_manager(
+        env, "POST", f"{group_path}/{card}/limits", "denied", _SPENDING_LIMIT
+    )
+    _assert_manager(env, "PATCH", f"{group_path}/{card}", "denied", _CARD_OFF)
     _assert_manager(env, "GET", group_path, "denied")
     _assert_manager(env, "DELETE", group_path, "denied")
 
@@ -541,7 +597,8 @@ def test_manager_cannot_set_workspace_spending_limits(env: _ScopedEnv) -> None:
         "/admin/spending-limits/workspace/pool",
         "/admin/spending-limits/workspace/per-user",
     ):
-        _assert_manager(env, "PUT", path, "denied", _SPENDING_LIMIT_CARD)
+        _assert_manager(env, "POST", f"{path}/limits", "denied", _SPENDING_LIMIT)
+        _assert_manager(env, "PATCH", path, "denied", _CARD_OFF)
     _assert_manager(env, "GET", "/admin/spending-limits", "denied")
 
 
@@ -569,6 +626,34 @@ def test_manager_agent_listing_isolates_unmanaged_groups(env: _ScopedEnv) -> Non
     assert foreign.id not in listed, "unmanaged group's agent leaked"
 
 
+def test_manager_editor_share_cannot_change_avatar_outside_scope(
+    env: _ScopedEnv,
+) -> None:
+    """An avatar save applies the whole-agent save's group gate: an EDITOR share
+    does not let a manager change an agent of a group they do not manage."""
+    foreign = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.other_group.id],
+    )
+    share = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/share",
+        {"user_shares": [{"user_id": env.manager.id, "permission": "EDITOR"}]},
+        env.admin.headers,
+        env.admin.cookies,
+    )
+    assert share.status_code == 200, share.text
+    resp = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/fields",
+        {"icon_name": "Info"},
+        env.manager.headers,
+        env.manager.cookies,
+    )
+    assert resp.status_code == 403, resp.text
+
+
 def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
     """The by-id route must refuse what the listing hides."""
     foreign = PersonaManager.create(
@@ -583,6 +668,4 @@ def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
         env.manager.headers,
         env.manager.cookies,
     )
-    # get_persona_by_id raises a bare ValueError, which the global handler renders as
-    # 400 — the denial holds, the code just isn't the 403/404 the shape suggests
     assert resp.status_code in (400, 403, 404), resp.text

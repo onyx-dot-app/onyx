@@ -100,7 +100,6 @@ def test_retrieve_all_slim_docs_perm_sync_populates_external_access(
     ) as mock_perm:
         batches = list(connector.retrieve_all_slim_docs_perm_sync())
 
-    # permission fetched at least once per repo (once per page in checkpoint-based flow)
     mock_perm.assert_called_with(mock_repo)
 
     all_docs = [doc for batch in batches for doc in batch]

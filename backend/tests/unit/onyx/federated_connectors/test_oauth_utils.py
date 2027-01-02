@@ -74,6 +74,11 @@ class _MemoryCacheBackend(CacheBackend):
         self._store[key] = str(count).encode()
         return count
 
+    def decr(self, key: str) -> int:
+        count = int(self._store.get(key, b"0")) - 1
+        self._store[key] = str(count).encode()
+        return count
+
     def delete(self, key: str) -> None:
         self._store.pop(key, None)
 
@@ -83,6 +88,13 @@ class _MemoryCacheBackend(CacheBackend):
         for key in list(self._store):
             if key.startswith(prefix):
                 self.delete(key)
+
+    def delete_all_keys(self) -> None:
+        self._store.clear()
+        self.sets.clear()
+
+    def count_keys(self) -> int:
+        return len(self._store.keys() | self.sets.keys())
 
     def exists_many(self, keys: Collection[str]) -> builtins.set[str]:
         return {key for key in keys if key in self._store}
@@ -109,6 +121,15 @@ class _MemoryCacheBackend(CacheBackend):
         if limit < 1:
             raise ValueError("Cache set member limit must be positive")
         return list(self.sets.get(key, set()))[:limit]
+
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        raise NotImplementedError
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        raise NotImplementedError
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        raise NotImplementedError
 
     def exists(self, key: str) -> bool:
         return key in self._store

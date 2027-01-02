@@ -60,12 +60,10 @@ class TestWiring:
         # is because SearchSettings ID is used for the cache key, not the model.
         model2, encode2 = _make_fake_embedding_model([[0.0, 0.0, 0.0]])
 
-        # Under test.
         second = get_query_embeddings(
             queries=[query], db_session=db_session, embedding_model=model2
         )
 
-        # Postcondition.
         assert encode2.call_count == 0
         assert second == first
 
@@ -78,7 +76,6 @@ class TestWiring:
         Tests that the encode call is only called for the queries that are not
         in the cache.
         """
-        # Precondition.
         q_hit = f"testing partial hit {uuid4().hex[:8]}"
         q_miss = f"testing partial miss {uuid4().hex[:8]}"
 
@@ -92,14 +89,12 @@ class TestWiring:
         # with exactly the missing query.
         model2, encode2 = _make_fake_embedding_model([[2.0, 2.0]])
 
-        # Under test.
         results = get_query_embeddings(
             queries=[q_hit, q_miss, q_hit],
             db_session=db_session,
             embedding_model=model2,
         )
 
-        # Postcondition.
         assert encode2.call_count == 1
         miss_call = encode2.call_args_list[0]
         assert miss_call.args[0] == [q_miss]
@@ -117,12 +112,10 @@ class TestWiring:
         """
         Tests that the cache is skipped when the cache is disabled.
         """
-        # Precondition.
         query = "testing disabled cache"
 
         model, encode = _make_fake_embedding_model([[7.0]])
         with patch("onyx.context.search.utils.QUERY_EMBEDDING_CACHE_ENABLED", False):
-            # Under test.
             get_query_embeddings(
                 queries=[query], db_session=db_session, embedding_model=model
             )
@@ -131,7 +124,6 @@ class TestWiring:
                 queries=[query], db_session=db_session, embedding_model=model
             )
 
-        # Postcondition.
         assert encode.call_count == 2
 
     def test_search_settings_id_drives_isolation(
@@ -143,7 +135,6 @@ class TestWiring:
         Tests that different search settings IDs are isolated from each other
         even for the same query.
         """
-        # Precondition.
         query = f"testing search settings isolation {uuid4().hex[:8]}"
         emb = [[9.0, 9.0]]
 
@@ -152,7 +143,6 @@ class TestWiring:
             queries=[query], db_session=db_session, embedding_model=model
         )
 
-        # A prefetched model can differ from the current database settings.
         model2, encode2 = _make_fake_embedding_model([[8.0, 8.0]], settings_id=2)
         get_query_embeddings(
             queries=[query], db_session=db_session, embedding_model=model2

@@ -34,49 +34,6 @@ from onyx.llm.well_known_providers.constants import (
 )
 from onyx.prompts.chat_prompts import IMAGE_DROP_REMINDER
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
-from onyx.utils.postgres_sanitization import sanitize_string
-
-
-class TestSanitizeLlmOutput:
-    """Tests for the sanitize_string function."""
-
-    def test_removes_null_bytes(self) -> None:
-        """Test that NULL bytes are removed from strings."""
-        assert sanitize_string("hello\x00world") == "helloworld"
-        assert sanitize_string("\x00start") == "start"
-        assert sanitize_string("end\x00") == "end"
-        assert sanitize_string("\x00\x00\x00") == ""
-
-    def test_removes_surrogates(self) -> None:
-        """Test that UTF-16 surrogates are removed from strings."""
-        # Low surrogate
-        assert sanitize_string("hello\ud800world") == "helloworld"
-        # High surrogate
-        assert sanitize_string("hello\udfffworld") == "helloworld"
-        # Middle of surrogate range
-        assert sanitize_string("test\uda00value") == "testvalue"
-
-    def test_removes_mixed_bad_characters(self) -> None:
-        """Test removal of both NULL bytes and surrogates together."""
-        assert sanitize_string("a\x00b\ud800c\udfffd") == "abcd"
-
-    def test_preserves_valid_unicode(self) -> None:
-        """Test that valid Unicode characters are preserved."""
-        # Emojis
-        assert sanitize_string("hello 👋 world") == "hello 👋 world"
-        # Chinese characters
-        assert sanitize_string("你好世界") == "你好世界"
-        # Mixed scripts
-        assert sanitize_string("Hello мир 世界") == "Hello мир 世界"
-
-    def test_empty_string(self) -> None:
-        """Test that empty strings are handled correctly."""
-        assert sanitize_string("") == ""
-
-    def test_normal_ascii(self) -> None:
-        """Test that normal ASCII strings pass through unchanged."""
-        assert sanitize_string("hello world") == "hello world"
-        assert sanitize_string('{"key": "value"}') == '{"key": "value"}'
 
 
 class TestExtractToolCallsFromResponseText:
@@ -208,10 +165,10 @@ class TestResolveToolArguments:
 
 class TestTranslateHistoryToLlmFormat:
     @staticmethod
-    def _llm_config(provider: str) -> LLMConfig:
+    def _llm_config(provider: str, model_name: str = "test-model") -> LLMConfig:
         return LLMConfig(
             model_provider=provider,
-            model_name="test-model",
+            model_name=model_name,
             temperature=0,
             max_input_tokens=8192,
         )
@@ -243,10 +200,14 @@ class TestTranslateHistoryToLlmFormat:
             ),
         ]
 
-    def test_preserves_structured_tool_history_for_non_ollama(self) -> None:
+    @pytest.mark.parametrize(
+        "provider",
+        [LlmProviderNames.OPENAI, LlmProviderNames.OLLAMA_CHAT],
+    )
+    def test_preserves_structured_tool_history(self, provider: str) -> None:
         translated, _ = serialize_request(
             GenerationRequest(messages=self._tool_history()),
-            self._llm_config(LlmProviderNames.OPENAI),
+            self._llm_config(provider),
         )
         assert isinstance(translated, list)
 
@@ -294,10 +255,10 @@ class TestTranslateHistoryToLlmFormat:
         assert translated[0].tool_calls is not None
         assert translated[0].tool_calls[0].function.name == "ServiceNow_API"
 
-    def test_flattens_tool_history_for_ollama(self) -> None:
+    def test_flattens_tool_history_for_mistral_on_ollama(self) -> None:
         translated, _ = serialize_request(
             GenerationRequest(messages=self._tool_history()),
-            self._llm_config(LlmProviderNames.OLLAMA_CHAT),
+            self._llm_config(LlmProviderNames.OLLAMA_CHAT, "mistral-small"),
         )
         assert isinstance(translated, list)
 
@@ -310,7 +271,7 @@ class TestTranslateHistoryToLlmFormat:
         assert "51381e0b0" in translated[1].content
         assert "tool result body" in translated[1].content
 
-    def test_flattens_multiple_assistant_tool_calls_for_ollama(self) -> None:
+    def test_flattens_multiple_assistant_tool_calls_for_mistral_on_ollama(self) -> None:
         history = [
             CanonicalAssistantMessage(
                 content=[
@@ -336,7 +297,7 @@ class TestTranslateHistoryToLlmFormat:
         ]
         translated, _ = serialize_request(
             GenerationRequest(messages=history),
-            self._llm_config(LlmProviderNames.OLLAMA_CHAT),
+            self._llm_config(LlmProviderNames.OLLAMA_CHAT, "mistral-small"),
         )
 
         assert isinstance(translated, list)
@@ -708,10 +669,16 @@ def test_resolved_image_capability_avoids_lookup(
 def test_unknown_image_capability_uses_existing_lookup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    looked_up: list[tuple[str, str, str | None]] = []
+    looked_up: list[tuple[str, str, str | None, str | None, int | None]] = []
 
-    def lookup(name: str, provider: str, deployment: str | None) -> bool:
-        looked_up.append((name, provider, deployment))
+    def lookup(
+        name: str,
+        provider: str,
+        deployment: str | None,
+        base_model: str | None,
+        config_id: int | None,
+    ) -> bool:
+        looked_up.append((name, provider, deployment, base_model, config_id))
         return True
 
     monkeypatch.setattr(conversion_module, "model_supports_image_input", lookup)
@@ -728,7 +695,13 @@ def test_unknown_image_capability_uses_existing_lookup(
     assert isinstance(prepared, UserMessage) and isinstance(prepared.content, list)
     assert any(isinstance(part, ImageContentPart) for part in prepared.content)
     assert looked_up == [
-        (model.model_name, model.model_provider, model.deployment_name)
+        (
+            model.model_name,
+            model.model_provider,
+            model.deployment_name,
+            model.base_model,
+            model.model_configuration_id,
+        )
     ]
 
 
@@ -774,9 +747,9 @@ def test_model_formatting_drops_application_payloads_without_copying_them(
     assert isinstance(prepared_assistant, CanonicalAssistantMessage)
     assert isinstance(prepared_result, ToolResultMessage)
     assert prepared_result.details is None
-    prepared_assistant.tool_calls[0].arguments["query"] = "changed"
+    assert prepared_assistant is not assistant
+    assert prepared_assistant.tool_calls[0] is assistant.tool_calls[0]
     prepared_result.content = "Changed evidence"
-    assert assistant.tool_calls[0].arguments == {"query": "original"}
     assert result.content == "Evidence"
     assert result.details is details
     assert result.metadata is metadata

@@ -8,6 +8,7 @@ from celery import Celery
 from redis import Redis
 
 from onyx.background.celery.configs.base import CELERY_SEPARATOR
+from onyx.background.celery.models import QueuePeek
 from onyx.configs.app_configs import (
     REDIS_DB_NUMBER_CELERY,
     REDIS_HEALTH_CHECK_INTERVAL,
@@ -81,19 +82,6 @@ def celery_get_broker_client(app: Celery) -> Redis:
         return _broker_client
 
 
-def celery_get_unacked_length(r: Redis) -> int:
-    """Checking the unacked queue is useful because a non-zero length tells us there
-    may be prefetched tasks.
-
-    There can be other tasks in here besides indexing tasks, so this is mostly useful
-    just to see if the task count is non zero.
-
-    ref: https://blog.hikaru.run/2022/08/29/get-waiting-tasks-count-in-celery.html
-    """
-    length = cast(int, r.hlen("unacked"))
-    return length
-
-
 def celery_get_unacked_task_ids(queue: str, r: Redis) -> set[str]:
     """Gets the set of task id's matching the given queue in the unacked hash.
 
@@ -145,6 +133,50 @@ def celery_get_queue_length(queue: str, r: Redis) -> int:
         total_length += cast(int, length)
 
     return total_length
+
+
+def _priority_list_names(queue: str) -> list[str]:
+    return [
+        f"{queue}{CELERY_SEPARATOR}{priority}" if priority > 0 else queue
+        for priority in range(len(OnyxCeleryPriority))
+    ]
+
+
+def celery_peek_queue(queue: str, r: Redis, limit: int) -> QueuePeek:
+    """Reads a queue without changing it. `messages` holds at most `limit`
+    messages, highest priority first. A message that is not JSON is skipped."""
+    names = _priority_list_names(queue)
+    pipe = r.pipeline(transaction=False)
+    for name in names:
+        pipe.llen(name)
+        pipe.lindex(name, -1)
+    replies = pipe.execute()
+    lengths = [cast(int, length) for length in replies[0::2]]
+
+    def parse(raw: bytes | None) -> dict[str, Any] | None:
+        if raw is None:
+            return None
+        try:
+            message = json.loads(raw)
+        except ValueError:
+            return None
+        return message if isinstance(message, dict) else None
+
+    oldest = [m for raw in replies[1::2] if (m := parse(raw)) is not None]
+
+    # kombu pushes on the left and workers pop from the right, so the oldest
+    # messages are at the end of each list.
+    read: list[dict[str, Any]] = []
+    for name, length in zip(names, lengths, strict=True):
+        if len(read) >= limit:
+            break
+        if length == 0:
+            continue
+        count = min(length, limit - len(read))
+        raws = cast(list[bytes], r.lrange(name, -count, -1))
+        read.extend(m for raw in reversed(raws) if (m := parse(raw)) is not None)
+
+    return QueuePeek(waiting_count=sum(lengths), oldest_messages=oldest, messages=read)
 
 
 def celery_find_task(task_id: str, queue: str, r: Redis) -> int:
@@ -239,74 +271,3 @@ def celery_get_task_kwargs(queue: str, r: Redis) -> list[dict[str, Any]]:
         for message in messages
         if (kwargs := _message_kwargs(message)) is not None
     ]
-
-
-def celery_inspect_get_workers(name_filter: str | None, app: Celery) -> list[str]:
-    """Returns a list of current workers containing name_filter, or all workers if
-    name_filter is None.
-
-    We've empirically discovered that the celery inspect API is potentially unstable
-    and may hang or return empty results when celery is under load. Suggest using this
-    more to debug and troubleshoot than in production code.
-    """
-    worker_names: list[str] = []
-
-    # filter for and create an indexing specific inspect object
-    inspect = app.control.inspect()
-    workers: dict[str, Any] = inspect.ping()  # ty: ignore[invalid-assignment]
-    if workers:
-        for worker_name in list(workers.keys()):
-            # if the name filter not set, return all worker names
-            if not name_filter:
-                worker_names.append(worker_name)
-                continue
-
-            # if the name filter is set, return only worker names that contain the name filter
-            if name_filter not in worker_name:
-                continue
-
-            worker_names.append(worker_name)
-
-    return worker_names
-
-
-def celery_inspect_get_reserved(worker_names: list[str], app: Celery) -> set[str]:
-    """Returns a list of reserved tasks on the specified workers.
-
-    We've empirically discovered that the celery inspect API is potentially unstable
-    and may hang or return empty results when celery is under load. Suggest using this
-    more to debug and troubleshoot than in production code.
-    """
-    reserved_task_ids: set[str] = set()
-
-    inspect = app.control.inspect(destination=worker_names)
-
-    # get the list of reserved tasks
-    reserved_tasks: dict[str, list] | None = inspect.reserved()
-    if reserved_tasks:
-        for task_list in reserved_tasks.values():
-            for task in task_list:
-                reserved_task_ids.add(task["id"])
-
-    return reserved_task_ids
-
-
-def celery_inspect_get_active(worker_names: list[str], app: Celery) -> set[str]:
-    """Returns a list of active tasks on the specified workers.
-
-    We've empirically discovered that the celery inspect API is potentially unstable
-    and may hang or return empty results when celery is under load. Suggest using this
-    more to debug and troubleshoot than in production code.
-    """
-    active_task_ids: set[str] = set()
-
-    inspect = app.control.inspect(destination=worker_names)
-
-    # get the list of reserved tasks
-    active_tasks: dict[str, list] | None = inspect.active()
-    if active_tasks:
-        for task_list in active_tasks.values():
-            for task in task_list:
-                active_task_ids.add(task["id"])
-
-    return active_task_ids

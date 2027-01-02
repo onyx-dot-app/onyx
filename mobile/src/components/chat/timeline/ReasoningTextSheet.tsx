@@ -1,7 +1,6 @@
 // Web's ExpandableTextDisplay modal, on the shared bottom-sheet shell. Download is dropped (no
 // mobile analog for a .txt download); Copy is labelled rather than icon-only because mobile has no
 // tooltip to explain a bare glyph.
-import * as Clipboard from "expo-clipboard";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { countLines, formatContentSize } from "@/chat/timeline/textStats";
@@ -9,7 +8,7 @@ import { StreamingMarkdown } from "@/components/chat/StreamingMarkdown";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
-import { toast } from "@/hooks/useToast";
+import { copyText } from "@/chat/copyText";
 
 // Reasoning is long-form prose, so the body takes most of the screen — unlike 9a's Sources sheet,
 // which wraps a short list. Capping the body (not the sheet) keeps a short reasoning sheet
@@ -19,7 +18,6 @@ const BODY_MAX_SCREEN_FRACTION = 0.7;
 export interface ReasoningTextSheetProps {
   visible: boolean;
   onClose: () => void;
-  // Full reasoning, heading included — the window above shows it with the heading lifted out.
   content: string;
 }
 
@@ -30,11 +28,6 @@ export function ReasoningTextSheet({
 }: ReasoningTextSheetProps) {
   const { height: screenHeight } = useWindowDimensions();
   const lineCount = countLines(content);
-
-  async function handleCopy() {
-    await Clipboard.setStringAsync(content);
-    toast.success("Copied");
-  }
 
   return (
     <Sheet
@@ -61,7 +54,11 @@ export function ReasoningTextSheet({
         <Text font="main-ui-muted" color="text-03">
           {lineCount} {lineCount === 1 ? "line" : "lines"}
         </Text>
-        <Button prominence="tertiary" size="sm" onPress={handleCopy}>
+        <Button
+          prominence="tertiary"
+          size="sm"
+          onPress={() => void copyText(content)}
+        >
           Copy
         </Button>
       </View>

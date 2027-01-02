@@ -13,7 +13,6 @@ import re
 import urllib.parse
 from re import Match
 
-# Constants for S3 key generation
 HASH_LENGTH = 64  # SHA256 hex digest length
 HASH_SEPARATOR_LENGTH = 1  # Length of underscore separator
 HASH_WITH_SEPARATOR_LENGTH = HASH_LENGTH + HASH_SEPARATOR_LENGTH
@@ -51,7 +50,6 @@ def sanitize_s3_key_name(file_name: str) -> str:
     # These are characters that AWS recommends avoiding
     avoid_chars = r'[\\{}^%`\[\]"<>#|~/]'
 
-    # Replace avoided characters with underscore
     sanitized = re.sub(avoid_chars, "_", file_name)
     # Characters that might require special handling but are allowed
     # We'll URL encode these to be safe
@@ -63,7 +61,6 @@ def sanitize_s3_key_name(file_name: str) -> str:
     # This ensures Unicode characters are properly handled
     needs_unicode_encoding = False
     try:
-        # Try to encode as ASCII to check if it contains non-ASCII chars
         sanitized.encode("ascii")
     except UnicodeEncodeError:
         needs_unicode_encoding = True
@@ -80,33 +77,23 @@ def sanitize_s3_key_name(file_name: str) -> str:
     # Remove any trailing periods to avoid download issues
     sanitized = sanitized.rstrip(".")
 
-    # Remove multiple separators
     sanitized = re.sub(r"[-_]{2,}", "-", sanitized)
 
     # If sanitization resulted in empty string, use a default
     if not sanitized:
         sanitized = "sanitized_file"
 
-    # Check if significant sanitization occurred and add uniqueness if needed
     significant_changes = (
-        # Check if we replaced many characters
         len(re.findall(avoid_chars, original_name)) > 3
-        or
-        # Check if we had to URL encode Unicode characters
-        needs_unicode_encoding
-        or
-        # Check if the sanitized name is very different in length (expansion due to encoding)
-        len(sanitized) > len(original_name) * 2
-        or
-        # Check if the original had many special characters
-        len(re.findall(special_chars, original_name)) > 5
+        or needs_unicode_encoding
+        or len(sanitized) > len(original_name) * 2
+        or len(re.findall(special_chars, original_name)) > 5
     )
 
     if significant_changes:
         # Add a short hash to ensure uniqueness while keeping some readability
         name_hash = hashlib.sha256(original_name.encode("utf-8")).hexdigest()[:8]
 
-        # Try to preserve file extension if it exists and is reasonable
         if "." in sanitized and len(sanitized.split(".")[-1]) <= 10:
             name_parts = sanitized.rsplit(".", 1)
             sanitized = f"{name_parts[0]}_{name_hash}.{name_parts[1]}"
@@ -151,8 +138,6 @@ def generate_s3_key(
     # Use the original file name for the hash to maintain consistency
     file_hash = hashlib.sha256(file_name.encode("utf-8")).hexdigest()
 
-    # Calculate how much space we have for the readable part
-    # Reserve space for hash (64 chars) + underscore separator (1 char)
     readable_part_max_length = max(0, max_file_name_length - HASH_WITH_SEPARATOR_LENGTH)
 
     if readable_part_max_length > 0:
@@ -160,7 +145,6 @@ def generate_s3_key(
         readable_part = sanitized_file_name[:readable_part_max_length]
         truncated_name = f"{readable_part}_{file_hash}"
     else:
-        # If no space for readable part, just use hash
         truncated_name = file_hash
 
     return "/".join(prefix_and_tenant_parts + [truncated_name])

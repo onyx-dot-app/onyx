@@ -9,11 +9,9 @@ import type { TableProminence } from "@opal/components/table/TableRow";
 import type { IconFunctionComponent } from "@opal/types";
 import type { SortDirection } from "@opal/components/table/TableHead";
 
-// ---------------------------------------------------------------------------
-// Column width (mirrors useColumnWidths types)
-// ---------------------------------------------------------------------------
-
 /** Width config for a data column (participates in proportional distribution). */
+export type TableAppearance = "cards" | "list";
+
 export interface DataColumnWidth {
   weight: number;
   minWidth?: number;
@@ -26,17 +24,9 @@ export interface FixedColumnWidth {
 
 export type ColumnWidth = DataColumnWidth | FixedColumnWidth;
 
-// ---------------------------------------------------------------------------
-// Column kind discriminant
-// ---------------------------------------------------------------------------
-
 export type QualifierContentType = "checkbox" | "icon" | "image";
 
 export type OnyxColumnKind = "qualifier" | "data" | "display" | "actions";
-
-// ---------------------------------------------------------------------------
-// Public columns: plain literals, discriminated on `kind`
-// ---------------------------------------------------------------------------
 
 /** The leading cell: a checkbox, icon or image per row. */
 export interface TableQualifierColumn<TData> {
@@ -56,6 +46,14 @@ export interface TableQualifierColumn<TData> {
   imageAlt?: (row: TData) => string;
   /** The row's selection checkbox label. @default "Select row" */
   selectLabel?: (row: TData) => string;
+  /**
+   * Why the row cannot be selected, or `null` when it can. Select-all skips
+   * a row with a reason. Its checkbox shows disabled in a `"checkbox"`
+   * qualifier and stays hidden over an icon or image; either way the
+   * qualifier shows the reason as a tooltip, and the checkbox takes it as
+   * its accessible description. @default every row can be selected
+   */
+  selectDisabledReason?: (row: TData) => string | null;
   /** A tinted tile behind the icon or image. @default false */
   background?: boolean;
   /**
@@ -84,6 +82,8 @@ interface TableDataColumnOptions<TData, TValue> {
   sortIcon?: (sorted: SortDirection) => IconFunctionComponent;
   /** Share of the free width. @default 20 */
   weight?: number;
+  /** Narrowest width in pixels, also while resizing. @default fits the title */
+  minWidth?: number;
   alignment?: ColumnAlignment;
   /** Content never widens the column; long content is cut off instead. */
   truncate?: boolean;
@@ -129,6 +129,8 @@ export interface TableDisplayColumn<TData> {
   /** @default true */
   hideable?: boolean;
   alignment?: ColumnAlignment;
+  /** Content never widens the column. Long content is cut off. */
+  truncate?: boolean;
 }
 
 /** The trailing column: per-row actions, and the header's popovers. */
@@ -151,10 +153,6 @@ export type TableColumn<TData> =
   | TableValueColumn<TData>
   | TableDisplayColumn<TData>
   | TableActionsColumn<TData>;
-
-// ---------------------------------------------------------------------------
-// Internal column definitions, resolved from `TableColumn`
-// ---------------------------------------------------------------------------
 
 export type ColumnAlignment = "left" | "center" | "right";
 
@@ -180,6 +178,8 @@ export interface OnyxQualifierColumn<TData> extends OnyxColumnBase<TData> {
   getImageAlt?: (row: TData) => string;
   /** Return the selection checkbox label for a row. */
   getSelectLabel?: (row: TData) => string;
+  /** Return why a row cannot be selected, or null when it can. */
+  getSelectDisabledReason?: (row: TData) => string | null;
   /** Show a tinted background container behind the content. @default false */
   background?: boolean;
   /** The icon is an avatar, drawn larger. @default false */
@@ -199,6 +199,7 @@ export interface OnyxDataColumn<TData> extends OnyxColumnBase<TData> {
 export interface OnyxDisplayColumn<TData> extends OnyxColumnBase<TData> {
   kind: "display";
   alignment?: ColumnAlignment;
+  truncate?: boolean;
 }
 
 /** Actions column — fixed column with visibility/sorting popovers. */
@@ -220,10 +221,6 @@ export type OnyxColumnDef<TData> =
   | OnyxDisplayColumn<TData>
   | OnyxActionsColumn<TData>;
 
-// ---------------------------------------------------------------------------
-// Server-side pagination / sorting / search
-// ---------------------------------------------------------------------------
-
 /** Server-side configuration for DataTable. */
 export interface ServerSideConfig {
   /** Total row count from the server. Used to compute page count. */
@@ -237,10 +234,6 @@ export interface ServerSideConfig {
   /** Fired when `query` changes. */
   onQueryChange: (query: string) => void;
 }
-
-// ---------------------------------------------------------------------------
-// DataTable props
-// ---------------------------------------------------------------------------
 
 export interface DataTableDraggableConfig {
   /** Called after a successful reorder with the new ID order and changed positions. */
@@ -258,6 +251,8 @@ export interface DataTableFooterConfig {
   units?: string;
   /** Optional extra element rendered after the summary text, e.g. a download icon (summary mode only). */
   leftExtra?: ReactNode;
+  /** Show the selection count, its hint and its view and clear buttons (selection mode only). Turn off when the page shows the count itself: the footer then shows the range and the page list, as in summary mode, and the header checkbox still selects and clears. @default true */
+  selectionSummary?: boolean;
 }
 
 export interface DataTableProps<TData> {
@@ -300,13 +295,23 @@ export interface DataTableProps<TData> {
   /**
    * The rows' surface: `"primary"` rests on `background-tint-00` (white),
    * `"secondary"` on `background-tint-01` (grey). Every row is an
-   * `Interactive.Stateful` surface with hover and selected states.
+   * `Surface` surface with hover and selected states.
    *
    * @default "primary"
    */
   prominence?: TableProminence;
+  /**
+   * `"cards"`: each row is a rounded tile with a gap. `"list"`: the rows rest
+   * on the page with a divider between them and tint only on hover and
+   * selection, like a settings list.
+   *
+   * @default "cards"
+   */
+  appearance?: TableAppearance;
   /** Called when a row is clicked (replaces the default selection toggle). */
   onRowClick?: (row: TData) => void;
+  /** With `onRowClick`, rows that return false are not clickable or focusable; in a selectable table they select instead. */
+  canClickRow?: (row: TData) => boolean;
   getRowLabel?: (row: TData) => string;
   /** Filters the rows to those whose data-column values contain it (case-insensitive). */
   query?: string;

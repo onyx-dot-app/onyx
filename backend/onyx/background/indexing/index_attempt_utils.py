@@ -10,7 +10,6 @@ from onyx.db.index_attempt import (
     get_oldest_index_attempt_time_created,
 )
 
-# Always retain at least this many attempts per connector/search settings pair
 NUM_RECENT_INDEX_ATTEMPTS_TO_KEEP = 10
 
 

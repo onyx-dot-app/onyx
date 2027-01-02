@@ -36,7 +36,6 @@ def salesforce_planning_rule(
     old: SalesforceConnectorConfig, new: SalesforceConnectorConfig
 ) -> ConnectorChangeOverride | None:
     if old.custom_query_config and new.custom_query_config:
-        # The connector ignores requested_objects while a custom query is set.
         return ConnectorChangeOverride(
             scope_directions={_REQUESTED_OBJECTS: ScopeDirection.NONE}
         )

@@ -6,6 +6,7 @@ import {
   type UseContentEditableReturn,
 } from "@/hooks/useContentEditable";
 import {
+  captureSnapshot,
   pushBoundedSnapshot,
   MAX_UNDO_ENTRIES,
   MAX_UNDO_TOTAL_CHARS,
@@ -21,16 +22,18 @@ interface HarnessProps {
 function Harness({ pasteTilesEnabled = false }: HarnessProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   api = useContentEditable({ wrapperRef, pasteTilesEnabled });
+  const { ref, handleInput, handleCompositionStart, handleCompositionEnd } =
+    api;
   return (
     <div ref={wrapperRef}>
       <div
-        ref={api.ref}
+        ref={ref}
         contentEditable
         suppressContentEditableWarning
         data-testid="editable"
-        onInput={api.handleInput}
-        onCompositionStart={api.handleCompositionStart}
-        onCompositionEnd={api.handleCompositionEnd}
+        onInput={handleInput}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
       />
     </div>
   );
@@ -250,18 +253,7 @@ describe("useContentEditable undo/redo", () => {
     const tile = input().querySelector("[data-rich-tile]");
     expect(tile).not.toBeNull();
 
-    act(() => {
-      const removeBtn = tile!.querySelector("[data-rich-tile-remove]")!;
-      const event = new MouseEvent("mousedown", {
-        bubbles: true,
-        cancelable: true,
-      });
-      Object.defineProperty(event, "target", { value: removeBtn });
-      // Tile removal is delegated through the host's onMouseDown handler.
-      api.handleTileMouseDown(
-        event as unknown as React.MouseEvent<HTMLDivElement>
-      );
-    });
+    act(() => api.removeTile(tile as HTMLElement));
     expect(input().querySelector("[data-rich-tile]")).toBeNull();
 
     undo();
@@ -312,7 +304,6 @@ describe("useContentEditable undo/redo", () => {
   it("starts a new undo unit when typing replaces a selection", () => {
     render(<Harness />);
     typeText("hello");
-    // Select-all within the coalescing window, then type over it
     act(() => {
       const sel = window.getSelection()!;
       const r = document.createRange();
@@ -411,36 +402,6 @@ describe("pushBoundedSnapshot", () => {
   });
 });
 
-describe("token deletion history", () => {
-  it("preserves redo when a stale token cannot be deleted", () => {
-    render(<Harness />);
-    act(() => api.setMessage("before"));
-    act(() => api.setMessage("after"));
-    undo();
-    expect(input().textContent).toBe("before");
-    act(() => {
-      expect(api.deleteToken({ before: "/stale", after: "" })).toBe(false);
-    });
-    redo();
-    expect(input().textContent).toBe("after");
-  });
-
-  it("restores the pre-deletion text and caret on undo", () => {
-    render(<Harness />);
-    act(() => api.setMessage("Prompt /pptx"));
-    caretAtTextOffset(12);
-    act(() => {
-      expect(api.deleteToken({ before: "/pptx", after: "" })).toBe(true);
-    });
-    expect(input().textContent).toBe("Prompt ");
-    undo();
-    expect(input().textContent).toBe("Prompt /pptx");
-    expect(flatCaret()).toBe(12);
-    redo();
-    expect(input().textContent).toBe("Prompt ");
-  });
-});
-
 describe("paste tile edits", () => {
   it("updates the tile's accessible name with its text", () => {
     render(<Harness pasteTilesEnabled />);
@@ -456,8 +417,67 @@ describe("paste tile edits", () => {
         target: tile,
       } as unknown as React.MouseEvent<HTMLDivElement>)
     );
-    act(() => api.updateTileText("edited\nx"));
+    act(() => api.updateTileText(tile, "edited\nx"));
 
     expect(tile).toHaveAttribute("aria-label", "Pasted text: edited, 2 lines");
+  });
+});
+
+describe("paste over a selection", () => {
+  it("replaces a selected draft that holds a matching tile", () => {
+    render(<Harness pasteTilesEnabled />);
+    const longText = "line1\nline2\nline3\nline4\nline5";
+    typeText("note ");
+    act(() => api.pasteText(longText));
+    act(() => {
+      const range = document.createRange();
+      range.selectNodeContents(input());
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+
+    act(() => api.pasteText(longText));
+
+    expect(api.message).toBe(longText);
+    expect(input().querySelectorAll("[data-rich-tile]")).toHaveLength(1);
+  });
+
+  it("Enter after a paste over a selected tile opens no editor", () => {
+    render(<Harness pasteTilesEnabled />);
+    const longText = "line1\nline2\nline3\nline4\nline5";
+    act(() => api.pasteText(longText));
+    const key = (name: string) =>
+      ({
+        key: name,
+        shiftKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        preventDefault: () => {},
+        nativeEvent: { isComposing: false },
+      }) as unknown as React.KeyboardEvent<HTMLDivElement>;
+    act(() => {
+      api.handleTileKeyDown(key("ArrowLeft"));
+    });
+
+    act(() => api.pasteText(longText));
+    act(() => {
+      api.handleTileKeyDown(key("Enter"));
+    });
+
+    expect(api.tilePopover).toBeNull();
+    expect(input().querySelectorAll("[data-rich-tile]")).toHaveLength(1);
+  });
+});
+
+describe("captureSnapshot", () => {
+  it("leaves out an agent tile's avatar, which React renders again", () => {
+    const element = document.createElement("div");
+    element.innerHTML =
+      '<span data-rich-tile><span class="rich-input-tile-icon" data-agent-avatar="7"><svg></svg><span class="rich-input-tile-avatar"><img></span></span></span>';
+    const { html } = captureSnapshot(element);
+    expect(html).not.toContain("rich-input-tile-avatar");
+    expect(html).toContain('data-agent-avatar="7"><svg></svg></span>');
   });
 });

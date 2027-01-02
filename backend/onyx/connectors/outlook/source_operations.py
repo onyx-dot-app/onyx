@@ -53,6 +53,7 @@ from onyx.connectors.microsoft_utils.graph_gateway import (
     build_graph_user_url,
 )
 from onyx.connectors.microsoft_utils.models import MicrosoftTokenInfo
+from onyx.connectors.microsoft_utils.request_pacer import MicrosoftRequestPacer
 from onyx.connectors.outlook.models import (
     OutlookAttachment,
     OutlookDeltaPage,
@@ -94,7 +95,6 @@ FOLDERS_PAGE_SIZE = 250
 MESSAGES_PAGE_SIZE = 100
 # The calendar view delta takes no $select, so every row carries a full body.
 EVENTS_PAGE_SIZE = 50
-# Enough to tell one group with a display name from several.
 GROUP_NAME_MATCH_LIMIT = 2
 
 MAILBOX_SELECT = "id,mail,userPrincipalName,displayName,proxyAddresses"
@@ -304,8 +304,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
     unit = _RECURRENCE_UNITS.get(kind, "time")
     parts = [f"every {unit}" if interval == 1 else f"every {interval} {unit}s"]
     days = ", ".join(pattern.get("daysOfWeek") or [])
-    # Relative patterns pick a weekday by its place in the month ("the last
-    # friday"), absolute ones a day number.
     if days and kind.startswith("relative"):
         parts.append(f"on the {pattern.get('index') or 'first'} {days}")
     elif days:
@@ -325,8 +323,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
 
 
 def _parse_event(raw: dict[str, Any]) -> OutlookEvent:
-    # Event times arrive as a naive clock in the zone every request asks for,
-    # UTC, and the shared parser reads a naive value as UTC.
     return OutlookEvent(
         id=raw["id"],
         subject=raw.get("subject"),
@@ -385,6 +381,8 @@ class OutlookSourceOperations(SourceOperations):
     # Built lazily on first use so the credential is decrypted at the first
     # remote call, not at construction.
     _graph_gateway: MicrosoftGraphGateway | None = None
+    # Paces every Graph call. None: the calls are not limited.
+    request_pacer: MicrosoftRequestPacer | None = None
 
     def _config_value(self, key: str, default: str) -> str:
         config = self.connector_specific_config or {}
@@ -415,6 +413,7 @@ class OutlookSourceOperations(SourceOperations):
             ),
             graph_api_host=self._graph_host(),
             graph_api_version=GRAPH_API_VERSION,
+            get_pacer=lambda: self.request_pacer,
         )
         return self._graph_gateway
 
@@ -865,6 +864,7 @@ class OutlookSourceOperations(SourceOperations):
                 url=url,
                 cap=cap,
                 description=f"outlook attachment {attachment_id}",
+                pacer=self.request_pacer,
             )
         except requests.RequestException as e:
             raise microsoft_error_from_exception(e) from e

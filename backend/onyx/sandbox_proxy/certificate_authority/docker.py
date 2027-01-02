@@ -32,11 +32,11 @@ orphaned cert). Operator recovery is: delete ``ca.crt``, restart proxy.
 import os
 from pathlib import Path
 
+from onyx.configs.sandbox_configs import SANDBOX_PROXY_CA_VOLUME_PATH
 from onyx.sandbox_proxy.certificate_authority.bootstrap import (
     CAStore,
     CAStoreConflictError,
 )
-from onyx.server.features.build.configs import SANDBOX_PROXY_CA_VOLUME_PATH
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

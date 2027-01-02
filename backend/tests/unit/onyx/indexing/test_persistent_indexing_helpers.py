@@ -25,11 +25,6 @@ def _make_doc(
     )
 
 
-# -----------------------------------------------------------------------------
-# build_generic_connector_failure
-# -----------------------------------------------------------------------------
-
-
 def test_build_generic_connector_failure_from_document() -> None:
     doc = _make_doc()
     exc = RuntimeError("kaboom")
@@ -45,7 +40,6 @@ def test_build_generic_connector_failure_from_document() -> None:
 
 
 def test_build_generic_connector_failure_document_without_sections() -> None:
-    # Document with no sections should still produce a valid failure with no link.
     doc = Document(
         id="doc-empty",
         semantic_identifier="empty",
@@ -96,11 +90,6 @@ def test_build_generic_connector_failure_with_base_exception() -> None:
 
     assert failure.failed_entity is not None
     assert failure.exception is None
-
-
-# -----------------------------------------------------------------------------
-# record_generic_failure
-# -----------------------------------------------------------------------------
 
 
 def test_record_generic_failure_persists_via_create_index_attempt_error() -> None:

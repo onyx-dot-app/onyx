@@ -1,5 +1,7 @@
-import { Page, test, expect } from "@playwright/test";
+import { Page, test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 
 // Regression coverage for the self-hosted "anonymous chat enabled but can't chat
 // as anonymous user" bug: when an admin enables anonymous chat, a logged-out
@@ -46,7 +48,6 @@ test.describe("Anonymous chat access @exclusive", () => {
 
     await expect(page).toHaveURL(/\/auth\/login/);
 
-    // No anonymous user is synthesized when the setting is off.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(false);
   });
@@ -65,7 +66,6 @@ test.describe("Anonymous chat access @exclusive", () => {
     await expect(page).toHaveURL(/\/app(\/|\?|$)/);
     await expect(page).not.toHaveURL(/\/auth\/login/);
 
-    // The backend serves the synthesized anonymous user.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(true);
     const body = await me.json();
@@ -109,5 +109,22 @@ test.describe("Anonymous chat access @exclusive", () => {
     expect(settings.ok()).toBe(true);
     const body = await settings.json();
     expect(body.disable_default_assistant).toBe(true);
+  });
+
+  test("anonymous visitor browses the agent catalog but not other Customize pages", async ({
+    page,
+  }) => {
+    await patchAdminSettings(page, { anonymous_user_enabled: true });
+    await page.context().clearCookies();
+
+    const shell = new AppShellPage(page);
+    await shell.goto("/app");
+    await shell.clickRailTab("customize");
+    await expect(new CustomizePage(page).title("Agents")).toBeVisible();
+
+    await shell.goto("/app/agents");
+    await expect(page).toHaveURL(/\/app\/customize\/agents$/);
+    await shell.goto("/app/customize/skills");
+    await expect(page).toHaveURL(/\/auth\/login/);
   });
 });

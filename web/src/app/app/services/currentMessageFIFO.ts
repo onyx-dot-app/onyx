@@ -6,6 +6,7 @@ import {
   ApprovalPendingError,
 } from "@/app/app/services/lib";
 import type { ChatStream } from "@/app/app/types";
+import { agentRejection, type AgentRejection } from "@/lib/chat/mentions";
 
 export class CurrentMessageFIFO {
   private stack: PacketType[] = [];
@@ -13,6 +14,8 @@ export class CurrentMessageFIFO {
   error: string | null = null;
   /** The server refused the send because the chat waits for the user. */
   approvalPending = false;
+  /** Set when the server refused the agent that the message names. */
+  agentRejection: AgentRejection | null = null;
   private resolveAdmission: (value: ChatStream | null) => void = () => {};
   private rejectAdmission: (reason: Error) => void = () => {};
   /** Accepted stream, or null if the server finishes without admission. */
@@ -29,8 +32,6 @@ export class CurrentMessageFIFO {
 
   push(packetBunch: PacketType) {
     this.stack.push(packetBunch);
-    // A sent turn streams under its response, or under the question of a
-    // multi-model turn.
     if ("reserved_assistant_message_id" in packetBunch) {
       const responseId = packetBunch.reserved_assistant_message_id;
       this.resolveAdmission({
@@ -85,6 +86,8 @@ export async function updateCurrentMessageFIFO(
   } catch (error: unknown) {
     stack.complete(error instanceof ChatSendRejectedError ? undefined : error);
     stack.approvalPending = error instanceof ApprovalPendingError;
+    if (error instanceof ChatSendRejectedError)
+      stack.agentRejection = agentRejection(error.errorCode);
     if (error instanceof Error) {
       if (error.name === "AbortError") {
         console.debug("Stream aborted");

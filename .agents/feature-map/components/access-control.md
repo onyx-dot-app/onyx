@@ -20,7 +20,7 @@ access, hierarchy filtering and post-query censoring.
   message says "you cannot see this".
 - **An anonymous visitor** sees public documents only.
 - **An admin** controls visibility through connector access types (public,
-  private to groups, owner-only (`personal`, Business+), or synced from the
+  private to groups, owner-only (`personal`, Enterprise), or synced from the
   source), user groups, and document sets. `private` may have no groups, and
   owner-only is its own type: nothing converts one to the other, so the edit
   form shows what the admin saved. Data-access rows copy their pair's access type, and a composite
@@ -33,9 +33,9 @@ access, hierarchy filtering and post-query censoring.
   the next permission sync and index metadata update. Until then the user can
   see the old access. A change to a user's Onyx group membership applies on
   the next query.
-- **A self-hosted admin** can switch query-time connector filtering between
-  off, shadow and enforce on the Index Settings page. On cloud, operators
-  control this.
+- **Search filters by connector access** once every chunk of the index has its
+  cc-pair IDs. Until a background job adds them after an upgrade or an index
+  swap, search uses the document ACLs. Nobody can turn this off.
 
 ---
 
@@ -119,19 +119,15 @@ chunk in an ACL pair is visible when it is public or matches the user's
 `user_email:` or `external_group:` entries. Group access comes from open pairs,
 so this filter carries no `group:` entries. Hidden pairs grant nothing. Chunks
 with no cc-pair, such as user files, fall back to the ACL filter.
-`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from two
-`OnyxRuntime` flags:
+`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from the
+`cc_pair_ids` backfill
+(`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`):
 
-- off: only the guard that hides restricted pairs runs;
-- `SHADOW`: results use the ACL filter, and the cc-pair filter is compared and
-  logged;
-- `ENFORCE`: the cc-pair filter replaces the ACL clause. It needs the enforce
-  flag and a complete `cc_pair_ids` backfill
-  (`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`).
+- `BACKFILL_PENDING`: results use the ACL filter, and only the guard that hides
+  restricted pairs runs;
+- `ENFORCE`: the cc-pair filter replaces the ACL clause.
 
-`server/manage/search_settings.py:update_cc_pair_access_mode` refuses `ENFORCE`
-before the backfill ends, and refuses every change on multi-tenant
-deployments, because all tenants share the flags.
+There is no flag or admin setting for the mode.
 
 **Hidden pairs.** A `SYNC_RESTRICTED` pair grants nothing to a user outside its
 data-access groups. A pair that moves from `PUBLIC` or `PRIVATE` to a synced type
@@ -157,10 +153,77 @@ hold an open ACL for them. A chunk missing from the output is dropped. If
 the function raises, every chunk of that source is dropped. Anonymous users get
 none of them.
 
+**Personal index re-check.** After the censoring above, the same function
+calls `ee/onyx/personal_index/recheck/run.py:run_personal_index_recheck`. A
+chunk whose document's only grant is the user's own user pair (`role = USER`)
+is kept only when the source answers GRANTED with the user's token
+(`ee/onyx/personal_index/recheck/selection.py:select_check_targets`, query in
+`ee/onyx/db/personal_index_recheck.py`). Answers are cached 10 minutes; the
+source calls run within `PERSONAL_INDEX_RECHECK_BUDGET_S`. Any other outcome
+drops the chunk and adds a `RecheckNotice` (no title or text) to the caller's
+list. REVOKED also goes to `ee/onyx/personal_index/revocation.py:handle_revoked`
+(exclusion set, revoke task). A hidden or non-granting own user pair drops the
+chunk with no call. A connector document with no pair row left (an orphan of a
+cleanup or connector deletion) drops too, and so does a document whose pair
+rows grant the user nothing in Postgres now (`CheckSelection.ungranted`: only
+stale chunks match it, for example after a revoke removed the user's row).
+User files, chat artifacts and federated results have no pair rows by design
+and skip the re-check. A tenant with no user or content pair and no connector
+with `search_time_check` skips the whole re-check, with no query and no drop
+(`onyx/access/personal_index_gate.py:personal_index_recheck_needed`, cached per
+tenant; the writes that add such a pair or connector set it first). Paths that run it: the search pipeline (chat search, the
+search API, persona attached documents), the document endpoints (`server/documents/document.py`), open
+URL, the search tool's chunk expansion
+(`onyx/tools/tool_implementations/search/search_utils.py`), the postgres tool's
+document rows
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`), the suggested-question
+candidates (`server/features/suggested_questions/selection.py`) and the hierarchy
+node-documents route
+(`ee/onyx/personal_index/recheck/hierarchy.py:hidden_node_document_ids`). The rollout flag does not gate it: it fails closed. The
+exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
+(`IndexFilters.excluded_document_ids`).
+
+**Counts and stored files.** A postgres tool count or listing total re-checks
+up to 100 of the documents that can need the check
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_add_checked_documents`)
+and is a lower bound past that. A group count and a `content_contains` count
+count only the documents that need no check
+(`onyx/db/postgres_tool.py:_needs_source_check`), and the result says so. The
+chat file routes (`GET /chat/file/{file_id}` and its preview) serve a connector
+document's stored file only when a document that the index ACL grants also
+passes the re-check (`onyx/access/access.py:_user_can_access_connector_file`).
+
 **Hierarchy browsing** (`server/features/hierarchy/`) uses a database check,
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
 their own ACL columns or the user's connector access.
+The list endpoint never adds a node the filter drops. A listed node whose parent
+is not listed moves under the source root with `parent_hidden` set
+(`backend/onyx/server/features/hierarchy/api.py:_reparent_under_root`), so a
+user who can read a folder but not the folder above it can still browse to it.
+EE then runs the personal index node re-check
+(`ee/onyx/personal_index/recheck/hierarchy.py:recheck_hierarchy_nodes`) on the
+list, search, get and node-documents routes, and on the postgres tool's
+hierarchy-node rows
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_execute_hierarchy_node`).
+The tool's `count=true` counts the nodes granted with no check
+(`ee/onyx/db/postgres_tool.py:_hierarchy_node_count_access_filter`), then
+re-checks up to 100 of the other matching nodes and adds the confirmed ones, so
+that the count agrees with the listing. Past 100 it reports a lower bound. A
+node whose only grant is the
+user's own user pair is shown only when the source answers GRANTED; any other
+outcome hides it and adds a `recheck_notices` entry (the get route has no
+notices: it answers 404, as for a missing node). A node that only the user's
+hidden-from-chat pairs claim, or whose connector was deleted during the
+request, is hidden with no source call and no notice. The node-documents route
+also leaves out the user's exclusion set, documents that no pair grants the
+user now (`CheckSelection.ungranted`), documents with no pair row left
+(`CheckSelection.unlinked`), documents of a hidden or non-granting
+own user pair, and user-pair-only documents whose stored parent the user's
+pair does not claim (a shared document stores the parent that one reader saw).
+It then runs the document re-check (`recheck_document_ids`) on the
+user-pair-only documents left: a REVOKED document is not listed, also inside a
+folder the source confirmed, and the route fills `recheck_notices`.
 
 ---
 
@@ -218,7 +281,7 @@ their own ACL columns or the user's connector access.
    call `onyx/access/access.py:censor_chunks_for_user`.** Censoring-only documents are public in the
    index. Callers are the search pipeline, search context expansion
    (`tools/tool_implementations/search/search_utils.py:_retrieve_adjacent_chunks`),
-   the document chunk-info and size-info routes (`server/documents/document.py`),
+   the document chunk-info, size-info and content routes (`server/documents/document.py`),
    and the Open URL tool. A new reader of indexed chunk text that skips it leaks
    Salesforce fields in EE.
 10. `acl-clause-size-limit` **The ACL clause is a separate `bool` clause** so
@@ -266,7 +329,11 @@ their own ACL columns or the user's connector access.
   `onyx/server/query_and_chat/query_backend.py:admin_search` builds the admin's ACL
   filter but returns chunk blurbs without `censor_chunks_for_user`
   ([[#censor-every-chunk-reader]]). It needs full admin. The code does not say
-  whether censoring-only sources should apply to admins.
+  whether censoring-only sources should apply to admins. It leaves out every
+  document that only user pairs hold, whatever the admin's own access, then runs
+  the personal index re-check on the rest
+  (`ee/onyx/personal_index/recheck/filters.py:recheck_admin_search_chunks`), so a
+  synced grant that needs a search-time check is still checked.
 - **The Slack federated lane has no ACL.** It is safe only while each search
   uses that user's own Slack token ([[federated-search]]). A new federated
   source needs its own reason, not a copy of that exception.
@@ -299,7 +366,9 @@ their own ACL columns or the user's connector access.
   `DocumentSet__UserGroup`. List the link tables there when a group delete
   does not cascade to yours, or the delete fails on the foreign key.
   `_make_group_shared_resources_public__no_commit` must make the resource
-  public on downgrade, or it stays private with no groups ([[billing]]). Its
+  public on downgrade, or it stays private with no groups ([[billing]]). A
+  published artifact is the exception by design: the downgrade removes its group
+  shares and never makes it public ([[hosted-pages]]). Its
   manager rules go in [[authorization#scoped-manager-rights]].
 - `investigate-acl-mismatch` **Investigate "a user sees a document they should not", or the reverse.**
   Compare the user's ACL with the document's stored access:
@@ -309,9 +378,9 @@ their own ACL columns or the user's connector access.
   and `PUBLIC` entries; add `group:` entries and prior emails by hand for an
   EE group case. If the `Document` row is right but chunks are wrong, the metadata
   sync has not run ([[#write-side-snapshot-lag]]). If the access mode is
-  `SHADOW`, the API server log shows the disagreements from
-  `document_index/opensearch/opensearch_document_index.py`. On EE, check
-  whether the source is censoring-only.
+  `ENFORCE`, check the chunk's `cc_pair_ids` and the user's cc-pair access
+  sets (`backend/onyx/db/connector_credential_pair.py:get_cc_pair_access_sets_for_user`).
+  On EE, check whether the source is censoring-only.
 
 ---
 

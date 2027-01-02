@@ -527,3 +527,64 @@ def test_a_retried_sharing_link_page_is_read_once(_mock_sleep: MagicMock) -> Non
 
     assert permissions.top.call_count == 2
     assert scopes == ["anonymous"]
+
+
+GROUP_MEMBERS_URL = f"https://graph.microsoft.com/v1.0/groups/{PARENT_ID}/members"
+FIRST_MEMBER_PAGE: dict[str, Any] = {
+    "value": [{"id": "u1", "userPrincipalName": "ada@contoso.com"}],
+    "@odata.nextLink": f"{GROUP_MEMBERS_URL}?$top=999&$skiptoken=next",
+}
+SECOND_MEMBER_PAGE: dict[str, Any] = {
+    "value": [{"id": "u2", "userPrincipalName": "bob@contoso.com"}]
+}
+
+
+def _graph_bad_request(message: str) -> requests.Response:
+    response: requests.Response = _graph_page(
+        {"error": {"code": "Request_BadRequest", "message": message}}
+    )
+    response.status_code = 400
+    return response
+
+
+@patch("onyx.connectors.microsoft_utils.graph_client.time.sleep")
+def test_a_refused_page_token_restarts_the_member_listing(
+    _mock_sleep: MagicMock,
+) -> None:
+    """Graph sometimes refuses the page token it gave for the page before.
+    The listing starts again from the first page, so no member is lost or
+    counted twice."""
+    pages: list[requests.Response] = [
+        _graph_page(FIRST_MEMBER_PAGE),
+        _graph_bad_request("The page token is not valid."),
+        _graph_page(FIRST_MEMBER_PAGE),
+        _graph_page(SECOND_MEMBER_PAGE),
+    ]
+
+    with patch(
+        "office365.runtime.client_request.requests.get", side_effect=pages
+    ) as mock_get:
+        members = read_entra_group_members(_graph_client(), PARENT_ID)
+
+    requested: list[str] = [call.kwargs["url"] for call in mock_get.call_args_list]
+    assert requested == [
+        f"{GROUP_MEMBERS_URL}?$top=999",
+        f"{GROUP_MEMBERS_URL}?$top=999&$skiptoken=next",
+        f"{GROUP_MEMBERS_URL}?$top=999",
+        f"{GROUP_MEMBERS_URL}?$top=999&$skiptoken=next",
+    ]
+    assert [member.id for member in members] == ["u1", "u2"]
+
+
+@patch("onyx.connectors.microsoft_utils.graph_client.time.sleep")
+def test_other_bad_requests_on_a_member_listing_are_raised(
+    _mock_sleep: MagicMock,
+) -> None:
+    with patch(
+        "office365.runtime.client_request.requests.get",
+        side_effect=[_graph_bad_request("Invalid object identifier.")],
+    ) as mock_get:
+        with pytest.raises(ClientRequestException):
+            read_entra_group_members(_graph_client(), PARENT_ID)
+
+    assert mock_get.call_count == 1

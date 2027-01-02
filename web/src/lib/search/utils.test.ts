@@ -82,6 +82,20 @@ describe("openDocument", () => {
     expect(updatePresentingDocument).toHaveBeenCalledWith(document);
   });
 
+  it("opens the in-app preview for a connector document with a stored file", () => {
+    const updatePresentingDocument = jest.fn();
+    const document = makeDocument({
+      link: "",
+      source_type: ValidSources.Smb,
+      file_id: "stored-csv-id",
+    });
+
+    openDocument(document, updatePresentingDocument);
+
+    expect(windowOpen).not.toHaveBeenCalled();
+    expect(updatePresentingDocument).toHaveBeenCalledWith(document);
+  });
+
   it("does nothing for non-file sources without a link", () => {
     const updatePresentingDocument = jest.fn();
     const document = makeDocument({

@@ -127,7 +127,6 @@ def test_perm_synced_pair_becomes_public(
         assert pair.last_time_perm_sync is None
         assert pair.last_time_external_group_sync is None
         assert pair.perm_sync_pending_since is None
-        # SQL NULL, not a JSON null.
         assert db_session.scalar(
             select(ConnectorCredentialPair.auto_sync_options.is_(None)).where(
                 ConnectorCredentialPair.id == pair_id

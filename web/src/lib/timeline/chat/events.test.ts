@@ -160,6 +160,48 @@ describe("chatPacketsToEvents", () => {
     ).toEqual([["tc:0-0", "streaming", "python"]]);
   });
 
+  it("starts a visual once, from its streamed arguments, and its guide", () => {
+    const streamed = packet(
+      {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "",
+        argument_deltas: { widget_code: "<svg" },
+      },
+      1
+    );
+    expect(summary([streamed])).toEqual([
+      ["tc:1-0", "streaming", "show_widget"],
+    ]);
+    expect(
+      summary([
+        packet({ type: PacketType.WIDGET_GUIDE_START, modules: [] }, 0),
+        sectionEnd(0),
+        packet(
+          {
+            type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+            tool_type: "show_widget",
+            tool_id: "",
+            argument_deltas: { widget_code: "<svg" },
+          },
+          1
+        ),
+        packet(
+          {
+            type: PacketType.SHOW_WIDGET_START,
+            title: "t",
+            widget_code: "<svg/>",
+            complete: true,
+          },
+          1
+        ),
+      ])
+    ).toEqual([
+      ["tc:0-0", "done", "widget_guide"],
+      ["tc:1-0", "streaming", "show_widget"],
+    ]);
+  });
+
   it("leaves an agent's nested calls for its own page", () => {
     expect(
       summary([

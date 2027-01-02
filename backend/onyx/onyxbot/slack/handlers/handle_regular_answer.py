@@ -1,9 +1,8 @@
 import functools
 from collections.abc import Callable
-from typing import Any, Optional, TypeVar
+from typing import Any, NamedTuple, Optional, TypeVar
 
 from slack_sdk import WebClient
-from sqlalchemy.orm import Session
 
 from onyx.auth.users import get_anonymous_user
 from onyx.chat.models import ChatFullResponse
@@ -16,7 +15,8 @@ from onyx.configs.onyxbot_configs import (
     ONYX_BOT_REACT_EMOJI,
 )
 from onyx.context.search.models import BaseFilters, Tag
-from onyx.db.models import SlackChannelConfig, User
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Persona, SlackChannelConfig, User
 from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -81,7 +81,6 @@ def resolve_channel_references(
             if not channel_name:
                 continue
 
-        # Replace raw Slack markup with readable channel name
         if channel_name_from_markup:
             message = message.replace(
                 f"<#{channel_id}|{channel_name_from_markup}>",
@@ -142,6 +141,56 @@ def build_slack_context_str(
     return slack_context_str + "\n\n".join(message_strs)
 
 
+class AnswerSetup(NamedTuple):
+    persona: Persona
+    user: User
+    usage_user: User
+    document_set_names: list[str]
+    search_tool_id: int | None
+
+
+def load_answer_setup(email: str | None, persona_id: int) -> AnswerSetup | None:
+    """Read everything the answer needs in one short session; None when the
+    asker cannot use the agent. The answer opens its own sessions, so no
+    connection stays checked out across the LLM, search, rate-limit waits and
+    Slack calls."""
+    with get_session_with_current_tenant() as db_session:
+        resolved_user = get_user_by_email(email, db_session) if email else None
+        user = resolved_user or get_anonymous_user()
+        try:
+            persona = get_persona_by_id(
+                persona_id=persona_id,
+                user=user,
+                db_session=db_session,
+                is_for_edit=False,
+            )
+        except ValueError:
+            return None
+        return AnswerSetup(
+            persona=persona,
+            user=user,
+            usage_user=resolved_user or get_or_create_slack_service_account(db_session),
+            document_set_names=[
+                document_set.name for document_set in persona.document_sets
+            ],
+            search_tool_id=next(
+                (
+                    tool.id
+                    for tool in persona.tools
+                    if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
+                ),
+                None,
+            ),
+        )
+
+
+def usable_search_tool_id(setup: AnswerSetup) -> int | None:
+    if setup.search_tool_id is None:
+        return None
+    with get_session_with_current_tenant() as db_session:
+        return setup.search_tool_id if SearchTool.is_available(db_session) else None
+
+
 def handle_regular_answer(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
@@ -149,7 +198,6 @@ def handle_regular_answer(
     client: WebClient,
     channel: str,
     logger: OnyxLoggingAdapter,
-    db_session: Session,
     feedback_reminder_id: str | None,
     num_retries: int = ONYX_BOT_NUM_RETRIES,
     should_respond_with_error_msgs: bool = ONYX_BOT_DISPLAY_ERROR_MSGS,
@@ -162,9 +210,6 @@ def handle_regular_answer(
     message_ts_to_respond_to = message_info.msg_to_respond
     is_slash_command = message_info.is_slash_command
 
-    # Capture whether response mode for channel is ephemeral. Even if the channel is set
-    # to respond with an ephemeral message, we still send as non-ephemeral if
-    # the message is a dm with the Onyx bot.
     send_as_ephemeral = (
         slack_channel_config.channel_config.get("is_ephemeral", False)
         or message_info.is_slash_command
@@ -175,13 +220,6 @@ def handle_regular_answer(
     # This will make documents privately accessible to the user available to Onyx Bot answers.
     # Otherwise - if not ephemeral or DM to Onyx Bot - we use anonymous user to restrict
     # to public docs.
-
-    resolved_user = (
-        get_user_by_email(message_info.email, db_session)
-        if message_info.email
-        else None
-    )
-    user = resolved_user or get_anonymous_user()
 
     target_thread_ts = (
         None
@@ -194,30 +232,13 @@ def handle_regular_answer(
         else receiver_ids
     )
 
-    # If no persona is specified, use the default search based persona
-    # This way slack flow always has a persona
     persona_id = slack_channel_config.persona_id
     if persona_id is None:
         logger.warning("No persona found for channel config, using default persona")
         persona_id = DEFAULT_PERSONA_ID
-    else:
-        persona_name = (
-            slack_channel_config.persona.name
-            if slack_channel_config.persona
-            else persona_id
-        )
-        logger.info("Using persona %s for channel config", persona_name)
 
-    # Load the persona through the user's read-access filter.
-    # ValueError means the user does not have access to this persona
-    try:
-        persona = get_persona_by_id(
-            persona_id=persona_id,
-            user=user,
-            db_session=db_session,
-            is_for_edit=False,
-        )
-    except ValueError:
+    setup = load_answer_setup(message_info.email, persona_id)
+    if setup is None:
         logger.info(
             "Skipping Slack answer: user cannot access persona %s",
             persona_id,
@@ -265,15 +286,17 @@ def handle_regular_answer(
             )
         return False
 
-    usage_user = resolved_user or get_or_create_slack_service_account(db_session)
-
-    document_set_names = [document_set.name for document_set in persona.document_sets]
+    persona, user, usage_user = setup.persona, setup.user, setup.usage_user
+    document_set_names = setup.document_set_names
+    logger.info(
+        "Using persona %s for channel config. Restricting bot to use document sets: %s",
+        persona.name,
+        document_set_names,
+    )
 
     user_message = messages[-1]
     history_messages = messages[:-1]
 
-    # Resolve any <#CHANNEL_ID> references in the user message to readable
-    # channel names and extract channel tags for search filtering
     resolved_message, channel_tags = resolve_channel_references(
         message=user_message.message,
         client=client,
@@ -297,7 +320,6 @@ def handle_regular_answer(
     slack_context_str = build_slack_context_str(history_messages, channel_name)
 
     if not message_ts_to_respond_to and not is_slash_command:
-        # if the message is not "/onyx" command, then it should have a message ts to respond to
         raise RuntimeError(
             "No message timestamp to respond to in `handle_message`. This should never happen."
         )
@@ -332,8 +354,6 @@ def handle_regular_answer(
 
         return answer
 
-    # Same budgets as the chat route, charged to the principal that records
-    # this answer's usage.
     try:
         check_token_rate_limits(usage_user)
     except OnyxError as e:
@@ -379,18 +399,7 @@ def handle_regular_answer(
 
         # Prefer retrieval when this persona has usable search. Evidence and
         # citation safeguards still apply when the model chooses to search.
-        preferred_search_tool_id = next(
-            (
-                tool.id
-                for tool in persona.tools
-                if tool.in_code_tool_id == SEARCH_TOOL_ID and tool.enabled
-            ),
-            None,
-        )
-        if preferred_search_tool_id is not None and not SearchTool.is_available(
-            db_session
-        ):
-            preferred_search_tool_id = None
+        preferred_search_tool_id = usable_search_tool_id(setup)
 
         new_message_request = SendMessageRequest(
             message=user_message.message,
@@ -440,8 +449,6 @@ def handle_regular_answer(
             "Unable to process message - did not successfully answer in %s attempts",
             num_retries,
         )
-        # Optionally, respond in thread with the error message, Used primarily
-        # for debugging purposes
         if should_respond_with_error_msgs:
             respond_in_thread_or_channel(
                 client=client,
@@ -463,7 +470,6 @@ def handle_regular_answer(
 
         return True
 
-    # Got an answer at this point, can remove reaction and give results
     if not is_slash_command:  # Slash commands don't have reactions
         update_emote_react(
             emoji=ONYX_BOT_REACT_EMOJI,
@@ -493,8 +499,6 @@ def handle_regular_answer(
         logger.error(
             "Unable to find citations to answer: '%s' - not answering!", answer.answer
         )
-        # Optionally, respond in thread with the error message
-        # Used primarily for debugging purposes
         if should_respond_with_error_msgs:
             respond_in_thread_or_channel(
                 client=client,

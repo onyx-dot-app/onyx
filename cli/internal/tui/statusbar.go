@@ -7,7 +7,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
 )
 
-// statusBar manages the footer status display.
 type statusBar struct {
 	agentName string
 	modelName string
@@ -56,7 +55,6 @@ func (s statusBar) view() string {
 	}
 	rightRendered := statusBarStyle.Render(right)
 
-	// Fill space between left and right
 	gap := s.width - lipgloss.Width(left) - lipgloss.Width(rightRendered)
 	if gap < 1 {
 		gap = 1

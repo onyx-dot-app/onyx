@@ -1,11 +1,11 @@
 "use client";
 
+import type { CostOverride } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import type { ScopedMutator } from "swr";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
-  CostOverride,
   CostOverrideCreate,
   CostOverrideUpdate,
 } from "@/lib/languageModels/types";

@@ -16,5 +16,4 @@ class DriveQuotaApi(str, Enum):
 DRIVE_LIST_UNITS = 100
 DRIVE_READ_UNITS = 5
 DRIVE_CONTENT_UNITS = 200
-# The Docs API counts read requests.
 DOCS_READ_UNITS = 1

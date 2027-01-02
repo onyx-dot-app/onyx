@@ -1,11 +1,19 @@
-// ─── Cursor Utilities ───────────────────────────────────────────────────────
-
 export function setCursorToEnd(element: HTMLElement): void {
   const selection = window.getSelection();
   if (!selection) return;
   const range = document.createRange();
   range.selectNodeContents(element);
   range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+export function setCursorToStart(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
 }
@@ -30,8 +38,25 @@ export function setCursorBeforeNode(node: Node): void {
   selection.addRange(range);
 }
 
+/** Whether the selection holds exactly `node`, as `Range.selectNode` sets it. */
+export function selectionIsNode(
+  selection: Selection | null,
+  node: Node
+): boolean {
+  if (!selection || selection.rangeCount === 0 || !node.parentNode) {
+    return false;
+  }
+  const own = document.createRange();
+  own.selectNode(node);
+  const range = selection.getRangeAt(0);
+  return (
+    range.compareBoundaryPoints(Range.START_TO_START, own) === 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, own) === 0
+  );
+}
+
 // Stands in for an atomic tile, so a tile's text never reads as typed text.
-const TILE_PLACEHOLDER = "\uFFFC";
+export const TILE_PLACEHOLDER = "\uFFFC";
 
 /** Text split at the caret: `before` ends at the caret, `after` starts there. */
 export interface CaretText {
@@ -76,7 +101,49 @@ export function getTextAroundCursor(element: HTMLElement): CaretText | null {
   };
 }
 
-// ─── Text Insertion ─────────────────────────────────────────────────────────
+/**
+ * Whether a collapsed caret in `element` sits on its first line (`"top"`) or
+ * its last (`"bottom"`), where ArrowUp or ArrowDown would leave the text. A
+ * line break before (or after) the caret rules it out; on one logical line,
+ * the caret's box against the text's first (or last) box tells a wrapped
+ * line apart.
+ */
+export function caretOnEdgeLine(
+  element: HTMLElement,
+  edge: "top" | "bottom"
+): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) {
+    return false;
+  }
+  const caret = selection.getRangeAt(0);
+  if (!element.contains(caret.startContainer)) return false;
+  const side = document.createRange();
+  side.selectNodeContents(element);
+  if (edge === "top") side.setEnd(caret.startContainer, caret.startOffset);
+  else side.setStart(caret.startContainer, caret.startOffset);
+  const container = document.createElement("div");
+  container.appendChild(side.cloneContents());
+  container
+    .querySelectorAll("[data-rich-tile]")
+    .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
+  let rest = getTextContent(container);
+  // The line break that ends the text ends the last line: it holds the
+  // height of an empty last line, and no line follows it.
+  if (edge === "bottom") rest = rest.replace(/\n$/, "");
+  if (rest.includes("\n")) return false;
+
+  const caretBox = caret.getBoundingClientRect();
+  if (caretBox.height === 0) return true;
+  const whole = document.createRange();
+  whole.selectNodeContents(element);
+  const boxes = whole.getClientRects();
+  if (boxes.length === 0) return true;
+  const half = caretBox.height / 2;
+  return edge === "top"
+    ? caretBox.top - boxes[0]!.top < half
+    : boxes[boxes.length - 1]!.bottom - caretBox.bottom < half;
+}
 
 export function insertTextAtCursor(element: HTMLElement, text: string): string {
   const selection = window.getSelection();
@@ -110,6 +177,20 @@ export function insertTextAtCursor(element: HTMLElement, text: string): string {
   return getTextContent(element);
 }
 
+/** Scrolls `element`, the scroll container of an input, so that the caret
+ * is in view after a programmatic edit. */
+export function scrollCaretIntoView(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer)) return;
+  const caret = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  if (caret.height === 0) return;
+  const box = element.getBoundingClientRect();
+  if (caret.bottom > box.bottom) element.scrollTop += caret.bottom - box.bottom;
+  else if (caret.top < box.top) element.scrollTop -= box.top - caret.top;
+}
+
 export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) {
@@ -133,8 +214,6 @@ export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
   setCursorAfterNode(node);
   element.normalize();
 }
-
-// ─── Undo Snapshots ─────────────────────────────────────────────────────────
 
 /**
  * Serialized editor state for the app-level undo/redo history. Selection
@@ -163,7 +242,7 @@ function unitLength(node: Node): number {
   return sum;
 }
 
-function boundaryToFlatOffset(
+export function boundaryToFlatOffset(
   root: HTMLElement,
   container: Node,
   offset: number
@@ -174,7 +253,7 @@ function boundaryToFlatOffset(
   return unitLength(range.cloneContents());
 }
 
-function resolveFlatOffset(
+export function resolveFlatOffset(
   root: HTMLElement,
   target: number
 ): { node: Node; offset: number } {
@@ -238,6 +317,16 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
         "rich-input-tile-in-selection"
       );
     });
+  // React renders the content of a paste tile (`PasteTiles.tsx`). A snapshot
+  // keeps the empty host, and React fills it again after a restore.
+  clone
+    .querySelectorAll('[data-rich-tile][data-tile-type="paste"]')
+    .forEach((tile) => tile.replaceChildren());
+  // React renders an agent tile's avatar (`AgentTileAvatars`) in the same
+  // way; a restored copy would show twice.
+  clone
+    .querySelectorAll(".rich-input-tile-avatar")
+    .forEach((avatar) => avatar.remove());
   return { html: clone.innerHTML, selStart, selEnd };
 }
 
@@ -296,9 +385,7 @@ export function pushBoundedSnapshot(
   }
 }
 
-// ─── Text Content Extraction ────────────────────────────────────────────────
-
-const BLOCK_TAGS = new Set([
+export const BLOCK_TAGS = new Set([
   "DIV",
   "P",
   "BLOCKQUOTE",
@@ -353,6 +440,37 @@ export function getTextContent(element: HTMLElement): string {
   return readContent(element).text;
 }
 
+/** The selected text inside `root`, where each wholly selected rich tile
+ * reads as its `data-text` and a partly selected one as its selected
+ * characters. Null when the selection is not inside `root` or holds no whole
+ * tile, so the browser copies it as usual. */
+export function selectedTileText(root: HTMLElement): string | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed)
+    return null;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  const tiles = Array.from(root.querySelectorAll("[data-rich-tile]")).filter(
+    (tile) => range.intersectsNode(tile)
+  );
+  if (!tiles.length) return null;
+  const selected = document.createElement("div");
+  selected.appendChild(range.cloneContents());
+  // The clone holds one copy of each tile the range touches, in order.
+  const clones = selected.querySelectorAll("[data-rich-tile]");
+  const tileRange = document.createRange();
+  tiles.forEach((tile, i) => {
+    tileRange.selectNodeContents(tile);
+    const whole =
+      range.compareBoundaryPoints(Range.START_TO_START, tileRange) <= 0 &&
+      range.compareBoundaryPoints(Range.END_TO_END, tileRange) >= 0;
+    const clone = clones[i];
+    if (!whole && clone) clone.replaceWith(clone.textContent ?? "");
+  });
+  if (!selected.querySelector("[data-rich-tile]")) return null;
+  return getTextContent(selected);
+}
+
 /**
  * Remove the stray leading `<br>` Chrome inserts when the last char before a
  * leading inline tile is deleted. Scoped to a `<br>` immediately followed by a
@@ -373,8 +491,6 @@ export function stripLeadingBr(el: HTMLElement): boolean {
   return false;
 }
 
-// ─── Token Deletion (rich-tile insertion) ───────────────────────────────────
-
 /**
  * Delete `token` around the collapsed cursor: `token.before` ends at the caret
  * and `token.after` starts there. Verifies that the characters to remove equal
@@ -394,7 +510,6 @@ export function deleteTokenAtCursor(
   const { startContainer, startOffset } = range;
   const start = startOffset - token.before.length;
 
-  // Fast path: the token lives entirely within the caret's text node.
   if (
     startContainer.nodeType === Node.TEXT_NODE &&
     start >= 0 &&

@@ -1,5 +1,5 @@
 /**
- * Page Object Model for the Security & Hardening admin page (/admin/security).
+ * Page Object Model for the Security & Hardening admin page (/admin/security-and-hardening).
  *
  * Encapsulates the toggle rows (each rendered as an Opal <Switch> inside an
  * InputHorizontal <label>) and the save request so specs stay declarative and
@@ -23,8 +23,6 @@ export type QueryHistoryLabel = (typeof QUERY_HISTORY_LABELS)[number];
 export class AdminSecurityPage {
   readonly page: Page;
 
-  // A stable, always-present, tenant-editable toggle — used as the subject for
-  // round-trip persistence checks (visible in both single- and multi-tenant).
   static readonly SESSION_EXPIRY_TOGGLE =
     "Sync Session Expiry with Identity Provider";
 
@@ -32,13 +30,9 @@ export class AdminSecurityPage {
     this.page = page;
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   /** Navigate to the page and wait for it to finish loading. */
   async goto(): Promise<void> {
-    await this.page.goto("/admin/security");
+    await this.page.goto("/admin/security-and-hardening");
     await this.waitForLoaded();
   }
 
@@ -54,10 +48,6 @@ export class AdminSecurityPage {
       this.page.getByText(AdminSecurityPage.SESSION_EXPIRY_TOGGLE)
     ).toBeVisible({ timeout: 10000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Toggle rows
-  // ---------------------------------------------------------------------------
 
   /** The <Switch> control for the toggle row with the given title. */
   toggle(title: string): Locator {
@@ -92,6 +82,29 @@ export class AdminSecurityPage {
     );
   }
 
+  static readonly AUDIT_SECTION_TITLE = "Audit Logs and SIEM";
+  static readonly AUDIT_DOCS_PATH = "/admins/auditing/audit_logs";
+  static readonly SEARCHES_TOGGLE = "Searches";
+
+  get auditSectionTitle(): Locator {
+    return this.page.getByText(AdminSecurityPage.AUDIT_SECTION_TITLE, {
+      exact: true,
+    });
+  }
+
+  get auditDocsLink(): Locator {
+    return this.page.getByRole("link", { name: "Set up SIEM forwarding" });
+  }
+
+  get auditStatusTitle(): Locator {
+    return this.page.getByText("Audit Stream Status", { exact: true });
+  }
+
+  /** The 24-hour summary text of one row of the audit stream status card. */
+  auditStatusSummary(): Locator {
+    return this.page.getByText(/in the last 24 hours\. Last event/);
+  }
+
   // ---------------------------------------------------------------------------
   // Chat retention ("Keep Chat History")
   // ---------------------------------------------------------------------------
@@ -116,14 +129,6 @@ export class AdminSecurityPage {
       .locator(".opal-input")
       .getByRole("button")
       .first();
-  }
-
-  /** Second icon button in the custom input reopens the preset dropdown. */
-  get retentionMoreButton(): Locator {
-    return this.retentionField()
-      .locator(".opal-input")
-      .getByRole("button")
-      .nth(1);
   }
 
   get reduceRetentionModal(): Locator {
@@ -198,10 +203,6 @@ export class AdminSecurityPage {
     await this.selectRetentionPreset("Forever");
     expect((await saved).ok()).toBeTruthy();
   }
-
-  // ---------------------------------------------------------------------------
-  // Query History Visibility
-  // ---------------------------------------------------------------------------
 
   /** The "Query History Visibility" row on the Admin Controls card. */
   queryHistoryField(): Locator {

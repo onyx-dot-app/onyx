@@ -2,31 +2,28 @@
 
 import { useMemo } from "react";
 import type { CodePanelLine } from "@opal/components";
-import { useCodeHighlighter } from "@/app/craft/hooks/useCodeHighlighter";
+import { useHighlightedLines } from "@/lib/codeHighlight/hooks";
 
-/**
- * Code as numbered `CodePanel` lines, each highlighted on its own once the
- * highlighter loads (plain text until then, or without a language).
- */
+/** Numbered rows for tool panels and file views. */
 export function useCodeLines(
   code: string,
   language: string | undefined
 ): CodePanelLine[] {
-  const highlight = useCodeHighlighter(!!code && !!language);
+  const html = useHighlightedLines(code, language)?.lines;
   return useMemo(
     () =>
       code.split("\n").map((line, index) => {
-        const html = highlight ? highlight(line, language) : null;
+        const lineHtml = html?.[index];
         return {
           number: index + 1,
           content:
-            html !== null ? (
-              <span dangerouslySetInnerHTML={{ __html: html || " " }} />
+            lineHtml !== undefined ? (
+              <span dangerouslySetInnerHTML={{ __html: lineHtml || " " }} />
             ) : (
               line
             ),
         };
       }),
-    [code, language, highlight]
+    [code, html]
   );
 }

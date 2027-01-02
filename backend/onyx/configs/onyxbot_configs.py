@@ -1,16 +1,14 @@
 import os
 
-#####
-# Onyx Slack Bot Configs
-#####
 ONYX_BOT_NUM_RETRIES = int(os.environ.get("ONYX_BOT_NUM_RETRIES", "5"))
-# Number of docs to display in "Reference Documents"
 ONYX_BOT_NUM_DOCS_TO_DISPLAY = int(os.environ.get("ONYX_BOT_NUM_DOCS_TO_DISPLAY", "5"))
-# If the LLM fails to answer, Onyx can still show the "Reference Documents"
 ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER = os.environ.get(
     "ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER", ""
 ).lower() not in ["false", ""]
-# When Onyx is considering a message, what emoji does it react with
+# Off: the bot answers each tagged question once, as before. On: each Slack
+# thread is one chat session, the bot answers replies without a tag, asks for
+# approvals and reads attached files. To be removed once the new bot ships.
+SLACKBOT_V2_ENABLED = os.environ.get("SLACKBOT_V2_ENABLED", "").lower() == "true"
 ONYX_BOT_REACT_EMOJI = os.environ.get("ONYX_BOT_REACT_EMOJI") or "eyes"
 # When User needs more help, what should the emoji be
 ONYX_BOT_FOLLOWUP_EMOJI = os.environ.get("ONYX_BOT_FOLLOWUP_EMOJI") or "sos"
@@ -28,8 +26,6 @@ ONYX_BOT_FEEDBACK_VISIBILITY = (
 NOTIFY_SLACKBOT_NO_ANSWER = (
     os.environ.get("NOTIFY_SLACKBOT_NO_ANSWER", "").lower() == "true"
 )
-# Mostly for debugging purposes but it's for explaining what went wrong
-# if OnyxBot couldn't find an answer
 ONYX_BOT_DISPLAY_ERROR_MSGS = os.environ.get(
     "ONYX_BOT_DISPLAY_ERROR_MSGS", ""
 ).lower() not in [
@@ -37,9 +33,7 @@ ONYX_BOT_DISPLAY_ERROR_MSGS = os.environ.get(
     "",
 ]
 
-# Maximum Questions Per Minute, Default Uncapped
 ONYX_BOT_MAX_QPM = int(os.environ.get("ONYX_BOT_MAX_QPM") or 0) or None
-# Maximum time to wait when a question is queued
 ONYX_BOT_MAX_WAIT_TIME = int(os.environ.get("ONYX_BOT_MAX_WAIT_TIME") or 180)
 
 # Time (in minutes) after which a Slack message is sent to the user to remind him to give feedback.

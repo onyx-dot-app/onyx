@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
@@ -12,13 +12,11 @@ import type {
   DropdownView,
 } from "@opal/components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const ITEMS: DropdownItem[] = [
@@ -166,8 +164,6 @@ describe("Dropdown picker", () => {
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual(["Apple"]);
 
-    // Banana is disabled: the next stop is the folded Citrus title, which
-    // is a button, not an option.
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual([]);
     expect(screen.getByRole("button", { name: /Citrus/ })).toHaveAttribute(
@@ -222,7 +218,6 @@ describe("Dropdown picker", () => {
       await user.keyboard("{Escape}");
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       expect(dialogEscape).not.toHaveBeenCalled();
-      // Closed, the key is the dialog's.
       await user.keyboard("{Escape}");
       expect(dialogEscape).toHaveBeenCalledTimes(1);
     } finally {
@@ -250,7 +245,6 @@ describe("Dropdown picker", () => {
     await user.keyboard("{ArrowDown}{ArrowRight}");
     expect(onSecondary).toHaveBeenCalledTimes(1);
 
-    // Text behind the caret: ArrowRight is the caret's.
     await user.type(field, "ab");
     (field as HTMLInputElement).setSelectionRange(1, 1);
     await user.keyboard("{ArrowRight}");
@@ -272,7 +266,6 @@ describe("Dropdown picker", () => {
     render(<Harness onSelect={onSelect} />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.click(trigger);
-    // Apple, past disabled Banana to the Citrus title, unfold, Lemon, Lime.
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}{ArrowDown}{ArrowDown}");
     expect(highlighted()).toEqual(["Lime"]);
 
@@ -370,7 +363,6 @@ function ButtonPickerHarness() {
   return (
     <Dropdown>
       <Dropdown.Trigger asChild>
-        {/* A combobox takes no name from its content. */}
         <button type="button" aria-label="Fruit">
           Fruit
         </button>
@@ -420,13 +412,74 @@ describe("Dropdown triggers", () => {
     await user.click(left);
     expect(left).toHaveAttribute("aria-expanded", "true");
 
-    // Inside, not outside: the second trigger closes the open list.
     await user.click(right);
     expect(right).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("listbox")).toBeNull();
 
     await user.click(right);
     expect(right).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+interface ReopenHarnessProps {
+  /** The selected rows in the first commit of each open. */
+  onOpenCommit: (selected: string[]) => void;
+}
+
+/** A picker that reads its rows in the commit that opens it. A parent's
+ * layout effect runs after the list's own, but before the re-render that the
+ * list's layout effect schedules. */
+function ReopenHarness({ onOpenCommit }: ReopenHarnessProps) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState("apple");
+  useLayoutEffect(() => {
+    if (!open) return;
+    onOpenCommit(
+      screen
+        .queryAllByRole("option")
+        .filter((option) => option.getAttribute("aria-selected") === "true")
+        .map((option) => option.textContent ?? "")
+    );
+  }, [open, onOpenCommit]);
+  return (
+    <Dropdown open={open} onOpenChange={setOpen}>
+      <Dropdown.Trigger asChild>
+        <button type="button" aria-label="Fruit">
+          Fruit
+        </button>
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        items={[
+          { kind: "option", value: "apple", title: "Apple" },
+          { kind: "option", value: "pear", title: "Pear" },
+        ]}
+        label="Fruit"
+        value={picked}
+        onSelect={(option) => setPicked(option.value)}
+      />
+    </Dropdown>
+  );
+}
+
+describe("Dropdown reopen", () => {
+  test("the first render of a reopened list shows the new selection", async () => {
+    const user = setupUser();
+    const onOpenCommit = jest.fn();
+    render(<ReopenHarness onOpenCommit={onOpenCommit} />);
+    const trigger = screen.getByRole("button", { name: "Fruit" });
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: /Pear/ }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    onOpenCommit.mockClear();
+    await user.click(trigger);
+    // The snapshot kept for the close animation must not show on the next
+    // open: it holds the selection from before the pick.
+    expect(onOpenCommit).toHaveBeenCalledTimes(1);
+    expect(onOpenCommit).toHaveBeenCalledWith([
+      expect.stringContaining("Pear"),
+    ]);
   });
 });
 
@@ -458,7 +511,6 @@ describe("Dropdown groups", () => {
     const user = setupUser();
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
-    // Apple, then (Banana is disabled) the folded Citrus title.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("aria-expanded", "false");
@@ -477,7 +529,6 @@ describe("Dropdown groups", () => {
     render(<Harness />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.type(trigger, "lem");
-    // The Citrus title (open while searching) stays a plain stop.
     await user.keyboard("{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("data-interaction", "hover");
@@ -585,10 +636,6 @@ describe("Dropdown menu", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Views
-// ---------------------------------------------------------------------------
-
 interface ViewsHarnessProps {
   onRun: (id: string) => void;
   /** The Apps row pushes only when this is set, else it runs `auth`. */
@@ -671,8 +718,6 @@ function ViewsHarness({
       onSelect: () => onRun("rename"),
     },
     {
-      // A row that leads to a page is the caller's: it pushes on Enter and
-      // on ArrowRight, and renders its own chevron.
       kind: "custom",
       id: "skills",
       keywords: ["Skills"],
@@ -732,7 +777,6 @@ describe("Dropdown views", () => {
     render(<ViewsHarness onRun={jest.fn()} />);
     const trigger = screen.getByRole("button", { name: "Actions" });
     await user.click(trigger);
-    // Rename, then Skills.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
 
@@ -744,7 +788,6 @@ describe("Dropdown views", () => {
     ).toHaveFocus();
 
     await user.keyboard("{Escape}");
-    // Back at the root, on the row that led in, with focus on the trigger.
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -915,7 +958,6 @@ describe("scrollWithinList", () => {
   test("center puts the row in the middle of the view", () => {
     const { scroller, row } = listGeometry({ rowTop: 260 });
     scrollWithinList(row, "center");
-    // Content top 210, centred in 200px: 210 - (200 - 40) / 2.
     expect(scroller.scrollTop).toBe(130);
   });
 
@@ -926,17 +968,14 @@ describe("scrollWithinList", () => {
   });
 
   test("nearest keeps a row's scroll margin clear of the bottom edge", () => {
-    // Fully in view, but its margin reaches under the bottom fade.
     const { scroller, row } = listGeometry({ rowTop: 250, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 200: 200 + 40 + 12 - 200.
     expect(scroller.scrollTop).toBe(52);
   });
 
   test("nearest keeps a row's scroll margin clear of the top edge", () => {
     const { scroller, row } = listGeometry({ rowTop: 90, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 40: 40 - 12.
     expect(scroller.scrollTop).toBe(28);
   });
 });
@@ -950,7 +989,6 @@ describe("Dropdown scrolling", () => {
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}");
-    // scrollIntoView scrolls every ancestor of the portal, the page too.
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 });
@@ -977,4 +1015,236 @@ test("secondary row sizing is opt-in and preserves the default typography", () =
     </Dropdown>
   );
   expect(screen.getByText("Files")).toHaveClass("font-secondary-body");
+});
+
+describe("Dropdown custom rows and view maxHeight", () => {
+  test("custom row selected opens its foldable group and sets aria-selected", async () => {
+    const user = setupUser();
+    const items: DropdownItem[] = [
+      {
+        kind: "group",
+        id: "first",
+        title: "First",
+        foldable: true,
+        items: [
+          {
+            kind: "custom",
+            id: "a",
+            render: ({ props }) => <div {...props}>Alpha</div>,
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "second",
+        title: "Second",
+        foldable: true,
+        items: [
+          {
+            kind: "custom",
+            id: "b",
+            selected: true,
+            render: ({ props }) => <div {...props}>Beta</div>,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Pick</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Items"
+          items={items}
+          value="b"
+          onSelect={() => {}}
+        />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(screen.queryByRole("option", { name: "Alpha" })).toBeNull();
+    const beta = screen.getByRole("option", { name: "Beta" });
+    expect(beta).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("view maxHeight overrides list maxHeight and preserves folds across push/pop", async () => {
+    const user = setupUser();
+    const items: DropdownMenuItem[] = [
+      {
+        kind: "group",
+        id: "g1",
+        title: "Group 1",
+        foldable: true,
+        items: [
+          {
+            kind: "action",
+            id: "open-detail",
+            title: "Open detail",
+            onSelect: (views) =>
+              views.push({
+                key: "detail",
+                maxHeight: "none",
+                items: [
+                  {
+                    kind: "action",
+                    id: "back",
+                    title: "Back",
+                    onSelect: (v) => v.pop(),
+                  },
+                ],
+              }),
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "g2",
+        title: "Group 2",
+        foldable: true,
+        items: [{ kind: "action", id: "second", title: "Second item" }],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Menu</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data label="Menu" items={items} maxHeight="20rem" />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const scroller = () =>
+      document.querySelector<HTMLElement>(".opal-dropdown-scroll");
+
+    expect(scroller()?.style.maxHeight).toBe("20rem");
+
+    // Expand both groups, then push detail view from Group 1.
+    await user.click(screen.getByText("Group 1"));
+    await user.click(screen.getByText("Group 2"));
+    expect(
+      screen.getByRole("menuitem", { name: "Second item" })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Open detail" }));
+    expect(scroller()?.style.maxHeight).toBe("none");
+
+    await user.click(screen.getByRole("menuitem", { name: "Back" }));
+    expect(scroller()?.style.maxHeight).toBe("20rem");
+    expect(
+      screen.getByRole("menuitem", { name: "Second item" })
+    ).toBeInTheDocument();
+  });
+
+  test("a search keeps the root view's folds across a push and pop", async () => {
+    const user = setupUser();
+    const items: DropdownMenuItem[] = [
+      {
+        kind: "group",
+        id: "g1",
+        title: "Group 1",
+        foldable: true,
+        items: [
+          {
+            kind: "action",
+            id: "open-detail",
+            title: "Open detail",
+            onSelect: (views) =>
+              views.push({
+                key: "detail",
+                items: [
+                  {
+                    kind: "action",
+                    id: "back",
+                    title: "Back",
+                    onSelect: (v) => v.pop(),
+                  },
+                ],
+              }),
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "g2",
+        title: "Group 2",
+        foldable: true,
+        items: [{ kind: "action", id: "second", title: "Second item" }],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Menu</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Menu"
+          items={items}
+          search={{ placeholder: "Search menu" }}
+        />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search menu" }),
+      "i"
+    );
+    await user.click(screen.getByText("Group 2"));
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    await user.click(screen.getByRole("menuitem", { name: "Open detail" }));
+    await user.click(screen.getByRole("menuitem", { name: "Back" }));
+    expect(screen.getByRole("menuitem", { name: "Open detail" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    // A new search starts the groups afresh: open, to show their matches.
+    const search = screen.getByRole("searchbox", { name: "Search menu" });
+    await user.clear(search);
+    await user.type(search, "s");
+    expect(screen.getByRole("menuitem", { name: "Second item" })).toBeVisible();
+  });
+
+  test("a close by the parent returns focus from the search field to the trigger", async () => {
+    const user = setupUser();
+    function Controlled() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Dropdown open={open} onOpenChange={setOpen}>
+          <Dropdown.Trigger asChild>
+            <Button>Pick</Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label="Items"
+            items={[
+              {
+                kind: "custom",
+                id: "a",
+                keepOpen: true,
+                onActivate: () => setOpen(false),
+                render: ({ props }) => <div {...props}>Alpha</div>,
+              },
+            ]}
+            values={new Set<string>()}
+            closeOnSelect={false}
+            onSelect={() => {}}
+            search={{ placeholder: "Search items" }}
+          />
+        </Dropdown>
+      );
+    }
+    render(<Controlled />);
+
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(
+      screen.getByRole("searchbox", { name: "Search items" })
+    ).toHaveFocus();
+    await user.click(screen.getByRole("option", { name: "Alpha" }));
+    expect(screen.getByRole("button", { name: "Pick" })).toHaveFocus();
+  });
 });

@@ -71,10 +71,6 @@ import GroupPermissionsSection from "./GroupPermissionsSection";
 import GroupSpendingLimitsSection from "./GroupSpendingLimitsSection";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 interface EditGroupPageProps {
   groupId: number;
 }
@@ -129,7 +125,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const showIncognitoField =
     securitySettings?.incognito_availability === "groups";
 
-  // Form state
   const [groupName, setGroupName] = useState("");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -149,7 +144,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const initialAgentIdsRef = useRef<number[]>([]);
   const initialDocSetIdsRef = useRef<number[]>([]);
 
-  // Users + service accounts (curator-accessible — see hook docs).
   const {
     rows: allRows,
     isLoading: candidatesLoading,
@@ -157,11 +151,9 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   } = useGroupMemberCandidates();
 
   const isLoading = groupLoading || candidatesLoading || permissionsLoading;
-  // A missing or hidden group renders the not-found state, not a load error.
   const error =
     (isNotFoundError(groupError) ? undefined : groupError) ?? candidatesError;
 
-  // Pre-populate form when group data loads
   useEffect(() => {
     if (group && !initialized) {
       setGroupName(group.name);
@@ -229,7 +221,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     [persistedMemberIds]
   );
 
-  // Hits its endpoint immediately (member add/remove defers to Save), then revalidates.
   const handleToggleManager = useCallback(
     async (userId: string, makeManager: boolean) => {
       setPendingManagerIds((prev) => new Set(prev).add(userId));
@@ -435,23 +426,19 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      // Rename if name changed
       if (canManage && group && trimmed !== group.name) {
         await renameGroup(group.id, trimmed);
       }
 
-      // Update members and cc_pairs
       await updateGroup(groupId, selectedUserIds, selectedCcPairIds);
 
       if (canManage) {
-        // Update agent sharing (add/remove this group from changed agents)
         await updateAgentGroupSharing(
           groupId,
           initialAgentIdsRef.current,
           selectedAgentIds
         );
 
-        // Update document set sharing (add/remove this group from changed doc sets)
         await updateDocSetGroupSharing(
           groupId,
           initialDocSetIdsRef.current,
@@ -577,7 +564,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
                 />
               )}
 
-              {/* Group Name */}
               <Section
                 gap={2}
                 height="auto"
@@ -599,7 +585,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
 
               <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-              {/* Members table */}
               <Section
                 gap={3}
                 height="auto"

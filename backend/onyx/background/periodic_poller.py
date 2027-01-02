@@ -12,6 +12,7 @@ that runs from the API server process.  Two responsibilities:
    lock deduplication across multiple API server instances.
 """
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
@@ -25,11 +26,6 @@ logger = setup_logger()
 RECOVERY_INTERVAL_SECONDS = 30
 PERIODIC_TASK_LOCK_BASE = 20_000
 PERIODIC_TASK_KV_PREFIX = "periodic_poller:last_claimed:"
-
-
-# ------------------------------------------------------------------
-# Periodic task definitions
-# ------------------------------------------------------------------
 
 
 _NEVER_RAN: float = -1e18
@@ -51,13 +47,11 @@ def _run_auto_llm_update() -> None:
     if not AUTO_LLM_CONFIG_URL:
         return
 
-    from onyx.db.engine.sql_engine import get_session_with_current_tenant
     from onyx.llm.well_known_providers.auto_update_service import (
         sync_auto_update_providers,
     )
 
-    with get_session_with_current_tenant() as db_session:
-        sync_auto_update_providers(db_session)
+    sync_auto_update_providers()
 
 
 def _run_cache_cleanup() -> None:
@@ -129,6 +123,40 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+def _run_hosted_page_retention() -> None:
+    from onyx.background.celery.tasks.hosted_pages.tasks import (
+        check_for_unused_hosted_pages,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    check_for_unused_hosted_pages.run(tenant_id=get_current_tenant_id())
+
+
+# The thread of the day's dreams, so the next start waits for it to end.
+_DREAMING_THREADS: list[threading.Thread] = []
+
+
+def _run_memory_dreaming() -> None:
+    """Start the day's dreams on their own thread: they make one model call
+    for each user, and the recovery loop must keep running meanwhile."""
+    from onyx.background.celery.tasks.memory_dreaming.tasks import (
+        run_memory_dreaming_inline,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    if any(thread.is_alive() for thread in _DREAMING_THREADS):
+        return
+    _DREAMING_THREADS.clear()
+    thread = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(run_memory_dreaming_inline, get_current_tenant_id()),
+        name="memory-dreaming",
+        daemon=True,
+    )
+    _DREAMING_THREADS.append(thread)
+    thread.start()
+
+
 def _run_fleet_telemetry() -> None:
     from onyx.utils.fleet_telemetry_collector import collect_snapshots
     from shared_configs.contextvars import get_current_tenant_id
@@ -138,6 +166,10 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
+_HOSTED_PAGE_RETENTION_INTERVAL_SECONDS = 3600
+# Hourly, as on Celery: a cache key lets one run a day dream, and a run that
+# failed to pick its users releases the key so the next hour retries.
+_MEMORY_DREAMING_INTERVAL_SECONDS = 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
@@ -201,6 +233,22 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             run_fn=_run_oauth_provider_cleanup,
         )
     )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="hosted-page-retention",
+            interval_seconds=_HOSTED_PAGE_RETENTION_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 7,
+            run_fn=_run_hosted_page_retention,
+        )
+    )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="memory-dreaming",
+            interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 6,
+            run_fn=_run_memory_dreaming,
+        )
+    )
     if not DISABLE_TELEMETRY:
         tasks.append(
             _PeriodicTaskDef(
@@ -211,11 +259,6 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             )
         )
     return tasks
-
-
-# ------------------------------------------------------------------
-# Periodic task runner with advisory-lock-guarded claim
-# ------------------------------------------------------------------
 
 
 def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
@@ -230,7 +273,7 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
     from sqlalchemy import text
 
     from onyx.db.engine.sql_engine import get_session_with_current_tenant
-    from onyx.db.kv_store import add_kv_store_row__no_commit, fetch_kv_store_row
+    from onyx.db.kv_store import fetch_kv_store_row, upsert_kv_store_row__no_commit
 
     kv_key = PERIODIC_TASK_KV_PREFIX + task_def.name
 
@@ -250,11 +293,9 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
             if elapsed < task_def.interval_seconds:
                 return False
 
-        now_ts = datetime.now(timezone.utc).isoformat()
-        if row:
-            row.value = now_ts
-        else:
-            add_kv_store_row__no_commit(db_session, kv_key, now_ts)
+        upsert_kv_store_row__no_commit(
+            db_session, kv_key, datetime.now(timezone.utc).isoformat()
+        )
         db_session.commit()
 
     return True
@@ -278,11 +319,6 @@ def _try_run_periodic_task(task_def: _PeriodicTaskDef) -> None:
         )
 
 
-# ------------------------------------------------------------------
-# Recovery / drain loop runner
-# ------------------------------------------------------------------
-
-
 def _run_drain_loops(tenant_id: str) -> None:
     from onyx.background.task_utils import (
         drain_delete_loop,
@@ -293,11 +329,6 @@ def _run_drain_loops(tenant_id: str) -> None:
     drain_processing_loop(tenant_id)
     drain_delete_loop(tenant_id)
     drain_project_sync_loop(tenant_id)
-
-
-# ------------------------------------------------------------------
-# Startup recovery (10g)
-# ------------------------------------------------------------------
 
 
 def recover_stuck_user_files(tenant_id: str) -> None:
@@ -311,10 +342,6 @@ def recover_stuck_user_files(tenant_id: str) -> None:
     except Exception:
         logger.exception("recover_stuck_user_files - Error during recovery")
 
-
-# ------------------------------------------------------------------
-# Daemon thread (10f)
-# ------------------------------------------------------------------
 
 _shutdown_event = threading.Event()
 _poller_thread: threading.Thread | None = None

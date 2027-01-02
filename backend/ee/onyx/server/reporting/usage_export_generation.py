@@ -48,11 +48,22 @@ def _normalize_period(
     return (period[0], period[1] + timedelta(days=1))
 
 
+class UsageReportJobEndedError(RuntimeError):
+    """The job of the report is no longer in progress: an admin cancelled it,
+    or the cleanup failed it. The report must not be published."""
+
+
+def _stop_if_job_ended(db_session: Session, task_id: str | None) -> None:
+    if task_id is not None and not is_task_started(db_session, task_id):
+        raise UsageReportJobEndedError("Usage report job has already ended")
+
+
 def generate_chat_messages_report(
     db_session: Session,
     file_store: FileStore,
     report_id: str,
     period: tuple[datetime, datetime],
+    task_id: str | None = None,
 ) -> str:
     file_name = f"{report_id}_chat_sessions"
 
@@ -75,6 +86,8 @@ def generate_chat_messages_report(
         for chat_message_skeleton_batch in get_all_empty_chat_message_entries(
             db_session, period
         ):
+            # The longest step of a report, so a cancel stops it between batches.
+            _stop_if_job_ended(db_session, task_id)
             for chat_message_skeleton in chat_message_skeleton_batch:
                 # assistant_name and user_email are user-supplied — sanitize
                 # to prevent CSV/formula injection against whoever opens the
@@ -284,11 +297,13 @@ def create_new_usage_report(
     intermediate_file_ids: list[str] = []
     try:
         messages_file_id = generate_chat_messages_report(
-            db_session, file_store, report_id, normalized_period
+            db_session, file_store, report_id, normalized_period, task_id
         )
         intermediate_file_ids.append(messages_file_id)
+        _stop_if_job_ended(db_session, task_id)
         users_file_id = generate_user_report(db_session, file_store, report_id)
         intermediate_file_ids.append(users_file_id)
+        _stop_if_job_ended(db_session, task_id)
 
         query_start, query_end = normalized_period
         # The CSV and PDF must use the same rows so their totals reconcile.
@@ -305,6 +320,7 @@ def create_new_usage_report(
         )
         intermediate_file_ids.append(system_usage_file_id)
 
+        _stop_if_job_ended(db_session, task_id)
         # A render failure must not cost the admin their CSV export.
         pdf_file_id: str | None = None
         try:
@@ -330,7 +346,6 @@ def create_new_usage_report(
 
         with tempfile.SpooledTemporaryFile(max_size=MAX_IN_MEMORY_SIZE) as zip_buffer:
             with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as zip_file:
-                # write messages
                 chat_messages_tmpfile = file_store.read_file(
                     messages_file_id, mode="b", use_tempfile=True
                 )
@@ -339,7 +354,6 @@ def create_new_usage_report(
                     chat_messages_tmpfile.read(),
                 )
 
-                # write users
                 users_tmpfile = file_store.read_file(
                     users_file_id, mode="b", use_tempfile=True
                 )
@@ -364,8 +378,7 @@ def create_new_usage_report(
             zip_buffer.seek(0)
 
             if task_id is not None:
-                if not is_task_started(db_session, task_id):
-                    raise RuntimeError("Usage report job has already ended")
+                _stop_if_job_ended(db_session, task_id)
                 # End the transaction, so the upload holds no lock.
                 db_session.commit()
 
@@ -385,7 +398,7 @@ def create_new_usage_report(
             ):
                 db_session.rollback()
                 file_store.delete_file(report_name, error_on_missing=False)
-                raise RuntimeError("Usage report job has already ended")
+                raise UsageReportJobEndedError("Usage report job has already ended")
     finally:
         for file_id in intermediate_file_ids:
             try:
@@ -398,7 +411,6 @@ def create_new_usage_report(
     # add report after zip file is written
     new_report = write_usage_report(db_session, report_name, user_id, period)
 
-    # get user email
     requestor_user = (
         fetch_user_by_id(db_session, new_report.requestor_user_id)
         if new_report.requestor_user_id
@@ -408,6 +420,7 @@ def create_new_usage_report(
 
     return UsageReportMetadata(
         report_name=new_report.report_name,
+        display_name=new_report.display_name,
         requestor=requestor_email,
         time_created=new_report.time_created,
         period_from=new_report.period_from,

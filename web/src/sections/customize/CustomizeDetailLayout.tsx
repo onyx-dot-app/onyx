@@ -1,174 +1,180 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button, Card, Tabs, Text } from "@opal/components";
-import { KeyValue, Section, SettingsLayouts } from "@opal/layouts";
-import { SvgArrowLeft } from "@opal/icons";
-import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
-import type { IconFunctionComponent, RichStr } from "@opal/types";
-
-interface BackLinkProps<T extends string> {
-  to: Route<T>;
-  label: string | RichStr;
-}
-
-export function BackLink<T extends string>({ to, label }: BackLinkProps<T>) {
-  const navigation = useNavigation();
-  return (
-    <Button
-      prominence="tertiary"
-      icon={SvgArrowLeft}
-      {...navigation.linkTo(to)}
-    >
-      {label}
-    </Button>
-  );
-}
-
-export interface DetailTab<T extends string> {
-  value: T;
-  label: string | RichStr;
-  content: ReactNode;
-  /** Keep the tab's state, such as unsaved edits, while another tab shows. */
-  keepMounted?: boolean;
-}
-
-interface CustomizeDetailLayoutProps<T extends string> {
-  back: ReactNode;
-  icon?: IconFunctionComponent;
-  title: string | RichStr;
-  description?: string | RichStr;
-  tags?: ReactNode;
-  actions?: ReactNode[];
-  loading: boolean;
-  error: string | false;
-  /** Null until the item has loaded. */
-  tabs: DetailTab<T>[] | null;
-  tab: T;
-  onTabChange: (tab: T) => void;
-  children?: ReactNode;
-}
-
-export default function CustomizeDetailLayout<T extends string>({
-  back,
-  icon,
-  title,
-  description,
-  tags,
-  actions,
-  loading,
-  error,
-  tabs,
-  tab,
-  onTabChange,
-  children,
-}: CustomizeDetailLayoutProps<T>) {
-  // A tab this user cannot see, for example from a shared link, shows the
-  // first tab.
-  const shown = tabs?.some((candidate) => candidate.value === tab)
-    ? tab
-    : tabs?.[0]?.value;
-  return (
-    <SettingsLayouts.Root width="lg" loading={loading} error={error}>
-      <SettingsLayouts.Header
-        icon={icon}
-        title={title}
-        description={description}
-        back={back}
-        actions={actions}
-        stackActionsOnMobile
-      >
-        {tags && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            height="auto"
-            gap={1}
-          >
-            {tags}
-          </Section>
-        )}
-      </SettingsLayouts.Header>
-      <SettingsLayouts.Body>
-        {tabs && (
-          <Tabs
-            value={shown}
-            variant="underline"
-            gap={6}
-            onValueChange={(value) => {
-              const next = tabs.find((candidate) => candidate.value === value);
-              if (next) onTabChange(next.value);
-            }}
-          >
-            <Tabs.List>
-              {tabs.map((candidate) => (
-                <Tabs.Trigger key={candidate.value} value={candidate.value}>
-                  {candidate.label}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-            {tabs.map((candidate) => (
-              <Tabs.Content
-                key={candidate.value}
-                value={candidate.value}
-                keepMounted={candidate.keepMounted}
-              >
-                {candidate.content}
-              </Tabs.Content>
-            ))}
-          </Tabs>
-        )}
-      </SettingsLayouts.Body>
-      {children}
-    </SettingsLayouts.Root>
-  );
-}
+import { useTranslations } from "next-intl";
+import { CopyButton, Text, Hoverable } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { isRichNodes } from "@opal/utils";
+import type { RichNodes, RichStr } from "@opal/types";
+import DetailSection, {
+  DetailColumns,
+  DetailSectionRow,
+} from "@/sections/customize/DetailSection";
 
 export interface DetailFact {
   label: string | RichStr;
-  value: string | RichStr;
+  value: string | RichStr | RichNodes;
   mono?: boolean;
+  oneLine?: boolean;
+  /** Text a small copy button copies, shown on hover of the row. */
+  copy?: { text: string; label: string };
+  /** The pencil at the end of the row, which opens where the fact changes. */
+  edit?: { label: string; onClick: () => void };
 }
 
-interface DetailOverviewProps {
-  descriptionLabel: string | RichStr;
-  description: string | RichStr;
-  facts: DetailFact[];
+interface FactsCardProps {
+  /** A false or null entry is a fact that does not apply. */
+  facts: (DetailFact | false | null)[];
   footer?: ReactNode;
 }
 
+/** The facts of an item in one card: each label above its value. */
+function FactsCard({ facts, footer }: FactsCardProps) {
+  const t = useTranslations("customize.detail");
+  return (
+    <DetailSection title={t("facts")}>
+      {facts
+        .filter((fact): fact is DetailFact => Boolean(fact))
+        .map((fact, index) => {
+          const font = fact.mono ? "main-ui-mono" : "main-ui-body";
+          // Code, such as @plugin:skill or a URL, reads left to right in a
+          // right-to-left language too.
+          const dir = fact.mono ? "ltr" : undefined;
+          const value =
+            fact.oneLine && !isRichNodes(fact.value) ? (
+              <Text
+                font={font}
+                color="text-04"
+                dir={dir}
+                maxLines={1}
+                overflowTooltip
+              >
+                {fact.value}
+              </Text>
+            ) : (
+              <Text font={font} color="text-04" dir={dir}>
+                {fact.value}
+              </Text>
+            );
+          return (
+            <DetailSectionRow key={index} label={fact.label} edit={fact.edit}>
+              {fact.copy ? (
+                <Hoverable.Root group={`fact-${index}`}>
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    alignItems="center"
+                    height="auto"
+                    gap={0.5}
+                  >
+                    {/* Takes the row's width: the value wraps by the
+                        column, not by its narrowest word. */}
+                    <Section
+                      alignItems="start"
+                      height="auto"
+                      grow={1}
+                      basis={0}
+                      className="min-w-0 [overflow-wrap:anywhere]"
+                    >
+                      {value}
+                    </Section>
+                    <Hoverable.Item
+                      group={`fact-${index}`}
+                      variant="appear-on-hover"
+                    >
+                      <CopyButton
+                        size="sm"
+                        aria-label={fact.copy.label}
+                        tooltip={fact.copy.label}
+                        getCopyText={() => fact.copy?.text ?? ""}
+                      />
+                    </Hoverable.Item>
+                  </Section>
+                </Hoverable.Root>
+              ) : (
+                <Section
+                  // A left-to-right value keeps to the start of the row: a
+                  // full-width one would align left in a right-to-left
+                  // language. It stays within the row, so a one-line value
+                  // is cut.
+                  alignItems={dir ? "start" : "stretch"}
+                  height="auto"
+                  className="min-w-0 [overflow-wrap:anywhere] [&>*]:max-w-full"
+                >
+                  {value}
+                </Section>
+              )}
+            </DetailSectionRow>
+          );
+        })}
+      {footer}
+    </DetailSection>
+  );
+}
+
+type DetailOverviewProps = {
+  facts: FactsCardProps["facts"];
+  footer?: ReactNode;
+} & (
+  | {
+      /** The text beside the facts, labeled "Description" unless `label`
+       * names it. An empty text shows that there is no description. Omit
+       * when the page header already shows the description. */
+      description?: {
+        text: string | null;
+        label?: string | RichStr;
+      };
+      /** Sections under the description, in its column. */
+      children?: ReactNode;
+      main?: never;
+    }
+  | {
+      /** The cards beside the facts, in place of the description, such as
+       * fields the user edits in place. */
+      main: ReactNode;
+      description?: never;
+      children?: never;
+    }
+);
+
 export function DetailOverview({
-  descriptionLabel,
   description,
+  main,
   facts,
   footer,
+  children,
 }: DetailOverviewProps) {
+  const t = useTranslations("customize.detail");
+  // No facts and no footer: no empty card beside the description.
+  const factsCard =
+    facts.length === 0 && footer === undefined ? null : (
+      <FactsCard facts={facts} footer={footer} />
+    );
+  if (main !== undefined)
+    return <DetailColumns main={main} facts={factsCard} />;
+  if (description === undefined) return factsCard;
+  const label = description.label ?? t("description");
   return (
-    <Section flexDirection="row" alignItems="start" height="auto" gap={6} wrap>
-      <Section gap={1} alignItems="stretch" height="auto" grow={3} basis={20}>
-        <Text as="p" font="secondary-body" color="text-03">
-          {descriptionLabel}
-        </Text>
-        <Text as="p" font="main-content-body" color="text-04">
-          {description}
-        </Text>
-      </Section>
-      <Section height="auto" alignItems="stretch" grow={1} basis={18}>
-        <Card padding={4}>
-          <Section gap={3} alignItems="stretch" height="auto">
-            {facts.map((fact, index) => (
-              <KeyValue
-                key={index}
-                label={fact.label}
-                value={fact.value}
-                mono={fact.mono}
-              />
-            ))}
-            {footer}
-          </Section>
-        </Card>
-      </Section>
-    </Section>
+    <DetailColumns
+      main={
+        <>
+          <DetailSection
+            title={typeof label === "string" ? label : t("description")}
+          >
+            <DetailSectionRow label={label}>
+              <Text
+                as="p"
+                font="main-ui-body"
+                color={description.text ? "text-04" : "text-03"}
+              >
+                {description.text || t("noDescription")}
+              </Text>
+            </DetailSectionRow>
+          </DetailSection>
+          {children}
+        </>
+      }
+      facts={factsCard}
+    />
   );
 }

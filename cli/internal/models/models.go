@@ -9,7 +9,9 @@ type AgentSummary struct {
 	Name             string `json:"name"`
 	Description      string `json:"description"`
 	IsDefaultPersona bool   `json:"is_default_persona"`
-	IsVisible        bool   `json:"is_listed"`
+	// False only from an Onyx version that still unlists agents; a newer one
+	// always sends true.
+	IsListed *bool `json:"is_listed,omitempty"`
 }
 
 // DocumentSetSummary is a document set the current user can search.
@@ -127,18 +129,14 @@ type LLMOverride struct {
 
 // ModelConfiguration is one model offered by an LLM provider.
 type ModelConfiguration struct {
-	ID                *int    `json:"id"`
-	Name              string  `json:"name"`
-	IsVisible         bool    `json:"is_visible"`
-	DisplayName       *string `json:"display_name"`
-	CustomDisplayName *string `json:"custom_display_name"`
+	ID          *int    `json:"id"`
+	Name        string  `json:"name"`
+	IsVisible   bool    `json:"is_visible"`
+	DisplayName *string `json:"display_name"`
 }
 
 // Label returns the human-readable name for the model.
 func (m ModelConfiguration) Label() string {
-	if m.CustomDisplayName != nil && *m.CustomDisplayName != "" {
-		return *m.CustomDisplayName
-	}
 	if m.DisplayName != nil && *m.DisplayName != "" {
 		return *m.DisplayName
 	}
@@ -172,6 +170,7 @@ type ApprovalDecision string
 const (
 	ApproveOnce    ApprovalDecision = "approve_once"
 	ApproveSession ApprovalDecision = "approve_session"
+	ApproveCommand ApprovalDecision = "approve_command"
 	RejectApproval ApprovalDecision = "reject"
 )
 
@@ -180,33 +179,44 @@ type ApprovalDecisionResult struct {
 	ApprovalID string `json:"approval_id"`
 	// APPROVED or REJECTED.
 	Decision string `json:"decision"`
-	// USER, SESSION_GRANT, or POLICY: the action policy disabled the tool, so
-	// the approval rejected the call.
+	// USER, SESSION_GRANT, COMMAND_GRANT, or POLICY: the action policy
+	// disabled the tool, so the approval rejected the call.
 	DecidedVia string `json:"decided_via"`
 	// Continuation is the stream that continues the response after the
 	// decision, or nil while other requests still wait or nothing resumed.
 	Continuation *ChatStream `json:"continuation"`
 }
 
-// ToolQuestionAnswer is the user's answer to one of the agent's questions: a
-// listed option's label, a note, or both.
+// ToolQuestionAnswer is the user's answer to one of the agent's questions:
+// the labels of its chosen options, in the question's order, a note, or
+// both. This client chooses at most one option, which also answers a
+// multi-select question.
 type ToolQuestionAnswer struct {
-	QuestionID  string `json:"question_id"`
-	OptionLabel string `json:"option_label,omitempty"`
-	UserNote    string `json:"user_note,omitempty"`
+	QuestionID   string   `json:"question_id"`
+	OptionLabels []string `json:"option_labels,omitempty"`
+	UserNote     string   `json:"user_note,omitempty"`
+	// Value is the text of a typed field of an MCP server's form, which goes
+	// to the server as typed.
+	Value string `json:"value,omitempty"`
 }
 
 // QuestionAnswers answers a question request: Answers from its card, one for
-// each question, or a Message that the user typed in the chat instead. A
-// message answers every question of the response that waits.
+// each question, or a Message that the user typed in the chat instead, or
+// Decline of an MCP server's form. The result names the questions that a
+// message answered.
 type QuestionAnswers struct {
 	Answers []ToolQuestionAnswer `json:"answers,omitempty"`
 	Message string               `json:"message,omitempty"`
+	Decline bool                 `json:"decline,omitempty"`
 }
 
 // QuestionAnswersResult is the server's reply to answers.
 type QuestionAnswersResult struct {
 	QuestionRequestID string `json:"question_request_id"`
+	// AnsweredQuestionRequestIDs names the questions that the answer
+	// answered: the request's own for answers from its card, or every
+	// question that a message answered.
+	AnsweredQuestionRequestIDs []string `json:"answered_question_request_ids"`
 	// Continuation is the stream that continues the response after the
 	// answer, or nil while the response still waits or nothing resumed.
 	Continuation *ChatStream `json:"continuation"`

@@ -1,23 +1,35 @@
 import {
   CODE_MODE_TOOL_TYPE,
-  isCodeInterpreterToolType,
   MemoryToolPacket,
   Packet,
   PacketType,
-  ToolCallArgumentDelta,
 } from "@/app/app/services/streamingModels";
 
-// A packet from a tool call nested under a parent tool (code mode, research
-// agent). Nested packets share the parent's group key and set sub_turn_index.
 export const isNestedPacket = (packet: Packet): boolean =>
   packet.placement.sub_turn_index != null;
 
 // A parent-level SECTION_END or ERROR ends a group. A nested call ends with its
-// own SECTION_END while the parent tool keeps running.
+// own SECTION_END while the parent tool keeps running. A connected app's
+// packet is a whole step by itself.
 export const isGroupEndPacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.SECTION_END ||
-    packet.obj.type === PacketType.ERROR);
+    packet.obj.type === PacketType.ERROR ||
+    packet.obj.type === PacketType.INTEGRATION_CONNECTED);
+
+/** A step's packets by call, in stream order: a step that groups calls holds
+ *  the packets of several placements. */
+export function packetsByCall(packets: readonly Packet[]): Packet[][] {
+  const byCall = new Map<string, Packet[]>();
+  for (const packet of packets) {
+    const { turn_index, tab_index } = packet.placement;
+    const call = `${turn_index}-${tab_index ?? 0}`;
+    const group = byCall.get(call);
+    if (group) group.push(packet);
+    else byCall.set(call, [packet]);
+  }
+  return [...byCall.values()];
+}
 
 /** One nested tool call of a parent step. */
 export interface NestedCall {
@@ -62,7 +74,7 @@ export interface CodeModeProgram {
   /** The program runs in this observation: it has started, and no final
    * delta has reported its status yet. A program that yields (status
    * "running") keeps running in its cell, but the model acts next; a later
-   * wait_code observation shows it running again. */
+   * wait observation shows it running again. */
   running: boolean;
 }
 
@@ -73,7 +85,10 @@ export function nextCodeModeProgram(
 ): CodeModeProgram {
   const obj = packet.obj;
   if (obj.type === PacketType.CODE_MODE_START) {
-    return { cellId: program.cellId ?? obj.cell_id ?? null, running: true };
+    return {
+      cellId: program.cellId ?? obj.cell_id ?? null,
+      running: true,
+    };
   }
   if (obj.type === PacketType.CODE_MODE_DELTA) {
     return {
@@ -84,30 +99,12 @@ export function nextCodeModeProgram(
   return program;
 }
 
-// The step-kind checks below take a step's own packets (GroupedPacket.packets),
-// which exclude the packets of nested calls.
-
-// Parent-level packets that identify a code mode group: the streamed program
-// (argument deltas), its start, and its output deltas.
 export const isCodeModePacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.CODE_MODE_START ||
     packet.obj.type === PacketType.CODE_MODE_DELTA ||
     (packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
       packet.obj.tool_type === CODE_MODE_TOOL_TYPE));
-
-// Check if packets belong to a search tool
-export const isSearchToolPackets = (packets: Packet[]): boolean =>
-  packets.some((p) => p.obj.type === PacketType.SEARCH_TOOL_START);
-
-// Check if packets belong to a python tool
-export const isPythonToolPackets = (packets: Packet[]): boolean =>
-  packets.some(
-    (p) =>
-      p.obj.type === PacketType.PYTHON_TOOL_START ||
-      (p.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
-        isCodeInterpreterToolType((p.obj as ToolCallArgumentDelta).tool_type))
-  );
 
 // Check if packets belong to a memory tool. A step holds the packets of one
 // tool call, so a memory start/no-access packet identifies the whole step.

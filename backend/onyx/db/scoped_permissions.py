@@ -5,7 +5,9 @@ scope clause. The authorization policy that consumes these (bundle guard + the
 GATE 2 write gate) lives in ``onyx/auth/scoped_permissions.py``.
 """
 
+from collections.abc import Iterable
 from typing import TypeVar
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
@@ -45,6 +47,24 @@ def managed_group_member_ids_subquery(user: User) -> Select:
     return select(User__UserGroup.user_id).where(
         User__UserGroup.user_group_id.in_(scoped_group_ids_subquery(user))
     )
+
+
+def users_outside_managed_groups(
+    manager: User, user_ids: Iterable[UUID], db_session: Session
+) -> list[UUID]:
+    """The users of ``user_ids``, other than ``manager``, that are in no
+    group that ``manager`` manages."""
+    users = sorted(set(user_ids) - {manager.id})
+    if not users:
+        return []
+    inside = set(
+        db_session.scalars(
+            managed_group_member_ids_subquery(manager).where(
+                User__UserGroup.user_id.in_(users)
+            )
+        )
+    )
+    return [user_id for user_id in users if user_id not in inside]
 
 
 def within_managed_scope_clause(

@@ -2,10 +2,11 @@
  * Pure state machine for the skill-picker session in an input bar.
  *
  * The picker is a typing session keyed on the active trigger character ("/"
- * in Craft, "@" in chat; see `detectPickerTrigger`), not a reflection of the caret.
+ * in chat; see `detectPickerTrigger`), not a reflection of the caret.
  * `triggerIndex` tracks that character; `suppressed` hides the picker within the
- * token after Esc; both reset once the trigger is gone. Only typing or deleting
- * opens the picker or changes its query; the host ends the session on a paste,
+ * token after Esc; both reset once the trigger is gone. Only an input opens the
+ * picker or changes its query: typing or deleting, or the host matching the
+ * last input again when entries arrive. The host ends the session on a paste,
  * a drop or a caret move.
  * An open session always has entries to show: a word that matches nothing ends
  * it.
@@ -42,7 +43,7 @@ export const INITIAL_PICKER_SESSION: PickerSession = {
   open: false,
   query: "",
   token: { before: "", after: "" },
-  sections: { skills: [], apps: [], mcpServers: [] },
+  sections: { skills: [], integrations: [] },
 };
 
 function hidden(state: PickerSession): PickerSession {
@@ -63,7 +64,7 @@ export function reduceOnInput(
     // character survives (so deleting back into the token doesn't reopen it);
     // fully reset once it is gone, letting a fresh trigger re-arm later.
     const index = state.triggerIndex;
-    if (index === null || text?.before[index] !== trigger) {
+    if (index === null || !text?.before.startsWith(trigger, index)) {
       return INITIAL_PICKER_SESSION;
     }
     return hidden(state);

@@ -100,7 +100,6 @@ function CreateGroupPage() {
       />
 
       <SettingsLayouts.Body>
-        {/* Group Name */}
         <Section
           gap={2}
           height="auto"
@@ -119,7 +118,6 @@ function CreateGroupPage() {
 
         <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-        {/* Members table */}
         {isLoading && <IconLoader />}
 
         {error ? (

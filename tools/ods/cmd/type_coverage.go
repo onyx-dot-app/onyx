@@ -80,7 +80,6 @@ func runTypeCoverage(checker string, opts *TypeCoverageOptions) int {
 	})
 	var exitErr *coverage.ExitError
 	if errors.As(err, &exitErr) {
-		// The script output is already on the terminal.
 		return exitErr.Code
 	}
 	if err != nil {
@@ -116,7 +115,7 @@ The baseline is web/` + coverage.TypeBaselineFile + `. --check fails when a dire
 drops below its floor, which is how CI keeps ` + "`any`" + ` from spreading. After removing
 ` + "`any`" + ` types, --update raises the floors.
 
-For the type check and the total only, run: ods web types:check
+For the type check only, which is faster, run: ods web types:check
 
 Checkers:
   typescript (ts)  web/, type-checked and measured with TypeScript 7

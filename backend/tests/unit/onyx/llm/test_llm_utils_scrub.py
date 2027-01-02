@@ -60,7 +60,7 @@ def _make_config(
 ) -> LLMConfig:
     return LLMConfig(
         model_provider="anthropic",
-        model_name="claude-3-5-sonnet",
+        model_name="claude-sonnet-4-6",
         temperature=0.0,
         api_key=api_key,
         api_base=None,
@@ -69,11 +69,6 @@ def _make_config(
         custom_config=custom_config,
         max_input_tokens=200_000,
     )
-
-
-# ---------------------------------------------------------------------------
-# is_sensitive_custom_config_key
-# ---------------------------------------------------------------------------
 
 
 def test_is_sensitive_custom_config_key_matches_known_fragments() -> None:
@@ -90,11 +85,6 @@ def test_is_sensitive_custom_config_key_rejects_benign_keys() -> None:
     assert not is_sensitive_custom_config_key("region")
     assert not is_sensitive_custom_config_key("model")
     assert not is_sensitive_custom_config_key("deployment_name")
-
-
-# ---------------------------------------------------------------------------
-# scrub_sensitive_values
-# ---------------------------------------------------------------------------
 
 
 def test_scrub_replaces_literal_secrets() -> None:
@@ -156,11 +146,6 @@ def test_scrub_accepts_iterable_secrets() -> None:
     assert _SECRET_KEY not in scrubbed
 
 
-# ---------------------------------------------------------------------------
-# collect_credential_values
-# ---------------------------------------------------------------------------
-
-
 def test_collect_credential_values_includes_api_key_and_sensitive_config() -> None:
     values = collect_credential_values(
         _SECRET_KEY,
@@ -215,11 +200,6 @@ def test_safe_error_redacts_classified_error_without_losing_metadata() -> None:
     assert error_info.is_retryable is False
 
 
-# ---------------------------------------------------------------------------
-# test_llm — end-to-end sanitization
-# ---------------------------------------------------------------------------
-
-
 def test_run_test_llm_returns_none_on_success() -> None:
     llm = _StubLLM(_make_config())
 
@@ -228,11 +208,6 @@ def test_run_test_llm_returns_none_on_success() -> None:
 
 
 def test_run_test_llm_redacts_api_key_from_unknown_exception() -> None:
-    # An unknown exception subclass falls into the `fallback_to_error_msg=False`
-    # branch of `litellm_exception_to_error_msg`, which already returns a
-    # generic message. The key thing we verify here is that even if the raw
-    # exception text contained the API key, it does NOT make it into the
-    # returned message.
     boom = RuntimeError(
         f"upstream blew up. Authorization: Bearer {_SECRET_KEY}; raw key={_SECRET_KEY}"
     )
@@ -257,7 +232,7 @@ def test_run_test_llm_redacts_litellm_authentication_error_payload() -> None:
             f"Authorization: Bearer {_SECRET_KEY}"
         ),
         llm_provider="anthropic",
-        model="claude-3-5-sonnet",
+        model="claude-sonnet-4-6",
     )
     llm = _StubLLM(_make_config(), raise_on_invoke=err)
 
@@ -265,7 +240,6 @@ def test_run_test_llm_redacts_litellm_authentication_error_payload() -> None:
 
     assert error_msg is not None
     assert _SECRET_KEY not in error_msg
-    # Friendly fallback message should still surface.
     assert "Authentication failed" in error_msg
 
 

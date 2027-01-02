@@ -93,7 +93,7 @@ def test_model_view_preserves_persisted_capabilities(
         id=1,
         name="test/model",
         display_name="Test model",
-        is_visible=True,
+        is_enabled=True,
         is_router=False,
         llm_model_flows=[LLMModelFlow(llm_model_flow_type=flow) for flow in flows],
     )

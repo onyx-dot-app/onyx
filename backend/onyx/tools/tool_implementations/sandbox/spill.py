@@ -1,5 +1,5 @@
 """Large tool results in a chat with a sandbox (`spill_large_result`, the chat
-agent's prepare_tool_result hook). A result goes to a file in the user's VM,
+feature's `RunHooks.prepare_tool_result` hook). A result goes to a file in the user's VM,
 and the model, the live events and the saved history get a bounded view with
 the file's path:
 
@@ -12,46 +12,50 @@ the file's path:
 
 import json
 import re
-import threading
 from concurrent.futures import Future
-from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import NamedTuple
 
 from pydantic_core import to_json
 
 from onyx.agents.models import ToolResultContext
-from onyx.llm.cancellation import current_cancellation
+from onyx.chat.citation_utils import CITEABLE_TOOLS_NAMES
+from onyx.llm.cancellation import current_cancellation, wait_for_future
 from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileListing, FileType
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     TOOL_RESULTS_ROOT,
     HarnessSandbox,
     session_tool_results,
 )
-from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef
 from onyx.tools.constants import (
-    CITEABLE_TOOLS_NAMES,
-    CODE_MODE_TOOL_NAME,
     FILE_READER_TOOL_NAME,
-    SKILLS_READ_TOOL_NAME,
-    WAIT_CODE_TOOL_NAME,
+    WRITE_STDIN_TOOL_NAME,
 )
 from onyx.tools.models import CustomToolCallSummary, SearchResults
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
+from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.models import (
     SandboxExecResult,
     SpilledOutput,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
-    ExecCommandTool,
-    WriteStdinTool,
+    ArtifactTool,
+    LibraryFindTool,
+    LibraryListTool,
+    LibraryManageLibraryTool,
+    LibraryReadTool,
+    LibrarySearchTool,
 )
+from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.skills.skill_tools import SKILLS_READ_TOOL_NAMES
 from onyx.tools.tool_implementations.utils import truncation_marker
 from onyx.tools.tool_implementations.web_search.utils import (
     truncate_search_result_content,
 )
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_future
 
@@ -74,7 +78,6 @@ SPILL_MAX_BYTES = 64 << 20
 # VM (its /tmp is memory): after each write, the oldest files go until the
 # rest fit.
 TOOL_RESULTS_MAX_BYTES = 512 << 20
-# The most entries that the eviction lists: the guest daemon's maximum.
 LIST_MAX_ENTRIES = 100_000
 # How long a result waits for its write; then the model gets the failure view.
 # A spill holds up to SPILL_MAX_BYTES of encoded bytes in memory until its
@@ -82,23 +85,29 @@ LIST_MAX_ENTRIES = 100_000
 SPILL_WRITE_TIMEOUT_SECONDS = 30.0
 # A page's title or URL in the list of spilled pages keeps at most this much.
 PAGE_LIST_FIELD_MAX_CHARS = 300
-# Characters that the write encodes at a time.
 _ENCODE_CHARS = 1 << 20
-# The modification time of a listed file that has none: it goes last.
 _UNKNOWN_AGE = datetime.max.replace(tzinfo=timezone.utc)
 # Tools whose content the limits of one result and one step do not cut: they
-# cut it themselves (the code mode cells, exec), page through it (read_file
-# and skills_read, so a spill would only be read back), or the model cites it
-# whole. A full value still spills.
+# cut it themselves (the code mode cells, exec), page through it (read_file,
+# the skill read tools, and the library tools and the artifact tool, whose results
+# page within ARTIFACT_RESULT_MAX_CHARS or, as a manage result, are short, so a
+# spill would only be read back), or the model cites or follows it whole (the
+# widget guide). A full value still spills.
 _OWN_LIMITS = frozenset(
     {
-        CODE_MODE_TOOL_NAME,
-        WAIT_CODE_TOOL_NAME,
-        ExecCommandTool.NAME,
-        WriteStdinTool.NAME,
+        *CODE_MODE_TOOL_NAMES,
+        *SHELL_TOOL_NAMES,
+        WRITE_STDIN_TOOL_NAME,
         FILE_READER_TOOL_NAME,
-        SKILLS_READ_TOOL_NAME,
+        *SKILLS_READ_TOOL_NAMES,
+        LibraryListTool.NAME,
+        LibraryManageLibraryTool.NAME,
+        LibraryReadTool.NAME,
+        LibraryFindTool.NAME,
+        LibrarySearchTool.NAME,
+        ArtifactTool.NAME,
         *CITEABLE_TOOLS_NAMES,
+        *WIDGET_GUIDE_TOOL_NAMES,
     }
 )
 _UNSAFE_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_.-]")
@@ -111,7 +120,6 @@ FULL_VALUE_NOTE = "The output above is cut. The file holds all of it."
 
 class _Saved(NamedTuple):
     path: str
-    # The bytes in the file.
     size: int
     # SPILL_MAX_BYTES cut the data; the file holds its start.
     cut: bool
@@ -145,7 +153,6 @@ def _evict(sandbox: HarnessSandbox, ref: HarnessSandboxRef, written: str) -> Non
     def oldest(listing: FileListing) -> list[str]:
         limit = TOOL_RESULTS_MAX_BYTES
         if listing.truncated:
-            # Files past the listing hold bytes too.
             logger.warning("tool_result_spill_listing_truncated path=%s", written)
             limit //= 2
         files = [entry for entry in listing.entries if entry.type is FileType.REGULAR]
@@ -203,31 +210,24 @@ def _save(
             # The next write tries again; the files go when the VM stops.
             logger.exception("tool_result_spill_evict_failed path=%s", path)
 
-    done = threading.Event()
-    written.add_done_callback(lambda _: done.set())
     start_thread_future(write_then_evict, name="tool-result-spill")
-    with nullcontext() if signal is None else signal.on_cancel(done.set):
-        done.wait(SPILL_WRITE_TIMEOUT_SECONDS)
-    if not written.done():
-        if signal is not None:
-            signal.check()
-        # The write ends at its own timeout.
-        raise TimeoutError("the spill write did not end in time")
-    written.result()
+    # After a Stop or a timeout, the write ends at its own timeout.
+    wait_for_future(written, SPILL_WRITE_TIMEOUT_SECONDS, signal)
     return _Saved(path=path, size=sum(map(len, parts)), cut=cut)
 
 
-def _envelope(saved: _Saved, body: str, *, code_mode: bool) -> str:
+def _envelope(
+    saved: _Saved, body: str, *, shell_name: str, code_mode_run_name: str | None
+) -> str:
     """The note that names a spilled result's file: `body`, which cannot
     close the tag, and how to read the file."""
     exec_call = (
-        f"{ExecCommandTool.NAME} in an {CODE_MODE_TOOL_NAME} program"
-        if code_mode
-        else ExecCommandTool.NAME
+        shell_name
+        if code_mode_run_name is None
+        else f"{shell_name} in {code_mode_run_name} programs"
     )
     return (
         f'<persisted-output path="{saved.path}" bytes={saved.size}>\n'
-        # JSON reads `\/` as `/`.
         + _CLOSING_TAG.sub(r"<\\/\1", body)
         + (f"\nOnly the first {saved.size:,} bytes are saved." if saved.cut else "")
         + f"\nRead the file with {exec_call} (grep, sed, head, tail). It "
@@ -244,19 +244,43 @@ def _head_and_tail(text: str) -> tuple[str, str]:
 
 
 def spill_large_result(
-    turn: SandboxTurn, context: ToolResultContext, *, code_mode: bool
+    turn: SandboxTurn,
+    context: ToolResultContext,
+    *,
+    shell_name: str,
+    code_mode_run_name: str | None,
 ) -> ToolResult:
     """The result, or, when it is too large, a bounded view and the path of
     the file in the VM that holds the rest. When the write fails or times
-    out, the model gets the bounded view with SPILL_FAILED_NOTE."""
+    out, the model gets the bounded view with SPILL_FAILED_NOTE. `shell_name` is the
+    command tool of the model's shape, and `code_mode_run_name` the code mode
+    run tool, when code mode applies."""
     result = context.result
     full = result.full_value
     if isinstance(full, SandboxExecResult):
-        return _spill_full_text(turn, context, full.output, code_mode=code_mode)
+        return _spill_full_text(
+            turn,
+            context,
+            full.output,
+            shell_name=shell_name,
+            code_mode_run_name=code_mode_run_name,
+        )
     if isinstance(full, str):
-        return _spill_full_text(turn, context, full, code_mode=code_mode)
+        return _spill_full_text(
+            turn,
+            context,
+            full,
+            shell_name=shell_name,
+            code_mode_run_name=code_mode_run_name,
+        )
     if isinstance(full, SearchResults):
-        return _spill_pages(turn, context, full, code_mode=code_mode)
+        return _spill_pages(
+            turn,
+            context,
+            full,
+            shell_name=shell_name,
+            code_mode_run_name=code_mode_run_name,
+        )
     text = result.content
     if (
         context.calls[0].name in _OWN_LIMITS
@@ -286,7 +310,8 @@ def spill_large_result(
             f"Preview (first {PREVIEW_HEAD_CHARS:,} characters):\n{head}\n"
             f"Preview (last {PREVIEW_TAIL_CHARS:,} characters):\n{tail}\n"
             "The file holds the whole output.",
-            code_mode=code_mode,
+            shell_name=shell_name,
+            code_mode_run_name=code_mode_run_name,
         )
         spilled = SpilledOutput(head=head, tail=tail)
     # A custom or MCP tool's output in the details becomes the preview, so the
@@ -297,7 +322,7 @@ def spill_large_result(
         details = details.model_copy(
             update={
                 "tool_result": None if spilled is not None else content,
-                "structured_result": None,
+                "call_result": None,
                 "spilled": spilled,
             }
         )
@@ -314,7 +339,12 @@ def spill_large_result(
 
 
 def _spill_full_text(
-    turn: SandboxTurn, context: ToolResultContext, full: str, *, code_mode: bool
+    turn: SandboxTurn,
+    context: ToolResultContext,
+    full: str,
+    *,
+    shell_name: str,
+    code_mode_run_name: str | None,
 ) -> ToolResult:
     """A result whose content is the tool's cut of `full`: `full` goes to
     the file, and the model keeps the content with the file's path. The card
@@ -331,7 +361,6 @@ def _spill_full_text(
     details = result.details
     head, tail = _head_and_tail(full)
     if isinstance(details, CodeModeExecutionResult) and details.closing is None:
-        # The output, the result and the error are all in `full`.
         details = details.model_copy(
             update={
                 "stdout": "",
@@ -347,7 +376,12 @@ def _spill_full_text(
     return result.model_copy(
         update={
             "content": f"{result.content}\n\n"
-            + _envelope(saved, FULL_VALUE_NOTE, code_mode=code_mode),
+            + _envelope(
+                saved,
+                FULL_VALUE_NOTE,
+                shell_name=shell_name,
+                code_mode_run_name=code_mode_run_name,
+            ),
             "details": details,
         }
     )
@@ -358,7 +392,8 @@ def _spill_pages(
     context: ToolResultContext,
     pages: SearchResults,
     *,
-    code_mode: bool,
+    shell_name: str,
+    code_mode_run_name: str | None,
 ) -> ToolResult:
     """A result whose content holds excerpts of `pages` (open_url): the file
     holds the pages, one JSON object for each line, and the model keeps the
@@ -401,7 +436,8 @@ def _spill_pages(
                 "The pages above are excerpts. The file holds each page whole, "
                 "one JSON object for each line; cite a page by its number:\n"
                 + listed.rstrip("\n"),
-                code_mode=code_mode,
+                shell_name=shell_name,
+                code_mode_run_name=code_mode_run_name,
             )
         }
     )

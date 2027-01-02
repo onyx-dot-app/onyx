@@ -40,7 +40,6 @@ export default function useFeedbackController() {
       feedbackText?: string,
       predefinedFeedback?: string
     ): Promise<boolean> => {
-      // Get current feedback state for rollback on error
       const { currentSessionId, sessions } = useChatSessionStore.getState();
       const messageTree = currentSessionId
         ? sessions.get(currentSessionId)?.messageTree
@@ -50,15 +49,12 @@ export default function useFeedbackController() {
           null)
         : null;
 
-      // Optimistically update the UI
       updateCurrentMessageFeedback(messageId, newFeedback);
 
       try {
         if (newFeedback === null) {
-          // Remove feedback
           const response = await removeChatFeedback(messageId);
           if (!response.ok) {
-            // Rollback on error
             updateCurrentMessageFeedback(messageId, previousFeedback);
             const errorData: ErrorResponseBody = await response.json();
             toast.error(
@@ -69,7 +65,6 @@ export default function useFeedbackController() {
             return false;
           }
         } else {
-          // Add/update feedback
           const response = await handleChatFeedback(
             messageId,
             newFeedback,
@@ -77,7 +72,6 @@ export default function useFeedbackController() {
             predefinedFeedback
           );
           if (!response.ok) {
-            // Rollback on error
             updateCurrentMessageFeedback(messageId, previousFeedback);
             const errorData: ErrorResponseBody = await response.json();
             toast.error(
@@ -90,7 +84,6 @@ export default function useFeedbackController() {
         }
         return true;
       } catch (error) {
-        // Rollback on network error
         updateCurrentMessageFeedback(messageId, previousFeedback);
         toast.error("Failed to submit feedback - network error");
         return false;

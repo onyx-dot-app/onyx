@@ -48,8 +48,7 @@ type fakeLauncher struct {
 	specs    []LaunchSpec
 	fail     error
 	gate     chan struct{}
-	// wrap, if set, wraps each new process (managed drive tests).
-	wrap func(*fakeProc) Process
+	wrap     func(*fakeProc) Process
 }
 
 func (f *fakeLauncher) Launch(ctx context.Context, s LaunchSpec) (Process, error) {
@@ -95,8 +94,7 @@ type fakeStats struct {
 	// onDisk runs once, inside the next admission check (the disk check
 	// runs before the Manager takes its lock).
 	onDisk func()
-	// onMem runs inside each memory read (under the Manager lock).
-	onMem func()
+	onMem  func()
 }
 
 func (s *fakeStats) MemInfo() (uint64, uint64, error) {
@@ -328,8 +326,7 @@ func TestTemplateCheckedBeforeEveryRestore(t *testing.T) {
 		"cpu model":    func(f *fixture) { f.m.versions.CPUModel = "Other CPU" },
 		"host kernel":  func(f *fixture) { f.m.versions.HostKernel = "6.19.0" },
 		"guest kernel": func(f *fixture) { f.m.versions.GuestKernelSHA256 = strings.Repeat("a", 64) },
-		// The template's root drive has a built-in CA (an older build).
-		"egress CA": func(f *fixture) { f.m.versions.EgressCAFingerprint = strings.Repeat("b", 64) },
+		"egress CA":    func(f *fixture) { f.m.versions.EgressCAFingerprint = strings.Repeat("b", 64) },
 		"tampered mem": func(f *fixture) {
 			p := filepath.Join(f.m.templates.Dir, "tpl-1", template.MemFile)
 			if err := os.WriteFile(p, []byte("not the snapshot"), 0o644); err != nil {
@@ -383,7 +380,6 @@ func TestTemplatesInUseAndBuildSlot(t *testing.T) {
 	if _, _, err := f.m.BuildSlot("tpl-abc", 1024); err == nil {
 		t.Fatal("second build slot for the same id")
 	}
-	// The pool has 2 UIDs: one VM and one build.
 	_, _, err = f.m.Create(ctx, req(sb2, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_VM_SLOTS)
 	done(false)
@@ -481,7 +477,6 @@ func TestUnreadableNodeStatsRefuseCreate(t *testing.T) {
 func TestCreateRechecksStoppedAttemptAfterAdmission(t *testing.T) {
 	f := newFixture(t, 10)
 	ctx := context.Background()
-	// While attempt 1 is in admission, attempt 2 starts and stops.
 	f.stats.onDisk = func() {
 		vm, _, err := f.m.Create(ctx, req(sb1, 2))
 		if err != nil {
@@ -547,7 +542,6 @@ func TestExitedVM(t *testing.T) {
 	if f.uids.InUse() != 1 {
 		t.Fatalf("uids in use %d, want 1", f.uids.InUse())
 	}
-	// Stop of the exited instance now names a replaced VM.
 	_, err = f.m.Stop(ctx, sb1, 1, vm.Generation)
 	wantReason(t, err, pb.ErrorReason_INSTANCE_MISMATCH)
 }
@@ -584,7 +578,6 @@ func waitState(t *testing.T, m *Manager, id string, want pb.VMState) {
 	for time.Now().Before(deadline) {
 		for _, vm := range m.List() {
 			if vm.SandboxID == id && vm.State == want {
-				// Let the exit cleanup finish.
 				m.mu.Lock()
 				e := m.vms[id]
 				var busy chan struct{}

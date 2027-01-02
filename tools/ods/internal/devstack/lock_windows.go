@@ -8,8 +8,7 @@ import (
 )
 
 var (
-	errWouldBlock = errors.New("lock held")
-	// errUnsupported is returned where process groups and flock are missing.
+	errWouldBlock  = errors.New("lock held")
 	errUnsupported = errors.New("ods stack supports macOS and Linux only")
 )
 

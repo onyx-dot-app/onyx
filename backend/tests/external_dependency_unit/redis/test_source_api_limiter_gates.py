@@ -5,7 +5,7 @@ Each test uses a unique tenant, so runs cannot collide."""
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -26,20 +26,6 @@ from onyx.redis.redis_rate_window import (
 _API = "drive"
 
 
-@pytest.fixture
-def tenant_id() -> Iterator[str]:
-    tenant = f"tenant_test_{uuid4().hex[:12]}"
-    yield tenant
-    client = get_redis_client(tenant_id=tenant)
-    for key in client.scan_iter("*"):
-        client.delete(key)
-
-
-@pytest.fixture
-def windows(tenant_id: str) -> RedisRateWindows:
-    return RedisRateWindows(get_redis_client(tenant_id=tenant_id))
-
-
 def _eval_calls() -> int:
     """The scripts that the test Redis ran, for all clients."""
     stats = get_redis_client(tenant_id="tenant_stats").info("commandstats")
@@ -47,9 +33,6 @@ def _eval_calls() -> int:
         int(stats.get(name, {}).get("calls", 0))
         for name in ("cmdstat_eval", "cmdstat_evalsha")
     )
-
-
-# The stored share (Fix 2: no start storm at the full budget).
 
 
 def test_a_window_with_no_stored_share_starts_at_its_start_share(
@@ -89,7 +72,6 @@ def test_a_new_run_starts_from_the_share_stored_at_the_last_cut(
     assert windows.try_acquire_with_shares([window], cost=0, requests=100).shares == [
         0.5
     ]
-    # A storm: Google refused 70 of 100 requests. The cut stores its share.
     cut = windows.report_refusals(window, count=70)
     assert cut.applied
     client = get_redis_client(tenant_id=tenant_id)
@@ -97,7 +79,6 @@ def test_a_new_run_starts_from_the_share_stored_at_the_last_cut(
     assert stored is not None and float(stored) == cut.share
     assert client.pttl(stored_share_key(window)) > 600_000
 
-    # The window's state expires with the run. The stored share stays.
     client.delete("w:log", "w:meta", "w:queue", "w:seen")
     restarted = windows.try_acquire_with_shares([window], cost=0)
 
@@ -118,9 +99,35 @@ def test_the_window_stores_its_share_when_it_grows(
     time.sleep(0.15)  # test-flakes: allow the window reads the Redis clock
     grown = windows.try_acquire_with_shares([window], cost=0).shares[0]
 
-    assert grown == 0.3
+    assert grown == 0.255
     stored = get_redis_client(tenant_id=tenant_id).get(stored_share_key(window))
     assert stored is not None and float(stored) == grown
+
+
+def test_a_cold_window_grows_slowly_above_its_start_share(
+    tenant_id: str, windows: RedisRateWindows, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no stored share, the start share is the ceiling. A fast growth
+    from a cold start passed the rate of the service in a few minutes."""
+    monkeypatch.setattr(redis_rate_window, "GROW_INTERVAL_SECONDS", 0.1)
+    window = RateWindow(key="w", limit=1000, period_seconds=10, start_share=0.25)
+    cold = windows.try_acquire_with_shares([window], cost=0)
+    assert (cold.shares, cold.starts) == ([0.25], [WindowStart.COLD])
+    client = get_redis_client(tenant_id=tenant_id)
+    assert float(client.hget("w:meta", "ceiling") or 0) == 0.25
+
+    grown: list[float] = []
+    for _ in range(3):
+        time.sleep(0.12)  # test-flakes: allow the window reads the Redis clock
+        grown.append(windows.try_acquire_with_shares([window], cost=0).shares[0])
+
+    # The slow step each interval, and the ceiling moves up with the share.
+    assert grown == [0.255, 0.26, 0.265]
+    assert float(client.hget("w:meta", "ceiling") or 0) == 0.265
+
+    windows.try_acquire_with_shares([window], cost=0, requests=100)
+    cut = windows.report_refusals(window, count=70)
+    assert cut.applied and cut.share < 0.25
 
 
 def test_the_google_budgets_start_the_project_window_at_a_quarter(
@@ -148,8 +155,6 @@ def test_the_google_budgets_start_the_project_window_at_a_quarter(
 
 
 # Bounded work for each try.
-
-
 def test_the_wait_is_found_without_reading_the_whole_log(
     windows: RedisRateWindows,
 ) -> None:
@@ -161,8 +166,6 @@ def test_the_wait_is_found_without_reading_the_whole_log(
     time.sleep(0.5)  # test-flakes: allow two groups of requests apart in time
     for _ in range(100):
         assert windows.try_acquire([window], cost=300) == 0
-    # A storm cut takes the share to the floor of 0.1: 5,000 units are
-    # allowed, and the log holds 30,100.
     windows.report_refusals(window, count=10_000)
     assert windows.try_acquire_with_shares([window], cost=0).shares == [0.1]
 
@@ -188,9 +191,6 @@ def test_the_wait_reads_a_log_of_the_older_form(
     wait = windows.try_acquire([window], cost=1)
 
     assert 9 < wait <= 10
-
-
-# The gates: one Redis waiter for each process and class.
 
 
 def _limiter(
@@ -244,7 +244,6 @@ def test_the_threads_of_one_process_hold_one_place_in_redis(
     for thread in threads:
         thread.join(timeout=10)
 
-    # 40 threads wait: one place for the bulk class and one for the others.
     assert max(queued) == 2, queued
     assert all(not thread.is_alive() for thread in threads)
 
@@ -277,8 +276,6 @@ def test_a_waiting_process_tries_about_once_for_each_slot(tenant_id: str) -> Non
     for thread in threads:
         thread.join(timeout=10)
 
-    # About 8 slots in 2 s. Each slot costs a few tries: the try that waits,
-    # the try that takes it, and the try of the next head.
     assert 5 <= len(taken) <= 10, len(taken)
     assert calls <= 6 * len(taken) + 10, (calls, len(taken))
 
@@ -316,7 +313,6 @@ def test_a_call_that_only_its_user_blocks_does_not_hold_up_the_gate(
         per_user=1,
         should_stop=stop.is_set,
     )
-    # User A's window is full for 30 s.
     limiter.acquire(_API, 1, "a@x.com")
     blocked = threading.Thread(
         target=lambda: pytest.raises(

@@ -1,6 +1,6 @@
 name: Python Checks
 concurrency:
-  group: Python-Checks-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: Python-Checks-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -14,6 +14,14 @@ permissions:
   contents: read
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -23,6 +31,8 @@ jobs:
       pull-requests: read
     outputs:
       python: ${{ steps.filter.outputs.python || 'true' }}
+      api_types: ${{ steps.filter.outputs.api_types || 'true' }}
+      email_tokens: ${{ steps.filter.outputs.email_tokens || 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -39,13 +49,25 @@ jobs:
               - 'pyproject.toml'
               - '.github/workflows/pr-python-checks.yml'
               - '.github/actions/setup-python-and-install-dependencies/**'
+            api_types:
+              - 'backend/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'web/lib/shared/src/api/**'
+              - 'web/tools/openapi-types/**'
+              - 'web/bun.lock'
+              - '.github/workflows/pr-python-checks.yml'
+            email_tokens:
+              - 'web/lib/shared/tokens/**'
+              - 'web/lib/shared/style-dictionary.config.mjs'
+              - 'backend/onyx/server/features/email_layout/_tokens.py'
+              - 'web/bun.lock'
+              - '.github/workflows/pr-python-checks.yml'
 
-  mypy-check:
+  ty:
     needs: changes
     if: needs.changes.outputs.python == 'true'
     # See https://runs-on.com/runners/linux/
-    # NOTE: This job is named mypy-check for branch protection compatibility,
-    # but it actually runs ty (astral-sh's Rust type checker).
     runs-on:
       [
         runs-on,
@@ -76,13 +98,102 @@ jobs:
           TERM: xterm-256color
         run: ty check --output-format github
 
-  # Keeps the pull request in the merge queue while RunsOn reruns mypy-check
-  # after an EC2 Spot interruption. The gate fails when mypy-check fails for any
-  # other reason. Require "mypy-check-gate / pass" in the main ruleset, not
-  # "mypy-check".
+  mypy-check:
+    # Branch protection requires this check name. It always runs, and it passes
+    # without tests only when `changes` reports no relevant paths.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    needs: [changes, ty]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Check job status
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_TESTS: ${{ needs.changes.outputs.python }}
+          TESTS_RESULT: ${{ needs.ty.result }}
+        run: |
+          # Fail closed if `changes` didn't succeed. Otherwise an empty RUN_TESTS
+          # would be indistinguishable from "no relevant paths changed".
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "changes job did not succeed (result: ${CHANGES_RESULT})"
+            exit 1
+          fi
+          if [ "${RUN_TESTS}" = "false" ]; then
+            echo "No relevant paths changed — required check passes."
+            exit 0
+          fi
+          if [ "${TESTS_RESULT}" != "success" ]; then
+            echo "ty result: ${TESTS_RESULT}"
+            exit 1
+          fi
+          echo "ty passed."
+
+  # web/lib/shared/src/api/openapi.ts holds the types of the backend API for web
+  # and mobile. This job fails when a backend change leaves the file stale.
+  api-types-check:
+    needs: changes
+    if: needs.changes.outputs.api_types == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup Python and Install Dependencies
+        uses: ./.github/actions/setup-python-and-install-dependencies
+        with:
+          requirements: |
+            backend/requirements/default.txt
+            backend/requirements/ee.txt
+      # ods goes into the venv that has the backend, so ods openapi schema
+      # imports the backend with the python on PATH.
+      - name: Install ods from uv.lock
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
+        run: uv sync --frozen --no-install-project --only-group ods --inexact
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning]
+        with:
+          bun-version: "1.3.14"
+      - name: Install web dependencies
+        working-directory: ./web
+        run: bun install --frozen-lockfile --filter ./tools/openapi-types
+      - name: Check the generated API types
+        run: web/tools/openapi-types/generate.sh --check
+
+  # backend/onyx/server/features/email_layout/_tokens.py is generated from the
+  # design tokens in web/lib/shared and committed, because the backend image has
+  # no Node. This job fails when a token change leaves the file stale.
+  email-tokens-check:
+    needs: changes
+    if: needs.changes.outputs.email_tokens == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning]
+        with:
+          bun-version: "1.3.14"
+      - name: Install web dependencies
+        working-directory: ./web
+        run: bun install --frozen-lockfile --filter ./lib/shared
+      - name: Check the generated email tokens
+        run: |
+          bun run --cwd web/lib/shared build:tokens
+          git diff --exit-code -- backend/onyx/server/features/email_layout/_tokens.py
+
+  # Keeps the pull request in the merge queue while RunsOn reruns ty after an EC2
+  # Spot interruption. The gate fails when ty fails for any other reason. Require
+  # "mypy-check-gate / pass" in the main ruleset, not "mypy-check".
   mypy-check-gate:
     if: ${{ always() && needs.changes.outputs.python == 'true' }}
-    needs: [changes, mypy-check]
+    needs: [changes, ty]
     permissions:
       actions: read
       checks: read

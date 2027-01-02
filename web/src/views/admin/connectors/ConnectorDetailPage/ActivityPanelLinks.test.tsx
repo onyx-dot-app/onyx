@@ -321,7 +321,6 @@ describe("Focus on a run with open errors", () => {
     await waitFor(() => expect(cardFor(withErrors[0]!)).not.toBeNull());
     expect(cardFor(target)).toBeNull();
 
-    // Failures alone hides the Errors section.
     await user.click(screen.getByRole("button", { name: "Show Filters" }));
     await pickLevel(user, "Failures");
     await waitFor(() => expect(cardFor(withErrors[0]!)).toBeNull());

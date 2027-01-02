@@ -14,7 +14,7 @@ const sandbox = {
   process: {env: JSON.parse(process.argv[3])},
   __dirname: path.dirname(process.argv[1]),
   require(name) {
-    if (name === '@sentry/nextjs') return {withSentryConfig: config => config};
+    if (name === '@sentry/nextjs/config') return {withSentryConfig: config => config};
     if (name === 'next/constants') return {PHASE_DEVELOPMENT_SERVER: 'phase-development-server'};
     if (name === 'next-intl/plugin') return () => config => config;
     throw new Error(`Unexpected config dependency: ${name}`);

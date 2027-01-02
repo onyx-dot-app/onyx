@@ -3,10 +3,6 @@ import { Content } from "@opal/layouts";
 import { SvgEmpty } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type EmptyMessageCardBaseProps = {
   /** Icon displayed alongside the title. */
   icon?: IconFunctionComponent;
@@ -33,16 +29,14 @@ type EmptyMessageCardProps =
   | (EmptyMessageCardBaseProps & {
       /** @default "secondary" */
       sizePreset?: "secondary";
+      /** Colour of the message. @default "text-03" */
+      titleColor?: "text-01" | "text-02" | "text-03";
     })
   | (EmptyMessageCardBaseProps & {
       sizePreset: "main-ui";
       /** Optional description text. */
       description?: string | RichStr;
     });
-
-// ---------------------------------------------------------------------------
-// EmptyMessageCard
-// ---------------------------------------------------------------------------
 
 function EmptyMessageCard(props: EmptyMessageCardProps) {
   const {
@@ -66,7 +60,9 @@ function EmptyMessageCard(props: EmptyMessageCardProps) {
           font="secondary-body"
           icon={icon}
           title={title}
-          titleColor="text-03"
+          titleColor={
+            ("titleColor" in props ? props.titleColor : undefined) ?? "text-03"
+          }
         />
       ) : (
         <Content
@@ -79,9 +75,5 @@ function EmptyMessageCard(props: EmptyMessageCardProps) {
     </Card>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { EmptyMessageCard, type EmptyMessageCardProps };

@@ -19,7 +19,6 @@ from ee.onyx.server.gateway.anthropic_passthrough import (
     _build_upstream_headers,
     _build_upstream_request,
     _non_streaming_error_response,
-    _streaming_error_event,
     _usage_from_anthropic_wire,
     handle_anthropic_count_tokens_passthrough,
     handle_anthropic_passthrough,
@@ -66,19 +65,6 @@ def test_passthrough_urls_append_paths_before_query_credentials() -> None:
     provider.api_base = "https://proxy.example/anthropic/v1?api-key=secret"
     assert _append_api_path(provider, "/v1/messages") == (
         "https://proxy.example/anthropic/v1/messages?api-key=secret"
-    )
-
-
-def _fake_httpx_module(client_factory: Any) -> MagicMock:
-    """A stand-in for the ``httpx`` module reference held by
-    anthropic_passthrough, preserving the real exception/Timeout classes so
-    the module's own exception handling still works."""
-    return MagicMock(
-        Client=client_factory,
-        Timeout=httpx.Timeout,
-        HTTPError=httpx.HTTPError,
-        TimeoutException=httpx.TimeoutException,
-        ConnectError=httpx.ConnectError,
     )
 
 
@@ -407,28 +393,6 @@ def test_non_streaming_error_response_wraps_non_json_forwardable_body() -> None:
     assert "not json at all" in payload["error"]["message"]
 
 
-def test_streaming_error_event_carries_upstream_type_and_message() -> None:
-    body = json.dumps(
-        {"error": {"type": "invalid_request_error", "message": "bad request"}}
-    ).encode()
-
-    event = _streaming_error_event(400, body)
-
-    assert event.error.type == "invalid_request_error"
-    assert event.error.message == "bad request"
-
-
-def test_streaming_error_event_sanitizes_credential_errors() -> None:
-    body = json.dumps(
-        {"error": {"type": "authentication_error", "message": "leaked-key"}}
-    ).encode()
-
-    event = _streaming_error_event(401, body)
-
-    assert event.error.type == "api_error"
-    assert "leaked-key" not in event.error.message
-
-
 _SSE_FRAMES: list[tuple[str, dict[str, Any]]] = [
     (
         "message_start",
@@ -568,7 +532,7 @@ _STREAM_WORKER_KWARGS = {
     "url": "https://api.anthropic.com/v1/messages",
     "headers": {"x-api-key": "k"},
     "body": {"model": "claude-sonnet-4-6"},
-    "flow": LLMFlow.CRAFT_LLM_GENERATION,
+    "flow": LLMFlow.LLM_GATEWAY,
     "input_messages": [{"role": "user", "content": "hi"}],
     "tools": None,
     "model": "claude-sonnet-4-6",
@@ -585,8 +549,8 @@ def _run_passthrough_stream(
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=fake_client)),
+            "SSRFGuardClient",
+            MagicMock(return_value=fake_client),
         ),
         patch.object(anthropic_passthrough, "llm_generation_span", span_patch),
     ):
@@ -635,6 +599,23 @@ def test_passthrough_stream_upstream_error_emits_single_error_frame() -> None:
     data = json.loads(frames[0].split("data: ", 1)[1])
     assert data["error"]["type"] == "invalid_request_error"
     assert data["error"]["message"] == "bad request"
+
+
+@pytest.mark.parametrize("status_code", [401, 403, 500])
+def test_passthrough_stream_sanitizes_non_forwardable_statuses(
+    status_code: int,
+) -> None:
+    error_body = json.dumps(
+        {"error": {"type": "authentication_error", "message": "leaked key xyz"}}
+    ).encode()
+    response = _FakeStreamResponse(status_code, [], content=error_body)
+
+    frames, _ = _run_passthrough_stream(response)
+
+    assert len(frames) == 1
+    data = json.loads(frames[0].split("data: ", 1)[1])
+    message, error_type = anthropic_passthrough._SANITIZED_ERROR
+    assert data["error"] == {"type": error_type, "message": message}
 
 
 def test_passthrough_stream_closes_exitstack_resources() -> None:
@@ -727,10 +708,8 @@ def _run_non_streaming_passthrough(
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(
-                MagicMock(return_value=_FakePostClient(upstream_response))
-            ),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FakePostClient(upstream_response)),
         ),
         patch.object(
             anthropic_passthrough, "llm_from_provider", return_value=_anthropic_llm()
@@ -741,7 +720,7 @@ def _run_non_streaming_passthrough(
             request=_non_streaming_request(),
             provider=provider,
             model_config=model_config,
-            flow=LLMFlow.CRAFT_LLM_GENERATION,
+            flow=LLMFlow.LLM_GATEWAY,
             http_request=_http_request({}),
             user=MagicMock(id="user-1"),
         )
@@ -834,8 +813,8 @@ def test_count_tokens_passthrough_forwards_200_verbatim() -> None:
 
     with patch.object(
         anthropic_passthrough,
-        "httpx",
-        _fake_httpx_module(MagicMock(return_value=_FakePostClient(fake_response))),
+        "SSRFGuardClient",
+        MagicMock(return_value=_FakePostClient(fake_response)),
     ):
         result = handle_anthropic_count_tokens_passthrough(
             request=_count_tokens_request(),
@@ -865,8 +844,8 @@ def test_count_tokens_passthrough_transport_error_raises_unavailable() -> None:
     with (
         patch.object(
             anthropic_passthrough,
-            "httpx",
-            _fake_httpx_module(MagicMock(return_value=_FailingClient())),
+            "SSRFGuardClient",
+            MagicMock(return_value=_FailingClient()),
         ),
         pytest.raises(AnthropicPassthroughUnavailable),
     ):
@@ -886,8 +865,8 @@ def test_count_tokens_passthrough_forwards_error_status_and_body() -> None:
 
     with patch.object(
         anthropic_passthrough,
-        "httpx",
-        _fake_httpx_module(MagicMock(return_value=_FakePostClient(fake_response))),
+        "SSRFGuardClient",
+        MagicMock(return_value=_FakePostClient(fake_response)),
     ):
         result = handle_anthropic_count_tokens_passthrough(
             request=_count_tokens_request(),
@@ -922,7 +901,7 @@ def test_gateway_anthropic_messages_routes_to_passthrough_for_anthropic_provider
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -960,7 +939,7 @@ def test_gateway_anthropic_messages_uses_translation_path_for_openai_provider() 
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(gateway_api, "check_token_rate_limits"),
         patch.object(
@@ -999,7 +978,7 @@ def test_gateway_anthropic_count_tokens_routes_to_passthrough_for_anthropic_prov
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,
@@ -1038,7 +1017,7 @@ def test_gateway_anthropic_count_tokens_falls_back_to_local_estimate_on_unavaila
         patch.object(
             gateway_api,
             "_authorize_gateway_request",
-            return_value=LLMFlow.CRAFT_LLM_GENERATION,
+            return_value=LLMFlow.LLM_GATEWAY,
         ),
         patch.object(
             gateway_api,

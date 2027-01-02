@@ -1,13 +1,15 @@
+import { storePreferences, systemTheme } from "../ui/lib/theme";
 import {
   CHROME_MESSAGE,
   CHROME_SPECIFIC_STORAGE_KEYS,
   WEB_MESSAGE,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
 import {
   showErrorModal,
   hideErrorModal,
   initErrorModal,
-} from "../utils/error-modal.js";
+} from "../ui/lib/modals.tsx";
 import {
   getOnyxDomain,
   getUseOnyxAsDefaultNewTab,
@@ -76,7 +78,7 @@ import {
           showErrorModal(mainIframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function showLoginPage() {
@@ -145,7 +147,8 @@ import {
         CHROME_SPECIFIC_STORAGE_KEYS.LIGHT_BG_URL,
       ],
       function (result) {
-        const theme = result[CHROME_SPECIFIC_STORAGE_KEYS.THEME] || "light";
+        const saved = result[CHROME_SPECIFIC_STORAGE_KEYS.THEME];
+        const theme = saved === "light" || saved === "dark" ? saved : systemTheme();
         const customBackgroundImage =
           result[CHROME_SPECIFIC_STORAGE_KEYS.BACKGROUND_IMAGE];
         const darkBgUrl = result[CHROME_SPECIFIC_STORAGE_KEYS.DARK_BG_URL];
@@ -231,14 +234,7 @@ import {
       fadeInContent();
       iframeLoaded = true;
     } else if (event.data.type === CHROME_MESSAGE.PREFERENCES_UPDATED) {
-      const { theme, backgroundUrl } = event.data.payload;
-      chrome.storage.local.set(
-        {
-          [CHROME_SPECIFIC_STORAGE_KEYS.THEME]: theme,
-          [CHROME_SPECIFIC_STORAGE_KEYS.BACKGROUND_IMAGE]: backgroundUrl,
-        },
-        () => {}
-      );
+      storePreferences(event.data.payload);
     } else if (event.data.type === CHROME_MESSAGE.LOAD_NEW_PAGE) {
       loadNewPage(event.data.href);
     } else if (event.data.type === CHROME_MESSAGE.LOAD_NEW_CHAT_PAGE) {

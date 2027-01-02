@@ -7,21 +7,15 @@ _ItemT = TypeVar("_ItemT")
 
 
 class HubSpotObjectSpec(BaseModel):
-    # HubSpot's id for the type, used in record URLs and HCRNs.
     type_id: str
-    # Singular noun in document ids, as in hubspot_deal_<id>.
     document_noun: str
-    # Search filters on this. Contacts name it differently.
     modified_date_property: str
-    # The private-app scope that reads the type. HubSpot names the ticket scope
-    # plain `tickets`, outside the crm.objects.* pattern.
     read_scope: str
 
 
 class HubSpotPage(BaseModel, Generic[_ItemT]):
     items: list[_ItemT]
     next_after: str | None = None
-    # The match count a search reports. None for other listings.
     total: int | None = None
 
 
@@ -37,8 +31,6 @@ class HubSpotRecord(BaseModel):
     created_at: datetime
     updated_at: datetime
     archived: bool = False
-    # Inline association ids by object type. None when none were requested or
-    # HubSpot sent none.
     associations: dict[str, HubSpotAssociationIds] | None = None
 
 
@@ -109,9 +101,7 @@ class ApiBatchError(BaseModel):
 
 
 class ApiAssociationBatch(BaseModel):
-    # A record with no links is not in the results.
     results: list[ApiAssociationBatchResult]
-    # Sent with a 207. A record with no links is reported here too.
     errors: list[ApiBatchError] = Field(default_factory=list)
 
 
@@ -129,5 +119,4 @@ class ApiActionPermittedUsers(BaseModel):
 
 
 class ApiPermittedUsersResponse(BaseModel):
-    # HCRN to action to the users allowed that action.
     resources: dict[str, dict[str, ApiActionPermittedUsers]]

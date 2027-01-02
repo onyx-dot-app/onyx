@@ -149,7 +149,6 @@ export const FederatedConnectorSelector = ({
             variant={isInputDisabled ? "disabled" : undefined}
             onChange={(e) => {
               setSearchQuery(e.target.value);
-              // Typing opens the list, as a type-in does.
               setOpen(true);
             }}
           />

@@ -10,6 +10,14 @@ answers API saves the answer, and dispatch resumes the run on any pod
 row (`question_answer`). The user's Stop of a live turn cancels the questions
 that the turn's root run waits on (`ChatRunStore.reject_waiting_inputs`), and
 the store cancels the questions of a run that ends when it releases the run.
+
+Saved chats can hold connect requests: questions with a connect target that
+the server wrote for a call that needed an integration. They render and
+answer as other questions.
+
+An MCP server's form is a question that shows the form of a tool call
+(`ChatRunStore.request_input`). Its answer goes back to the tool, which
+sends it to the server (`MCPTool`).
 """
 
 import json
@@ -19,6 +27,7 @@ from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     HumanToolAnswer,
     InputDecision,
+    InputKind,
     InputMode,
     PendingToolInput,
 )
@@ -30,7 +39,12 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.question.models import (
+    CONNECTED_LABEL,
+    ConnectTarget,
+    ElicitationPrompt,
+    ElicitationReply,
     QuestionToolDetails,
+    SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
 )
@@ -47,8 +61,14 @@ def open_tool_question(
     tool_call_id: str,
     display_name: str,
     questions: list[ToolQuestion],
+    input_kind: InputKind,
+    shown: bool = False,
+    elicitation: SavedElicitation | None = None,
 ) -> PendingToolInput:
-    """Save the call's questions; the call waits for their answers."""
+    """Save the call's questions; the call waits for their answers. `shown`
+    carries the questions on the request, for a call whose arguments do not
+    hold them. The answer to an MCP server's form (`elicitation`) goes back
+    to the tool."""
     question_request_id = uuid4()
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         create_question_request__no_commit(
@@ -58,6 +78,9 @@ def open_tool_question(
             chat_message_id=response_id,
             tool_call_id=tool_call_id,
             questions=[question.model_dump(mode="json") for question in questions],
+            elicitation=elicitation.model_dump(mode="json")
+            if elicitation is not None
+            else None,
         )
         db_session.commit()
     return PendingToolInput(
@@ -65,6 +88,56 @@ def open_tool_question(
         prompt="\n".join(question.question for question in questions),
         mode=InputMode.RESULT,
         display_name=display_name,
+        display_arguments={
+            "questions": [question.model_dump(mode="json") for question in questions],
+            **(
+                {
+                    "elicitation": ElicitationPrompt(
+                        server_name=elicitation.server_name,
+                        message=elicitation.message,
+                    ).model_dump(mode="json")
+                }
+                if elicitation is not None
+                else {}
+            ),
+        }
+        if shown
+        else None,
+        input_kind=input_kind,
+    )
+
+
+def unanswerable_form_result(form: SavedElicitation) -> ToolResult:
+    """The result of a call whose MCP server asks for a form in a run where
+    no one can answer it."""
+    return ToolResult(
+        content=f"{form.server_name} asks the user for input, and no one can "
+        "answer in this run. The action did not run.",
+        is_error=True,
+    )
+
+
+def connect_target(questions: list[ToolQuestion]) -> ConnectTarget | None:
+    """The integration of a connect request, or None for the model's questions."""
+    return questions[0].connect if len(questions) == 1 else None
+
+
+def connected(answers: list[ToolQuestionAnswer] | None) -> bool:
+    """Whether a connect request's card answer says the user connected."""
+    return any(CONNECTED_LABEL in answer.option_labels for answer in answers or [])
+
+
+def _connect_result(target: ConnectTarget, answers: list[ToolQuestionAnswer]) -> str:
+    """What the model reads once the user answered a connect request's card."""
+    if connected(answers):
+        return (
+            f"{target.name} is connected now, and its tools are available to "
+            f"you. Continue with the user's request: call the {target.name} "
+            "tools that it needs, and call again a call that failed to sign in."
+        )
+    return (
+        f"The user chose not to connect {target.name}. Continue without it, "
+        "and say what you could not do."
     )
 
 
@@ -72,7 +145,8 @@ def card_answers(
     questions: list[ToolQuestion], answers: list[ToolQuestionAnswer]
 ) -> list[ToolQuestionAnswer]:
     """The card's answers in question order: each question answered once,
-    with one of its options, a note, or both."""
+    with its options, a note, or both. A single-select question takes at
+    most one option; chosen options are kept in the question's order."""
     given = {answer.question_id: answer for answer in answers}
     if len(given) != len(answers) or set(given) != {
         question.id for question in questions
@@ -80,19 +154,35 @@ def card_answers(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Answer each question exactly once"
         )
-    ordered = [given[question.id] for question in questions]
-    for question, answer in zip(questions, ordered, strict=True):
-        # A note counts by the text that the answer saves.
-        if not (
-            answer.option_label or sanitize_string(answer.user_note or "").strip()
-        ) or (
-            answer.option_label is not None
-            and answer.option_label not in {option.label for option in question.options}
+    ordered: list[ToolQuestionAnswer] = []
+    for question in questions:
+        answer = given[question.id]
+        # A saved question can repeat a label; each label counts once.
+        labels = list(dict.fromkeys(option.label for option in question.options))
+        chosen = set(answer.option_labels)
+        if (
+            not (
+                chosen
+                or sanitize_string(answer.user_note or "").strip()
+                or (answer.value or "").strip()
+                or question.optional
+            )
+            or (answer.value is not None and question.input is None)
+            or len(chosen) != len(answer.option_labels)
+            or not chosen <= set(labels)
+            or (len(chosen) > 1 and not question.multi_select)
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Answer {question.id!r} with one of its options or a note",
+                f"Answer {question.id!r} with "
+                f"{'any of' if question.multi_select else 'one of'} "
+                "its options or a note",
             )
+        ordered.append(
+            answer.model_copy(
+                update={"option_labels": [label for label in labels if label in chosen]}
+            )
+        )
     return ordered
 
 
@@ -114,18 +204,34 @@ def question_answer(
         )
     if question.outcome is None:
         raise ValueError("A question that still waits gives no answer")
+    reply: ElicitationReply | None = None
+    if (
+        question.elicitation is not None
+        and question.outcome == QuestionOutcome.DECLINED
+    ):
+        reply = ElicitationReply(form=question.elicitation, action="decline")
+    elif (
+        question.elicitation is not None
+        and question.answered_via == QuestionAnsweredVia.CARD
+    ):
+        reply = ElicitationReply(
+            form=question.elicitation, action="accept", answers=question.answers or []
+        )
     if question.outcome == QuestionOutcome.CANCELLED:
         content = CANCELLED_QUESTION_MESSAGE
     elif question.answered_via == QuestionAnsweredVia.MESSAGE:
-        # The model reads what the user typed, as the user typed it.
         content = question.message or ""
+    elif question.outcome == QuestionOutcome.DECLINED:
+        content = "The user declined."
+    elif (target := connect_target(question.questions)) is not None:
+        content = _connect_result(target, question.answers or [])
     else:
         content = json.dumps(
             {
                 "answers": {
                     answer.question_id: {
                         "answers": [
-                            *([answer.option_label] if answer.option_label else []),
+                            *answer.option_labels,
                             *(
                                 [f"user_note: {answer.user_note}"]
                                 if answer.user_note
@@ -148,6 +254,7 @@ def question_answer(
                 answered_via=question.answered_via,
                 answers=question.answers,
                 message=question.message,
+                elicitation=reply,
             ),
         ),
     )

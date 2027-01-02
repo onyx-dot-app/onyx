@@ -24,6 +24,7 @@ from onyx.access.access import source_should_fetch_permissions_during_indexing
 from onyx.background.indexing.run_docfetching import (
     _get_run_config,
     cache_and_upsert_hierarchy_nodes,
+    new_parent_backfill_for_attempt,
     select_docprocessing_priority,
     send_docprocessing_batch,
     set_document_parent_node_ids,
@@ -43,14 +44,16 @@ from onyx.connectors.factory import instantiate_connector
 from onyx.connectors.interfaces import BaseConnector, Resolver
 from onyx.connectors.models import (
     ConnectorFailure,
+    ConnectorStopSignal,
     Document,
     DocumentFailure,
     HierarchyNode,
     ResolveTarget,
     SlimDocumentStub,
 )
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, IndexModelStatus
+from onyx.db.enums import AccessType, CCPairRole, IndexModelStatus
 from onyx.db.index_attempt import create_index_attempt_error, get_index_attempt
 from onyx.db.index_attempt_metrics import safe_record_single_event, time_stage
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
@@ -103,13 +106,14 @@ class ConversionContext(BaseModel):
     db_credential: Credential
     source: DocumentSource
     is_connector_public: bool
+    # A personal index USER pair only adds its claim to stored nodes.
+    hierarchy_claim_only: bool
     include_permissions: bool
     docprocessing_priority: OnyxCeleryPriority
-    # A FUTURE attempt below HIGH checks again for each batch: the priority
-    # rises when its port-flow reindex starts to finalize.
     recheck_finalizing: bool
     search_settings_id: int | None
     is_backfill: bool
+    new_parent_backfill: NewParentBackfill | None
     built_at: float
 
 
@@ -153,9 +157,8 @@ def _build_context(
             # Many conversion threads share the budget: their calls wait after
             # listing and permission sync.
             bulk_source_api_calls=True,
+            cc_pair_id=cc_pair_id,
         )
-        # The same rules as docfetching, which makes these choices for the
-        # documents it fetches itself.
         include_permissions = (
             cc_pair.access_type.is_perm_synced()
             and source_should_fetch_permissions_during_indexing(db_connector.source)
@@ -167,7 +170,6 @@ def _build_context(
                 )
             )
         )
-        # The same rule as docfetching.
         docprocessing_priority = select_docprocessing_priority(
             db_session,
             is_primary=is_primary,
@@ -180,6 +182,7 @@ def _build_context(
             db_credential=db_credential,
             source=db_connector.source,
             is_connector_public=cc_pair.access_type == AccessType.PUBLIC,
+            hierarchy_claim_only=cc_pair.role == CCPairRole.USER,
             include_permissions=include_permissions,
             docprocessing_priority=docprocessing_priority,
             recheck_finalizing=(
@@ -187,6 +190,7 @@ def _build_context(
             ),
             search_settings_id=attempt.search_settings_id,
             is_backfill=attempt.is_backfill,
+            new_parent_backfill=new_parent_backfill_for_attempt(db_session, attempt),
             built_at=time.monotonic(),
         )
         # The rows are read after the session closes.
@@ -227,8 +231,6 @@ def get_conversion_context(
         context = _context_cache.get(key)
         if context is not None and now - context.built_at < _CONNECTOR_CACHE_SECONDS:
             return context
-    # Built outside the lock: a build signs in to the source. Two threads can
-    # build at the same time, and the last one stays.
     context = _build_context(index_attempt_id, cc_pair_id, tenant_id)
     with _context_cache_lock:
         for stale in [
@@ -477,7 +479,6 @@ def _convert_claimed_stub_batch(
     with time_stage(IndexAttemptStage.STUB_BATCH_LOAD, index_attempt_id):
         stubs = stub_storage.get_batch(batch_num, connector.listing_payload_type)
     if stubs is None:
-        # An earlier run of this task converted the batch.
         logger.info(
             "Conversion skipped: attempt=%s batch_num=%s has no stub batch",
             index_attempt_id,
@@ -497,6 +498,7 @@ def _convert_claimed_stub_batch(
     hierarchy_nodes: list[HierarchyNode] = []
     failures: list[ConnectorFailure] = []
     batch_error: Exception | None = None
+    stop_signal = False
     with time_stage(IndexAttemptStage.CONVERSION, index_attempt_id):
         try:
             for item in connector.resolve_targets(
@@ -514,10 +516,15 @@ def _convert_claimed_stub_batch(
                     hierarchy_nodes.append(item)
                 else:
                     failures.append(item)
+        except ConnectorStopSignal as e:
+            # A stop during a wait, such as a wait for the source budget. The
+            # check below drops the batch when the attempt stops.
+            stop_signal = True
+            batch_error = e
+            failures.extend(
+                _unconverted_stub_failures(stubs, documents, failures, batch_error)
+            )
         except Exception as e:
-            # One batch's error does not end the attempt: the documents it did
-            # not convert become failures. The threshold below ends an
-            # attempt whose source fails for many batches.
             logger.exception(
                 "Conversion failed: attempt=%s batch_num=%s",
                 index_attempt_id,
@@ -531,11 +538,19 @@ def _convert_claimed_stub_batch(
     # The conversion can take minutes. Do not store work for a stopped attempt.
     if attempt_should_stop(index_attempt_id, cc_pair_id, tenant_id):
         logger.info(
-            "Conversion dropped: attempt=%s batch_num=%s stopped during the batch",
+            "Conversion dropped: attempt=%s batch_num=%s stopped during the batch%s",
+            index_attempt_id,
+            batch_num,
+            " (stop signal)" if stop_signal else "",
+        )
+        return
+    if stop_signal:
+        logger.warning(
+            "Conversion stopped: attempt=%s batch_num=%s got a stop signal, but "
+            "the attempt goes on; its unconverted documents are failures",
             index_attempt_id,
             batch_num,
         )
-        return
 
     if failures:
         with get_session_with_current_tenant() as db_session:
@@ -549,6 +564,8 @@ def _convert_claimed_stub_batch(
             context.db_credential,
             context.is_connector_public,
             hierarchy_nodes,
+            context.new_parent_backfill,
+            claim_only=context.hierarchy_claim_only,
         )
 
     documents = strip_null_characters(documents)

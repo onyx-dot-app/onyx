@@ -1,5 +1,3 @@
-import os
-import re
 from typing import TypeVar
 
 from sqlalchemy.orm import Session
@@ -42,17 +40,6 @@ T = TypeVar(
     SavedSearchDocWithContent,
 )
 
-TSection = TypeVar(
-    "TSection",
-    InferenceSection,
-    SearchDoc,
-    SavedSearchDoc,
-    SavedSearchDocWithContent,
-)
-
-_UNSAFE_CHARS_RE = re.compile(r"[\x00-\x1f/\\:\*\?\"<>\|]+")
-_SANDBOX_FILENAME_MAX_LENGTH = 200
-
 
 def inference_section_from_chunks(
     center_chunk: InferenceChunk,
@@ -67,17 +54,6 @@ def inference_section_from_chunks(
         center_chunk=center_chunk,
         chunks=chunks,
         combined_content=combined_content,
-    )
-
-
-# If it should be a real section, don't use this one
-def inference_section_from_single_chunk(
-    chunk: InferenceChunk,
-) -> InferenceSection:
-    return InferenceSection(
-        center_chunk=chunk,
-        chunks=[chunk],
-        combined_content=chunk.content,
     )
 
 
@@ -175,18 +151,6 @@ def convert_inference_sections_to_search_docs(
     for search_doc in search_docs:
         search_doc.is_internet = is_internet
     return search_docs
-
-
-def sandbox_filename_for_document(title: str, file_id: str) -> str:
-    """Sanitize a document title and append its file_id to produce a globally
-    unique sandbox filename. Extensions on the title are preserved verbatim."""
-    sanitized = _UNSAFE_CHARS_RE.sub("_", title).strip().strip(".")
-    base, ext = os.path.splitext(sanitized)
-    if not base:
-        base = "document"
-    suffix = f"_{file_id}{ext}"
-    max_base_len = max(1, _SANDBOX_FILENAME_MAX_LENGTH - len(suffix))
-    return f"{base[:max_base_len]}{suffix}"
 
 
 def populate_file_ids_on_sections(

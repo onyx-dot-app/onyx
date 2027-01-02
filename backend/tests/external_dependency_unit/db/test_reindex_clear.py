@@ -128,7 +128,6 @@ def test_clear_from_follows_futures_last_successful_poll(
     since = _seed(db_session, pair, future.id)
     success, errors = IndexingStatus.SUCCESS, IndexingStatus.COMPLETED_WITH_ERRORS
 
-    # A window end within the margin of the reindex start clears from the start.
     _attempt(db_session, pair, future.id, success, since + timedelta(minutes=10))
     bounds = _bounds(db_session, pair, future)[pair.id]
     assert bounds.future_covered_through == since + timedelta(minutes=10)
@@ -136,10 +135,8 @@ def test_clear_from_follows_futures_last_successful_poll(
 
     later = since + timedelta(hours=3)
     latest = since + timedelta(hours=4)
-    # Not resume points: a failure, a backfill (own window, cursor untouched).
     _attempt(db_session, pair, future.id, IndexingStatus.FAILED, latest)
     _attempt(db_session, pair, future.id, success, latest, is_backfill=True)
-    # Completed with errors moves the cursor like a success does.
     _attempt(db_session, pair, future.id, errors, later)
     bounds = _bounds(db_session, pair, future)[pair.id]
     assert bounds.since == since
@@ -178,7 +175,6 @@ def test_clear_from_falls_back_to_the_reindex_start(
     """No successful FUTURE poll: clear from the reindex start (seed, else port)."""
     pair, future = pair_and_future
     assert get_pair_clear_bounds(db_session, future, []) == {}
-    # Neither seed nor port: clear everything rather than nothing.
     assert _bounds(db_session, pair, future)[
         pair.id
     ].clear_from == datetime.fromtimestamp(0, tz=timezone.utc)
@@ -256,7 +252,6 @@ def test_skip_locked_leaves_rows_another_transaction_holds(
     assert cleared == 1
     assert _hashes(db_session, [held, free]) == {held: "h", free: None}
 
-    # Lock gone: a plain pass clears the rest.
     cleared = clear_content_hash_for_cc_pair_since__no_commit(
         db_session, pair.connector_id, pair.credential_id, bound
     )

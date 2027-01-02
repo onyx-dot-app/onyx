@@ -24,6 +24,7 @@ const grant = {
   id: "00000000-0000-0000-0000-000000000001",
   client_name: "Onyx test client",
   client_id: "client",
+  redirect_host: "receiver.example",
   resource: "https://onyx.example/mcp/",
   scopes: ["read:search"],
   created_at: "2026-09-01T00:00:00Z",
@@ -40,7 +41,11 @@ test("server rendering shows loading without fetching or formatting grant dates"
   const fetchMock = jest.spyOn(global, "fetch");
   const html: string = renderToString(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <NextIntlClientProvider
+        timeZone="UTC"
+        locale="en"
+        messages={englishMessages}
+      >
         <OAuthProviderConnections />
       </NextIntlClientProvider>
     </SWRConfig>
@@ -77,6 +82,9 @@ test("disconnects only after confirmation and updates the list", async () => {
   render(<OAuthProviderConnections />);
 
   await screen.findByText("Onyx test client");
+  expect(
+    screen.getByText("Sends access to: receiver.example")
+  ).toBeInTheDocument();
   await user.click(
     screen.getByRole("button", { name: "Disconnect Onyx test client" })
   );

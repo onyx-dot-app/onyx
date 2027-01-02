@@ -1,11 +1,11 @@
 "use client";
 
+import type { SearchFlowClassificationResponse } from "@onyx-ai/shared/api";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   BaseFilters,
   SearchDocWithContent,
-  SearchFlowClassificationResponse,
   SearchFullResponse,
 } from "@/lib/search/types";
 import { classifyQuery, searchDocuments } from "@/ee/lib/search/svc";
@@ -31,11 +31,10 @@ export function QueryControllerProvider({
 }: QueryControllerProviderProps) {
   const t = useTranslations("admin.search");
   const appPosition = useAppPosition();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
-  // ── Merged query state (discriminated union) ──────────────────────────
   const [state, setState] = useState<QueryState>({
     phase: "idle",
     appMode: "chat",
@@ -44,13 +43,15 @@ export function QueryControllerProvider({
   // Persistent app-mode preference — survives phase transitions and is
   // used to restore the correct mode when resetting back to idle.
   const appModeRef = useRef<AppMode>("chat");
+  // Read by reset, so its identity, and the navigation reset, stay stable.
+  const searchAvailableRef = useRef(false);
 
-  // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
+    searchAvailableRef.current = enterpriseTier && searchUiEnabled;
     let mode: AppMode = "chat";
-    if (businessTier && searchUiEnabled && persistedMode) {
+    if (enterpriseTier && searchUiEnabled && persistedMode) {
       const lower = persistedMode.toLowerCase();
       mode = (["auto", "search", "chat"] as const).includes(lower as AppMode)
         ? (lower as AppMode)
@@ -60,11 +61,11 @@ export function QueryControllerProvider({
     setState((prev) =>
       prev.phase === "idle" ? { phase: "idle", appMode: mode } : prev
     );
-  }, [businessTier, searchUiEnabled, persistedMode]);
+  }, [enterpriseTier, searchUiEnabled, persistedMode]);
 
   const setAppMode = useCallback(
     (mode: AppMode) => {
-      if (!businessTier || !searchUiEnabled || state.phase !== "idle") return;
+      if (!enterpriseTier || !searchUiEnabled || state.phase !== "idle") return;
       appModeRef.current = mode;
       // Re-check inside the updater: a phase transition queued in the same
       // batch must not be rolled back to idle.
@@ -72,10 +73,9 @@ export function QueryControllerProvider({
         prev.phase === "idle" ? { phase: "idle", appMode: mode } : prev
       );
     },
-    [businessTier, searchUiEnabled, state.phase]
+    [enterpriseTier, searchUiEnabled, state.phase]
   );
 
-  // ── Ancillary state ───────────────────────────────────────────────────
   const [query, setQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchDocWithContent[]>(
     []
@@ -85,7 +85,6 @@ export function QueryControllerProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Abort controllers for in-flight requests
   const classifyAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -206,7 +205,7 @@ export function QueryControllerProvider({
       // 5. The caller needs chat
       if (
         chatOnly ||
-        !businessTier ||
+        !enterpriseTier ||
         !searchUiEnabled ||
         !appPosition.isNewSession() ||
         currentAppMode === "chat"
@@ -215,7 +214,6 @@ export function QueryControllerProvider({
         return;
       }
 
-      // Search mode: immediately show SearchUI with loading state
       if (currentAppMode === "search") {
         setState({ phase: "searching" });
         try {
@@ -254,7 +252,7 @@ export function QueryControllerProvider({
       appPosition,
       performClassification,
       performSearch,
-      businessTier,
+      enterpriseTier,
       searchUiEnabled,
     ]
   );
@@ -280,14 +278,20 @@ export function QueryControllerProvider({
   /**
    * Reset all state to initial values
    */
-  const reset = useCallback(() => {
-    abortPendingRequests();
-    setQuery(null);
-    setState({ phase: "idle", appMode: appModeRef.current });
-    setSearchResults([]);
-    setLlmSelectedDocIds(null);
-    setError(null);
-  }, [abortPendingRequests]);
+  const reset = useCallback(
+    (appMode?: AppMode) => {
+      abortPendingRequests();
+      if (appMode && searchAvailableRef.current) {
+        appModeRef.current = appMode;
+      }
+      setQuery(null);
+      setState({ phase: "idle", appMode: appModeRef.current });
+      setSearchResults([]);
+      setLlmSelectedDocIds(null);
+      setError(null);
+    },
+    [abortPendingRequests]
+  );
 
   const value: QueryControllerValue = useMemo(
     () => ({
@@ -312,7 +316,6 @@ export function QueryControllerProvider({
     ]
   );
 
-  // Sync state with navigation context
   useEffect(reset, [appPosition, reset]);
 
   return (

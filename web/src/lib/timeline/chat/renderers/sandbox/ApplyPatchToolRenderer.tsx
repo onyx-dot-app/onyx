@@ -1,126 +1,65 @@
+import type { ChangedSkill } from "@onyx-ai/shared/api";
 import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Section } from "@opal/layouts";
-import { Text, type TextColor } from "@opal/components";
-import { codeSpan, markdown, richNodes, stripBidiControls } from "@opal/utils";
+import { Button } from "@opal/components";
+import { ContentAction, Section } from "@opal/layouts";
+import { useNavigation } from "@opal/navigation";
+import { codeSpan, markdown } from "@opal/utils";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
   ApplyPatchEnd,
   ApplyPatchFileChange,
   ApplyPatchStart,
   ApplyPatchToolPacket,
+  FileToolName,
   FileToolProgress,
   PacketType,
 } from "@/app/app/services/streamingModels";
-import { MessageRenderer } from "@/app/app/message/messageComponents/types";
-import ExpandableTextDisplay from "@/refresh-components/texts/ExpandableTextDisplay";
+import { skillHref } from "@/lib/customize/paths";
+import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
+import { SandboxCallContent } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
+import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
+import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
+import { DiffStat } from "@/lib/timeline/components/bodies/DiffStat";
 import {
-  SandboxCallContent,
-  SandboxCallError,
-} from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
+  parseApplyPatch,
+  patchTargetCount,
+} from "@/lib/timeline/components/bodies/diffLines";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 
-// git-style status letters for the changed files
 const CHANGE_MARKERS = {
-  add: { marker: "A", color: "status-success-05" },
-  update: { marker: "M", color: "status-warning-05" },
-  delete: { marker: "D", color: "status-error-05" },
-} satisfies Record<
-  ApplyPatchFileChange["change"],
-  { marker: string; color: TextColor }
->;
+  add: "A",
+  update: "M",
+  delete: "D",
+} satisfies Record<ApplyPatchFileChange["change"], string>;
 
-const COLLAPSED_PATCH_LINES = 6;
-// Lines that get their own colored element. The rest of a larger patch shows
-// as one plain block, so even a 1 MiB patch opens quickly.
-const MAX_COLORED_PATCH_LINES = 2000;
-
-function renderPatchLines(text: string) {
-  const patch = text.endsWith("\n") ? text.slice(0, -1) : text;
-  const coloredLines = patch.split("\n", MAX_COLORED_PATCH_LINES);
-  const plainRest = patch.slice(
-    coloredLines.reduce((length, line) => length + line.length + 1, 0)
-  );
-  return (
-    <div dir="ltr" className="whitespace-pre-wrap wrap-break-word">
-      {coloredLines.map((line, index) => (
-        <Text
-          key={index}
-          font="secondary-mono"
-          color={
-            line.startsWith("+")
-              ? "status-success-05"
-              : line.startsWith("-")
-                ? "status-error-05"
-                : line.startsWith("***") || line.startsWith("@@")
-                  ? "text-02"
-                  : "text-04"
-          }
-        >
-          {`${line}\n`}
-        </Text>
-      ))}
-      {plainRest && (
-        <Text font="secondary-mono" color="text-04">
-          {plainRest}
-        </Text>
-      )}
-    </div>
-  );
+/** The sandbox file tool whose shape a file tool has: a skill file tool
+ *  takes the shape of the sandbox tool of its family. */
+function fileToolShape(name: FileToolName): "apply_patch" | "edit" | "write" {
+  switch (name) {
+    case "skill_apply_patch":
+      return "apply_patch";
+    case "skill_edit":
+      return "edit";
+    case "skill_write":
+      return "write";
+    default:
+      return name;
+  }
 }
 
-interface FileRow {
-  path: string;
-  // Set once the call changed the file
-  change: ApplyPatchFileChange["change"] | null;
-  movePath: string | null;
-}
-
-/** The files of a call: named while it streams, then marked as changed. */
-function FileList({ files }: { files: FileRow[] }) {
-  return (
-    <Section gap={1} alignItems="start" height="fit">
-      {files.map((file, index) => (
-        <Section
-          key={index}
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="start"
-          gap={2}
-          height="fit"
-        >
-          {file.change !== null && (
-            <Text
-              font="secondary-mono"
-              color={CHANGE_MARKERS[file.change].color}
-            >
-              {CHANGE_MARKERS[file.change].marker}
-            </Text>
-          )}
-          <Text font="secondary-mono" color="text-04" wordWrap="break-all">
-            {richNodes(
-              <>
-                <span dir="ltr">{stripBidiControls(file.path)}</span>
-                {file.movePath !== null && (
-                  <>
-                    {" → "}
-                    <span dir="ltr">{stripBidiControls(file.movePath)}</span>
-                  </>
-                )}
-              </>
-            )}
-          </Text>
-        </Section>
-      ))}
-    </Section>
-  );
+function skillChange(skill: ChangedSkill): "created" | "updated" | "unchanged" {
+  return skill.created ? "created" : skill.changed ? "updated" : "unchanged";
 }
 
 type ApplyPatchToolRendererProps = ComponentProps<
   MessageRenderer<ApplyPatchToolPacket, {}>
 >;
 
-/** One apply_patch call: the files it changed and the patch it applied. */
+/** One file tool call: the files it changed and the patch it applied. A
+ *  skill file tool call also names the skills it saved and links to them.
+ *  The message refreshes the skill lists (useRefreshSavedSkills). */
 export function ApplyPatchToolRenderer({
   packets,
   onComplete,
@@ -129,6 +68,7 @@ export function ApplyPatchToolRenderer({
   children,
 }: ApplyPatchToolRendererProps) {
   const t = useTranslations("chat.messages.timeline");
+  const navigation = useNavigation();
   const { start, end, progress } = useMemo(() => {
     let start: ApplyPatchStart | null = null;
     let end: ApplyPatchEnd | null = null;
@@ -144,7 +84,12 @@ export function ApplyPatchToolRenderer({
     }
     return { start, end, progress };
   }, [packets]);
+  const tRead = useTranslations("chat.toolCards.read");
   const patch = start?.patch ?? "";
+  const parsed = useMemo(
+    () => (patch === "" ? null : parseApplyPatch(patch)),
+    [patch]
+  );
   const { isComplete, error, stopped } = useSandboxCallStatus(
     packets,
     end,
@@ -155,15 +100,6 @@ export function ApplyPatchToolRenderer({
   // The collapsed view gets one line more than it shows, so it detects the
   // cut, and never lays out the whole patch. That line is never blank: a
   // blank last line would render as nothing and hide the cut.
-  const patchHead = useMemo(() => {
-    let lineEnd = -1;
-    for (let line = 0; line < COLLAPSED_PATCH_LINES; line++) {
-      lineEnd = patch.indexOf("\n", lineEnd + 1);
-      if (lineEnd === -1) return patch;
-    }
-    return lineEnd + 1 < patch.length ? `${patch.slice(0, lineEnd)}\n…` : patch;
-  }, [patch]);
-
   // While the model writes the arguments, their progress names the step; the
   // start packet replaces it with the card that replay shows. A call that
   // ends without a start shows only how it ended.
@@ -174,60 +110,172 @@ export function ApplyPatchToolRenderer({
       ? null
       : codeSpan(stripBidiControls(progressPath));
 
+  const targets = useMemo(() => patchTargetCount(patch), [patch]);
+  const [patchFile] =
+    parsed?.files.length === 1 && parsed.omittedFiles === 0 && targets <= 1
+      ? parsed.files
+      : [];
+  const failedPath = patchFile?.movedFrom ?? patchFile?.path;
+  const [changedFile] = end?.files.length === 1 ? end.files : [];
+  const skills = error === null ? (end?.skills ?? []) : [];
+  const savedSkills = skills.filter((skill) => skill.changed);
+  // The title names the one skill that the call saved, or the one skill
+  // that it wrote, which can be unchanged.
+  const [changedSkill] =
+    savedSkills.length === 1 ? savedSkills : skills.length === 1 ? skills : [];
+
   const status = stopped
     ? t("sandbox.stopped.status")
     : error !== null
-      ? t("sandbox.patch.failed.status")
+      ? failedPath && start !== null
+        ? markdown(
+            t("sandbox.patch.failed.named.status", {
+              tool: fileToolShape(start.tool_name),
+              path: codeSpan(stripBidiControls(failedPath)),
+            })
+          )
+        : t("sandbox.patch.failed.status")
       : end !== null
-        ? t("sandbox.patch.edited.status", { count: end.files.length })
+        ? changedSkill
+          ? markdown(
+              t("sandbox.patch.skill.status", {
+                change: skillChange(changedSkill),
+                name: codeSpan(stripBidiControls(changedSkill.name)),
+              })
+            )
+          : skills.length > 1
+            ? t("sandbox.patch.skills.status", { count: savedSkills.length })
+            : changedFile
+              ? markdown(
+                  t("sandbox.patch.named.status", {
+                    change: changedFile.change,
+                    path: codeSpan(
+                      stripBidiControls(
+                        changedFile.move_path ?? changedFile.path
+                      )
+                    ),
+                  })
+                )
+              : t("sandbox.patch.edited.status", { count: end.files.length })
         : liveProgress === null
           ? t("header.editingFiles.label")
-          : liveProgress.tool_name === "apply_patch"
+          : fileToolShape(liveProgress.tool_name) === "apply_patch"
             ? t("sandbox.patch.progress.patching.status", {
                 count: liveProgress.paths.length,
               })
             : pathCode === null
               ? t("sandbox.patch.progress.unnamed.status", {
-                  tool: liveProgress.tool_name,
+                  tool: fileToolShape(liveProgress.tool_name),
                 })
               : markdown(
                   t("sandbox.patch.progress.named.status", {
-                    tool: liveProgress.tool_name,
+                    tool: fileToolShape(liveProgress.tool_name),
                     path: pathCode,
                   })
                 );
 
+  const changedFiles =
+    end !== null && error === null
+      ? end.files
+          .map(
+            (file) =>
+              `${CHANGE_MARKERS[file.change]} ${stripBidiControls(file.path)}${
+                file.move_path !== null
+                  ? ` → ${stripBidiControls(file.move_path)}`
+                  : ""
+              }`
+          )
+          .join("\n")
+      : "";
+
+  // One panel: each file's diff. The output band shows only when it adds
+  // something: the error, or the changed files when some have no panel
+  // (past the line limit, or a header the preview did not read).
+  const showOutput =
+    error !== null ||
+    !parsed?.files.length ||
+    parsed.omittedFiles > 0 ||
+    (end !== null && parsed.files.length < end.files.length);
   const content = (
     <SandboxCallContent renderType={renderType}>
-      {liveProgress?.tool_name === "apply_patch" && (
-        <FileList
-          files={liveProgress.paths.map((path) => ({
-            path,
-            change: null,
-            movePath: null,
-          }))}
+      {parsed?.files.map((file, index) => (
+        <DiffBody
+          key={index}
+          title={stripBidiControls(file.path) || t("sandbox.patch.title")}
+          copyText={index === 0 ? patch : undefined}
+          lines={[
+            // The title is the new path, so a cut title keeps where it went
+            ...(file.movedFrom !== null
+              ? [
+                  {
+                    type: "header" as const,
+                    content: t("sandbox.patch.movedFrom.label", {
+                      path: stripBidiControls(file.movedFrom),
+                    }),
+                  },
+                ]
+              : []),
+            // A delete or an empty new file has no lines; the panel names the
+            // operation, which holds before and after the call ends.
+            ...(file.change !== "update" && file.lines.length === 0
+              ? [
+                  {
+                    type: "header" as const,
+                    content: t("sandbox.patch.noLines.label", {
+                      change: file.change,
+                    }),
+                  },
+                ]
+              : file.lines),
+          ]}
+          counts={{ added: file.added, removed: file.removed }}
         />
-      )}
-
-      {end !== null && end.files.length > 0 && (
-        <FileList
-          files={end.files.map((file) => ({
-            path: file.path,
-            change: file.change,
-            movePath: file.move_path,
-          }))}
-        />
-      )}
-
-      {error !== null && <SandboxCallError error={error} />}
-
-      {patch && (
-        <ExpandableTextDisplay
+      ))}
+      {parsed !== null && parsed.omittedLines > 0 && (
+        <DiffBody
           title={t("sandbox.patch.title")}
-          content={patch}
-          displayContent={patchHead}
-          maxLines={COLLAPSED_PATCH_LINES}
-          renderContent={renderPatchLines}
+          copyText={patch}
+          lines={[
+            {
+              type: "header",
+              content: tRead("moreLines.label", {
+                count: parsed.omittedLines,
+              }),
+            },
+          ]}
+        />
+      )}
+      {skills.length > 0 && (
+        <Section alignItems="stretch" gap={0.5} height="fit">
+          {skills.map((skill) => (
+            <ContentAction
+              key={skill.id}
+              font="main-ui-action"
+              title={stripBidiControls(skill.name)}
+              description={t("sandbox.patch.skillCard.description", {
+                change: skillChange(skill),
+              })}
+              padding={0.5}
+              rightChildren={
+                <Button
+                  prominence="tertiary"
+                  size="sm"
+                  {...navigation.linkTo(skillHref(skill.id))}
+                >
+                  {t("sandbox.patch.skillCard.open")}
+                </Button>
+              }
+            />
+          ))}
+        </Section>
+      )}
+      {showOutput && (
+        <CommandBody
+          command=""
+          output={changedFiles}
+          error={error ?? undefined}
+          outputLoading={!isComplete}
+          emptyLabel=""
         />
       )}
     </SandboxCallContent>
@@ -240,8 +288,14 @@ export function ApplyPatchToolRenderer({
       // The live progress updates in place; only the end of the call swaps
       // the title.
       statusKey: liveProgress === null ? undefined : "progress",
+      headerAccessory:
+        error === null && !stopped ? (
+          <DiffStat added={parsed?.added ?? 0} removed={parsed?.removed ?? 0} />
+        ) : undefined,
       supportsCollapsible: true,
-      content,
+      // Nothing to open until the patch, its end or an error arrives; until
+      // then the step shows a loading shimmer.
+      content: patch || end !== null || error !== null ? content : null,
     },
   ]);
 }

@@ -90,9 +90,7 @@ from onyx.utils.threadpool_concurrency import (
 
 logger = setup_logger()
 
-# The largest page files.list serves.
 LISTING_PAGE_SIZE = 1000
-# The pool label of the listing pool's metrics.
 LISTING_POOL_METRICS_NAME = "drive_listing"
 # The split thresholds count files, not pages: Drive serves about 460 lean
 # files a page, but only about 100 with permission fields.
@@ -105,7 +103,6 @@ MIN_FILES_TO_SPLIT = 2 * LEAF_TARGET_FILES
 # A partition reads its page of newest files, one more call, only when a
 # page shows it could hold this many files.
 MIN_FILES_TO_PROBE = LEAF_TARGET_FILES
-# Most sub-ranges one split makes.
 SPLIT_MAX_WAYS = 64
 # Drive keeps modifiedTime to the millisecond. A range this narrow lists
 # serially.
@@ -115,7 +112,6 @@ MAX_OPEN_SHARDS = 2 * ADAPTIVE_MAX_WORKERS
 # Ids a shard keeps at its newest modifiedTime. Past this, the shard does not
 # split on a page that starts at that time. It bounds the checkpoint.
 MAX_FRONTIER_IDS = 2000
-# One call lists for about this long, or this many files, and then drains.
 CALL_BUDGET_SECONDS = 60.0
 CALL_BUDGET_FILES = 50_000
 # The file budget of one inline call, where the caller converts each file to a
@@ -161,8 +157,6 @@ def _is_transient(error: BaseException) -> bool:
     return isinstance(error, GoogleDriveHttpError) and error.transient
 
 
-# Google's per-minute quotas refill within a minute. These waits add up to
-# about a minute.
 retry_transient = retry_builder(
     tries=7,
     delay=1,
@@ -331,7 +325,6 @@ def _move_frontier(shard: ListingShard, files: list[GoogleDriveFileType]) -> Non
         file_id for ms, file_id in listed if ms == shard.frontier_ms
     )
     if len(shard.frontier_ids) > MAX_FRONTIER_IDS:
-        # A bulk upload can give thousands of files one modifiedTime.
         shard.frontier_overflow = True
         shard.frontier_ids = []
 
@@ -353,7 +346,6 @@ class FolderTargetPlan(BaseModel):
 class _SplitRefusal(Enum):
     """Why a shard keeps its page instead of splitting."""
 
-    # The range holds too few files to split. A later page checks again.
     DENSITY = "density"
     # The pages came out of modifiedTime order. The shard lists to its end.
     OUT_OF_ORDER = "out_of_order"
@@ -364,7 +356,6 @@ class _SplitRefusal(Enum):
     FRONTIER_OVERFLOW = "frontier_overflow"
     # The shard has no upper bound to split at.
     OPEN_END = "open_end"
-    # A folder shard has no time range to cut.
     FOLDERS = "folders"
 
 
@@ -380,26 +371,17 @@ class ParallelDriveLister:
         checkpoint: GoogleDriveCheckpoint,
         field_type: DriveFileFieldType,
         requested_shared_drive_ids: Collection[str],
-        # Picks who lists a drive, and says if the listing is complete. Users
-        # in the collection already list another drive.
         choose_drive_principal: Callable[
             [str, Collection[str]], tuple[str | None, bool]
         ],
-        # Checks that a user can call Drive. Returns the failures to report.
         check_impersonation: Callable[[str], tuple[bool, list[RetrievedDriveFile]]],
-        # Records a failed impersonation. Returns the failures to report.
         impersonation_failed: Callable[
             [str, GoogleDriveRefreshError], list[RetrievedDriveFile]
         ],
-        # Records that Drive denied a page of a partition (403 or 404).
-        # Returns the failures to report.
         listing_denied: Callable[
             [ListingPartition, str, GoogleDriveHttpError], list[RetrievedDriveFile]
         ],
-        # Whether to emit a file, and the dedup claim. Called under the lock.
         admit_file: Callable[[GoogleDriveFileType, bool], bool],
-        # Picks who lists a requested folder. The collection holds the shared
-        # drives that a complete listing covers.
         plan_folder_target: Callable[[str, Collection[str]], FolderTargetPlan],
         # The caller converts each file before it reads the next. One page is
         # in flight, and the call stops before a page could pass
@@ -429,12 +411,9 @@ class ParallelDriveLister:
         self._shared_with_all_drives = shared_with_all_drives
         self._budget_files = INLINE_CALL_BUDGET_FILES if inline else CALL_BUDGET_FILES
 
-        # Guards the state, the checkpoint fields this class writes, and the
-        # fields below.
         self._lock = threading.Lock()
         self._output: queue.SimpleQueue[RetrievedDriveFile] = queue.SimpleQueue()
         self._emitted = 0
-        # Partitions that a task is planning now.
         self._planning: set[ListingPartition] = set()
         self._observer = PushbackObserver()
         self._pool = AdaptiveTaskPool(
@@ -445,8 +424,6 @@ class ParallelDriveLister:
                 metrics_name=LISTING_POOL_METRICS_NAME,
             )
         )
-
-    # --- The call -----------------------------------------------------------
 
     def run(self) -> Generator[RetrievedDriveFile, None, None]:
         with self._lock:
@@ -500,8 +477,6 @@ class ParallelDriveLister:
             spent = self._emitted >= self._budget_files
         if spent:
             self._pool.drain()
-
-    # --- Planning a partition -------------------------------------------------
 
     def _plan_tasks(self) -> list[AdaptiveTask]:
         """Tasks for the pending partitions that can start. A shared-with-user
@@ -569,7 +544,6 @@ class ParallelDriveLister:
         shared_with = partition.kind is ListingPartitionKind.SHARED_WITH_USER
         with self._lock:
             failed = email in self._checkpoint.failed_impersonation_emails
-            # The My Drive partition already checked this user.
             checked = email.lower() in self._state.listed_owners
         usable = not failed
         failures: list[RetrievedDriveFile] = []
@@ -622,7 +596,6 @@ class ParallelDriveLister:
                     folder_id,
                     plan.covered_drive_id,
                 )
-                # If that listing fails, nothing covers the folder.
                 self._state.folders_covered_by_drive[folder_id] = plan.covered_drive_id
                 return []
             if not usable:
@@ -741,8 +714,6 @@ class ParallelDriveLister:
         )
         return shard_id
 
-    # --- Listing a page ---------------------------------------------------------
-
     def _page_task(self, shard_id: int) -> AdaptiveTask:
         def run() -> list[AdaptiveTask]:
             with self._lock:
@@ -775,7 +746,6 @@ class ParallelDriveLister:
                 return [self._page_task(child_id) for child_id in children]
 
         if shard.skip_ids:
-            # The shard this range came from already listed these files.
             skip = set(shard.skip_ids)
             files = [file for file in files if file.get("id") not in skip]
 
@@ -798,7 +768,6 @@ class ParallelDriveLister:
         with self._lock:
             live = self._state.shards.get(shard.id)
             if live is None:
-                # The partition failed while this page was in flight.
                 return []
             self._emit(
                 [
@@ -822,7 +791,6 @@ class ParallelDriveLister:
         if shard.kind is ListingShardKind.SUBTREE and next_token is not None:
             return self._divide_folder(shard)
 
-        # Each subfolder, with the shortcut path of its walk.
         folders: list[tuple[GoogleDriveFileType, list[str]]] = []
         files: list[GoogleDriveFileType] = []
         for item in items:
@@ -851,10 +819,7 @@ class ParallelDriveLister:
         with self._lock:
             live = self._state.shards.get(shard.id)
             if live is None:
-                # The partition failed while this page was in flight.
                 return []
-            # Folders are not documents: no dedup claim. The connector skips
-            # a folder that it already yielded.
             emitted = [self._retrieved(shard, folder) for folder, _ in folders]
             emitted.extend(
                 self._retrieved(shard, file)
@@ -993,7 +958,6 @@ class ParallelDriveLister:
         if shard.partition.kind is ListingPartitionKind.SHARED_DRIVE:
             return DriveCorpus.DRIVE
         if shard.partition.kind is ListingPartitionKind.FOLDER_SUBTREE:
-            # A requested folder can be in a My Drive or a shared drive.
             return DriveCorpus.ALL_DRIVES
         if (
             shard.partition.kind is ListingPartitionKind.SHARED_WITH_USER
@@ -1022,7 +986,6 @@ class ParallelDriveLister:
         if shard.partition.kind is ListingPartitionKind.MY_DRIVE:
             query += " and 'me' in owners"
         elif shard.partition.kind is ListingPartitionKind.SHARED_WITH_USER:
-            # The user's My Drive partition lists the user's own files.
             query += " and not 'me' in owners"
             if shard.owner_filter is not None:
                 query += f" and {_owner_or_shortcut(shard.owner_filter)}"
@@ -1058,8 +1021,6 @@ class ParallelDriveLister:
         state = self._state
         kind = shard.partition.kind
         if shard.kind is ListingShardKind.FOLDERS:
-            # Folders are not documents: no dedup claim. The connector skips
-            # a folder that it already yielded.
             return kind is not ListingPartitionKind.SHARED_WITH_USER or not (
                 file.get("driveId") in state.listed_drive_ids
                 or owner_email(file) in state.listed_owners
@@ -1089,8 +1050,6 @@ class ParallelDriveLister:
             covered_elsewhere = not own and (
                 file_drive_id in state.listed_drive_ids or owner in state.listed_owners
             )
-        # A shortcut to a file of this partition in the window: the listing
-        # has the file.
         if via_shortcut and own and listable:
             return False
         # A shortcut target can be emitted twice, here and by its own exact
@@ -1115,8 +1074,6 @@ class ParallelDriveLister:
         return modified >= state.window_t0 and (
             state.open_end or modified < state.window_t1
         )
-
-    # --- Splitting ------------------------------------------------------------
 
     def _try_split(
         self, shard: ListingShard, files: list[GoogleDriveFileType]
@@ -1239,8 +1196,6 @@ class ParallelDriveLister:
         density = page_density(times) if full_page and len(times) > 1 else None
         return max(times), density
 
-    # --- Failure --------------------------------------------------------------
-
     def _partition_failed(
         self,
         shard: ListingShard,
@@ -1256,7 +1211,6 @@ class ParallelDriveLister:
         user. With ``list_again``, it goes back to pending when no other user
         walks it. Otherwise, with no other walk, the folder is unreachable."""
         partition = shard.partition
-        # A folder subtree can have one walk per user.
         per_user = partition.kind is ListingPartitionKind.FOLDER_SUBTREE
 
         def failed(open_partition: ListingPartition, principal: str) -> bool:
@@ -1267,7 +1221,6 @@ class ParallelDriveLister:
         with self._lock:
             state = self._state
             if shard.id not in state.shards:
-                # Another shard of the partition reported the failure.
                 return []
             for shard_id in [
                 shard_id

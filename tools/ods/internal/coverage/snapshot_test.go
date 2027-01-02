@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// testCommit is a full object name whose short form is "abc1234".
 const testCommit = "abc1234" + "000000000000000000000000000000000"
 
 func TestSnapshot_encodeParseRoundTrip(t *testing.T) {

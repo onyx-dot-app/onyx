@@ -1,14 +1,16 @@
 import type {
   CustomSkill,
   SkillGroupShare,
+  SkillInstallationPolicy,
   SkillSharePermission,
 } from "@/lib/skills/types";
 import type {
-  SkillGroupSettingPayload,
-  SkillShareUpdatePayload,
+  PluginGroupSettingPayload,
+  PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
   INHERIT,
+  INSTALLATION_POLICIES,
   fromPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
@@ -26,15 +28,22 @@ export type SkillSharingDraft = Pick<
 > &
   Partial<Pick<CustomSkill, "content_locked">>;
 
+/** An owner or an editor manages a skill: shares it, edits it, deletes it. */
+export function canManageSkill(
+  skill: Pick<CustomSkill, "user_permission">
+): boolean {
+  return (
+    skill.user_permission === "OWNER" || skill.user_permission === "EDITOR"
+  );
+}
+
 /** An owner or an editor shares a skill. Only the owner of a personal GitHub
  * marketplace gets its plugins, so they are never shared. */
 export function canShareSkill(
   skill: Pick<CustomSkill, "user_permission" | "marketplace">
 ): boolean {
   if (skill.marketplace?.personal) return false;
-  return (
-    skill.user_permission === "OWNER" || skill.user_permission === "EDITOR"
-  );
+  return canManageSkill(skill);
 }
 
 /** The author, or an organization-wide skill manager, changes organization
@@ -52,6 +61,57 @@ export function canChangeOrganizationAccess(
   );
 }
 
+/** The organization-wide install settings that can change something. Not
+ * available hides a published skill from the organization. A private skill
+ * reaches only the people and groups with access, and they always get at
+ * least Available, so Not available does nothing there. `policy`, the
+ * selected setting, stays offered so that the select can show it. */
+export function companyPolicyLevels(
+  isPublic: boolean,
+  policy: SkillInstallationPolicy | null
+): readonly SkillInstallationPolicy[] {
+  if (isPublic || policy === "NOT_AVAILABLE") return INSTALLATION_POLICIES;
+  return INSTALLATION_POLICIES.filter((level) => level !== "NOT_AVAILABLE");
+}
+
+/** A published skill with Not available as its own setting or through
+ * Default access: the organization cannot find it, and only the people and
+ * groups with access (or a more open group setting) get it. */
+export function hiddenFromOrganization(
+  policy: SkillInstallationPolicy | null,
+  defaultPolicy: SkillInstallationPolicy | null
+): boolean {
+  return (policy ?? defaultPolicy) === "NOT_AVAILABLE";
+}
+
+/** How many of the `skills` a bulk publish leaves hidden from the
+ * organization, or null while that depends on a default that is not known.
+ * `policy` is the setting the save sends; undefined keeps each skill's own.
+ * A publish moves a private skill to the Organization library, so a private
+ * skill with no own setting follows `libraryDefault`: undefined while it
+ * loads, and null when the caller cannot read it (such a skill counts as
+ * found). */
+export function hiddenAfterBulkPublish(
+  skills: readonly Pick<
+    CustomSkill,
+    "public_permission" | "installation_policy" | "default_installation_policy"
+  >[],
+  policy: SkillInstallationPolicy | null | undefined,
+  libraryDefault: SkillInstallationPolicy | null | undefined
+): number | null {
+  let hidden = 0;
+  for (const skill of skills) {
+    const own = policy === undefined ? skill.installation_policy : policy;
+    const isPrivate = skill.public_permission === null;
+    if (isPrivate && own === null && libraryDefault === undefined) return null;
+    const defaultPolicy = isPrivate
+      ? (libraryDefault ?? null)
+      : skill.default_installation_policy;
+    if (hiddenFromOrganization(own, defaultPolicy)) hidden += 1;
+  }
+  return hidden;
+}
+
 /** A published skill whose current version the organization does not run. */
 export function hasUnpublishedChanges(
   skill: Pick<
@@ -64,6 +124,13 @@ export function hasUnpublishedChanges(
     skill.current_version_number !== null &&
     skill.current_version_number > skill.published_version_number
   );
+}
+
+/** A publish request of a skill the user manages waits for an admin. */
+export function awaitsReview(
+  skill: Pick<CustomSkill, "user_permission" | "pending_version_number">
+): boolean {
+  return skill.pending_version_number !== null && canManageSkill(skill);
 }
 
 export function emptySkillSharingDraft(
@@ -82,27 +149,71 @@ export function emptySkillSharingDraft(
   };
 }
 
+function userShareRequests(draft: SkillSharingDraft) {
+  return draft.user_shares
+    .filter((share) => share.user.id !== draft.owner?.id)
+    .map((share) => ({
+      user_id: share.user.id,
+      permission: share.permission,
+    }));
+}
+
+function groupShareRequests(draft: SkillSharingDraft) {
+  return draft.group_shares.map((share) => ({
+    group_id: share.group_id,
+    permission: share.permission,
+  }));
+}
+
+function sameShares<T extends { permission: string }>(
+  a: T[],
+  b: T[],
+  key: (share: T) => string
+): boolean {
+  const byKey = new Map(b.map((share) => [key(share), share.permission]));
+  return (
+    a.length === b.length &&
+    a.every((share) => byKey.get(key(share)) === share.permission)
+  );
+}
+
+/** The access change to send. With `initial`, the access the dialog loaded,
+ * a field the user did not change is left out, so the save keeps what
+ * someone else changed in the meantime. */
 export function serializeSkillSharing(
   draft: SkillSharingDraft,
-  isOrganizationManager: boolean
-): SkillShareUpdatePayload {
+  isOrganizationManager: boolean,
+  initial?: SkillSharingDraft
+): PluginShareUpdatePayload {
+  const userShares = userShareRequests(draft);
+  const groupShares = groupShareRequests(draft);
+  const changed = <T>(value: T, unchanged: boolean): T | undefined =>
+    initial && unchanged ? undefined : value;
   return {
     installation_policy: isOrganizationManager
-      ? draft.installation_policy
+      ? changed(
+          draft.installation_policy,
+          draft.installation_policy === initial?.installation_policy
+        )
       : undefined,
     public_permission: canChangeOrganizationAccess(draft, isOrganizationManager)
-      ? draft.public_permission
+      ? changed(
+          draft.public_permission,
+          draft.public_permission === initial?.public_permission
+        )
       : undefined,
-    user_shares: draft.user_shares
-      .filter((share) => share.user.id !== draft.owner?.id)
-      .map((share) => ({
-        user_id: share.user.id,
-        permission: share.permission,
-      })),
-    group_shares: draft.group_shares.map((share) => ({
-      group_id: share.group_id,
-      permission: share.permission,
-    })),
+    user_shares: changed(
+      userShares,
+      !!initial &&
+        sameShares(userShares, userShareRequests(initial), (s) => s.user_id)
+    ),
+    group_shares: changed(
+      groupShares,
+      !!initial &&
+        sameShares(groupShares, groupShareRequests(initial), (s) =>
+          String(s.group_id)
+        )
+    ),
   };
 }
 
@@ -125,9 +236,9 @@ export interface GroupAccessRow extends GroupSettingRow {
 export function groupSettingChanges(
   initial: readonly GroupSettingRow[],
   current: readonly GroupSettingRow[]
-): SkillGroupSettingPayload[] {
+): PluginGroupSettingPayload[] {
   const before = new Map(initial.map((row) => [row.group_id, row.choice]));
-  const changes: SkillGroupSettingPayload[] = current
+  const changes: PluginGroupSettingPayload[] = current
     .filter((row) => row.choice !== (before.get(row.group_id) ?? INHERIT))
     .map((row) => ({
       group_id: row.group_id,

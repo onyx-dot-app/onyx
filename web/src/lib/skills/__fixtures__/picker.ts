@@ -1,5 +1,4 @@
-import type { ExternalAppType } from "@/app/craft/v1/apps/registry";
-import type { CraftApp, CraftMcpServer } from "@/lib/integrations/craft";
+import type { SkillMarketplace } from "@/lib/marketplaces/types";
 import type { BuiltinSkill, CustomSkill } from "@/lib/skills/types";
 
 export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
@@ -16,7 +15,7 @@ export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
     can_toggle: false,
     installation_policy: "AVAILABLE",
     default_installation_policy: "AVAILABLE",
-    can_delete: true,
+    can_delete: false,
     required_for_user: false,
     author_user_id: null,
     author_email: null,
@@ -30,16 +29,18 @@ export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
     public_permission: null,
     user_permission: "VIEWER",
     member_visible: true,
-    name_held_by: [],
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
     pending_version_number: null,
+    denied_review: null,
+    publish_action: null,
     kind: "skill",
     available_count: 0,
     needed_count: 0,
+    integration_ids: [],
     plugin: null,
-    marketplace: null,
+    marketplace: ONYX_MARKETPLACE,
     content_locked: false,
     ...over,
   };
@@ -73,14 +74,16 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
     public_permission: "VIEWER",
     user_permission: "VIEWER",
     member_visible: true,
-    name_held_by: [],
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
     pending_version_number: null,
+    denied_review: null,
+    publish_action: "publish",
     kind: "skill",
     available_count: 0,
     needed_count: 0,
+    integration_ids: [],
     plugin: null,
     marketplace: null,
     content_locked: false,
@@ -88,28 +91,46 @@ export function customFixture(over: Partial<CustomSkill> = {}): CustomSkill {
   };
 }
 
-export function appFixture(
-  over: Partial<CraftApp> & {
-    app_type: ExternalAppType;
-    id: number;
-  }
-): CraftApp {
+/** The marketplace of every built-in. */
+export const ONYX_MARKETPLACE: SkillMarketplace = {
+  id: "onyx",
+  name: "Onyx",
+  kind: "onyx",
+  repository: null,
+  personal: false,
+};
+
+/** The Organization library, as `GET /api/plugins` names it. */
+export const ORGANIZATION_LIBRARY: SkillMarketplace = {
+  id: "00000000-0000-4000-8000-00000000011b",
+  name: "Organization library",
+  kind: "organization_library",
+  repository: null,
+  personal: false,
+};
+
+/** A user's uploads ("My uploads"), where an uploaded or created skill
+ * lives until it is published. */
+export function userUploads(ownerId: string): SkillMarketplace {
   return {
-    name: `App ${over.id}`,
-    integration_id: over.id,
-    authenticated: true,
-    supports_oauth: false,
-    ...over,
+    id: `uploads-${ownerId}`,
+    name: "My uploads",
+    kind: "user_uploads",
+    repository: null,
+    personal: false,
   };
 }
 
-export function mcpServerFixture(
-  over: Partial<CraftMcpServer> & { id: number }
-): CraftMcpServer {
+/** A GitHub marketplace: a company one, or a personal one of its owner. */
+export function githubMarketplace(
+  over: Partial<SkillMarketplace> = {}
+): SkillMarketplace {
   return {
-    name: `MCP ${over.id}`,
-    server_url: `https://mcp-${over.id}.example.com/mcp`,
-    craft_connected: true,
+    id: "m-company",
+    name: "acme/plugins",
+    kind: "github",
+    repository: "acme/plugins",
+    personal: false,
     ...over,
   };
 }

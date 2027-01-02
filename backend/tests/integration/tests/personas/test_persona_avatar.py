@@ -15,7 +15,7 @@ import base64
 import io
 from typing import NamedTuple
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -25,8 +25,6 @@ from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# Minimal valid 1x1 PNG — small, parses cleanly, and lets us assert the
-# served bytes equal what we uploaded.
 _AVATAR_PNG_BYTES = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
     "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
@@ -158,7 +156,7 @@ def test_upload_rejects_non_image_content(
     declared_type: str,
 ) -> None:
     user: DATestUser = UserManager.create(name="avatar_uploader")
-    response: httpx.Response = client.post(
+    response: httpx2.Response = client.post(
         f"{API_SERVER_URL}/admin/persona/upload-image",
         files={"file": (filename, io.BytesIO(content), declared_type)},
         headers={k: v for k, v in user.headers.items() if k.lower() != "content-type"},
@@ -178,7 +176,7 @@ def test_upload_stores_sniffed_type_not_declared_type(
         uploaded_image_id=file_id,
     )
 
-    avatar: httpx.Response = client.get(
+    avatar: httpx2.Response = client.get(
         f"{API_SERVER_URL}/persona/{persona_id}/avatar",
         headers=persona_avatar_setup.other_user.headers,
     )
@@ -203,7 +201,7 @@ def test_legacy_unsafe_avatar_is_served_as_attachment(
         uploaded_image_id=file_id,
     )
 
-    avatar: httpx.Response = client.get(
+    avatar: httpx2.Response = client.get(
         f"{API_SERVER_URL}/persona/{persona_id}/avatar",
         headers=persona_avatar_setup.other_user.headers,
     )
@@ -258,3 +256,56 @@ def test_persona_avatar_returns_404_for_missing_persona(
         headers=user.headers,
     )
     assert response.status_code == 404, response.text
+
+
+def _patch_avatar(
+    user: DATestUser, persona_id: int, body: dict[str, str | None]
+) -> httpx2.Response:
+    return client.patch(
+        f"{API_SERVER_URL}/persona/{persona_id}/fields",
+        json=body,
+        headers=user.headers,
+    )
+
+
+def test_avatar_patch_changes_only_the_avatar(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    owner = persona_avatar_setup.owner
+    persona_id = persona_avatar_setup.public_persona_id
+    before = client.get(
+        f"{API_SERVER_URL}/persona/{persona_id}", headers=owner.headers
+    ).json()
+
+    response = _patch_avatar(owner, persona_id, {"icon_name": "Info"})
+    assert response.status_code == 200, response.text
+
+    after = client.get(
+        f"{API_SERVER_URL}/persona/{persona_id}", headers=owner.headers
+    ).json()
+    assert after["icon_name"] == "Info"
+    assert after["uploaded_image_id"] is None
+    for field in ("name", "description", "system_prompt", "tools", "is_public"):
+        assert after[field] == before[field], field
+
+
+def test_avatar_patch_needs_edit_access(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    response = _patch_avatar(
+        persona_avatar_setup.other_user,
+        persona_avatar_setup.public_persona_id,
+        {"icon_name": "Info"},
+    )
+    assert response.status_code in (403, 404), response.text
+
+
+def test_avatar_patch_refuses_an_image_and_an_icon(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    response = _patch_avatar(
+        persona_avatar_setup.owner,
+        persona_avatar_setup.public_persona_id,
+        {"uploaded_image_id": "file-1", "icon_name": "Info"},
+    )
+    assert response.status_code == 400, response.text

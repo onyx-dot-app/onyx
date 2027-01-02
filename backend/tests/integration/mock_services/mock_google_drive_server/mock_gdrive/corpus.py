@@ -83,7 +83,6 @@ class MockDrive(BaseModel):
     id: str
     name: str
     created_time: datetime
-    # Users and groups, with role organizer, writer or reader.
     members: list[MockPermission]
 
 
@@ -102,7 +101,6 @@ class MockFile(BaseModel):
     permissions: list[MockPermission]
     content_bytes: int
     shortcut_target_id: str | None = None
-    # A My Drive root or a shared drive root.
     is_root: bool = False
 
     @property
@@ -141,18 +139,15 @@ class Corpus:
         self.groups_of_user: dict[str, set[str]] = {}
         self.drives: dict[str, MockDrive] = {}
         self.drive_member_emails: dict[str, set[str]] = {}
-        # Accounts outside the domain that own files shared into it. They are
-        # not users: the directory does not list them and the token endpoint
-        # does not impersonate them.
         self.external_users: dict[str, MockUser] = {}
         self.external_recipients: list[str] = []
         self.folder_tree_root_ids: list[str] = []
         self.files: dict[str, MockFile] = {}
         self.children: dict[str, list[str]] = {}
         self.drive_files: dict[str, list[str]] = {}
-        # Items in a user's My Drive or shared with the user or the user's groups:
-        # the "user" corpus of files.list.
         self.user_corpus: dict[str, set[str]] = {}
+        # Items a user lost access to after generation, by user email.
+        self.revoked: dict[str, set[str]] = {}
         self._rng = random.Random(settings.seed)
         self._file_count = 0
         self._generate()
@@ -187,7 +182,12 @@ class Corpus:
             p.role in roles and p.email_address in principals for p in file.permissions
         )
 
+    def is_revoked(self, email: str, file_id: str) -> bool:
+        return file_id in self.revoked.get(email, ())
+
     def can_read(self, email: str, file: MockFile) -> bool:
+        if self.is_revoked(email, file.id):
+            return False
         if file.is_root:
             if file.drive_id is not None:
                 return self.is_drive_member(email, file.drive_id)
@@ -219,7 +219,10 @@ class Corpus:
         mine = self.user_corpus.get(email, set())
         drives = set(self.member_drive_ids(email))
         return [
-            f.id for f in self.content_files() if f.id in mine or f.drive_id in drives
+            f.id
+            for f in self.content_files()
+            if (f.id in mine or f.drive_id in drives)
+            and not self.is_revoked(email, f.id)
         ]
 
     def subtree_content_ids(self, folder_id: str) -> list[str]:
@@ -438,7 +441,6 @@ class Corpus:
         rng = self._rng
         targets = list(self.content_files())
         count = round(self.settings.shortcut_fraction * len(targets))
-        # (parent id, shared drive id, owner) of each place a shortcut can live.
         containers: list[tuple[str, str | None, str | None]] = [
             (u.root_folder_id, None, u.email) for u in self.users.values()
         ]
@@ -529,7 +531,6 @@ class Corpus:
         root_id, drive_id, owner = self._container(bulk.container, bulk.index)
         start = bulk.start.replace(microsecond=0)
         for burst in range(bulk.bursts):
-            # Google stores a bulk upload's modifiedTime in whole seconds.
             at = start + timedelta(seconds=burst * bulk.spacing_seconds)
             for n in range(bulk.count):
                 self._add_content_file(

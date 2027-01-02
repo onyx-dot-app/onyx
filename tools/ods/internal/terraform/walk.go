@@ -91,7 +91,6 @@ func isTerraformFile(path string) bool {
 	if !strings.HasSuffix(path, ".tf") {
 		return false
 	}
-	// An explicit path can still point inside a vendored provider directory.
 	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		if _, skip := skipDirs[part]; skip {
 			return false

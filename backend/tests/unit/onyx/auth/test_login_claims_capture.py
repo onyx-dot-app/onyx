@@ -87,6 +87,7 @@ async def test_capture_fetches_userinfo_when_endpoint_available() -> None:
     userinfo = {"sub": "abc", "department": "R&D", "preferred_username": "user"}
     redis, pipe = _redis_with_pipeline()
 
+    oauth_client = _FakeOAuthClient("https://idp.example.com/userinfo")
     with (
         patch(
             "onyx.auth.login_claims_capture._claims_store",
@@ -98,15 +99,16 @@ async def test_capture_fetches_userinfo_when_endpoint_available() -> None:
         ) as fetch_mock,
     ):
         await capture_oauth_login_claims(
-            _FakeOAuthClient("https://idp.example.com/userinfo"),
+            oauth_client,
             "user@example.com",
             _make_token({"sub": "abc"}),
         )
 
-    fetch_mock.assert_awaited_once_with("https://idp.example.com/userinfo", "at-123")
+    fetch_mock.assert_awaited_once_with(
+        oauth_client, "https://idp.example.com/userinfo", "at-123"
+    )
     snapshot = json.loads(pipe.store.call_args.args[2])
     assert snapshot["userinfo"] == userinfo
-    # Non-Microsoft IdP -> no Graph profile fetch
     assert snapshot["directory_profile"] is None
 
 
@@ -375,7 +377,6 @@ def test_claim_map_override_takes_precedence(
     with patch("onyx.auth.login_claims_capture._claims_store", return_value=redis):
         values = get_idp_profile_placeholder_values("user@example.com")
 
-    # Configured alias wins. Built-in aliases remain as fallback.
     assert values["department"] == "Platform"
 
 
@@ -587,7 +588,6 @@ async def test_degraded_recapture_retains_previous_sources() -> None:
     stored = json.loads(pipe.store.call_args.args[2])
     assert stored["userinfo"] == {"department": "Support"}
     assert stored["directory_profile"] == {"country": "NL"}
-    # The fresh capture's own data still wins where present.
     assert stored["id_token_claims"] == {"sub": "abc"}
 
 

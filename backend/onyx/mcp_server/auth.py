@@ -12,8 +12,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from onyx.auth.constants import (
     OAUTH_PROVIDER_ACCESS_TOKEN_PREFIX,
-    OAUTH_PROVIDER_SCOPE,
+    OAUTH_PROVIDER_SCOPES,
 )
+from onyx.auth.oauth_provider import is_valid_oauth_provider_grant_scope
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, onyx_error_to_json_response
 from onyx.mcp_server.utils import get_http_client
@@ -59,14 +60,31 @@ class OnyxTokenVerifier(TokenVerifier):
                 f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/me",
                 headers={"Authorization": f"Bearer {token}"},
             )
-        except Exception as exc:
+        except httpx.RequestError as error:
             record_mcp_auth_result(MCPAuthResult.ERROR)
             logger.error(
-                "MCP server failed to reach API /me for authentication: %s",
-                exc,
-                exc_info=True,
+                "MCP server failed to reach API /me for authentication: %s", error
             )
-            return None
+            raise OnyxError(OnyxErrorCode.SERVICE_UNAVAILABLE) from error
+
+        if response.status_code == OnyxErrorCode.SUBSCRIPTION_INACTIVE.status_code:
+            record_mcp_auth_result(MCPAuthResult.REJECTED)
+            raise OnyxError(
+                OnyxErrorCode.SUBSCRIPTION_INACTIVE,
+                "MCP access is blocked by billing or license restrictions.",
+            )
+        # A 401 or 403 rejects the token; any other failure is an outage, so
+        # clients retry instead of asking the user to sign in again.
+        if response.status_code not in (
+            200,
+            OnyxErrorCode.UNAUTHENTICATED.status_code,
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS.status_code,
+        ):
+            record_mcp_auth_result(MCPAuthResult.ERROR)
+            logger.error(
+                "API /me failed MCP authentication with %s", response.status_code
+            )
+            raise OnyxError(OnyxErrorCode.SERVICE_UNAVAILABLE)
 
         if response.status_code != 200:
             record_mcp_auth_result(MCPAuthResult.REJECTED)
@@ -117,7 +135,7 @@ class OnyxTokenVerifier(TokenVerifier):
                 headers={
                     "WWW-Authenticate": (
                         'Bearer error="insufficient_scope", '
-                        f'scope="{OAUTH_PROVIDER_SCOPE}", '
+                        f'scope="{" ".join(OAUTH_PROVIDER_SCOPES)}", '
                         f'resource_metadata="{metadata_url}"'
                     )
                 },
@@ -133,7 +151,7 @@ class OnyxTokenVerifier(TokenVerifier):
         if (
             info.resource != settings.mcp_resource_url
             or info.expires_at <= time.time()
-            or set(info.scopes) != {OAUTH_PROVIDER_SCOPE}
+            or not is_valid_oauth_provider_grant_scope(info.scopes)
             or not info.client_id
         ):
             record_mcp_auth_result(MCPAuthResult.REJECTED)
@@ -165,5 +183,5 @@ def build_mcp_server_auth() -> TokenVerifier | RemoteAuthProvider:
         token_verifier=verifier,
         authorization_servers=[AnyHttpUrl(settings.issuer_url)],
         base_url=settings.mcp_resource_url.rstrip("/"),
-        scopes_supported=[OAUTH_PROVIDER_SCOPE],
+        scopes_supported=list(OAUTH_PROVIDER_SCOPES),
     )

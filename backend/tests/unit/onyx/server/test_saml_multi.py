@@ -9,6 +9,8 @@ email-domain gate, and email extraction from SAML attributes. No DB or live IdP.
 import base64
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi_users.authentication import Strategy
@@ -106,6 +108,7 @@ async def test_callback_request_url_matches_acs(
 
 def _provider(**overrides: object) -> SSOProvider:
     base: dict[str, Any] = {
+        "id": 1,
         "name": "okta",
         "provider_type": SSOProviderType.SAML,
         "allowed_email_domains": [],
@@ -320,6 +323,9 @@ class _FakeUserManager:
     ) -> None:
         del user, request, response
 
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
+        del user, provider_id
+
 
 _BROWSER_SECRET = "browser-secret"
 
@@ -344,7 +350,7 @@ def _stub_callback(
         return {"post_data": post_data, "get_data": {}}
 
     async def _fake_upsert(email: str) -> User:
-        return cast(User, SimpleNamespace(email=email, is_active=True))
+        return cast(User, SimpleNamespace(id=uuid4(), email=email, is_active=True))
 
     async def _fake_capture(*_args: object) -> None:
         return None
@@ -370,6 +376,9 @@ def _stub_callback(
     )
     monkeypatch.setattr(saml_multi, "upsert_saml_user", _fake_upsert)
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
+    monkeypatch.setattr(
+        saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture
+    )
     monkeypatch.setattr(saml_multi.auth_backend, "login", _fake_login)
 
 
@@ -481,7 +490,6 @@ async def test_callback_rejects_replayed_assertion(
     _pending_request(cache, "REQ1", _IDP["idp_entity_id"])
     await _run_callback()
 
-    # A second pending request answered with the same assertion id.
     _stub_callback(monkeypatch, cache, in_response_to="REQ2")
     _pending_request(cache, "REQ2", _IDP["idp_entity_id"])
     with pytest.raises(OnyxError):
@@ -621,3 +629,19 @@ def test_extract_email_missing_raises() -> None:
     auth = _fake_auth({"displayName": ["Alice"]})
     with pytest.raises(OnyxError):
         saml_multi._extract_user_email(auth, _config())
+
+
+@pytest.mark.asyncio
+async def test_complete_runs_the_default_password_lockdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache = _FakeCache()
+    ticket = await _ticket_for_login(monkeypatch, cache, relay_state=None)
+    lockdown = AsyncMock()
+    monkeypatch.setattr(
+        saml_multi, "apply_default_password_lockdown_on_sso_login", lockdown
+    )
+
+    await _run_complete(ticket)
+
+    lockdown.assert_awaited_once()

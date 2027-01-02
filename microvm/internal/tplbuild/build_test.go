@@ -22,8 +22,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// fakeVMM copies the files into a chroot like the real launcher, and
-// "snapshots" by writing vmstate and mem there.
 type fakeVMM struct {
 	mu      sync.Mutex
 	root    string
@@ -144,7 +142,6 @@ func newRig(t *testing.T) *rig {
 	return &rig{b: b, vmm: vmm, slots: slots, data: data}
 }
 
-// writeRootfs writes a build-rootfs.sh style output with drive content data.
 func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -161,7 +158,7 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	}
 	m := map[string]any{
 		"schema": 1, "kind": "craft-fc-rootfs",
-		"source_image": map[string]any{"ref": "onyxdotapp/sandbox:v5.1.0", "digest": "sha256:40928cdd"},
+		"source_image": map[string]any{"ref": "onyxdotapp/craft-runtime:v5.1.0", "digest": "sha256:40928cdd"},
 		"build_inputs": map[string]any{"egress_ca": caField},
 		"guest": map[string]any{
 			"boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init", "template_boot_args_extra": "craft.scratch=defer",
@@ -188,7 +185,6 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	return r
 }
 
-// The CA as openssl prints it (upper case, colons).
 var opensslCA = strings.ToUpper(strings.TrimSuffix(strings.Repeat("ab:", 32), ":"))
 
 func nlink(t *testing.T, path string) uint64 {
@@ -212,7 +208,7 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	k := tpl.Key
-	if k.ImageRef != "onyxdotapp/sandbox:v5.1.0" || k.CPUModel != node.CPUModel || k.FirecrackerVersion != "v1.17.0" ||
+	if k.ImageRef != "onyxdotapp/craft-runtime:v5.1.0" || k.CPUModel != node.CPUModel || k.FirecrackerVersion != "v1.17.0" ||
 		k.GuestKernel != "6.18.25" || k.GuestKernelSHA256 != node.GuestKernelSHA256 || k.CAFingerprint != node.CAFingerprint ||
 		k.RootfsManifestSHA256 != in.ManifestSHA256 || k.RootfsSHA256 != in.Manifest.Output.SHA256 || k.LayoutVersion != template.LayoutVersion {
 		t.Fatalf("key %+v", k)
@@ -253,8 +249,8 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 	if b := cfg.Balloon; b == nil || !b.FreePageReporting || b.FreePageHinting || b.AmountMiB != 0 || b.StatsIntervalS <= 0 {
 		t.Fatalf("balloon %+v", cfg.Balloon)
 	}
-	// The fixture root drive serves user-uploads, not spaces.
-	if got := strings.Join(tpl.ManagedMounts(), ","); got != "skills,user-uploads" {
+	// The fixture root drive serves user-uploads only.
+	if got := strings.Join(tpl.ManagedMounts(), ","); got != "user-uploads" {
 		t.Fatalf("template mounts %s", got)
 	}
 	if tpl.LayoutVersion != template.LayoutVersion {
@@ -263,8 +259,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 	if r.vmm.killed != 1 || r.slots.freed != 1 || len(r.slots.held) != 0 {
 		t.Fatalf("killed %d freed %d held %v", r.vmm.killed, r.slots.freed, r.slots.held)
 	}
-	// No hard links: not between the input and the template, not in the
-	// template, and the stage is gone.
 	for _, f := range template.Files {
 		if n := nlink(t, tpl.Path(f)); n != 1 {
 			t.Errorf("%s has %d links", f, n)
@@ -280,7 +274,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 		t.Errorf("staging left: %v", ents)
 	}
 
-	// Same input again: no build.
 	res2, err := r.b.Build(context.Background(), in)
 	if err != nil || res2.Built || res2.Template.Version != tpl.Version || r.vmm.boots != 1 {
 		t.Fatalf("second build: %+v %v (boots %d)", res2, err, r.vmm.boots)
@@ -290,7 +283,6 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 func TestBuildRefusesBadInput(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	// The drive does not match its manifest hash.
 	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
 	if err := os.WriteFile(in.Path, []byte("other drive"), 0o644); err != nil {
 		t.Fatal(err)
@@ -338,7 +330,6 @@ func TestBuildRootfsWithoutCA(t *testing.T) {
 	if err != nil || res2.Built || res2.Template.Version != res.Template.Version {
 		t.Fatalf("node with another CA: %+v %v", res2, err)
 	}
-	// An agent with no CA source does not use a root drive with no CA.
 	other.CAFingerprint, other.RootfsCARequired = "", true
 	r.b.Node = other
 	if _, err := r.b.Build(context.Background(), in); apierr.ReasonOf(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE {
@@ -374,7 +365,6 @@ func TestTamperedTemplateIsBuiltAgain(t *testing.T) {
 	if err := os.WriteFile(mem, []byte("MEM"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// While a VM uses it, the agent does not replace it.
 	r.slots.inUse = map[string]bool{res.Template.Version: true}
 	if _, err := r.b.Build(ctx, in); err == nil {
 		t.Fatal("rebuilt a template that a VM uses")
@@ -521,14 +511,38 @@ func TestLoadRootfsChecksTheDriveOrder(t *testing.T) {
 	}
 }
 
+func TestSelects(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	long := strings.Repeat("x", 45)
+	digest := "@sha256:" + strings.Repeat("0", 64)
+	for _, c := range []struct {
+		selector, ref string
+		ok            bool
+	}{
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime:nightly-latest-20261219" + digest, true},
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime" + digest, false},
+		{"v5.2.0-", "onyxdotapp/craft-runtime:v5.2.0-", true},
+		{long, "onyxdotapp/craft-runtime:" + long, true},
+		{"v6.0.0", "onyxdotapp/craft-runtime:v6.0.0-beta.1", false},
+	} {
+		v := Name(c.ref, key)
+		if Selects(c.selector, v) != c.ok {
+			t.Errorf("Selects(%q, %q) = %v, want %v", c.selector, v, !c.ok, c.ok)
+		}
+	}
+	if !Selects("img-aaaaaaaaaaaa", "img-aaaaaaaaaaaa") {
+		t.Error("an exact version must select its template")
+	}
+}
+
 func TestNameAndBootArgs(t *testing.T) {
 	key := strings.Repeat("f", 64)
 	for ref, want := range map[string]string{
-		"onyxdotapp/sandbox:v5.1.0":               "v5.1.0-ffffffffffff",
-		"onyxdotapp/sandbox@sha256:40928cdd":      "img-ffffffffffff",
-		"registry:5000/sandbox":                   "img-ffffffffffff",
-		"registry:5000/sandbox:v5.1.0@sha256:abc": "v5.1.0-ffffffffffff",
-		"sandbox:odd+tag":                         "odd-tag-ffffffffffff",
+		"onyxdotapp/craft-runtime:v5.1.0":          "v5.1.0-ffffffffffff",
+		"onyxdotapp/craft-runtime@sha256:40928cdd": "img-ffffffffffff",
+		"registry:5000/sandbox":                    "img-ffffffffffff",
+		"registry:5000/sandbox:v5.1.0@sha256:abc":  "v5.1.0-ffffffffffff",
+		"sandbox:odd+tag":                          "odd-tag-ffffffffffff",
 	} {
 		if got := Name(ref, key); got != want || !template.ValidVersion(got) {
 			t.Errorf("Name(%q) = %q, want %q", ref, got, want)

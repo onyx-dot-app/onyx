@@ -1,26 +1,28 @@
-from collections.abc import Callable
-from typing import cast
-from uuid import UUID
+from collections.abc import Callable, Mapping
+from typing import TypeVar, cast
 
 from sqlalchemy.orm import Session
 
 from onyx.access.cc_pair_access import get_cc_pair_access_mode
-from onyx.access.models import DocumentAccess
+from onyx.access.models import DocExternalAccess, DocumentAccess, NodeExternalAccess
 from onyx.access.utils import (
     EXTERNAL_GROUP_ACL_PREFIX,
     USER_EMAIL_ACL_PREFIX,
     prefix_user_email,
 )
 from onyx.configs.constants import (
-    CHAT_ARTIFACT_FILE_ORIGINS,
-    CHAT_SESSION_ID_FILE_METADATA_KEY,
     PUBLIC_DOC_PAT,
     DocumentSource,
-    FileOrigin,
 )
-from onyx.context.search.models import CCPairAccessMode, InferenceChunk
+from onyx.connectors.models import Document, HierarchyNode
+from onyx.connectors.personal_index.models import RecheckAnswers
+from onyx.context.search.models import (
+    CCPairAccessMode,
+    InferenceChunk,
+    RecheckNotice,
+)
 from onyx.db.access import (
-    get_chat_output_file_row,
+    get_chat_output_file_owner,
     get_document_ids_for_file,
     get_document_ids_from_file_connector_config,
     user_can_access_chat_message_file,
@@ -157,16 +159,69 @@ def get_acl_for_user(user: User, db_session: Session | None = None) -> set[str]:
 
 
 def censor_chunks_for_user(
-    chunks: list[InferenceChunk], user: User
+    chunks: list[InferenceChunk],
+    user: User,
+    notices: list[RecheckNotice] | None = None,
+    recheck_answers: RecheckAnswers | None = None,
 ) -> list[InferenceChunk]:
     """EE post-query censoring for sources whose access is decided per user at
-    read time. Every path that hands chunk content to a user runs it, not only
-    search, since the index ACL alone lets those chunks through."""
+    read time, then the personal index re-check. Every path that hands chunk
+    content to a user runs it, not only search, since the index ACL alone lets
+    those chunks through. The re-check appends one notice to ``notices`` per
+    connector and reason for the chunks it left out; a caller that passes None
+    still gets the re-check. The parallel queries of one search request pass
+    the same ``recheck_answers``, so each document gets one answer."""
     return fetch_ee_implementation_or_noop(
         "onyx.external_permissions.post_query_censoring",
         "_post_query_chunk_censoring",
         chunks,
-    )(chunks=chunks, user=user)
+    )(chunks=chunks, user=user, notices=notices, recheck_answers=recheck_answers)
+
+
+def get_censoring_enabled_sources() -> set[DocumentSource]:
+    """Sources whose access EE decides per user at read time (see
+    censor_chunks_for_user). Empty without EE."""
+    return fetch_ee_implementation_or_noop(
+        "onyx.external_permissions.sync_params",
+        "get_all_censoring_enabled_sources",
+        set(),
+    )()
+
+
+_AliasableT = TypeVar(
+    "_AliasableT",
+    bound=Document | HierarchyNode | DocExternalAccess | NodeExternalAccess,
+)
+
+
+def with_email_aliases(element: _AliasableT, aliases: Mapping[str, str]) -> _AliasableT:
+    if not aliases or element.external_access is None:
+        return element
+    return element.model_copy(
+        update={"external_access": element.external_access.with_email_aliases(aliases)}
+    )
+
+
+def apply_email_aliases_for_indexing_write(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    elements: list[_AliasableT],
+) -> list[_AliasableT]:
+    """Store permissions that name a SCIM email alias under the user it belongs
+    to. A no-op without EE, or for a pair whose permissions are not synced."""
+    if not any(element.external_access for element in elements):
+        return elements
+    fetch_aliases = cast(
+        Callable[[Session, int, int], dict[str, str]],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.email_aliases",
+            "fetch_email_aliases_for_indexing_write",
+            {},
+        ),
+    )
+    aliases = fetch_aliases(db_session, connector_id, credential_id)
+    return [with_email_aliases(element, aliases) for element in elements]
 
 
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:
@@ -179,6 +234,18 @@ def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> b
         ),
     )
     return _source_should_fetch_permissions_during_indexing_func(source)
+
+
+def source_fetches_permissions_on_every_index(source: DocumentSource) -> bool:
+    fetches_on_every_index = cast(
+        Callable[[DocumentSource], bool],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.sync_params",
+            "source_fetches_permissions_on_every_index",
+            False,
+        ),
+    )
+    return fetches_on_every_index(source)
 
 
 def get_access_for_user_files(
@@ -275,31 +342,17 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a code-interpreter file
+    # Generated images never reach ChatMessage.files, a saved Python tool file
     # reaches it only when the reply cites the id, and a published file only
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so
     # previews hit a PK lookup.
-    record = get_chat_output_file_row(db_session, file_id)
-    if record is not None:
-        origin, file_metadata, artifact_session_id = record
-        if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-            return artifact_session_id is not None and user_can_read_chat_session(
-                db_session, artifact_session_id, user.id
-            )
-        raw_session_id = (
-            file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
-            if isinstance(file_metadata, dict)
-            else None
-        )
-        if raw_session_id is None:
-            # An unstamped generated image is open to every signed-in user.
-            return origin == FileOrigin.CHAT_IMAGE_GEN
-        try:
-            chat_session_id = UUID(str(raw_session_id))
-        except ValueError:
-            return False
-        return user_can_read_chat_session(db_session, chat_session_id, user.id)
+    owner = get_chat_output_file_owner(db_session, file_id)
+    if owner is not None:
+        # An image from before the session stamp stays open to every user.
+        if owner.chat_session_id is None:
+            return owner.unstamped_image
+        return user_can_read_chat_session(db_session, owner.chat_session_id, user.id)
 
     return _user_can_access_connector_file(file_id, user, db_session)
 
@@ -312,10 +365,10 @@ def _user_can_access_connector_file(
 
     Two lookup paths:
     1. `Document.file_id == file_id` — fast path; set by most connectors
-       and by tabular File-connector uploads.
+       and by File-connector uploads.
     2. `Connector.connector_specific_config['file_locations']` — fallback
-       for non-tabular File-connector uploads (which leave
-       `Document.file_id=NULL`). Documents under one cc_pair share its
+       for File-connector uploads indexed before the connector stamped
+       `Document.file_id` (which keep `Document.file_id=NULL`). Documents under one cc_pair share its
        ACL, so any one representative document answers the question.
 
     `FileRecord.file_origin` is deliberately not consulted: the stamp has
@@ -325,17 +378,35 @@ def _user_can_access_connector_file(
     document_ids: list[str] = get_document_ids_for_file(db_session, file_id)
     if not document_ids:
         document_ids = get_document_ids_from_file_connector_config(db_session, file_id)
-    if not document_ids:
+    granted = _acl_granted_document_ids(document_ids, user, db_session)
+    if not granted:
         return False
+    # As for search: a document whose grant needs the personal index
+    # re-check gives the file only when the source answers GRANTED.
+    kept = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.run",
+        "recheck_document_ids",
+        set(granted),
+    )(user, granted, None, db_session=db_session)
+    return bool(kept)
+
+
+def _acl_granted_document_ids(
+    document_ids: list[str], user: User, db_session: Session
+) -> list[str]:
+    """The documents whose ACL the user satisfies, by the retrieval rule."""
+    if not document_ids:
+        return []
 
     user_acl = get_acl_for_user(user, db_session)
     doc_access = get_access_for_documents(document_ids, db_session)
     if get_cc_pair_access_mode(db_session) != CCPairAccessMode.ENFORCE:
         if not has_guarded_cc_pairs(db_session):
-            return any(
-                not user_acl.isdisjoint(access.to_acl())
-                for access in doc_access.values()
-            )
+            return [
+                document_id
+                for document_id, access in doc_access.items()
+                if not user_acl.isdisjoint(access.to_acl())
+            ]
         # The old ACL rule, without guarded pairs that grant the user nothing
         # (see the OpenSearch restricted cc-pair guard).
         access_sets = get_cc_pair_access_sets_for_user(db_session, user)
@@ -343,6 +414,7 @@ def _user_can_access_connector_file(
             access_sets.open_cc_pair_ids | access_sets.acl_cc_pair_ids
         )
         doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
+        granted: list[str] = []
         for document_id, access in doc_access.items():
             cc_pair_ids = set(doc_id_to_cc_pair_ids.get(document_id, []))
             if not access_sets.hidden_restricted_cc_pair_ids.isdisjoint(
@@ -350,10 +422,9 @@ def _user_can_access_connector_file(
             ) and granting_cc_pair_ids.isdisjoint(cc_pair_ids):
                 continue
             if not user_acl.isdisjoint(access.to_acl()):
-                return True
-        return False
+                granted.append(document_id)
+        return granted
 
-    # The query-time cc-pair rule of the OpenSearch filter, applied in Python.
     access_sets = get_cc_pair_access_sets_for_user(db_session, user)
     doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
     user_acl_without_groups = {
@@ -361,16 +432,18 @@ def _user_can_access_connector_file(
         for entry in user_acl
         if entry.startswith((USER_EMAIL_ACL_PREFIX, EXTERNAL_GROUP_ACL_PREFIX))
     }
+    granted = []
     for document_id, access in doc_access.items():
         cc_pair_ids = set(doc_id_to_cc_pair_ids.get(document_id, []))
         if not cc_pair_ids:
             if not user_acl.isdisjoint(access.to_acl()):
-                return True
+                granted.append(document_id)
             continue
         if not access_sets.open_cc_pair_ids.isdisjoint(cc_pair_ids):
-            return True
+            granted.append(document_id)
+            continue
         if not access_sets.acl_cc_pair_ids.isdisjoint(cc_pair_ids) and (
             access.is_public or not user_acl_without_groups.isdisjoint(access.to_acl())
         ):
-            return True
-    return False
+            granted.append(document_id)
+    return granted

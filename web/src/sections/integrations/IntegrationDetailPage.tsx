@@ -1,38 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
-import {
-  Badge,
-  Button,
-  Dropdown,
-  InputSwitch,
-  Tooltip,
-  type DropdownMenuItem,
-} from "@opal/components";
-import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
-import { SvgEdit, SvgMoreHorizontal, SvgPlug, SvgTrash } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { isNotFoundError } from "@/lib/fetcher";
-import { deleteIntegration, updateIntegration } from "@/lib/integrations/svc";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { useAdminIntegration } from "@/lib/integrations/hooks";
 import {
+  useAdminIntegration,
+  useConnectionTest,
+  useIntegrationDelete,
+  useMyAccountConnection,
+  useOpenConfiguration,
+  useRenameIntegration,
+} from "@/lib/integrations/hooks";
+import {
+  CONFIGURATION_SECTION_PARAM,
+  CONNECTION_TEST_PARAM,
   integrationDetailHref,
+  parseConfigurationSection,
   parseIntegrationTab,
   type IntegrationDetailTab,
 } from "@/lib/integrations/utils";
-import CustomizeDetailLayout, {
-  BackLink,
+import CustomizePanel, {
   type DetailTab,
-} from "@/sections/customize/CustomizeDetailLayout";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
+} from "@/sections/customize/CustomizePanel";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
-import EditIntegrationDetailsModal from "@/sections/integrations/EditIntegrationDetailsModal";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
+import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
+import { integrationToggle } from "@/sections/customize/integrationToggle";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 interface IntegrationDetailPageProps {
   integrationId: number;
@@ -41,52 +42,60 @@ interface IntegrationDetailPageProps {
 export default function IntegrationDetailPage({
   integrationId,
 }: IntegrationDetailPageProps) {
+  const listCrumb = useListCrumb("integrations");
   const t = useTranslations("admin.integrations.detail");
+  const headerCopy = useTranslations("customize.detail.header");
+  const detailCopy = useTranslations("customize.detail");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
-  const overviewCopy = useTranslations("admin.integrations.detail.overview");
-  const { data, error, isLoading, mutate } = useAdminIntegration(integrationId);
-  const { mutate: mutateKey } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const stateCopy = useIntegrationStateCopy();
+  const { data, error, isLoading } = useAdminIntegration(integrationId);
+  const tab = parseIntegrationTab(searchParams.get("tab"));
+  const myAccount = useMyAccountConnection(integrationId);
+  const { account } = myAccount;
+  const myAccountCopy = useTranslations("admin.integrations.detail.myAccount");
+  const rename = useRenameIntegration(integrationId, false);
+  const deletion = useIntegrationDelete({
+    integration: { id: integrationId, name: data?.name ?? "" },
+    onDeleted: () =>
+      navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true }),
+  });
+  const { target, openConfiguration } = useOpenConfiguration(
+    tab === "configuration",
+    () => selectTab("configuration")
+  );
+  // A link can open one Configuration section, such as Access for Move to
+  // organization: the page shows it and focuses it once the data loads.
+  const requestedSection = parseConfigurationSection(
+    searchParams.get(CONFIGURATION_SECTION_PARAM)
+  );
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (requestedSection && loaded) openConfiguration(requestedSection);
+  }, [requestedSection, loaded]);
+  // The organization account is set up in the Sign-in section.
+  const connectionTest = useConnectionTest(integrationId, {
+    connectAction: myAccount.connectAction,
+    integration: data,
+    openConfiguration: () => openConfiguration("signIn"),
+  });
 
-  async function refresh() {
-    await Promise.all([mutate(), mutateKey(SWR_KEYS.adminIntegrations)]);
-  }
-
-  async function setEnabled(enabled: boolean) {
-    setBusy(true);
-    try {
-      await updateIntegration(integrationId, { enabled });
-      await refresh();
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : overviewCopy("saveFailed")
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    if (!data) return;
-    setBusy(true);
-    try {
-      await deleteIntegration(integrationId);
-      await mutateKey(SWR_KEYS.adminIntegrations);
-      toast.success(overviewCopy("deleted", { name: data.name }));
-      navigation.go(ADMIN_ROUTES.INTEGRATIONS.path, { replace: true });
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error
-          ? failure.message
-          : overviewCopy("deleteFailed")
-      );
-      setBusy(false);
-    }
-  }
+  // Add opens the page with the test param: the page runs the test once and
+  // drops the param, so a reload does not call the service again. The test
+  // waits for the integration, whose sign-in picks the words of the result.
+  const testRequested = searchParams.get(CONNECTION_TEST_PARAM) !== null;
+  // React runs mount effects twice in development; the ref keeps one test.
+  const testStarted = useRef(false);
+  useEffect(() => {
+    if (!testRequested || !loaded || testStarted.current) return;
+    testStarted.current = true;
+    navigation.go(integrationDetailHref(integrationId, tab), {
+      replace: true,
+      scroll: false,
+    });
+    void connectionTest.run();
+  }, [testRequested, loaded]);
 
   function selectTab(next: IntegrationDetailTab) {
     navigation.go(integrationDetailHref(integrationId, next), {
@@ -95,15 +104,18 @@ export default function IntegrationDetailPage({
     });
   }
 
-  const status = data ? labels.status(data) : null;
-
   const tabs: DetailTab<IntegrationDetailTab>[] | null = data
     ? [
         {
           value: "overview",
           label: t("tabs.overview"),
           keepMounted: true,
-          content: <IntegrationOverviewTab integration={data} />,
+          content: (
+            <IntegrationOverviewTab
+              integration={data}
+              onOpenConfiguration={openConfiguration}
+            />
+          ),
         },
         {
           value: "configuration",
@@ -111,9 +123,10 @@ export default function IntegrationDetailPage({
           keepMounted: true,
           content: (
             <IntegrationConfigurationTab
-              key={`${data.id}:${data.auth_mode}:${data.auth_method ?? ""}`}
+              key={data.id}
               integration={data}
-              onChanged={() => void mutate()}
+              target={target}
+              active={tab === "configuration"}
             />
           ),
         },
@@ -124,7 +137,8 @@ export default function IntegrationDetailPage({
           content: (
             <IntegrationActionsTab
               integration={data}
-              onOpenConfiguration={() => selectTab("configuration")}
+              onOpenConfiguration={openConfiguration}
+              myAccount={myAccount.connection}
             />
           ),
         },
@@ -132,112 +146,65 @@ export default function IntegrationDetailPage({
     : null;
 
   return (
-    <CustomizeDetailLayout
-      back={<BackLink to="/admin/integrations" label={t("back")} />}
-      icon={SvgPlug}
+    <CustomizePanel
+      trail={[listCrumb]}
       title={data?.name ?? t("title")}
+      onTitleSave={data?.can_manage ? rename : undefined}
       description={data ? labels.shape(data) : undefined}
       loading={isLoading}
-      error={
-        error
-          ? isNotFoundError(error)
-            ? t("notFound")
-            : t("loadFailed")
-          : false
+      notFound={
+        isNotFoundError(error) &&
+        detailCopy("notFoundMessage", { kind: "integration" })
       }
+      error={error && !isNotFoundError(error) ? t("loadFailed") : false}
       tabs={tabs}
-      tab={parseIntegrationTab(searchParams.get("tab"))}
+      tab={tab}
       onTabChange={selectTab}
-      actions={data && status ? actions(data, status) : undefined}
+      // The Overview's access shows the state once the setup is done.
+      badge={
+        data && data.setup_reason !== null
+          ? {
+              size: 6,
+              ...stateCopy.adminBadge(stateCopy.adminSetupState(data)),
+              tooltip:
+                stateCopy.serviceMessage({
+                  reason: data.setup_reason,
+                  message: data.message,
+                }) ??
+                stateCopy.adminReason(data) ??
+                undefined,
+            }
+          : undefined
+      }
+      header={
+        data && {
+          remove: data.can_delete
+            ? {
+                label: headerCopy("delete", { kind: "integration" }),
+                disabled: deletion.busy,
+                onClick: deletion.ask,
+              }
+            : undefined,
+          secondary: data.can_manage
+            ? {
+                label: t("testConnection"),
+                ariaLabel: t("testRunLabel", { name: data.name }),
+                disabled: connectionTest.running !== null,
+                onClick: () => void connectionTest.run(),
+              }
+            : undefined,
+          primary: integrationToggle(account, myAccount.focusRef, {
+            connect: myAccountCopy("connect"),
+            disconnect: myAccountCopy("disconnect"),
+          }),
+        }
+      }
     >
-      {editing && data && (
-        <EditIntegrationDetailsModal
-          integration={data}
-          onClose={() => setEditing(false)}
-          onSaved={refresh}
-        />
+      {myAccount.disconnectModal}
+      {myAccount.credentials && (
+        <IntegrationCredentialsModal {...myAccount.credentials} />
       )}
-      {confirmDelete && data && (
-        <ConfirmationModalLayout
-          icon={SvgTrash}
-          color="error"
-          title={overviewCopy("delete.confirmTitle", { name: data.name })}
-          description={overviewCopy("delete.confirmDescription")}
-          onClose={busy ? undefined : () => setConfirmDelete(false)}
-          submit={
-            <Button
-              variant="danger"
-              disabled={busy}
-              onClick={() => void remove()}
-            >
-              {overviewCopy("delete.confirm")}
-            </Button>
-          }
-        />
-      )}
-    </CustomizeDetailLayout>
+      {deletion.modal}
+    </CustomizePanel>
   );
-
-  function actions(
-    integration: NonNullable<typeof data>,
-    badge: NonNullable<typeof status>
-  ) {
-    const menu: DropdownMenuItem[] = [
-      ...(integration.can_manage
-        ? [
-            {
-              kind: "action" as const,
-              id: "edit",
-              icon: SvgEdit,
-              title: overviewCopy("details.edit"),
-              onSelect: () => setEditing(true),
-            },
-          ]
-        : []),
-      ...(integration.can_delete
-        ? [
-            {
-              kind: "action" as const,
-              id: "delete",
-              icon: SvgTrash,
-              title: overviewCopy("delete.label"),
-              danger: true,
-              onSelect: () => setConfirmDelete(true),
-            },
-          ]
-        : []),
-    ];
-    return [
-      <Badge key="status" size={6} {...badge} />,
-      ...(menu.length > 0
-        ? [
-            <Dropdown key="menu" align="end">
-              <Dropdown.Trigger asChild>
-                <Button
-                  prominence="tertiary"
-                  icon={SvgMoreHorizontal}
-                  aria-label={overviewCopy("menu")}
-                  tooltip={overviewCopy("menu")}
-                />
-              </Dropdown.Trigger>
-              <Dropdown.Data label={overviewCopy("menu")} items={menu} />
-            </Dropdown>,
-          ]
-        : []),
-      <Tooltip
-        key="enabled"
-        tooltip={overviewCopy("enabled.description")}
-        side="bottom"
-      >
-        <Section width="auto" height="auto" padding={1}>
-          <InputSwitch
-            aria-label={overviewCopy("enabled.title")}
-            checked={integration.enabled}
-            disabled={busy || !integration.can_manage}
-            onCheckedChange={(checked) => void setEnabled(checked)}
-          />
-        </Section>
-      </Tooltip>,
-    ];
-  }
 }

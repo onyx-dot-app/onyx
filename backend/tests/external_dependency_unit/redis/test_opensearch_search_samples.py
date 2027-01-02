@@ -67,13 +67,16 @@ def _write(cache: CacheBackend, samples: list[SearchSample]) -> None:
 
 
 def _sample(
-    at_ms: int, client_ms: float, result: SearchResult = SearchResult.OK
+    at_ms: int,
+    client_ms: float,
+    result: SearchResult = SearchResult.OK,
+    search_type: OpenSearchSearchType = OpenSearchSearchType.HYBRID,
 ) -> SearchSample:
     return SearchSample(
         at_ms=at_ms,
         client_ms=client_ms,
         server_ms=None if result != SearchResult.OK else int(client_ms * 0.8),
-        search_type="hybrid",
+        search_type=search_type.value,
         result=result,
     )
 
@@ -118,7 +121,6 @@ def test_forked_child_gets_a_free_lock_and_an_empty_buffer(
 ) -> None:
     record_search_sample("hybrid", 0.01, 5, SearchResult.OK)
     inherited_lock = search_samples._buffer.lock
-    # The fork happens while the parent's flusher holds the lock.
     with inherited_lock:
         search_samples._reset_buffer_after_fork()
         assert search_samples._buffer.lock is not inherited_lock
@@ -139,7 +141,6 @@ def test_activity_window_rate_and_percentiles(cache: CacheBackend) -> None:
             # Before the first whole minute: outside the window.
             _sample(first_minute_ms - 1, 5),
             _sample(first_minute_ms, 5),
-            # 20 fast searches two minutes ago, and one slow search now.
             *(_sample(now_ms - 2 * MINUTE_MS + i, 10 + i) for i in range(20)),
             _sample(now_ms - 1, 50_000, SearchResult.TIMEOUT),
         ],
@@ -186,8 +187,6 @@ def test_listed_searches_are_capped(
     assert activity.sampled
     notable = [s for s in activity.samples if s.client_ms > 20]
     assert [s.at_ms for s in notable] == [s.at_ms for s in (slow + failed)[-8:]]
-    # The 500 fast searches of one minute are cut to a random few, the same
-    # few on every read.
     typical = [s.at_ms for s in activity.samples if s.client_ms == 20]
     assert len(typical) == search_samples.MAX_TYPICAL_SAMPLES_PER_MINUTE
     assert typical == sorted(typical)
@@ -211,6 +210,41 @@ def test_a_minute_over_the_batch_cap_is_marked_partial(
     # The counts cover only part of the minute, and the response says so.
     assert activity.partial
     assert activity.total_count == 2
+
+
+def test_only_main_search_queries_count(cache: CacheBackend) -> None:
+    now_ms = 1_800_000_030_000
+    minute_ms = now_ms // MINUTE_MS * MINUTE_MS
+    _write(
+        cache,
+        [
+            _sample(minute_ms + 1, 400),
+            _sample(minute_ms + 2, 17, search_type=OpenSearchSearchType.HYBRID_FETCH),
+            *(
+                _sample(
+                    minute_ms + 3 + i,
+                    18,
+                    search_type=OpenSearchSearchType.DOC_ID_RETRIEVAL,
+                )
+                for i in range(15)
+            ),
+            _sample(
+                minute_ms + 20,
+                60_000,
+                SearchResult.TIMEOUT,
+                search_type=OpenSearchSearchType.DOC_ID_RETRIEVAL,
+            ),
+            _sample(minute_ms + 30, 5, search_type=OpenSearchSearchType.KEYWORD),
+        ],
+    )
+    activity = read_search_activity(now_ms)
+    # The hybrid and keyword queries count; the fetches, even a failed one, do not.
+    assert (activity.total_count, activity.error_count) == (2, 0)
+    assert activity.p90_ms == 400
+    assert {sample.search_type for sample in activity.samples} == {
+        OpenSearchSearchType.HYBRID.value,
+        OpenSearchSearchType.KEYWORD.value,
+    }
 
 
 def test_searches_endpoint(

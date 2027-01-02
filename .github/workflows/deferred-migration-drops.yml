@@ -1,0 +1,95 @@
+name: Review deferred migration drops
+
+on:
+  schedule:
+    - cron: "17 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: deferred-migration-drops
+  cancel-in-progress: false
+
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main' && github.repository == 'onyx-dot-app/onyx'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Prepare one batch for review
+        id: batch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name and (.head.ref | startswith("auto/deferred-migration-drops-"))) | .html_url')"
+          if [ -n "$open" ]; then
+            echo "Waiting for review of $open"
+            exit 0
+          fi
+          releases="$(python3 -m backend.lint.migration_drops --promote)"
+          if [ -n "$releases" ]; then
+            echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint GitHub App installation token
+        if: steps.batch.outputs.releases != ''
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.CHERRY_PICK_APP_ID }}
+          private-key: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open draft cleanup PR
+        if: steps.batch.outputs.releases != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RELEASES: ${{ steps.batch.outputs.releases }}
+        run: |
+          bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          gh auth setup-git
+          branch="auto/deferred-migration-drops-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          title="chore(db): apply deferred schema drops after $RELEASES"
+          git switch -c "$branch"
+          git add -A -- 'backend/alembic*/pending/*.py' 'backend/alembic*/versions/*.py'
+          git commit -m "$title"
+          git push origin "$branch"
+          gh pr create --draft --base main --head "$branch" --title "$title" --body-file - <<BODY
+          ## Description
+
+          Remove obsolete schema objects deferred through \`$RELEASES\`. Both releases include the transition. Confirm rollout before merging.
+
+          - [ ] Verify that all Cloud API pods and workers run compatible code.
+          - [ ] Verify that rollback versions no longer need the objects.
+          - [ ] Check beta and self-hosted upgrade compatibility.
+          - [ ] Remove obsolete exclusions from \`env.py\`.
+
+          ## How Has This Been Tested?
+
+          - [ ] Confirm that migration checks and CI pass before merging.
+
+          ## Docs
+
+          - [ ] Customer-facing change requiring documentation.
+          - [x] No docs change needed for internal cleanup.
+
+          ## Additional Options
+
+          - [ ] Deploy this PR to preview.
+          Keep this cleanup on main for a later release. Do not backport it.
+          BODY

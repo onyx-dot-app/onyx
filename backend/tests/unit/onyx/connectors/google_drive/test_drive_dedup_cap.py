@@ -50,8 +50,6 @@ def test_dedup_key_is_the_drive_file_id() -> None:
     checkpoint = _checkpoint()
     _drain(checkpoint, [_file("abc123")])
 
-    # The document URL is ~159 bytes per entry under deep_getsizeof against ~119
-    # for the id, and the id is the natural key.
     assert checkpoint.retrieved_drive_file_ids == {"abc123"}
 
 
@@ -86,7 +84,6 @@ def test_dedup_survives_a_checkpoint_round_trip() -> None:
     checkpoint = _checkpoint()
     first = _drain(checkpoint, [_file("abc123"), _file("def456")])
 
-    # Same path as save_checkpoint / load_checkpoint.
     restored = GoogleDriveConnector(include_my_drives=True).validate_checkpoint_json(
         checkpoint.model_dump_json()
     )

@@ -140,9 +140,6 @@ def test_a_refused_user_listing_names_the_grant() -> None:
     assert result.summary == "No permission to read user directory"
 
 
-# --- Find selected users ---
-
-
 def test_all_selected_users_found() -> None:
     result = _run(
         "onedrive_configured_users",
@@ -243,9 +240,6 @@ def test_no_selected_user_found_fails_and_stops_the_drive_check() -> None:
 
     assert results["onedrive_configured_users"].summary == "No selected user found"
     assert results["onedrive_drive"].blocked_by == "onedrive_configured_users"
-
-
-# --- Samples that test nothing ---
 
 
 def test_no_drive_to_open_is_incomplete() -> None:

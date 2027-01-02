@@ -29,8 +29,8 @@ export class AdminServiceStatusPage {
     return this.page.getByTestId("service-status-index");
   }
 
-  get issuesPanel(): Locator {
-    return this.page.getByTestId("service-status-issues");
+  get workers(): Locator {
+    return this.page.getByTestId("service-status-worker");
   }
 
   async refresh(): Promise<void> {

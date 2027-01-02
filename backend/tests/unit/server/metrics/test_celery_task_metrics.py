@@ -110,7 +110,6 @@ class TestCeleryTaskPrerun:
     def test_noop_when_task_id_is_none(self) -> None:
         task = _make_task()
         on_celery_task_prerun(None, task)
-        # Should not crash
 
     def test_handles_missing_delivery_info(self) -> None:
         task = _make_task()
@@ -207,7 +206,6 @@ class TestCeleryTaskPostrun:
         after_count = TASK_DURATION.labels(
             task_name="test_task", queue="test_queue"
         )._sum.get()
-        # Duration should have increased (at least slightly)
         assert after_count > before_count
 
     def test_cleans_up_start_time(self) -> None:
@@ -225,7 +223,6 @@ class TestCeleryTaskPostrun:
         """Postrun without prerun should not crash."""
         task = _make_task()
         on_celery_task_postrun("task-1", task, "SUCCESS")
-        # Should not raise
 
 
 class TestBeforeTaskPublish:

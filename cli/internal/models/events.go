@@ -213,6 +213,16 @@ type ToolApprovalRequestEvent struct {
 	// AgentName names the background agent that asks; empty for the chat's
 	// own agent. An agent's request never blocks the chat.
 	AgentName string `json:"agent_name,omitempty"`
+	// CanApproveForChat is false when the action asks each time, so no chat
+	// grant is offered. Absent means true.
+	CanApproveForChat *bool `json:"can_approve_for_chat,omitempty"`
+	// CanApproveForCommand marks a VM command's request: the wider approval
+	// covers the rest of the command.
+	CanApproveForCommand bool `json:"can_approve_for_command,omitempty"`
+	// AppName is the app that a VM command's request calls.
+	AppName string `json:"app_name,omitempty"`
+	// ExpiresAt is when the request stops waiting, as an ISO 8601 time.
+	ExpiresAt string `json:"expires_at,omitempty"`
 }
 
 func (e ToolApprovalRequestEvent) EventType() string { return EventToolApprovalRequest }
@@ -223,9 +233,12 @@ const (
 	// ApprovalOutcomeApprovedForChat: a grant for the session's later calls of
 	// the tool approved the request.
 	ApprovalOutcomeApprovedForChat = "approved_for_chat"
-	ApprovalOutcomeRejected        = "rejected"
-	ApprovalOutcomeDisabled        = "disabled"
-	ApprovalOutcomeCancelled       = "cancelled"
+	// ApprovalOutcomeApprovedForCommand: a grant for the rest of a VM
+	// command approved the command's app request.
+	ApprovalOutcomeApprovedForCommand = "approved_for_command"
+	ApprovalOutcomeRejected           = "rejected"
+	ApprovalOutcomeDisabled           = "disabled"
+	ApprovalOutcomeCancelled          = "cancelled"
 )
 
 // ToolApprovalResolvedEvent reports how an approval request ended.
@@ -249,6 +262,32 @@ type ToolQuestion struct {
 	Header   string               `json:"header"`
 	Question string               `json:"question"`
 	Options  []ToolQuestionOption `json:"options"`
+	// MultiSelect lets the user choose several options; otherwise one.
+	MultiSelect bool `json:"multi_select,omitempty"`
+	// Input is set on a typed field of an MCP server's form; its text is
+	// the answer's Value.
+	Input    *ToolQuestionInput `json:"input,omitempty"`
+	Optional bool               `json:"optional,omitempty"`
+	// Defaults are the option labels, or the one text of Input, that the
+	// question starts with.
+	Defaults []string `json:"defaults,omitempty"`
+	// Description is a form field's description, when it says more than its
+	// title (Question).
+	Description *string `json:"description,omitempty"`
+}
+
+// ToolQuestionInput is the type of a form field: string, number or integer,
+// and the format of a string: email, uri, date or date-time.
+type ToolQuestionInput struct {
+	Type   string `json:"type"`
+	Format string `json:"format,omitempty"`
+}
+
+// ElicitationPrompt names the MCP server that asks with its form, and the
+// form's Markdown message. It comes from the server and is untrusted.
+type ElicitationPrompt struct {
+	ServerName string `json:"server_name"`
+	Message    string `json:"message"`
 }
 
 // ToolQuestionRequestEvent asks the user the agent's questions. The response
@@ -259,6 +298,12 @@ type ToolQuestionRequestEvent struct {
 	QuestionRequestID string         `json:"question_request_id"`
 	ToolCallID        string         `json:"tool_call_id"`
 	Questions         []ToolQuestion `json:"questions"`
+	// AgentName names the background agent that asks; empty for the chat's
+	// own agent.
+	AgentName string `json:"agent_name,omitempty"`
+	// Elicitation is set on the form of an MCP server, which can be
+	// declined.
+	Elicitation *ElicitationPrompt `json:"elicitation,omitempty"`
 }
 
 func (e ToolQuestionRequestEvent) EventType() string { return EventToolQuestionRequest }
@@ -267,7 +312,9 @@ func (e ToolQuestionRequestEvent) EventType() string { return EventToolQuestionR
 const (
 	QuestionOutcomeAnswered = "answered"
 	// QuestionOutcomeCancelled: the response stopped before the answer.
-	QuestionOutcomeCancelled   = "cancelled"
+	QuestionOutcomeCancelled = "cancelled"
+	// QuestionOutcomeDeclined: the user declined an MCP server's form.
+	QuestionOutcomeDeclined    = "declined"
 	QuestionAnsweredViaCard    = "card"
 	QuestionAnsweredViaMessage = "message"
 )

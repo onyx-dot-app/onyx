@@ -23,7 +23,11 @@ function body(limit: SkillLimitDetails) {
 
 function IntlWrapper({ children }: { children: ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={englishMessages}>
+    <NextIntlClientProvider
+      timeZone="UTC"
+      locale="en"
+      messages={englishMessages}
+    >
       {children}
     </NextIntlClientProvider>
   );

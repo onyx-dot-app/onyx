@@ -78,23 +78,25 @@ func TestCancelAfterExitKeepsExitCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Shutdown)
-	canceled := make(chan error, 1)
-	afterExit = func(e *Execution) {
-		go func() {
-			_, _, err := m.Cancel(context.Background(), e.ID)
-			canceled <- err
-		}()
-		// Let the Cancel reach kill before the result is recorded.
-		time.Sleep(50 * time.Millisecond)
+	exited := make(chan struct{})
+	release := make(chan struct{})
+	afterExit = func(*Execution) {
+		close(exited)
+		<-release
 	}
 	t.Cleanup(func() { afterExit = nil })
 	e, err := m.Start(Spec{Argv: []string{"sh", "-c", "exit 3"}, Env: []string{"PATH=/usr/bin:/bin"}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	<-exited
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err = m.Cancel(ctx, e.ID)
+	close(release)
 	<-e.Done()
-	if err := <-canceled; err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Cancel while exit is pending: %v", err)
 	}
 	if res, _ := e.Ended(); res.Completion != Exited || res.ExitCode != 3 {
 		t.Fatalf("completion %s exit %d signal %d", res.Completion, res.ExitCode, res.Signal)
@@ -108,7 +110,6 @@ func TestOutputBudget(t *testing.T) {
 	}
 	t.Cleanup(m.Shutdown)
 	env := []string{"PATH=/usr/bin:/bin"}
-	// 64 KiB of stdout each.
 	burst := []string{"sh", "-c", "head -c 65536 /dev/zero"}
 	var ended []*Execution
 	for range 3 {
@@ -210,7 +211,6 @@ func TestTrackedCapEvictsLeastRecentlyUsedEnded(t *testing.T) {
 	a, b := start("true"), start("true")
 	<-a.Done()
 	<-b.Done()
-	// a is older, but a Get makes it the most recently used.
 	time.Sleep(time.Millisecond)
 	if _, err := m.Get(a.ID); err != nil {
 		t.Fatal(err)
@@ -359,4 +359,34 @@ func waitOutput(t *testing.T, e *Execution, want string) {
 		}
 	}
 	t.Fatalf("no %q in the output", want)
+}
+
+// A command that closed its stdin makes a write fail with ErrStdinNotOpen,
+// not a broken pipe that reads as an internal error.
+func TestWriteToClosedStdinIsStdinNotOpen(t *testing.T) {
+	m, err := NewManager(Config{Isolator: ProcessGroups{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Shutdown)
+	e, err := m.Start(Spec{
+		Argv: []string{"sh", "-c", "exec 0<&-; printf ready; sleep 5"},
+		Env:  []string{"PATH=/usr/bin:/bin"}, Stdin: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for e.Info().Bytes[Stdout] == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the command did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := e.WriteStdin([]byte("{}"), false); !errors.Is(err, ErrStdinNotOpen) {
+		t.Fatalf("write error %v", err)
+	}
+	if _, err := e.WriteStdin(nil, true); !errors.Is(err, ErrStdinNotOpen) {
+		t.Fatalf("close error %v", err)
+	}
 }

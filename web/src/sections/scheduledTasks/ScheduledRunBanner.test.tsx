@@ -8,7 +8,7 @@ jest.mock("@/lib/scheduledTasks/svc", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
-  revalidateChatScheduledRunViews: jest.fn().mockResolvedValue(undefined),
+  revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
 }));
 
 let mockRun: ScheduledRunContext | undefined;
@@ -26,6 +26,7 @@ function context(
     task_id: "task",
     task_name: "Daily digest",
     status: "SUCCEEDED",
+    trigger_source: "SCHEDULED",
     started_at: "2026-10-30T10:00:00Z",
     finished_at: "2026-10-30T10:01:00Z",
     revision: 2,
@@ -56,6 +57,16 @@ it("names the task and marks a finished run viewed once", async () => {
   expect(markScheduledRunViewed).toHaveBeenCalledTimes(1);
 });
 
+it("names a Run once run as a manual run, not a scheduled one", () => {
+  mockRun = context({ trigger_source: "MANUAL_RUN_NOW" });
+  render(<ScheduledRunBanner chatSessionId="chat" />);
+
+  expect(screen.getByText("Manual run of Daily digest")).toBeInTheDocument();
+  expect(
+    screen.queryByText("Scheduled run of Daily digest")
+  ).not.toBeInTheDocument();
+});
+
 it("waits until a running run stops before it marks it viewed", () => {
   mockRun = context({ status: "RUNNING" });
   render(<ScheduledRunBanner chatSessionId="chat" />);
@@ -68,8 +79,6 @@ it("marks a run that waits for approval viewed", async () => {
   mockRun = context({ status: "AWAITING_APPROVAL" });
   render(<ScheduledRunBanner chatSessionId="chat" />);
 
-  expect(
-    screen.getByText("This run waits for your approval below.")
-  ).toBeInTheDocument();
+  expect(screen.getByText("This run waits for you below.")).toBeInTheDocument();
   await waitFor(() => expect(markScheduledRunViewed).toHaveBeenCalled());
 });

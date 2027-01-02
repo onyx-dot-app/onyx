@@ -48,10 +48,6 @@ import {
 } from "react";
 import { Header } from "@tanstack/react-table";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /** Extracted config ready to pass to useColumnWidths. */
 export interface WidthConfig {
   fixedColumnIds: Set<string>;
@@ -82,10 +78,6 @@ interface UseColumnWidthsReturn {
   ) => (event: React.MouseEvent | React.TouchEvent) => void;
 }
 
-// ---------------------------------------------------------------------------
-// Internal: measure container width via ResizeObserver
-// ---------------------------------------------------------------------------
-
 /** Tracks an element's content width via ResizeObserver, returning a ref and the current width. */
 function useElementWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
@@ -103,10 +95,6 @@ function useElementWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   }, []);
   return [ref, width];
 }
-
-// ---------------------------------------------------------------------------
-// Pure function: compute pixel widths from weights
-// ---------------------------------------------------------------------------
 
 /** Converts column weights into pixel widths, enforcing per-column minimums and fixed-column sizes. */
 function computeColumnWidths(
@@ -173,7 +161,6 @@ function computeColumnWidths(
     }
   }
 
-  // Distribute remaining space among unclamped columns
   const unclampedCols = dataColumns.filter((col) => !clamped.has(col.id));
   const unclampedWeight = unclampedCols.reduce((s, c) => s + c.weight, 0);
   const remainingSpace = available - clampedTotal;
@@ -184,7 +171,9 @@ function computeColumnWidths(
     if (i === unclampedCols.length - 1) {
       result[col.id] = remainingSpace - assigned;
     } else {
-      const w = Math.round(remainingSpace * (col.weight / unclampedWeight));
+      // Rounding down keeps the last column, which takes the remainder, at
+      // or above its share and so at or above its minimum.
+      const w = Math.floor(remainingSpace * (col.weight / unclampedWeight));
       result[col.id] = w;
       assigned += w;
     }
@@ -199,10 +188,6 @@ function computeColumnWidths(
 
   return result;
 }
-
-// ---------------------------------------------------------------------------
-// Pure function: create a splitter resize handler for a column pair
-// ---------------------------------------------------------------------------
 
 /** Creates a mouse/touch drag handler that redistributes weight between two adjacent columns. */
 function createSplitterResizeHandler(
@@ -263,10 +248,6 @@ function createSplitterResizeHandler(
     document.addEventListener("touchcancel", onUp);
   };
 }
-
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
 
 /**
  * Computes proportional column pixel widths from weights and provides

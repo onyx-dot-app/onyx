@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import useSWRInfinite from "swr/infinite";
+import { setChatSessionPinned as requestChatSessionPinned } from "@/app/app/services/lib";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -16,6 +17,8 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useAgents } from "@/lib/agents/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
+import { useUnseenRuns } from "@/lib/chat/runStatus";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 const PAGE_SIZE = 50;
 const MIN_LOADING_DURATION_MS = 500;
@@ -23,6 +26,8 @@ const MIN_LOADING_DURATION_MS = 500;
 interface ChatSessionsResponse {
   sessions: ChatSession[];
   has_more: boolean;
+  // Only the first page has it, and an older API has none.
+  pinned_sessions?: ChatSession[];
 }
 
 export interface PendingChatSessionParams {
@@ -33,6 +38,16 @@ export interface PendingChatSessionParams {
 
 interface UseChatSessionsOutput {
   chatSessions: ChatSession[];
+  /** The chats that the user pinned, newest pin first, also a project's. */
+  pinnedChatSessions: ChatSession[];
+  /** `chatSessions` without the pinned chats: what Recents shows. */
+  recentChatSessions: ChatSession[];
+  /** Pins a chat or removes its pin. The lists change at once, and go back
+   *  when the server refuses, which also throws. */
+  setChatSessionPinned: (
+    chatSession: ChatSession,
+    pinned: boolean
+  ) => Promise<void>;
   currentChatSessionId: string | null;
   currentChatSession: ChatSession | null;
   agentForCurrentChatSession: MinimalAgent | null;
@@ -104,10 +119,6 @@ function usePendingSessions(): ChatSession[] {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Helper hooks
-// ---------------------------------------------------------------------------
-
 function useFindAgentForCurrentChatSession(
   currentChatSession: ChatSession | null
 ): MinimalAgent | null {
@@ -119,15 +130,9 @@ function useFindAgentForCurrentChatSession(
   // This could be an alreaady existing chat session.
   if (currentChatSession) {
     agentIdToFind = currentChatSession.persona_id;
-  }
-
-  // This could be a new chat-session. Therefore, `currentChatSession` is false, but there could still be some agent.
-  else if (appPosition.isNewSession()) {
+  } else if (appPosition.isNewSession()) {
     agentIdToFind = DEFAULT_AGENT_ID;
-  }
-
-  // Or this could be a new chat-session with an agent.
-  else {
+  } else {
     const agentId = appPosition.agent();
     if (agentId !== null) agentIdToFind = agentId;
   }
@@ -135,16 +140,11 @@ function useFindAgentForCurrentChatSession(
   return agents.find((agent) => agent.id === agentIdToFind) ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Main hook
-// ---------------------------------------------------------------------------
-
 export default function useChatSessions(): UseChatSessionsOutput {
   const getKey = (
     pageIndex: number,
     previousPageData: ChatSessionsResponse | null
   ): string | null => {
-    // No more pages
     if (previousPageData && !previousPageData.has_more) return null;
 
     // First page — no cursor
@@ -152,7 +152,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
       return `${SWR_KEYS.chatSessions}?page_size=${PAGE_SIZE}`;
     }
 
-    // Subsequent pages — cursor from the last session of the previous page
     const lastSession =
       previousPageData!.sessions[previousPageData!.sessions.length - 1];
     if (!lastSession) return null;
@@ -180,13 +179,11 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const activeProject = useActiveProject();
   const pendingSessions = usePendingSessions();
 
-  // Flatten all pages into a single session list
   const allFetchedSessions = useMemo(
     () => (data ? data.flatMap((page) => page.sessions) : []),
     [data]
   );
 
-  // hasMore: check the last loaded page
   const hasMore = useMemo(() => {
     if (!data || data.length === 0) return false;
     const lastPage = data[data.length - 1];
@@ -218,8 +215,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
     }
   }, [isLoadingMore, hasMore, setSize]);
 
-  // Clean up pending sessions that now appear in fetched data
-  // (they now have messages and the server returns them)
   useEffect(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
     pendingSessions.forEach((pending) => {
@@ -234,7 +229,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const chatSessions = useMemo(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
 
-    // Get pending sessions that are not yet in fetched data
     const remainingPending = pendingSessions.filter(
       (pending) => !fetchedIds.has(pending.id)
     );
@@ -242,6 +236,13 @@ export default function useChatSessions(): UseChatSessionsOutput {
     // Pending sessions go first (most recent), then fetched sessions
     return [...remainingPending, ...allFetchedSessions];
   }, [allFetchedSessions, pendingSessions]);
+
+  const pinnedChatSessions = data?.[0]?.pinned_sessions ?? EMPTY_SESSIONS;
+  const recentChatSessions = useMemo(() => {
+    if (pinnedChatSessions.length === 0) return chatSessions;
+    const pinnedIds = new Set(pinnedChatSessions.map((s) => s.id));
+    return chatSessions.filter((s) => !pinnedIds.has(s.id));
+  }, [chatSessions, pinnedChatSessions]);
 
   const currentChatSessionId = appPosition.chat();
 
@@ -255,18 +256,19 @@ export default function useChatSessions(): UseChatSessionsOutput {
       chatSessions.find(
         (chatSession) => chatSession.id === currentChatSessionId
       ) ??
+      pinnedChatSessions.find(
+        (chatSession) => chatSession.id === currentChatSessionId
+      ) ??
       activeProject?.chat_sessions.find(
         (chatSession) => chatSession.id === currentChatSessionId
       ) ??
       null
     );
-  }, [chatSessions, activeProject, currentChatSessionId]);
+  }, [chatSessions, pinnedChatSessions, activeProject, currentChatSessionId]);
 
   const agentForCurrentChatSession =
     useFindAgentForCurrentChatSession(currentChatSession);
 
-  // Add a pending chat session that will persist across SWR revalidations.
-  // The session will be automatically removed once it appears in the server response.
   const addPendingChatSession = useCallback(
     ({ chatSessionId, personaId, projectId }: PendingChatSessionParams) => {
       // Don't add sessions that belong to a project
@@ -278,7 +280,7 @@ export default function useChatSessions(): UseChatSessionsOutput {
       const now = new Date().toISOString();
       pendingSessionsStore.add({
         id: chatSessionId,
-        name: "", // Empty name will display as "New Chat" via UNNAMED_CHAT constant
+        name: "",
         persona_id: personaId,
         time_created: now,
         time_updated: now,
@@ -295,12 +297,16 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const removeSession = useCallback(
     (sessionId: string) => {
       pendingSessionsStore.remove(sessionId);
-      // Optimistically remove from all loaded pages
+      useChatSessionStore.getState().suppressRunMarkers(sessionId);
+      useUnseenRuns.getState().markSeen(sessionId);
       mutate(
         (pages) =>
           pages?.map((page) => ({
             ...page,
             sessions: page.sessions.filter((s) => s.id !== sessionId),
+            pinned_sessions: page.pinned_sessions?.filter(
+              (s) => s.id !== sessionId
+            ),
           })),
         { revalidate: false }
       );
@@ -310,8 +316,43 @@ export default function useChatSessions(): UseChatSessionsOutput {
 
   const refreshChatSessions = useCallback(() => mutate(), [mutate]);
 
+  const setChatSessionPinned = useCallback(
+    async (chatSession: ChatSession, pinned: boolean) => {
+      await mutate(
+        async () => {
+          await requestChatSessionPinned(chatSession.id, pinned);
+          return undefined;
+        },
+        {
+          optimisticData: (pages) =>
+            (pages ?? []).map((page, index) => {
+              if (index !== 0) return page;
+              const others = (page.pinned_sessions ?? []).filter(
+                (s) => s.id !== chatSession.id
+              );
+              const pin = {
+                ...chatSession,
+                pinned_at: new Date().toISOString(),
+              };
+              return {
+                ...page,
+                pinned_sessions: pinned ? [pin, ...others] : others,
+              };
+            }),
+          rollbackOnError: true,
+          populateCache: false,
+          revalidate: true,
+        }
+      );
+    },
+    [mutate]
+  );
+
   return {
     chatSessions,
+    pinnedChatSessions,
+    recentChatSessions,
+    setChatSessionPinned,
     currentChatSessionId,
     currentChatSession,
     agentForCurrentChatSession,

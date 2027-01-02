@@ -42,7 +42,6 @@ logger = setup_logger()
 
 ENVELOPE_MAGIC = b"\xffONYX"
 ENVELOPE_VERSION = 1
-# Id under which a key derived from ENCRYPTION_KEY_SECRET can also write envelopes.
 LEGACY_KEY_ID = "legacy"
 # The AES-CBC key bytes are never used for AES-GCM: the envelope key under the
 # legacy id is derived from them, so the two modes never share a key.
@@ -86,7 +85,6 @@ class DecryptedValue(BaseModel):
 
     plaintext: str
     format: CiphertextFormat
-    # The envelope key id, LEGACY_KEY_ID for AES-CBC, None for plain text.
     key_id: str | None
 
 
@@ -243,24 +241,6 @@ def parse_envelope_header(data: bytes) -> tuple[EnvelopeHeader, int] | None:
     if len(data) < header_length + _NONCE_BYTES + _TAG_BYTES:
         raise DecryptionError("Envelope is shorter than a nonce and a tag")
     return EnvelopeHeader(version=version, key_id=key_id), header_length
-
-
-def is_current_ciphertext(keyring: Keyring, data: bytes) -> bool:
-    """True when the bytes are an envelope under the keyring's write key.
-
-    A malformed envelope header counts as not current, so a caller that converts
-    stale values gets to report it as unreadable.
-    """
-    if keyring.write_key_id is None:
-        return False
-    try:
-        parsed = parse_envelope_header(data)
-    except DecryptionError:
-        return False
-    if parsed is None:
-        return False
-    header, _ = parsed
-    return header.version == ENVELOPE_VERSION and header.key_id == keyring.write_key_id
 
 
 def _encrypt_envelope(key_id: str, key: bytes, plaintext: str) -> bytes:

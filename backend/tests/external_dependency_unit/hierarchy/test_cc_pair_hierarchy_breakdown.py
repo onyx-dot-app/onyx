@@ -180,14 +180,10 @@ def test_top_level_nodes_count_their_subtree(session: Session) -> None:
     _doc(session, page_a1, pair)
     _doc(session, folder_a1a, pair)
     _doc(session, database_b, pair)
-    # Page a1 is also a document: its node points to it and its parent is a.
-    # Both rules match it, and it counts once.
     page_a1.document_id = _doc(session, workspace_a, pair)
     session.flush()
-    # Not counted: a document of another pair, and one not indexed yet.
     _doc(session, workspace_a, other_pair)
     _doc(session, folder_a1a, pair, has_been_indexed=False)
-    # In no listed node: no hierarchy parent, and under a STUB node.
     _doc(session, None, pair)
     _doc(session, stub, pair)
 
@@ -222,7 +218,6 @@ def test_no_successful_attempt_has_no_breakdown(session: Session) -> None:
     _doc(session, node, pair)
 
     assert build_cc_pair_hierarchy_breakdown(session, pair) is None
-    # The reindex port's seed is not an index run.
     _successful_attempt(
         session, pair, get_current_search_settings(session).id, is_synthetic_seed=True
     )
@@ -353,7 +348,6 @@ def test_confluence_page_mode_shows_the_configured_page(session: Session) -> Non
         configured_page,
         [pair],
     )
-    # The configured page is a document too, and counts as one of its docs.
     configured_page.document_id = _doc(session, space, pair, document_id=configured_url)
     child_page.document_id = _doc(
         session, configured_page, pair, document_id=child_page.raw_node_id
@@ -368,7 +362,6 @@ def test_confluence_page_mode_shows_the_configured_page(session: Session) -> Non
     # The configured page is inside the listed space: its documents count in
     # both rows, but never in "other". Only the document without a parent does.
     assert breakdown.other_doc_count == 1
-    # The child page is a PAGE node, but the config does not name it.
     pages = breakdown.nodes_by_type[HierarchyNodeType.PAGE]
     assert _counts(pages) == {configured_page_id: 2}
     assert pages[0].display_name == "Project Tracker"
@@ -382,7 +375,6 @@ def test_confluence_configured_page_without_documents_is_not_indexed(
     pair = _cc_pair(session, source, _CONFLUENCE_BASE | {"page_id": "283019"})
     root = ensure_source_node_exists(session, source, commit=False)
     space = _node(session, source, f"ENG{tag}", HierarchyNodeType.SPACE, root, [pair])
-    # The page node exists, but no document of the pair is under it.
     _node(
         session,
         source,
@@ -406,7 +398,6 @@ def test_confluence_configured_page_without_documents_is_not_indexed(
             "doc_count": None,
         }
     ]
-    # A space seen in the hierarchy, but not named by the config, shows 0.
     assert _counts(breakdown.nodes_by_type[HierarchyNodeType.SPACE]) == {f"ENG{tag}": 0}
 
 

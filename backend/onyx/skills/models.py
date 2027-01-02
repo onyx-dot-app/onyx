@@ -1,4 +1,7 @@
+import datetime
+import json
 import re
+from collections.abc import Collection
 from enum import Enum
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID
@@ -47,8 +50,6 @@ class SkillMetadata(BaseModel):
     description: str
     license: str | None = None
     compatibility: str | None = None
-    # Onyx does not read these two. Claude Code accepts a list for
-    # allowed-tools and nested values in metadata.
     metadata: dict[str, Any] | None = None
     allowed_tools: str | list[str] | None = Field(default=None, alias="allowed-tools")
 
@@ -67,10 +68,9 @@ class SkillMetadata(BaseModel):
     @classmethod
     def validate_description(cls, value: str) -> str:
         value = strip_bidi_controls(value)
+        # The chat catalog cuts a long description, so any length is allowed.
         if not value.strip():
             raise ValueError("must not be empty")
-        if len(value) > 1024:
-            raise ValueError("must be at most 1024 characters")
         if "\x00" in value:
             raise ValueError("must not contain a NUL character")
         return value
@@ -82,8 +82,6 @@ class SkillMetadata(BaseModel):
             return None
         if not value.strip():
             raise ValueError("must not be empty when provided")
-        if len(value) > 500:
-            raise ValueError("must be at most 500 characters")
         return value
 
 
@@ -92,8 +90,47 @@ class SkillDocument(BaseModel):
 
     metadata: SkillMetadata
     instructions_markdown: str
-    # The parsed YAML mapping that metadata was validated from.
     frontmatter: dict[str, Any]
+
+
+class AgentDefinition(BaseModel):
+    """A kind of chat subagent, from a plugin's ``agents/<name>.md``: the
+    frontmatter fields that Onyx honors and the Markdown body as the prompt.
+    Other fields of the Claude Code format are ignored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
+
+    # The name a spawn call gives (``onyx.skills.naming``).
+    address: str
+    name: SkillName
+    description: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    # The tools the agent keeps, by Onyx tool name. None: all of the chat's.
+    tools: frozenset[str] | None = None
+    disallowed_tools: frozenset[str] = Field(
+        default=frozenset(), alias="disallowedTools"
+    )
+    max_turns: int | None = Field(default=None, alias="maxTurns", ge=1)
+
+    @field_validator("tools", "disallowed_tools", mode="before")
+    @classmethod
+    def _tool_names(cls, value: object) -> object:
+        # The format takes a comma-separated string or a list.
+        names = value.split(",") if isinstance(value, str) else value
+        if not isinstance(names, list):
+            return value
+        return [
+            name.strip() if isinstance(name, str) else name
+            for name in names
+            if name != ""
+        ]
+
+    def offers(self, tool_names: Collection[str]) -> bool:
+        """Whether the agent keeps a tool that has any of ``tool_names``, its
+        names across the tool families."""
+        if not self.disallowed_tools.isdisjoint(tool_names):
+            return False
+        return self.tools is None or not self.tools.isdisjoint(tool_names)
 
 
 class SkillBundleFile(BaseModel):
@@ -111,6 +148,34 @@ class PluginFileEntry(BaseModel):
     path: str
     size: int
     sha256: str
+
+
+PluginActivityKind = Literal["version_saved", "review_requested", "approved", "denied"]
+
+
+class PluginActivityEvent(BaseModel):
+    """One event in the history of a plugin, from its version and review
+    request rows."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: PluginActivityKind
+    # The version row, or the review request row of the other kinds.
+    id: UUID
+    at: datetime.datetime
+    version_number: int
+    # None for a request or decision whose user is gone, and for a version
+    # with no recorded author.
+    by_email: str | None
+    # The admin's reason for a denial.
+    reason: str | None = None
+
+
+class FileChange(BaseModel):
+    path: str
+    status: Literal["added", "removed", "modified"]
+    # The size in the version, or in the base for a removed file.
+    size: int
 
 
 def _frontmatter_string(frontmatter: dict[str, JsonValue], key: str) -> str:
@@ -203,6 +268,159 @@ class PluginNeed(BaseModel):
         return self.url is not None and self.transport in MCP_URL_TRANSPORTS
 
 
+# The hook events that Onyx runs. Other events of the Claude Code hook spec
+# are parsed and kept as unsupported entries.
+SUPPORTED_HOOK_EVENTS: Final = frozenset(
+    {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}
+)
+# The hook types that Onyx runs: the spec's `command`, run in the sandbox,
+# and Onyx's `preset`, which sets tool arguments on the server. Other types
+# of the spec (http, prompt, agent, mcp_tool) are kept as unsupported entries.
+COMMAND_HOOK: Final = "command"
+PRESET_HOOK: Final = "preset"
+SUPPORTED_HOOK_TYPES: Final = frozenset({COMMAND_HOOK, PRESET_HOOK})
+
+
+class PluginHook(BaseModel):
+    """One hook entry of a plugin's hook config (Claude Code hook spec), with
+    the event and matcher of its group. Unsupported entries are kept, with
+    the reason, so people can see what Onyx skips."""
+
+    model_config = ConfigDict(frozen=True)
+
+    event: str
+    # None matches every tool, as an empty matcher does in the spec.
+    matcher: str | None = None
+    type: str
+    command: str | None = None
+    # A preset hook's argument names to their value templates
+    # (onyx/tools/argument_overrides.py).
+    arguments: dict[str, str] | None = None
+    timeout_seconds: float | None = None
+    # `onFailure: "block"`: an error other than exit code 2 blocks the event.
+    block_on_failure: bool = False
+    # Why Onyx does not run the entry. None for an entry that Onyx runs.
+    unsupported_reason: str | None = None
+
+    @computed_field
+    @property
+    def supported(self) -> bool:
+        return self.unsupported_reason is None
+
+
+# Exit code 2 blocks the event (spec).
+BLOCKING_EXIT_CODE: Final = 2
+
+
+class ActivePluginHook(BaseModel):
+    """A hook that runs for a user, with the plugin version it comes from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plugin_id: UUID
+    plugin_name: str
+    version_id: UUID
+    bundle_file_id: str
+    hook: PluginHook
+
+
+# An MCP server of an integration: (integration ID, mcp_server ID), or
+# (integration ID, None) for each server of the integration, as a URL that an
+# admin linked to the integration names.
+ServerKey = tuple[int, int | None]
+
+
+class PluginServers(BaseModel):
+    """The names that the hook plugins give MCP servers, matched to the
+    servers of the user's integrations. Every server at a need's URL gets
+    the name, since chat can use any one."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Plugin version ID to the server name of each of its needs, with the
+    # servers that it names (none for an unsupported need).
+    by_version: dict[UUID, dict[str, frozenset[ServerKey]]] = {}
+    # Each server to the names that any hook plugin gives it.
+    names: dict[ServerKey, frozenset[str]] = {}
+
+    @classmethod
+    def from_versions(
+        cls, by_version: dict[UUID, dict[str, frozenset[ServerKey]]]
+    ) -> "PluginServers":
+        names: dict[ServerKey, set[str]] = {}
+        for servers in by_version.values():
+            for name, keys in servers.items():
+                for key in keys:
+                    names.setdefault(key, set()).add(name)
+        return cls(
+            by_version=by_version,
+            names={key: frozenset(value) for key, value in names.items()},
+        )
+
+    def names_of(self, integration_id: int, mcp_server_id: int | None) -> set[str]:
+        """The names of one server: its own, and those of its integration."""
+        return {
+            *self.names.get((integration_id, mcp_server_id), ()),
+            *self.names.get((integration_id, None), ()),
+        }
+
+
+class ToolPresets(BaseModel):
+    """The preset hooks of one tool."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The presets that set the tool's arguments.
+    applied: list[ActivePluginHook] = []
+    # The presets whose matcher can name more than one server or action:
+    # the tool cannot run.
+    ambiguous: list[ActivePluginHook] = []
+
+
+class HookRun(BaseModel):
+    """The end of one hook run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    hook: ActivePluginHook
+    exit_code: int | None
+    stdout: str = ""
+    stderr: str = ""
+    # Why the hook did not finish: a timeout, a signal, or a sandbox error.
+    error: str | None = None
+
+    @property
+    def blocks(self) -> bool:
+        """Exit code 2, or an error of a hook with ``onFailure: "block"``."""
+        if self.exit_code == BLOCKING_EXIT_CODE:
+            return True
+        failed = self.error is not None or self.exit_code not in (0, None)
+        return failed and self.hook.hook.block_on_failure
+
+    @property
+    def block_reason(self) -> str:
+        reason = self.stderr.strip() or self.error or self.stdout.strip()
+        return reason or f"A hook of the {self.hook.plugin_name} plugin blocked this."
+
+    @property
+    def output(self) -> dict[str, JsonValue] | None:
+        """The JSON object on stdout of a hook that exited 0, else None."""
+        if self.exit_code != 0 or self.error is not None:
+            return None
+        try:
+            value = json.loads(self.stdout)
+        except (ValueError, RecursionError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    @property
+    def context(self) -> str | None:
+        """The plain text on stdout of a hook that exited 0, else None."""
+        if self.exit_code != 0 or self.error is not None or self.output is not None:
+            return None
+        return self.stdout.strip() or None
+
+
 class PluginVersionContent(BaseModel):
     """Everything one new plugin version stores, built from the normalized
     bundle bytes that the file store holds."""
@@ -222,6 +440,7 @@ class PluginVersionContent(BaseModel):
     skills: list[PluginSkillContent]
     manifest: PluginManifest | None = None
     needs: list[PluginNeed] | None = None
+    hooks: list[PluginHook] | None = None
 
 
 class PluginBundleSkill(BaseModel):
@@ -238,6 +457,7 @@ class PluginBundle(BaseModel):
     manifest: PluginManifest
     skills: list[PluginBundleSkill]
     needs: list[PluginNeed]
+    hooks: list[PluginHook] = Field(default_factory=list)
     warnings: list[str]
 
 
@@ -256,21 +476,42 @@ class CustomSkillBundleContents(BaseModel):
     files: list[SkillBundleFile]
 
 
-class ChatSkill(BaseModel):
-    """A skill that chat offers the user: a custom skill at the version the
-    user runs, or a built-in, whose ``version_id`` is its Skill row id. Each
-    description is one line: runs of whitespace become one space."""
+class SkillsCatalogEntry(BaseModel):
+    """One skill as the catalog lists it."""
 
     model_config = ConfigDict(frozen=True)
 
     name: str
     description: str
-    # `metadata.short-description` in the frontmatter, which the catalog
-    # prefers. None when it is missing or blank.
+
+
+class SkillsCatalog(BaseModel):
+    """The skills catalog that a chat agent's prompt holds: its text, the
+    skills it lists, and the integrations that the user cannot use now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    skills: tuple[SkillsCatalogEntry, ...]
+    unavailable_integrations: tuple[str, ...] = ()
+
+
+class ChatSkill(BaseModel):
+    """A skill that chat offers the user: a custom skill at the version the
+    user runs, or a built-in, whose ``version_id`` is its id. Each
+    description is one line: runs of whitespace become one space."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    folder: str
+    source: str | None = None
+    description: str
     short_description: str | None = None
     version_id: UUID
     path: str = ""
     built_in_skill_id: str | None = None
+    plugin_id: UUID | None = None
 
     @field_validator("description")
     @classmethod
@@ -281,6 +522,31 @@ class ChatSkill(BaseModel):
     @classmethod
     def normalize_short_description(cls, value: str | None) -> str | None:
         return (" ".join(value.split()) or None) if value is not None else None
+
+
+class ChatSkillOption(ChatSkill):
+    """A chat skill as the `/` menu offers it."""
+
+    # A built-in, or in ``skills_on_for_everyone``. A shared prompt that names
+    # another skill does nothing for the users who lack it.
+    for_everyone: bool
+
+
+class SkillAddress(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    folder: str
+    source: str | None = None
+
+
+PluginSkillKey = tuple[UUID, str]
+
+
+class CustomSkillNames(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    addresses: dict[PluginSkillKey, SkillAddress]
 
 
 class SkillUsage(BaseModel):
@@ -321,29 +587,10 @@ class SkillOmission(BaseModel):
 
     plugin_id: UUID
     name: str
-    # Size and file count of the version the user runs.
     bytes: int
     files: int
     # The limit it would break.
     reason: Literal["bytes", "files"]
-
-
-class SkillLimitNotice(BaseModel):
-    """The plugins the run-time limit left out, and that limit."""
-
-    skills: list[SkillOmission]
-    max_bytes: int
-    max_files: int
-
-
-class SandboxSkillsState(BaseModel):
-    """The skill content a sandbox got: its hash and the plugins the run-time
-    skill limit left out of it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    skills_hash: str | None
-    omissions: tuple[SkillOmission, ...]
 
 
 class UserPastWriteLimit(BaseModel):
@@ -352,5 +599,52 @@ class UserPastWriteLimit(BaseModel):
     user_id: UUID
     email: str
     usage: SkillUsage
-    # Plugins the last push left out of the user's sandbox.
-    skills_not_loaded: int
+
+
+class ChatSkillFiles(BaseModel):
+    """One chat skill's files, each under `<folder>/`, and the key of that
+    version of them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    folder: str
+    version: str
+    files: dict[str, bytes]
+
+
+class EditableSkill(BaseModel):
+    """A skill that the user may edit, as the chat skill authoring tools
+    list it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str
+    folder: str
+    description: str
+    version_id: UUID
+    # None: the user is the author.
+    shared_by: str | None
+
+
+class EditableSkillPage(BaseModel):
+    skills: list[EditableSkill]
+    total: int
+
+
+class SkillFile(BaseModel):
+    """One file of a skill's current version."""
+
+    path: str
+    size: int
+
+
+class SavedSkill(BaseModel):
+    """A skill that a chat skill authoring save created or changed."""
+
+    id: UUID
+    name: str
+    folder: str
+    created: bool
+    # None: the files equal the current version, so no version was added.
+    version_id: UUID | None

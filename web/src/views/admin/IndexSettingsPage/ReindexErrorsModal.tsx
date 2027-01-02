@@ -1,3 +1,4 @@
+import type { ReindexErrorRow } from "@onyx-ai/shared/api";
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
@@ -13,7 +14,6 @@ import { SvgAlertCircle, SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
 import { useReindexErrors } from "@/lib/searchSettings/hooks";
 import { resumePausedPort } from "@/lib/searchSettings/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { ReindexErrorRow } from "@/lib/searchSettings/types";
 
 function ResumeButton({ row }: { row: ReindexErrorRow }) {
   const t = useTranslations("admin.indexSettings");
@@ -188,8 +188,6 @@ export default function ReindexErrorsModal({
             </Text>
           ) : (
             <div className="w-full">
-              {/* Modal.Body aligns children to the start; w-full stops the
-                  table shrinking to content and left-packing. */}
               <Table
                 items={rows}
                 columns={columns}

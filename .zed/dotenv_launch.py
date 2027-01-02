@@ -60,7 +60,6 @@ def main() -> None:
         load_dotenv(env_file, override=False)
 
     if kind == "--module":
-        # Reproduce `python -m`, which puts the working directory on sys.path.
         sys.path.insert(0, "")
         sys.argv = [target, *target_args]
         runpy.run_module(target, run_name="__main__", alter_sys=True)

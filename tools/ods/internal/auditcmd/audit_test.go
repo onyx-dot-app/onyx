@@ -21,7 +21,6 @@ const criticalAlert = `[{
   "security_vulnerability": {"severity": "critical"}
 }]`
 
-// requireCommandError asserts err is a commandError logged as want.
 func requireCommandError(t *testing.T, err error, want string) {
 	t.Helper()
 	var cmdErr *commandError
@@ -106,8 +105,6 @@ func TestRunAudit_failures(t *testing.T) {
 	})
 }
 
-// fakeDockerWithEmptyImage installs a docker whose image ref is local and saves
-// as an image holding no packages.
 func fakeDockerWithEmptyImage(t *testing.T, bin, ref string) {
 	t.Helper()
 	layer, err := crane.Layer(map[string][]byte{"etc/motd": []byte("hello")})

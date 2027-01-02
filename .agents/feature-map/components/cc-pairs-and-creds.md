@@ -38,8 +38,10 @@
   the page's rows under a foldable divider per source. The divider counts the
   source's matching pairs on every page (`source_counts`), and rows keep the
   API's rank order. A row shows the access line, the status tag, the open-error
-  count, and its documents. The count adds the pair's open prune and check runs
-  to the latest run's open errors. A click focuses the latest run in the fleet's
+  count, and its documents. The count adds the pair's open prune, check, doc
+  permission sync, and group sync runs (including shared-source group sync runs
+  on perm-synced siblings) to the latest run's open errors. A click focuses the
+  latest run in the fleet's
   Activities panel when it has open errors, else opens the pair's history.
   Manage and Pause
   stay disabled without operate. One row expands at a time and lists six runs,
@@ -71,8 +73,10 @@
   chart, hidden when its window has no indexing, and the run list. The Indexing
   tab stays disabled until the pair has an index attempt or indexed documents,
   a permission sync attempt or a group sync attempt, and `?tab=indexing` opens
-  the page on it. Manage Index offers Update Index and Full Re-index only once
-  the pair has an index attempt or indexed documents.
+  the page on it. Manage Index offers Update Index, Prune Docs Now and Full
+  Re-index only once the pair has an index attempt or indexed documents. Prune
+  Docs Now calls the manual prune route and is disabled while the latest prune
+  run is in progress.
 - **A user reuses a credential.** A user a credential is shared with can pair
   it. A source with account-bound settings, such as a site URL, accepts a
   shared credential only with the settings of a pair that already uses it.
@@ -122,7 +126,9 @@ Connector (config, schedules)  1 ──< ConnectorCredentialPair >── 1  Cred
                                       └─< IndexAttempt, permission sync attempts   [[indexing-pipeline]], [[permission-sync]]
 ```
 
-**Create.** Three routes create a pair.
+**Create.** Three routes create a pair. On the playground each of them, and
+`POST /manage/admin/connector` before the pairing route, first refuses a
+connector past the tenant's cap ([[rate-and-usage-limits]]).
 `backend/onyx/server/documents/connector.py:create_connector_with_credential`
 creates the connector and pairs it in one call, and promotes a draft credential
 from the form. `backend/onyx/server/documents/cc_pair.py:associate_credential_to_connector`
@@ -138,8 +144,7 @@ rules, [[permission-sync]]), `connectors/factory.py:validate_ccpair_for_user`
 (the credential use rule, then the pairing checks of
 [[connector-capability-checks]]), then `add_credential_to_connector`. Each then,
 unless the pair is `PAUSED`, sends `CHECK_FOR_INDEXING` at once so the first attempt does not wait for the
-beat. Craft's user library calls `add_credential_to_connector` directly for its
-own private pair ([[craft-sessions]]).
+beat.
 
 **Pause and resume.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status`
 takes the pair's row lock (`lock_connector_credential_pair_row`) and holds it
@@ -217,18 +222,19 @@ status page reads the same builders across every pair the caller can read
    setting needs the same check. A pair-level setting goes on the pair.
 5. `delete-only-through-deleting` **Only the `DELETING` flow removes
    documents.** It keeps a document that another pair still indexes
-   ([[background-jobs]]). Two other routes delete rows with no index cleanup:
-   `backend/onyx/server/documents/connector.py:delete_connector_by_id` calls
-   `backend/onyx/db/connector.py:delete_connector`, and
+   ([[background-jobs]]).
+   `backend/onyx/server/documents/connector.py:delete_connector_by_id` deletes
+   only a connector with no pairs, through
+   `backend/onyx/db/connector.py:delete_connector_if_unpaired`, and answers 409
+   otherwise. The connector row lock makes a pair created at the same time
+   either block the delete or fail on the missing connector.
    `backend/onyx/server/documents/cc_pair.py:dissociate_credential_from_connector`
-   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`. Neither sets `DELETING` or starts a
-   cleanup task, and the chunks stay in the index. A connector delete cascades
-   to its pairs and, through the `connector_id` foreign key, to their
-   `document_by_connector_credential_pair` rows. The dissociate route deletes
-   only the pair row. Its document rows stay, because they key on the connector
-   and credential, which both still exist, so the documents still count the
-   deleted pair. Do not route an established pair's delete through either
-   route.
+   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`
+   with no index cleanup. It does not set `DELETING` or start a cleanup task,
+   and the chunks stay in the index. It deletes only the pair row. Its document
+   rows stay, because they key on the connector and credential, which both
+   still exist, so the documents still count the deleted pair. Do not route an
+   established pair's delete through it.
 6. `status-route-cannot-delete` **The status route accepts only `ACTIVE` and
    `PAUSED`.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status` needs only
    operate access. Accepting `DELETING` there would
@@ -295,7 +301,27 @@ status page reads the same builders across every pair the caller can read
     `web/src/app/admin/connectors/[connector]/auth/callback/route.ts` accepts
     only `gmail` and `google-drive` and forwards to that source's backend
     callback. A shared Google credential returns scopes for both sources, so
-    never pick the source by searching the callback URL for `gmail`.
+    never pick the source by searching the callback URL for `gmail`. The
+    redirect back to the add page carries the validated
+    `connector_return_to_<connector>` cookie as `return_to` and clears it.
+15. `personal-index-template` **A personal index template is a connector with
+    `pairing_mode = PER_USER` and many user pairs (Enterprise).** Full admins
+    manage it through `/manage/admin/personal-index/templates`
+    (`ee/onyx/server/personal_index/admin_api.py`,
+    `ee/onyx/personal_index/templates.py`). One edit plan applies to every live
+    user pair (`connectors/edit_plan/template.py`). Three ordinary routes
+    refuse a template: the connector update (`PATCH
+    /admin/connector/{connector_id}`), each route that pairs a credential to a
+    connector, and the credential swap. The cc-pair routes act on one user
+    pair, as on any pair. The connector delete route removes a template only
+    when it has no pairs. A template delete sets every user pair to DELETING.
+    A document set can name a template; the set then holds the pairs of every
+    user who connects it.
+    Create, and an edit that changes the config, build the template's
+    connector with the config and the integration, with no source call
+    (`connectors/personal_index/build.py:check_template_config`). A connector
+    that refuses the pair (for example, an instance URL that is not the host
+    of the integration's OAuth URLs) refuses the template.
 
 **Who may act on a pair.** The levels come from
 `get_connector_credential_pair_from_id_for_user`; [[access-control]] owns how a

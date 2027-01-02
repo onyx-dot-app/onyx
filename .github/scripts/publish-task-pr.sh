@@ -34,7 +34,11 @@ for path in "${files[@]}"; do
 done
 git switch -C "$BRANCH"
 git add -- "${paths[@]}"
-git commit -m "$PR_TITLE"
+commit_args=(-m "$PR_TITLE")
+if [ -n "${CO_AUTHOR:-}" ]; then
+  commit_args+=(-m "Co-authored-by: ${CO_AUTHOR}")
+fi
+git commit "${commit_args[@]}"
 if [ -n "${DIFF_VALIDATOR:-}" ]; then python3 "$DIFF_VALIDATOR" "origin/$base" HEAD; fi
 notify=true
 if [ -n "$existing" ] && git diff --quiet "$lease" HEAD -- "${files[@]}" \
@@ -65,15 +69,26 @@ The task validation and required pull request checks validate this update.
 - [ ] Customer-facing change: I updated documentation.
 - [x] No docs change needed (automated maintenance).
 
+BODY
+edit_args=()
+if [ -z "$existing" ]; then
+  cat >> "$body" <<'BODY'
 ## Additional Options
 
-- [ ] [Optional] Please cherry-pick this PR to the latest release version.
+- [ ] Deploy this PR to preview.
+- [ ] Cherry-pick to the latest release
+- [ ] Cherry-pick to the second-latest release
+- [ ] Cherry-pick to the third-latest release
+
+*Release versions are determined at merge time.*
 BODY
-if [ -z "$existing" ]; then
   gh pr create --base "$base" --head "$BRANCH" --title "$PR_TITLE" --body-file "$body"
   existing="$(gh pr list --base "$base" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+else
+  # Keep the options the author has checked.
+  gh pr view "$existing" --json body --jq .body | sed -n '/^## Additional Options/,$p' >> "$body"
+  edit_args=(--body-file "$body")
 fi
-edit_args=(--body-file "$body")
 if [ -n "${REVIEWER:-}" ]; then
   needs_review=true
   if [ "$notify" = false ]; then
@@ -89,5 +104,5 @@ if [ -n "${REVIEWER:-}" ]; then
     notify=true
   fi
 fi
-gh pr edit "$existing" "${edit_args[@]}"
+if [ "${#edit_args[@]}" -gt 0 ]; then gh pr edit "$existing" "${edit_args[@]}"; fi
 printf 'pr_number=%s\npr_url=%s/pull/%s\nnotify=%s\n' "$existing" "$REPO_URL" "$existing" "$notify" >> "$GITHUB_OUTPUT"

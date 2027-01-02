@@ -13,6 +13,7 @@ from celery.signals import (
 import onyx.background.celery.apps.app_base as app_base
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_USER_FILE_PROCESSING_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -57,6 +58,7 @@ def on_celeryd_init(sender: str, conf: Any = None, **kwargs: Any) -> None:
 @worker_init.connect
 def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     logger.info("worker_init signal received.")
+    preload_litellm()
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_USER_FILE_PROCESSING_APP_NAME)
 
@@ -71,7 +73,6 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     app_base.wait_for_db(sender, **kwargs)
     app_base.wait_for_document_index_or_shutdown()
 
-    # Less startup checks in multi-tenant case
     if MULTI_TENANT:
         return
 
@@ -108,7 +109,7 @@ celery_app.autodiscover_tasks(
     app_base.filter_task_modules(
         [
             "onyx.background.celery.tasks.user_file_processing",
-            # registers run_user_file_port_attempt on this worker
+            "onyx.background.celery.tasks.chat_artifact_indexing",
             "onyx.background.celery.tasks.port",
         ]
     )

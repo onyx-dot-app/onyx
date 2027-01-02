@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import requests
 
+from onyx.server.security.models import configured_server_ssrf_params
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, mount_ssrf_guard
 from shared_configs.enums import TracingProviderType
 
 logger = setup_logger()
@@ -30,22 +32,27 @@ def validate_tracing_credentials(
     if not api_key:
         raise ValueError("API key is required.")
 
-    if provider_type == TracingProviderType.BRAINTRUST:
-        _validate_braintrust(api_key, config)
-    elif provider_type == TracingProviderType.LANGFUSE:
-        _validate_langfuse(api_key, config)
+    with mount_ssrf_guard(
+        requests.Session(), configured_server_ssrf_params(allow_loopback=True)
+    ) as session:
+        if provider_type == TracingProviderType.BRAINTRUST:
+            _validate_braintrust(session, api_key, config)
+        elif provider_type == TracingProviderType.LANGFUSE:
+            _validate_langfuse(session, api_key, config)
 
 
-def _validate_braintrust(api_key: str, config: dict[str, str]) -> None:
+def _validate_braintrust(
+    session: requests.Session, api_key: str, config: dict[str, str]
+) -> None:
     base_url = (config.get("api_url") or _BRAINTRUST_API_URL).rstrip("/")
     try:
-        resp = requests.get(
+        resp = session.get(
             f"{base_url}/v1/project",
             headers={"Authorization": f"Bearer {api_key}"},
             params={"limit": 1},
             timeout=_VALIDATION_TIMEOUT_S,
         )
-    except requests.RequestException as e:
+    except (requests.RequestException, SSRFException) as e:
         raise ValueError(f"Could not reach Braintrust: {e}") from e
 
     if resp.status_code in (401, 403):
@@ -56,7 +63,9 @@ def _validate_braintrust(api_key: str, config: dict[str, str]) -> None:
         )
 
 
-def _validate_langfuse(secret_key: str, config: dict[str, str]) -> None:
+def _validate_langfuse(
+    session: requests.Session, secret_key: str, config: dict[str, str]
+) -> None:
     public_key = config.get("public_key")
     if not public_key:
         raise ValueError("Langfuse requires both a secret key and a public key.")
@@ -64,12 +73,12 @@ def _validate_langfuse(secret_key: str, config: dict[str, str]) -> None:
     host = (config.get("host") or _LANGFUSE_DEFAULT_HOST).rstrip("/")
     try:
         # Langfuse's public API uses Basic auth (public key + secret key).
-        resp = requests.get(
+        resp = session.get(
             f"{host}/api/public/projects",
             auth=(public_key, secret_key),
             timeout=_VALIDATION_TIMEOUT_S,
         )
-    except requests.RequestException as e:
+    except (requests.RequestException, SSRFException) as e:
         raise ValueError(f"Could not reach Langfuse: {e}") from e
 
     if resp.status_code in (401, 403):

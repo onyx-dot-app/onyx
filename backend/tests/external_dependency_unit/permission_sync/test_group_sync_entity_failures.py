@@ -161,7 +161,6 @@ def test_row_message_is_capped(
 def test_lost_attempt_files_no_row(
     cc_pair: ConnectorCredentialPair, db_session: Session
 ) -> None:
-    # Not IN_PROGRESS, like an attempt the reaper has failed.
     attempt_id = _create_attempt(cc_pair, db_session)
 
     with pytest.raises(PermissionSyncAttemptLostError):

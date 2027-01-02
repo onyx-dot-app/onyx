@@ -16,7 +16,6 @@ from onyx.access.models import ExternalAccess
 from onyx.access.utils import build_domain_group_id
 from onyx.connectors.zoom.recordings.models import ZoomSessionType
 
-# Every recording is younger than this.
 RECORDINGS_WITHIN = timedelta(days=400)
 
 

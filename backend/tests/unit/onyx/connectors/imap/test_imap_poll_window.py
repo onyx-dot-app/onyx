@@ -197,3 +197,24 @@ def test_internaldate_is_exact_across_local_dst_fallback(
 
     expected = datetime.strptime(internal_date, "%d-%b-%Y %H:%M:%S %z").timestamp()
     assert parsed == ("3", expected)
+
+
+class _NoSearchResponseServer(_FakeImapServer):
+    """Some servers send no untagged SEARCH response when nothing matches.
+    imaplib then returns `[None]` as the data."""
+
+    def search(  # ty: ignore[invalid-method-override]
+        self, _charset: None, _criteria: str
+    ) -> tuple[str, list[None]]:
+        return "OK", [None]
+
+
+def test_mailbox_with_no_search_response_has_no_email_ids() -> None:
+    email_ids = _fetch_email_ids_in_mailbox(
+        mail_client=_NoSearchResponseServer([]),  # ty: ignore[invalid-argument-type]
+        mailbox="Empty",
+        start=_ts("2026-10-09T10:00:00+00:00"),
+        end=_ts("2026-10-09T10:05:00+00:00"),
+    )
+
+    assert email_ids == []

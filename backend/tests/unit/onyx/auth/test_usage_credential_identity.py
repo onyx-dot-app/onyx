@@ -67,7 +67,6 @@ async def test_unauthenticated_request_has_no_credential() -> None:
     "pat_type, expected_credential_type",
     [
         (PatType.USER, UsageCredentialType.PAT),
-        (PatType.CRAFT, UsageCredentialType.CRAFT_PAT),
     ],
 )
 @pytest.mark.asyncio

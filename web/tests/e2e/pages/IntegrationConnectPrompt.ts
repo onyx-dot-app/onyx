@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { IntegrationConnectDialog } from "@tests/e2e/pages/IntegrationConnectDialog";
 
-/** The chat input's connect prompt for integrations that need sign-in. */
+/** The chat input's connect prompt for integrations that are not connected. */
 export class IntegrationConnectPrompt {
   readonly page: Page;
   readonly trigger: Locator;
@@ -10,7 +10,7 @@ export class IntegrationConnectPrompt {
   constructor(page: Page) {
     this.page = page;
     this.trigger = page.getByRole("button", {
-      name: /^\d+ integrations? needs? sign-in$/,
+      name: /^\d+ integrations? not connected$/,
     });
     this.dialog = new IntegrationConnectDialog(page);
   }
@@ -18,8 +18,8 @@ export class IntegrationConnectPrompt {
   async expectCount(count: number): Promise<void> {
     await expect(this.trigger).toHaveAccessibleName(
       count === 1
-        ? "1 integration needs sign-in"
-        : `${count} integrations need sign-in`
+        ? "1 integration not connected"
+        : `${count} integrations not connected`
     );
   }
 

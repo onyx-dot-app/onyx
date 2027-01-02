@@ -1,10 +1,17 @@
+import type {
+  ActionSettings,
+  MinimalPersonaSnapshot,
+  MinimalUserSnapshot,
+  PersonaGroupShare,
+  PersonaSnapshot,
+  PersonaUpsertRequest,
+  PluginInstallationPolicy,
+} from "@onyx-ai/shared/api";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ToolSnapshot } from "@/lib/tools/types";
-import { DocumentSetSummary, MinimalUserSnapshot } from "@/lib/types";
+import { DocumentSetSummary } from "@/lib/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
 import type { LinkValue } from "@/lib/integrations/types";
-
-// ── Domain / application types ────────────────────────────────────────────────
 
 export interface AgentHierarchyNode {
   id: number;
@@ -39,16 +46,10 @@ export type PersonaSharePermission = "EDITOR" | "VIEWER";
 
 export type PersonaAccessLevel = "OWNER" | "EDITOR" | "VIEWER";
 
-export type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
+type PersonaSharingStatus = "PRIVATE" | "SHARED" | "PUBLIC";
 
 export interface PersonaUserShare {
   user: MinimalUserSnapshot;
-  permission: PersonaSharePermission;
-}
-
-export interface PersonaGroupShare {
-  group_id: number;
-  group_name: string;
   permission: PersonaSharePermission;
 }
 
@@ -57,11 +58,9 @@ export interface PersonaOwnerGroup {
   name: string;
 }
 
-/** `persona__integration.action_settings`. A missing key inherits. */
-export interface AgentActionSettings {
-  default?: LinkValue;
-  actions?: Record<string, LinkValue>;
-}
+/** The settings of an agent's integration, by action id. A missing action
+ * inherits. */
+export type AgentActionSettings = Partial<ActionSettings>;
 
 export interface AgentIntegrationInput {
   integration_id: number;
@@ -72,7 +71,10 @@ export interface AgentIntegrationLink extends AgentIntegrationInput {
   integration_name: string;
 }
 
-export interface MinimalAgent {
+export interface MinimalAgent extends Pick<
+  MinimalPersonaSnapshot,
+  "installation_policy" | "is_shared"
+> {
   id: number;
   name: string;
   description: string;
@@ -86,20 +88,24 @@ export interface MinimalAgent {
   uploaded_image_id?: string;
   icon_name?: string;
   is_public: boolean;
-  is_listed: boolean;
   display_priority: number | null;
-  is_featured: boolean;
   builtin_persona: boolean;
   labels?: AgentLabel[];
   owner: MinimalUserSnapshot | null;
   // per-action affordance map stamped by the list endpoints; empty/absent → fail-closed
   permissions?: PermissionsOf<"Agent">;
   owner_group: PersonaOwnerGroup | null;
-  // Requesting user's computed access, set by the list/detail endpoints
   user_permission: PersonaAccessLevel | null;
 }
 
-export interface Agent extends MinimalAgent {
+/** The fields of an agent that its avatar and name need. */
+export type AnswerAgent = Pick<
+  MinimalAgent,
+  "id" | "name" | "icon_name" | "uploaded_image_id"
+>;
+
+export interface Agent
+  extends MinimalAgent, Pick<PersonaSnapshot, "allow_delegation"> {
   user_file_ids: string[];
   users: MinimalUserSnapshot[];
   groups: number[];
@@ -124,8 +130,6 @@ export interface FullAgent extends Agent {
   integrations: AgentIntegrationLink[];
 }
 
-// ── Upsert / API parameter types ──────────────────────────────────────────────
-
 export interface AgentUpsertParameters {
   name: string;
   description: string;
@@ -133,9 +137,8 @@ export interface AgentUpsertParameters {
   replace_base_system_prompt: boolean;
   task_prompt: string;
   datetime_aware: boolean;
+  allow_delegation: boolean;
   document_set_ids: number[];
-  // Sharing fields: omit on update — the share dialog owns sharing for
-  // saved agents and the backend treats absent as "leave unchanged"
   is_public?: boolean;
   default_model_configuration_id?: number | null;
   starter_messages: AgentStarterMessage[] | null;
@@ -147,38 +150,10 @@ export interface AgentUpsertParameters {
   search_start_date: Date | null;
   uploaded_image_id: string | null;
   icon_name: string | null;
-  is_featured: boolean;
   label_ids: number[] | null;
   user_file_ids: string[];
   hierarchy_node_ids?: number[];
   document_ids?: string[];
-}
-
-export interface AgentUpsertRequest {
-  name: string;
-  description: string;
-  system_prompt: string;
-  task_prompt: string;
-  datetime_aware: boolean;
-  document_set_ids: number[];
-  is_public?: boolean;
-  default_model_configuration_id: number | null;
-  starter_messages: AgentStarterMessage[] | null;
-  users?: string[];
-  groups?: number[];
-  tool_ids: number[];
-  integrations: AgentIntegrationInput[];
-  remove_image?: boolean;
-  uploaded_image_id: string | null;
-  icon_name: string | null;
-  search_start_date: Date | null;
-  is_featured: boolean;
-  display_priority: number | null;
-  label_ids: number[] | null;
-  user_file_ids: string[] | null;
-  replace_base_system_prompt: boolean;
-  hierarchy_node_ids: number[];
-  document_ids: string[];
 }
 
 export interface PaginatedAgentsResponse {

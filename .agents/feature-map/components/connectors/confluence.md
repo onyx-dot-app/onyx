@@ -101,6 +101,15 @@ section allows a document to stand for a node (`nodes_can_be_documents`).
    `connectors/confluence/config.py:confluence_planning_rule` reports UNKNOWN for a change between two modes
    other than everything, and for any change of the CQL query. The edit plan
    then has no recommendation and asks the admin to pick how to reconcile.
+7. `cloud-spaces-use-v2` **Cloud space reads use the v2 API.** Atlassian removed
+   the v1 space endpoints (HTTP 410). A scoped API token without the
+   `read:space:confluence` scope falls back to v1, which Atlassian still serves
+   to scoped tokens
+   (`connectors/confluence/source_operations.py:_OnyxConfluence._can_fall_back_to_v1`).
+   v2 permissions hold only ids. `get_cloud_space_permissions` looks up each
+   user's email and each group's name, because group sync uses the name as the
+   group id. A principal type that it does not know gives no access. Data Center
+   stays on v1.
 
 ---
 

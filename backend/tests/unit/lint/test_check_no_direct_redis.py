@@ -13,7 +13,6 @@ def _whats(source: str) -> list[str]:
     return [use.what for use in check_no_direct_redis.find_direct_redis_uses(source)]
 
 
-# Shapes taken from application code.
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
@@ -69,7 +68,6 @@ def _whats(source: str) -> list[str]:
             ["Lua script call `eval`"],
         ),
         ("r.eval(script, 1, key, value)", ["Lua script call `eval`"]),
-        # A module import reaches every accessor through an attribute.
         (
             "import onyx.redis.redis_pool as pool\n"
             "r = pool.redis_pool.get_client(tenant_id)\n",
@@ -99,18 +97,15 @@ def test_direct_uses_are_found(source: str, expected: list[str]) -> None:
         "from onyx.cache.factory import get_cache_backend\n"
         "cache = get_cache_backend()\n"
         'cache.set("k", b"v", ex=60)\n',
-        # Redis-backed objects in `onyx.redis` are not client accessors.
         "from onyx.redis.redis_connector import RedisConnector",
         "from onyx.redis.redis_pool import retrieve_auth_token_data_from_redis",
         "from onyx.configs.app_configs import REDIS_HOST",
         "from onyx.background.celery.celery_redis import celery_get_broker_client",
         "from .models import RedisSettings",
         "from . import redis_helpers",
-        # Another library's `eval`.
         "model.eval()",
         'df.eval("a + b")',
         "provider.eval(task=task, configuration=configuration, data=data)",
-        # A local function with an accessor's name.
         "def get_redis_client() -> None: ...\nget_redis_client()\n",
     ],
 )
@@ -181,7 +176,6 @@ def test_scan_skips_allowed_locations_and_clean_files(tmp_path: Path) -> None:
     _write(tmp_path, "backend/onyx/cache/redis_backend.py", _DIRECT)
     _write(tmp_path, "backend/onyx/server/clean.py", "x = 1\n")
     _write(tmp_path, "backend/onyx/server/dirty.py", _DIRECT)
-    # No lowercase `redis` in the source.
     _write(tmp_path, "backend/onyx/server/upper.py", "p = pool.RedisPool()\n")
     _write(tmp_path, "backend/tests/unit/test_x.py", _DIRECT)
 
@@ -255,7 +249,6 @@ def test_fix_message_names_the_cache_backend(
     assert "get_shared_cache_backend()" in output
     assert "both Redis and PostgreSQL implementations" in output
 
-    # The refresh command does not accept the new use either.
     assert check_no_direct_redis.main(["--write-baseline"]) == 1
     assert "The baseline cannot rise" in capsys.readouterr().out
     assert baseline.read_text() == "# header\n"

@@ -12,7 +12,6 @@ from onyx.db.engine.sql_engine import SqlEngine, get_session_with_shared_schema
 def get_tenant_activity_summary(session: Session) -> list[dict[str, Any]]:
     """Return chat/Craft activity, document count, and user count per tenant."""
 
-    # Step 1: fetch all tenant schemas
     tenant_schemas = [
         row[0]
         for row in session.execute(
@@ -44,7 +43,6 @@ def get_tenant_activity_summary(session: Session) -> list[dict[str, Any]]:
 
     summaries = []
 
-    # Step 2: loop through each tenant schema
     for idx, schema in enumerate(tenant_schemas):
         if idx % 100 == 0:
             print(f"Processing tenant {idx}/{len(tenant_schemas)}", file=sys.stderr)
@@ -56,7 +54,6 @@ def get_tenant_activity_summary(session: Session) -> list[dict[str, Any]]:
                 else "NULL::timestamptz"
             )
 
-            # Use a single query to get all data at once
             query = text(f"""
                 SELECT
                     :tenant_id AS tenant_id,

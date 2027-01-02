@@ -16,9 +16,7 @@ from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
-    call_endpoint,
-    resolve_credentials,
+    assert_access_case,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -40,14 +38,11 @@ _VALIDATE_TOOL_BODY: dict[str, Any] = {
 # Sampled across every method, because a GET-only list would miss a mutating
 # route losing its gate.
 ENDPOINTS: list[Endpoint] = [
-    # custom tools
     ("POST", "/admin/tool/custom", _VALIDATE_TOOL_BODY),
     ("PUT", "/admin/tool/custom/999999", _VALIDATE_TOOL_BODY),
     ("DELETE", "/admin/tool/custom/999999", None),
     ("POST", "/admin/tool/custom/validate", _VALIDATE_TOOL_BODY),
-    # integrations
     ("GET", "/admin/integrations", None),
-    ("GET", "/admin/integrations/presets", None),
     ("GET", "/admin/integrations/999999", None),
     ("PATCH", "/admin/integrations/999999", {"name": "renamed"}),
     ("DELETE", "/admin/integrations/999999", None),
@@ -79,6 +74,4 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)

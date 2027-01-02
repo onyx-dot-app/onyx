@@ -32,8 +32,6 @@ function measure(
     x: rect.left + rect.width / 2,
     y: rect.top + rect.height / 2,
     left: rect.left,
-    // Distance from the inline-start viewport edge, for consumers that
-    // position with logical properties.
     inlineStart:
       getComputedStyle(el).direction === "rtl"
         ? window.innerWidth - rect.right

@@ -28,7 +28,6 @@ describe("getToolIcon", () => {
         makePacket({ type: "search_tool_start", is_internet_search: false }),
       ]),
     ).toBe(SvgSearch);
-    // Absent flag reads as an internal search, matching getToolName.
     expect(getToolIcon([makePacket({ type: "search_tool_start" })])).toBe(
       SvgSearch,
     );

@@ -173,8 +173,6 @@ def resolve_recording_access(
         settings, grant = None, _OWNER_ONLY
 
     emails: set[str] = {owner_email} if owner_email is not None else set()
-    # A private recording's registration page is unreachable, and an owner
-    # who went private wants everyone out.
     if (
         settings is not None
         and settings.on_demand

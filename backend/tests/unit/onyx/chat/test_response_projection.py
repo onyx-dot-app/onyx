@@ -15,6 +15,7 @@ from onyx.agents.models import (
     AgentInfo,
     ExecutionStatus,
     PreparedStep,
+    RunHooks,
     RunState,
     RunStatus,
     StepRecord,
@@ -34,10 +35,10 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.presentation import ResponsePresenter, project_response
 from onyx.chat.process_message import gather_stream_full
+from onyx.chat.research_models import ResearchMessageMetadata, ResearchPhase
 from onyx.chat.stream_buffer import ChatDelivery
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchMessageMetadata, ResearchPhase
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
     AssistantMessage,
@@ -100,8 +101,12 @@ def test_snapshot_retains_partial_output_after_producer_continues() -> None:
     agent = Agent(
         StreamingClient(lambda *_: AssistantMessage()),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _input: PreparedStep(
-            output_metadata=ResearchMessageMetadata(phase=ResearchPhase.CLARIFICATION)
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(
+                output_metadata=ResearchMessageMetadata(
+                    phase=ResearchPhase.CLARIFICATION
+                )
+            )
         ),
     )
 
@@ -200,12 +205,14 @@ def test_full_response_content_survives_delivery_gaps(
             )
         ),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
-        prepare_step=lambda _input: PreparedStep(
-            output_metadata=ChatMessageMetadata(
-                sources={1: documents[0], 2: documents[1]}
-                if sources_known_at_generation
-                else {},
-                documents=documents,
+        feature=RunHooks(
+            prepare_step=lambda _input: PreparedStep(
+                output_metadata=ChatMessageMetadata(
+                    sources={1: documents[0], 2: documents[1]}
+                    if sources_known_at_generation
+                    else {},
+                    documents=documents,
+                )
             )
         ),
     )
@@ -476,7 +483,7 @@ def test_response_save_includes_children_registered_through_execution_view() -> 
                         content=[TextContent(text="Research findings")]
                     )
                 ),
-                generation_context=GenerationContext(flow=LLMFlow.RESEARCH_AGENT),
+                generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
             ),
             name="research",
             description="Find supporting evidence",

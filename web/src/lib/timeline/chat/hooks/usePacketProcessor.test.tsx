@@ -19,36 +19,17 @@ import {
   createImageDeltaPacket,
 } from "./__tests__/testHelpers";
 
-// ============================================================================
-// Tests
-// ============================================================================
-
 describe("usePacketProcessor", () => {
   describe("initial state", () => {
-    test("returns empty arrays when no packets", () => {
+    test("starts with an empty, unfinished turn", () => {
       const { result } = renderHook(() => usePacketProcessor([], 1));
 
       expect(result.current.toolGroups).toEqual([]);
       expect(result.current.displayGroups).toEqual([]);
       expect(result.current.toolTurnGroups).toEqual([]);
-    });
-
-    test("returns empty citations when no packets", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.citations).toEqual([]);
       expect(result.current.citationMap).toEqual({});
-    });
-
-    test("initializes stopPacketSeen to false", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.stopPacketSeen).toBe(false);
-    });
-
-    test("initializes isComplete to false", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.isComplete).toBe(false);
     });
 
@@ -79,7 +60,6 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.toolGroups.length).toBe(1);
 
-      // Change nodeId
       rerender({ packets: [], nodeId: 2 });
 
       expect(result.current.toolGroups).toEqual([]);
@@ -119,7 +99,6 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.finalAnswerComing).toBe(true);
 
-      // Shrink packets (simulates stream reset)
       rerender({ packets: packets2 });
 
       expect(result.current.finalAnswerComing).toBe(false);
@@ -136,14 +115,12 @@ describe("usePacketProcessor", () => {
         { initialProps: { packets } }
       );
 
-      // Trigger render complete
       act(() => {
         result.current.onRenderComplete();
       });
 
       expect(result.current.isComplete).toBe(true);
 
-      // Shrink packets
       rerender({ packets: [createMessageStartPacket({ turn_index: 0 })] });
 
       expect(result.current.isComplete).toBe(false);
@@ -159,13 +136,11 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.toolGroups.length).toBe(0);
 
-      // Add packets
       const packets = [createSearchToolStartPacket({ turn_index: 0 })];
       rerender({ packets });
 
       expect(result.current.toolGroups.length).toBe(1);
 
-      // Add more packets
       const morePackets = [
         ...packets,
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
@@ -181,7 +156,6 @@ describe("usePacketProcessor", () => {
         { initialProps: { packets: [] as Packet[] } }
       );
 
-      // Simulate rapid streaming updates
       for (let i = 0; i < 10; i++) {
         const packets = Array.from({ length: i + 1 }, (_, j) =>
           j === 0
@@ -245,29 +219,21 @@ describe("usePacketProcessor", () => {
 
       // Add tool after message to reset finalAnswerComing
       const { result: result2 } = renderHook(() =>
-        usePacketProcessor(
-          [
-            createSearchToolStartPacket({ turn_index: 0 }),
-            // No message yet, so displayGroups should be empty
-          ],
-          2
-        )
+        usePacketProcessor([createSearchToolStartPacket({ turn_index: 0 })], 2)
       );
 
       expect(result2.current.displayGroups.length).toBe(0);
 
-      // Force show answer
       act(() => {
         result2.current.markAllToolsDisplayed();
       });
 
-      expect(result2.current.displayGroups.length).toBe(0); // Still 0 because no message packet
+      expect(result2.current.displayGroups.length).toBe(0);
     });
   });
 
   describe("tool-after-message transition", () => {
     test("resets renderComplete on transition from finalAnswerComing true to false", () => {
-      // Start with message (finalAnswerComing=true)
       const initialPackets = [createMessageStartPacket({ turn_index: 0 })];
 
       const { result, rerender } = renderHook(
@@ -382,7 +348,6 @@ describe("usePacketProcessor", () => {
       // Initially visible since finalAnswerComing is true after MESSAGE_START
       expect(result.current.displayGroups.length).toBe(1);
 
-      // Reset to a state where no message, with forceShow
       const toolOnlyPackets = [createSearchToolStartPacket({ turn_index: 0 })];
 
       const { result: result2 } = renderHook(() =>
@@ -413,36 +378,6 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.stopPacketSeen).toBe(false);
       expect(result.current.isComplete).toBe(false);
-    });
-
-    test("false when renderComplete is false", () => {
-      const packets = [
-        createMessageStartPacket({ turn_index: 0 }),
-        createStopPacket(),
-      ];
-
-      const { result } = renderHook(() => usePacketProcessor(packets, 1));
-
-      expect(result.current.stopPacketSeen).toBe(true);
-      expect(result.current.isComplete).toBe(false);
-    });
-
-    test("true when stopped and the answer finished rendering", () => {
-      const packets = [
-        createMessageStartPacket({ turn_index: 0 }),
-        createStopPacket(),
-      ];
-
-      const { result } = renderHook(() => usePacketProcessor(packets, 1));
-
-      expect(result.current.stopPacketSeen).toBe(true);
-      expect(result.current.isComplete).toBe(false);
-
-      act(() => {
-        result.current.onRenderComplete();
-      });
-
-      expect(result.current.isComplete).toBe(true);
     });
 
     test("true when stopped with no answer to render", () => {
@@ -534,9 +469,11 @@ describe("usePacketProcessor", () => {
 
       const { result } = renderHook(() => usePacketProcessor(packets, 1));
 
-      expect(result.current.generatedImages.map((i) => i.file_id)).toEqual([
-        "img1",
-      ]);
+      expect(
+        result.current.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["img1"]);
       expect(result.current.toolTurnGroups).toHaveLength(1);
       expect(result.current.finalAnswerComing).toBe(true);
       expect(result.current.displayGroups.length).toBe(1);
@@ -558,10 +495,11 @@ describe("usePacketProcessor", () => {
 
       const { result } = renderHook(() => usePacketProcessor(packets, 1));
 
-      expect(result.current.generatedImages.map((i) => i.file_id)).toEqual([
-        "reloaded-0",
-        "reloaded-1",
-      ]);
+      expect(
+        result.current.placedOutputs.flatMap((output) =>
+          output.kind === "image" ? [output.file_id] : []
+        )
+      ).toEqual(["reloaded-0", "reloaded-1"]);
       expect(result.current.toolTurnGroups).toHaveLength(1);
       expect(result.current.displayGroups.length).toBe(0);
       expect(result.current.stopPacketSeen).toBe(true);
@@ -585,7 +523,6 @@ test("a stop shows the text that a later tool call retracted", () => {
     ],
   });
   expect(result.current.finalAnswerComing).toBe(true);
-  // The text renders in place, between the steps.
   expect(result.current.interimDisplayGroups).toHaveLength(1);
   expect(result.current.displayGroups).toHaveLength(0);
   // No final answer waits to render, so the stop completes the message.

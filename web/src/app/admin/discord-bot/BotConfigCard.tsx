@@ -41,7 +41,6 @@ export function BotConfigCard() {
     return null;
   }
 
-  // Show loading while fetching initial state
   if (isLoading) {
     return (
       <Card border="solid" rounding={4}>

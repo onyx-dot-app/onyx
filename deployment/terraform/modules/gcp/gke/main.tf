@@ -1,7 +1,20 @@
 locals {
   location = coalesce(var.zonal_location, var.region)
 
-  sandbox_firecracker = var.enable_sandbox_node_pool && var.craft_sandbox_runtime == "firecracker"
+  # Keep the pattern in sync with the craft_sandbox_runtime validation.
+  sandbox_kvm_capable = can(regex("^(n2|c3)-", var.sandbox_node_machine_type)) && !var.sandbox_gvisor_enabled
+  craft_sandbox_runtime = (
+    var.craft_sandbox_runtime != "auto" ? var.craft_sandbox_runtime :
+    local.sandbox_kvm_capable ? "firecracker" : "pod"
+  )
+  sandbox_firecracker = var.enable_sandbox_node_pool && local.craft_sandbox_runtime == "firecracker"
+  # "auto" picks Firecracker once a node from the KVM pool registers, and
+  # hides chat sandbox tools until then.
+  sandbox_helm_values = yamlencode({
+    craft = {
+      sandboxRuntime = var.enable_sandbox_node_pool && local.craft_sandbox_runtime == "pod" ? "pod" : "auto"
+    }
+  })
   sandbox_node_labels = merge(
     { "onyx.app/workload" = "sandbox" },
     local.sandbox_firecracker ? { "onyx.app/kvm" = "true" } : {},
@@ -48,8 +61,8 @@ locals {
   } : {}
 
   # Pod sandbox pool beside a Firecracker pool. Same label and workload taint
-  # as a pod-runtime sandbox pool but no onyx.app/kvm, so pod sandboxes and the
-  # image prepuller land here and not on the KVM nodes.
+  # as a pod-runtime sandbox pool but no onyx.app/kvm, so pod sandboxes
+  # land here and not on the KVM nodes.
   craft_pod_sandbox_node_pool = local.sandbox_firecracker && var.enable_craft_pod_sandbox_node_pool ? {
     sandboxpod = {
       machine_type   = var.craft_pod_sandbox_node_machine_type
@@ -104,7 +117,6 @@ data "google_project" "this" {
   project_id = var.project_id
 }
 
-# --- Node identity -----------------------------------------------------------
 
 resource "google_service_account" "nodes" {
   project      = var.project_id
@@ -121,7 +133,6 @@ resource "google_project_iam_member" "nodes" {
   member  = "serviceAccount:${google_service_account.nodes.email}"
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 resource "google_container_cluster" "this" {
   project  = var.project_id
@@ -175,9 +186,6 @@ resource "google_container_cluster" "this" {
     workload_pool = local.workload_pool
   }
 
-  # Nodes get no public address and reach the control plane privately. With
-  # no master CIDR set, GKE connects the control plane through Private Service
-  # Connect rather than VPC peering.
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = var.private_endpoint_enabled
@@ -186,8 +194,6 @@ resource "google_container_cluster" "this" {
   dynamic "master_authorized_networks_config" {
     for_each = length(var.master_authorized_networks) > 0 ? [1] : []
     content {
-      # Left on, this also admits every Google Cloud public address, which
-      # includes VMs any other customer can rent.
       gcp_public_cidrs_access_enabled = false
 
       dynamic "cidr_blocks" {
@@ -212,8 +218,6 @@ resource "google_container_cluster" "this" {
     enable_components = ["SYSTEM_COMPONENTS"]
   }
 
-  # The Gateway API controller is what a later L7 load balancer and Cloud
-  # Armor policy attach through.
   gateway_api_config {
     channel = "CHANNEL_STANDARD"
   }
@@ -267,10 +271,11 @@ resource "google_container_node_pool" "this" {
   # makes one node in each zone of an untainted pool. A tainted pool starts
   # empty: only pods that ask for it can use it, and those pods make the
   # autoscaler add a node. That keeps a regional GPU pool from asking for a
-  # GPU in every zone before it settles to one. The Craft pools beside
-  # Firecracker are the exception: their first workloads are DaemonSets (host
-  # agent, image prepuller), which never make the autoscaler add a node, and
-  # GKE does not scale an empty pool up to its minimum.
+  # GPU in every zone before it settles to one. The sandbox pools are the
+  # exception: the Firecracker pool's first workload is the host agent
+  # DaemonSet, which never makes the autoscaler add a node, and the pod sandbox
+  # pool keeps a node so the first sandbox pod does not wait for one. GKE does
+  # not scale an empty pool up to its minimum.
   initial_node_count = each.value.min_count > 0 && (length(each.value.taints) == 0 || contains(local.daemonset_first_pools, each.key)) ? 1 : 0
 
   # The totals count the whole pool. The per-zone form would triple every
@@ -285,7 +290,6 @@ resource "google_container_node_pool" "this" {
     auto_upgrade = true
   }
 
-  # Also per zone: an upgrade adds max_surge nodes in each zone of the pool.
   upgrade_settings {
     strategy        = "SURGE"
     max_surge       = var.node_pool_max_surge
@@ -342,7 +346,6 @@ resource "google_container_node_pool" "this" {
       }
     }
 
-    # COS ships 65530, too few map areas for many guests with large memory.
     dynamic "linux_node_config" {
       for_each = each.key == "sandbox" && local.sandbox_firecracker ? [1] : []
       content {
@@ -376,7 +379,6 @@ resource "google_container_node_pool" "this" {
   }
 }
 
-# --- Workload identity -------------------------------------------------------
 
 # Created before the service account below, which cannot exist without it. The
 # documented Helm install then targets this namespace rather than making its own.
@@ -423,7 +425,6 @@ resource "google_service_account_iam_member" "workload_identity_user" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${local.workload_pool}[${var.workload_namespace}/${var.workload_service_account_name}]"
 
-  # GKE creates the identity pool with the cluster.
   depends_on = [google_container_cluster.this]
 }
 

@@ -6,6 +6,7 @@ OpenRouter. litellm's model_cost table is not consulted at runtime.
 Catalog rates are USD per million tokens.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel
@@ -57,8 +58,6 @@ def _is_locally_hosted(model: str, provider: str | None) -> bool:
 class ModelPrice(BaseModel):
     model: str
     provider: str | None
-    # The saved model configuration this price is for, when known. Providers of
-    # one type can price the same model name differently (admin overrides).
     model_configuration_id: int | None = None
     input_per_mtok: float | None
     output_per_mtok: float | None
@@ -71,25 +70,31 @@ def get_model_price_per_million(
     provider: str | None,
     db_session: Session | None = None,
     model_configuration_id: int | None = None,
+    overrides: Mapping[int, cost_overrides.CostOverrideRates] | None = None,
 ) -> ModelPrice:
     """Return override-aware USD per million tokens without raising.
 
-    An admin override applies only to a known model configuration."""
-    if db_session is not None and model_configuration_id is not None:
+    An admin override applies only to a known model configuration. `overrides`:
+    read in place of the process's override snapshot."""
+    if overrides is not None and model_configuration_id is not None:
+        rates = overrides.get(model_configuration_id)
+    elif db_session is not None and model_configuration_id is not None:
         try:
             rates = cost_overrides.get_override(db_session, model_configuration_id)
         except Exception:
             logger.exception("Override lookup failed for model %s", model)
             rates = None
-        if rates is not None:
-            return ModelPrice(
-                model=model,
-                provider=provider,
-                model_configuration_id=model_configuration_id,
-                input_per_mtok=rates.input_cost_per_mtok,
-                output_per_mtok=rates.output_cost_per_mtok,
-                cache_per_mtok=rates.cache_read_cost_per_mtok,
-            )
+    else:
+        rates = None
+    if rates is not None:
+        return ModelPrice(
+            model=model,
+            provider=provider,
+            model_configuration_id=model_configuration_id,
+            input_per_mtok=rates.input_cost_per_mtok,
+            output_per_mtok=rates.output_cost_per_mtok,
+            cache_per_mtok=rates.cache_read_cost_per_mtok,
+        )
 
     if _is_locally_hosted(model, provider):
         return ModelPrice(
@@ -130,6 +135,34 @@ def get_model_price_per_million(
     )
 
 
+def has_effective_price(
+    model: str,
+    provider: str | None,
+    db_session: Session,
+    model_configuration_id: int,
+    overrides: Mapping[int, cost_overrides.CostOverrideRates] | None = None,
+) -> bool:
+    """Whether usage of the model records a non-zero cost, so a cost budget on
+    it can be reached: an admin override or catalog rate above zero (input,
+    output or cache), or, for a model the catalog does not price, the
+    deployment's default rates. `overrides`: as in
+    `get_model_price_per_million`."""
+    price = get_model_price_per_million(
+        model, provider, db_session, model_configuration_id, overrides
+    )
+    if price.input_per_mtok is None and price.output_per_mtok is None:
+        return (
+            DEFAULT_LLM_INPUT_COST_PER_MTOK > 0 or DEFAULT_LLM_OUTPUT_COST_PER_MTOK > 0
+        )
+    rates = (
+        price.input_per_mtok,
+        price.output_per_mtok,
+        price.cache_per_mtok,
+        price.cache_write_per_mtok,
+    )
+    return any((rate or 0) > 0 for rate in rates)
+
+
 def _image_cost_cents(model: str, provider: str | None, image_count: int) -> float:
     """Per-image pricing comes from the catalog (litellm-derived `image`/`image_input`
     cost fields, USD per image); models without one bill the configured flat rate."""
@@ -143,6 +176,12 @@ def _image_cost_cents(model: str, provider: str | None, image_count: int) -> flo
         if per_image is not None:
             return float(per_image) * max(image_count, 1) * 100
     return DEFAULT_IMAGE_COST_CENTS * max(image_count, 1)
+
+
+def has_effective_image_price(model: str, provider: str | None) -> bool:
+    """Whether an image call on the model records a non-zero cost: a catalog
+    per-image price, or the deployment's flat image rate."""
+    return _image_cost_cents(model, provider, 1) > 0
 
 
 def _override_cost_cents(
@@ -173,6 +212,52 @@ def _override_cost_cents(
     return input_cents, output_cents
 
 
+def _context_tiers(cost: dict[str, Any]) -> list[tuple[float, dict[str, Any]]]:
+    """The long-context rate cards of a catalog cost block, with the prompt
+    size above which each applies. `context_over_200k` is the legacy single
+    tier; `tiers` entries carry arbitrary context thresholds. Upstream
+    vendors the legacy block verbatim next to `tiers`, sometimes with a
+    different (correct) tier threshold, so explicit tiers win and the legacy
+    block only applies when no context tiers exist."""
+    tiers: list[tuple[float, dict[str, Any]]] = []
+    for tier_entry in cost.get("tiers") or []:
+        tier_meta: dict[str, Any] = tier_entry.get("tier") or {}
+        size: Any = tier_meta.get("size")
+        if tier_meta.get("type") == "context" and isinstance(size, (int, float)):
+            tiers.append((float(size), tier_entry))
+    legacy_tier: dict[str, Any] | None = cost.get("context_over_200k")
+    if legacy_tier and not tiers:
+        tiers.append((_LONG_CONTEXT_THRESHOLD_TOKENS, legacy_tier))
+    return tiers
+
+
+def _tier_sizes(model: str, provider: str | None) -> list[int]:
+    """The model's long-context price thresholds in provider tokens, or none
+    for a locally hosted model or one the catalog does not price."""
+    if _is_locally_hosted(model, provider):
+        return []
+    try:
+        cost = find_model_cost(provider or "", model)
+    except Exception:
+        logger.exception("Catalog lookup failed for model %s", model)
+        return []
+    if cost is None:
+        return []
+    return [int(size) for size, _ in _context_tiers(cost)]
+
+
+def context_tier_below(
+    model: str, provider: str | None, prompt_tokens: int
+) -> int | None:
+    """The largest long-context price threshold, in provider tokens, that a
+    prompt of `prompt_tokens` exceeds, or None when the catalog prices that
+    prompt at base rates."""
+    return max(
+        (size for size in _tier_sizes(model, provider) if prompt_tokens > size),
+        default=None,
+    )
+
+
 def _catalog_cost_cents(
     cost: dict[str, Any],
     prompt_tokens: int,
@@ -188,23 +273,10 @@ def _catalog_cost_cents(
     their tier rates applied to every bucket.
     """
     # Most specific applicable rate card wins: the highest long-context
-    # threshold the prompt clears. `context_over_200k` is the legacy single
-    # tier; `tiers` entries carry arbitrary context thresholds. Upstream
-    # vendors the legacy block verbatim next to `tiers` — sometimes with a
-    # different (correct) tier threshold — so explicit tiers win and the
-    # legacy block only applies when no context tiers exist.
-    candidates: list[tuple[float, dict[str, Any]]] = []
-    for tier_entry in cost.get("tiers") or []:
-        tier_meta: dict[str, Any] = tier_entry.get("tier") or {}
-        size: Any = tier_meta.get("size")
-        if tier_meta.get("type") == "context" and isinstance(size, (int, float)):
-            candidates.append((float(size), tier_entry))
-    legacy_tier: dict[str, Any] | None = cost.get("context_over_200k")
-    if legacy_tier and not candidates:
-        candidates.append((_LONG_CONTEXT_THRESHOLD_TOKENS, legacy_tier))
+    # threshold the prompt clears.
     rates = cost
     best: float = -1.0
-    for threshold, tier_rates in candidates:
+    for threshold, tier_rates in _context_tiers(cost):
         if prompt_tokens > threshold and threshold > best:
             best = threshold
             rates = tier_rates
@@ -258,14 +330,16 @@ def compute_cost_cents(
     prompt_tokens is the cache-inclusive provider total; the cache counts are
     subsets of it, not additions to it.
 
-    served_model is the model a router (openrouter/auto) actually served; the
-    catalog is priced by it. model_configuration_id is the configured model
-    (the router itself, for a router); an admin override on it wins.
+    served_model is the model that served the call when it differs from the
+    configured name: a router's choice (openrouter/auto) or an aliased
+    deployment's base model (LLMConfig.catalog_model); the catalog prices it.
+    model_configuration_id is the configured model (the router itself, for a
+    router); an admin override on it wins.
 
     Resolution order: image pricing → admin override → model catalog → default
     fallback rates (0 unless set). Never raises (usage hot path)."""
     if flow in IMAGE_FLOWS:
-        return 0.0, _image_cost_cents(model, provider, image_count)
+        return 0.0, _image_cost_cents(served_model or model, provider, image_count)
 
     if cache_read_tokens + cache_creation_tokens > prompt_tokens:
         logger.warning(

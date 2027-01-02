@@ -5,147 +5,155 @@ import { MemoryToolPacket } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   RenderType,
-} from "@/app/app/message/messageComponents/types";
-import { BlinkingBar } from "@/app/app/message/BlinkingBar";
-import { constructCurrentMemoryState } from "./memoryStateUtils";
-import { SvgMaximize2 } from "@opal/icons";
+} from "@/lib/timeline/chat/message/messageComponents/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import { Button, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Button, Text, useCreateModal } from "@opal/components";
+import { SvgMaximize2 } from "@opal/icons";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
-import { useCreateModal } from "@opal/components";
+import { Section } from "@opal/layouts";
+import {
+  constructCurrentMemoryState,
+  isMemoryRead,
+  isMemoryWrite,
+  MemoryState,
+  PAST_CHAT_COMMANDS,
+} from "./memoryStateUtils";
+
+/** The step's status while running and once done. Memory steps do not name
+ * files: users need not know how memory is stored. */
+function useMemoryStatus(state: MemoryState) {
+  const t = useTranslations("chat.messages.timeline.memory");
+  if (state.command === "search_personal_context") {
+    const query = state.query ?? "";
+    if (state.isComplete && !state.change) {
+      const failed = t("searchContextFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("searchingContext.status", { query }),
+      doneStatus: t("searchedContext.status", { query }),
+    };
+  }
+  if (
+    state.command === "search_past_chats" ||
+    state.command === "search_chats"
+  ) {
+    const query = state.query ?? "";
+    if (state.isComplete && !state.change) {
+      const failed = t("searchFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("searching.status", { query }),
+      doneStatus: t("searched.status", { query }),
+    };
+  }
+  if (state.command === "recent_chats") {
+    if (state.isComplete && !state.change) {
+      const failed = t("listChatsFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("listingChats.status"),
+      doneStatus: t("listedChats.status"),
+    };
+  }
+  if (state.command === "read_chat") {
+    if (state.isComplete && !state.change) {
+      const failed = t("readChatFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("readingChat.status"),
+      doneStatus: t("readChat.status"),
+    };
+  }
+  if (isMemoryRead(state.command)) {
+    // A read that ended with no result read nothing.
+    if (state.isComplete && !state.change) {
+      const failed = t("checkFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return { status: t("checking.status"), doneStatus: t("checked.status") };
+  }
+  // A call that ended without changing memory, such as a `bio` call that
+  // found the fact already saved.
+  if (state.change && !isMemoryWrite(state.change)) {
+    return { status: t("checking.status"), doneStatus: t("checked.status") };
+  }
+  // A write that ended, or that the stream left open, with no change saved
+  // nothing.
+  const failed = t("failed.status");
+  if (state.isComplete && !state.change) {
+    return { status: failed, doneStatus: failed };
+  }
+  return {
+    status: t("updating.status"),
+    doneStatus: state.change ? t("updated.status") : failed,
+  };
+}
+
+interface ViewMemoryButtonProps {
+  /** The file to open at; the memory index when unset. */
+  path: string | undefined;
+}
+
+/** Opens the memory window at the file a step read or changed. */
+function ViewMemoryButton({ path }: ViewMemoryButtonProps) {
+  const t = useTranslations("chat.messages.timeline.memory");
+  const memoriesModal = useCreateModal();
+  const label = t("view.tooltip");
+  return (
+    <>
+      <memoriesModal.Provider>
+        <MemoriesModal initialPath={path} showEditInput={false} />
+      </memoriesModal.Provider>
+      <Button
+        prominence="tertiary"
+        size="2xs"
+        icon={SvgMaximize2}
+        tooltip={label}
+        aria-label={label}
+        onClick={(e) => {
+          e.stopPropagation();
+          memoriesModal.toggle(true);
+        }}
+      />
+    </>
+  );
+}
 
 /**
- * MemoryToolRenderer - Renders memory tool execution steps
- *
- * States:
- * - Loading (start, no delta): "Saving memory..." with BlinkingBar
- * - Delta received: operation label + memory text
- * - Complete (SectionEnd): "Memory saved" / "Memory updated" + memory text
- * - No Access: "Memory tool disabled"
+ * A memory call: "Checking memory" for a read and "Updating memory" for a
+ * write, with a button that opens the memory window once it is done. A
+ * failed write says nothing was saved.
  */
 export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   packets,
-  stopPacketSeen,
   renderType,
   children,
 }) => {
-  const t = useTranslations("chat.messages.timeline");
-  const memoryState = constructCurrentMemoryState(packets);
-  const {
-    hasStarted,
-    noAccess,
-    memoryText,
-    operation,
-    isComplete,
-    memoryId,
-    index,
-  } = memoryState;
-  const memoriesModal = useCreateModal();
-  const isHighlight = renderType === RenderType.HIGHLIGHT;
+  const t = useTranslations("chat.messages.timeline.memory");
+  const state = constructCurrentMemoryState(packets);
+  const { status, doneStatus } = useMemoryStatus(state);
+  const change = state.change;
 
-  if (!hasStarted) {
-    return children([
-      {
-        icon: STEP_ICONS.edit,
-        status: t("memory.default.status"),
-        content: <div />,
-        supportsCollapsible: false,
-        timelineLayout: "timeline",
-      },
-    ]);
-  }
+  const content = state.noAccess ? (
+    <Text as="p" font="secondary-body" color="text-03">
+      {t("disabled.text")}
+    </Text>
+  ) : null;
+  // A deleted file is gone, so the window opens at the index.
+  const viewButton =
+    change && !PAST_CHAT_COMMANDS.has(change.command) && !state.noAccess ? (
+      <ViewMemoryButton
+        path={
+          change.command === "delete" ? undefined : (change.path ?? undefined)
+        }
+      />
+    ) : undefined;
 
-  // No access case
-  if (noAccess) {
-    const content = (
-      <Text as="p" font="secondary-body" color="text-03">
-        {t("memory.disabled.text")}
-      </Text>
-    );
-
-    if (isHighlight) {
-      return children([
-        {
-          icon: null,
-          status: null,
-          supportsCollapsible: false,
-          timelineLayout: "content",
-          content: (
-            <div className="flex flex-col">
-              <div className="mb-1">
-                <Text as="p" color="text-02">
-                  {t("memory.default.status")}
-                </Text>
-              </div>
-              {content}
-            </div>
-          ),
-        },
-      ]);
-    }
-
-    return children([
-      {
-        icon: STEP_ICONS.edit,
-        status: t("memory.default.status"),
-        supportsCollapsible: false,
-        timelineLayout: "timeline",
-        content,
-      },
-    ]);
-  }
-
-  // Determine status text
-  const statusLabel = t("memory.updating.status");
-  const doneStatusLabel = t("memory.updated.status");
-
-  const memoryContent = (
-    <div className="flex flex-col">
-      <memoriesModal.Provider>
-        <MemoriesModal
-          initialTargetMemoryId={memoryId}
-          initialTargetIndex={index}
-          highlightOnOpen
-        />
-      </memoriesModal.Provider>
-      {memoryText ? (
-        // The memory, then a button that opens it among all memories.
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="start"
-          gap={1}
-          height="fit"
-        >
-          <Text
-            as="p"
-            font="secondary-body"
-            color="text-03"
-            wordWrap="wrap-break-word"
-          >
-            {memoryText}
-          </Text>
-          <Button
-            prominence="internal"
-            size="sm"
-            icon={SvgMaximize2}
-            // Pressed while the memories it opened are showing.
-            interaction={memoriesModal.isOpen ? "active" : undefined}
-            tooltip={t("memory.viewMemoriesButton.tooltip")}
-            onClick={(e) => {
-              e.stopPropagation();
-              memoriesModal.toggle(true);
-            }}
-          />
-        </Section>
-      ) : (
-        !stopPacketSeen && <BlinkingBar />
-      )}
-    </div>
-  );
-
-  if (isHighlight) {
+  if (renderType === RenderType.HIGHLIGHT) {
     return children([
       {
         icon: null,
@@ -153,14 +161,21 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
         supportsCollapsible: false,
         timelineLayout: "content",
         content: (
-          <div className="flex flex-col">
-            <div className="mb-1">
+          <Section gap={0.25} alignItems="stretch" height="auto">
+            <Section
+              flexDirection="row"
+              gap={0.25}
+              alignItems="center"
+              justifyContent="start"
+              height="auto"
+            >
               <Text as="p" color="text-02">
-                {statusLabel}
+                {state.isComplete ? doneStatus : status}
               </Text>
-            </div>
-            {memoryContent}
-          </div>
+              {viewButton}
+            </Section>
+            {content}
+          </Section>
         ),
       },
     ]);
@@ -168,12 +183,13 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
 
   return children([
     {
-      icon: STEP_ICONS.edit,
-      status: statusLabel,
-      doneStatus: doneStatusLabel,
-      supportsCollapsible: false,
+      icon: STEP_ICONS.memory,
+      status,
+      doneStatus,
+      headerAccessory: viewButton,
+      supportsCollapsible: content !== null,
       timelineLayout: "timeline",
-      content: memoryContent,
+      content,
     },
   ]);
 };

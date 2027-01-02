@@ -106,9 +106,8 @@ def select_reembed_strategy(
     `contextual_rag_model_configuration_id` only matters when contextual RAG is
     on in present or future — if it is off in both, no enrichment exists in
     either index, so a stale model-id difference must not force AUGMENTATION.
-    Model/prefix/normalize/dimension and multipass changes only alter the vectors
-    (or large/mini chunks the port doesn't read), so they fall through to
-    MODEL_ONLY."""
+    Model/prefix/normalize/dimension changes alter the vectors, so they fall through
+    to MODEL_ONLY."""
     rag_relevant = present_ss.enable_contextual_rag or future_ss.enable_contextual_rag
     augmentation_changed = (
         present_ss.enable_contextual_rag != future_ss.enable_contextual_rag
@@ -143,6 +142,10 @@ VECTOR_NEUTRAL_SEARCH_SETTINGS_COLUMNS: frozenset[str] = frozenset(
         "reclaim_last_error",
         "pending_cc_pair_deletions",
         "vector_quantization",
+        # Multipass adds mini/large chunk embeddings, which OpenSearch does not
+        # store. Large chunks also raise the embed trim limit, so
+        # _stored_vectors_reusable compares large_chunks_enabled.
+        "multipass_indexing",
         "enable_contextual_rag",
         "contextual_rag_model_configuration_id",
     }
@@ -157,10 +160,14 @@ def _stored_vectors_reusable(
     what re-embedding under FUTURE would produce."""
     present_state = inspect(present_ss)
     future_state = inspect(future_ss)
-    return all(
-        present_state.attrs[column.key].value == future_state.attrs[column.key].value
-        for column in inspect(SearchSettings).column_attrs
-        if column.key not in VECTOR_NEUTRAL_SEARCH_SETTINGS_COLUMNS
+    return (
+        all(
+            present_state.attrs[column.key].value
+            == future_state.attrs[column.key].value
+            for column in inspect(SearchSettings).column_attrs
+            if column.key not in VECTOR_NEUTRAL_SEARCH_SETTINGS_COLUMNS
+        )
+        and present_ss.large_chunks_enabled == future_ss.large_chunks_enabled
     )
 
 
@@ -378,7 +385,6 @@ def re_embed_chunks(
         for chunk, embed_input in zip(stored_chunks, embed_inputs, strict=True)
     ]
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
     # Whole stored chunk + the new vector; everything else copied through.
     return [
@@ -547,7 +553,6 @@ def _augmentation_reembed(
             )
 
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
 
     results: list[DocumentChunk] = []
@@ -555,7 +560,6 @@ def _augmentation_reembed(
         stored_chunks, doc_aware_chunks, matched, strict=True
     ):
         fields = dict(stored)
-        # The stored (BM25) content, rebuilt under FUTURE enrichment.
         fields["content"] = generate_enriched_content_for_chunk_text(doc_aware)
         fields["doc_summary"] = doc_aware.doc_summary
         fields["chunk_context"] = doc_aware.chunk_context

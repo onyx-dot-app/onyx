@@ -35,19 +35,15 @@ STANDARD_USER_2 = "onyx_std2"
 POWER_USER = "chris_1_power"
 TEST_USERS = frozenset({STANDARD_USER_1, STANDARD_USER_2, POWER_USER})
 BIG_FILE_COUNT = 120
-# Small enough that the Big folder takes several pages.
 TEST_PAGE_SIZE = 50
 RENAME_FOLDER = "Versions"
 RENAMED_FOLDER = "Versions Renamed"
 MOVE_ATTEMPTS = 5
 
-# Each folder's readers among the test users and groups, besides the
-# administrators, who read every folder.
 EXPECTED_READERS: dict[str, tuple[set[str], set[str]]] = {
     "OnyxPermTest": ({STANDARD_USER_1}, {TEST_GROUP_NAME}),
     "Inherits": ({STANDARD_USER_1}, {TEST_GROUP_NAME}),
     "InheritsPlusOwn": ({STANDARD_USER_1, POWER_USER}, {TEST_GROUP_NAME}),
-    # A user's None does not remove the user's group grant.
     "Override": (set(), {TEST_GROUP_NAME}),
     "NoInherit": ({POWER_USER}, set()),
     "Deep": ({STANDARD_USER_2}, set()),
@@ -86,7 +82,6 @@ def access_token(test_secrets: dict[TestSecret, str]) -> str:
         },
         timeout=30,
     )
-    # The error body carries no token, and the request body is not shown.
     assert response.ok, f"Egnyte token request failed: HTTP {response.status_code}"
     return response.json()["access_token"]
 

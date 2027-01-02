@@ -1,7 +1,6 @@
 import codecs
 import json
 import re
-import string
 from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import quote
@@ -18,7 +17,6 @@ def unique_stripped(values: Iterable[str]) -> list[str]:
     )
 
 
-# Mapping of curly/smart quotes to straight quotes
 CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u2019": "'",  # Right single quotation mark
     "\u2018": "'",  # Left single quotation mark
@@ -26,7 +24,6 @@ CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u201d": '"',  # Right double quotation mark
 }
 
-# Zero-width characters that should typically be removed during text normalization
 ZERO_WIDTH_CHARS: set[str] = {
     "\u200b",  # Zero-width space
     "\u200c",  # Zero-width non-joiner
@@ -71,6 +68,10 @@ _INITIAL_FILTER = re.compile(
     flags=re.UNICODE,
 )
 
+_CONTROL_CHAR_DELETIONS: dict[int, None] = {
+    code: None for code in range(ord(" ")) if chr(code) not in "\n\t"
+}
+
 # Regex to match invalid Unicode characters that cause UTF-8 encoding errors:
 # - \x00-\x08: Control characters (except tab \x09)
 # - \x0b-\x0c: Vertical tab and form feed
@@ -100,41 +101,17 @@ def has_unescaped_quote(s: str) -> bool:
     return bool(re.search(pattern, s))
 
 
-def escape_newlines(s: str) -> str:
-    return re.sub(r"(?<!\\)\n", "\\\\n", s)
+def escape_control_chars(s: str) -> str:
+    """Escape newlines and other non-printable characters, so text from a
+    request cannot start a new log line or change the terminal."""
+    return "".join(
+        ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii")
+        for ch in s
+    )
 
 
 def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
-
-
-# Function to remove punctuation from a string
-def remove_punctuation(s: str) -> str:
-    return s.translate(str.maketrans("", "", string.punctuation))
-
-
-def escape_quotes(original_json_str: str) -> str:
-    result = []
-    in_string = False
-    for i, char in enumerate(original_json_str):
-        if char == '"':
-            if not in_string:
-                in_string = True
-                result.append(char)
-            else:
-                next_char = (
-                    original_json_str[i + 1] if i + 1 < len(original_json_str) else None
-                )
-                if result and result[-1] == "\\":
-                    result.append(char)
-                elif next_char not in [",", ":", "}", "\n"]:
-                    result.append("\\" + char)
-                else:
-                    result.append(char)
-                    in_string = False
-        else:
-            result.append(char)
-    return "".join(result)
 
 
 _BRACE_RE = re.compile(r"[{}]")
@@ -280,17 +257,6 @@ def parse_bracketed_list(content: str | None) -> list[str] | None:
     return [item for item in items if item]
 
 
-def clean_model_quote(quote: str, trim_length: int) -> str:
-    quote_clean = quote.strip()
-    if quote_clean[0] == '"':
-        quote_clean = quote_clean[1:]
-    if quote_clean[-1] == '"':
-        quote_clean = quote_clean[:-1]
-    if trim_length > 0:
-        quote_clean = quote_clean[:trim_length]
-    return quote_clean
-
-
 def shared_precompare_cleanup(text: str) -> str:
     """LLMs models sometime restructure whitespaces or edits special characters to fit a more likely
     distribution of characters found in its training data, but this hurts exact quote matching
@@ -308,13 +274,9 @@ def shared_precompare_cleanup(text: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    # Remove specific Unicode ranges that might cause issues
     cleaned = _INITIAL_FILTER.sub("", text)
 
-    # Remove any control characters except for newline and tab
-    cleaned = "".join(ch for ch in cleaned if ch >= " " or ch in "\n\t")
-
-    return cleaned
+    return cleaned.translate(_CONTROL_CHAR_DELETIONS)
 
 
 def is_valid_email(text: str) -> bool:
@@ -325,10 +287,6 @@ def is_valid_email(text: str) -> bool:
         return True
     else:
         return False
-
-
-def count_punctuation(text: str) -> int:
-    return sum(1 for char in text if char in string.punctuation)
 
 
 def remove_markdown_image_references(text: str) -> str:
@@ -359,6 +317,13 @@ def normalize_char(c: str) -> str:
         return c.lower()
 
 
-def shorten(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` characters, ending in "…" when cut."""
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+def shorten(text: str, limit: int, *, one_line: bool = False) -> str:
+    """``text`` cut to ``limit`` characters, ending in "…" when cut. With
+    ``one_line``, each run of whitespace becomes one space first, and the cut
+    text ends in no space."""
+    if one_line:
+        text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    return (cut.rstrip() if one_line else cut) + "…"

@@ -1,0 +1,20 @@
+.opal-comet-edge {
+  position: relative;
+}
+
+/* The canvas covers the element; the script draws the comet on its border.
+   `color` is the comet's colour, which the script reads. */
+.opal-comet-edge-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--status-info-05);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.opal-comet-edge-canvas[data-comet-active] {
+  opacity: 1;
+}

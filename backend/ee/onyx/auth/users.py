@@ -47,7 +47,6 @@ async def current_cloud_superuser(
 def generate_anonymous_user_jwt_token(tenant_id: str) -> str:
     payload = {
         "tenant_id": tenant_id,
-        # Token does not expire
         "iat": datetime.now(timezone.utc),  # Issued at time
     }
 

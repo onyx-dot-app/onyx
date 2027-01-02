@@ -106,10 +106,6 @@ async function deleteGroup(groupId: number): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Agent (persona) sharing — managed from the persona side
-// ---------------------------------------------------------------------------
-
 async function updateAgentGroupSharing(
   groupId: number,
   initialAgentIds: number[],
@@ -132,10 +128,6 @@ async function updateAgentGroupSharing(
     throw await responseError(res, "Failed to update agent sharing");
   }
 }
-
-// ---------------------------------------------------------------------------
-// Document set sharing
-// ---------------------------------------------------------------------------
 
 // Written from the group's side: the document-set route needs MANAGE_DOCUMENT_SETS,
 // which a groups admin doesn't hold.
@@ -170,10 +162,6 @@ async function updateDocSetGroupSharing(
     throw await responseError(res, "Failed to update document set sharing");
   }
 }
-
-// ---------------------------------------------------------------------------
-// Group permissions — bulk set desired permissions in a single request
-// ---------------------------------------------------------------------------
 
 async function saveGroupPermissions(
   groupId: number,

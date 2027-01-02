@@ -10,14 +10,10 @@ import type {
 import { Button, Tooltip } from "@opal/components";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
-import { Disabled, Interactive } from "@opal/core";
+import { Surface, Disabled } from "@opal/core";
 import { SvgX } from "@opal/icons";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 type TagBaseProps = Omit<
   WithoutStyles<React.HTMLAttributes<HTMLElement>>,
@@ -74,15 +70,16 @@ type TagRemovableProps = TagBaseProps & {
 /**
  * Clickable chip: a button. As a popover or dropdown trigger it shows the
  * hover look while open, as `Button` does; with `aria-pressed` it is a filter
- * toggle, inverted while pressed.
+ * toggle, inverted while pressed. With `onRemove`, the title is the button
+ * and the remove button follows it, so a chip can open a menu and be removed.
  */
 type TagButtonProps = TagBaseProps & {
   ref?: React.Ref<HTMLButtonElement>;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
   /** A trigger stays operable. */
   disabled?: never;
-  onRemove?: never;
-  removeInTabOrder?: never;
+  onRemove?: () => void;
+  removeInTabOrder?: boolean;
 };
 
 type TagProps = TagStaticProps | TagRemovableProps | TagButtonProps;
@@ -91,16 +88,12 @@ function isClickableTag(props: TagProps): props is TagButtonProps {
   return props.onClick !== undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Tag
-// ---------------------------------------------------------------------------
-
 // Attribute on the remove button. Exported so composites (chip fields) can
 // target it for keyboard flows without a fragile string copy.
 const TAG_REMOVE_ATTR = "data-opal-tag-remove";
 
 /**
- * A gray, md, `Interactive` pill: a chip-field value, a filter toggle or a
+ * A gray, md, `Surface` pill: a chip-field value, a filter toggle or a
  * popover trigger. For a coloured label, use `Badge`.
  */
 function Tag(props: TagProps) {
@@ -135,42 +128,42 @@ function Tag(props: TagProps) {
         } as React.CSSProperties)
       : undefined;
 
+  const label = (
+    <Content
+      font="secondary-action"
+      width="fit"
+      color="interactive"
+      icon={icon}
+      title={title}
+      titleMaxLines={1}
+      auxIcon={error ? "warning" : undefined}
+    />
+  );
+  const removeButton = removable && !disabled && (
+    <Button
+      data-opal-tag-remove=""
+      icon={SvgX}
+      prominence="internal"
+      size="2xs"
+      tabIndex={props.removeInTabOrder === false ? -1 : undefined}
+      aria-label={
+        typeof title === "string" ? strings.removeItem(title) : strings.remove
+      }
+      onClick={(event) => {
+        event.stopPropagation();
+        onRemove();
+      }}
+    />
+  );
   const content = (
     <>
-      <Content
-        font="secondary-action"
-        width="fit"
-        color="interactive"
-        icon={icon}
-        title={title}
-        titleMaxLines={1}
-        auxIcon={error ? "warning" : undefined}
-      />
-      {removable && !disabled && (
-        <Button
-          // The literal of TAG_REMOVE_ATTR: JSX takes no computed names.
-          data-opal-tag-remove=""
-          icon={SvgX}
-          prominence="internal"
-          size="2xs"
-          tabIndex={props.removeInTabOrder === false ? -1 : undefined}
-          aria-label={
-            typeof title === "string"
-              ? strings.removeItem(title)
-              : strings.remove
-          }
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
-        />
-      )}
+      {label}
+      {removeButton}
     </>
   );
 
   let chip: React.ReactNode;
   if (isClickableTag(props)) {
-    // A popup trigger takes the hover look while open, as Button does.
     const popup = rest["aria-haspopup"];
     const isPopupTrigger =
       popup !== undefined && popup !== false && popup !== "false";
@@ -178,9 +171,41 @@ function Tag(props: TagProps) {
       ? resolveTriggerInteraction(undefined, rest)
       : "rest";
     const pressed = rest["aria-pressed"];
+    const { ref: buttonRef, onClick } = props;
+    if (removable) {
+      return (
+        <Tooltip tooltip={tooltip} side="top">
+          <Surface
+            variant="default"
+            prominence="secondary"
+            interaction={interaction}
+            // The buttons inside the tag own its clicks.
+            passive={false}
+          >
+            <div
+              className="opal-tag"
+              style={iconColorStyle}
+              data-trigger=""
+              {...dataAttrs}
+            >
+              <button
+                ref={buttonRef}
+                type="button"
+                {...rest}
+                className="opal-tag-trigger"
+                onClick={onClick}
+              >
+                {label}
+              </button>
+              {removeButton}
+            </div>
+          </Surface>
+        </Tooltip>
+      );
+    }
     const button = (
       <button
-        ref={props.ref}
+        ref={buttonRef}
         type="button"
         {...rest}
         className="opal-tag"
@@ -190,39 +215,39 @@ function Tag(props: TagProps) {
         {content}
       </button>
     );
-    // A toggle (aria-pressed) is a filter chip: it shows its pressed state.
     chip =
       pressed !== undefined ? (
-        <Interactive.Stateful
+        <Surface
           variant="select-filter"
           state={pressed === true || pressed === "true" ? "selected" : "empty"}
           interaction={interaction}
           type="button"
-          onClick={props.onClick}
+          onClick={onClick}
         >
           {button}
-        </Interactive.Stateful>
+        </Surface>
       ) : (
-        <Interactive.Stateless
+        <Surface
           variant="default"
           prominence="secondary"
           interaction={interaction}
           type="button"
-          onClick={props.onClick}
+          onClick={onClick}
         >
           {button}
-        </Interactive.Stateless>
+        </Surface>
       );
   } else {
+    const { ref: divRef } = props;
     chip = (
-      <Interactive.Stateless
+      <Surface
         variant="default"
         prominence="secondary"
         // A static chip keeps the look without the hover.
         passive={!removable}
       >
         <div
-          ref={props.ref}
+          ref={divRef}
           {...rest}
           className="opal-tag"
           style={iconColorStyle}
@@ -230,7 +255,7 @@ function Tag(props: TagProps) {
         >
           {content}
         </div>
-      </Interactive.Stateless>
+      </Surface>
     );
   }
 

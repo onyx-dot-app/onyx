@@ -3,6 +3,8 @@
 import threading
 import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -22,33 +24,47 @@ from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.code_mode import cells as cells_module
 from onyx.tools.tool_implementations.code_mode import store as store_module
 from onyx.tools.tool_implementations.code_mode.cells import (
+    CANCELLED_CALL_MESSAGE,
     MAX_OPEN_CELLS,
     CodeCell,
     CodeCells,
 )
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
-    DEFAULT_EXECUTE_YIELD_MS,
     CodeModeTool,
     WaitCodeTool,
 )
 from onyx.tools.tool_implementations.code_mode.models import (
+    MAX_SHOWN_IMAGES,
     CodeModeCall,
     CodeModeCallFinished,
+    CodeModeCallProgress,
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
     ParkedProgram,
     SandboxLimits,
     SandboxResult,
+    ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.sandbox import BUSY_MESSAGE
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    DEFAULT_EXECUTE_YIELD_MS,
+    OPENAI_CODE_MODE,
+)
+from onyx.tools.tool_implementations.mcp.file_references import ImageFile, ImageResolver
+from onyx.tools.tool_implementations.sandbox.models import CommandApprovalRequest
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
+    CHAT_IMAGES,
     LIMITS,
+    VM_FILES,
     FakeTool,
     FakeWebSearchTool,
     echo,
+    fake_image_resolver,
+    fake_saves,
+    read_vm_file,
     search,
     until,
 )
@@ -58,10 +74,12 @@ class Response:
     """The code mode tools of one response, and its run cancellation."""
 
     def __init__(
-        self, history: Sequence[Message] = (), limits: SandboxLimits = LIMITS
+        self,
+        history: Sequence[Message] = (),
+        limits: SandboxLimits = LIMITS,
+        image_resolver: ImageResolver | None = None,
     ) -> None:
-        self.cells = CodeCells()
-        # `gate(value=...)` returns once the test opens the gate.
+        self.cells = CodeCells(OPENAI_CODE_MODE, image_resolver)
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -193,8 +211,8 @@ def test_yield_returns_output_so_far_and_wait_returns_only_new_output() -> None:
     assert not first.is_error
     assert first.content.startswith("Execution running in cell 1 after 1.")
     assert first.content.endswith(
-        "Cell 1 continues. Call wait_code(cell_id=1) for more output, or "
-        "wait_code(cell_id=1, terminate=true) to stop it."
+        "Cell 1 continues. Call wait(cell_id=1) for more output, or "
+        "wait(cell_id=1, terminate=true) to stop it."
     )
 
     response.gate.set()
@@ -215,7 +233,6 @@ def test_yield_control_ends_the_observation_at_once() -> None:
     result = response.run(
         "print('a')\nyield_control()\nawait tools.gate(value='x')\nprint('b')\n"
     )
-    # Far less than the default yield time.
     assert time.monotonic() - started < DEFAULT_EXECUTE_YIELD_MS / 2000
     assert (_details(result).status, _details(result).stdout) == ("running", "a\n")
     response.gate.set()
@@ -247,7 +264,6 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         for event in events
         if isinstance(event, (CodeModeCallStarted, CodeModeCallFinished))
     ]
-    # The carried call is announced again, then the buffered events follow.
     assert kinds == [
         ("CodeModeCallStarted", 0),
         ("CodeModeCallFinished", 0),
@@ -255,6 +271,40 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         ("CodeModeCallFinished", 1),
     ]
     assert "".join(e.text for e in events if isinstance(e, CodeModeStdout)) == "x\n"
+
+
+def test_an_approval_card_between_observations_is_kept_past_the_progress_cap() -> None:
+    """A command approval card shows once, so a full progress buffer between
+    observations does not drop it."""
+    card = CommandApprovalRequest(
+        approval_id="a1",
+        app_name="Tracker",
+        action_type="issues.create",
+        display_name="Create an issue",
+        arguments={},
+        can_approve_for_command=True,
+        expires_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+
+    def noisy(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        for _ in range(cells_module.MAX_BUFFERED_PROGRESS_EVENTS):
+            invocation.update(ToolProgress(details=CodeModeStdout(text="x")))
+        invocation.update(ToolProgress(details=card))
+        return ToolResult(content='"done"')
+
+    response = Response()
+    response.execute = CodeModeTool(
+        [FakeTool("noisy", noisy)], cells=response.cells, limits=LIMITS
+    )
+    response.wait_tool = WaitCodeTool(response.cells, response.execute.program)
+    response.run("yield_control()\nawait tools.noisy(value='x')\n")
+    until(lambda: response.ended(1))
+    response.wait(1)
+
+    assert any(
+        isinstance(event, CodeModeCallProgress) and event.details == card
+        for event in response.last_events()
+    )
 
 
 def test_terminate_stops_the_cell() -> None:
@@ -271,7 +321,6 @@ def test_terminate_stops_the_cell() -> None:
     assert details.status == "terminated"
     assert not result.is_error
     assert result.content.startswith("Execution terminated in cell 1 after ")
-    # A stopped program does not commit.
     assert details.commit is None
     assert result.content.endswith(
         "Store writes discarded because the program was stopped before it ended: a."
@@ -309,7 +358,7 @@ def test_one_active_wait_per_cell() -> None:
     until(lambda: response.cell(1)._observer is not None)
     busy = response.wait(1)
     assert busy.is_error
-    assert busy.content == "Cell 1 already has an active wait_code call."
+    assert busy.content == "Cell 1 already has an active wait call."
     assert _details(waiting.result(10)).status == "running"
     assert _details(response.wait(1, terminate=True)).status == "terminated"
 
@@ -386,7 +435,6 @@ def test_a_continuing_program_takes_the_next_slot_before_new_cells() -> None:
     assert not running.acquire("tenant")
 
     running.release("tenant", 0.0)
-    # The freed slot goes to the continuing program, not to a new cell.
     assert not running.acquire("tenant")
     assert continued.result(timeout=10)
     running.release("tenant", 0.0)
@@ -410,8 +458,28 @@ def test_a_cell_whose_driver_cannot_start_ends_and_frees_its_slot(
     started = time.monotonic()
     assert response.finish() == {}
     assert time.monotonic() - started < 1
-    # The failed cell gave its slot back.
     assert _details(Response().run("1\n")).status == "completed"
+
+
+def test_a_cell_gives_its_slot_back_to_the_budget_it_took_it_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    taken = cells_module._RunningCells(1)
+    monkeypatch.setattr(cells_module, "_running_cells", taken)
+    response = Response()
+    running = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
+    assert _details(running).status == "running"
+    replacement = cells_module._RunningCells(1)
+    monkeypatch.setattr(cells_module, "_running_cells", replacement)
+    assert replacement.acquire("tenant")
+    # The slots set the process-wide CELLS_RUNNING gauge; later tests expect 0.
+    try:
+        response.gate.set()
+        until(lambda: taken.acquire("tenant"))
+        taken.release("tenant", 0.0)
+        assert not replacement.acquire("tenant")
+    finally:
+        replacement.release("tenant", 0.0)
 
 
 def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_store() -> (
@@ -442,7 +510,7 @@ def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_stor
 def test_same_step_execute_and_wait_fold_to_the_live_store() -> None:
     response = Response()
     response.run("yield_control()\nawait tools.gate(value='x')\nstore('k', 'a')\n")
-    # One step calls execute_code and wait_code; both see the same history. The
+    # One step calls exec and wait; both see the same history. The
     # calls run one after the other so that A's commit lands before B's, but the
     # model's order saves B's result first.
     wait_invocation = response.invocation({"cell_id": 1, "yield_time_ms": 30_000})
@@ -551,7 +619,6 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         "Cell 1 completed after this output, before the response ended.\n\n"
         "Output:\nafter\n\nStored: done."
     )
-    # The closing record commits for later turns.
     later = Response(
         history=[
             ToolResultMessage(
@@ -568,7 +635,7 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
 def test_a_closing_record_keeps_the_observation_budget_and_its_full_output() -> None:
     response = Response()
     invocation = response.invocation(
-        {"code": "yield_control()\nprint('z' * 1_500)\n", "max_output_chars": 300}
+        {"code": "yield_control()\nprint('z' * 1_500)\n", "max_output_tokens": 75}
     )
     outcome = response.execute.run(invocation, ToolContext())
     assert isinstance(outcome, ToolResult)
@@ -916,7 +983,6 @@ def test_a_cell_rejected_as_busy_leaves_the_dropped_writes_note_to_the_next(
 
     crashed = Response(history=response.recorded)
     with monkeypatch.context() as patched:
-        # Every running-cell slot is taken.
         patched.setattr(
             cells_module._running_cells, "acquire", lambda _tenant_id: False
         )
@@ -963,7 +1029,6 @@ def test_tenant_counters_follow_one_program_and_one_rejection(
         after - start for after, start in zip(samples(), before, strict=True)
     )
     assert (programs, rejections) == (1, 1)
-    # The cell held its slot from its start to its program's end.
     assert 0.3 <= cell_seconds < 10, cell_seconds
     assert 0 < worker_seconds <= cell_seconds
 
@@ -996,8 +1061,6 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     assert closing["call_1"].content.endswith("Cell 1 stopped when the run paused.")
     release.set()
     until(lambda: response.ended(1))
-    # A later cell of the response does not build on a commit that no saved
-    # record reports.
     assert _details(response.run("store('b', 2)\n")).commit is not None
     saved = [
         message.model_copy(
@@ -1012,3 +1075,239 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     ]
     restored = Response(history=saved)
     assert _details(restored.run("[load('a'), load('b')]\n")).result == "[None, 2]"
+
+
+def test_image_shows_a_chat_image_with_the_observation_and_returns_its_id() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+
+    details = _details(response.run("print(await image('img-red'))\n"))
+
+    assert details.stdout == "img-red-file\n"
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_a_repeated_chat_file_is_looked_up_and_shown_once() -> None:
+    resolver, looked_up = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+
+    details = _details(
+        response.run(
+            "print(await image('img-red'))\nprint(await image(' img-red '))\n"
+            "print(await image('img-red#copy'))\n"
+        )
+    )
+
+    assert details.stdout == "img-red-file\nimg-red-file\nimg-red-file\n"
+    # Another reference to the same file shows it once too.
+    assert details.images == [ShownImage(file_id="img-red-file")]
+    assert looked_up == ["img-red", "img-red#copy"]
+
+
+def test_image_raises_for_a_reference_that_is_no_image() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+
+    details = _details(
+        response.run(
+            "try:\n    await image('sales-id')\n"
+            "except ValueError as error:\n    print(error)\n"
+        )
+    )
+
+    assert details.stdout == "'sales-id' is not an image.\n"
+    assert details.images == []
+
+
+def test_image_takes_a_reference_that_is_a_nonblank_str() -> None:
+    resolver, looked_up = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+
+    details = _details(
+        response.run(
+            "for ref in [json.loads('3'), '  ']:\n"
+            "    try:\n        await image(ref)\n"
+            "    except TypeError as error:\n        print('TypeError', error)\n"
+        )
+    )
+
+    assert (
+        details.stdout.splitlines()
+        == [
+            "TypeError image() takes the ID of a file of this chat or the path of a "
+            "file in your VM, as a str."
+        ]
+        * 2
+    )
+    assert looked_up == []
+
+
+def test_a_program_shows_at_most_the_image_limit() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+
+    details = _details(
+        response.run(
+            f"for n in range({MAX_SHOWN_IMAGES + 1}):\n"
+            "    try:\n        await image(f'img-{n}')\n"
+            "    except ValueError as error:\n        print(n, error)\n"
+        )
+    )
+
+    assert details.stdout == (
+        f"{MAX_SHOWN_IMAGES} A program can show at most {MAX_SHOWN_IMAGES} images.\n"
+    )
+    assert len(details.images) == MAX_SHOWN_IMAGES
+
+
+def test_image_needs_a_chat_that_keeps_files() -> None:
+    response = Response()
+
+    details = _details(
+        response.run(
+            "try:\n    await image('img-red')\n"
+            "except ValueError as error:\n    print(error)\n"
+        )
+    )
+
+    assert details.stdout == "This chat keeps no files, so it shows no images.\n"
+
+
+def test_stop_while_image_reads_ends_the_program_and_shows_nothing() -> None:
+    gate = threading.Event()
+    resolver, looked_up = fake_image_resolver(gate)
+    response = Response(image_resolver=resolver)
+    first = response.run("await image('img-red')\n", yield_time_ms=100)
+    assert _details(first).status == "running"
+    until(lambda: looked_up == ["img-red"])
+
+    started = time.monotonic()
+    stopped = response.wait(1, terminate=True)
+
+    assert time.monotonic() - started < 5
+    assert _details(stopped).status == "terminated"
+    assert _details(stopped).images == []
+    gate.set()
+    # The stopped cell reported its end, so no closing record shows images.
+    assert response.finish() == {}
+
+
+def test_a_vm_image_saved_after_its_program_stopped_is_deleted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = threading.Event()
+    resolver, looked_up = fake_image_resolver(gate, saved_from_vm=True)
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        cells_module,
+        "get_default_file_store",
+        lambda: SimpleNamespace(
+            delete_file=lambda file_id, **_kwargs: deleted.append(file_id)
+        ),
+    )
+    response = Response(image_resolver=resolver)
+    response.run("await image('img-chart')\n", yield_time_ms=100)
+    until(lambda: looked_up == ["img-chart"])
+
+    assert _details(response.wait(1, terminate=True)).images == []
+    gate.set()
+
+    until(lambda: deleted == ["img-chart-file"])
+
+
+def test_a_shown_file_id_is_shown_again_at_the_image_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_saves(monkeypatch)
+    response = Response(image_resolver=CHAT_IMAGES)
+
+    details = _details(
+        response.run(
+            "ids = []\n"
+            f"for _ in range({MAX_SHOWN_IMAGES}):\n"
+            "    ids.append(await image('out/chart.png'))\n"
+            "print(await image(ids[0]))\n",
+            context=ToolContext(sandbox_read_file=read_vm_file),
+        )
+    )
+
+    assert details.status == "completed", details.error
+    assert details.stdout == "saved-1\n"
+    assert len(details.images) == MAX_SHOWN_IMAGES
+
+
+def test_image_reads_a_vm_path_again_each_time_it_is_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+    # The program draws the chart again between the calls.
+    charts = iter([VM_FILES["out/chart.png"], VM_FILES["out/large.png"]])
+    response = Response(image_resolver=CHAT_IMAGES)
+
+    details = _details(
+        response.run(
+            "print(await image('out/chart.png'))\n"
+            "print(await image('out/chart.png'))\n",
+            context=ToolContext(sandbox_read_file=lambda _path, _max: next(charts)),
+        )
+    )
+
+    assert details.stdout == "saved-1\nsaved-2\n"
+    assert details.images == [
+        ShownImage(file_id="saved-1", saved=True),
+        ShownImage(file_id="saved-2", saved=True),
+    ]
+    assert [content for content, _name, _type in saved] == [
+        VM_FILES["out/chart.png"],
+        VM_FILES["out/large.png"],
+    ]
+
+
+def test_image_calls_are_no_tool_calls() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(
+        image_resolver=resolver,
+        limits=LIMITS.model_copy(update={"max_tool_calls": 1}),
+    )
+
+    details = _details(
+        response.run(
+            "await image('img-red')\nawait image('img-blue')\n"
+            "print(await tools.echo(value='x'))\n"
+        )
+    )
+
+    assert details.status == "completed", details.error
+    assert [call.function_name for call in details.calls] == ["echo"]
+    assert details.tool_call_count == 1
+    assert len(details.images) == 2
+
+
+def test_a_cancelled_image_raises_as_a_cancelled_tool_call() -> None:
+    def cancelled(*_args: object) -> ImageFile:
+        raise AgentCancelled()
+
+    response = Response(image_resolver=cancelled)
+
+    details = _details(
+        response.run(
+            "try:\n    await image('img-red')\n"
+            "except RuntimeError as error:\n    print(error)\n"
+        )
+    )
+
+    assert details.stdout == f"{CANCELLED_CALL_MESSAGE}\n"
+    assert details.images == []
+
+
+def test_an_image_shown_after_the_last_observation_goes_in_the_closing_record() -> None:
+    resolver, _ = fake_image_resolver()
+    response = Response(image_resolver=resolver)
+    first = response.run("yield_control()\nawait image('img-red')\n")
+    assert _details(first).images == []
+    until(lambda: response.ended(1))
+
+    closing = _details(response.finish()["call_1"]).closing
+
+    assert closing is not None
+    assert closing.images == [ShownImage(file_id="img-red-file")]

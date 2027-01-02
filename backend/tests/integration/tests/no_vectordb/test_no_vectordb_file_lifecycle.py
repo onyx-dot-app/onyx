@@ -148,7 +148,6 @@ def test_delete_blocked_while_associated(
     assert body["has_associations"] is True, "Should report existing associations"
     assert project.name in body["project_names"]
 
-    # File should still be accessible
     get_resp = client.get(
         f"{API_SERVER_URL}/user/projects/file/{file_id}",
         headers=admin_user.headers,
