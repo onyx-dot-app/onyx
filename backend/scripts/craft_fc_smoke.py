@@ -268,9 +268,9 @@ class FirecrackerSmoke:
         self._sandbox = get_firecracker_sandbox()
         email = smoke_email()
         with get_session_with_tenant(tenant_id=self.tenant_id) as db:
-            (user,) = batch_add_ext_perm_user_if_not_exists(db, [email])
-            self.user_id = user.id
-            self.sandbox_id = create_sandbox__no_commit(db, user.id).id
+            (user_id,) = batch_add_ext_perm_user_if_not_exists(db, [email]).values()
+            self.user_id = user_id
+            self.sandbox_id = create_sandbox__no_commit(db, user_id).id
             db.commit()
         self._ref = HarnessSandboxRef(
             tenant_id=self.tenant_id, sandbox_id=self.sandbox_id, session_id=uuid4()
