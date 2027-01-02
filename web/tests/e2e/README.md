@@ -166,6 +166,10 @@ timeouts and retries, and skips without a reason. Wait with a locator assertion,
 response, or `expect.poll`. Give a conditional `test.skip` a reason as its second argument. Put
 `// Skip: <reason> <issue URL>` directly above a disabled test.
 
+In CI, a skip that is not in `tests/e2e/expectedSkips.ts` fails the run. A skip usually means
+that the setup is broken, for example the license is missing. Repair the setup first. Add an
+entry only when the test cannot run in CI.
+
 Start a response or request wait before the action that sends the request. A wait that
 starts after the action can miss a fast response. oxlint rejects an awaited
 `waitForResponse` or `waitForRequest`.

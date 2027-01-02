@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Collection, Iterator
+import time
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 
 import pytest
@@ -43,6 +44,7 @@ class FakeCache(CacheBackend):
     def __init__(self) -> None:
         self.store: dict[str, bytes] = {}
         self.sets: dict[str, set[bytes]] = {}
+        self.expiring_sets: dict[str, dict[str, float]] = {}
         self.expiries: dict[str, int] = {}
         self.locks: dict[str, FakeLock] = {}
 
@@ -151,6 +153,29 @@ class FakeCache(CacheBackend):
             raise ValueError("Cache set member limit must be positive")
         return list(self.sets.get(key, set()))[:limit]
 
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        now = time.monotonic()
+        members = {
+            name: expiry
+            for name, expiry in self.expiring_sets.get(key, {}).items()
+            if expiry > now and name != member
+        }
+        members[member] = now + ttl_s
+        newest = sorted(members.items(), key=lambda item: item[1], reverse=True)
+        self.expiring_sets[key] = dict(newest[:cap])
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        if limit < 1:
+            raise ValueError("Expiring set member limit must be positive")
+        now = time.monotonic()
+        members = self.expiring_sets.get(key, {})
+        newest = sorted(members.items(), key=lambda item: item[1], reverse=True)
+        return [name for name, expiry in newest if expiry > now][:limit]
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        for member in members:
+            self.expiring_sets.get(key, {}).pop(member, None)
+
     def exists(self, key: str) -> bool:
         return key in self.store
 
@@ -201,6 +226,11 @@ class FakeKvStore(KeyValueStore):
         if key not in self.data:
             raise KvKeyNotFoundError()
         return self.data[key]
+
+    def update(self, key: str, change: Callable[[JSON_ro | None], JSON_ro]) -> JSON_ro:
+        value = change(self.data.get(key))
+        self.store(key, value)
+        return value
 
     def delete(self, key: str) -> None:
         self.data.pop(key, None)

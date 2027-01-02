@@ -114,7 +114,6 @@ def agent(
         document_sets=[],
         user_id=user.id,
         groups=[],
-        is_listed=True,
         is_public=True,
         display_priority=None,
         starter_messages=None,

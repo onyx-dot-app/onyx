@@ -6,7 +6,6 @@ import { useDeadline } from "@opal/hooks";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
-  InputTextArea,
   InputTypeIn,
   LinkButton,
   MessageCard,
@@ -20,6 +19,7 @@ import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
+import TaskPagePicker from "@/sections/scheduledTasks/TaskPagePicker";
 import {
   minimumIntervalArgs,
   scheduleError,
@@ -58,6 +58,9 @@ import {
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
+import PromptInput from "@/sections/input/PromptInput";
+import { requestMentions } from "@/lib/chat/mentions";
+import type { ComposedMention, Mention } from "@/lib/chat/types";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
 import { useUser } from "@/providers/UserProvider";
@@ -88,18 +91,24 @@ const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
 interface RedirectDraft {
   name: string;
   prompt: string;
+  mentions?: ComposedMention[];
   mode: EditorMode;
   payload: EditorPayload;
   integrations: RestoredIntegrations;
+  /** Absent in a draft that an earlier version kept. */
+  pageId?: string | null;
 }
 
 interface TaskDraft {
   name: string;
   prompt: string;
+  mentions?: Mention[];
   mode: EditorMode;
   payload: EditorPayload;
   /** The integrations of the task that the draft copies. */
   integrations?: TaskIntegrationLink[];
+  /** The page of the task that the draft copies, when it is still there. */
+  pageId?: string;
   /** The catalog integration that a suggestion uses. */
   integration?: TemplateIntegration;
 }
@@ -124,6 +133,15 @@ function copiedSchedule(task: ScheduledTaskDetail): EditorState {
     return DEFAULT_SCHEDULE;
   return schedule;
 }
+
+/** The saved picks as the prompt field shows them. The backend keeps only
+ * picks whose `/name` is in the prompt, so each has its name. */
+function composedMentions(saved: ScheduledTaskDetail["mentions"]): Mention[] {
+  return saved.map((mention) => ({ ...mention, name: mention.name ?? "" }));
+}
+/** What a save sends: where a tile sits is no change. */
+const picksKey = (mentions: readonly ComposedMention[]) =>
+  JSON.stringify(requestMentions(mentions));
 
 // How long the form waits to ask again for a task whose pending run the
 // dispatcher has not started yet.
@@ -180,9 +198,11 @@ export default function ScheduledTaskEditor({
           .join(""),
       }),
       prompt: source.prompt,
+      mentions: composedMentions(source.mentions),
       mode: schedule.mode,
       payload: schedule.payload,
       integrations: source.integrations,
+      pageId: source.page?.available ? source.page.artifact_id : undefined,
     };
   } else if (!sourceId && isScheduledTaskTemplateId(templateId)) {
     draft = {
@@ -245,7 +265,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
   const tBuild = useTranslations("scheduledTasks.buildWithChat");
-  const { appName } = useSettings();
+  const { appName, hosted_pages_enabled: hostedPages } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
   const startRun = useStartScheduledRun();
@@ -315,8 +335,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
+  const [basePageId] = useState(
+    () => task?.page?.artifact_id ?? draft?.pageId ?? null
+  );
   const [name, setName] = useState(restored?.name ?? baseName);
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  const [pageId, setPageId] = useState(
+    restored?.pageId === undefined ? basePageId : restored.pageId
+  );
+  // The skills and integrations picked with `/`; each run sends them.
+  const [basePicks] = useState<ComposedMention[]>(
+    () => (task ? composedMentions(task.mentions) : draft?.mentions) ?? []
+  );
+  const [mentions, setMentions] = useState(restored?.mentions ?? basePicks);
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
@@ -387,6 +418,8 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    pageId !== basePageId ||
+    picksKey(mentions) !== picksKey(basePicks) ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);
@@ -412,9 +445,18 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // the sign-in does not leave the page, so no edit is lost.
   // The sign-in starts before the page leaves, so the draft takes the form
   // as it is then, not as it was at the click.
-  const form = useRef({ name, prompt, mode, payload, integrations });
+  const formNow = {
+    name,
+    prompt,
+    mentions,
+    mode,
+    payload,
+    integrations,
+    pageId,
+  };
+  const form = useRef(formNow);
   useEffect(() => {
-    form.current = { name, prompt, mode, payload, integrations };
+    form.current = formNow;
   });
   // A slow sign-in start can end after a save or after the form closed;
   // then the sign-in must not leave the page.
@@ -461,7 +503,15 @@ function TaskForm({ task, draft }: TaskFormProps) {
     if (!canSave || integrations === null || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    const fields = { name: name.trim(), prompt: prompt.trim(), integrations };
+    const fields = {
+      name: name.trim(),
+      prompt: prompt.trim(),
+      // The `/` menu offers no agents, and a task keeps none.
+      mentions: requestMentions(mentions).filter(
+        (mention) => mention.type !== "agent"
+      ),
+      integrations,
+    };
     const schedule = {
       editor_mode: mode,
       editor_payload: payload,
@@ -469,13 +519,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
     };
     try {
       const saved = task
-        ? await updateScheduledTask(
-            task.id,
-            scheduleChanged ? { ...fields, ...schedule } : fields
-          )
+        ? await updateScheduledTask(task.id, {
+            ...fields,
+            ...(scheduleChanged && schedule),
+            // A save sends the page only when the user changed it, so a
+            // page that is gone stays until the user takes it off.
+            ...(pageId !== basePageId && { page_id: pageId }),
+          })
         : await createScheduledTask({
             ...fields,
             ...schedule,
+            // A new task has no page field while hosted pages are off, so
+            // it names no page then.
+            ...(pageId !== null && hostedPages && { page_id: pageId }),
             run_immediately: runNow,
           });
       await Promise.all([
@@ -583,20 +639,24 @@ function TaskForm({ task, draft }: TaskFormProps) {
             )}
           </InputVertical>
           <InputVertical
-            withLabel
             title={t("fields.prompt.label")}
             description={t("fields.prompt.description")}
           >
-            <InputTextArea
+            <PromptInput
               value={prompt}
-              onChange={(event) => {
+              mentions={mentions}
+              onChange={(text, picks) => {
                 setSaveError(null);
-                setPrompt(event.target.value);
+                setPrompt(text);
+                setMentions(picks);
               }}
               onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
               placeholder={t("fields.prompt.placeholder")}
+              ariaLabel={t("fields.prompt.label")}
+              integrationIds={(integrations ?? []).map(
+                (link) => link.integration_id
+              )}
               rows={6}
-              autoResize
               maxRows={12}
               variant={touched.prompt && promptError ? "error" : undefined}
               data-testid="scheduled-task-prompt"
@@ -703,6 +763,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
             )}
           </InputVertical>
         </DetailSection>
+        <TaskPagePicker
+          value={pageId}
+          onChange={(next) => {
+            setSaveError(null);
+            setPageId(next);
+          }}
+          saved={task?.page ?? null}
+        />
         <TaskActionPolicies
           taskId={task?.id ?? null}
           value={integrations}

@@ -13,8 +13,8 @@ import yaml
 from tests.external_dependency_unit.craft_helm.rendering import (
     CHART_DIR,
     helm_template_command,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _WORKER = "onyx-celery-worker-docconversion"
 _KEDA = ["--set", "autoscaling.engine=keda"]

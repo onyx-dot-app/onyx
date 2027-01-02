@@ -47,6 +47,7 @@ from onyx.db.connector_credential_pair import get_connector_credential_pair_from
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
 from onyx.db.index_attempt import (
+    IndexAttemptAlreadyStartedError,
     get_index_attempt,
     mark_attempt_canceled,
     mark_attempt_failed,
@@ -117,6 +118,25 @@ def _verify_indexing_attempt(
         cc_pair_id,
         search_settings_id,
     )
+
+
+def _is_duplicate_delivery(index_attempt_id: int) -> bool:
+    """Whether another delivery of this task already started the attempt.
+
+    A worker acks a docfetching task when a thread starts it, not when the
+    worker reserves it. A reserved task that waits past the broker's
+    visibility_timeout is delivered again, so two workers can hold it.
+    """
+    try:
+        with get_session_with_current_tenant() as db_session:
+            attempt = get_index_attempt(db_session, index_attempt_id)
+            return attempt is not None and attempt.status != IndexingStatus.NOT_STARTED
+    except Exception:
+        # The spawned process checks again under the row lock.
+        task_logger.exception(
+            "Could not check for a duplicate delivery: attempt=%s", index_attempt_id
+        )
+        return False
 
 
 def docfetching_task(
@@ -240,6 +260,12 @@ def _docfetching_task(
             callback=callback,
         )
 
+    except IndexAttemptAlreadyStartedError as e:
+        # The attempt belongs to the delivery that started it: leave its status.
+        raise SimpleJobException(
+            str(e), code=IndexingWatchdogTerminalStatus.TASK_ALREADY_RUNNING.code
+        ) from e
+
     except ConnectorValidationError as e:
         mark_attempt_failed_unless_terminal(index_attempt_id, e)
         raise SimpleJobException(
@@ -320,6 +346,9 @@ def process_job_result(
     else:
         if result.exit_code is not None:
             result.status = IndexingWatchdogTerminalStatus.from_code(result.exit_code)
+
+        if result.status == IndexingWatchdogTerminalStatus.TASK_ALREADY_RUNNING:
+            return result
 
         # A requested stop seen before the run started is not a failure.
         if (
@@ -433,6 +462,14 @@ def docfetching_proxy_task(
 
     if not self.request.id:
         task_logger.error("self.request.id is None!")
+
+    if _is_duplicate_delivery(index_attempt_id):
+        task_logger.warning(
+            log_builder.build(
+                "Indexing watchdog - duplicate delivery, attempt already started"
+            )
+        )
+        return
 
     client = SimpleJobClient()
     task_logger.info("submitting docfetching_task with tenant_id=%s", tenant_id)

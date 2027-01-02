@@ -364,21 +364,6 @@ def mock_successful_index_attempt(
     return new_attempt.id
 
 
-def get_in_progress_index_attempts(
-    connector_id: int | None,
-    db_session: Session,
-) -> list[IndexAttempt]:
-    stmt = select(IndexAttempt)
-    if connector_id is not None:
-        stmt = stmt.where(
-            IndexAttempt.connector_credential_pair.has(connector_id=connector_id)
-        )
-    stmt = stmt.where(IndexAttempt.status == IndexingStatus.IN_PROGRESS)
-
-    incomplete_attempts = db_session.scalars(stmt)
-    return list(incomplete_attempts.all())
-
-
 def any_running_index_attempt_for_cc_pairs(
     db_session: Session,
     search_settings_id: int,
@@ -404,19 +389,8 @@ def any_running_index_attempt_for_cc_pairs(
     )
 
 
-def get_all_index_attempts_by_status(
-    status: IndexingStatus, db_session: Session
-) -> list[IndexAttempt]:
-    """Returns index attempts with the given status.
-    Only recommend calling this with non-terminal states as the full list of
-    terminal statuses may be quite large.
-
-    Results are ordered by time_created (oldest to newest)."""
-    stmt = select(IndexAttempt)
-    stmt = stmt.where(IndexAttempt.status == status)
-    stmt = stmt.order_by(IndexAttempt.time_created)
-    new_attempts = db_session.scalars(stmt)
-    return list(new_attempts.all())
+class IndexAttemptAlreadyStartedError(RuntimeError):
+    """Another delivery of the attempt's docfetching task started it first."""
 
 
 def transition_attempt_to_in_progress(
@@ -437,7 +411,7 @@ def transition_attempt_to_in_progress(
             )
 
         if attempt.status != IndexingStatus.NOT_STARTED:
-            raise RuntimeError(
+            raise IndexAttemptAlreadyStartedError(
                 f"Indexing attempt with ID '{index_attempt_id}' is not in NOT_STARTED status. "
                 f"Current status is '{attempt.status}'."
             )
@@ -485,6 +459,13 @@ def mark_attempt_succeeded(
         attempt.status = IndexingStatus.SUCCESS
         attempt.time_finished = datetime.now(timezone.utc)
         attempt.celery_task_id = None
+        # In the commit of the status, so no reader sees a successful run next
+        # to the entity errors that it closed. A backfill covers only part of
+        # the pair, so it closes none.
+        if not attempt.is_backfill:
+            resolve_index_attempt_entity_errors__no_commit(
+                db_session, attempt.connector_credential_pair_id, index_attempt_id
+            )
         db_session.commit()
 
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
@@ -661,36 +642,6 @@ def mark_attempt_interrupted(
             )
     except Exception:
         db_session.rollback()
-        raise
-
-
-def update_docs_indexed(
-    db_session: Session,
-    index_attempt_id: int,
-    total_docs_indexed: int,
-    new_docs_indexed: int,
-    docs_removed_from_index: int,
-) -> None:
-    """Updates the docs_indexed and new_docs_indexed fields of an index attempt.
-    Adds the given values to the current values in the db"""
-    try:
-        attempt = db_session.execute(
-            select(IndexAttempt)
-            .where(IndexAttempt.id == index_attempt_id)
-            .with_for_update()  # Locks the row when we try to update
-        ).scalar_one()
-
-        attempt.total_docs_indexed = (
-            attempt.total_docs_indexed or 0
-        ) + total_docs_indexed
-        attempt.new_docs_indexed = (attempt.new_docs_indexed or 0) + new_docs_indexed
-        attempt.docs_removed_from_index = (
-            attempt.docs_removed_from_index or 0
-        ) + docs_removed_from_index
-        db_session.commit()
-    except Exception:
-        db_session.rollback()
-        logger.exception("update_docs_indexed exceptioned.")
         raise
 
 
@@ -1610,6 +1561,26 @@ def cc_pair_has_dispatched_index_attempts(db_session: Session, cc_pair_id: int) 
                     ~_is_never_dispatched_attempt(),
                 )
             )
+        )
+    )
+
+
+def cc_pair_ids_with_dispatched_index_attempts(
+    db_session: Session, cc_pair_ids: list[int]
+) -> set[int]:
+    """The subset of ``cc_pair_ids`` with at least one dispatched non-backfill
+    index attempt."""
+    if not cc_pair_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(IndexAttempt.connector_credential_pair_id)
+            .where(
+                IndexAttempt.connector_credential_pair_id.in_(cc_pair_ids),
+                IndexAttempt.is_backfill.is_(False),
+                ~_is_never_dispatched_attempt(),
+            )
+            .distinct()
         )
     )
 

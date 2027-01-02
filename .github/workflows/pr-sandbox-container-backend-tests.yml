@@ -39,14 +39,27 @@ env:
 
 jobs:
   container-backend:
-    name: Sandbox Container Backend Tests
+    name: Sandbox Container Backend Tests (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: 8cpu-linux-x64
+            # The scopes that pr-sandbox-runtime-tests.yml writes.
+            runtime-cache: sandbox-runtime
+            container-cache: sandbox-runtime-container
+          - arch: arm64
+            runner: 8cpu-linux-arm64
+            runtime-cache: sandbox-runtime-arm64
+            container-cache: sandbox-runtime-arm64
     runs-on:
       - runs-on
-      - runner=8cpu-linux-x64
+      - runner=${{ matrix.runner }}
       - ram=32
       - volume=100gb
       - spot=false
-      - run-id=${{ github.run_id }}-sandbox-container-backend
+      - run-id=${{ github.run_id }}-sandbox-container-backend-${{ matrix.arch }}
       - extras=ecr-cache
     timeout-minutes: 60
     steps:
@@ -70,8 +83,9 @@ jobs:
           load: true
           # Read the caches that pr-sandbox-runtime-tests.yml writes; do not write them.
           set: |
-            container.cache-from=type=gha,scope=sandbox-runtime
-            container.cache-from+=type=gha,scope=sandbox-runtime-container
+            container.platform=linux/${{ matrix.arch }}
+            container.cache-from=type=gha,scope=${{ matrix.runtime-cache }}
+            container.cache-from+=type=gha,scope=${{ matrix.container-cache }}
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
@@ -140,7 +154,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sandbox-container-backend-logs
+          name: sandbox-container-backend-logs-${{ matrix.arch }}
           path: logs/
           retention-days: 7
 
@@ -368,3 +382,26 @@ jobs:
               echo '```'
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  notify-slack:
+    needs: [container-backend]
+    if: "!cancelled() && github.event_name == 'schedule'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: "Nightly sandbox container backend tests"

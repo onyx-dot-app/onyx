@@ -87,6 +87,7 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    Persona,
     Persona__UserFile,
     Project__UserFile,
     Sandbox,
@@ -96,6 +97,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import ToolCall as ToolCallRecord
 from onyx.db.persona import upsert_persona
+from onyx.db.persona_access import write_persona_preferences__no_commit
 from onyx.db.sandbox import (
     create_sandbox__no_commit,
     get_or_create_sandbox,
@@ -162,6 +164,7 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
+    ExecSessionOtherAgentError,
 )
 from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
@@ -1247,6 +1250,33 @@ def test_a_numeric_session_id_keeps_the_exec_card(chat: SandboxChat) -> None:
     assert packets.WriteStdinStart(session_id="nope", chars="") in _sandbox_packets(
         chat.send(llm, code_mode=True)
     )
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_an_agent_cannot_write_to_a_command_of_another_agent(
+    monkeypatch: pytest.MonkeyPatch, make_tools: MakeTools
+) -> None:
+    """A chat agent and its subagent share one sandbox turn; each has its own
+    tools, and the model hears in one line why a write is refused."""
+    monkeypatch.setattr(daemon_harness, "POLL_MIN_YIELD_MS", 250)
+    tools = make_tools()
+    started, _ = _run(
+        ExecCommandTool(tools.turn, 1), {"cmd": "cat", "yield_time_ms": 250}
+    )
+    running = started.details
+    assert isinstance(running, SandboxExecResult)
+    session = running.session_id
+    assert session is not None
+
+    refused, _ = _run(
+        WriteStdinTool(tools.turn, 2), {"session_id": session, "chars": "hi"}
+    )
+    assert refused.is_error
+    assert refused.content == str(ExecSessionOtherAgentError(session))
+    echoed, _ = _run(
+        WriteStdinTool(tools.turn, 1), {"session_id": session, "chars": "hi"}
+    )
+    assert echoed.content.endswith("Output:\nhi")
 
 
 @pytest.mark.usefixtures("sandbox", "node")
@@ -5553,3 +5583,132 @@ def test_only_load_skill_puts_the_skill_files_in_the_vm(
     assert f"{CHAT_SKILLS_PATH}/{custom}/scripts/run.py" in files
     assert f"{CHAT_SKILLS_PATH}/onyx--pptx/" in last_tool_text(llm, "again")
     assert "No skill is named 'nope'" in last_tool_text(llm, "missing")
+
+
+@pytest.mark.usefixtures("initialize_file_store")
+def test_an_agent_that_onyx_calls_finds_its_files_in_the_vm(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+    chat: SandboxChat,
+) -> None:
+    """Onyx calls an agent with files. The child's file list names them, and
+    its sandbox call finds them in attachments/agents/<agent ID>/. The next
+    turn deletes them."""
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+    handbook = _user_file(db_session, user, "handbook.txt", b"handbook")
+    persona = upsert_persona(
+        user=user,
+        name=f"handbook {uuid4().hex[:8]}",
+        description="Answers from the handbook.",
+        starter_messages=None,
+        system_prompt="You are the handbook agent.",
+        task_prompt=None,
+        datetime_aware=None,
+        is_public=False,
+        tool_ids=[],
+        user_file_ids=[handbook.id],
+        allow_delegation=True,
+        db_session=db_session,
+    )
+    write_persona_preferences__no_commit(user.id, [persona.id], True, db_session)
+    db_session.commit()
+    path = (
+        f"attachments/agents/{persona.id}/{_vm_name(handbook.file_id, 'handbook.txt')}"
+    )
+    ref = chat.ref(db_session)
+    child_prompts: list[str] = []
+    found: list[bool] = []
+    root_calls: list[str] = []
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        texts = "\n".join(message.text for message in request.messages)
+        if "You are the handbook agent." in texts:
+            if not child_prompts:
+                child_prompts.append(texts)
+                return AssistantMessage(
+                    content=[
+                        ToolCall(
+                            id="child-exec",
+                            name=EXEC_COMMAND_TOOL_NAME,
+                            arguments={"cmd": "echo child"},
+                        )
+                    ]
+                )
+            _wait_until(lambda: path in _attachments(node, ref))
+            found.append(True)
+            return AssistantMessage(content=[TextContent(text="Read it.")])
+        if root_calls:
+            return AssistantMessage(content=[TextContent(text="Done.")])
+        root_calls.append(texts)
+        return AssistantMessage(
+            content=[
+                ToolCall(
+                    id="spawn",
+                    name=SPAWN_AGENT_TOOL_NAME,
+                    arguments={
+                        "task_name": "handbook",
+                        "message": "Read the handbook.",
+                        "agent_type": f"agent:{persona.id}",
+                    },
+                )
+            ]
+        )
+
+    model = WaitAgentLLM(generate)
+    for target in (
+        "onyx.chat.process_message.get_llm_for_persona",
+        "onyx.chat.delegation.get_llm_for_persona",
+    ):
+        monkeypatch.setattr(target, lambda **_kwargs: model)
+    try:
+        for _part in handle_stream_message_objects(
+            new_msg_req=SendMessageRequest(
+                message="Ask the handbook agent.",
+                chat_session_id=chat.chat_session_id,
+                tool_options=ToolOptions(allowed=[]),
+                accepts_follow_ups=True,
+            ),
+            user=chat.user,
+        ):
+            pass
+        assert chat_turn_work.wait_idle(timeout=30)
+        assert found == [True]
+        [child_prompt] = child_prompts
+        assert f"{handbook.id}: handbook.txt (agent)" in child_prompt
+        assert (
+            f"In the VM, your agent's files are in attachments/agents/{persona.id}/."
+            in child_prompt
+        )
+
+        chat.send(_exec_turn())
+        _wait_until(lambda: path not in _attachments(node, ref))
+
+        # The agent's files are files of the chat, so it can pass them to an
+        # action by file ID; they are not attachments, and they stop counting
+        # when Onyx can no longer call the agent.
+        def chat_file_ids(attachments_only: bool) -> set[str]:
+            db_session.expire_all()
+            session = db_session.get_one(ChatSession, chat.chat_session_id)
+            return chat_files.chat_session_stored_file_ids(
+                session, db_session, attachments_only=attachments_only
+            )
+
+        assert handbook.file_id in chat_file_ids(attachments_only=False)
+        assert handbook.file_id not in chat_file_ids(attachments_only=True)
+        db_session.execute(
+            update(Persona)
+            .where(Persona.id == persona.id)
+            .values(allow_delegation=False)
+        )
+        db_session.commit()
+        assert handbook.file_id not in chat_file_ids(attachments_only=False)
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(Persona__UserFile).where(Persona__UserFile.persona_id == persona.id)
+        )
+        db_session.commit()

@@ -1,6 +1,5 @@
 import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { ComponentType } from "react";
-import { modelTitle } from "@/lib/languageModels/names";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgCpu } from "@opal/icons";
 import { MinimalAgent } from "@/lib/agents/types";
@@ -196,20 +195,6 @@ export const modelSupportsImageInput = (
   );
   return modelConfiguration?.supports_image_input || false;
 };
-
-export function getDisplayName(
-  agent: MinimalAgent,
-  llmProviders: LLMProviderDescriptor[]
-): string | undefined {
-  if (agent.default_model_configuration_id == null) return undefined;
-  for (const p of llmProviders ?? []) {
-    const mc = p.model_configurations.find(
-      (m) => m.id === agent.default_model_configuration_id
-    );
-    if (mc) return modelTitle(mc);
-  }
-  return undefined;
-}
 
 export function getProvider(
   providerName: string,

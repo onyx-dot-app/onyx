@@ -13,7 +13,7 @@ from ee.onyx.external_permissions.post_query_censoring import (
     _post_query_chunk_censoring,
 )
 from onyx.configs.constants import DocumentSource
-from onyx.context.search.models import InferenceChunk
+from onyx.context.search.models import InferenceChunk, RecheckNotice
 from onyx.db.enums import AccessType
 
 _MODULE = "ee.onyx.external_permissions.post_query_censoring"
@@ -87,6 +87,15 @@ class TestPostQueryChunkCensoring:
         self.censor = MagicMock()
         sync_config = MagicMock()
         sync_config.censoring_config.chunk_censoring_func = self.censor
+        sync_config.censoring_config.censors_private_connectors = False
+        # The Slack document is perm-synced too, so only its source keeps it
+        # away from the censor.
+        access_types = {
+            "sf_synced_1": {AccessType.SYNC},
+            "sf_synced_2": {AccessType.SYNC},
+            "sf_public": {AccessType.PUBLIC},
+            "slack_doc": {AccessType.SYNC},
+        }
         with ExitStack() as stack:
             stack.enter_context(
                 patch(
@@ -94,15 +103,19 @@ class TestPostQueryChunkCensoring:
                     return_value={DocumentSource.SALESFORCE},
                 )
             )
+            stack.enter_context(patch(f"{_MODULE}.get_session_with_current_tenant"))
             stack.enter_context(
-                patch(
-                    f"{_MODULE}._get_censored_document_ids",
-                    return_value={"sf_synced_1", "sf_synced_2"},
-                )
+                patch(f"{_MODULE}.get_document_access_types", return_value=access_types)
             )
             stack.enter_context(
                 patch(
                     f"{_MODULE}.get_source_perm_sync_config", return_value=sync_config
+                )
+            )
+            self.recheck = stack.enter_context(
+                patch(
+                    f"{_MODULE}.run_personal_index_recheck",
+                    side_effect=lambda chunks, _user, _notices, _answers: chunks,
                 )
             )
             yield
@@ -138,8 +151,21 @@ class TestPostQueryChunkCensoring:
         assert result == self.chunks
 
     def test_no_censored_documents_passes_everything_through(self) -> None:
-        with patch(f"{_MODULE}._get_censored_document_ids", return_value=set()):
-            result = _post_query_chunk_censoring(self.chunks, _user())
+        chunks = [self.slack, self.sf_public]
 
-        assert result == self.chunks
+        result = _post_query_chunk_censoring(chunks, _user())
+
+        assert result == chunks
         self.censor.assert_not_called()
+
+    def test_personal_index_recheck_runs_on_what_censoring_kept(self) -> None:
+        self.censor.return_value = [self.synced_1]
+        notices: list[RecheckNotice] = []
+        self.recheck.side_effect = lambda chunks, _user, _notices, _answers: chunks[1:]
+
+        result = _post_query_chunk_censoring(self.chunks, _user(), notices)
+
+        assert result == [self.slack, self.sf_public]
+        kept, _, passed_notices, _ = self.recheck.call_args.args
+        assert kept == [self.synced_1, self.slack, self.sf_public]
+        assert passed_notices is notices

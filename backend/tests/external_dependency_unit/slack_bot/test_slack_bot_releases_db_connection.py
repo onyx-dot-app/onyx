@@ -5,7 +5,7 @@ the chat turn (LLM, search) are mocked, and each mock records how many pool
 connections are checked out while it runs.
 """
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 from unittest.mock import Mock, patch
@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
-from onyx.chat.models import ChatFullResponse
+from onyx.chat.models import AnswerStreamPart, ChatFullResponse
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import (
     ChatSession,
@@ -31,6 +31,7 @@ from onyx.onyxbot.slack.listener import SlackbotHandler, process_message
 from onyx.onyxbot.slack.models import ChannelType
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.unit.onyx.onyxbot.slack_turn_fakes import chat_outcome, turn_parts
 
 _CHANNEL_ID = "C0CONNTEST"
 _SENDER_ID = "U0SENDER"
@@ -224,6 +225,35 @@ def test_answer_and_slack_calls_hold_no_db_connection(
     _assert_no_connection_held(
         recorder, ["run_chat_turn", "chat_postMessage", "reactions_remove"]
     )
+
+
+def test_agent_answer_holds_no_db_connection(slack_setup: _SlackSetup) -> None:
+    recorder = _PoolRecorder()
+    client = _mock_socket_client(
+        slack_setup.slack_bot.id, slack_setup.user.email, recorder
+    )
+
+    def _turn(**kwargs: Any) -> Iterator[AnswerStreamPart]:
+        kwargs["response_future"].set_result(chat_outcome("Here is the answer."))
+        for part in turn_parts("Here is the answer."):
+            recorder.record("chat_turn")
+            yield part
+
+    with (
+        patch(f"{_LISTENER}.SLACKBOT_V2_ENABLED", True),
+        patch("onyx.onyxbot.slack.handlers.handle_message.SLACKBOT_V2_ENABLED", True),
+        patch(
+            f"{_LISTENER}.get_channel_type_from_id",
+            return_value=ChannelType.PUBLIC_CHANNEL,
+        ),
+        patch(
+            "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects",
+            side_effect=_turn,
+        ),
+    ):
+        process_message(_mention("how do I reset my password?"), client)
+
+    _assert_no_connection_held(recorder, ["chat_turn", "chat_postMessage"])
 
 
 @pytest.mark.usefixtures("enable_ee")

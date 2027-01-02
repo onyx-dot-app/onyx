@@ -5,6 +5,13 @@ import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
 export async function verifyDefaultAgentIsChosen(page: Page) {
   await expect(page.getByTestId("onyx-logo")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId("agent-name-display")).toBeHidden();
+}
+
+/** Any agent but the default one. */
+export async function verifyCustomAgentIsChosen(page: Page) {
+  await expect(page.getByTestId("agent-name-display")).toBeVisible();
+  await expect(page.getByTestId("onyx-logo")).toBeHidden();
 }
 
 export async function verifyAgentIsChosen(
@@ -15,29 +22,21 @@ export async function verifyAgentIsChosen(
   await expect(
     page.getByTestId("agent-name-display").getByText(agentName)
   ).toBeVisible({ timeout });
+  await verifyCustomAgentIsChosen(page);
 }
 
-export async function navigateToAgentInHistorySidebar(
+/** Sends `message`. With `append`, the text goes after what the input holds
+ * (such as agent tiles), which a fill would remove. */
+export async function sendMessage(
   page: Page,
-  testId: string,
-  agentName: string
+  message: string,
+  { append = false }: { append?: boolean } = {}
 ) {
-  await page.getByTestId(`assistant-${testId}`).click();
-  try {
-    await verifyAgentIsChosen(page, agentName);
-  } catch (error) {
-    console.error("Error in navigateToAgentInHistorySidebar:", error);
-    const pageText = await page.textContent("body");
-    console.log("Page text:", pageText);
-    throw error;
-  }
-}
-
-export async function sendMessage(page: Page, message: string) {
   const chat = new ChatPage(page);
 
   await chat.inputBar.textbox.click();
-  await chat.inputBar.fill(message);
+  if (append) await chat.inputBar.typeText(` ${message}`);
+  else await chat.inputBar.fill(message);
   await chat.inputBar.sendButton.click();
 
   // Wait on the latest turn, not on a count of AI messages: a long chat

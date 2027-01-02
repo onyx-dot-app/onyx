@@ -58,11 +58,6 @@ def get_credentials(
     }
 
 
-@pytest.mark.xfail(
-    reason=(
-        "Cannot get Zendesk developer account to ensure zendesk account does not expire after 2 weeks"
-    )
-)
 @pytest.mark.parametrize("content_type", ["articles", "tickets"])
 def test_zendesk_connector_basic(
     test_secrets: dict[TestSecret, str], auth_method: str, content_type: str
@@ -119,11 +114,6 @@ def test_zendesk_connector_basic(
         )
 
 
-@pytest.mark.xfail(
-    reason=(
-        "Cannot get Zendesk developer account to ensure zendesk account does not expire after 2 weeks"
-    )
-)
 def test_zendesk_connector_slim(zendesk_article_connector: ZendeskConnector) -> None:
     all_full_doc_ids = set()
     for doc in load_all_from_connector(

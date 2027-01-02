@@ -19,15 +19,33 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from .api import ApiRequest, MockGoogleApi
-from .auth import ServiceAccountKeys, handle_token_request, oauth_credentials
+from .api import ApiRequest, FileAccess, MockGoogleApi
+from .auth import (
+    RegisteredToken,
+    ServiceAccountKeys,
+    handle_token_request,
+    oauth_credentials,
+)
 from .batch import handle_batch
 from .responses import MockResponse
-from .settings import MockSettings, deep_merge, load_settings_from_env
+from .settings import SCOPE_PREFIX, MockSettings, deep_merge, load_settings_from_env
 
 
 class TouchRequest(BaseModel):
     count: int = Field(default=10, ge=1)
+
+
+class TokenRequest(BaseModel):
+    token: str = Field(min_length=1)
+    email: str
+    scopes: list[str] = Field(default_factory=lambda: [SCOPE_PREFIX + "drive.readonly"])
+    expired: bool = False
+
+
+class AccessRequest(BaseModel):
+    email: str
+    file_ids: list[str]
+    access: FileAccess
 
 
 class MockServer:
@@ -91,6 +109,14 @@ async def reset_stats(request: Request) -> dict[str, str]:
     api.stats.reset()
     api.quota.reset()
     return {"status": "reset"}
+
+
+@app.get("/_mock/stats/files/{file_id}")
+async def file_stats(request: Request, file_id: str) -> dict[str, int]:
+    """Successful content reads of one file since the last stats reset: a
+    download, an export or a Docs API read."""
+    reads = _server(request).api.stats.content_reads_by_file.get(file_id, 0)
+    return {"content_reads": reads}
 
 
 @app.get("/_mock/config")
@@ -207,10 +233,42 @@ async def user_content_ids(
             "file_ids": [
                 f.id
                 for f in corpus.content_files()
-                if f.id in mine and (f.owner == email) == owned
+                if f.id in mine
+                and (f.owner == email) == owned
+                and not corpus.is_revoked(email, f.id)
             ]
         }
     )
+
+
+@app.post("/_mock/tokens")
+async def register_token(request: Request, body: TokenRequest) -> Response:
+    """Registers an opaque access token for a domain user, as an OAuth sign-in
+    stores it. Each call replaces the token's grant: set ``expired`` to make
+    Google refuse it with 401."""
+    api = _server(request).api
+    if body.email not in api.corpus.users:
+        return JSONResponse({"detail": "No such user"}, status_code=404)
+    api.register_token(
+        body.token,
+        RegisteredToken(
+            email=body.email, scopes=frozenset(body.scopes), expired=body.expired
+        ),
+    )
+    return JSONResponse({"status": "registered"})
+
+
+@app.post("/_mock/access")
+async def set_access(request: Request, body: AccessRequest) -> Response:
+    """Changes what one user gets for files or folders. "revoked": the user
+    no longer lists or reads them (``files.get`` answers 404), as after the
+    owner removes the share. "unavailable": every call of the user about them
+    answers 503. "granted": the corpus's own answer again."""
+    api = _server(request).api
+    if body.email not in api.corpus.users:
+        return JSONResponse({"detail": "No such user"}, status_code=404)
+    api.set_file_access(body.email, body.file_ids, body.access)
+    return JSONResponse({"status": "changed"})
 
 
 @app.post("/_mock/corpus/touch")

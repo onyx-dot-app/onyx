@@ -48,9 +48,9 @@ Onyx pulls changes every 24 hours by default. You can change this under **Schedu
   <Step title="Choose what to index">
     Under **Airtable Content to Index**, pick one tab:
 
-    **Everything** — Onyx finds and indexes every base and table that the token can read.
+    **Everything**: Onyx finds and indexes every base and table that the token can read.
 
-    **Specific Table** — Onyx indexes one table. Paste the table's URL, such as `https://airtable.com/appXXX/tblYYY/viwZZZ`, into **Airtable URL**. Onyx reads the base ID, table ID, and view ID from the URL.
+    **Specific Table**: Onyx indexes one table. Paste the table's URL, such as `https://airtable.com/appXXX/tblYYY/viwZZZ`, into **Airtable URL**. Onyx reads the base ID, table ID, and view ID from the URL.
   </Step>
   <Step title="Choose who can see the records">
     Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Only Me**. **Specific Groups** and **Only Me** are available on Onyx Cloud and Enterprise Edition. See [Document Access Controls](/admins/connectors/overview#document-access-controls) for what each option means.
@@ -64,5 +64,5 @@ Onyx pulls changes every 24 hours by default. You can change this under **Schedu
 
 ### Options
 
-- **Treat All Fields Except Attachments as Metadata** — When enabled, text fields such as "Title" or "Description" are stored as metadata key-value pairs instead of searchable document text. Only the content of attachments becomes the body of the document. Use this when the content you care about is in file attachments, and the other columns are labels or categories.
-- **Share ID** (Specific Table only) — If you want record links in Onyx to open a shared view, enter the share ID here, such as `shrkfjEzDmLaDtK83`. You can find it by creating a shared view in Airtable.
+- **Treat All Fields Except Attachments as Metadata**: When enabled, text fields such as "Title" or "Description" are stored as metadata key-value pairs instead of searchable document text. Only the content of attachments becomes the body of the document. Use this when the content you care about is in file attachments, and the other columns are labels or categories.
+- **Share ID** (Specific Table only): If you want record links in Onyx to open a shared view, enter the share ID here, such as `shrkfjEzDmLaDtK83`. You can find it by creating a shared view in Airtable.

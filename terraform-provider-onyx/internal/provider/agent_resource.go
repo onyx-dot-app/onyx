@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -13,6 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
@@ -21,6 +25,9 @@ var (
 	_ resource.Resource                = (*agentResource)(nil)
 	_ resource.ResourceWithConfigure   = (*agentResource)(nil)
 	_ resource.ResourceWithImportState = (*agentResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*agentResource)(nil)
+
+	_ resource.ResourceWithValidateConfig = (*agentResource)(nil)
 )
 
 // NewAgentResource returns the onyx_agent resource.
@@ -52,7 +59,7 @@ type agentResourceModel struct {
 	DatetimeAware               types.Bool   `tfsdk:"datetime_aware"`
 	IsPublic                    types.Bool   `tfsdk:"is_public"`
 	IsListed                    types.Bool   `tfsdk:"is_listed"`
-	IsFeatured                  types.Bool   `tfsdk:"is_featured"`
+	InstallationPolicy          types.String `tfsdk:"installation_policy"`
 	BuiltinAgent                types.Bool   `tfsdk:"builtin_agent"`
 }
 
@@ -139,24 +146,38 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					"built-ins instead.",
 			},
 			"is_public": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(true),
-				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can.",
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can. " +
+					"Defaults to `true`, or to `false` when `is_listed = false`.",
 			},
 			"is_listed": schema.BoolAttribute{
 				Optional: true,
 				Computed: true,
-				Default:  booldefault.StaticBool(true),
-				MarkdownDescription: "Whether the agent appears in the assistant list. A hidden agent still " +
-					"works for anyone holding a link to it. Onyx sets this through its own endpoint, so " +
-					"Terraform applies it as a second call after the agent is written.",
+				DeprecationMessage: "Onyx removed agent unlisting. Replace `is_listed = false` with " +
+					"`is_public = false`, and remove `is_listed = true`.",
+				MarkdownDescription: "Onyx removed agent unlisting. `is_listed = false` now means " +
+					"`is_public = false`: Terraform writes the agent as private in the same call. It cannot be used " +
+					"with `is_public = true`, `users` or `groups`. `true` or unset has no effect. Terraform keeps " +
+					"the configured value and does not read it from Onyx. Replace `is_listed = false` with " +
+					"`is_public = false`.",
 			},
-			"is_featured": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether Onyx promotes the agent to users. Requires agent-management permission.",
+			"installation_policy": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("REQUIRED", "DEFAULT", "AVAILABLE"),
+				},
+				MarkdownDescription: "How users with access get a public agent: `REQUIRED` (on for " +
+					"everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) " +
+					"or `AVAILABLE` (a user adds it, the Onyx default). Onyx sets this through its " +
+					"own endpoint, which needs organization-wide agent-management permission, so " +
+					"Terraform applies it as a second call after the agent is written. Left out, " +
+					"Terraform does not change it. Onyx versions before agent availability do not " +
+					"return it, so it reads as null there.",
 			},
 			"display_priority": schema.Int64Attribute{
 				Optional: true,
@@ -226,6 +247,89 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
+// ValidateConfig rejects is_listed = false where it would conflict with the
+// access that the configuration also asks for.
+func (r *agentResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var isListed, isPublic types.Bool
+	var users, groups types.Set
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_listed"), &isListed)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_public"), &isPublic)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("users"), &users)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("groups"), &groups)...)
+	if resp.Diagnostics.HasError() || !isKnownFalse(isListed) {
+		return
+	}
+	if isPublic.Equal(types.BoolValue(true)) {
+		resp.Diagnostics.AddAttributeError(path.Root("is_listed"),
+			"is_listed = false conflicts with is_public = true",
+			"`is_listed = false` means `is_public = false`, so it cannot be used with `is_public = true`. "+
+				"Set `is_public = false` and remove `is_listed`, or remove both to make the agent public.")
+	}
+	if hasElements(users) || hasElements(groups) {
+		resp.Diagnostics.AddAttributeError(path.Root("is_listed"),
+			"is_listed = false conflicts with users and groups",
+			"Onyx removed the user and group shares of each unlisted agent, because an unlisted agent "+
+				"was hidden from those people. Writing the shares again would show the agent to them. "+
+				"Remove `is_listed` or remove `users` and `groups`. To share the agent with these users "+
+				"and groups, replace `is_listed = false` with `is_public = false`.")
+	}
+}
+
+// ModifyPlan sets the default of is_public here and not as a schema default:
+// a schema default fills an unset is_public before this point, and is_listed =
+// false needs to know that is_public was unset.
+func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var configListed, configPublic types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_listed"), &configListed)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_public"), &configPublic)...)
+	stateListed, statePublic := types.BoolNull(), types.BoolNull()
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("is_listed"), &stateListed)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("is_public"), &statePublic)...)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	plannedPublic := configPublic
+	if configPublic.IsNull() {
+		if configListed.IsUnknown() {
+			plannedPublic = types.BoolUnknown()
+		} else {
+			plannedPublic = types.BoolValue(!isKnownFalse(configListed))
+		}
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("is_public"), plannedPublic)...)
+
+	// Provider 0.3 stored is_listed = true for an unset attribute. Keep that
+	// value, so that the upgrade plans no change.
+	plannedListed := configListed
+	if configListed.IsNull() && stateListed.Equal(types.BoolValue(true)) {
+		plannedListed = stateListed
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("is_listed"), plannedListed)...)
+
+	if isKnownFalse(stateListed) && !configListed.IsUnknown() && !isKnownFalse(configListed) &&
+		isKnownFalse(statePublic) && plannedPublic.Equal(types.BoolValue(true)) {
+		resp.Diagnostics.AddAttributeWarning(path.Root("is_listed"),
+			"The agent becomes public",
+			"`is_listed = false` was removed from the configuration, so `is_public` falls back to its "+
+				"default of `true` and every user can use the agent. To keep the agent private, set "+
+				"`is_public = false`.")
+	}
+}
+
+func isKnownFalse(value types.Bool) bool {
+	return value.Equal(types.BoolValue(false))
+}
+
+func hasElements(value types.Set) bool {
+	return !value.IsNull() && !value.IsUnknown() && len(value.Elements()) > 0
+}
+
 func (r *agentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.client = clientFromResourceConfigure(req, resp)
 }
@@ -278,7 +382,6 @@ func (r *agentResource) writeFromModel(
 	}
 
 	isPublic := model.IsPublic.ValueBool()
-	isFeatured := model.IsFeatured.ValueBool()
 	return client.AgentWrite{
 		Name:                        model.Name.ValueString(),
 		Description:                 model.Description.ValueString(),
@@ -289,7 +392,6 @@ func (r *agentResource) writeFromModel(
 		DatetimeAware:               model.DatetimeAware.ValueBool(),
 		ReplaceBaseSystemPrompt:     model.ReplaceBaseSystemPrompt.ValueBool(),
 		IsPublic:                    &isPublic,
-		IsFeatured:                  &isFeatured,
 		IconName:                    stringPointer(model.IconName),
 		DisplayPriority:             int64Pointer(model.DisplayPriority),
 		StarterMessages:             starterMessages,
@@ -361,8 +463,11 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	model.DocumentSetIDs = documentSetIDs
 	model.ToolIDs = toolIDs
 	model.IsPublic = types.BoolValue(remote.IsPublic)
-	model.IsListed = types.BoolValue(remote.IsListed)
-	model.IsFeatured = types.BoolValue(remote.IsFeatured)
+	if remote.InstallationPolicy == "" {
+		model.InstallationPolicy = types.StringNull()
+	} else {
+		model.InstallationPolicy = types.StringValue(remote.InstallationPolicy)
+	}
 	model.BuiltinAgent = types.BoolValue(remote.BuiltinAgent)
 	model.StarterMessages = starterMessages
 	model.LabelIDs = labelIDs
@@ -410,14 +515,26 @@ func stringOrEmpty(value *string) string {
 	return *value
 }
 
-func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool, remote *client.Agent) error {
-	if remote.IsListed == desired {
+// applyInstallationPolicy applies installation_policy through its own
+// endpoint, which needs organization-wide agent management. It reads the
+// configuration, not the plan: the plan holds the computed state value when
+// the attribute is left out, and an owner without that right must still be
+// able to update the agent. It also needs the plan to agree: with
+// lifecycle.ignore_changes the plan keeps the stored value, and writing the
+// configured one would change the agent behind that setting.
+func (r *agentResource) applyInstallationPolicy(ctx context.Context, id int64, config tfsdk.Config, planned types.String, remote *client.Agent) error {
+	var configured types.String
+	if diags := config.GetAttribute(ctx, path.Root("installation_policy"), &configured); diags.HasError() {
+		return fmt.Errorf("read installation_policy from the configuration")
+	}
+	if configured.IsNull() || configured.IsUnknown() || !planned.Equal(configured) ||
+		remote.InstallationPolicy == configured.ValueString() {
 		return nil
 	}
-	if err := r.client.SetAgentListed(ctx, id, desired); err != nil {
+	if err := r.client.SetAgentInstallationPolicy(ctx, id, configured.ValueString()); err != nil {
 		return err
 	}
-	remote.IsListed = desired
+	remote.InstallationPolicy = configured.ValueString()
 	return nil
 }
 
@@ -460,9 +577,9 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	// is_listed is a follow-up call. A failure is reported after the state is
-	// written, so the agent that now exists stays tracked.
-	listedErr := r.applyListed(ctx, remote.ID, plan.IsListed.ValueBool(), remote)
+	// installation_policy is a follow-up call. A failure is reported after the
+	// state is written, so the agent that now exists stays tracked.
+	followUpErr := r.applyInstallationPolicy(ctx, remote.ID, req.Config, plan.InstallationPolicy, remote)
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
 		// Record the id even so. Names are unique, so an agent left out of
@@ -472,8 +589,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if listedErr != nil {
-		resp.Diagnostics.AddError("Failed to set whether the new Onyx agent is listed", listedErr.Error())
+	if followUpErr != nil {
+		resp.Diagnostics.AddError("Failed to finish creating the Onyx agent", followUpErr.Error())
 	}
 }
 
@@ -529,17 +646,17 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	// The agent itself is already written, so a failure here is reported after
 	// the state is saved rather than leaving state describing the old agent.
-	listedErr := r.applyListed(ctx, id, plan.IsListed.ValueBool(), remote)
-	if listedErr == nil {
-		listedErr = r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
+	followUpErr := r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
+	if followUpErr == nil {
+		followUpErr = r.applyInstallationPolicy(ctx, id, req.Config, plan.InstallationPolicy, remote)
 	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if listedErr != nil {
-		resp.Diagnostics.AddError("Failed to finish updating the Onyx agent", listedErr.Error())
+	if followUpErr != nil {
+		resp.Diagnostics.AddError("Failed to finish updating the Onyx agent", followUpErr.Error())
 	}
 }
 

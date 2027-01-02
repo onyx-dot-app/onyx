@@ -19,7 +19,6 @@ def create_test_persona(
     db_session: Session,
     owner: User | None,
     is_public: bool = False,
-    is_listed: bool = True,
     builtin_persona: bool = False,
     owner_group_id: int | None = None,
     public_permission: PersonaSharePermission = PersonaSharePermission.VIEWER,
@@ -35,7 +34,6 @@ def create_test_persona(
         task_prompt="",
         datetime_aware=True,
         builtin_persona=builtin_persona,
-        is_listed=is_listed,
     )
     db_session.add(persona)
     db_session.commit()

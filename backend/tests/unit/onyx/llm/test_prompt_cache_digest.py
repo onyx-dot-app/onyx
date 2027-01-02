@@ -83,7 +83,7 @@ def test_digest_follows_the_model_configuration() -> None:
         {"model_provider": "bedrock"},
         {"api_base": "https://llm-proxy.example.com"},
         {"custom_config": {"ANTHROPIC_API_BASE": "https://llm-proxy.example.com"}},
-        {"model_name": "claude-sonnet-4-5"},
+        {"model_name": "claude-sonnet-4-6"},
     ):
         assert prompt_cache_digest(request, CONFIG.model_copy(update=update)) != digest
     # Credentials and sampling settings do not address another cache.

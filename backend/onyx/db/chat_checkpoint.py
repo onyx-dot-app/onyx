@@ -317,6 +317,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             ChatResponseCheckpoint.state["model_configuration_id"].as_integer(),
             ChatResponseCheckpoint.state["temperature"].as_float(),
             ChatResponseCheckpoint.state["tool_options"],
+            ChatResponseCheckpoint.state["tool_family"].as_string(),
         )
         .join(
             ChatResponseCheckpoint,
@@ -343,6 +344,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             model_configuration_id=configuration_id,
             temperature=temperature,
             tool_options=_saved_tool_options(tool_options),
+            tool_family=tool_family,
         )
         for (
             response_id,
@@ -350,6 +352,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             configuration_id,
             temperature,
             tool_options,
+            tool_family,
         ) in rows
     ]
 

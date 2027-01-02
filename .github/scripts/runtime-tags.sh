@@ -40,10 +40,12 @@ runtime_repository() {
   esac
 }
 
-# Both audited variants must come from the same release build.
+# Both audited variants must come from the same release build. A multi-platform
+# image has one config per platform, and they must all name the same build.
 sandbox_build() {
   docker buildx imagetools inspect "$runtime_repo@$1" --format '{{json .Image}}' |
-    jq -r '.config.Labels["app.onyx.sandbox-build"] // empty'
+    jq -r '[if has("config") then . else .[] end | .config.Labels["app.onyx.sandbox-build"]]
+      | unique | if length == 1 then .[0] // empty else empty end'
 }
 
 retry() {
@@ -90,15 +92,20 @@ resolve_release() {
   done
 }
 
+# Point a tag at a digest, or at an index of several single-platform digests.
 copy_digest() {
-  retry docker buildx imagetools create --prefer-index=false -t "$1" "${1%:*}@$2"
+  local target="$1" digest refs=()
+  shift
+  for digest in "$@"; do refs+=("${target%:*}@$digest"); done
+  retry docker buildx imagetools create --prefer-index=false -t "$target" "${refs[@]}"
 }
 
 # Docker Hub updates one tag per request. Snapshot the entire set before
 # writing and roll back attempted writes, including an ambiguous failed push.
 publish_images() (
   set -euo pipefail
-  # Each row contains a destination tag and the digest to publish.
+  # Each row contains a destination tag and the digest to publish, or one
+  # digest per platform.
   plan="$1"
   edge_remote="${2:-}"
   targets=() sources=() previous=()
@@ -134,7 +141,8 @@ publish_images() (
   for i in "${!targets[@]}"; do
     last=$i
     target="${targets[i]}"
-    copy_digest "$target" "${sources[i]}"
+    read -ra digests <<< "${sources[i]}"
+    copy_digest "$target" "${digests[@]}"
   done
   # Once Git can accept the push, a local error can no longer prove that
   # rollback is safe. Only restore after confirming the old ref remotely.
@@ -161,14 +169,20 @@ publish_images() (
 )
 
 publish_runtime() {
-  local runtime="$1" container="$2" tag plan=""
-  shift 2
-  if [[ ! "$runtime" =~ ^sha256:[a-f0-9]{64}$ || ! "$container" =~ ^sha256:[a-f0-9]{64}$ || "$runtime" == "$container" ]]; then
-    echo "::error::Expected two distinct audited sandbox digests" >&2
+  local runtime="$1" container_amd64="$2" container_arm64="$3" digest tag plan=""
+  for digest in "$runtime" "$container_amd64" "$container_arm64"; do
+    if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+      echo "::error::Expected an audited sandbox digest, got '$digest'" >&2
+      return 1
+    fi
+  done
+  if [[ "$runtime" == "$container_amd64" || "$runtime" == "$container_arm64" || "$container_amd64" == "$container_arm64" ]]; then
+    echo "::error::Expected three distinct audited sandbox digests" >&2
     return 1
   fi
+  shift 3
   for tag in "$@"; do
-    plan+="$tag-container $container"$'\n'
+    plan+="$tag-container $container_amd64 $container_arm64"$'\n'
     plan+="$tag $runtime"$'\n'
   done
   publish_images "${plan%$'\n'}"

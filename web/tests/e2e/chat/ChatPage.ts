@@ -51,6 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
+  /** The cards that open a subagent. A card becomes a button, a new element,
+   * once the chat lists its agent. */
+  readonly subagentCards: Locator;
   /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
   /** One Stop button per live agent in the activity menu. */
@@ -94,6 +97,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
+    this.subagentCards = page.locator("button[data-subagent-card]");
     this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
@@ -148,6 +152,37 @@ export class ChatPage {
     return this.aiMessages.nth(index);
   }
 
+  /** The Onyx logo of the empty chat's welcome screen. */
+  get onyxWelcome(): Locator {
+    return this.page.getByTestId("onyx-logo");
+  }
+
+  /** The agent name of an agent's welcome screen. */
+  get agentWelcome(): Locator {
+    return this.page.getByTestId("agent-name-display");
+  }
+
+  /** The agent crumb of the chat title: the chat's agent. */
+  get titleAgent(): Locator {
+    return this.page.getByTestId("chat-title-agent");
+  }
+
+  /** The answers of the agents that questions named with `@`. */
+  get mentionAnswers(): Locator {
+    return this.scrollContainer.getByTestId("mention-answer");
+  }
+
+  starterPrompt(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  answerAgent(index = 0): Locator {
+    return this.messageRows
+      .filter({ has: this.aiMessages })
+      .nth(index)
+      .getByTestId("answer-agent");
+  }
+
   private firstRunStep(): Locator {
     return this.messageRows.last().locator("[data-run-step-id]").first();
   }
@@ -160,6 +195,18 @@ export class ChatPage {
       (element, mark) => element.setAttribute(mark, ""),
       KEPT_ELEMENT_MARK
     );
+  }
+
+  /** The rendered avatar image of agent `agentId`. */
+  agentAvatarImage(agentId: number): Locator {
+    return this.page
+      .locator(`img[src^="/api/persona/${agentId}/avatar"]`)
+      .first();
+  }
+
+  /** The frame around agent `agentId`'s avatar image, for a screenshot. */
+  agentAvatarFrame(agentId: number): Locator {
+    return this.agentAvatarImage(agentId).locator("..");
   }
 
   /** The first step card of the latest reply is the element that
@@ -682,15 +729,19 @@ export class ChatPage {
    * message sent sooner goes to the default agent. */
   async gotoAgent(agentId: number, name: string): Promise<void> {
     await this.page.goto(`/app?agentId=${agentId}`);
-    await expect(this.page.getByTestId("agent-name-display")).toContainText(
-      name
-    );
+    await expect(this.agentWelcome).toContainText(name);
   }
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
   private get activityButton(): Locator {
     return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
+  /** Clicks the Activity button. The button leaves when the chat has no more
+   * activity, so the click ends early and the caller's retry looks again. */
+  private async clickActivityButton(): Promise<void> {
+    await this.activityButton.click({ timeout: 2000 });
   }
 
   /** Opens the activity menu when its button shows and it is closed. The
@@ -700,7 +751,7 @@ export class ChatPage {
       (await this.activityButton.isVisible()) &&
       !(await this.activityPanel.isVisible())
     )
-      await this.activityButton.click();
+      await this.clickActivityButton();
   }
 
   /** Closes the activity menu. Open, it covers the top messages of the
@@ -708,7 +759,7 @@ export class ChatPage {
   async hideActivityMenu(): Promise<void> {
     await expect(async () => {
       if (await this.activityPanel.isVisible())
-        await this.activityButton.click();
+        await this.clickActivityButton();
       await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
     }).toPass({ timeout: 15000 });
   }
@@ -1110,6 +1161,10 @@ export class ChatPage {
 
   async expectCompleteAnswers(count: number): Promise<void> {
     await expect(this.aiMessages).toHaveCount(count);
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-accepts-send",
+      "true"
+    );
     await expect(this.inputBar.sendButton).toBeDisabled();
   }
 

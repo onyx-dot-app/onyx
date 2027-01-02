@@ -1,7 +1,7 @@
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import (
@@ -35,6 +35,7 @@ from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
+    RecordedAgentMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -62,10 +63,12 @@ from onyx.file_store.models import (
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, LLMUserIdentity
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     GenerationRequestParams,
     Message,
     ReasoningEffort,
+    SystemMessage,
     ToolResultMessage,
     UserMessage,
 )
@@ -95,7 +98,6 @@ from onyx.tools.models import (
     ToolOptions,
     ToolPreference,
 )
-from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
@@ -116,6 +118,11 @@ from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
+
+if TYPE_CHECKING:
+    # These modules import this one.
+    from onyx.chat.connections import ChatConnections
+    from onyx.tools.interface import Tool
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -241,6 +248,8 @@ def mention_messages(
         raise ValueError("Each picked skill needs its saved skill message")
     messages: list[UserMessage] = []
     for mention in mentions:
+        if isinstance(mention, RecordedAgentMention):
+            continue
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
             continue
@@ -370,6 +379,9 @@ class AutoApprovalCall(BaseModel):
     description: str
     read_only: bool | None
     arguments: dict[str, JsonValue]
+    # What the approval card shows, such as the page and the element of a
+    # browser call. None when the card shows the arguments.
+    approval_details: dict[str, JsonValue] | None = None
 
 
 class ToolAutoApproval(BaseModel):
@@ -445,6 +457,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # ChatMessageMetadata.ends_quietly.
+    ends_quietly: bool = False
     # The step's chat context change (ChatMessageMetadata.context).
     context: Annotated[ContextChange | None, OMITTED_WHEN_NONE] = None
 
@@ -639,6 +653,7 @@ class ParkedRun(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    tool_family: ToolFamily | None = None
 
     def matches_host_settings(
         self,
@@ -784,6 +799,8 @@ class SavedAgentContext(BaseModel):
     configuration: ResearchConfiguration | ChatConfiguration | None
     # The name of the agent definition that the agent was started with.
     agent_type: str | None = None
+    # The delegated agent (`agent:<id>`) whose resources it uses, if any.
+    owner: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -805,6 +822,10 @@ class ChatMessageMetadata(BaseModel):
     # this message differs from the step before (chat/context_snapshot.py);
     # None when it does not.
     context: ContextChange | None = None
+    # After the answers of the agents that the question named, the root's
+    # steps so far only read and none failed: a message that ends the turn
+    # with no answer shows nothing (`QuietEnd`).
+    ends_quietly: bool = False
 
 
 class ReceivedAgentInputs(BaseModel):
@@ -836,11 +857,6 @@ class ChatHistoryMessage(BaseModel):
     skill_messages: list[UserMessage]
     response_messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
-
-
-class CustomToolResponse(BaseModel):
-    response: ToolResultType
-    tool_name: str
 
 
 class CreateChatSessionID(BaseModel):
@@ -1099,9 +1115,9 @@ class SearchPassages(BaseModel):
 
 class ChatPrompt(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
-    system_prompt: Message | None
-    user_info_prompt: Message | None = None
-    custom_prompt: Message | None
+    system_prompt: SystemMessage | None
+    user_info_prompt: SystemMessage | None = None
+    custom_prompt: SystemMessage | None
     reminder: Message | None
 
 
@@ -1135,6 +1151,8 @@ class ChatFeatureState(BaseModel):
     reminders_enabled: bool
     # A checkpoint without this field resumes without the diagram line.
     renders_diagrams: bool = False
+    # A checkpoint without this field resumes without the files section.
+    files_section: str | None = None
     timezone: str = "UTC"
     # The root offers the scheduled task tools. A checkpoint without this
     # field has them when its saved step offered them.
@@ -1160,6 +1178,23 @@ class ReservedChatResponse(BaseModel):
     display_name: str
 
 
+class MentionedAgentRun(BaseModel):
+    """An agent that the turn's question names with `@`: the root's first
+    step starts it as a foreground subagent (`mention:<id>`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    persona_id: int
+    name: str
+    # The child's first message: the question, or a fixed task when the
+    # question names agents and says nothing else.
+    task: str
+    # The conversation before the question, with labels for this agent: an
+    # answer that another agent wrote has that agent's name before it.
+    # Then the question's attachments.
+    messages: list[Message]
+
+
 class ChatTurnSetup(BaseModel):
     """Request values and service references shared by model executions."""
 
@@ -1175,10 +1210,24 @@ class ChatTurnSetup(BaseModel):
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
     sandbox_tools: bool
+    # Why the turn has no sandbox to create files in, for the system prompt;
+    # None when it has one.
+    files_section: str | None
     # The browser that the turn's browser tools drive; None: no browser
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None
     browser_switch: bool = False
+    # The turn has the sandbox tools and hosted pages were on when it began,
+    # so its agent can host a page that it built and publish a version of a
+    # page that the user can edit. Never in the chat of an automation run
+    # with a page. With either one, the agent can read and write a page's
+    # saved data.
+    host_page: bool = False
+    # In place of `host_page` in the chat of an automation run with a page:
+    # its agent can publish a version of that page.
+    publish_page: bool = False
+    # The chat is in the Auto approval mode (the saved tool options).
+    chat_auto: bool = False
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none
     # without the sandbox tools.
     vm_chat_files: list[VmChatFile]
@@ -1243,6 +1292,18 @@ class ChatTurnSetup(BaseModel):
     # The agent definitions the turn's agents can start, by name: those of
     # the built-ins whose skills the user had as the turn started.
     agent_definitions: tuple[AgentDefinition, ...] = ()
+    # The agents that the root can call as subagents (`chat/delegation.py`).
+    delegated_agents: tuple[AgentDefinition, ...] = ()
+    # Whether the root can call agents at all (`chat_can_delegate`), with or
+    # without `delegated_agents`. The spawn tool keeps its typed schema for
+    # such a chat, so the schema does not change when an agent is added.
+    can_delegate: bool = False
+    # The agents that the question names, in order; empty for a turn that
+    # continues a response.
+    agent_mentions: tuple[MentionedAgentRun, ...] = ()
+    # The question is only the agents' `@` names, with no file: their answers
+    # end the turn, and the root takes no step of its own.
+    mentions_only: bool = False
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None
@@ -1316,6 +1377,9 @@ class ResponseCheckpoint(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    # The tool family of the host turn when a parked program calls its
+    # sandbox shell by name; None: the run resumes on any family.
+    tool_family: ToolFamily | None = None
     # The browser that the response's browser tools drive; a parked response
     # resumes on it, so an approved call never moves to another browser.
     browser_target: BrowserTarget | None = None
@@ -1428,3 +1492,26 @@ class ResponseReplayData(BaseModel):
     questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
+
+
+class DelegatedSetup(NamedTuple):
+    """A delegated agent's child turn (`chat/delegation.py`)."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    # The agent's files for the chat's sandbox.
+    vm_chat_files: list[VmChatFile]
+
+
+class DelegatedChild(NamedTuple):
+    """What an agent that a delegated agent owns runs with."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    tools: "list[Tool]"
+    attach_tool_hooks: "Callable[[Sequence[Tool]], None] | None"
+    # Loads the integrations that the user connects during the task, by the
+    # agent's own links.
+    connections: "ChatConnections | None"

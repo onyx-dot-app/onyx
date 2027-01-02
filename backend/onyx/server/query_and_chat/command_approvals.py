@@ -24,6 +24,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
+    KnownAgent,
     current_chat_action_policies,
     recheck_approval,
 )
@@ -80,21 +81,72 @@ def _recheck(
     )
 
 
+class CommandAgentUnreadable(OnyxError):
+    """The cache could not say which agent started the command. The request
+    stays waiting; the user can decide again."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Onyx could not check this request now. Try again.",
+        )
+
+
+def _command_policies(
+    db_session: Session,
+    *,
+    command_id: UUID,
+    integration_id: int | None,
+    action_ids: set[int | None],
+    user_id: UUID,
+    chat_session_id: UUID,
+    cache: CacheBackend,
+) -> dict[int | None, EffectivePolicy] | None:
+    """The current policies of the agent that started the command, as the
+    proxy reads them. None, so the request is blocked, when the command has
+    no agent key. A failed cache read raises `CommandAgentUnreadable`: an
+    unknown agent is not a missing one, so nothing is decided."""
+    try:
+        agent_id = approval_cache.command_agent(command_id, cache)
+    except CACHE_TRANSIENT_ERRORS as error:
+        raise CommandAgentUnreadable() from error
+    if agent_id is None:
+        return None
+    return current_chat_action_policies(
+        db_session,
+        integration_id=integration_id,
+        action_ids=action_ids,
+        user_id=user_id,
+        chat_session_id=chat_session_id,
+        agent=KnownAgent(agent_id),
+    )
+
+
 def _command_choice(
-    db_session: Session, row: ActionApproval, choice: ApprovalChoice, user_id: UUID
+    db_session: Session,
+    row: ActionApproval,
+    choice: ApprovalChoice,
+    user_id: UUID,
+    cache: CacheBackend,
 ) -> tuple[ApprovalChoice, bool]:
     """The choice that the proxy can take for a waiting `row`, and whether the
     current policies block it."""
-    if choice == ApprovalChoice.REJECT or row.chat_session_id is None:
+    if (
+        choice == ApprovalChoice.REJECT
+        or row.chat_session_id is None
+        or row.command_id is None
+    ):
         return choice, False
     recheck = _recheck(
         row,
-        current_chat_action_policies(
+        _command_policies(
             db_session,
+            command_id=row.command_id,
             integration_id=row.integration_id,
             action_ids=_action_ids([row]),
             user_id=user_id,
             chat_session_id=row.chat_session_id,
+            cache=cache,
         ),
     )
     if recheck is ApprovalRecheck.BLOCKED:
@@ -171,17 +223,24 @@ def _grant_command_to_pending_requests(
     # The grant covers only the Ask actions, and an admin may have blocked
     # another action of a request, or made it ask, while it waited. A request
     # with a new Ask action keeps its card.
-    policies = (
-        current_chat_action_policies(
-            db_session,
-            integration_id=integration_id,
-            action_ids=_action_ids(covered_rows),
-            user_id=user_id,
-            chat_session_id=chat_session_id,
+    try:
+        policies = (
+            _command_policies(
+                db_session,
+                command_id=command_id,
+                integration_id=integration_id,
+                action_ids=_action_ids(covered_rows),
+                user_id=user_id,
+                chat_session_id=chat_session_id,
+                cache=cache,
+            )
+            if covered_rows
+            else None
         )
-        if covered_rows
-        else None
-    )
+    except CommandAgentUnreadable:
+        # Without the agent, nothing is decided: the covered requests keep
+        # waiting, and the proxy reads the grant for their next try.
+        return [], []
     # After the policy lookup, so a request that expires during it stays undecided.
     write_cutoff = action_approval.waiting_cutoff()
     approved_ids: list[UUID] = []
@@ -210,6 +269,7 @@ def _record_command_decision(
     row: ActionApproval,
     choice: ApprovalChoice,
     user_id: UUID,
+    cache: CacheBackend,
 ) -> tuple[
     Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED],
     ApprovalDecidedVia,
@@ -221,7 +281,7 @@ def _record_command_decision(
     waits and nothing was saved) and the waiting cutoff, taken after the
     policy lookup."""
     command_choice, blocked = (
-        _command_choice(db_session, row, choice, user_id)
+        _command_choice(db_session, row, choice, user_id, cache)
         if row.decision is None
         else (choice, False)
     )
@@ -268,7 +328,7 @@ def decide_command_approval(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Approval request not found")
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
     decision, decided_via, granted, cutoff = _record_command_decision(
-        db_session, row, choice, user_id
+        db_session, row, choice, user_id, cache
     )
     if granted is None:
         # A retry repeats the wakes and the scan that the first call may have

@@ -15,7 +15,12 @@ from onyx.configs.constants import (
     DocumentSource,
 )
 from onyx.connectors.models import Document, HierarchyNode
-from onyx.context.search.models import CCPairAccessMode, InferenceChunk
+from onyx.connectors.personal_index.models import RecheckAnswers
+from onyx.context.search.models import (
+    CCPairAccessMode,
+    InferenceChunk,
+    RecheckNotice,
+)
 from onyx.db.access import (
     get_chat_output_file_owner,
     get_document_ids_for_file,
@@ -154,16 +159,23 @@ def get_acl_for_user(user: User, db_session: Session | None = None) -> set[str]:
 
 
 def censor_chunks_for_user(
-    chunks: list[InferenceChunk], user: User
+    chunks: list[InferenceChunk],
+    user: User,
+    notices: list[RecheckNotice] | None = None,
+    recheck_answers: RecheckAnswers | None = None,
 ) -> list[InferenceChunk]:
     """EE post-query censoring for sources whose access is decided per user at
-    read time. Every path that hands chunk content to a user runs it, not only
-    search, since the index ACL alone lets those chunks through."""
+    read time, then the personal index re-check. Every path that hands chunk
+    content to a user runs it, not only search, since the index ACL alone lets
+    those chunks through. The re-check appends one notice to ``notices`` per
+    connector and reason for the chunks it left out; a caller that passes None
+    still gets the re-check. The parallel queries of one search request pass
+    the same ``recheck_answers``, so each document gets one answer."""
     return fetch_ee_implementation_or_noop(
         "onyx.external_permissions.post_query_censoring",
         "_post_query_chunk_censoring",
         chunks,
-    )(chunks=chunks, user=user)
+    )(chunks=chunks, user=user, notices=notices, recheck_answers=recheck_answers)
 
 
 def get_censoring_enabled_sources() -> set[DocumentSource]:
@@ -366,17 +378,35 @@ def _user_can_access_connector_file(
     document_ids: list[str] = get_document_ids_for_file(db_session, file_id)
     if not document_ids:
         document_ids = get_document_ids_from_file_connector_config(db_session, file_id)
-    if not document_ids:
+    granted = _acl_granted_document_ids(document_ids, user, db_session)
+    if not granted:
         return False
+    # As for search: a document whose grant needs the personal index
+    # re-check gives the file only when the source answers GRANTED.
+    kept = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.run",
+        "recheck_document_ids",
+        set(granted),
+    )(user, granted, None, db_session=db_session)
+    return bool(kept)
+
+
+def _acl_granted_document_ids(
+    document_ids: list[str], user: User, db_session: Session
+) -> list[str]:
+    """The documents whose ACL the user satisfies, by the retrieval rule."""
+    if not document_ids:
+        return []
 
     user_acl = get_acl_for_user(user, db_session)
     doc_access = get_access_for_documents(document_ids, db_session)
     if get_cc_pair_access_mode(db_session) != CCPairAccessMode.ENFORCE:
         if not has_guarded_cc_pairs(db_session):
-            return any(
-                not user_acl.isdisjoint(access.to_acl())
-                for access in doc_access.values()
-            )
+            return [
+                document_id
+                for document_id, access in doc_access.items()
+                if not user_acl.isdisjoint(access.to_acl())
+            ]
         # The old ACL rule, without guarded pairs that grant the user nothing
         # (see the OpenSearch restricted cc-pair guard).
         access_sets = get_cc_pair_access_sets_for_user(db_session, user)
@@ -384,6 +414,7 @@ def _user_can_access_connector_file(
             access_sets.open_cc_pair_ids | access_sets.acl_cc_pair_ids
         )
         doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
+        granted: list[str] = []
         for document_id, access in doc_access.items():
             cc_pair_ids = set(doc_id_to_cc_pair_ids.get(document_id, []))
             if not access_sets.hidden_restricted_cc_pair_ids.isdisjoint(
@@ -391,8 +422,8 @@ def _user_can_access_connector_file(
             ) and granting_cc_pair_ids.isdisjoint(cc_pair_ids):
                 continue
             if not user_acl.isdisjoint(access.to_acl()):
-                return True
-        return False
+                granted.append(document_id)
+        return granted
 
     access_sets = get_cc_pair_access_sets_for_user(db_session, user)
     doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
@@ -401,16 +432,18 @@ def _user_can_access_connector_file(
         for entry in user_acl
         if entry.startswith((USER_EMAIL_ACL_PREFIX, EXTERNAL_GROUP_ACL_PREFIX))
     }
+    granted = []
     for document_id, access in doc_access.items():
         cc_pair_ids = set(doc_id_to_cc_pair_ids.get(document_id, []))
         if not cc_pair_ids:
             if not user_acl.isdisjoint(access.to_acl()):
-                return True
+                granted.append(document_id)
             continue
         if not access_sets.open_cc_pair_ids.isdisjoint(cc_pair_ids):
-            return True
+            granted.append(document_id)
+            continue
         if not access_sets.acl_cc_pair_ids.isdisjoint(cc_pair_ids) and (
             access.is_public or not user_acl_without_groups.isdisjoint(access.to_acl())
         ):
-            return True
-    return False
+            granted.append(document_id)
+    return granted

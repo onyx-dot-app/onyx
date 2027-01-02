@@ -5,7 +5,7 @@
 }
 
 /* An inside border takes its 1px from the padding. */
-.opal-attachment-item-button[data-border="true"] {
+.opal-attachment-item-button[data-inside-border] {
   padding: calc(0.25rem - 1px);
 }
 
@@ -20,6 +20,13 @@
    slot. */
 .opal-attachment-item-button-title > :not(.opal-attachment-item-button-tile) {
   @apply min-w-0;
+}
+
+/* The lines that stand in for the title (20px) and the description (16px).
+   The title slot has its natural width, so the lines need one of their own. */
+.opal-attachment-item-button-loading {
+  @apply flex max-w-full flex-col;
+  width: 12rem;
 }
 
 .opal-attachment-item-button-tile {

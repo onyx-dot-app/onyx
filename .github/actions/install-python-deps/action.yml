@@ -9,14 +9,14 @@ inputs:
     required: false
     default: ""
   save-cache:
-    description: "Save the venv and the uv cache when their keys missed. Set it on one job per run, so parallel shards do not all upload."
+    description: "Save the venv on main when its key missed. Set it on one job per run, so parallel shards do not all upload."
     required: false
     default: "false"
 runs:
   using: "composite"
   steps:
-    # Image pulls take longer than the uv cache restore, so they start first
-    # and run in the background across both.
+    # Image pulls take longer than the venv restore, so they start first and
+    # run in the background.
     - name: Start image pulls and Docker services
       shell: bash
       env:
@@ -38,25 +38,15 @@ runs:
     # skips the compile that every Python process otherwise pays on first import.
     # The venv links to the Python inside the image, so the Dockerfile is in the key.
     # The image digest is not: it changes on each rebuild of the same Dockerfile.
-    # The RunsOn S3 cache has no size cap. On GitHub-hosted runners runs-on/cache
-    # falls back to the 10 GB GitHub cache, so skip it there.
+    # The branch-scoped GitHub cache holds 10 GB, so only main saves, and only
+    # the venv. Other branches and pull requests restore the entry from main.
     - name: Restore venv
       id: venv-cache
       if: runner.environment == 'self-hosted'
-      uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ github.workspace }}/.venv
         key: ${{ runner.os }}-${{ runner.arch }}-venv-${{ hashFiles('uv.lock', '.devcontainer/Dockerfile') }}
-
-    - name: Restore uv cache
-      id: uv-cache
-      if: runner.environment == 'self-hosted' && steps.venv-cache.outputs.cache-hit != 'true'
-      uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
-      with:
-        path: ${{ runner.temp }}/uv-cache
-        key: ${{ runner.os }}-${{ runner.arch }}-uv-devcontainer-${{ hashFiles('uv.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-uv-devcontainer-
 
     # The cache is a separate bind mount from /workspace, so uv cannot hardlink
     # across them. UV_LINK_MODE=copy skips the failed hardlink attempt.
@@ -70,7 +60,7 @@ runs:
         UV_CACHE_HOST_DIR: ${{ runner.temp }}/uv-cache
         STATE_DIR: ${{ runner.temp }}/service-start
         # Compile only in the job that saves the venv to the cache.
-        UV_COMPILE_BYTECODE: ${{ runner.environment == 'self-hosted' && inputs.save-cache == 'true' && steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
+        UV_COMPILE_BYTECODE: ${{ runner.environment == 'self-hosted' && inputs.save-cache == 'true' && github.ref == 'refs/heads/main' && steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
       run: |
         set -e
         mkdir -p "${UV_CACHE_HOST_DIR}"
@@ -94,19 +84,9 @@ runs:
       if: >-
         runner.environment == 'self-hosted' &&
         inputs.save-cache == 'true' &&
+        github.ref == 'refs/heads/main' &&
         steps.venv-cache.outputs.cache-hit != 'true'
-      uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ github.workspace }}/.venv
         key: ${{ steps.venv-cache.outputs.cache-primary-key }}
-
-    - name: Save uv cache
-      if: >-
-        runner.environment == 'self-hosted' &&
-        inputs.save-cache == 'true' &&
-        steps.venv-cache.outputs.cache-hit != 'true' &&
-        steps.uv-cache.outputs.cache-hit != 'true'
-      uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
-      with:
-        path: ${{ runner.temp }}/uv-cache
-        key: ${{ steps.uv-cache.outputs.cache-primary-key }}

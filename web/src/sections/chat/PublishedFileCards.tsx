@@ -110,7 +110,7 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
             .map((file) => (
               <Card key={file.file_id} padding={0}>
                 <AttachmentItemButton
-                  border
+                  border="solid"
                   icon={getFileIcon(file.name)}
                   // A flex item: stripped, not isolated
                   title={publishedFileLabel(file)}

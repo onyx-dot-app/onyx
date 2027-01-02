@@ -34,11 +34,22 @@ def slack_error(error: str, needed: str | None = None) -> SlackApiError:
 def auth_response(
     enterprise_id: str | None = None,
     granted_scopes: list[str] | None = None,
+    *,
+    is_enterprise_install: bool | None = None,
+    team_id: str | None = None,
 ) -> SlackAuthTestResponse:
+    """An ``auth.test`` answer. A Grid token is from an install on the whole
+    org unless ``is_enterprise_install`` says otherwise."""
     return SlackAuthTestResponse(
         ok=True,
         url="https://example.slack.com",
+        team_id=team_id,
         enterprise_id=enterprise_id,
+        is_enterprise_install=(
+            enterprise_id is not None
+            if is_enterprise_install is None
+            else is_enterprise_install
+        ),
         granted_scopes=granted_scopes,
     )
 

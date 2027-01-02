@@ -2223,11 +2223,13 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6 Luna Healthcare",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-12-11",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2503,11 +2505,13 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6.1 Terra Healthcare",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-12-11",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2639,6 +2643,31 @@
       "reasoning": true,
       "structured_output": true,
       "tool_call": true
+    },
+    "gpt-6.2-cyber": {
+      "cost": {
+        "cache_read": 2.0,
+        "cache_write": 50.0,
+        "input": 40.0,
+        "output": 200.0
+      },
+      "limit": {
+        "context": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "responses",
+      "name": "gpt-6.2-cyber",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": false
     },
     "gpt-6.2-sol": {
       "attachment": true,
@@ -2838,12 +2867,40 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6.3 Astra Healthcare",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-12-11",
       "structured_output": true,
       "temperature": false,
+      "tool_call": true
+    },
+    "gpt-6.3-astra-law": {
+      "cost": {
+        "cache_read": 0.39999999999999997,
+        "cache_write": 10.0,
+        "input": 8.0,
+        "output": 40.0
+      },
+      "limit": {
+        "context": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "gpt-6.3-astra-law",
+      "reasoning": true,
+      "structured_output": true,
       "tool_call": true
     },
     "gpt-audio": {
@@ -3183,6 +3240,13 @@
       },
       "mode": "realtime",
       "name": "gpt-live-1.1"
+    },
+    "gpt-live-1.2": {
+      "cost": {
+        "second_input": 0.000833333333333
+      },
+      "mode": "realtime",
+      "name": "gpt-live-1.2"
     },
     "gpt-live-transcribe": {
       "cost": {

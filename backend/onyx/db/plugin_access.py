@@ -30,7 +30,7 @@ aliases of them) and a user id, which can be a value or a column, so one query
 can compute access for many users or many plugins.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import datetime
 from enum import IntEnum
 from uuid import UUID
@@ -40,6 +40,7 @@ from sqlalchemy import (
     ColumnElement,
     and_,
     case,
+    exists,
     func,
     literal,
     or_,
@@ -57,6 +58,7 @@ from onyx.db.enums import (
     MarketplaceKind,
     Permission,
     PermissionAuthority,
+    PersonaSharePermission,
     PluginInstallationPolicy,
     PluginReviewStatus,
     SkillSharePermission,
@@ -64,6 +66,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     Integration__UserGroup,
     Marketplace,
+    Persona__UserGroup,
     Plugin,
     Plugin__User,
     Plugin__UserGroup,
@@ -311,6 +314,44 @@ def plugin_required_for_anyone(
     )
 
 
+def skills_on_for_everyone(
+    plugin_ids: Collection[UUID], db_session: Session
+) -> set[tuple[UUID, str]]:
+    """The skills, as (plugin id, folder path), that every user of the
+    organization has at first: the plugin is published to the organization,
+    Required or Installed by default, with no group setting that lowers it,
+    and both versions that users run (``_version_for``) hold the skill."""
+    lowered = exists().where(
+        Plugin__UserGroup.plugin_id == Plugin.id,
+        Plugin__UserGroup.installation_policy.in_(
+            [PluginInstallationPolicy.AVAILABLE, PluginInstallationPolicy.NOT_AVAILABLE]
+        ),
+    )
+    runs = func.coalesce(Plugin.published_version_id, Plugin.current_version_id)
+    in_current = aliased(PluginSkill)
+    rows = db_session.execute(
+        select(Plugin.id, PluginSkill.path)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .join(PluginSkill, PluginSkill.plugin_version_id == runs)
+        .join(
+            in_current,
+            and_(
+                in_current.plugin_version_id == Plugin.current_version_id,
+                in_current.path == PluginSkill.path,
+            ),
+        )
+        .where(
+            Plugin.id.in_(plugin_ids),
+            seen_by_organization(Marketplace),
+            company_installation_policy(Plugin, Marketplace).in_(
+                [PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT]
+            ),
+            ~lowered,
+        )
+    )
+    return {(plugin_id, path) for plugin_id, path in rows}
+
+
 def plugin_ids_in_managed_scope(
     plugin_ids: Iterable[UUID], manager: User, db_session: Session
 ) -> set[UUID]:
@@ -480,17 +521,22 @@ class UserPluginState(BaseModel):
 
 
 def group_rows_of_users(
-    group_row: type[Plugin__UserGroup] | type[Integration__UserGroup],
+    group_row: type[Plugin__UserGroup]
+    | type[Integration__UserGroup]
+    | type[Persona__UserGroup],
     resource_id: InstrumentedAttribute[UUID] | InstrumentedAttribute[int],
     filtered_users: Select[tuple[UUID]],
     *,
-    permission: InstrumentedAttribute[SkillSharePermission | None] | None = None,
+    permission: InstrumentedAttribute[SkillSharePermission | None]
+    | InstrumentedAttribute[PersonaSharePermission]
+    | None = None,
+    shared_at: InstrumentedAttribute[datetime] | None = None,
 ) -> Subquery:
-    """The group rows of a plugin or an integration, for each user and each
+    """The group rows of a plugin, an integration or an agent, for each user and each
     resource (``resource_id``) that a group of the user has a row for: the
     most open setting of the non-default groups that give their own, and,
-    with the ``permission`` column of a plugin's rows, whether a row shares
-    it.
+    with the ``permission`` column of a plugin's or an agent's rows, whether a
+    row shares it; with ``shared_at``, the newest of those times.
 
     The rows are aggregated once for the filtered users and joined to each
     pair by hash, so a call for many users stays under ``jit_above_cost`` on
@@ -510,7 +556,11 @@ def group_rows_of_users(
             resource_id.label("resource_id"),
             func.max(group_policy_rank).label("max_rank"),
             func.count(group_policy_rank).label("setting_groups"),
-            func.max(group_row.created_at).label("shared_at"),
+            *(
+                [func.max(shared_at).label("shared_at")]
+                if shared_at is not None
+                else []
+            ),
             *(
                 [func.bool_or(permission.is_not(None)).label("shared")]
                 if permission is not None
@@ -600,6 +650,7 @@ def _user_plugin_pairs(
         Plugin__UserGroup.plugin_id,
         filtered_users,
         permission=Plugin__UserGroup.permission,
+        shared_at=Plugin__UserGroup.created_at,
     )
     user_groups = non_default_group_counts(filtered_users)
     setting_rank = setting_rank_for_user(rank_of(company), group_rows, user_groups)

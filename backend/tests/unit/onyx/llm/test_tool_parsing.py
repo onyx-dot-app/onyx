@@ -1,3 +1,8 @@
+import json
+from unittest.mock import patch
+
+import pytest
+
 from onyx.llm.model_response import recover_tool_calls
 from onyx.llm.models import (
     AssistantMessage,
@@ -104,6 +109,37 @@ def test_looks_like_named_tool_call_payload() -> None:
     )
     assert not looks_like_named_tool_call_payload("an ordinary answer")
     assert not looks_like_named_tool_call_payload(None)
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~~"])
+def test_fenced_example_is_ignored_before_a_real_call(fence: str) -> None:
+    example = f"{fence}text\n" + '[Tool Call] name=echo args={"text":"example"}\n'
+    assert not looks_like_named_tool_call_payload(example)
+    assert extract_tool_calls_from_response_text(example, [ECHO]) == []
+
+    text = example + fence + '\n[Tool Call] name=echo args={"text":"real"}'
+    assert looks_like_named_tool_call_payload(text)
+    calls = extract_tool_calls_from_response_text(text, [ECHO])
+    assert [call.arguments for call in calls] == [{"text": "real"}]
+
+
+def test_malformed_named_calls_use_disjoint_decoder_inputs() -> None:
+    text = "[Tool Call] name=echo args=invalid\n" * 100
+    text += '[Tool Call] name=echo args={\n  "text": "ok"\n}'
+    decode = json.JSONDecoder.raw_decode
+    with patch.object(
+        json.JSONDecoder, "raw_decode", autospec=True, side_effect=decode
+    ) as raw:
+        calls = extract_tool_calls_from_response_text(text, [ECHO])
+
+    assert [call.arguments for call in calls] == [{"text": "ok"}]
+    assert sum(len(call.args[1]) for call in raw.call_args_list) <= len(text)
+
+
+def test_fenced_named_example_cannot_be_inferred_from_its_arguments() -> None:
+    text = '````text\n```\n[Tool Call] name=echo args={"text":"example"}\n````'
+    assert not looks_like_named_tool_call_payload(text)
+    assert extract_tool_calls_from_response_text(text, [ECHO]) == []
 
 
 def test_named_marker_inside_arguments_stays_literal() -> None:

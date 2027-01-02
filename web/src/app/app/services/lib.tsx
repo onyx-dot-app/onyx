@@ -203,7 +203,14 @@ export interface SendMessageParams {
   browser?: "chrome" | "sandbox" | null;
 }
 
-export class ChatSendRejectedError extends Error {}
+export class ChatSendRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly errorCode?: string
+  ) {
+    super(message);
+  }
+}
 
 /** The chat waits for a tool approval or answers; the server saved nothing. */
 export class ApprovalPendingError extends ChatSendRejectedError {}
@@ -306,7 +313,7 @@ export async function* sendMessage({
       throw new ApprovalPendingError(message);
     }
     if (response.status < 500 && response.status !== 408) {
-      throw new ChatSendRejectedError(message);
+      throw new ChatSendRejectedError(message, data.error_code);
     }
     throw new Error(message);
   }
@@ -488,6 +495,20 @@ export async function deleteChatSession(chatSessionId: string): Promise<void> {
   forgetChatPlaces(chatSessionId);
 }
 
+/** Pins the chat to the user's sidebar, or removes the pin. Throws when the
+ * server refuses. */
+export async function setChatSessionPinned(
+  chatSessionId: string,
+  pinned: boolean
+): Promise<void> {
+  const response = await fetch(`/api/chat/chat-session/${chatSessionId}/pin`, {
+    method: pinned ? "PUT" : "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to change the pin: ${response.status}`);
+  }
+}
+
 export async function deleteAllChatSessions() {
   const response = await fetch(`/api/chat/delete-all-chat-sessions`, {
     method: "DELETE",
@@ -559,6 +580,16 @@ export function processRawChatHistory(
       timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      agent:
+        messageInfo.persona_id != null && messageInfo.persona_name != null
+          ? {
+              id: messageInfo.persona_id,
+              name: messageInfo.persona_name,
+              icon_name: messageInfo.persona_icon_name ?? undefined,
+              uploaded_image_id:
+                messageInfo.persona_uploaded_image_id ?? undefined,
+            }
+          : null,
       isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
@@ -574,6 +605,7 @@ export function processRawChatHistory(
       message.citations = messageInfo?.citations || {};
       message.processingDurationSeconds =
         messageInfo.processing_duration_seconds;
+      message.contextCompacted = messageInfo.context_compacted ?? false;
     }
 
     messages.set(messageInfo.message_id, message);

@@ -48,6 +48,7 @@ from onyx.llm.models import (
 from onyx.prompts.chat_prompts import (
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
+    CUSTOM_INSTRUCTIONS,
     DEFAULT_SYSTEM_PROMPT,
     IMAGE_GEN_REMINDER,
     LAST_CYCLE_CITATION_REMINDER,
@@ -79,6 +80,7 @@ from onyx.prompts.user_info import (
     ORGANIZATION_PROFILE_PROMPT,
     QUERY_LANGUAGE_PROMPT,
     TEAM_INFORMATION_PROMPT,
+    USER_DETAILS_HEADER,
     USER_FULL_NAME_PROMPT,
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
@@ -213,9 +215,10 @@ def combine_chat_instructions(
 
 
 def prompt_has_user_info(persona: PersonaPromptConfig | None, base_prompt: str) -> bool:
-    """Whether the chat prompt holds the user-information message, the only
-    place that shows the user's details and MEMORY.md. An agent that
-    replaces the base system prompt, or an empty base prompt, leaves it out."""
+    """Whether the chat prompt holds the full user information, the only place
+    that shows preferences and MEMORY.md. An empty base prompt gets only
+    `build_user_details_prompt`; an agent that replaces the base system prompt
+    gets neither."""
     return bool(base_prompt) and not (persona and persona.replace_base_system_prompt)
 
 
@@ -238,13 +241,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    files_section: str | None = None,
     timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. `renders_diagrams`: the turn's
-    client renders Mermaid code blocks. The date is on the clock of
+    client renders Mermaid code blocks. `files_section`: as
+    `build_system_prompt` takes it. The date is on the clock of
     `timezone`, the user's. `memory_reader` is the name of the memory read
     function that the prompt's memory section names, as the chat context
     snapshot recorded it (`memory_read_name`). The user details and memory are a system message
@@ -299,16 +304,20 @@ def build_chat_prompt(
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
             renders_diagrams=renders_diagrams,
+            files_section=files_section,
             timezone=timezone,
         )
         user_info = build_user_information_prompt(
             memory, memory_read_name=memory_reader
         ).strip()
     elif persona and persona.replace_base_system_prompt:
+        # The author's prompt is the whole prompt: no hidden user details.
+        # `{{user.<key>}}` placeholders in it name the ones it wants.
         system = render(persona_system, True)
     else:
         system = render(custom_prompt, True)
         custom = None
+        user_info = build_user_details_prompt(memory) or None
     open_url_tool = next(
         (tool for tool in callable_tools(tools) if isinstance(tool, OpenURLTool)),
         None,
@@ -346,7 +355,9 @@ def build_chat_prompt(
     return ChatPrompt(
         system_prompt=SystemMessage(content=system) if system else None,
         user_info_prompt=SystemMessage(content=user_info) if user_info else None,
-        custom_prompt=UserMessage(content=custom) if custom else None,
+        custom_prompt=SystemMessage(content=CUSTOM_INSTRUCTIONS.format(text=custom))
+        if custom
+        else None,
         reminder=UserMessage(
             content=reminder, metadata=PromptMetadata(is_reminder=True)
         )
@@ -372,6 +383,7 @@ def calculate_reserved_tokens(
     token_counter: Callable[[str], int],
     tool_family: ToolFamily,
     sandbox_tools: bool,
+    files_section: str | None,
     browser_target: BrowserTarget | None,
     files: list[FileDescriptor] | None = None,
     user_memory_context: UserMemoryContext | None = None,
@@ -392,6 +404,7 @@ def calculate_reserved_tokens(
         token_counter: Function that counts tokens in text
         tool_family: The tool family whose tool names the estimate uses
         sandbox_tools: Whether the turn gets the family's sandbox tools
+        files_section: As `build_system_prompt` takes it
         browser_target: The browser that the turn's browser tools drive, if any
         files: List of file descriptors from the chat message (optional)
         user_memory_context: User memory context (optional)
@@ -407,6 +420,7 @@ def calculate_reserved_tokens(
         should_cite_documents=True,
         all_guidance_family=tool_family,
         all_guidance_sandbox=sandbox_tools,
+        files_section=files_section,
     )
 
     custom_agent_prompt = persona_system_prompt or ""
@@ -511,6 +525,51 @@ def _build_shared_user_information_section(company_context: str | None) -> str:
     return section
 
 
+def _user_detail_sections(ctx: UserMemoryContext) -> list[str]:
+    """Basic Info and Organization Profile: who the user is."""
+    sections: list[str] = []
+    has_basic_info = ctx.user_info.name or ctx.user_info.email or ctx.user_info.role
+    if has_basic_info:
+        role_line = (
+            USER_ROLE_PROMPT.format(user_role=ctx.user_info.role).strip()
+            if ctx.user_info.role
+            else ""
+        )
+        if role_line:
+            role_line = "\n" + role_line
+        full_name = ctx.user_info.full_name
+        full_name_line = (
+            "\n" + USER_FULL_NAME_PROMPT.format(user_full_name=full_name).strip()
+            if full_name and full_name != ctx.user_info.name
+            else ""
+        )
+        sections.append(
+            BASIC_INFORMATION_PROMPT.format(
+                user_name=ctx.user_info.name or "",
+                user_full_name=full_name_line,
+                user_email=ctx.user_info.email or "",
+                user_role=role_line,
+            )
+        )
+    if ctx.user_info.organization_profile:
+        formatted_profile = "\n".join(
+            f"- {label}: {value}"
+            for label, value in ctx.user_info.organization_profile.items()
+        )
+        sections.append(
+            ORGANIZATION_PROFILE_PROMPT.format(organization_profile=formatted_profile)
+        )
+    return sections
+
+
+def build_user_details_prompt(user_memory_context: UserMemoryContext | None) -> str:
+    """Who the user is, for a prompt whose base system prompt is empty:
+    instructions name the user's details in plain words ("the user's
+    department"). Preferences and memories stay with the base prompt."""
+    sections = _user_detail_sections(user_memory_context) if user_memory_context else []
+    return USER_DETAILS_HEADER + "\n".join(sections) if sections else ""
+
+
 def build_user_information_prompt(
     user_memory_context: UserMemoryContext | None, *, memory_read_name: str | None
 ) -> str:
@@ -521,42 +580,7 @@ def build_user_information_prompt(
     sections: list[str] = []
 
     if user_memory_context:
-        ctx = user_memory_context
-        has_basic_info = ctx.user_info.name or ctx.user_info.email or ctx.user_info.role
-
-        if has_basic_info:
-            role_line = (
-                USER_ROLE_PROMPT.format(user_role=ctx.user_info.role).strip()
-                if ctx.user_info.role
-                else ""
-            )
-            if role_line:
-                role_line = "\n" + role_line
-            full_name = ctx.user_info.full_name
-            full_name_line = (
-                "\n" + USER_FULL_NAME_PROMPT.format(user_full_name=full_name).strip()
-                if full_name and full_name != ctx.user_info.name
-                else ""
-            )
-            sections.append(
-                BASIC_INFORMATION_PROMPT.format(
-                    user_name=ctx.user_info.name or "",
-                    user_full_name=full_name_line,
-                    user_email=ctx.user_info.email or "",
-                    user_role=role_line,
-                )
-            )
-
-        if ctx.user_info.organization_profile:
-            formatted_profile = "\n".join(
-                f"- {label}: {value}"
-                for label, value in ctx.user_info.organization_profile.items()
-            )
-            sections.append(
-                ORGANIZATION_PROFILE_PROMPT.format(
-                    organization_profile=formatted_profile
-                )
-            )
+        sections += _user_detail_sections(user_memory_context)
 
     # Language sits before Preferences so an explicit preference wins over the hint.
     # Every prompt carries one line, so the model never infers whether a language was set.
@@ -603,6 +627,7 @@ def build_system_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
+    files_section: str | None = None,
     timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
@@ -618,7 +643,8 @@ def build_system_prompt(
     tool family names them, and with `all_guidance_sandbox` the family's
     environment section and sandbox tools' lines. `renders_diagrams`: the
     turn's client renders Mermaid code blocks (the estimate counts that
-    guidance too).
+    guidance too). `files_section` says why the turn has no sandbox to create
+    files in; None when it has one.
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -654,7 +680,8 @@ def build_system_prompt(
     # description. The search guidance covers every search tool, so it has no
     # heading and opens the tools section, followed by URL reading after a web
     # search, the sandbox tools' lines and the code mode section. The
-    # environment section, the only text that names one chat, ends the prompt.
+    # environment section, the only text that names one chat, ends the prompt;
+    # in a turn without a sandbox, the files section takes its place.
     leading: list[str] = []
     # The sandbox tools' names as the prompt calls them: the file tools, in
     # the tool order, and the command tool; and the chat's working directory.
@@ -726,11 +753,13 @@ def build_system_prompt(
 
     if leading:
         system_prompt += TOOL_SECTION_HEADER + "\n".join(leading)
-    if workdir is not None:
-        system_prompt = (
-            f"{system_prompt.rstrip()}\n\n"
-            f"{ENVIRONMENT_SECTION.format(workdir=workdir)}\n"
-        )
+    last_section = (
+        files_section
+        if workdir is None
+        else ENVIRONMENT_SECTION.format(workdir=workdir)
+    )
+    if last_section is not None:
+        system_prompt = f"{system_prompt.rstrip()}\n\n{last_section}\n"
     return system_prompt
 
 
@@ -878,17 +907,18 @@ def _cacheable(message: Message) -> Message:
 def prepare_prompt(
     messages: Sequence[Message],
     *,
-    system_prompt: Message | None,
-    custom_agent_prompt: Message | None,
+    system_prompt: SystemMessage | None,
+    custom_agent_prompt: SystemMessage | None,
     reminder_message: Message | None,
     context_files: ExtractedContextFiles | None,
     token_counter: Callable[[str], int],
     search_passage_cache: SearchPassageCache,
-    user_info_prompt: Message | None = None,
+    user_info_prompt: SystemMessage | None = None,
     context: StepContext | None = None,
     session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
+    subagent_type_instructions: str | None = None,
     all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
     llm_config: LLMConfig | None = None,
     available_tool_names: set[str] | None = None,
@@ -898,6 +928,10 @@ def prepare_prompt(
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
     deduplicated once.
+
+    System messages hold instructions and lead the prompt; files and
+    conversation go in user messages after them. Some chat templates, such as
+    Qwen's on vLLM, refuse a system message that is not first.
 
     `context` is the step's chat context (chat/context_snapshot.py): the
     skills catalog and the deferred namespaces of its base snapshot follow
@@ -972,11 +1006,13 @@ def prepare_prompt(
             )
             if text
         )
+    # General to specific, because a later instruction takes priority.
+    if agent_instructions is not None:
+        result.append(SystemMessage(content=agent_instructions))
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
-    if agent_instructions is not None:
-        # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
-        result.append(SystemMessage(content=agent_instructions))
+    if subagent_type_instructions is not None:
+        result.append(SystemMessage(content=subagent_type_instructions))
     if session_files_message is not None:
         # After the instructions, so a new file leaves their cache prefix intact.
         result.append(session_files_message.model_copy())

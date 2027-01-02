@@ -16,8 +16,9 @@
   few turns. Inside a project, the project instructions also apply. When the two
   conflict, the agent instructions win.
 - **Subagent role.** Child chat agents add fixed delegation instructions after the shared
-  system, user, and custom instructions, before files and history. The block contains
-  no agent identity or task text, preserving the reusable prompt prefix.
+  system and user instructions, before the custom instructions, files and history. The
+  block contains no agent identity or task text. A typed subagent's own prompt comes
+  after the custom instructions, so that they do not override its job.
 - **Personal context.** The assistant knows the user's name, email, role,
   directory profile, preferred language, preferences and memories. An agent
   author can write `{{user.<key>}}` in an agent prompt, and each user sees their
@@ -32,7 +33,7 @@
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
   usable input, older history is summarized before the model call. Subagents
-  do the same. The user does not see the summary.
+  do the same. The user sees a "Context compacted" divider, not the summary.
 - **Admins** can override the built-in system prompt on the default assistant.
   A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
   override. An agent can replace the base prompt fully.
@@ -90,13 +91,16 @@ compaction candidate. The list on each model call:
 [user information]          SYSTEM message: per-user block, MEMORY.md of the snapshot    stable while warm
 [skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
 [deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
-[custom agent prompt]       USER message, fixed before conversation history               stable
+[agent role]                SYSTEM message: subagent role, or how a root uses its agents  stable
+[custom agent prompt]       SYSTEM message under "# Custom Instructions"                  stable
+[subagent type]             SYSTEM message: a typed subagent's own prompt                 stable
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
-[conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
+[conversation summary]      USER message, when a compaction checkpoint applies            stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
   [tool images]             in each tool result, or a USER message after a step's last tool result (route)
   [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
+  [other agent label]       USER message: <agent> with the name of another agent, right before an answer that it wrote
   [context change]          USER <system-reminder> before the first assistant message told of another chat context snapshot
 [context change]            the same, for the current step, when its chat context changed
 [request-only context]      USER reminder, supplied only for the current request
@@ -110,7 +114,7 @@ compaction candidate. The list on each model call:
 messages into one unless the cache adapter's
 `caches_leading_system_messages_separately` is true (only the Anthropic
 adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
-message with a 400.
+message with a 400 ([[#instructions-lead-as-system]]).
 
 The notices and reminders change between steps, so they stay after the stable
 prefix. Claude models that bind thinking to the conversation (Fable and Mythos
@@ -128,8 +132,9 @@ Caller markers in the prefix and suffix count toward the four-breakpoint limit.
 The adapter preserves them and uses remaining slots for the tail, head, then context.
 User-message continuation keeps message markers on separate content blocks so
 merging preserves the prefix and suffix cache boundaries.
-The OpenAI adapter flags every user
-message of the cacheable prefix. On supported OpenAI and Azure API requests
+The OpenAI adapter flags the system message and every user
+message of the cacheable prefix. The system marker lets a new chat read the tools and
+instructions that another chat cached. On supported OpenAI and Azure API requests
 (`llm/prompt_cache/providers/openai.py:uses_explicit_cache_breakpoints`), the LLM
 wrapper turns each flag and every tool result into an explicit breakpoint. Later steps
 and turns repeat these markers, so they read the entries earlier requests wrote.
@@ -197,8 +202,8 @@ a cached prompt prefix can be reused:
 The chat files message gives the chat session ID and lists the files the
 agent can use, with the ID that `GET /chat/file/{file_id}` accepts: the
 chat's attachments, the project's files and the agent's
-(`chat/files.py:list_session_files`). It is a user message, because some
-chat templates refuse a system message after the custom agent prompt. Above
+(`chat/files.py:list_session_files`). It is a user message, because it is
+data and not an instruction. Above
 `SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
 it gives only their count, and the turn gets the `list_files` tool
 (`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
@@ -234,6 +239,13 @@ and compacted history drops it with the summarized prefix. No cut falls just
 before one (`agents/compaction.py:history_boundaries`), so a kept message
 keeps its skills. Message text never mentions a skill; an agent message
 mentions none.
+The `<agent>` label (`OTHER_AGENT_ANSWER_LABEL`) is `is_input_context` of the
+question before it and `labels_next` of the answer after it
+(`agents/compaction.py:history_boundaries`), so no cut falls between the
+question and the label or between the label and its answer. It depends on the turn's agent, so a switch of
+agent misses the prompt cache. A usage-only incognito chat gets no labels:
+its temporary history (`chat/history_store.py:RedisChatHistoryStore`) keeps
+the stored messages. A full-history incognito chat is labeled like any chat.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
@@ -257,7 +269,11 @@ turn gets rich answers, see the note above, and in token estimates), adds the sh
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
-only text that names one chat. Each built-in tool's
+only text that names one chat. In a turn without a sandbox, a `# Files` section
+takes its place: it tells the model that it cannot create files, and whether an
+admin must make sandboxes available or the user must use a regular chat
+(`chat/process_message.py` chooses it as `ChatTurnSetup.files_section`, from
+`sandbox_tools_available` and the turn). Each built-in tool's
 own guidance is in its description (`prompts/tool_prompts.py`, for example
 `POSTGRES_QUERY_DESCRIPTION`), so it reaches code mode stubs too. Stubs clip a
 description at 2,000 characters
@@ -281,7 +297,9 @@ provider ([[llm-providers#none-tool-choice-keeps-tools]]).
 
 **Custom agent prompt.** `chat/prompt_utils.py:combine_chat_instructions` labels
 project and agent instructions when both exist, and tells the model to follow
-the agent on a conflict. The default assistant gives no agent instructions. If
+the agent on a conflict. `build_chat_prompt` puts them in a system message under
+`prompts/chat_prompts.py:CUSTOM_INSTRUCTIONS`, whose heading separates them from
+the user's memory in the message before. The default assistant gives no agent instructions. If
 `persona.replace_base_system_prompt` is set, the persona's own prompt is the
 system message, and the custom agent prompt holds only project instructions. If
 the default base prompt is empty, the custom agent prompt becomes the system
@@ -318,11 +336,15 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 ([[agent-runtime]]).
 
 **Compaction.** The runtime summarizes or truncates older history before a model
-call ([[agent-runtime]]). The summary reaches the model as a "Conversation
-summary" system message after the head, and the history after its cutoff
-follows. The summary request is the cacheable prefix of the assembled request
+call ([[agent-runtime]]). The summary reaches the model as a user message in
+`<conversation_summary>` tags after the head
+(`prompts/chat_prompts.py:CONVERSATION_SUMMARY`), and the history after
+its cutoff follows. The summary request is the cacheable prefix of the assembled request
 with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
-last user message. A provider with prompt caching reads the cached prefix, and
+last user message, in the `prompts/chat_prompts.py:CONVERSATION_SUMMARY_REQUEST`
+tags. `CUSTOM_INSTRUCTIONS` exempts a message in those tags. Without that, an agent
+that refuses other topics can refuse the summary, and the refusal replaces the
+history. A provider with prompt caching reads the cached prefix, and
 the model sees the conversation as it saw it. Request-only context, file notices
 and the reminder are in the uncached tail, so they stay out of the summary. When
 that request does not apply or gives no usable summary,
@@ -344,7 +366,9 @@ Regeneration validates the cutoff against the selected history. `chat/COMPRESSIO
 An idle chat on a model with a known cache lifetime can also get a summary
 shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
 turn that ends sends a delayed Celery task when compaction costs no more than
-half the cache write it saves. Shortly before the entry expires, the task
+half of what it saves on the next turn's first request. That saving counts the
+cache write and, when the compacted request falls below a long-context price
+tier, the tier premium on the full request. Shortly before the entry expires, the task
 rebuilds the next turn's first request without a new message
 (`Agent.step_request`) and saves the summary on the latest response. It passes
 `batch_fallback=False`, so it never summarizes uncached transcript batches.
@@ -407,10 +431,17 @@ request again with those markers, and the rest of the run does the same.
    the guidance once citing applies (saved history has citations, a citeable tool
    ran, or the turn has project files), because the task prompt is in the reminder.
    `all_guidance_family` adds the guidance only for the token estimate.
-3. `agent-prompt-separate-message` **The custom agent prompt is a separate user
-   message.** With a base prompt, it stays in the fixed preamble before history.
-   With no base prompt or base-prompt replacement, it becomes the system message.
-   Do not move it ahead of each new question.
+3. `instructions-lead-as-system` **System messages hold instructions and lead the
+   prompt; files and conversation are user messages after them.** The custom agent
+   prompt is a system message in the fixed preamble. A compaction summary is a user
+   message, because it holds text from users and tools that must not get system
+   authority. The system messages go from general to specific, because models give a
+   later instruction priority: agent role, custom agent prompt, then the prompt of a
+   typed subagent. A named agent (`mention:<id>`) gets its spawn line there without the
+   typed subagent's sentence that the parent reads the answer: the user reads it, so the
+   format rules for the user apply. A system message after a user message makes every request fail on a
+   chat template that allows only a leading one, such as Qwen's on vLLM. Do not
+   move the custom agent prompt ahead of each new question.
 4. `reserve-before-extract` **Reserve before you extract.**
    `chat/prompt_utils.py:calculate_reserved_tokens` runs before
    `chat/files.py:extract_context_files` in
@@ -453,11 +484,15 @@ request again with those markers, and the rest of the run does the same.
    (`backend/scripts/prompt_visualizer/preview.py`) call it. Check both after
    you change the signature or order.
 9. `replace-base-drops-user-block` **Replacing the base prompt drops the
-   per-user block.** With `replace_base_system_prompt`, or with an empty default
-   prompt, `build_chat_prompt` builds no user-information message, so memories
-   and preferences do not reach the model. `prompt_utils.prompt_has_user_info`
-   is that gate; `ChatFeature` also uses it to leave MEMORY.md out of the
-   chat context snapshot.
+   per-user block.** With `replace_base_system_prompt`, the author's prompt is
+   the whole prompt: no user-information message (its `{{user.<key>}}`
+   placeholders name the details it wants). With an empty default prompt,
+   `build_chat_prompt` sends `build_user_details_prompt` (name, email, role and
+   directory profile) as the user-information message. Memories and
+   preferences reach the model in neither case.
+   `prompt_utils.prompt_has_user_info` is that gate;
+   `ChatFeature` also uses it to leave MEMORY.md out of the chat context
+   snapshot.
 10. `prompt-change-needs-eval` **Prompt wording and position change behaviour a
     lot.** Moving one sentence in the system prompt changed
     instruction-following from about 30% to about 90% (`chat/README.md`,
@@ -511,7 +546,9 @@ request again with those markers, and the rest of the run does the same.
 - **Agent instructions and project files form a fixed preamble.** The earlier
   design moved these blocks toward each new question to improve attention.
   That rewrote the prompt prefix on every user turn. The current design keeps
-  the separate user-message role and uses trailing reminders for focused guidance.
+  them fixed and uses trailing reminders for focused guidance. The agent instructions
+  were a user message until December 2026; they are now a system message
+  ([[#instructions-lead-as-system]]).
   Evaluate long-history instruction following when changing this tradeoff.
 - **History retains evidence until compaction.** Automatic tool-result removal
   changed cached prefixes and removed evidence needed for follow-up questions.
@@ -541,10 +578,8 @@ request again with those markers, and the rest of the run does the same.
 
 ## Known issues
 
-- **`COMPRESSION_TRIGGER_RATIO` is a false lead.** `configs/chat_configs.py`
-  still reads it, but nothing uses it. The trigger is a constant in
-  `agents/compaction.py`. `LOG_ONYX_MODEL_INTERACTIONS` in
-  `configs/app_configs.py` is also read but unused, and logs nothing.
+- **`LOG_ONYX_MODEL_INTERACTIONS` does nothing.** `configs/app_configs.py`
+  still reads it, but nothing uses it, and it logs nothing.
 - **A context-limit failure looks like an unknown error.** The user sees a
   retryable "unexpected error" when the fixed parts do not fit
   ([[#fixed-parts-must-fit]]).
@@ -602,8 +637,7 @@ request again with those markers, and the rest of the run does the same.
   `backend/tests/external_dependency_unit/answer/test_chat_compaction.py`: it
   patches `get_llm_for_persona` with a scripted model, sends a long turn, then
   lowers the model's `max_input_tokens` so the next turn compacts. A `SUMMARY`
-  row appears in `chat_message` with its parent on the response. Setting
-  `COMPRESSION_TRIGGER_RATIO` does nothing.
+  row appears in `chat_message` with its parent on the response.
 
 ---
 

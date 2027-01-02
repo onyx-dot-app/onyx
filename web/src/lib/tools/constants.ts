@@ -1,8 +1,3 @@
-import type { IconProps } from "@opal/types";
-import { SvgGlobe, SvgImage, SvgLink, SvgSearch } from "@opal/icons";
-
-export const OPEN_URL_TOOL_NAME = "open_url";
-
 export const SEARCH_TOOL_ID = "SearchTool";
 export const IMAGE_GENERATION_TOOL_ID = "ImageGenerationTool";
 export const WEB_SEARCH_TOOL_ID = "WebSearchTool";
@@ -10,16 +5,6 @@ export const OPEN_URL_TOOL_ID = "OpenURLTool";
 export const FILE_READER_TOOL_ID = "FileReaderTool";
 export const KNOWLEDGE_GRAPH_TOOL_ID = "KnowledgeGraphTool";
 export const MEMORY_TOOL_ID = "MemoryTool";
-
-export const SYSTEM_TOOL_ICONS: Record<
-  string,
-  React.FunctionComponent<IconProps>
-> = {
-  [SEARCH_TOOL_ID]: SvgSearch,
-  [WEB_SEARCH_TOOL_ID]: SvgGlobe,
-  [IMAGE_GENERATION_TOOL_ID]: SvgImage,
-  [OPEN_URL_TOOL_ID]: SvgLink,
-};
 
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 

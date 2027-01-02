@@ -10,6 +10,7 @@ from uuid import UUID
 
 from onyx.agents.compaction import is_input_context
 from onyx.agents.models import CompactionCheckpoint
+from onyx.chat.agent_mentions import with_mention_answers
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.incognito_context import (
     input_group,
@@ -89,7 +90,7 @@ class PostgresChatHistoryStore(ChatHistoryStore):
             message_id=self.message_id,
             chat_session_id=self.chat_session_id,
             expected_persist_content=True,
-            response=response,
+            response=with_mention_answers(response, response_id=self.message_id),
         )
 
 

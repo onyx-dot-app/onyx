@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "الاتصال بـ Onyx",
-      "request": "هل تسمح لـ {clientName} بالبحث في Onyx؟",
+      "request": "هل تسمح للتطبيق غير الموثّق {clientName} بالبحث في Onyx؟",
+      "unverifiedTitle": "لم تتحقق Onyx من هذا التطبيق",
+      "unverifiedDescription": "اسمح به فقط إذا بدأت هذا الاتصال بنفسك.",
+      "sendsAccessTo": "يرسل الوصول إلى: {host}",
+      "nameFromApp": "اختار التطبيق هذا الاسم لنفسه.",
+      "nameFromHost": "يأتي اسم التطبيق من {host}.",
       "account": "تم تسجيل الدخول باسم {email}",
       "workspace": "مساحة العمل: {workspaceName}",
-      "appAddress": "عنوان التطبيق: {origin}",
       "access": "قراءة نتائج البحث من المستندات التي يمكنك الوصول إليها. استخدام البحث على الويب وفتح صفحات الويب. قراءة سجل محادثاتك. تشغيل مهاراتك في محادثات جديدة.",
       "allow": "السماح بالوصول",
       "deny": "رفض",
@@ -120,6 +124,7 @@
       "empty": "لا توجد تطبيقات متصلة.",
       "loading": "جارٍ تحميل التطبيقات المتصلة...",
       "expires": "تنتهي الصلاحية في {date}",
+      "sendsAccessTo": "يرسل الوصول إلى: {host}",
       "disconnect": "قطع الاتصال",
       "disconnectAriaLabel": "قطع الاتصال بـ {clientName}",
       "pending": "جارٍ قطع الاتصال...",
@@ -170,54 +175,17 @@
     "settings": {
       "label": "الإعدادات"
     },
+    "sharedPages": {
+      "label": "المخرجات التفاعلية المشتركة"
+    },
     "signOut": {
       "label": "تسجيل الخروج"
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "إعداد المصادقة لـ {serverName}",
-        "label": "إعداد المصادقة"
-      },
-      "deleteButton": {
-        "ariaLabel": "حذف الخادم {serverName}",
-        "tooltip": "حذف الخادم"
-      },
-      "disconnectButton": {
-        "ariaLabel": "قطع الاتصال بالخادم {serverName}",
-        "tooltip": "قطع الاتصال بالخادم"
-      },
-      "fetchingTools": {
-        "label": "جارٍ جلب الأدوات..."
-      },
-      "manageButton": {
-        "ariaLabel": "إدارة الخادم {serverName}",
-        "tooltip": "إدارة الخادم"
-      },
-      "reconnectButton": {
-        "ariaLabel": "إعادة الاتصال بـ {serverName}",
-        "label": "إعادة الاتصال"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "عرض أدوات {serverName}",
-        "label": "{count, plural, one {عرض أداة واحدة} other {عرض # أدوات}}"
-      }
-    },
-    "actionCard": {
-      "card": {
-        "ariaLabel": "بطاقة الإجراء {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "إضافة موصّلات"
-      },
-      "configure": {
-        "tooltip": "تكوين"
-      },
-      "configureConnectors": {
-        "label": "تكوين الموصّلات"
       },
       "disable": {
         "label": "تعطيل"
@@ -236,33 +204,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(غير متصل)"
-      },
-      "notAuthenticated": {
-        "label": "(غير مُصادَق)"
-      },
       "renameButton": {
-        "ariaLabel": "إعادة تسمية {title}",
         "tooltip": "إعادة تسمية"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "جارٍ تحميل بطاقة الإجراء"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "هل أنت متأكد من رغبتك في المتابعة؟",
         "description": "ستتوقف جميع الأدوات المتصلة بـ {name} عن العمل. يمكنك إعادة الاتصال بهذا الخادم لاحقًا عند الحاجة."
       },
       "cancelButton": {
         "label": "إلغاء"
       },
       "confirmButton": {
-        "label": "قطع الاتصال",
-        "pendingLabel": "جارٍ قطع الاتصال..."
+        "label": "قطع الاتصال"
       },
       "deleteButton": {
         "label": "قطع الاتصال والحذف"
@@ -283,14 +237,6 @@
       "deny": {
         "label": "محظور",
         "description": "محظور: لا ينفذ Onyx الإجراء أبدًا."
-      }
-    },
-    "switchList": {
-      "back": {
-        "ariaLabel": "رجوع"
-      },
-      "toggle": {
-        "ariaLabel": "تبديل {name}"
       }
     },
     "toolItem": {
@@ -336,34 +282,16 @@
       "disableAllSources": {
         "label": "تعطيل جميع المصادر"
       },
-      "disableAllTools": {
-        "label": "تعطيل جميع الأدوات"
-      },
       "enableAllSources": {
         "label": "تمكين جميع المصادر"
       },
-      "enableAllTools": {
-        "label": "تمكين جميع الأدوات"
-      },
       "manageActions": {
         "tooltip": "إدارة الإجراءات"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "البحث في أدوات {server}"
-      },
-      "moreActions": {
-        "label": "المزيد من الإجراءات"
-      },
-      "reauthenticate": {
-        "label": "إعادة المصادقة"
       },
       "search": {
         "placeholder": "البحث في الإجراءات..."
       },
       "selectionSaveFailed": "تعذر حفظ اختيار الأدوات لهذه المحادثة.",
-      "serverFallback": {
-        "label": "الخادم"
-      },
       "sourceFilters": {
         "searchPlaceholder": "البحث في عوامل التصفية"
       },
@@ -389,30 +317,12 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "طي"
-      },
       "search": {
-        "ariaLabel": "البحث في الأدوات",
         "placeholder": "البحث في الأدوات…"
       }
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "جارٍ الاتصال بالخادم",
-      "detectingAuthentication": "جارٍ اكتشاف المصادقة",
-      "stageWaiting": "في الانتظار",
-      "progress": "تقدم الإعداد",
-      "serverStep": "الخادم",
-      "connectionStep": "الاتصال",
-      "detectedTransport": "النقل: {transport}",
-      "authenticationUndetected": "اختر طريقة المصادقة في الصفحة التالية.",
-      "details": "التفاصيل",
-      "serverDetails": "تفاصيل الخادم",
-      "authentication": "المصادقة",
-      "back": "رجوع"
     }
   },
   "admin": {
@@ -653,6 +563,9 @@
         "youtrack": {
           "description": "متتبع المشكلات وإدارة المشاريع"
         },
+        "dealcloud": {
+          "description": "الصفقات والشركات وجهات الاتصال"
+        },
         "canvas": {
           "description": "الدورات والصفحات والإعلانات"
         },
@@ -683,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "إجمالي المستخدمين الفريدين"
-      },
-      "unknownError": {
-        "message": "حدث خطأ غير معروف"
       }
     },
     "agents": {
@@ -697,52 +607,11 @@
           "ariaLabel": "توسيع القسم"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "هل أنت متأكد من رغبتك في حذف <emphasis>{name}</emphasis>؟ لا يمكن التراجع عن هذا الإجراء."
-        },
-        "header": {
-          "title": "حذف الوكيل"
-        },
-        "submitButton": {
-          "label": "حذف"
-        }
-      },
       "emptyState": {
         "description": "لا يوجد وكلاء مطابقون للبحث الحالي.",
-        "title": "لم يتم العثور على وكلاء"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "يظهر الوكلاء المميزون في أعلى قائمة استكشاف الوكلاء ويُثبّتون تلقائيًا في الشريط الجانبي للمستخدمين الجدد الذين لديهم صلاحية وصول. استخدم هذا لإبراز الوكلاء الموصى بهم في مؤسستك."
-        },
-        "addHeader": {
-          "title": "تمييز {name}"
-        },
-        "featureButton": {
-          "label": "تمييز"
-        },
-        "removeBody": {
-          "description": "سيؤدي هذا إلى إزالة {name} من قسم المميزين أعلى قائمة استكشاف الوكلاء. لن يراه المستخدمون الجدد مثبتًا في شريطهم الجانبي، لكن التثبيتات الحالية لن تتأثر."
-        },
-        "removeHeader": {
-          "title": "إزالة {name} من المميزين"
-        },
-        "unfeatureButton": {
-          "label": "إلغاء التمييز"
-        }
-      },
-      "header": {
-        "description": "خصص سلوك الذكاء الاصطناعي ومعرفته باستخدام الوكلاء. أدر الوكلاء في مؤسستك.",
-        "title": "الوكلاء"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "هذا لا يغيّر من يمكنه الوصول إلى هذا الوكيل."
-        }
-      },
-      "newAgentButton": {
-        "label": "وكيل جديد"
+        "title": "لم يتم العثور على وكلاء",
+        "filterDescription": "لا يوجد وكلاء يطابقون عوامل التصفية هذه. جرّب عامل تصفية أو بحثًا مختلفًا.",
+        "noAgents": "أنشئ وكيلًا لإضافته إلى مؤسستك."
       },
       "reorderError": {
         "message": "فشل تحديث ترتيب الوكلاء"
@@ -754,86 +623,50 @@
         "editAgentButton": {
           "label": "تعديل الوكيل"
         },
-        "genericError": {
-          "message": "حدث خطأ"
-        },
-        "listItem": {
-          "title": "إدراج الوكيل"
-        },
-        "menuButton": {
-          "ariaLabel": "إجراءات الوكيل"
-        },
-        "relistAgentButton": {
-          "label": "إعادة إدراج الوكيل"
-        },
-        "removeFeaturedButton": {
-          "label": "إزالة التمييز"
-        },
-        "setFeaturedButton": {
-          "label": "تعيين كمميز"
-        },
         "shareItem": {
           "title": "مشاركة"
-        },
-        "statsItem": {
-          "title": "الإحصاءات"
-        },
-        "unlistItem": {
-          "title": "إلغاء إدراج الوكيل"
-        },
-        "updateSuccess": {
-          "message": "تم تحديث {name} بنجاح."
         }
       },
       "search": {
         "placeholder": "البحث في الوكلاء..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "مميز"
-          },
-          "private": {
-            "label": "خاص"
-          },
-          "public": {
-            "label": "المؤسسة"
-          },
-          "shared": {
-            "label": "مُشارك"
-          },
-          "unlisted": {
-            "label": "غير مدرج"
-          }
-        },
-        "accessColumn": {
-          "header": "الوصول"
-        },
-        "createdBy": {
-          "system": {
-            "label": "النظام"
-          }
-        },
         "createdByColumn": {
           "header": "أنشأه"
         },
-        "descriptionColumn": {
-          "header": "الوصف"
-        },
         "nameColumn": {
           "header": "الاسم"
+        },
+        "selectReason": {
+          "noEditAccess": "يمكنك تحديد الوكلاء الذين يمكنك مشاركتهم أو حذفهم فقط."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "لا يظهر الوكلاء غير المدرجين في قائمة استكشاف الوكلاء، لكنهم يظلون متاحين عبر الرابط المباشر وللمستخدمين الذين استخدموهم أو ثبّتوهم سابقًا."
-        },
-        "header": {
-          "title": "إلغاء إدراج *{name}*"
-        },
-        "submitButton": {
-          "label": "إلغاء الإدراج"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {تم تحديث وكيل واحد} other {تم تحديث # وكيل}}",
+        "failed": "تعذر تحديث الوكلاء. حاول مرة أخرى.",
+        "partialFailure": "{count, plural, one {تعذر تحديث وكيل واحد} other {تعذر تحديث # وكيل}}",
+        "deleted": "{count, plural, one {تم حذف وكيل واحد} other {تم حذف # وكيل}}",
+        "deleteFailure": "{count, plural, one {تعذر حذف وكيل واحد} other {تعذر حذف # وكيل}}",
+        "deleteTitle": "{count, plural, one {حذف وكيل واحد؟} other {حذف # وكيل؟}}",
+        "deleteDescription": "{count, plural, one {يؤدي هذا إلى إزالة الوكيل المحدد لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يؤدي هذا إلى إزالة جميع الوكلاء المحددين البالغ عددهم # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
+        "deleteOneTitle": "حذف {name}؟",
+        "deleteOneDescription": "يؤدي هذا إلى إزالة الوكيل لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
+        "shareTitle": "{count, plural, one {تحديث الوصول لوكيل واحد} other {تحديث الوصول لـ # وكيل}}",
+        "shareDescription": "طبّق هذه التغييرات على كل وكيل محدد. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
+        "availabilityDescription": "اختر كيف يحصل الأعضاء على الوكلاء المحددين. ينطبق هذا عندما يمكن لكل من في المؤسسة الوصول إلى الوكيل.",
+        "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل وكيل محدد. يحصل الأشخاص والمجموعات المدرجون على الإذن المختار. ويحتفظ الآخرون بوصولهم الحالي.",
+        "apply": "{count, plural, one {تطبيق على وكيل واحد} other {تطبيق على # وكيل}}"
+      },
+      "ownerFilter": {
+        "label": "التصفية حسب المالك",
+        "all": "كل المالكين",
+        "groups": "المجموعات",
+        "people": "الأشخاص",
+        "none": "بلا مالك"
+      },
+      "accessFilter": {
+        "label": "التصفية حسب الوصول",
+        "all": "كل أنواع الوصول"
       }
     },
     "analytics": {
@@ -875,32 +708,13 @@
         },
         "title": "الملاحظات"
       },
-      "page": {
-        "description": "افهم كيف تستخدم مساحة عملك {appName} عبر الاستعلامات والملاحظات والوكلاء."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "اختر نهاية الفترة"
-          },
-          "pickStart": {
-            "label": "اختر بداية الفترة"
-          }
-        },
-        "description": "صدّر الاستخدام لكل مستخدم كملف ZIP يحتوي على ملفات CSV. تُنشأ التقارير في الخلفية وتبقى متاحة هنا.",
         "empty": {
           "description": "لا توجد تقارير بعد. اختر فترة وأنشئ تقريرك الأول."
         },
         "generateButton": {
           "label": "إنشاء تقرير",
-          "pendingLabel": "جارٍ الإنشاء…"
-        },
-        "listError": {
-          "title": "فشل تحميل تقارير الاستخدام."
-        },
-        "pendingRow": {
-          "slowDescription": "لا يزال العمل جاريًا. يمكنك مغادرة هذه الصفحة، وسيظهر التقرير هنا.",
-          "title": "جارٍ تجهيز التقرير…"
+          "pendingTooltip": "يجري إنشاء تقرير. انتظر حتى يصبح جاهزًا."
         },
         "period": {
           "allTime": {
@@ -930,17 +744,47 @@
           },
           "systemRequestor": {
             "label": "النظام"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "حذف التقرير",
+            "ariaLabel": "حذف تقرير {label}"
+          },
+          "arrivedStatus": "تقريرك جاهز."
         },
-        "title": "تقارير الاستخدام",
         "toasts": {
-          "ready": "تقرير الاستخدام جاهز.",
           "startFailed": "فشل بدء إنشاء التقرير: {message}",
-          "unknownError": "خطأ غير معروف"
+          "unknownError": "خطأ غير معروف",
+          "renameFailed": "تعذرت إعادة تسمية التقرير.",
+          "deleteFailed": "تعذر حذف التقرير.",
+          "cancelFailed": "تعذّر إلغاء التقرير."
         },
         "failedRow": {
           "title": "فشل إنشاء التقرير",
           "description": "طُلب في {time}. أنشئ تقريرًا جديدًا للمحاولة مرة أخرى."
+        },
+        "search": {
+          "item": "التقارير"
+        },
+        "delete": {
+          "confirm": {
+            "title": "حذف التقرير",
+            "description": "سيتم حذف {name} وملف ZIP الخاص به. لا يمكن التراجع عن هذا الإجراء.",
+            "submit": "حذف",
+            "submitting": "جارٍ الحذف…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "اختر نهاية الفترة"
+          },
+          "pickStart": {
+            "label": "اختر بداية الفترة"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "إلغاء إنشاء التقرير"
+          }
         }
       },
       "slackChannelChart": {
@@ -1005,17 +849,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "تعديل الخطة"
-        },
         "annual": {
           "label": "سنوي"
         },
-        "annualBadge": {
-          "label": "وفّر 20%"
-        },
         "billingCycle": {
-          "description": "بعد فترتك التجريبية المجانية لمدة شهر",
           "title": "دورة الفوترة"
         },
         "continueToPayment": {
@@ -1030,21 +867,15 @@
         "monthly": {
           "label": "شهري"
         },
-        "perSeatMonth": {
-          "label": "لكل مقعد/شهر"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "تجديد خطة Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {مطلوب مقعد واحد كحد أدنى لمستخدميك وحسابات Slack الحالية.} other {مطلوب # مقاعد كحد أدنى لمستخدميك وحسابات Slack الحالية.}}",
           "title": "المقاعد"
         },
-        "trialBilling": {
-          "text": "ستتم فوترتك في <value>{date}</value> بعد انتهاء فترتك التجريبية المجانية لمدة شهر."
+        "cancel": {
+          "label": "إلغاء"
         }
       },
       "downgrade": {
@@ -1063,7 +894,7 @@
             "loading": "جارٍ الرجوع..."
           },
           "deleted": {
-            "text": "**محذوف:** مجموعات المستخدمين ومفاتيح API لحسابات الخدمة وحدود معدل الرموز والخطافات؛"
+            "text": "**محذوف:** مجموعات المستخدمين ومشاركات المخرجات التفاعلية مع مجموعات المستخدمين ومفاتيح API لحسابات الخدمة وحدود معدل الرموز والخطافات؛"
           },
           "description": "يزيل ترخيصك وكل الميزات المدفوعة.",
           "disabled": {
@@ -1107,6 +938,9 @@
         },
         "viewPlans": {
           "title": "عرض الخطط"
+        },
+        "renewPlan": {
+          "title": "تجديد الخطة"
         }
       },
       "info": {
@@ -1221,24 +1055,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "الحصول على خطة Business"
-          },
-          "description": "لكل مقعد/شهر بفوترة سنوية\nأو 25$ لكل مقعد بفوترة شهرية",
-          "features": {
-            "apiKeys": "مفاتيح API لحسابات الخدمة",
-            "documentPermissions": "وراثة أذونات المستندات",
-            "encryption": "تشفير الأسرار",
-            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
-            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
-            "selfHosting": "الاستضافة الذاتية (اختياري)",
-            "theming": "سمات مخصصة"
-          },
-          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "بطاقة خطة {plan}"
         },
@@ -1258,13 +1074,17 @@
             "scim": "SCIM / مزامنة المجموعات",
             "support": "اتفاقيات مستوى خدمة ودعم ذو أولوية",
             "usageLimits": "حدود استخدام قابلة للتهيئة",
-            "whiteLabeling": "علامة بيضاء كاملة"
+            "whiteLabeling": "علامة بيضاء كاملة",
+            "apiKeys": "مفاتيح API لحسابات الخدمة",
+            "documentPermissions": "وراثة أذونات المستندات",
+            "encryption": "تشفير الأسرار",
+            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
+            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
+            "selfHosting": "الاستضافة الذاتية (اختياري)",
+            "theming": "سمات مخصصة"
           },
-          "featuresPrefix": "كل ما في خطة Business، بالإضافة إلى:",
+          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "مضمّن في خطتك"
         }
       },
       "seats": {
@@ -1311,9 +1131,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "خطة Business"
-        },
         "connectToStripe": {
           "label": "الاتصال بـ Stripe"
         },
@@ -1341,6 +1158,9 @@
         "syncing": {
           "label": "جارٍ المزامنة..."
         },
+        "trial": {
+          "subtitle": "فترة تجريبية مجانية"
+        },
         "trialDays": {
           "subtitle": "تنتهي الفترة التجريبية خلال {days} أيام. الدفع مطلوب في {date}"
         },
@@ -1350,23 +1170,22 @@
         "trialTomorrow": {
           "subtitle": "تنتهي الفترة التجريبية غدًا. الدفع مطلوب في {date}"
         },
-        "upgradeNow": {
-          "label": "الترقية الآن"
-        },
-        "upgrading": {
-          "label": "جارٍ الترقية..."
-        },
         "validUntil": {
           "subtitle": "صالح حتى {date}"
         },
         "viewPlanDetails": {
           "label": "عرض تفاصيل الخطة"
+        },
+        "renewPlan": {
+          "label": "تجديد الخطة"
+        },
+        "trialEnds": {
+          "subtitle": "تنتهي الفترة التجريبية في {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "فشل إنهاء الفترة التجريبية",
         "licenseSyncFailed": "فشلت مزامنة الترخيص",
-        "paymentMethodRequired": "أضف طريقة دفع أولًا، ثم حاول الترقية مرة أخرى.",
+        "portalFailed": "تعذّر فتح بوابة الفوترة",
         "syncLicenseFailed": "فشلت مزامنة الترخيص"
       }
     },
@@ -1425,7 +1244,7 @@
         "title": "اللغة الافتراضية"
       },
       "disableDefaultChat": {
-        "description": "يزيل هذا المحادثة الافتراضية. سيبدأ المستخدمون دائمًا في وكيل، وستُنشأ المحادثات الجديدة في آخر وكيل نشط لديهم. عيّن [وكلاء مميزين](/admin/agents) لمساعدة المستخدمين الجدد على البدء.",
+        "description": "يزيل هذا المحادثة الافتراضية. سيبدأ المستخدمون دائمًا في وكيل، وستُنشأ المحادثات الجديدة في آخر وكيل نشط لديهم. اضبط [الوكلاء](/admin/agents) على مفعّل افتراضيًا لمساعدة المستخدمين الجدد على البدء.",
         "title": "البدء دائمًا بوكيل"
       },
       "fileLimits": {
@@ -1454,12 +1273,8 @@
         "description": "إعدادات المحادثة وقيمها الافتراضية على مستوى المؤسسة. يمكن للمستخدمين تجاوز بعضها في إعداداتهم الشخصية."
       },
       "mcpServer": {
-        "authTooltip": "صادق على خادم MCP هذا قبل تفعيل أدواته.",
         "expandButton": {
           "label": "توسيع"
-        },
-        "foldButton": {
-          "label": "طي"
         },
         "search": {
           "placeholder": "البحث في الأدوات..."
@@ -1491,7 +1306,8 @@
             "citationNote": "تُضمَّن فقط عند استخدام أدوات البحث.",
             "currentDatetime": "`{token}` - التاريخ الحالي واليوم من الأسبوع بتنسيق مقروء.",
             "intro": "يمكنك استخدام العناصر النائبة التالية في مطالبتك:",
-            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين."
+            "reminderTag": "`{token}` - تعليمات حول كيفية تفسير تذكيرات النظام في رسائل المستخدمين.",
+            "diagramGuidance": "`{token}` - أن تطبيق الويب يعرض كتل تعليمات Mermaid البرمجية كمخططات. فارغ في Slack والتطبيقات الأخرى."
           },
           "restoreTooltip": "استعادة الافتراضي",
           "saveButton": {
@@ -1525,7 +1341,6 @@
         "memoryDreamingModelUpdateFailed": "تعذر تحديث نموذج الذاكرة"
       },
       "tools": {
-        "description": "الأدوات والقدرات المتاحة للمحادثة. لا ينطبق هذا على الوكلاء.",
         "pluginsNote": "أدِر خوادم MCP وتطبيقات OpenAPI من [التكاملات]({url}).",
         "imageGeneration": {
           "description": "توليد الصور ومعالجتها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
@@ -1558,15 +1373,130 @@
         "title": "الذاكرة",
         "description": "يتيح للوكيل تذكّر معلومات عن كل مستخدم عبر المحادثات. مرة كل يوم، ينظّم ذاكرة كل مستخدم أجرى محادثة: يضيف المعلومات الناقصة ويدمج المكررات ويحذف الملاحظات القديمة. يمكن للمستخدمين رؤية ذاكرتهم في إعداداتهم."
       },
+      "hostedPages": {
+        "title": "المخرجات التفاعلية",
+        "description": "اسمح للمستخدمين بنشر ملف HTML من محادثة كمخرج تفاعلي له رابطه الخاص. يشغّل المخرج نصوصه البرمجية. لا يستطيع فتحه إلا مالكه والأشخاص الذين يشاركه معهم.",
+        "retention": {
+          "title": "مدة الاحتفاظ بالمخرجات التفاعلية غير المستخدمة",
+          "description": "يحذف Onyx المخرج التفاعلي المنشور مع ملفه عندما لا يفتحه أحد طوال هذه المدة. يتلقى المالك إشعارًا قبل ذلك بأسبوع.",
+          "days": "{days, plural, zero {# يوم} one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}"
+        },
+        "dataRequests": {
+          "title": "طلبات البيانات",
+          "description": "اسمح للمخرج التفاعلي المنشور بقراءة البيانات عبر تكاملات مالكه، لكل من يستطيع فتح المخرج. أثناء إيقاف هذا الخيار، تستمر المخرجات التفاعلية وبياناتها المحفوظة في العمل، ولا يعمل أي طلب بيانات."
+        },
+        "manage": {
+          "title": "كل المخرجات التفاعلية",
+          "description": "اعرض كل المخرجات التفاعلية المنشورة في مساحة العمل ومع من تمت مشاركتها. أزل مشاركة أو احذف مخرجًا تفاعليًا."
+        }
+      },
       "memoryDreamingModel": {
         "description": "ينظّم ذاكرة كل مستخدم مرة كل يوم. استخدم نموذجًا صغيرًا، مثل Claude Haiku أو GPT-6 Luna. يكلّف النموذج المتقدم من 40 إلى 80 ضعفًا.",
         "title": "نموذج الذاكرة"
       }
     },
+    "hostedPages": {
+      "page": {
+        "description": "كل المخرجات التفاعلية المنشورة في مساحة العمل. لا يستطيع المسؤول فتح مخرج تفاعلي لمستخدم آخر.",
+        "error": {
+          "description": "تعذّر تحميل المخرجات التفاعلية."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "ابحث عن المخرجات التفاعلية أو المالكين..."
+        },
+        "empty": {
+          "description": "لا توجد مخرجات تفاعلية بعد. يظهر المخرج التفاعلي هنا بعد أن ينشر مستخدم ملف HTML من محادثة."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "المخرج التفاعلي"
+          },
+          "owner": {
+            "header": "المالك"
+          },
+          "sharedWith": {
+            "header": "تمت المشاركة مع"
+          },
+          "reads": {
+            "header": "يقرأ من"
+          },
+          "published": {
+            "header": "آخر نشر"
+          },
+          "lastOpened": {
+            "header": "آخر فتح"
+          }
+        },
+        "neverOpened": "أبدًا",
+        "notShared": "غير مشترك",
+        "readsNothing": "لا شيء",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "مشاركات {name}",
+            "title": "إزالة صلاحية الوصول"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "تسليم المخرج التفاعلي",
+          "label": "تسليم {name}"
+        },
+        "deleteButton": {
+          "tooltip": "حذف المخرج التفاعلي",
+          "label": "حذف {name}"
+        },
+        "noMatch": {
+          "title": "لم يُعثر على مخرجات تفاعلية",
+          "description": "لا يوجد مخرج تفاعلي أو مالك يطابق بحثك."
+        }
+      },
+      "deleteModal": {
+        "title": "حذف المخرج التفاعلي",
+        "description": "هل تريد حذف <strong>{name}</strong> الخاص بـ <strong>{owner}</strong>؟ يُحذف الملف مع كل إصداراته، ولا يستطيع المالك استعادته.",
+        "submit": {
+          "label": "حذف"
+        }
+      },
+      "handOverModal": {
+        "title": "تسليم المخرج التفاعلي",
+        "description": "سلّم <strong>{name}</strong> الخاص بـ <strong>{owner}</strong> إلى مالك جديد. يفقد المالك الحالي المخرج التفاعلي. ينتقل المخرج إلى المالك الجديد مع رابطه وإصداراته ومشاركاته وبياناته المحفوظة. تتوقف طلبات بياناته إلى أن يشغّلها المالك الجديد. تتوقف مؤقتًا أتمتات المالك الحالي لهذا المخرج.",
+        "newOwner": {
+          "label": "المالك الجديد",
+          "placeholder": "اختر مستخدمًا",
+          "currentOwner": "المالك الحالي",
+          "loadError": "تعذّر تحميل المستخدمين."
+        },
+        "submit": {
+          "label": "تسليم"
+        }
+      },
+      "removeShareModal": {
+        "title": "إزالة المشاركة",
+        "description": {
+          "user": "هل تريد إيقاف مشاركة <strong>{name}</strong> الخاص بـ <strong>{owner}</strong> مع <strong>{sharedWith}</strong>؟ يستطيع المالك مشاركة المخرج التفاعلي مرة أخرى.",
+          "group": "هل تريد إيقاف مشاركة <strong>{name}</strong> الخاص بـ <strong>{owner}</strong> مع المجموعة <strong>{sharedWith}</strong>؟ يستطيع المالك مشاركة المخرج التفاعلي مرة أخرى."
+        },
+        "submit": {
+          "label": "إزالة"
+        }
+      },
+      "toasts": {
+        "deleted": "تم حذف {name}.",
+        "deleteFailed": "تعذّر حذف المخرج التفاعلي.",
+        "shareRemoved": "تمت إزالة المشاركة.",
+        "shareRemovedDetail": "لم يعد {name} مشتركًا مع {sharedWith}.",
+        "shareRemoveFailed": "تعذّرت إزالة المشاركة.",
+        "handedOver": "تم تسليم {name} إلى {owner}.",
+        "handOverFailed": "تعذّر تسليم المخرج التفاعلي."
+      }
+    },
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# يوم} other {# أيام}}",
           "hours": "{count, plural, one {# ساعة} other {# ساعات}}",
           "minutes": "{count, plural, one {# دقيقة} other {# دقائق}}"
         }
@@ -1582,10 +1512,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "خطأ: {detail}",
-        "successToast": "تم بنجاح!",
         "updateButton": {
-          "ariaLabel": "تحديث بيانات الاعتماد",
           "label": "تحديث"
         }
       },
@@ -1596,11 +1523,6 @@
       "deletionError": {
         "description": "حدث هذا الخطأ أثناء محاولة حذف الموصل. يمكنك إعادة محاولة الحذف بالنقر على زر \"حذف\".",
         "title": "خطأ في الحذف"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "راجع <link>مستنداتنا</link> لمزيد من المعلومات حول إعداد هذا الموصّل."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1656,14 +1578,6 @@
         },
         "units": "{count, plural, one {ملف} other {ملفات}}"
       },
-      "fileUpload": {
-        "dropzone": {
-          "message": "اسحب وأفلت {multiple, select, true {ملفات} other {ملفًا}} هنا، أو انقر لتحديد {multiple, select, true {ملفات} other {ملف}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {الملفات المحددة} other {الملف المحدد}}"
-        }
-      },
       "groupRestriction": {
         "empty": {
           "description": "يتطلب التقييد مجموعة. أوقف التقييد للإبقاء على الوصول المتزامن من المصدر.",
@@ -1702,8 +1616,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "لا يمكن إعادة الفهرسة أثناء وجود فهرسة قيد التنفيذ",
-            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة",
-            "paused": "استأنف الموصل قبل إعادة الفهرسة"
+            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة"
           }
         },
         "toggleStatus": {
@@ -1782,91 +1695,6 @@
           "postProcessing": {
             "label": "المعالجة اللاحقة"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "تحميل الدفعة"
-          },
-          "batchTotal": {
-            "label": "إجمالي الدفعة"
-          },
-          "batchUnaccounted": {
-            "label": "غير محسوب"
-          },
-          "checkpointLoad": {
-            "label": "تحميل نقطة التحقق"
-          },
-          "chunking": {
-            "label": "التقسيم"
-          },
-          "connectorFetch": {
-            "label": "جلب الموصل"
-          },
-          "connectorValidation": {
-            "label": "التحقق من الموصل"
-          },
-          "contextualRag": {
-            "label": "RAG السياقي"
-          },
-          "coordLockAcquireWait": {
-            "label": "انتظار قفل التنسيق"
-          },
-          "coordinationUpdate": {
-            "label": "تحديث التنسيق"
-          },
-          "docBatchEnqueue": {
-            "label": "إدراج دفعة المستندات في الطابور"
-          },
-          "docBatchStore": {
-            "label": "تخزين دفعة المستندات"
-          },
-          "docDbPrepare": {
-            "label": "تجهيز قاعدة بيانات المستندات"
-          },
-          "docLockAcquireWait": {
-            "label": "انتظار قفل المستند"
-          },
-          "docprocessingSetup": {
-            "label": "إعداد معالجة المستندات"
-          },
-          "embedding": {
-            "label": "التضمين"
-          },
-          "enrichmentPrep": {
-            "label": "تجهيز الإثراء"
-          },
-          "finalization": {
-            "label": "الإنهاء"
-          },
-          "gcCollect": {
-            "label": "جمع القمامة"
-          },
-          "hierarchyUpsert": {
-            "label": "تحديث التسلسل الهرمي"
-          },
-          "imageProcessing": {
-            "label": "معالجة الصور"
-          },
-          "permissionValidation": {
-            "label": "التحقق من الأذونات"
-          },
-          "postIndexDbUpdate": {
-            "label": "تحديث قاعدة البيانات بعد الفهرسة"
-          },
-          "queueWait": {
-            "label": "انتظار الطابور"
-          },
-          "vectorDbWrite": {
-            "label": "الكتابة في قاعدة المتجهات"
-          },
-          "embeddingRateLimitWait": {
-            "label": "انتظار حد معدل التضمين",
-            "description": "الوقت الذي انتظرته طلبات التضمين بسبب حد المعدل المحدد في إعدادات الفهرس. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "انتظار تقييد المزوّد",
-            "description": "الوقت الذي انتظرته طلبات التضمين بعد أن قيّدها مزوّد التضمين. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          }
         }
       },
       "statusCard": {
@@ -1891,8 +1719,6 @@
         },
         "hold": {
           "checks_running": "جارٍ تشغيل فحوصات ما قبل الفهرسة",
-          "checks_failed_to_run": "متوقف: تعذر تشغيل الفحوصات",
-          "required_checks_failed": "متوقف: فشلت فحوصات مطلوبة",
           "start": "بدء الفهرسة",
           "released": "بدأت الفهرسة",
           "releaseFailed": "تعذر بدء الفهرسة",
@@ -1904,9 +1730,18 @@
           "last": "آخر مزامنة {when}",
           "never": "لم تتم المزامنة بعد",
           "neverTooltip": "لن تكون المستندات المفهرسة قابلة للبحث حتى تتم مزامنة أذوناتها.",
-          "waitingForFirstIndex": "في انتظار الفهرسة الأولى",
+          "waitingForFirstIndex": "بعد الفهرسة الأولى",
           "docsLabel": "مستندات بأذونات متزامنة",
-          "groupsLabel": "عضويات المجموعات"
+          "groupsLabel": "عضويات المجموعات",
+          "syncingDocs": "مزامنة المستندات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "lastSyncFailed": "فشلت آخر مزامنة",
+          "lastSyncCanceled": "تم إلغاء آخر مزامنة",
+          "syncQueued": "المزامنة في الانتظار",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "actions": {
           "showActivities": "إظهار الأنشطة",
@@ -2093,9 +1928,7 @@
           "indexed": "مفهرس",
           "synced": "متزامن",
           "removed": "تمت إزالتها",
-          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}",
-          "memberships": "عضويات",
-          "checks": "فحوصات تم تشغيلها"
+          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {مستند واحد جديد على الفهرس في هذا التشغيل} other {# مستندات جديدة على الفهرس في هذا التشغيل}}",
@@ -2138,7 +1971,6 @@
           "pastRuns": "{count, plural, one {عملية تشغيل سابقة واحدة} other {# عمليات تشغيل سابقة}}",
           "description": "تتم جدولة عمليات التشغيل في الخلفية وقد يستغرق ظهورها بعض الوقت."
         },
-        "units": "{count, plural, one {تشغيل} other {عمليات تشغيل}}",
         "errorModal": {
           "indexing": "خطأ في تشغيل الفهرسة",
           "doc_permission_sync": "خطأ في مزامنة أذونات المستندات",
@@ -2314,8 +2146,7 @@
         },
         "trace": {
           "header": "تتبع المكدس • معرّف التشغيل: {id}",
-          "copy": "نسخ تتبع المكدس",
-          "runId": "معرّف التشغيل: {id}"
+          "copy": "نسخ تتبع المكدس"
         },
         "actions": {
           "resolve": "حل",
@@ -2430,12 +2261,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "إنشاء جديد"
-        },
-        "credentialModal": {
-          "title": "إنشاء بيانات اعتماد {source}"
-        },
         "credentialsLoadFailed": {
           "description": "لا يمكن إعداد بيانات الاعتماد الآن. أعد تحميل الصفحة أو حاول لاحقًا.",
           "title": "تعذّر تحميل بيانات الاعتماد"
@@ -2465,14 +2290,8 @@
         "newAccountButton": {
           "label": "حساب {source} جديد"
         },
-        "oauthRedirectFailed": {
-          "message": "تعذّر تحويلك لتسجيل الدخول عبر {source}. يرجى المحاولة مرة أخرى."
-        },
         "oauthStartFailed": {
           "toast": "تعذّر بدء OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "فشل جلب عنوان URL الخاص بـ OAuth"
         },
         "retryButton": {
           "label": "إعادة المحاولة"
@@ -2982,6 +2801,19 @@
             "projects": {
               "label": "المشاريع",
               "description": "الأسماء المختصرة للمشاريع المراد فهرستها (مثل ABC). اتركه فارغًا لفهرسة كل المشاريع التي يمكن للرمز قراءتها."
+            }
+          }
+        },
+        "dealcloud": {
+          "description": "تهيئة موصل DealCloud",
+          "fields": {
+            "base_url": {
+              "label": "عنوان URL لموقع DealCloud",
+              "description": "عنوان موقع DealCloud الخاص بك، مثل https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "الكائنات",
+              "description": "أسماء API للكائنات المراد فهرستها (مثل Company و Deal). اتركه فارغًا لفهرسة كل الكائنات التي يمكن لمستخدم API قراءتها، ما عدا Attachment."
             }
           }
         },
@@ -3698,6 +3530,10 @@
             "grant_end_users": {
               "label": "منح المستخدمين النهائيين حق الوصول",
               "description": "عند مزامنة الأذونات، يمنح أيضًا المستخدمين النهائيين (مقدمي الطلبات والمضافين في النسخة والأعضاء في المؤسسات التي تشارك التذاكر) حق الوصول إلى تذاكرهم التي لا تحتوي على ملاحظات داخلية. يتطلب ذلك قراءة تعليقات كل تذكرة من هذه التذاكر في كل مزامنة، مما يبطئ المزامنة كثيرًا في الحسابات الكبيرة. عند إيقافه، يصل إلى التذاكر الوكلاء والمسؤولون فقط."
+            },
+            "permission_email_domains": {
+              "label": "نطاقات البريد الإلكتروني للأذونات",
+              "description": "عند مزامنة الأذونات، يُمنح الوصول فقط لمستخدمي Zendesk الذين ينتمي بريدهم الإلكتروني إلى أحد هذه النطاقات، مثل `acme.com`. استخدم هذا الخيار عندما يضم حساب Zendesk عددًا من المستخدمين (مثل العملاء) أكبر بكثير من الأشخاص الذين يستخدمون Onyx. اتركه فارغًا لمنح الوصول لجميع المستخدمين."
             }
           }
         },
@@ -4111,8 +3947,7 @@
         },
         "model": {
           "description": "طبّق تجاوزًا للتكلفة على هذا النموذج المحدد.",
-          "label": "النموذج",
-          "placeholder": "اختر نموذجًا"
+          "label": "النموذج"
         },
         "outputRate": {
           "label": "سعر الإخراج"
@@ -4153,14 +3988,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "تم الإنشاء في <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "تم الإنشاء في <i>{date}</i> بواسطة <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "استخدم البريد الإلكتروني للحساب الذي يملك رمز API."
@@ -4221,6 +4048,7 @@
         "secretAccessKey": "مفتاح الوصول السري إلى {source}",
         "accountId": "معرّف حساب {source}",
         "apiToken": "رمز API",
+        "apiKey": "مفتاح API لـ {source}",
         "clientId": "معرّف عميل {source}",
         "clientSecret": "سر عميل {source}",
         "clientToken": "رمز عميل {source}",
@@ -4280,6 +4108,7 @@
         "jiraUserEmail": "مطلوب لـ Jira Cloud.",
         "lumappsServiceUser": "المستخدم الذي تتم الفهرسة نيابةً عنه.",
         "youtrackToken": "رمز دائم لمستخدم YouTrack يمكنه قراءة كل المشاريع المراد فهرستها. أنشئه في ملفك الشخصي في YouTrack ضمن أمان الحساب.",
+        "dealcloudApiKey": "مفتاح API لمستخدم DealCloud يمكنه قراءة كل الكائنات المراد فهرستها. فعّله وانسخه من ملف المستخدم الشخصي في DealCloud ضمن API Key. تحتاج مجموعة المستخدم إلى صلاحية API.",
         "azureDatalakeAccountKey": "في مدخل Azure، افتح حساب التخزين، ثم الأمان + الشبكات، ثم مفاتيح الوصول.",
         "smbDomain": "اختياري. اسم NetBIOS أو اسم DNS لنطاق Active Directory. اتركه فارغًا لحساب محلي على خادم الملفات.",
         "smbKerberosRealm": "اسم DNS لنطاق Active Directory بأحرف كبيرة، مثل CORP.EXAMPLE.COM.",
@@ -4677,9 +4506,6 @@
       "feedback": {
         "loadError": {
           "message": "خطأ في تحميل المستندات - {detail}"
-        },
-        "loading": {
-          "label": "جارٍ التحميل"
         },
         "mostDisliked": {
           "title": "المستندات الأكثر رفضًا"
@@ -6044,7 +5870,6 @@
         "modelNameRequired": "اسم النموذج مطلوب",
         "reducedDimensionTooLarge": "يجب أن يكون أصغر من بُعد النموذج",
         "serviceAccountJsonInvalid": "يجب أن يكون ملف JSON صالحًا لحساب خدمة Google",
-        "serviceAccountJsonRequired": "JSON حساب الخدمة مطلوب",
         "targetUrlRequired": "عنوان URL الهدف مطلوب",
         "urlInvalid": "يجب أن يكون عنوان URL صالحًا",
         "googleProjectRequired": "معرّف مشروع GCP مطلوب"
@@ -6153,16 +5978,15 @@
         },
         "statusFilter": {
           "label": "الحالة",
-          "all": "كل الحالات",
-          "running": "قيد التنفيذ"
+          "all": "كل الحالات"
         },
         "counts": {
           "indexed": "{count, plural, one {موصل واحد مفهرس} other {# موصلات مفهرسة}}",
-          "running": "{indexing, plural, other {# قيد الفهرسة}}، {syncing, plural, other {# قيد المزامنة}}",
           "failed": "{count, plural, one {موصل واحد فشل} other {# موصلات فشلت}}",
           "paused": "{count, plural, one {موصل واحد متوقف مؤقتًا} other {# موصلات متوقفة مؤقتًا}}",
           "scheduled": "{count, plural, one {موصل واحد مجدول} other {# موصلات مجدولة}}",
-          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}"
+          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}",
+          "indexing": "{count, plural, one {جارٍ فهرسة موصل واحد} other {جارٍ فهرسة # موصلات}}"
         },
         "access": {
           "public": "عام لمؤسستك",
@@ -6174,7 +5998,28 @@
         "detail": {
           "queued": "الترتيب {position, selectordinal, other {#}} في قائمة الانتظار",
           "lastIndexed": "آخر فهرسة {when}",
-          "neverIndexed": "لم تتم الفهرسة بعد"
+          "neverIndexed": "لم تتم الفهرسة بعد",
+          "deleting": "جاري حذف الموصل",
+          "checkCredentials": "تحقق من بيانات الاعتماد",
+          "checksFailedHeld": "فشلت الفحوصات · معلق",
+          "checksRunning": "جاري تشغيل الفحوصات",
+          "repeatedFailures": "أخطاء متكررة",
+          "initialIndexFailed": "فشلت الفهرسة الأولية",
+          "lastIndexCanceled": "تم إلغاء آخر فهرسة",
+          "lastRefreshFailed": "فشل آخر تحديث",
+          "lastRefreshCanceled": "تم إلغاء آخر تحديث",
+          "nextRefreshQueued": "التحديث التالي #{position}",
+          "retrying": "إعادة المحاولة",
+          "retryingRate": "إعادة المحاولة · {rate} مستند/د",
+          "backfilling": "جاري الاستكمال",
+          "backfillingRate": "استكمال · {rate} مستند/د",
+          "syncingPermissions": "مزامنة الأذونات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "permissionSyncFailed": "فشلت مزامنة الأذونات",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "docs": {
           "label": "مستندات",
@@ -6225,7 +6070,6 @@
         "title": "نموذج الدردشة"
       },
       "deleteModal": {
-        "defaultProviderWarning": "لا يمكن حذف الموفر الافتراضي. اختر موفرًا آخر كافتراضي قبل حذف هذا.",
         "description": "ستُزال جميع نماذج LLM من الموفر **{provider}** ولن تتاح للمحادثات المستقبلية. سيُحتفظ بسجل المحادثات.",
         "lastProviderNote": "اربط موفرًا آخر لمواصلة استخدام المحادثات.",
         "submit": {
@@ -6674,8 +6518,6 @@
         "toasts": {
           "providerEnableFailed": "فشل تفعيل الموفر: {message}",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
-          "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
-          "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
           "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
         },
         "validation": {
@@ -7003,30 +6845,41 @@
           "label": "غير منسوب"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "كل النماذج"
-        },
-        "allProviders": {
-          "label": "كل المزوّدين"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · استخدام النظام هو نشاط نماذج اللغة الكبيرة الذي يشغّله {appName} في الخلفية بدلًا من تشغيله لمستخدم محدد. تشمل الأمثلة تلخيص الصور ومعالجة RAG السياقية.",
-        "emptyDescription": "استخدام النظام هو نشاط نماذج اللغة الكبيرة الذي يشغّله {appName} في الخلفية بدلًا من تشغيله لمستخدم محدد. تشمل الأمثلة تلخيص الصور ومعالجة RAG السياقية.",
-        "error": {
-          "title": "تعذر تحميل استخدام النظام لهذه الفترة."
-        },
-        "title": "استخدام النظام"
+        "description": "نشاط نماذج اللغة الكبيرة الذي يشغّله {appName} في الخلفية. تشمل الأمثلة تلخيص الصور ومعالجة RAG السياقية.",
+        "title": "النظام"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "أعلى إنفاق في يوم واحد",
+          "label": "اليوم الأكثر استخدامًا"
+        },
+        "cacheReads": {
+          "detail": "الرموز المقروءة من ذاكرة التخزين المؤقت",
+          "label": "قراءات ذاكرة التخزين المؤقت"
+        },
+        "cacheWrites": {
+          "detail": "الرموز المكتوبة في ذاكرة التخزين المؤقت",
+          "label": "كتابات ذاكرة التخزين المؤقت"
+        },
         "spend": {
+          "detail": "نشاط LLM في الخلفية",
           "label": "إنفاق النظام"
         },
         "tokens": {
-          "label": "إجمالي الرموز"
+          "detail": "الإدخال (بما في ذلك قراءات ذاكرة التخزين المؤقت) والإخراج",
+          "label": "رموز النظام"
+        },
+        "topCategory": {
+          "detail": "أعلى إنفاق حسب الفئة",
+          "label": "الفئة الأعلى"
+        },
+        "topModel": {
+          "detail": "أعلى إنفاق حسب النموذج",
+          "label": "النموذج الأعلى"
         },
         "unattributed": {
+          "detail": "استخدام بلا ميزة مسجَّلة",
           "label": "إنفاق غير منسوب"
         }
       },
@@ -7034,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "الفئة"
-          },
-          "input": {
-            "header": "الإدخال"
-          },
-          "output": {
-            "header": "الإخراج"
-          },
-          "spend": {
-            "header": "الإنفاق"
-          },
-          "tokens": {
-            "header": "الرموز"
           }
-        },
-        "empty": {
-          "description": "لا يوجد استخدام للنظام يطابق عوامل التصفية الحالية."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · تُحسب التكاليف من استخدام النماذج المسجل.",
-        "emptyDescription": "الإنفاق واستخدام الرموز لكل مستخدم للفترة المحددة.",
-        "error": {
-          "title": "فشل تحميل الاستخدام لهذه الفترة."
-        },
-        "title": "نظرة عامة على الاستخدام"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} مستخدمين لديهم سجلات",
+          "detail": "المستخدمون الذين لديهم استخدام مسجَّل",
           "label": "المستخدمون النشطون"
         },
+        "busiestDay": {
+          "detail": "أعلى إنفاق في يوم واحد",
+          "label": "اليوم الأكثر استخدامًا"
+        },
+        "cacheReads": {
+          "detail": "الرموز المقروءة من ذاكرة التخزين المؤقت",
+          "label": "قراءات ذاكرة التخزين المؤقت"
+        },
+        "cacheWrites": {
+          "detail": "الرموز المكتوبة في ذاكرة التخزين المؤقت",
+          "label": "كتابات ذاكرة التخزين المؤقت"
+        },
+        "topModel": {
+          "detail": "أعلى إنفاق حسب النموذج",
+          "label": "النموذج الأعلى"
+        },
         "topSpender": {
-          "label": "الأعلى إنفاقًا",
-          "noSpend": "لم يُسجل إنفاق"
+          "detail": "أعلى إنفاق في هذه الفترة",
+          "label": "الأعلى إنفاقًا"
         },
         "totalTokens": {
           "detail": "الإدخال (بما في ذلك قراءات الذاكرة المؤقتة) والإخراج",
-          "label": "إجمالي الرموز"
+          "label": "رموز المستخدمين"
         },
         "workspaceSpend": {
           "detail": "عبر جميع المستخدمين المدرجين",
-          "label": "إنفاق مساحة العمل"
+          "label": "إنفاق المستخدمين"
         }
       },
       "users": {
-        "description": "الإنفاق مرتب من الأعلى أولًا. صفِّ القائمة ثم اختر مستخدمًا لعرض تفصيل كامل.",
-        "empty": {
-          "description": "لم يُسجل استخدام لهذه الفترة."
-        },
+        "description": "نشاط نماذج اللغة الكبيرة الذي يبدؤه المستخدمون. تشمل الأمثلة رسائل المحادثة وتشغيل الوكلاء.",
         "title": "المستخدمون"
       }
     },
@@ -7213,6 +7056,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "نسخ عنوان URL الأساسي لـ SCIM"
+          },
+          "description": "أدخل هذا العنوان في إعدادات SCIM لدى موفر الهوية.",
+          "title": "عنوان URL الأساسي لـ SCIM"
+        },
         "connected": {
           "label": "متصل"
         },
@@ -7346,7 +7196,8 @@
           "usageOnly": {
             "description": "لا يُخزَّن محتوى الرسائل. لا يزال استخدام الرموز يُتتبع، ولا تظهر هذه المحادثات في سجل الاستعلامات.",
             "label": "الاستخدام فقط"
-          }
+          },
+          "offTooltip": "المحادثات الخفية متوقفة، لذا لا تأثير لهذا الإعداد. شغّل المحادثات الخفية لتغييره."
         },
         "maskCredentials": {
           "description": "تنسيق عرض مفاتيح API وبيانات الاعتماد المحفوظة للمسؤولين.",
@@ -7421,16 +7272,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "أضف نطاقًا (مثل onyx.app)",
-          "subDescription": "لا يمكن للمستخدمين الجدد تسجيل حسابات جديدة إلا ببريد ضمن قائمة النطاقات هذه.",
-          "title": "نطاقات البريد الإلكتروني المسموح بها"
+          "subDescription": "لا يمكن التسجيل أو تسجيل الدخول بكلمة مرور إلا برسائل بريد إلكتروني ضمن هذه النطاقات. لكل مزوّد SSO قائمته الخاصة في إعداداته.",
+          "title": "نطاقات البريد الإلكتروني المسموح بها",
+          "invalid": "أدخل نطاق بريد إلكتروني صالحًا، مثل onyx.app",
+          "emptyWarning": "لا توجد نطاقات بعد، لذا يمكن لأي شخص التسجيل. أضف نطاقًا لتقييد التسجيل."
         },
         "anonymousUsers": {
           "description": "السماح لأي شخص ببدء محادثات **دون تسجيل الدخول**. لا يرون أي محادثات أخرى ولا يمكنهم إنشاء وكلاء أو تحديث الإعدادات.",
           "title": "السماح بالمستخدمين المجهولين"
         },
         "emailDomains": {
-          "description": "قصر تسجيلات المستخدمين الجدد على نطاقات بريد محددة.",
-          "title": "تقييد نطاقات البريد الإلكتروني"
+          "description": "قصر التسجيل وتسجيل الدخول بكلمة المرور على نطاقات بريد إلكتروني محددة.",
+          "title": "تقييد نطاقات البريد الإلكتروني",
+          "selfLockoutTooltip": "نطاق بريدك الإلكتروني ليس في القائمة. أضفه أولًا، وإلا سيمنعك هذا التقييد من الدخول."
         },
         "idpExpiry": {
           "description": "تسجيل خروج المستخدمين عند انتهاء جلسة موفر OAuth/OIDC الأصلي.",
@@ -7442,7 +7296,10 @@
         },
         "passwordLockdown": {
           "description": "الجميع يسجّلون الدخول ويسجّلون عبر SSO فقط. يتطلب موفر SSO واحدًا مفعّلًا على الأقل.",
-          "title": "تعطيل تسجيل الدخول والتسجيل بكلمة المرور"
+          "title": "تعطيل تسجيل الدخول والتسجيل بكلمة المرور",
+          "noProviderTooltip": "شغّل موفر SSO أولاً. بدونه لا يستطيع أحد تسجيل الدخول عند إيقاف تسجيل الدخول بكلمة المرور. انظر [موفرو SSO](/admin/sso-providers).",
+          "noAdminTooltip": "لا يوجد مسؤول يسجّل الدخول عبر SSO بعد. سجّل الدخول أولاً كمسؤول عبر [مزوّد SSO](/admin/sso-providers)، وإلا فلن يتمكن أي مسؤول من تسجيل الدخول عند إيقاف تسجيل الدخول بكلمة المرور.",
+          "selfLockoutTooltip": "أنت تسجّل الدخول بكلمة مرور. سجّل الدخول أولاً عبر [مزوّد SSO](/admin/sso-providers)، وإلا فإن إيقاف تسجيل الدخول بكلمة المرور سيمنعك من الدخول."
         },
         "renamedClaim": {
           "description": "يتيح للمستخدمين الذين أُعيدت تسمية بريدهم الإلكتروني تسجيل الدخول عبر موفر آخر إلى الحساب الذي يحمل بريدهم الحالي، عندما لا يبقى لهذا الحساب أي ارتباط بموفر. فعّل هذا الخيار فقط أثناء نقل المستخدمين من موفر SSO محذوف.",
@@ -7480,7 +7337,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "السماح لتهيئات موفري LLM المخصصين بتعيين متغيرات بيئة العملية مؤقتًا أثناء الاستدعاءات. عطّله لإلزام كل إعدادات الموفر بمكافئ من معاملات LiteLLM.",
-          "multiTenantDescription": "لا يمكن لتهيئات موفري LLM المخصصين أبدًا تعيين متغيرات بيئة العملية في عمليات النشر متعددة المستأجرين.",
           "title": "حقن متغيرات بيئة LLM"
         },
         "section": {
@@ -7539,11 +7395,14 @@
         "section": {
           "description": "متطلبات جميع كلمات المرور الجديدة. تنطبق على المصادقة الأساسية فقط.",
           "title": "سياسة كلمات المرور"
-        }
+        },
+        "offTooltip": "تسجيل الدخول بكلمة المرور متوقف، لذا لا تأثير لسياسة كلمات المرور. شغّل تسجيل الدخول بكلمة المرور لتغييرها.",
+        "pinnedOffTooltip": "تسجيل الدخول بكلمة المرور متوقف بواسطة متغير بيئة، لذا لا تأثير لسياسة كلمة المرور."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "فشل تحديث إعدادات الأمان",
-        "settingsUpdateFailed": "فشل تحديث الإعدادات"
+        "settingsUpdateFailed": "فشل تحديث الإعدادات",
+        "strandedCheckFailed": "تعذّر التحقق من المستخدمين الذين يتركهم هذا التغيير عالقين. حاول مرة أخرى."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7567,8 +7426,8 @@
             "description": "يتطلب تدفق التدقيق ترخيص Enterprise."
           },
           "logFormat": {
-            "title": "استخدم سجلات JSON",
-            "description": "تنسيق السجل هو {logFormat}. اضبط LOG_FORMAT=json حتى يتمكن ناقل السجلات من تحليل كل سجل."
+            "title": "السجلات ليست بتنسيق JSON",
+            "description": "تنسيق السجل هو `{logFormat}`. اضبط `LOG_FORMAT=json` حتى يتمكن ناقل السجلات من تحليل كل سجل."
           },
           "noEvents": "لا توجد أحداث بعد",
           "eventSummary": "{count, plural, one {حدث واحد} other {# أحداث}} خلال آخر 24 ساعة. آخر حدث {lastEvent}.",
@@ -7630,7 +7489,20 @@
         },
         "queryText": {
           "title": "تضمين نص الاستعلام",
-          "description": "يضيف ما كتبه المستخدم إلى أحداث الدردشة والبحث. يضيفه Onyx فقط عندما يكون سجل الاستعلامات عاديًا."
+          "description": "يضيف ما كتبه المستخدم إلى أحداث الدردشة والبحث. يضيفه Onyx فقط عندما يكون سجل الاستعلامات عاديًا.",
+          "offTooltip": "فئتا رسائل المحادثة وعمليات البحث متوقفتان، لذا لا يحمل أي حدث نص الاستعلام. شغّل إحداهما لتغيير هذا."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "إيقاف تسجيل الدخول بكلمة المرور",
+          "submit": {
+            "label": "إيقاف"
+          },
+          "stranded": {
+            "title": "{count, plural, one {مستخدم واحد يسجّل الدخول بكلمة مرور} other {# مستخدمين يسجّلون الدخول بكلمة مرور}}",
+            "description": "يمكن لكل منهم تسجيل الدخول عبر SSO بالبريد الإلكتروني نفسه. المستخدم الذي لا يعرفه مزوّد الهوية لن يتمكن من تسجيل الدخول حتى تعيد تشغيل تسجيل الدخول بكلمة المرور."
+          }
         }
       }
     },
@@ -7824,10 +7696,6 @@
         "deleteFailedWithDetail": "فشل حذف مفتاح API: {detail}",
         "regenerateFailed": "فشلت إعادة توليد مفتاح API.",
         "regenerateFailedWithDetail": "فشلت إعادة توليد مفتاح API: {detail}"
-      },
-      "trialNotice": {
-        "description": "الحسابات التجريبية لا تشمل الوصول عبر مفاتيح API. اشترِ اشتراكًا مدفوعًا لفتح هذه الميزة.",
-        "title": "قم بالترقية إلى خطة مدفوعة لإنشاء مفاتيح API."
       }
     },
     "shared": {
@@ -8063,6 +7931,10 @@
         "removedDocumentSets": {
           "toast": "أزلنا مجموعة مستندات أو أكثر من اختيارك لأنها لم تعد صالحة. يرجى المراجعة وتحديث التهيئة."
         },
+        "requireTagInThreads": {
+          "label": "اشتراط @OnyxBot في سلاسل الرسائل",
+          "tooltip": "إذا تم التفعيل، تحتاج الردود في سلسلة أجاب فيها OnyxBot إلى إشارة إليه. وإلا، يقرأ OnyxBot كل رد في سلاسله ويجيب على الردود الموجهة إليه. تحتاج الردود على الإجابات الخاصة دائمًا إلى إشارة."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "معطّل أثناء تفعيل \"الرد على المستخدم برسالة خاصة (مؤقتة)\"، فالردود المؤقتة تستهدف مستخدمًا واحدًا فقط."
@@ -8256,33 +8128,29 @@
         "button": {
           "label": "إضافة موفر"
         },
-        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Business أو Enterprise."
+        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "نسخ عنوان إعادة التوجيه"
       },
       "deleteProvider": {
-        "tooltip": "حذف"
+        "tooltip": "حذف",
+        "enabledTooltip": "أوقف هذا الموفر قبل حذفه."
       },
       "editProvider": {
         "tooltip": "تعديل"
       },
       "empty": {
-        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML.",
-        "title": "لا يوجد موفرو SSO بعد"
+        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML."
       },
       "loadError": {
-        "description": "تعذّر تحميل موفري SSO.",
-        "title": "فشل تحميل موفري SSO"
+        "description": "تعذّر تحميل موفري SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "حذف {name}",
-          "description": "يحتفظ المستخدمون الذين سجّلوا الدخول باستخدام {name} بحساباتهم. عند تسجيل الدخول التالي عبر موفر آخر بالبريد الإلكتروني نفسه، يُفتح الحساب نفسه. أضف الموفر البديل قبل حذف هذا الموفر.",
-          "countsError": "تعذّر تحميل من سجّل الدخول باستخدام هذا الموفر. أغلق النافذة وحاول مرة أخرى.",
-          "countsLoading": "جارٍ تحميل من سجّل الدخول باستخدام هذا الموفر…",
-          "linkedUsers": "{count, plural, =0 {لم يسجّل أي مستخدم الدخول باستخدام {name}.} one {سجّل مستخدم واحد الدخول باستخدام {name}.} other {سجّل # من المستخدمين الدخول باستخدام {name}.}}",
-          "renamedUsers": "{count, plural, one {أُعيدت تسمية مستخدم واحد منهم ويحتاج إلى نافذة المطالبة بالحسابات المعاد تسميتها في تعزيز الأمان لتسجيل الدخول عبر موفر آخر.} other {أُعيدت تسمية # منهم ويحتاجون إلى نافذة المطالبة بالحسابات المعاد تسميتها في تعزيز الأمان لتسجيل الدخول عبر موفر آخر.}}",
+          "title": "حذف *{name}*",
+          "description": "هل أنت متأكد من أنك تريد حذف هذا الموفر؟ لا يمكن التراجع عن هذا الإجراء.",
+          "renamedUsers": "{count, plural, one {أُعيدت تسمية مستخدم واحد منهم.} other {أُعيدت تسمية # منهم.}} للسماح للمستخدمين المعاد تسميتهم بتسجيل الدخول عبر موفر آخر، شغّل **المطالبة بالحسابات المعاد تسميتها بعد حذف موفر** في [الأمان والتحصين](/admin/security-and-hardening). أوقفه بعد أن ينتهوا.",
           "submit": {
             "label": "حذف"
           }
@@ -8314,9 +8182,6 @@
           },
           "title": "التحقق من النطاق",
           "verifiedDescription": "يسجّل هذا النطاق مستخدميه تلقائيًا.",
-          "verifiedToast": {
-            "message": "تم التحقق من {domain}"
-          },
           "verifyButton": {
             "label": "التحقق من النطاق",
             "unclaimedTooltip": "احفظ الموفر بهذا النطاق أولًا."
@@ -8325,9 +8190,6 @@
         "provider": {
           "cancelButton": {
             "label": "إلغاء"
-          },
-          "configField": {
-            "optionalTitle": "{label} (اختياري)"
           },
           "displayNameField": {
             "description": "التسمية الظاهرة على زر تسجيل الدخول.",
@@ -8338,24 +8200,27 @@
             "description": "لا يمكن تسجيل الدخول عبر هذا الموفر إلا لعناوين البريد ضمن هذه النطاقات.",
             "optionalDescription": "لا يمكن تسجيل الدخول عبر هذا الموفر إلا لعناوين البريد ضمن هذه النطاقات. موصى به، لكن يمكنك تركه فارغًا للسماح للجميع.",
             "placeholder": "أضف نطاقًا (مثل onyx.app)",
-            "recommendedTitle": "نطاقات البريد المسموح بها (موصى به)",
-            "title": "نطاقات البريد المسموح بها"
+            "title": "نطاقات البريد المسموح بها",
+            "recommendedSuffix": "(موصى به)",
+            "invalid": "أدخل نطاق بريد إلكتروني صالحًا، مثل onyx.app"
           },
           "header": {
             "createDescription": "أضف موفر SSO لتسجيل الدخول.",
             "createTitle": "إضافة موفر SSO",
             "editDescription": "حدّث كيفية تسجيل هذا الموفر دخول المستخدمين.",
-            "editTitle": "تعديل {name}"
+            "editTitle": "تعديل *{name}*"
           },
           "nameField": {
             "description": "معرّف فريد بأحرف صغيرة يُستخدم في رابط تسجيل الدخول. لا يمكن تغييره لاحقًا.",
             "title": "الاسم",
-            "placeholder": "sharika-a"
+            "placeholder": "sharika-a",
+            "lockedTooltip": "لا يمكنك تغيير اسم موفّر محفوظ."
           },
           "providerTypeField": {
             "description": "البروتوكول الذي يصادق به هذا الموفر.",
             "placeholder": "اختر نوع الموفر",
-            "title": "نوع الموفر"
+            "title": "نوع الموفر",
+            "lockedTooltip": "لا يمكنك تغيير نوع موفّر محفوظ."
           },
           "redirectField": {
             "acsLabel": "عنوان ACS (الرد)",
@@ -8365,11 +8230,9 @@
           },
           "submitButton": {
             "createLabel": "إنشاء",
-            "updateLabel": "تحديث"
-          },
-          "toasts": {
-            "created": "تم إنشاء موفر SSO",
-            "updated": "تم تحديث موفر SSO"
+            "updateLabel": "تحديث",
+            "noChangesTooltip": "لا توجد تغييرات للحفظ.",
+            "invalidTooltip": "املأ الحقول المطلوبة أولاً."
           },
           "validation": {
             "displayNameRequired": "اسم العرض مطلوب",
@@ -8379,24 +8242,38 @@
             "nameRequired": "الاسم مطلوب",
             "providerTypeRequired": "نوع الموفر مطلوب"
           }
+        },
+        "disableProvider": {
+          "title": "إيقاف *{name}*",
+          "submit": {
+            "label": "إيقاف"
+          },
+          "noneStranded": "لن يُترك أي مستخدم عالقاً. لدى كل مستخدم لهذا الموفر طريقة أخرى لتسجيل الدخول.",
+          "stranded": {
+            "title": "{count, plural, one {سيُترك مستخدم واحد عالقاً} two {سيُترك مستخدمان عالقَين} few {سيُترك # مستخدمين عالقين} many {سيُترك # مستخدماً عالقين} other {سيُترك # مستخدم عالقين}}",
+            "description": "هذا الموفر هو طريقتهم الوحيدة لتسجيل الدخول. لن يتمكنوا من تسجيل الدخول بعد الآن إلى أن تعيد تشغيله.",
+            "show": "إظهار المستخدمين",
+            "hide": "إخفاء المستخدمين"
+          }
         }
       },
       "page": {
         "description": "دع المستخدمين يسجّلون الدخول عبر موفر الهوية الخاص بك."
       },
       "toasts": {
-        "providerDeleted": "تم حذف {name}",
-        "unexpectedError": "حدث خطأ غير متوقع."
+        "unexpectedError": "حدث خطأ غير متوقع.",
+        "strandedCheckFailed": "تعذّر التحقق من المستخدمين الذين يتركهم هذا التغيير عالقين. حاول مرة أخرى.",
+        "popupBlocked": "حظر المتصفح نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول مرة أخرى."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "استخدام Google كموفّر هوية."
+          "description": "استخدام Google كموفّر هوية"
         },
         "oidc": {
-          "description": "ربط موفّر OpenID Connect عام."
+          "description": "ربط موفّر OpenID Connect عام"
         },
         "saml": {
-          "description": "ربط موفّر هوية SAML."
+          "description": "ربط موفّر هوية SAML"
         }
       },
       "configFields": {
@@ -8463,7 +8340,17 @@
           "description": "سمة SAML التي تحوي بريد المستخدم الإلكتروني. الافتراضي هو المفاتيح الشائعة.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "الموفّرين"
+      },
+      "lastSignInTooltip": "تسجيل الدخول بكلمة المرور متوقف، وهذا هو الموفّر المفعّل الوحيد. شغّل تسجيل الدخول بكلمة المرور في [الأمان والتحصين](/admin/security-and-hardening) أولاً.",
+      "testProvider": {
+        "tooltip": "اختبار تسجيل الدخول",
+        "disabledTooltip": "شغّل هذا الموفر لاختبار تسجيل الدخول به."
+      },
+      "adminLockoutTooltip": "لا يوجد مسؤول يسجّل الدخول عبر مزوّد مفعّل آخر أو بكلمة مرور. إيقاف هذا المزوّد سيمنع جميع المسؤولين من الدخول.",
+      "selfLockoutTooltip": "أنت تسجّل الدخول عبر هذا المزوّد وليست لديك طريقة أخرى لتسجيل الدخول. إيقافه سيمنعك من الدخول."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8637,8 +8524,6 @@
         "initialIndexing": "فهرسة أولية",
         "interrupted": "متقطعة",
         "invalid": "غير صالحة",
-        "invalidConnectorTooltip": "الموصل في حالة غير صالحة. يرجى تحديث بيانات الاعتماد أو إنشاء موصل جديد.",
-        "notStarted": "لم تبدأ",
         "paused": "موقوف مؤقتًا",
         "scheduled": "مجدولة",
         "synced": "تمت المزامنة",
@@ -8648,8 +8533,8 @@
         "checking": "جارٍ الفحص",
         "passed": "مكتمل",
         "failedToRun": "تعذر التشغيل",
-        "completedWithErrors": "اكتملت مع أخطاء",
-        "error": "خطأ"
+        "refreshing": "جاري التحديث",
+        "waiting": "في الانتظار"
       }
     },
     "systemInfo": {
@@ -8740,10 +8625,7 @@
         "label": "العنوان الفرعي لصفحة تسجيل الدخول"
       },
       "logo": {
-        "label": "شعار التطبيق",
-        "updateButton": {
-          "label": "تحديث"
-        }
+        "label": "شعار التطبيق"
       },
       "logoStyle": {
         "both": {
@@ -8972,7 +8854,7 @@
         }
       },
       "page": {
-        "description": "راقب إنفاق مساحة العمل وراجع الاستخدام حسب المستخدم."
+        "description": "راقب إنفاق مساحة العمل ونشاطها وتقارير الاستخدام."
       },
       "spendByUser": {
         "columns": {
@@ -8992,31 +8874,24 @@
             "header": "المستخدم"
           }
         },
-        "empty": {
-          "description": "لا استخدام مطابق للمرشحات الحالية."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "جميع التدفقات"
-          },
-          "allModels": {
-            "label": "جميع النماذج"
-          }
-        },
         "row": {
           "ariaLabel": "عرض تفاصيل الاستخدام لـ {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# مستخدم} other {# مستخدمين}}"
-        },
-        "search": {
-          "ariaLabel": "البحث في المستخدمين بالبريد الإلكتروني",
-          "placeholder": "البحث في المستخدمين بالبريد الإلكتروني…"
         }
       },
       "playgroundNote": {
         "title": "تدفع Onyx تكلفة نماذج الـ playground",
         "description": "يُظهر الإنفاق ما سيكلّفه استخدام فريقك على هذه النماذج. في نسخة Onyx الخاصة بك تضع ميزانيات لكل شخص ومجموعة."
+      },
+      "tabs": {
+        "usage": {
+          "title": "الاستخدام"
+        },
+        "analytics": {
+          "title": "التحليلات"
+        },
+        "reports": {
+          "title": "التقارير"
+        }
       }
     },
     "users": {
@@ -9451,6 +9326,10 @@
           "title": "اربط محرك بحث لإعداد البحث في الويب."
         },
         "description": "واجهة محرك البحث الخارجي المستخدمة لعناوين URL لنتائج البحث والمقتطفات والبيانات الوصفية.",
+        "googlePseShutdown": {
+          "description": "ستوقف Google واجهة API التي يستخدمها Google PSE. اربط محرك بحث آخر وعيّنه كافتراضي. يعرض Serper أيضًا نتائج Google.",
+          "title": "سيتوقف Google PSE عن العمل في 1 يناير 2027"
+        },
         "selectPrompt": {
           "title": "اختر محرك بحث لتفعيل البحث في الويب."
         },
@@ -9531,7 +9410,7 @@
           "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز."
         }
       },
-      "tierTooltip": "تتطلب بوابة LLM خطة Business أو Enterprise.",
+      "tierTooltip": "تتطلب بوابة LLM خطة Enterprise.",
       "scopeNote": {
         "title": "يقوم كل مستخدم بتكوين رمزه الخاص وتفاصيل الاتصال ضمن الإعدادات → وصول الجهات الخارجية → بوابة LLM."
       },
@@ -9591,9 +9470,7 @@
       "failedToRun": "تعذّر تشغيل عمليات التحقق. حاول مرة أخرى.",
       "requiredFailed": "{count, plural, one {فشل فحص مطلوب واحد} other {فشل # فحوصات مطلوبة}}",
       "state": {
-        "inProgress": "عمليات التحقق قيد التنفيذ...",
-        "completed": "اكتملت عمليات التحقق.",
-        "waiting": "بانتظار إعدادات الموصل..."
+        "inProgress": "عمليات التحقق قيد التنفيذ..."
       },
       "advisory": {
         "title": "لن تتم فهرسة بعض المحتوى.",
@@ -9722,9 +9599,7 @@
           },
           "error": {
             "title": "الإعدادات غير صالحة"
-          },
-          "blocks": "فشلت الإعدادات الجديدة في التحقق. أصلحها قبل التطبيق.",
-          "warns": "فشلت بعض الفحوصات الاختيارية. لا يزال بإمكانك التطبيق."
+          }
         },
         "warnings": {
           "title": "تحذيرات"
@@ -10506,7 +10381,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {حذف تكامل واحد؟} other {حذف # تكاملات؟}}",
         "deleted": "{count, plural, one {تم حذف تكامل واحد} other {تم حذف # تكاملات}}",
-        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}"
+        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}",
+        "accessSaved": "{count, plural, one {تم تغيير وصول تكامل واحد} other {تم تغيير وصول # تكاملات}}",
+        "accessFailure": "{count, plural, one {تعذر تغيير وصول تكامل واحد} other {تعذر تغيير وصول # تكاملات}}"
       },
       "select": "تحديد {name}",
       "selectReason": {
@@ -10518,26 +10395,19 @@
         "title": "الوصول",
         "description": "من في المؤسسة يمكنه ربط هذا التكامل.",
         "select": "وصول {name}",
+        "everyoneLevel": "للجميع",
         "saved": "تم حفظ وصول {name}.",
         "saveFailed": "تعذّر حفظ الوصول.",
         "off": "يمكن فقط للمجموعات والمستخدمين الذين تضيفهم ربطه.",
         "available": "يستطيع الأعضاء ربطه.",
         "required": "يجب على كل عضو ربطه قبل استخدام الدردشة.",
         "needsSetup": "أكمل الإعداد أولاً.",
-        "everyone": "الوصول",
+        "add": "إضافة مستخدمين ومجموعات",
         "groups": {
-          "title": "المجموعات",
-          "description": "تتبع كل مجموعة إعداد الوصول أعلاه. امنح مجموعة إعدادًا خاصًا بها لجعل التكامل متاحًا لأعضائها بدرجة أكبر أو أقل.",
-          "empty": "لا توجد إعدادات للمجموعات.",
-          "add": "إضافة مجموعات",
-          "item": "{name} · {setting}",
           "select": "إعداد {name}"
         },
         "users": {
-          "title": "المستخدمون",
-          "description": "يستطيع المستخدمون الذين تضيفهم هنا ربطه دائمًا.",
-          "empty": "لا يوجد مستخدمون.",
-          "add": "إضافة مستخدمين"
+          "select": "إعداد {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · إعداد مجموعة واحد} two { · إعدادا مجموعة} few { · # إعدادات مجموعات} many { · # إعداد مجموعة} other { · # إعداد مجموعة}}{users, plural, =0 {} one { · مستخدم واحد} two { · مستخدمان} few { · # مستخدمين} many { · # مستخدمًا} other { · # مستخدم}}",
         "edit": "تعديل الوصول",
@@ -10736,46 +10606,56 @@
         "runningCount": "{running} من {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} مستلمة، لم تبدأ"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "يعرض مكان تشغيل أدوات بيئة العزل في الدردشة، وسبب عدم حصول الدردشات عليها.",
+      },
+      "sandbox": {
+        "title": "بيئة العزل في الدردشة",
         "loadFailed": "تعذر تحميل حالة بيئة العزل.",
         "refreshFailed": "تعذر تحديث حالة بيئة العزل",
-        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية."
-      },
-      "summary": {
-        "toolsOffered": "أدوات بيئة العزل في الدردشة مفعّلة",
-        "toolsOff": "أدوات بيئة العزل في الدردشة متوقفة",
-        "toolsOfferedDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
-        "runtime": "بيئة التشغيل: {runtime}",
-        "template": "القالب: {template}",
-        "noTemplate": "القالب: غير محدد",
-        "toolsOfferedAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
-        "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
-        "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل."
-      },
-      "nodes": {
-        "title": "العقد",
-        "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
-        "live": "نشطة",
-        "stale": "لا توجد تقارير",
-        "draining": "قيد التفريغ",
-        "hasTemplate": "القالب جاهز",
-        "noTemplate": "لا يوجد قالب",
-        "neverReported": "لا يوجد تقرير بعد",
-        "lastReport": "آخر تقرير قبل {seconds, plural, zero {# ثانية} one {ثانية واحدة} two {ثانيتين} few {# ثوانٍ} many {# ثانية} other {# ثانية}}",
-        "agentVersion": "إصدار الوكيل: {version}",
-        "vms": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}}",
-        "vmsOfCap": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}} من {cap}",
-        "templates": "القوالب: {templates}",
-        "noTemplates": "لا توجد قوالب"
+        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية.",
+        "summary": {
+          "status": "حالة بيئة العزل",
+          "toolsOn": "الأدوات متاحة",
+          "toolsOff": "الأدوات متوقفة",
+          "firecrackerDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
+          "firecrackerAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة.",
+          "containerDescription": "تعمل بيئات العزل الجديدة كحاويات في المجموعة.",
+          "template": "القالب: {template}",
+          "noTemplate": "القالب: غير محدد",
+          "runtime": "بيئة التشغيل",
+          "backend": "الواجهة الخلفية لبيئة العزل",
+          "backendFirecracker": "أجهزة Firecracker الافتراضية",
+          "backendContainer": "حاويات",
+          "backendNone": "لا شيء",
+          "liveNodes": "العقد النشطة",
+          "ofTotal": "من {total}",
+          "vms": "الأجهزة الافتراضية على العقد النشطة",
+          "vmsUnreported": "{count, plural, one {عقدة واحدة بلا تقرير} other {# عقد بلا تقرير}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
+          "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
+          "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل.",
+          "nodesDraining": "كل عقد بيئة العزل النشطة التي تحتوي على القالب قيد التفريغ. لا تقبل العقدة قيد التفريغ بيئات عزل جديدة."
+        },
+        "nodes": {
+          "title": "عقد بيئة العزل",
+          "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
+          "vms": "الأجهزة الافتراضية",
+          "lastReport": "آخر تقرير",
+          "copyName": "نسخ اسم العقدة ({name})",
+          "live": "نشطة",
+          "stale": "لا توجد تقارير",
+          "draining": "قيد التفريغ",
+          "hasTemplate": "القالب جاهز",
+          "noTemplate": "لا يوجد قالب",
+          "neverReported": "لا يوجد تقرير بعد",
+          "agentVersion": "إصدار الوكيل: {version}",
+          "ofCap": "من {cap}",
+          "templates": "القوالب: {templates}",
+          "noTemplates": "لا توجد قوالب"
+        }
       }
     },
     "skillPublishing": {
@@ -10837,18 +10717,14 @@
         "message": "تعذّر تحديث التثبيت. حاول مرة أخرى."
       },
       "share": {
-        "tooltip": "مشاركة الوكيل"
+        "tooltip": "مشاركة"
       },
       "unpin": {
         "tooltip": "إلغاء التثبيت من الشريط الجانبي"
-      },
-      "viewStats": {
-        "tooltip": "عرض إحصاءات الوكيل"
       }
     },
     "editor": {
       "actions": {
-        "description": "الأدوات والقدرات المتاحة لهذا الوكيل لاستخدامها.",
         "imageGeneration": {
           "description": "أنشئ الصور وعالجها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
           "title": "توليد الصور",
@@ -10858,16 +10734,25 @@
         },
         "openUrl": {
           "description": "اجلب المحتوى من عناوين URL على الويب واقرأه.",
-          "title": "فتح عنوان URL"
+          "title": "فتح عنوان URL",
+          "unavailable": {
+            "tooltip": "أوقف أحد المسؤولين هذه الأداة لمؤسستك."
+          }
         },
-        "title": "الإجراءات",
         "webSearch": {
           "description": "ابحث في الويب عن معلومات فورية ونتائج محدثة.",
-          "title": "البحث على الويب"
-        }
+          "title": "البحث على الويب",
+          "unavailable": {
+            "tooltip": "يتطلب البحث على الويب محرك بحث متصلًا. إذا كان لديك إذن، فاربط محركًا من لوحة الإدارة > البحث على الويب، أو اطلب ذلك من المسؤول."
+          }
+        },
+        "loadFailed": "لم تُحمَّل قائمة الأدوات. أعد تحميل الصفحة للمحاولة مرة أخرى."
       },
       "advanced": {
-        "description": "اضبط موجهات الوكيل ومعرفته بدقة.",
+        "allowDelegation": {
+          "description": "يقرأ {appName} الوصف ليقرر متى يستدعي هذا الوكيل. يحتاج هذا الإعداد إلى وصف.",
+          "title": "السماح لـ {appName} باستدعاء هذا الوكيل"
+        },
         "overwritePrompt": {
           "suffix": "(غير موصى به)",
           "title": "استبدال موجه النظام"
@@ -10876,8 +10761,7 @@
           "description": "أضف تذكيرًا موجزًا إلى رسائل الموجه. استخدم هذا لتذكير الوكيل إذا وجدت أنه يميل إلى نسيان تعليمات معينة مع تقدم المحادثة. يجب أن يكون موجزًا وألا يتعارض مع رسائل المستخدم.",
           "placeholder": "تذكر، أريد منك دائمًا تنسيق ردك كقائمة مرقمة.",
           "title": "التذكيرات"
-        },
-        "title": "خيارات متقدمة"
+        }
       },
       "argumentOverrides": {
         "title": "تجاوزات وسيطات الأدوات",
@@ -10916,14 +10800,15 @@
         },
         "uploadImage": {
           "label": "رفع صورة"
+        },
+        "default": {
+          "label": "الصورة الرمزية الافتراضية"
         }
       },
       "delete": {
         "button": {
           "label": "حذف الوكيل"
-        },
-        "description": "لن يتمكن أي شخص يستخدم هذا الوكيل من الوصول إليه بعد الآن.",
-        "title": "حذف هذا الوكيل"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10932,15 +10817,7 @@
         },
         "title": "حذف الوكيل"
       },
-      "filesModal": {
-        "description": "جميع الملفات المحددة لهذا الوكيل",
-        "placeholderName": "ملف {id}",
-        "title": "ملفات المستخدم"
-      },
       "general": {
-        "avatar": {
-          "title": "الصورة الرمزية للوكيل"
-        },
         "descriptionField": {
           "placeholder": "ماذا يفعل هذا الوكيل؟",
           "title": "الوصف"
@@ -10954,11 +10831,7 @@
         "create": {
           "label": "إنشاء"
         },
-        "createTitle": "إنشاء وكيل",
-        "editTitle": "تعديل الوكيل",
-        "save": {
-          "label": "حفظ"
-        }
+        "createTitle": "إنشاء وكيل"
       },
       "page": {
         "ariaLabel": "صفحة محرر الوكلاء"
@@ -10974,35 +10847,11 @@
           "title": "بادئات المحادثة"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "يرجى إصلاح الأخطاء في النموذج قبل الحفظ.",
-        "noChanges": "لم يتم إجراء أي تغييرات.",
-        "saving": "جارٍ حفظ التغييرات...",
-        "uploading": "يرجى الانتظار حتى انتهاء رفع الملفات."
-      },
       "share": {
-        "feature": {
-          "description": "اعرض هذا الوكيل في أعلى قائمة استكشاف الوكلاء وثبّته تلقائيًا في الشريط الجانبي للمستخدمين الجدد الذين لديهم وصول.",
-          "privateNotice": {
-            "title": "هذا الوكيل خاص بك وسيظهر مميزًا لك وحدك."
-          },
-          "title": "تمييز هذا الوكيل",
-          "unlistedWarning": {
-            "title": "هذا الوكيل غير مدرج ولن يظهر في قائمة المميزين."
-          }
-        },
         "labels": {
           "description": "أضف تسميات وفئات لمساعدة الآخرين على اكتشاف هذا الوكيل بشكل أفضل.",
           "placeholder": "إضافة تسميات..."
-        },
-        "share": {
-          "button": {
-            "label": "مشاركة"
-          },
-          "description": "مع مستخدمين آخرين أو مجموعات أو الجميع في مؤسستك.",
-          "title": "مشاركة هذا الوكيل"
-        },
-        "title": "مشاركة الوكيل"
+        }
       },
       "starters": {
         "examples": {
@@ -11022,35 +10871,15 @@
         "deleteFailed": "فشل حذف الوكيل: {error}",
         "deleted": "تم حذف الوكيل بنجاح",
         "genericError": "حدث خطأ: {error}",
-        "noResponse": "لم يتم تلقي استجابة",
         "sharingFailed": "تم إنشاء الوكيل، لكن فشلت المشاركة: {error}",
-        "toggleListedFailed": "فشل تبديل حالة الظهور",
         "unknownDetail": "خطأ غير معروف",
-        "unknownError": "خطأ غير معروف",
-        "updateFailed": "فشل تحديث الوكيل - {detail}",
-        "updated": "تم تحديث الوكيل \"{name}\" بنجاح"
+        "unknownError": "خطأ غير معروف"
       },
       "validation": {
         "cutoffInFuture": "يجب أن يكون تاريخ انقطاع المعرفة اليوم أو قبله.",
         "descriptionMax": "يجب ألا يتجاوز الوصف {max} حرفًا",
         "nameRequired": "اسم الوكيل مطلوب.",
         "starterMax": "يجب ألا يتجاوز بادئ المحادثة {max} حرفًا"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "إعادة إدراج الوكيل"
-          },
-          "description": "يظهر الوكلاء المعاد إدراجهم في قائمة استكشاف الوكلاء مجددًا.",
-          "title": "إعادة إدراج هذا الوكيل"
-        },
-        "unlist": {
-          "button": {
-            "label": "إلغاء إدراج الوكيل"
-          },
-          "description": "الوكلاء غير المدرجين لا يظهرون في قائمة استكشاف الوكلاء لكن يظل الوصول إليهم ممكنًا.",
-          "title": "إلغاء إدراج هذا الوكيل"
-        }
       },
       "warnings": {
         "openUrl": "قد يؤدي البحث على الويب دون القدرة على فتح عناوين URL إلى نتائج ويب أسوأ بكثير."
@@ -11065,8 +10894,7 @@
           "agentDefault": "استخدام الإعداد الافتراضي للوكيل"
         },
         "default": {
-          "description": "ينطبق على كل إجراء ليس له إعداد خاص، وكذلك على الإجراءات التي يضيفها التكامل لاحقًا.",
-          "title": "الافتراضي للإجراءات الأخرى"
+          "unset": "غير محدد. يستخدم كل إجراء إعداد التكامل."
         },
         "description": "امنح الوكيل تكاملات. يستخدم كل إجراء إعداد التكامل ما لم تختر إعدادًا آخر.",
         "effective": "{policy, select, allow {يسمح} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
@@ -11074,14 +10902,15 @@
         "loadFailed": "تعذر تحميل التكاملات.",
         "lock": {
           "adminBlocked": "السماح غير متاح: حظر أحد المسؤولين هذا الإجراء.",
-          "alwaysAsks": "السماح غير متاح: يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
           "adminFinal": "السماح غير متاح: إعداد المسؤول لهذا التكامل نهائي."
         },
         "noActions": "لا يحتوي هذا التكامل على إجراءات بعد.",
         "notVisible": "لا يمكنك رؤية إجراءات هذا التكامل. تبقى إعداداته كما هي.",
         "title": "التكاملات",
         "add": {
-          "placeholder": "أضف تكاملًا"
+          "placeholder": "ابحث في التكاملات",
+          "title": "إضافة تكامل",
+          "description": "امنح الوكيل إجراءات تكامل متصل."
         },
         "remove": {
           "ariaLabel": "إزالة {integration}"
@@ -11097,43 +10926,14 @@
         },
         "openIntegration": {
           "label": "فتح إجراءات {integration}"
+        },
+        "actionCount": "{count, plural, zero {لا إجراءات} one {إجراء واحد} two {إجراءان} few {# إجراءات} many {# إجراءً} other {# إجراء}}",
+        "columns": {
+          "result": "النتيجة"
+        },
+        "followSetting": {
+          "label": "إعدادات أخرى لـ {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "جميع الإجراءات"
-        },
-        "multiple": {
-          "label": "{count} محدد"
-        },
-        "search": {
-          "placeholder": "تصفية الإجراءات..."
-        },
-        "title": "الإجراءات"
-      },
-      "creator": {
-        "all": {
-          "label": "الجميع"
-        },
-        "me": {
-          "description": "أنا"
-        },
-        "multiple": {
-          "label": "{count} أشخاص"
-        },
-        "search": {
-          "placeholder": "أنشأه..."
-        },
-        "single": {
-          "label": "بواسطة {email}"
-        },
-        "title": "أنشأه"
-      },
-      "label": "تصفية",
-      "search": {
-        "placeholder": "البحث عن الأشخاص والإجراءات"
       }
     },
     "modals": {
@@ -11203,9 +11003,6 @@
             "label": "مالك"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "تغيير إذن المؤسسة"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "تحديث صلاحية الوصول لـ {name}"
@@ -11226,6 +11023,7 @@
         "toasts": {
           "accessRemoved": "تمت إزالة صلاحية الوصول.",
           "ownershipTransferred": "تم نقل الملكية.",
+          "policyNotSaved": "تم تحديث المشاركة، لكن لم يتم حفظ الإتاحة: {error}",
           "sharingUpdated": "تم تحديث المشاركة."
         },
         "transfer": {
@@ -11237,16 +11035,23 @@
         },
         "ownerOption": {
           "disabledTooltip": "لا يمكن إلغاء مشاركة المالك."
+        },
+        "scopeDescription": {
+          "private": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
+          "public": "يمكن لكل من في المؤسسة استخدام هذا الوكيل."
+        },
+        "organizationAccess": {
+          "title": "كل من في المؤسسة"
+        },
+        "policy": {
+          "title": "الإتاحة",
+          "description": "اختر كيف يحصل الأعضاء على هذا الوكيل.",
+          "groupSection": "الإتاحة لـ {name}",
+          "sameAsEveryone": "مثل الجميع",
+          "groupSummary": "الإتاحة: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "لا توجد إجراءات"
-          },
-          "title": "الإجراءات والأدوات",
-          "noAccess": "لا يمكنك استخدام هذا التكامل. تعمل المحادثة مع هذا الوكيل بدونه."
-        },
         "conversationStarters": {
           "title": "بادئات المحادثة"
         },
@@ -11254,85 +11059,77 @@
           "description": "سيستخدم {appName} هذا النموذج افتراضيًا في محادثاتك.",
           "title": "النموذج الافتراضي"
         },
-        "featured": {
-          "label": "مميز"
-        },
-        "instructions": {
-          "title": "التعليمات"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "لا توجد معرفة"
-          },
-          "title": "المعرفة"
-        },
         "knowledgeCutoff": {
           "description": "سيتم تجاهل المستندات التي يسبق تاريخ آخر تحديث لها هذا التاريخ.",
           "title": "تاريخ حد المعرفة"
         },
-        "moreInfo": {
-          "title": "مزيد من المعلومات"
-        },
         "overwritePrompts": {
-          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات.",
-          "title": "استبدال مطالبات النظام"
+          "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات."
         },
-        "promptReminders": {
-          "title": "تذكيرات المطالبة"
-        },
-        "public": {
-          "label": "متاح لمؤسستك"
+        "links": {
+          "chat": "محادثة",
+          "copyAgentId": "نسخ معرّف الوكيل"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك.",
-        "filteredDescription": "لا يوجد وكلاء يطابقون عوامل التصفية المحددة.",
-        "item": "وكلاء"
-      },
-      "header": {
-        "title": "الوكلاء"
-      },
       "newAgent": {
-        "label": "جديد",
-        "noPermission": {
-          "tooltip": "ليست لديك صلاحية إنشاء الوكلاء. تواصل مع المسؤول لطلب الوصول."
-        }
-      },
-      "page": {
-        "ariaLabel": "صفحة الوكلاء"
-      },
-      "sections": {
-        "featured": {
-          "title": "مميزة"
-        },
-        "mine": {
-          "title": "أنشأتها أنت"
-        },
-        "others": {
-          "title": "أنشأها آخرون"
-        }
-      },
-      "search": {
-        "placeholder": "البحث عن الوكلاء"
+        "label": "إضافة"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "إدراج متغير مستخدم"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "بواسطتك",
-        "owner": "بواسطة {email}",
-        "group": "بواسطة {group}",
-        "onyx": "بواسطة Onyx"
+    "page": {
+      "loadFailed": "تعذّر تحميل هذا الوكيل.",
+      "files": "{count, plural, zero {لا ملفات مرفوعة} one {ملف مرفوع واحد} two {ملفان مرفوعان} few {# ملفات مرفوعة} many {# ملفًا مرفوعًا} other {# ملف مرفوع}}",
+      "unusable": {
+        "label": "غير متاح لك",
+        "value": "{names}. تعمل المحادثة مع هذا الوكيل بدونها."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "المزيد لـ {name}",
-      "viewDetails": "عرض التفاصيل"
+      "agentId": "معرّف الوكيل",
+      "avatar": {
+        "change": "تغيير الصورة الرمزية",
+        "saveFailed": "تعذر حفظ الصورة الرمزية. حاول مرة أخرى."
+      },
+      "tabs": {
+        "activity": "النشاط",
+        "overview": "نظرة عامة",
+        "instructions": "التعليمات",
+        "knowledge": "المعرفة",
+        "knowledgeCount": "المعرفة · {count}",
+        "tools": "الأدوات",
+        "toolsCount": "الأدوات · {count}",
+        "settings": "الإعدادات"
+      },
+      "edit": {
+        "save": "حفظ",
+        "saved": "تم حفظ الوكيل.",
+        "failed": "تعذّر حفظ الوكيل: {detail}",
+        "uploading": "انتظر حتى يكتمل رفع الملفات.",
+        "reloadFailed": "لم يُعَد تحميل الصفحة. أعد تحميلها لرؤية التغييرات المحفوظة.",
+        "unsaved": "تغييرات غير محفوظة",
+        "invalid": "صحّح الحقول المحدّدة، ثم احفظ.",
+        "cancel": "إلغاء"
+      },
+      "on": "مفعّل",
+      "knowledge": {
+        "documentSets": "مجموعات المستندات",
+        "sources": "المجلدات والمساحات",
+        "documents": "المستندات",
+        "files": "الملفات"
+      },
+      "settings": {
+        "labels": "التصنيفات",
+        "overrides": "{count, plural, zero {لا وسائط} one {وسيط واحد} two {وسيطان} few {# وسائط} many {# وسيطًا} other {# وسيط}}",
+        "modelLoading": "جارٍ التحميل…",
+        "modelUnavailable": "نموذج غير متاح",
+        "modelLoadFailed": "لم يُحمَّل النموذج",
+        "globalDefaultModel": "الافتراضي العام ({model})"
+      },
+      "nothingSet": "لم يُضبط شيء في هذا التبويب.",
+      "create": {
+        "description": "امنح الوكيل اسمًا وتعليمات. بعد ذلك تحدد صفحته المعرفة والأدوات والإعدادات.",
+        "overridesLeftOut": "بعض تجاوزات وسيطات الأدوات في المسودة لم تكن صالحة، لذا أُنشئ الوكيل بدونها. اضبطها مرة أخرى في علامة التبويب الإعدادات:",
+        "retryShare": "المشاركة مرة أخرى"
+      }
     }
   },
   "auth": {
@@ -11421,6 +11218,9 @@
       },
       "tooManyRequests": {
         "error": "عدد كبير جدًا من الطلبات. يرجى المحاولة مرة أخرى لاحقًا."
+      },
+      "emailDomainNotAllowed": {
+        "error": "نطاق بريدك الإلكتروني غير مسموح به في مساحة العمل هذه. اسأل المسؤول."
       }
     },
     "error": {
@@ -11698,7 +11498,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business أو Enterprise، تحدّث إلينا",
+          "description": "Enterprise، تحدّث إلينا",
           "title": "Onyx لشركتك"
         },
         "compare": {
@@ -11861,8 +11661,23 @@
       "getNewEmailLink": {
         "label": "طلب بريد تحقق جديد"
       },
+      "heading": {
+        "title": "تحقق من بريدك الإلكتروني"
+      },
       "missingToken": {
         "error": "رمز التحقق مفقود. جرّب طلب بريد تحقق جديد."
+      },
+      "passwordField": {
+        "label": "كلمة المرور"
+      },
+      "prompt": {
+        "text": "أدخل كلمة المرور التي سجّلت بها لإكمال التحقق."
+      },
+      "resetPasswordLink": {
+        "label": "إعادة تعيين كلمة المرور"
+      },
+      "submitButton": {
+        "label": "تحقق من البريد الإلكتروني"
       },
       "unknownError": {
         "text": "خطأ غير معروف"
@@ -11870,8 +11685,8 @@
       "verificationFailed": {
         "error": "فشل التحقق من بريدك الإلكتروني - {errorDetail}. يرجى طلب بريد تحقق جديد."
       },
-      "verifying": {
-        "text": "جارٍ التحقق من بريدك الإلكتروني..."
+      "wrongPassword": {
+        "error": "كلمة المرور غير صحيحة. إذا لم تنشئ هذا الحساب، فأعد تعيين كلمة المرور قبل التحقق."
       }
     },
     "waitingOnVerification": {
@@ -11886,6 +11701,24 @@
       },
       "sendFailed": {
         "toast": "فشل إرسال بريد تحقق جديد - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "تسجيل الدخول عبر {provider} يعمل",
+        "description": "أعاد الموفر {email}. لم ينشئ الاختبار حسابًا ولم يغيّر أي حساب."
+      },
+      "failure": {
+        "title": "فشل تسجيل الدخول عبر {provider}",
+        "denied": "رفض الموفر تسجيل الدخول، أو أُلغي تسجيل الدخول.",
+        "invalid": "لم يكتمل الاختبار. أغلق هذه النافذة وابدأ الاختبار من جديد.",
+        "provider": "الموفر متوقف أو لم يعد موجودًا. شغّله وابدأ الاختبار من جديد.",
+        "exchange": "رفض الموفر تبادل الرمز. تحقق من سر العميل ومن عنوان إعادة التوجيه.",
+        "identity": "نجح تسجيل الدخول، لكن الموفر لم يُعد عنوان بريد إلكتروني موثّقًا.",
+        "providerAnswer": "ردّ الموفر: {answer}"
+      },
+      "closeButton": {
+        "label": "إغلاق"
       }
     }
   },
@@ -11964,7 +11797,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "بدء محادثة تخفٍ",
-        "lockedTooltip": "لا يمكن تفعيل التخفي إلا قبل بدء المحادثة",
         "tooltip": "محادثة تخفٍ"
       },
       "mode": {
@@ -11996,6 +11828,11 @@
             "message": "تعذّر نسخ الرابط."
           }
         }
+      },
+      "agentMenu": {
+        "label": "الوكيل",
+        "newChat": "محادثة جديدة مع {agent}",
+        "stop": "إيقاف استخدام {agent}"
       }
     },
     "banners": {
@@ -12098,14 +11935,6 @@
         "viewFullImage": {
           "label": "عرض الصورة الكاملة"
         }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "معاينة"
-        },
-        "viewFullImage": {
-          "label": "عرض الصورة الكاملة"
-        }
       }
     },
     "input": {
@@ -12126,7 +11955,8 @@
           "queuedPlaceholder": "اضغط السهم لأعلى لتعديل الرسائل في قائمة الانتظار",
           "searchPlaceholder": "البحث في المصادر المتصلة",
           "speakingPlaceholder": "{appName} يتحدث...",
-          "readOnlyPlaceholder": "للقراءة فقط"
+          "readOnlyPlaceholder": "للقراءة فقط",
+          "agentPlaceholder": "اسأل عن أي شيء، أو استخدم @ لاختيار وكيل"
         },
         "sendButton": {
           "processingFilesTooltip": "في انتظار انتهاء معالجة الملفات المرفقة",
@@ -12143,17 +11973,20 @@
           "chooseResponseHint": "اختر ردًا قبل إضافة رسالة إلى قائمة الانتظار.",
           "incognitoHint": "انتظر انتهاء الرد في المحادثة المتخفية.",
           "sendHint": "الإرسال في الخطوة التالية من هذه الاستجابة",
+          "queueHint": "إرسال بعد انتهاء هذا الرد",
           "interruptHint": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
           "interruptLabel": "مقاطعة",
           "waitHint": "انتظر حتى ينتهي الرد."
         },
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
+        "questionAgentsHint": "لا يمكن أن تذكر الإجابات على أسئلة الوكيل وكلاء. أزل الوكلاء للإجابة.",
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
         },
         "setUpProvider": {
           "label": "إعداد مزوّد الذكاء الاصطناعي"
-        }
+        },
+        "agentsNeedOneModelHint": "تعمل الرسالة التي تسمّي وكلاء بنموذج واحد. أزل النماذج الأخرى لإرسالها."
       },
       "baseInputBar": {
         "input": {
@@ -12185,6 +12018,12 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
+        },
+        "agentsGroup": {
+          "label": "الوكلاء"
+        },
+        "placeholdersGroup": {
+          "label": "العناصر النائبة"
         }
       },
       "microphoneButton": {
@@ -12224,7 +12063,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "إزالة {name}"
-          }
+          },
+          "missingSkill": "ليست لديك هذه المهارة. أزلها، أو اطلب الوصول من مسؤول.",
+          "skillNotForEveryone": "بعض الأشخاص ليست لديهم هذه المهارة. بالنسبة لهم، لا يفعل هذا النص شيئًا."
         },
         "pasteTile": {
           "ariaLabel": "نص ملصق: {preview}، {meta}",
@@ -12234,6 +12075,11 @@
         },
         "taskBox": {
           "ariaLabel": "مهمة: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "ليست لديك قيمة لهذا الآن. يتركه Onyx فارغًا.",
+          "guidanceTooltip": "يضع Onyx هنا إرشاداته الخاصة.",
+          "unknownTooltip": "عنصر نائب غير صالح. يبقى نصًا."
         }
       },
       "queuedMessageBar": {
@@ -12289,6 +12135,12 @@
             "description": "أنت توافق على كل إجراء يطلب الموافقة."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "تاريخ اليوم ويوم الأسبوع",
+        "reminderTag": "كيفية قراءة تذكيرات النظام",
+        "diagramGuidance": "أن تطبيق الويب يعرض مخططات Mermaid",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -12301,6 +12153,9 @@
         },
         "approvalExpired": {
           "text": "توقف التشغيل المجدول لأن أحدًا لم يرد على طلب الموافقة في الوقت المحدد."
+        },
+        "contextCompacted": {
+          "text": "تم ضغط السياق"
         }
       },
       "callout": {
@@ -12567,7 +12422,8 @@
           "stopped": "متوقف",
           "failed": "تعذّر رسم هذا العنصر المرئي",
           "unavailable": "تعذّر عرض هذا العنصر المرئي",
-          "runtimeError": "يحتوي هذا العنصر المرئي على خطأ"
+          "runtimeError": "يحتوي هذا العنصر المرئي على خطأ",
+          "pageRuntimeError": "يحتوي هذا المخرج التفاعلي على خطأ"
         },
         "sendFailed": "تعذّر إرسال رسالة العنصر المرئي",
         "retry": "إعادة المحاولة",
@@ -12575,6 +12431,13 @@
           "title": "هل تريد فتح هذا الرابط؟",
           "open": "فتح الرابط",
           "cancel": "إلغاء"
+        },
+        "pageStopped": {
+          "title": "توقف هذا المخرج التفاعلي عن العمل",
+          "description": "أعد تحميل المخرج التفاعلي لفتحه مرة أخرى."
+        },
+        "pageReloadButton": {
+          "label": "إعادة تحميل المخرج التفاعلي"
         }
       },
       "messageSwitcher": {
@@ -12932,17 +12795,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "خطأ:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {تم توليد ملف واحد} other {تم توليد # ملفات}}"
           },
           "noOutput": {
             "text": "لا يوجد إخراج"
-          },
-          "output": {
-            "label": "الإخراج:"
           },
           "running": {
             "status": "جارٍ تشغيل Python..."
@@ -13007,9 +12864,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "عمل"
-        },
-        "toggleRow": {
-          "ariaLabel": "تبديل الخط الزمني"
         },
         "webSearch": {
           "searching": {
@@ -13114,9 +12968,18 @@
             "named": {
               "status": "{phase, select, running {جارٍ نشر **{name}**...} failed {تعذّر نشر **{name}**} other {تم نشر **{name}**}}"
             },
+            "page": {
+              "status": "تم نشر الإصدار {version} من **{name}**",
+              "openButton": {
+                "label": "فتح المخرج التفاعلي"
+              }
+            },
             "failed": {
               "status": "تعذّر نشر الملفات"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {جارٍ نشر المخرج التفاعلي...} failed {تعذّر نشر المخرج التفاعلي} other {تم نشر **{name}** كمخرج تفاعلي}}"
           },
           "browser": {
             "open": {
@@ -13378,6 +13241,12 @@
         "stopButton": {
           "tooltip": "إيقاف التشغيل"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "وكيل",
+        "regenerateTurn": "تشغيل الرسالة كاملة مرة أخرى",
+        "open": "فتح عمل {name}",
+        "failed": "لم يتمكن {name} من إنهاء إجابته."
       }
     },
     "modals": {
@@ -13433,14 +13302,8 @@
           "groupSuggestion": {
             "description": "مجموعة"
           },
-          "permissionMenu": {
-            "ariaLabel": "اختيار الإذن المرحلي"
-          },
           "searchInput": {
             "placeholder": "أضف مستخدمين ومجموعات وحسابات"
-          },
-          "sharedTag": {
-            "label": "مُشارك"
           }
         },
         "cancelButton": {
@@ -13513,6 +13376,9 @@
           "trailingButton": {
             "tooltip": "نقل الملكية"
           }
+        },
+        "generalAccess": {
+          "title": "الوصول العام"
         }
       },
       "unsavedChanges": {
@@ -14028,6 +13894,307 @@
         "description": "تم حذفه، أو ليس لديك صلاحية الوصول إليه."
       }
     },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "فتح كمخرج تفاعلي منشور",
+        "error": "تعذّر فتح المخرج التفاعلي. حاول مرة أخرى."
+      },
+      "stopButton": {
+        "label": "حذف",
+        "error": "تعذّر حذف المخرج التفاعلي. حاول مرة أخرى."
+      },
+      "stopModal": {
+        "title": "حذف المخرج التفاعلي",
+        "description": "يتوقف رابط المخرج التفاعلي عن العمل للجميع، وتُحذف مشاركاته وتعليقاته وبياناته المحفوظة وتثبيتاته، ويبقى ملفه في محادثتك."
+      },
+      "unavailable": {
+        "title": "هذا المخرج التفاعلي غير متاح",
+        "description": "ليس منشورًا، أو ليس لديك صلاحية الوصول إليه."
+      },
+      "homeButton": {
+        "tooltip": "الرئيسية"
+      },
+      "optionsMenu": {
+        "label": "خيارات المخرج التفاعلي"
+      },
+      "copyLinkItem": {
+        "title": "نسخ الرابط",
+        "copied": "تم نسخ الرابط",
+        "error": "تعذّر نسخ الرابط."
+      },
+      "pinItem": {
+        "title": "تثبيت",
+        "error": "تعذّر التثبيت"
+      },
+      "unpinItem": {
+        "title": "إلغاء التثبيت",
+        "error": "تعذّر إلغاء التثبيت"
+      },
+      "versionHistory": {
+        "title": "سجل الإصدارات",
+        "loading": "جارٍ تحميل الإصدارات...",
+        "loadError": "تعذّر تحميل الإصدار.",
+        "version": "الإصدار {number}",
+        "current": "الحالي",
+        "restoreButton": {
+          "label": "استعادة",
+          "error": "تعذّرت الاستعادة"
+        },
+        "backButton": {
+          "label": "العودة إلى الحالي"
+        }
+      },
+      "duplicateItem": {
+        "title": "تكرار",
+        "error": "تعذّر التكرار"
+      },
+      "editDetailsItem": {
+        "title": "تعديل التفاصيل"
+      },
+      "editDetailsModal": {
+        "title": "تعديل التفاصيل",
+        "titleField": {
+          "label": "العنوان"
+        },
+        "saveButton": {
+          "label": "حفظ"
+        },
+        "cancelButton": {
+          "label": "إلغاء"
+        },
+        "error": "تعذّر حفظ التفاصيل"
+      },
+      "exportItem": {
+        "title": "تصدير"
+      },
+      "openChatButton": {
+        "label": "فتح المحادثة"
+      },
+      "editButton": {
+        "label": "تعديل في محادثة جديدة",
+        "prompt": "عدّل المخرج التفاعلي المنشور ذا المعرّف {id}. انسخ المخرج التفاعلي، ثم نفّذ هذا التغيير: "
+      },
+      "shareButton": {
+        "label": "مشاركة",
+        "sharedLabel": "تمت المشاركة"
+      },
+      "updated": {
+        "label": "تم التحديث {time}"
+      },
+      "refreshButton": {
+        "tooltip": "تحديث"
+      },
+      "sharedBy": {
+        "label": "تمت المشاركة بواسطة {owner} · {role}"
+      },
+      "updatedOn": {
+        "label": "تم التحديث في {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "مشاهد"
+        },
+        "commenter": {
+          "label": "معلّق"
+        },
+        "editor": {
+          "label": "محرّر"
+        },
+        "owner": {
+          "label": "مالك"
+        }
+      },
+      "shareModal": {
+        "title": "مشاركة {name}",
+        "loading": "جارٍ تحميل تفاصيل المشاركة...",
+        "loadError": "تعذّر تحميل مشاركات المخرج التفاعلي.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {أضف مستخدمين ومجموعات} other {أضف مستخدمين}}",
+          "loadError": "تعذّر تحميل الأشخاص الذين يمكن المشاركة معهم."
+        },
+        "people": {
+          "label": "الأشخاص الذين لديهم حق الوصول"
+        },
+        "ownerRow": {
+          "title": "{email} (أنت)"
+        },
+        "accessMenu": {
+          "label": "صلاحية الوصول لـ {name}"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "يفتح المخرج التفاعلي ويقرأ تعليقاته"
+          },
+          "commenter": {
+            "description": "يكتب التعليقات ويحلّها أيضًا"
+          },
+          "editor": {
+            "description": "ينشر إصدارات جديدة من المخرج التفاعلي أيضًا"
+          }
+        },
+        "saveError": "تعذّر تحديث المشاركة. حاول مرة أخرى.",
+        "saveFailedFor": "لم يُحفظ التغيير لـ {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "لا يوجد في هذا المخرج التفاعلي طلب بيانات بهذا الاسم.",
+          "invalid": "طلب هذا المخرج التفاعلي طلب بيانات باسم غير صالح.",
+          "staleVersion": "لهذا المخرج التفاعلي إصدار أحدث. أعد تحميله للحصول على بياناته.",
+          "failed": "لم يتم تحميل البيانات. حاول مرة أخرى بعد دقيقة.",
+          "tooLarge": "البيانات أكبر من أن يحمّلها مخرج تفاعلي.",
+          "busy": "ما زال تحميل البيانات جاريًا. حاول مرة أخرى بعد قليل.",
+          "tooMany": "طلب هذا المخرج التفاعلي بياناته مرات كثيرة جدًا في وقت واحد.",
+          "unavailable": "البيانات غير متاحة الآن.",
+          "stopped": {
+            "other": "هذه البيانات متوقفة. يمكن لمالك المخرج التفاعلي نشر طلبات البيانات مرة أخرى.",
+            "ownerInactive": "هذه البيانات متوقفة لأن مالك المخرج التفاعلي ليس مستخدمًا نشطًا.",
+            "actionUnavailable": "هذه البيانات متوقفة لأن إجراءها لم يعد متاحًا.",
+            "notARead": "هذه البيانات متوقفة لأن إجراءها لم يعد إجراء قراءة.",
+            "noAccess": "هذه البيانات متوقفة لأن مالك المخرج التفاعلي لم يعد يملك حق الوصول إلى التطبيق.",
+            "policy": "هذه البيانات متوقفة لأن قاعدة تحظر إجراءها الآن أو تتطلب موافقة عليه.",
+            "notConnected": "هذه البيانات متوقفة لأن على مالك المخرج التفاعلي تسجيل الدخول إلى التطبيق مرة أخرى.",
+            "definitionChanged": "هذه البيانات متوقفة لأن إجراءها تغيّر. يجب على مالك المخرج التفاعلي نشر طلبات البيانات مرة أخرى.",
+            "connectionChanged": "هذه البيانات متوقفة لأن اتصال مالك المخرج التفاعلي بالتطبيق تغيّر. يجب على مالك المخرج نشر طلبات البيانات مرة أخرى.",
+            "turnedOff": "هذه البيانات متوقفة لأن مسؤولًا أوقف طلبات البيانات للمخرجات التفاعلية المنشورة.",
+            "ownerChanged": "هذه البيانات متوقفة لأن للمخرج التفاعلي مالكًا جديدًا. يجب على المالك الجديد مراجعة طلبات البيانات وتشغيلها."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "نشر طلبات البيانات",
+        "title": "يريد {requester} نشر طلبات بيانات للمخرج التفاعلي {page}",
+        "description": "يقرأ كل طلب البيانات باستخدام تسجيل دخول مالك المخرج التفاعلي، لكل من يستطيع فتح المخرج.",
+        "removeAll": "لن يكون للمخرج التفاعلي أي طلبات بيانات.",
+        "approve": {
+          "button": "نشر",
+          "ariaLabel": "نشر طلبات البيانات هذه"
+        },
+        "list": {
+          "label": "طلبات البيانات"
+        }
+      },
+      "ownerNotice": {
+        "title": "طلبات البيانات متوقفة",
+        "description": "لا تقرأ طلبات بيانات هذا المخرج التفاعلي البيانات باستخدام تسجيل دخولك إلا بعد أن تشغّلها.",
+        "reviewButton": {
+          "label": "مراجعة"
+        }
+      },
+      "reviewModal": {
+        "title": "مراجعة طلبات البيانات",
+        "description": "بعد تشغيلها، يقرأ كل طلب البيانات باستخدام تسجيل دخولك، لكل من يستطيع فتح المخرج التفاعلي.",
+        "loading": "جارٍ تحميل المراجعة...",
+        "loadError": "تعذّر تحميل المراجعة.",
+        "shares": {
+          "label": "مشارَكة مع",
+          "none": "هذا المخرج التفاعلي غير مشارَك مع أحد."
+        },
+        "requests": {
+          "label": "طلبات البيانات"
+        },
+        "cancelButton": {
+          "label": "إلغاء"
+        },
+        "turnOnButton": {
+          "label": "تشغيل طلبات البيانات"
+        },
+        "turnedOn": "طلبات البيانات تعمل الآن.",
+        "turnOnError": "تعذّر تشغيل طلبات البيانات. حاول مرة أخرى.",
+        "notTurnedOn": {
+          "title": "طلبات البيانات ما زالت متوقفة",
+          "description": "يوجد طلب لا يمكن تشغيله الآن باستخدام تسجيل دخولك. توضح القائمة السبب."
+        }
+      },
+      "comments": {
+        "title": "التعليقات",
+        "heading": "التعليقات ({count})",
+        "closeButton": {
+          "label": "إغلاق التعليقات"
+        },
+        "loadError": "تعذّر تحميل التعليقات.",
+        "retryButton": {
+          "label": "إعادة المحاولة"
+        },
+        "empty": {
+          "writerTitle": "لا توجد تعليقات بعد. أضف أول تعليق.",
+          "viewerTitle": "لا توجد تعليقات بعد."
+        },
+        "deletedAuthor": {
+          "label": "مستخدم محذوف"
+        },
+        "resolved": {
+          "label": "تم الحل",
+          "byTooltip": "تم الحل بواسطة {email}"
+        },
+        "showMoreButton": {
+          "label": "عرض المزيد"
+        },
+        "showLessButton": {
+          "label": "عرض أقل"
+        },
+        "resolveButton": {
+          "label": "حل"
+        },
+        "reopenButton": {
+          "label": "إعادة فتح"
+        },
+        "deleteButton": {
+          "label": "حذف"
+        },
+        "deleteModal": {
+          "title": "حذف التعليق",
+          "description": "يُحذف التعليق لكل من يستطيع فتح المخرج التفاعلي."
+        },
+        "input": {
+          "label": "تعليق جديد",
+          "placeholder": "أضف تعليقًا"
+        },
+        "addButton": {
+          "label": "تعليق"
+        },
+        "addError": "تعذّرت إضافة التعليق. حاول مرة أخرى.",
+        "changeError": "تعذّر تغيير التعليق. حاول مرة أخرى.",
+        "deleteError": "تعذّر حذف التعليق. حاول مرة أخرى.",
+        "showResolvedButton": {
+          "label": "عرض ما تم حله ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "إخفاء ما تم حله"
+        }
+      },
+      "sharedList": {
+        "title": "المخرجات التفاعلية المشتركة",
+        "description": "المخرجات التفاعلية المنشورة التي شاركها معك مستخدمون آخرون.",
+        "columns": {
+          "page": {
+            "header": "المخرج التفاعلي"
+          },
+          "owner": {
+            "header": "المالك"
+          },
+          "role": {
+            "header": "الدور"
+          },
+          "updated": {
+            "header": "آخر تحديث"
+          }
+        },
+        "openRow": {
+          "label": "فتح {name}"
+        },
+        "empty": {
+          "title": "لا توجد مخرجات تفاعلية مشتركة بعد",
+          "description": "يظهر المخرج التفاعلي هنا بعد أن يشاركه مالكه معك."
+        },
+        "off": {
+          "title": "المخرجات التفاعلية المنشورة متوقفة",
+          "description": "أوقف المسؤول المخرجات التفاعلية المنشورة في مساحة العمل هذه."
+        },
+        "error": {
+          "description": "تعذّر تحميل المخرجات التفاعلية المشتركة."
+        }
+      }
+    },
     "rightPanel": {
       "filesTab": {
         "label": "الملفات",
@@ -14340,6 +14507,12 @@
       "questionName": "سؤال",
       "previous": "الطلب السابق ({position} من {count})",
       "next": "الطلب التالي ({position} من {count})"
+    },
+    "agentMention": {
+      "noAccess": "لا يمكنك استخدام وكيل تسمّيه هذه الرسالة. اطلب من مالك الوكيل مشاركته معك.",
+      "projectChat": "لا يمكن لمحادثة المشروع تشغيل وكلاء آخرين.",
+      "incognitoChat": "لا يمكن للمحادثة الخفية تشغيل وكلاء آخرين.",
+      "tooManyAgents": "يمكن للرسالة أن تسمّي 5 وكلاء على الأكثر."
     }
   },
   "common": {
@@ -14354,9 +14527,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "تحديث معلومات الفوترة"
+          "label": "عرض الخطط والفوترة"
         },
-        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام ولم تتم إضافة أي طريقة دفع."
+        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام. تواصل مع فريق المبيعات للاحتفاظ بمساحة العمل."
       }
     },
     "agentAvatar": {
@@ -14439,14 +14612,6 @@
         "placeholder": "البحث عن الموصّلات..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "تحديد التاريخ"
-      },
-      "todayButton": {
-        "label": "اليوم"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "أي وقت..."
@@ -14464,28 +14629,11 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# مستند سياق} other {# مستندات سياق}}"
-      },
       "openDocument": {
         "ariaLabel": "فتح المستند: {title}"
       },
-      "question": {
-        "title": "سؤال"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# استعلام فرعي} other {# استعلامات فرعية}}"
-      },
       "updated": {
         "text": "آخر تحديث {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "افتراضي"
-      },
-      "selectOption": {
-        "placeholder": "اختر خيارًا..."
       }
     },
     "editable": {
@@ -14505,7 +14653,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التسجيل عبر Stripe، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
+          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التواصل مع فريق المبيعات للحصول على ترخيص، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
         },
         "downgradeButton": {
           "label": "الرجوع إلى إصدار المجتمع"
@@ -14552,6 +14700,15 @@
         },
         "updatePayment": {
           "description": "لاستعادة وصولك ومواصلة الاستفادة من ميزات {appName} القوية، يرجى تحديث معلومات الدفع الخاصة بك."
+        },
+        "contactSalesButton": {
+          "label": "التواصل مع المبيعات"
+        },
+        "contactAdmin": {
+          "description": "اطلب من مسؤول مساحة العمل استعادة الوصول إلى {appName}."
+        },
+        "contactSales": {
+          "description": "لمواصلة استخدام {appName}، يرجى التواصل مع فريق المبيعات لإعداد اشتراك."
         }
       },
       "configError": {
@@ -14650,9 +14807,7 @@
       "fileValidation": {
         "noTypeDefinition": "لم يتم العثور على تعريف نوع الملف للحقل: {name}",
         "selectionError": "خطأ في تحديد الملف",
-        "unknownError": "خطأ غير معروف",
-        "validating": "جارٍ التحقق من الملف...",
-        "validationError": "خطأ في التحقق"
+        "unknownError": "خطأ غير معروف"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -14854,10 +15009,6 @@
       "free": {
         "title": "الخطة المجانية"
       },
-      "business": {
-        "title": "خطة الأعمال",
-        "tooltip": "هذه الميزة متاحة فقط في [نسخة Business أو Enterprise من Onyx](/admin/billing)."
-      },
       "enterprise": {
         "title": "خطة المؤسسات",
         "tooltip": "هذه الميزة متاحة فقط في [نسخة Enterprise من Onyx](/admin/billing)."
@@ -14989,7 +15140,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://mawriduk.services.ai.azure.com",
-        "imageGenerationsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ism_almawrid.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://mintaqat_almawrid.tts.speech.microsoft.com/"
       },
@@ -15005,8 +15155,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mashrue-vertex",
-        "location": "global"
+        "projectId": "mashrue-vertex"
       }
     },
     "languageSelect": {
@@ -15018,6 +15167,11 @@
       "slogan": "منصة ذكاء اصطناعي مفتوحة المصدر"
     },
     "states": {
+      "loadFailed": {
+        "description": "حدّث الصفحة للمحاولة مرة أخرى.",
+        "itemTitle": "تعذّر تحميل {item}",
+        "title": "تعذّر تحميل هذه القائمة"
+      },
       "noItems": {
         "itemTitle": "ليس هناك {item}",
         "title": "لا توجد عناصر"
@@ -15351,9 +15505,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "عرض في لوحة الإدارة"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# نموذج متصل} other {# نماذج متصلة}}"
       },
       "description": "يدعم {appName} النماذج المستضافة ذاتيًا والموفرين الشائعين.",
       "edit": {
@@ -15702,11 +15853,25 @@
       "select": "اختر ملفًا"
     },
     "inputImage": {
-      "alt": "صورة",
-      "dropRejected": "تم رفض الملف",
+      "upload": "رفع صورة",
       "edit": "تعديل الصورة",
+      "editButton": "تعديل",
+      "replace": "استبدال الصورة",
       "remove": "إزالة الصورة",
-      "upload": "رفع صورة"
+      "options": "خيارات الصورة",
+      "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP.",
+      "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
+      "loadFailed": "تعذّر فتح الصورة. حاول مرة أخرى.",
+      "saveFailed": "تعذّر حفظ الصورة. حاول مرة أخرى.",
+      "cropTitle": "قص الصورة",
+      "cropDescription": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
+      "cropArea": "منطقة القص",
+      "zoom": "التكبير",
+      "zoomIn": "تكبير",
+      "zoomOut": "تصغير",
+      "reset": "إعادة تعيين",
+      "cancel": "إلغاء",
+      "save": "حفظ"
     },
     "keyValue": {
       "addLine": "إضافة سطر",
@@ -15734,6 +15899,9 @@
       "emptySet": "لم يتم العثور على عناصر",
       "invalidOption": "يرجى اختيار خيار صالح من القائمة",
       "searchPlaceholder": "بحث"
+    },
+    "confirmationModal": {
+      "cancel": "إلغاء"
     },
     "settingsHeader": {
       "cancel": "إلغاء"
@@ -15785,14 +15953,17 @@
     },
     "inputColor": {
       "pick": "اختر لونًا"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} حرف)",
+      "limitReached": "تم بلوغ الحد الأقصى وهو {limit} حرف.",
+      "over": "النص يتجاوز الحد الأقصى وهو {limit} حرف."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "تغيير كلمة المرور",
-        "description": "تحديث كلمة مرور حسابك.",
-        "title": "كلمة المرور"
+        "changeTooltip": "تغيير كلمة المرور"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -15893,10 +16064,6 @@
         "copyButton": "نسخ الرمز",
         "description": "احفظ هذا الرمز قبل المتابعة. لن يُعرض مرة أخرى.",
         "title": "رمز الوصول"
-      },
-      "upsell": {
-        "description": "تتطلب رموز الوصول اشتراكًا مدفوعًا نشطًا.",
-        "upgradeButton": "ترقية الخطة"
       }
     },
     "appearance": {
@@ -16164,8 +16331,7 @@
       },
       "title": "الذاكرة",
       "toasts": {
-        "saveFailed": "فشل حفظ التفضيلات",
-        "saved": "تم حفظ التفضيلات"
+        "saveFailed": "فشل حفظ التفضيلات"
       },
       "updateMemories": {
         "description": "اسمح لـ {appName} بحفظ الذكريات وتحديثها أثناء الدردشة.",
@@ -16206,10 +16372,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
-          "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP."
-        },
         "description": "PNG أو JPEG أو WebP، بحد أقصى 10 ميغابايت.",
         "toasts": {
           "updateFailed": "تعذّر تحديث صورة ملفك الشخصي. حاول مرة أخرى."
@@ -16220,40 +16382,6 @@
         },
         "uploadButton": {
           "ariaLabel": "تحميل صورة للملف الشخصي"
-        },
-        "menu": {
-          "label": "خيارات صورة الملف الشخصي",
-          "replace": {
-            "label": "استبدال الصورة"
-          },
-          "remove": {
-            "label": "إزالة"
-          }
-        },
-        "cropModal": {
-          "title": "قص الصورة",
-          "description": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
-          "area": {
-            "ariaLabel": "منطقة القص"
-          },
-          "zoom": {
-            "ariaLabel": "التكبير"
-          },
-          "zoomIn": {
-            "ariaLabel": "تكبير"
-          },
-          "zoomOut": {
-            "ariaLabel": "تصغير"
-          },
-          "reset": {
-            "label": "إعادة تعيين"
-          },
-          "cancel": {
-            "label": "إلغاء"
-          },
-          "save": {
-            "label": "حفظ"
-          }
         }
       },
       "preferredName": {
@@ -16265,7 +16393,7 @@
     "usage": {
       "budget": {
         "limit": "الحد {amount}",
-        "none": "لا ميزانية معيّنة",
+        "none": "لا ميزانية معيّنة.",
         "remaining": "المتبقي {amount}",
         "resetsOn": "يُعاد الضبط في {date}",
         "title": "الميزانية"
@@ -16358,6 +16486,47 @@
         "title": "معرّف المستأجر"
       },
       "title": "المؤسسة"
+    },
+    "signInMethods": {
+      "title": "طرق تسجيل الدخول",
+      "description": "الطرق التي يمكن بها تسجيل الدخول إلى حسابك.",
+      "loading": "جارٍ تحميل طرق تسجيل الدخول...",
+      "loadFailed": "تعذّر تحميل طرق تسجيل الدخول.",
+      "empty": "لم تُسجَّل أي طريقة لتسجيل الدخول بعد. تظهر الطريقة هنا بعد أن تسجّل الدخول بها.",
+      "kinds": {
+        "password": "كلمة المرور",
+        "emailLink": "رابط عبر البريد الإلكتروني",
+        "jwt": "JWT مساحة العمل",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "آخر استخدام في {lastUsed}",
+        "added": "أُضيفت في {added}"
+      },
+      "remove": {
+        "ariaLabel": "إزالة {name}",
+        "blocked": {
+          "lastWayIn": "هذه طريقتك الوحيدة لتسجيل الدخول. لا يمكن إزالتها.",
+          "workspaceSetting": "مساحة عملك تفعّل هذه الطريقة لجميع المستخدمين. يتحكم بها مسؤول."
+        },
+        "confirm": {
+          "title": "إزالة طريقة تسجيل الدخول",
+          "description": "لن يمكن تسجيل الدخول إلى حسابك عبر {name} بعد الآن.",
+          "consequence": "سيُسجَّل خروجك من جميع الأجهزة، بما فيها هذا الجهاز، وستُلغى رموز الوصول الشخصية.",
+          "ssoNote": "إذا سجّلت الدخول عبر {name} مرة أخرى، فستُضاف من جديد.",
+          "submit": "إزالة",
+          "submitting": "جارٍ الإزالة..."
+        },
+        "toasts": {
+          "failed": "تعذّرت إزالة طريقة تسجيل الدخول"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "أوقفها المسؤول",
+          "tooltip": "أوقف مسؤول هذه الطريقة. لا يمكنك تسجيل الدخول بها حتى يفعّلها مسؤول."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16388,9 +16557,6 @@
         },
         "agents": {
           "label": "الوكلاء"
-        },
-        "analytics": {
-          "label": "التحليلات"
         },
         "appearanceAndTheming": {
           "label": "المظهر والسمات"
@@ -16450,7 +16616,7 @@
           "label": "ترقية الخطة"
         },
         "usage": {
-          "label": "الاستخدام"
+          "label": "الاستخدام والتحليلات"
         },
         "users": {
           "label": "المستخدمون"
@@ -16479,11 +16645,11 @@
         "serviceStatus": {
           "label": "حالة الخدمة"
         },
-        "sandboxStatus": {
-          "label": "حالة بيئة العزل"
-        },
         "aiProviders": {
           "label": "مزودو الذكاء الاصطناعي"
+        },
+        "artifacts": {
+          "label": "المخرجات التفاعلية"
         }
       },
       "sections": {
@@ -16497,13 +16663,16 @@
           "label": "الأذونات"
         },
         "usage": {
-          "label": "الاستخدام"
+          "label": "المراقبة"
         },
         "agentsAndPlugins": {
           "label": "الوكلاء والإضافات"
         },
         "channels": {
           "label": "القنوات"
+        },
+        "appsAndArtifacts": {
+          "label": "التطبيقات والمخرجات التفاعلية"
         }
       }
     },
@@ -16513,9 +16682,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "الوكلاء"
-      },
       "chat": {
         "label": "المحادثات"
       },
@@ -16527,12 +16693,6 @@
       "adminPanel": {
         "label": "لوحة الإدارة"
       },
-      "agents": {
-        "title": "الوكلاء"
-      },
-      "exploreAgents": {
-        "label": "استكشاف الوكلاء"
-      },
       "moveChatError": {
         "message": "فشل نقل المحادثة. يرجى المحاولة مرة أخرى."
       },
@@ -16543,12 +16703,21 @@
       "newSession": {
         "label": "جلسة جديدة"
       },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "عرض أقل"
+        },
+        "showMore": {
+          "label": "عرض المزيد"
+        },
+        "title": "الوكلاء المثبتون"
+      },
       "projects": {
         "title": "المشاريع"
       },
       "recents": {
         "empty": {
-          "text": "جرب إرسال رسالة! سيظهر سجل محادثاتك هنا."
+          "text": "ابدأ جلستك الأولى وسيظهر السجل الأخير هنا"
         },
         "title": "الأحدث"
       },
@@ -16597,6 +16766,15 @@
       "options": {
         "label": "خيارات الدردشة"
       },
+      "pin": {
+        "label": "تثبيت"
+      },
+      "pinned": {
+        "label": "المثبّتة"
+      },
+      "pinError": {
+        "message": "تعذّر التثبيت"
+      },
       "projectSearchInput": {
         "placeholder": "البحث في المشاريع"
       },
@@ -16632,11 +16810,20 @@
       "share": {
         "label": "مشاركة"
       },
+      "unpin": {
+        "label": "إلغاء التثبيت"
+      },
+      "unpinError": {
+        "message": "تعذّر إلغاء التثبيت"
+      },
       "updatedNow": {
         "label": "الآن"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "المخرجات التفاعلية"
+      },
       "footer": {
         "openAction": {
           "label": "فتح"
@@ -16663,6 +16850,9 @@
       },
       "newSession": {
         "label": "جلسة جديدة"
+      },
+      "recentArtifactsFilter": {
+        "label": "المخرجات التفاعلية الأخيرة"
       },
       "recentFilter": {
         "label": "الأحدث"
@@ -16861,9 +17051,9 @@
         },
         "header": {
           "transferTitle": "نقل *{name}*",
-          "title": "مشاركة {name}",
-          "moveTitle": "نقل {name} إلى مؤسستك",
-          "requestTitle": "طلب إضافة {name} إلى مؤسستك"
+          "title": "مشاركة *{name}*",
+          "moveTitle": "نقل *{name}* إلى مؤسستك",
+          "requestTitle": "طلب إضافة *{name}* إلى مؤسستك"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."
@@ -16908,7 +17098,6 @@
         "accessTitle": "من يمكنه الوصول",
         "peopleTitle": "الأشخاص الذين لديهم حق الوصول",
         "published": {
-          "title": "المؤسسة",
           "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة.",
           "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول.",
           "draftDescription": "يمكن لكل شخص في المؤسسة استخدام هذه المهارة بعد نشرها."
@@ -16940,12 +17129,10 @@
           "remove": "إزالة {name}",
           "settingOnly": "إعداد المجموعة فقط",
           "section": "التثبيت لـ {name}",
-          "sameAsEveryone": "مثل الجميع"
+          "sameAsEveryone": "مثل الجميع",
+          "installSummary": "التثبيت: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
-          },
           "published": {
             "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي.",
             "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول.",
@@ -16960,13 +17147,15 @@
           },
           "publishOff": {
             "description": "أوقف المسؤول النشر إلى المؤسسة. اطلب من المسؤول نشر هذا المكوّن الإضافي."
+          },
+          "installation": {
+            "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
           }
         },
         "groupsLoadFailed": "تعذّر على Onyx تحميل مجموعاتك، لذا لا يمكن تغيير مشاركات المجموعات.",
         "retry": "حاول مرة أخرى",
         "publishActionLoadFailed": "تعذّر على Onyx التحقق مما يفعله النشر، لذا لا يمكن نشر هذه المهارة بعد.",
         "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
-        "generalAccessTitle": "الوصول العام",
         "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
         "pendingReview": {
           "title": "في انتظار مراجعة المسؤول",
@@ -17142,7 +17331,9 @@
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى مهارة واحدة} two {تحديث الوصول إلى مهارتين} few {تحديث الوصول إلى # مهارات} many {تحديث الوصول إلى # مهارة} other {تحديث الوصول إلى # مهارة}}",
       "shareDescription": "طبّق هذه التغييرات على كل مهارة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
       "unchanged": "الإبقاء دون تغيير",
+      "keepDescription": "يحتفظ كل منها بالوصول الحالي.",
       "everyone": "الجميع في المؤسسة",
+      "everyoneDescription": "يمكن للجميع استخدامها بعد التطبيق.",
       "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل مهارة محددة. يحصل الأشخاص والمجموعات المدرجون على الصلاحية المختارة. ويحتفظ الآخرون بصلاحيات الوصول الحالية.",
       "apply": "{count, plural, zero {تطبيق} one {تطبيق على مهارة واحدة} two {تطبيق على مهارتين} few {تطبيق على # مهارات} many {تطبيق على # مهارة} other {تطبيق على # مهارة}}",
       "moreActions": "المزيد من الإجراءات",
@@ -17839,7 +18030,8 @@
     "tabs": {
       "skills": "المهارات",
       "integrations": "عمليات التكامل",
-      "plugins": "الإضافات"
+      "plugins": "الإضافات",
+      "agents": "الوكلاء"
     },
     "skills": {
       "loadFailed": "تعذر تحميل مهاراتك.",
@@ -17927,14 +18119,14 @@
       "description": "الوصف",
       "noDescription": "لا يوجد وصف.",
       "notFound": "غير متاح",
-      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
+      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} agent {هذا الوكيل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
       "source": {
         "label": "المصدر",
         "status": "الحالة"
       },
       "header": {
-        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} other {العنصر}}",
-        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} other {العنصر}}",
+        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
+        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
         "manageInAdmin": "الإدارة في لوحة المسؤول",
         "tryInChat": "جرّبه في المحادثة",
         "moreActions": "إجراءات أخرى"
@@ -18028,7 +18220,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} other {إضافاتك}}",
+          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} agents {وكلاؤك} other {إضافاتك}}",
           "organization": "من مؤسستك",
           "marketplaces": "من متاجرك",
           "onyx": "من Onyx"
@@ -18071,7 +18263,7 @@
           "managePlugin": "إدارة الإضافة",
           "viewPlugin": "عرض الإضافة"
         },
-        "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} other {تشترط مؤسستك هذا التكامل.}}"
+        "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} agent {تشترط مؤسستك هذا الوكيل.} other {تشترط مؤسستك هذا التكامل.}}"
       }
     },
     "adminSource": {
@@ -18086,7 +18278,24 @@
       "builtinDescription": "المهارات والإضافات التي توفّرها Onyx."
     },
     "builtinNames": {
-      "pptx": "العروض التقديمية"
+      "pptx": "العروض التقديمية",
+      "hostedPage": "المخرجات التفاعلية المنشورة"
+    },
+    "agents": {
+      "description": "مساعدون لكل منهم تعليماته ومعرفته وأدواته.",
+      "search": "البحث عن الوكلاء",
+      "item": "الوكلاء",
+      "loadFailed": "تعذر تحميل الوكلاء.",
+      "empty": {
+        "title": "لا توجد وكلاء بعد",
+        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك."
+      },
+      "noMatches": {
+        "title": "لا توجد وكلاء مطابقة",
+        "description": "جرّب بحثًا آخر.",
+        "clear": "مسح البحث"
+      },
+      "adminSettings": "إدارة الوكلاء لمؤسستك"
     }
   },
   "scheduledTasks": {
@@ -18096,7 +18305,10 @@
     "runStoppedEarlyTooltip": "استخدم التشغيل كل خطواته قبل أن ينتهي. افتح المحادثة لرؤية النتيجة والمتابعة.",
     "runDropped": "تم الإسقاط",
     "runDroppedTooltip": "أوقفت مشكلة في العامل هذا التشغيل. لا يُحسب التشغيل المُسقَط فشلًا للأتمتة.",
+    "runPageUpdated": "تم تحديث المخرج التفاعلي",
     "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
+    "taskPageGone": "متوقفة مؤقتًا: المخرج التفاعلي غير موجود",
+    "taskPageGoneTooltip": "لا يمكن تشغيل هذه الأتمتة ما دام المخرج التفاعلي الخاص بها غير موجود. عدّلها لاختيار مخرج تفاعلي آخر أو بلا مخرج، ثم استأنفها.",
     "schedule": {
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",
       "everyHours": "{count, plural, one {كل ساعة} other {كل # ساعات}}",
@@ -18158,7 +18370,7 @@
       "markAllViewed": "وضع علامة مقروء على الكل",
       "markAllViewedFailed": "تعذّر وضع علامة مقروء على عمليات التشغيل. حاول مرة أخرى.",
       "trigger": "{source, select, MANUAL_RUN_NOW {يدوي} other {مجدول}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: حلّ التشغيل المجدول التالي محل هذا التشغيل أثناء انتظاره الموافقة.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة. لتخطي الموافقة، اضبط الإجراء على السماح في إعدادات الموافقة. إذا لم يكن خيار السماح متاحًا، فأجب على طلب الموافقة التالي خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة. راجع إعدادات الموافقة، ثم شغّل الأتمتة مرة أخرى.} agent_exception {{hasChat, select, true {فشل: حدث خطأ أثناء التشغيل. افتح المحادثة لمعرفة ما حدث، أو استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.} other {فشل: حدث خطأ أثناء التشغيل. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}} stuck {تم الإسقاط: أوقفت مشكلة في العامل هذا التشغيل. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.} no_worker {تم الإسقاط: لم يبدأ أي عامل هذا التشغيل. اطلب من المسؤول التحقق من عمّال الأتمتة.} worker_stopped {تم الإسقاط: لم يتلقَّ التشغيل أي استجابة خلال 15 دقيقة. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.} timeout {فشل: وصل التشغيل إلى الحد الزمني لدورة المحادثة. قسّم الطلب إلى أتمتات أصغر.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة. اطلب من المسؤول صلاحية الدردشة، ثم استأنف الأتمتة إذا كانت متوقفة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام. استخدم تشغيل مرة واحدة بعد إعادة تعيين الحد.} provider_unavailable {فشل: لم يكن مزوّد نموذج الذكاء الاصطناعي متاحًا. استخدم تشغيل مرة واحدة لاحقًا للمحاولة مرة أخرى.} integration_wait_timeout {أُلغي: لم يعمل أحد التكاملات لمدة 7 أيام، لذلك تم إيقاف الأتمتة مؤقتًا. أصلح التكامل في التخصيص، ثم استأنف الأتمتة.} needs_integration {{hasChat, select, true {فشل: يلزم تسجيل الدخول إلى تكامل. افتح المحادثة لتوصيله.} other {فشل: يلزم تسجيل الدخول إلى تكامل. وصّله في التخصيص، ثم استخدم تشغيل مرة واحدة.}}} step_limit {توقف مبكرًا: استخدم التشغيل كل خطواته قبل أن ينتهي.} other {{hasChat, select, true {لم يكتمل التشغيل. افتح المحادثة لمعرفة ما حدث.} other {لم يكتمل التشغيل. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: حلّ التشغيل المجدول التالي محل هذا التشغيل أثناء انتظاره الموافقة.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة. لتخطي الموافقة، اضبط الإجراء على السماح في إعدادات الموافقة. إذا لم يكن خيار السماح متاحًا، فأجب على طلب الموافقة التالي خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة. راجع إعدادات الموافقة، ثم شغّل الأتمتة مرة أخرى.} agent_exception {{hasChat, select, true {فشل: حدث خطأ أثناء التشغيل. افتح المحادثة لمعرفة ما حدث، أو استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.} other {فشل: حدث خطأ أثناء التشغيل. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}} stuck {تم الإسقاط: أوقفت مشكلة في العامل هذا التشغيل. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.} no_worker {تم الإسقاط: لم يبدأ أي عامل هذا التشغيل. اطلب من المسؤول التحقق من عمّال الأتمتة.} worker_stopped {تم الإسقاط: لم يتلقَّ التشغيل أي استجابة خلال 15 دقيقة. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.} timeout {فشل: وصل التشغيل إلى الحد الزمني لدورة المحادثة. قسّم الطلب إلى أتمتات أصغر.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة. اطلب من المسؤول صلاحية الدردشة، ثم استأنف الأتمتة إذا كانت متوقفة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام. استخدم تشغيل مرة واحدة بعد إعادة تعيين الحد.} provider_unavailable {فشل: لم يكن مزوّد نموذج الذكاء الاصطناعي متاحًا. استخدم تشغيل مرة واحدة لاحقًا للمحاولة مرة أخرى.} integration_wait_timeout {أُلغي: لم يعمل أحد التكاملات لمدة 7 أيام، لذلك تم إيقاف الأتمتة مؤقتًا. أصلح التكامل في التخصيص، ثم استأنف الأتمتة.} needs_integration {{hasChat, select, true {فشل: يلزم تسجيل الدخول إلى تكامل. افتح المحادثة لتوصيله.} other {فشل: يلزم تسجيل الدخول إلى تكامل. وصّله في التخصيص، ثم استخدم تشغيل مرة واحدة.}}} step_limit {توقف مبكرًا: استخدم التشغيل كل خطواته قبل أن ينتهي.} page_not_updated {{hasChat, select, true {فشل: انتهى التشغيل دون تحديث المخرج التفاعلي. افتح المحادثة لمعرفة السبب.} other {فشل: انتهى التشغيل دون تحديث المخرج التفاعلي. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}} page_gone {أُلغي: المخرج التفاعلي لهذه الأتمتة لم يعد موجودًا. عدّل الأتمتة لاختيار مخرج تفاعلي آخر أو بلا مخرج، ثم استأنفها.} other {{hasChat, select, true {لم يكتمل التشغيل. افتح المحادثة لمعرفة ما حدث.} other {لم يكتمل التشغيل. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}}}",
       "skipReason": "{reason, select, needs_sign_in {تم التخطي: كان تشغيل سابق ينتظر تسجيل الدخول إلى أحد التكاملات.} prior_in_flight {تم التخطي: كان التشغيل السابق لا يزال قيد التنفيذ. لتعويض هذا التشغيل، استخدم «تشغيل مرة واحدة» بعد انتهاء التشغيل السابق.} other {تم التخطي: لم يبدأ التشغيل. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.}}",
       "retiredDetail": "هذا التشغيل من قبل انتقال الأتمتة إلى المحادثة، لذا لا يمكن فتحه.",
       "errorDetail": "{hasChat, select, true {فشل: {detail}. افتح المحادثة لمعرفة ما حدث، أو استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.} other {فشل: {detail}. استخدم تشغيل مرة واحدة للمحاولة مرة أخرى.}}",
@@ -18198,7 +18410,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "غير مجدولة",
         "lastRun": "آخر تشغيل",
-        "never": "أبدًا"
+        "never": "أبدًا",
+        "page": "المخرج التفاعلي",
+        "pageGone": "لم يعد متاحًا"
       },
       "menu": "إجراءات أخرى",
       "notFound": "تم حذف هذه الأتمتة أو أنها تخص مستخدمًا آخر."
@@ -18245,6 +18459,17 @@
           "readOnly": "لا يمكن للمحرر عرض هذا الجدول. يحتفظ الحفظ به كما هو.",
           "completed": "اكتملت هذه الأتمتة. لا يتضمن جدولها مزيدًا من التشغيلات.",
           "nextRuns": "التشغيلات التالية بتوقيت {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "المخرج التفاعلي",
+          "description": "ينشر كل تشغيل إصدارًا جديدًا من هذا المخرج التفاعلي. ينجح التشغيل فقط إذا حدّث المخرج.",
+          "placeholder": "اختر مخرجًا تفاعليًا",
+          "none": "بلا",
+          "sharedBy": "تمت المشاركة بواسطة {owner}",
+          "empty": "ليست لديك مخرجات تفاعلية منشورة بعد. أنشئ مخرجًا تفاعليًا في محادثة وانشره، ثم اختره هنا.",
+          "gone": "هذا المخرج التفاعلي لم يعد موجودًا. اختر مخرجًا تفاعليًا آخر أو «بلا»، ثم احفظ.",
+          "loadFailed": "تعذّر تحميل مخرجاتك التفاعلية المنشورة.",
+          "off": "المخرجات التفاعلية المنشورة متوقفة، لذلك لا يمكن للتشغيلات تحديث هذا المخرج التفاعلي."
         }
       },
       "detailsTitle": "التفاصيل"
@@ -18272,7 +18497,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "عمليات الأتمتة",
-      "noTasks": "لا توجد عمليات أتمتة",
+      "noTasks": "لا توجد أتمتة",
       "loadFailed": "تعذر تحميل عمليات الأتمتة الخاصة بك.",
       "retry": "إعادة المحاولة",
       "categories": {

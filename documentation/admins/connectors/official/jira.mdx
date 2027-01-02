@@ -32,19 +32,19 @@ Ask a Jira administrator to complete these steps while signed in to Jira:
 
 <Steps>
   <Step title="Manage global permissions">
-    Go to **Settings > System > Global permissions**. Use **Grant permission** to add a user or group. You can also add the connector account to a group that already has the permission.
+    Go to **Settings → System → Global permissions**. Use **Grant permission** to add a user or group. You can also add the connector account to a group that already has the permission.
 
     See Atlassian's [global permission instructions](https://support.atlassian.com/jira-cloud-administration/docs/view-grant-revoke-global-permissions-in-jira/).
   </Step>
   <Step title="Manage company-managed project permissions">
-    Go to **Settings > System > Admin Helper > Permission Helper**. Enter the connector account, a representative issue, and the permission that you want to check.
+    Go to **Settings → System → Admin Helper → Permission Helper**. Enter the connector account, a representative issue, and the permission that you want to check.
 
     To grant a missing permission, update the project's permission scheme. Grant it to the account, one of its groups, or one of its project roles. Repeat the check for each permission scheme and issue security level in use.
 
     See Atlassian's [Permission Helper instructions](https://support.atlassian.com/jira-cloud-administration/docs/check-a-users-access-from-a-work-item/).
   </Step>
   <Step title="Manage team-managed project access">
-    In the project's sidebar, go to **Space settings > Access**. Add the connector account and assign its role. Review the project's access level and each role that can view issues.
+    In the project's sidebar, go to **Space settings → Access**. Add the connector account and assign its role. Review the project's access level and each role that can view issues.
 
     See Atlassian's [team-managed access instructions](https://support.atlassian.com/jira-software-cloud/docs/manage-how-people-access-your-team-managed-project/).
   </Step>
@@ -68,7 +68,7 @@ A standard Jira user can run the connector if the user has all required access.
 ### 4. Add permission sync access
 
 <Warning>
-  Onyx treats everything inside a Jira project as accessible to everyone who can see the project. It does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that use these restrictions.
+  Onyx syncs project-level and issue-level **Browse Projects** grants (including Reporter, Assignee, user picker, and group picker fields), but it does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that rely on issue security levels or restricted comments.
 </Warning>
 
 Grant all indexing access from the previous step. Then grant one of these administrative access options:
@@ -113,12 +113,12 @@ Ask a Jira administrator to complete these steps while signed in to Jira:
 
 <Steps>
   <Step title="Manage global permissions">
-    Go to **Administration > System > Global permissions**. Data Center grants global permissions to groups, not individual accounts. Grant a permission to a group, then add the connector account to that group.
+    Go to **Administration → System → Global permissions**. Data Center grants global permissions to groups, not individual accounts. Grant a permission to a group, then add the connector account to that group.
 
     See Atlassian's [global permission instructions](https://confluence.atlassian.com/adminjiraserver/managing-global-permissions-938847142.html).
   </Step>
   <Step title="Manage project permissions">
-    Go to **Administration > System**, then select **Permission helper** in the left panel. Enter the connector account, a representative issue, and the permission that you want to check.
+    Go to **Administration → System**, then select **Permission helper** in the left panel. Enter the connector account, a representative issue, and the permission that you want to check.
 
     To grant a missing permission, update the project's permission scheme. Grant it to one of the account's groups or project roles. Repeat the check for each permission scheme and issue security level in use.
 
@@ -143,7 +143,7 @@ A standard Jira user can run the connector if the user has all required access.
 ### 4. Add permission sync access
 
 <Warning>
-  Onyx treats everything inside a Jira project as accessible to everyone who can see the project. It does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that use these restrictions.
+  Onyx syncs project-level and issue-level **Browse Projects** grants (including Reporter, Assignee, user picker, and group picker fields), but it does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that rely on issue security levels or restricted comments.
 </Warning>
 
 Grant all indexing access from the previous step. Then add the connector account to a group with one of these global permissions:
@@ -204,7 +204,7 @@ Review these limitations before you enable permission sync:
   <Step title="Choose document access">
     Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Jira**. **Sync with Jira** mirrors Jira access and is the default where available.
 
-    **Specific Groups** and **Sync with Jira** need the Business or Enterprise tier on Onyx Cloud, or the Enterprise Edition when self-hosted.
+    **Specific Groups** and **Sync with Jira** need Onyx Cloud or Enterprise Edition.
 
     <img
       className="rounded-image"

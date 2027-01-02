@@ -30,6 +30,9 @@ def _fake_user(
     user = MagicMock()
     user.id = uuid4()
     user.email = email
+    user.personal_name = None
+    user.preferred_name = None
+    user.profile_image_file_id = None
     user.account_type = account_type
     return user
 

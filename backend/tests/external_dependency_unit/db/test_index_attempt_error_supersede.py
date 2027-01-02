@@ -20,6 +20,7 @@ from onyx.db import index_attempt as index_attempt_db
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt import (
     create_index_attempt_error,
+    mark_attempt_succeeded,
     resolve_index_attempt_errors_for_documents,
 )
 from onyx.db.indexing_coordination import CoordinationStatus
@@ -233,6 +234,38 @@ def test_ac2_a_clean_run_closes_the_pairs_entity_errors_with_that_run(
     )
 
     _assert_closed(db_session, entity, _LATER_RUN, clean_run.id)
+
+
+def test_a_clean_run_shows_success_only_with_its_entity_errors_closed(
+    db_session: Session,
+    pairs: tuple[ConnectorCredentialPair, ConnectorCredentialPair],
+) -> None:
+    """The admin page reads the status and the errors separately, so the commit
+    of the status must close the errors too."""
+    pair, _ = pairs
+    failing_run = _attempt(db_session, pair, IndexingStatus.COMPLETED_WITH_ERRORS)
+    entity = _entity_error(db_session, failing_run, "space-a")
+    clean_run = _attempt(db_session, pair)
+
+    mark_attempt_succeeded(clean_run.id, db_session)
+
+    _assert_closed(db_session, entity, _LATER_RUN, clean_run.id)
+
+
+def test_a_backfill_leaves_the_entity_errors_open(
+    db_session: Session,
+    pairs: tuple[ConnectorCredentialPair, ConnectorCredentialPair],
+) -> None:
+    pair, _ = pairs
+    failing_run = _attempt(db_session, pair, IndexingStatus.COMPLETED_WITH_ERRORS)
+    entity = _entity_error(db_session, failing_run, "space-a")
+    backfill = _attempt(db_session, pair)
+    backfill.is_backfill = True
+    db_session.commit()
+
+    mark_attempt_succeeded(backfill.id, db_session)
+
+    _assert_open(db_session, entity)
 
 
 def test_ac2_a_successful_retry_closes_its_errors_with_the_retry_attempt(

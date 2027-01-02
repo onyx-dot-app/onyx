@@ -28,7 +28,7 @@
   on every deployment, the ones that need the sandbox only on a deployment
   with chat VMs). The skills of the user's plugins are not rows: a search
   finds them as "Part of {plugin}". Each row carries its shown name (`useSkillName`, so the
-  pptx built-in is Presentations), which the list sorts,
+  pptx built-in is Presentations and artifact is Published artifacts), which the list sorts,
   searches and renders (`sections/customize/CustomizeList.tsx:CustomizeCatalog`,
   [[plugins]]). The row line names the source and the states that matter
   (Required, Always on, Shared, Off, Waiting for review, Has errors). A skill
@@ -83,7 +83,11 @@
   (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
   to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are on for every user while their availability gate is
-  on (Deep research needs Deep Research in Chat Preferences). A custom skill written for an app is an
+  on (Deep research needs Deep Research in Chat Preferences, and `artifact`
+  needs Artifacts on the admin page `/admin/artifacts`; its checker
+  `skills/builtin/artifact/scripts/check_page.js` must accept the library
+  addresses that the page frame loads, which
+  `web/lib/shared/tests/widgets/hostedPageChecker.test.ts` holds it to). A custom skill written for an app is an
   ordinary custom skill: it loads before the user connects the app.
 - **Authoring.** A user writes a skill in the browser editor, or uploads a
   `.zip` or a single SKILL.md. The owner shares with users or groups as
@@ -180,8 +184,8 @@
   save publishes, or a skill that has it now
   (`lib/skills/sharing.ts:companyPolicyLevels`): a private skill reaches only
   grants, which get at least available. When a published or publishing skill
-  resolves to Not available (`hiddenFromOrganization`), General access says it
-  is hidden from the organization. A publish resolves
+  resolves to Not available (`hiddenFromOrganization`), the organization scope
+  card says it is hidden from the organization. A publish resolves
   "Default access" against the Organization library default
   (`GET /plugins/organization-library/default-access`), not the "My uploads"
   default of the private skill. Until that default loads, a manager's publish
@@ -193,9 +197,13 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog (Google Drive's layout: the add field, People with access with
-  the owner first, then General access) shows each group setting on the
-  group's row for those holders
+  share dialog uses the agent share dialog's layout, in Google Drive's
+  order: the add field, the people table with the owner first, then General
+  access, which is two scope cards (`ShareScopeCards`) and, for
+  organization-wide holders, an Installation field (`ShareLevelField`;
+  `web/src/sections/modals/ShareAccessTable.tsx`). For those holders
+  each group row's access menu also holds the group's install setting, and
+  the row shows it as "Install: …"
   (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a
   setting and no share is a "Group setting only" row, and Not available on a
   shared group removes its share. The dialog keeps one list of group
@@ -217,8 +225,9 @@
   On by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
-  personal enable/disable, and confirmed deletion. Admins see all manageable
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`; both wrap the generic `hooks/useBulkSelection.ts` and `sections/customize/useBulkActions.tsx` that Admin → Agents also uses, and the Installation item sits in `useBulkActions`' `leadingItems`), bulk access and installation changes
+  (the Installation submenu, `useInstallationMenuItem`, shared with the row
+  menu), and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
   stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
@@ -321,7 +330,7 @@
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
   page, with the search and the marketplace, group and audience filters side by side, then the
-  selected count and the bulk "…" (Edit sharing, Delete with the trash) at the end of the bar above
+  selected count and the bulk "…" (Installation for an organization-wide plugin manager, Edit sharing, Delete with the trash) at the end of the bar above
   the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
@@ -375,9 +384,10 @@
   marketplace list).
   In flight, the button keeps the label and look of the action that was
   clicked (an optimistic toggle or the refresh after Connect does not flip it), shows its loader and
-  ignores clicks, with no disabled state. Then the "…" `overflow` menu, only when it has
-  items. Labeled buttons never have an icon; only the gear, the trash and
-  the "…" do, and the slot types take no icon. An empty slot takes no space.
+  ignores clicks, with no disabled state. Then Try in chat when it is a
+  button (below), then the "…" `overflow` menu, only when it has items. The
+  labeled `secondary` button can take an icon (`secondary.icon`); the other labeled buttons have none, and the gear, the trash
+  and the "…" are icon buttons. An empty slot takes no space.
   A lasting block (Required, Always on)
   has no primary action: the `badge` sits beside the title (`SettingsLayouts.Header`
   `badge`). Disable only turns a skill or plugin off
@@ -388,14 +398,16 @@
   `tryInChat` places itself: a labeled button when it is the header's only
   button, else the last item of "…" (the skill page and a plugin's skill
   page, once on; `lib/chat/mentions.ts:skillChatHref` with the `/` menu's
-  name). Rows never have Try in chat.
+  name). With `shown`, it is the header's one filled button, right after
+  the primary action and before "…", and that toggle is a plain secondary
+  (the agent page's Chat, with its own `label`). Rows never have Try in chat.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx). A built-in whose provider sets `requires_tool` comes only to an
+  pptx, and artifact while Artifacts is on). A built-in whose provider sets `requires_tool` comes only to an
   agent with that tool (`skills/built_in.py:skills_for_tools`, used by the
   catalog and both skill tools), and is in no picker: `plugin-management`
   requires `search_plugins`, the OpenAI connector directory function, and
@@ -485,14 +497,47 @@
   window focus does not fetch the list. A message mentions at most 20 skills: at that
   limit, the picker offers only the skills already picked, and each request
   sends only the first 20 (`lib/chat/mentions.ts:requestMentions`). The query
-  is the whole word, from the `/` through the caret to the next whitespace.
+  runs from the `/` (or `@`) through the caret to the next whitespace; before
+  the caret it can hold spaces, so `/google cal` and `@Data An` match names of
+  several words, and the picker stays open across a space only while
+  something matches. A trigger followed by a space, or a new line in the
+  query, opens nothing.
   Typing or deleting opens the picker or changes its query. Skills or
   integrations that load after the user typed a `/` word match that word too,
   while the input keeps the focus and the caret and the picker was not
   dismissed. A paste, a drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
   `/`. A pick replaces the whole word with a mention tile that reads `/name`
-  (`lib/skills/hooks.tsx:useEntryPicker`). The tiles are the mentions: only a pick
+  (`lib/skills/hooks.tsx:useEntryPicker`).
+  Every prompt input has this menu: one editable element
+  (`web/src/sections/input/RichPromptEditable.tsx`) with one menu hook
+  (`lib/chat/hooks.ts:useMentionMenu`) serves the chat input, `BaseInputBar`
+  (no menu) and the form field `web/src/sections/input/PromptInput.tsx` (Formik:
+  `web/src/sections/input/PromptInputField.tsx`). The field's menu offers the integrations whose ids
+  the form passes. A field that fills in placeholders also has a `{{` menu
+  (`lib/chat/hooks.ts:usePlaceholderMenu`), in its own `EntryPickerPopover`;
+  [[chat-frontend]] owns it. Do not put the field in an `InputVertical` with
+  `withLabel={true}`: the implicit label sends a click in the text to the
+  first button of the row. The automation prompt saves its picks
+  (`scheduled_task.mentions`), and each run sends them as the message's
+  mentions (`scheduled_tasks/executor.py`); a prompt edit drops a pick whose
+  `/name` the prompt no longer holds as a whole word, longer names first
+  (`operations._mentions_in_prompt`, the rule of `lib/chat/mentions.ts:wordMentions`,
+  which also shows a saved pick as a tile on each such `/name`).
+  Agent instructions and reminders, project instructions, the admin system
+  prompt and Team Context keep only text: the tiles come back from each
+  `/name` of a known entry that is a whole word
+  (`lib/chat/mentions.ts:textMentions`), and the model reads the name as a
+  hint and reads the skill itself
+  (`backend/onyx/tools/tool_implementations/skills/skill_tools.py`).
+  Each `GET /api/plugins/chat-skills` entry has `for_everyone`: a built-in,
+  or a published plugin that is Required or Installed by default with no
+  group setting that lowers it (`db/plugin_access.py:skills_on_for_everyone`; both the published and the current version must hold the skill).
+  `PromptInput` marks a skill tile (`lib/richInputTile.ts:setSkillTileWarning`)
+  when the user lacks the skill, and, with `shared` (shared agents, the
+  admin system prompt, Team Context), when `for_everyone` is false. A run
+  whose pick the owner lacks fails with the reason from
+  `skills/chat.py:require_skill_picks`. The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
@@ -667,18 +712,22 @@ counts the omitted skills; if not even that line fits, there is no catalog. `too
 is the one builder of the catalog (`SkillsCatalog`: its text, its skills
 and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
-discriminated union on `type` with two kinds: a skill (`SkillMention`,
-`{type: "skill", name}`) and an integration of the agent
-(`IntegrationMention`, `{type: "integration", integration_id}`). The request
+discriminated union on `type` with three kinds: a skill (`SkillMention`,
+`{type: "skill", name}`), an integration of the agent
+(`IntegrationMention`, `{type: "integration", integration_id}`), and an
+agent that runs as a subagent for the message (`AgentMention`, `{type:
+"agent", persona_id, name}`, at most
+`backend/onyx/chat/mention_models.py:MAX_AGENT_MENTIONS` per message;
+[[core-chat-loop#mentioned-agents]]). The request
 rejects a kind it does not know. The client sends the
 mentions in `SendMessageRequest.mentions`, or in
 `PendingChatMessageRequest.mentions`, which `ChatInput.mentions` keeps for
 the pending message. The server never parses message text. A message's
 picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
 An integration pick is kept when the integration is one that chat tool
-construction gives the user for the agent
-(`integrations/access.py:mentionable_integrations`, read only when a message
-picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
+construction gives the user for the chat (`integrations/access.py:mentionable_integrations`
+through `chat_integrations`, so a scheduled run's chat takes its task's links;
+read only when a message picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
 and, for an MCP integration, the names of its servers). It stores no message:
 `chat/models.py:mention_messages` builds its `<integration>` message
 (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`, the integration's name
@@ -743,12 +792,14 @@ the chips of a sent question place each recorded mention on the first
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
 the composer writes only `/name`. A mention is identified by
-`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
-integration's `/name` is its display name and can hold spaces. The `/` menu
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration or agent by
+id; an integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
-connected integrations (`useAgentChatIntegrations`), each matched by a word
-of its name. A click on a row of the input bar's Integrations menu
-(`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
+connected integrations (`useAgentChatIntegrations`), each matched when its
+name, read from the start of any word, starts with the query (case and
+repeated spaces ignored). Only the `{{` menu fills
+`PickerSections.placeholders`. A click on a row of the input bar's Integrations menu
+(`lib/integrations/hooks.tsx:useChatIntegrationsView`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to
@@ -1469,7 +1520,7 @@ publishes.
     which `listed_skill_paths` finds without reading other files, where a
     SKILL.md that resolves to a folder holds no skill; each listed folder
     counts once, and the listed folders and the names in them stop at
-    `_ARCHIVE_MAX_MEMBERS`, so links
+    `_ARCHIVE_MAX_FILES`, so links
     that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest
@@ -1498,7 +1549,7 @@ publishes.
     `ZIP_FILE_RECORD_BYTES` record plus its path, and each followed folder
     link is that record, its path and one more byte; `_PATH_MAX_BYTES` per
     path), and at more skipped dropped
-    entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
+    entries than `_ARCHIVE_MAX_FILES`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
     bundle with no skill, command, supported hook or MCP server, which `build_entry_bundle` reports
@@ -1687,7 +1738,7 @@ publishes.
 ## Known issues
 
 - **A marketplace sync checks a plugin's shape, not its content.** The sync
-  enforces archive size and member limits, path safety, the bundle limits
+  enforces archive size, file (`_ARCHIVE_MAX_FILES`, no folders) and entry (`_ARCHIVE_MAX_ENTRIES`) limits, path safety, the bundle limits
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],

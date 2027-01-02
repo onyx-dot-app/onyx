@@ -8,7 +8,6 @@ import {
   isToolPacket,
   isActualToolCallPacket,
   isDisplayPacket,
-  isSearchToolPacket,
 } from "./packetUtils";
 
 function createPacket(
@@ -177,28 +176,6 @@ describe("packetUtils", () => {
     test("returns false for other packet types", () => {
       const packet = createPacket(PacketType.SEARCH_TOOL_START);
       expect(isDisplayPacket(packet)).toBe(false);
-    });
-  });
-
-  describe("isSearchToolPacket", () => {
-    test("returns true for SEARCH_TOOL_START", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_START);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns true for SEARCH_TOOL_QUERIES_DELTA", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_QUERIES_DELTA);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns true for SEARCH_TOOL_DOCUMENTS_DELTA", () => {
-      const packet = createPacket(PacketType.SEARCH_TOOL_DOCUMENTS_DELTA);
-      expect(isSearchToolPacket(packet)).toBe(true);
-    });
-
-    test("returns false for other packet types", () => {
-      const packet = createPacket(PacketType.PYTHON_TOOL_START);
-      expect(isSearchToolPacket(packet)).toBe(false);
     });
   });
 });

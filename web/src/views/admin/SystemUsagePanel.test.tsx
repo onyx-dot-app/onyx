@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type { SystemUsageResponse } from "@/lib/usage/systemUsage";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
@@ -91,43 +91,19 @@ test("shows system and unattributed spend by category", () => {
 
   render(<SystemUsagePanel />);
 
-  expect(screen.getByText("System usage")).toBeInTheDocument();
-  expect(screen.getByText(/System usage is LLM activity/)).toBeInTheDocument();
-  expect(screen.getByText("Image summarization")).toBeInTheDocument();
+  expect(screen.getByText("System")).toBeInTheDocument();
+  expect(screen.getByText(/LLM activity that/)).toBeInTheDocument();
+  // The top category is in the table, and also in the summary card.
+  const inTable = within(screen.getByRole("table")).getAllByText(
+    "Image summarization"
+  );
+  expect(inTable.length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Image summarization").length).toBeGreaterThan(
+    inTable.length
+  );
   expect(screen.getAllByText("Unattributed").length).toBeGreaterThan(0);
   expect(
     screen.getByRole("columnheader", { name: "Spend" })
   ).toBeInTheDocument();
   expect(screen.queryByText(/@/)).not.toBeInTheDocument();
-});
-
-test("preserves filters while a new date range loads", async () => {
-  const user = setupUser();
-  mockLoadedUsage();
-  const { rerender } = render(<SystemUsagePanel />);
-
-  const modelSelect = screen.getAllByRole("combobox")[0]!;
-  await user.click(modelSelect);
-  // The trigger keeps the current label as the filter on open; clear it to
-  // list every model.
-  await user.clear(modelSelect);
-  const modelOption = await screen.findByRole("option", {
-    name: "claude-sonnet",
-  });
-  await user.click(modelOption);
-  expect(modelSelect).toHaveValue("claude-sonnet");
-  expect(screen.queryByText("$3.00")).not.toBeInTheDocument();
-
-  mockUseSystemUsage.mockReturnValue({
-    usage: undefined,
-    isLoading: true,
-    error: undefined,
-    refetch: jest.fn(),
-  });
-  rerender(<SystemUsagePanel />);
-
-  mockLoadedUsage();
-  rerender(<SystemUsagePanel />);
-
-  expect(screen.queryByText("$3.00")).not.toBeInTheDocument();
 });

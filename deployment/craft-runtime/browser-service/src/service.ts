@@ -11,6 +11,7 @@ import type {
   BrowserContext,
   CDPSession,
   Dialog,
+  ElementHandle,
   FileChooser,
   Page,
 } from "playwright-core";
@@ -69,8 +70,6 @@ const STATUS_READ_MS = 250;
 const SCREENCAST_ACK_PACE_MS = 100;
 const SCREENCAST_SETTLE_MS = 200;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
-const AGENT_CURSOR_MOVE_MS = 160;
-const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 // A page can start downloads without a gesture, so each chat has a budget. Downloads are saved
 // with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
 // The budget counts saved bytes and the bytes of all downloads that still run.
@@ -83,6 +82,7 @@ const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
 // A blank page answers at once; a busy opener can hold its inherited blank popup.
 const ORIGIN_READ_MS = 2_000;
+const MAX_TAB_BINDINGS = 20;
 const documentRequests = () => ({ patterns: [{ resourceType: "Document" as const, requestStage: "Request" as const }] });
 
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -164,6 +164,8 @@ type Tab = {
   captureLock: Promise<void>;
   capturing: number;
   readonly frames: Set<string>;
+  /** The elements that the tab's latest site checks found, by the ID that an approved call sends. */
+  readonly bindings: Map<string, ReadonlyArray<BrowserPage.FoundTarget | null>>;
 };
 
 type ChatState = {
@@ -316,6 +318,9 @@ const targetOf = (params: Record<string, unknown>): Target => ({
   selector: optString(params, "selector"),
 });
 
+/** The element that a drag drops onto. */
+const dropTargetOf = (params: Record<string, unknown>): Target => ({ ref: optString(params, "targetRef") });
+
 const hasTarget = (target: Target) => target.ref !== undefined || target.selector !== undefined;
 
 const dialogPending = () =>
@@ -359,6 +364,24 @@ type SiteGuard = {
   readonly refused: PromiseWithResolvers<void>;
   readonly ended: PromiseWithResolvers<void>;
 };
+
+
+/** A quoted tree value without its quotes and escapes. */
+const unquote = (text: string) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, "$1") : text);
+
+/** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
+const pageTreeText = (snapshot: string) =>
+  snapshot
+    .slice(snapshot.indexOf("\n\n") + 2)
+    .split("\n")
+    .filter((line) => !/^\s*- \//.test(line))
+    .map((line) => {
+      // A line is "- role", an optional quoted name, [attributes], then ": text".
+      const rest = line.replace(/^\s*- [^\s:"]+/, "");
+      const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
+      return parts ? `${unquote(parts[1] ?? "")} ${unquote(parts[2] ?? "")}` : rest;
+    })
+    .join("\n");
 
 export class BrowserService {
   private readonly context: BrowserContext;
@@ -845,6 +868,7 @@ export class BrowserService {
       captureLock: Promise.resolve(),
       capturing: 0,
       frames: new Set(),
+      bindings: new Map(),
     };
     // Page.frameNavigated fires for a new document only, not for a history rewrite (onyx.app
     // rewrites its URL after load): refs and the file chooser die with the document.
@@ -1026,9 +1050,66 @@ export class BrowserService {
       },
     };
     gate.checked();
+    const observe = optBoolean(params, "observe");
+    const text = optString(params, "waitForText");
+    const deadline = performance.now() + timeoutMs;
     const result = await this.dispatch(chat, method, params, gate, timeoutMs);
-    gate.checked();
-    return result;
+    if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") {
+      gate.checked();
+      return result;
+    }
+
+    // Keep the action's tab, site checks and deadline even if a click opens another tab.
+    const tab = result.tab.id;
+    const completed = { ...result, actionCompleted: true };
+    let timedOut = false;
+    try {
+      gate.checked();
+      if (text !== undefined) {
+        assertTimeLeft(deadline);
+        // Leave part of the caller's budget for evidence even when the expected
+        // text never appears. A rejection is as useful to the agent as a receipt.
+        const remaining = remainingMs(deadline);
+        const reserve = Math.min(500, Math.floor(remaining / 5));
+        try {
+          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, false);
+        } catch (error) {
+          if (toOperationError(error).code !== "timeout") throw error;
+          timedOut = true;
+        }
+      }
+      assertTimeLeft(deadline);
+      // The observation does not select its tab: another call can select a tab while the action waits.
+      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), false);
+      gate.checked();
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      if (timedOut && !pageTreeText("text" in snapshot ? String(snapshot.text) : "").includes(text ?? "")) return {
+        ...completed, ...snapshot, observationStatus: "condition_timeout", expectedTextFound: false,
+        observationError: "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
+      };
+      return { ...completed, ...snapshot, observationStatus: "observed", ...(text === undefined ? {} : { expectedTextFound: true }) };
+    } catch {
+      // Keep the completed write even if a takeover now refuses the page.
+      let refused: OperationError | undefined;
+      try {
+        gate.checked();
+      } catch (error) {
+        refused = toOperationError(error);
+      }
+      return {
+        ...completed,
+        // A viewer can move the tab to another site after the takeover.
+        ...(refused === undefined ? {} : {
+          tab: {
+            ...result.tab, url: "about:blank", title: "",
+            dialog: result.tab.dialog && { ...result.tab.dialog, message: "", origin: null },
+            redacted: true, redactedReason: refused.message,
+          },
+        }),
+        observationStatus: "unavailable",
+        observationError: "Action completed. Read the page with browser_snapshot. Do not repeat a write to get confirmation.",
+      };
+    }
   }
 
   /** The backend asks about a site only after a sign-in, and names it as the browser does. */
@@ -1037,16 +1118,73 @@ export class BrowserService {
     const history = optString(params, "history");
     const id = optString(params, "tab") ?? chat.current;
     const tab = id === null ? undefined : chat.tabs.get(id);
+    // One history read gives both the origin and the page of back or forward.
+    let entry: { url: string; title: string } | null = null;
     let origin: string | null = null;
     try {
       if (url !== undefined) origin = originOf(normalizeUrl(url));
-      else if (tab && (history === "back" || history === "forward"))
-        origin = await this.destinationOrigin(tab, { history });
-      else if (tab) origin = await this.siteOf(tab);
+      else if (tab && (history === "back" || history === "forward")) {
+        entry = await this.historyEntry(tab, history);
+        origin = entry === null ? null : originOf(entry.url);
+      } else if (tab) origin = await this.siteOf(tab);
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
-    return { signedIn: this.signedIn, origin };
+    if (!this.signedIn) return { signedIn: this.signedIn, origin };
+    // What the call acts on, for the Auto Approve Model and the approval card: the page that
+    // a navigation goes to, else the tab's page and element. Strip query strings and fragments
+    // so tokens or PII in an unapproved page's URL are not sent before approval.
+    const shown = (pageUrl: string) => {
+      const cleaned = BrowserPage.withoutDataPayload(pageUrl);
+      try {
+        const parsed = new URL(cleaned);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return `${parsed.origin}${parsed.pathname}`.slice(0, MAX_TAB_URL_CHARS);
+        }
+      } catch {
+        return cleaned.replace(/[?#].*$/, "").slice(0, MAX_TAB_URL_CHARS);
+      }
+      return cleaned.slice(0, MAX_TAB_URL_CHARS);
+    };
+    let page: { url: string; title: string | null } | null = null;
+    if (url !== undefined) page = { url: shown(url), title: null };
+    else if (entry !== null) page = { url: shown(entry.url), title: entry.title.slice(0, BrowserPage.TITLE_LIMIT) };
+    else if (tab && history !== "back" && history !== "forward")
+      page = { url: shown(this.tabJson(tab).url), title: this.tabJson(tab).title };
+    if (!tab || url !== undefined || history !== undefined) return { signedIn: this.signedIn, origin, page };
+    return { signedIn: this.signedIn, origin, page, ...(await this.bindTargets(tab, params)) };
+  }
+
+  /**
+   * Finds the elements that a call acts on, and keeps them under a new ID: an approved call sends
+   * the ID and acts only on these elements. An element that was not found also has an ID, so a call
+   * whose card could not name its element does not run.
+   */
+  private async bindTargets(tab: Tab, params: Record<string, unknown>) {
+    const inputs = [targetOf(params), dropTargetOf(params)].filter(hasTarget);
+    if (inputs.length === 0) return {};
+    const found: Array<BrowserPage.FoundTarget | null> = [];
+    for (const input of inputs) found.push(await BrowserPage.findTarget(tab.page, tab.cdp, input));
+    const binding = NodeCrypto.randomUUID();
+    tab.bindings.set(binding, found);
+    for (const [id, old] of tab.bindings) {
+      if (tab.bindings.size <= MAX_TAB_BINDINGS) break;
+      tab.bindings.delete(id);
+      for (const each of old) void each?.handle.dispose().catch(() => {});
+    }
+    const labels = found.map((each) => each?.label ?? null);
+    return {
+      binding,
+      target: hasTarget(targetOf(params)) ? labels[0] : null,
+      dropTarget: hasTarget(dropTargetOf(params)) ? labels.at(-1) : null,
+    };
+  }
+
+  /** The page that back or forward goes to; null when there is none. */
+  private async historyEntry(tab: Tab, history: HistoryStep): Promise<{ url: string; title: string } | null> {
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (history === "back" ? -1 : 1)];
+    return entry === undefined ? null : { url: entry.url, title: entry.title };
   }
 
   /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
@@ -1067,7 +1205,8 @@ export class BrowserService {
     params: Record<string, unknown>,
     gate: SiteGate,
     timeoutMs: number,
-  ): Promise<unknown> {
+    select = true,
+  ) {
     const deadlineMs = performance.now() + timeoutMs;
     const { origins } = gate;
     switch (method) {
@@ -1099,10 +1238,10 @@ export class BrowserService {
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
-        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, select, async () => {
           const document = tab.document;
           await this.checkSite(gate, tab);
-          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
+          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, remainingMs(deadlineMs));
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
@@ -1122,10 +1261,25 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
-          await this.checkSite(gate, tab, deadlineMs);
-          return this.act(tab, params, deadlineMs);
-        });
+        let watch: Awaited<ReturnType<typeof BrowserPage.watchChange>>;
+        let completed = false;
+        let message;
+        try {
+          message = await this.agentWrite(tab, gate, deadlineMs, async () => {
+            await this.checkSite(gate, tab, deadlineMs);
+            const bound = await this.checkTarget(tab, params);
+            watch = params.observe && params.waitForText == null &&
+              (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+              ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
+            assertTimeLeft(deadlineMs);
+            return this.act(tab, params, deadlineMs, bound);
+          });
+          completed = true;
+        } finally {
+          // The site guard ends with the input, as for an action without observe: a read must not refuse a completed write.
+          if (watch) await BrowserPage.finishWatch(tab.cdp, watch,
+            completed && !tab.dialog ? remainingMs(deadlineMs) : 0).catch(noop);
+        }
         return {
           tab: await this.freshTabJson(tab, origins),
           ...(message === undefined ? {} : { message }),
@@ -1162,7 +1316,7 @@ export class BrowserService {
                   return tab.document === document;
                 };
               };
-        await this.agentRead(tab, deadlineMs, async () => {
+        await this.agentRead(tab, deadlineMs, select, async () => {
           await this.checkSite(gate, tab);
           return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
         });
@@ -1356,10 +1510,10 @@ export class BrowserService {
   }
 
   /** Reads queue behind agent work, but run at once while a human controls the tab. */
-  private agentRead<A>(tab: Tab, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private agentRead<A>(tab: Tab, deadlineMs: number, select: boolean, run: () => Promise<A>): Promise<A> {
     const guarded = async () => {
       if (tab.dialog) throw dialogPending();
-      this.setCurrent(tab.chat, tab);
+      if (select) this.setCurrent(tab.chat, tab);
       return run();
     };
     if (tab.control.controller !== null) return tab.control.observe(guarded);
@@ -1428,13 +1582,42 @@ export class BrowserService {
       : error;
   }
 
+  /** An approved call acts only on the elements that its site check found. */
+  private async checkTarget(
+    tab: Tab,
+    params: Record<string, unknown>,
+  ): Promise<{ readonly target?: ElementHandle; readonly dropTarget?: ElementHandle } | undefined> {
+    const binding = optString(params, "binding");
+    if (binding === undefined) return undefined;
+    const bound = tab.bindings.get(binding);
+    const primary = targetOf(params);
+    const drop = dropTargetOf(params);
+    const inputs = [primary, drop].filter(hasTarget);
+    let same = bound !== undefined && bound.length === inputs.length;
+    for (const [i, input] of inputs.entries()) {
+      const found = bound?.[i];
+      same = same && found != null && (await BrowserPage.isSameTarget(tab.page, tab.cdp, input, found));
+    }
+    if (!same || bound === undefined)
+      throw new OperationError(
+        "stale_ref",
+        "The element changed or was not found when this call was approved. Take a fresh snapshot and call again, so Onyx checks the element.",
+      );
+    const handles = bound.map((each) => each!.handle);
+    return {
+      target: hasTarget(primary) ? handles[0] : undefined,
+      dropTarget: hasTarget(drop) ? handles.at(-1) : undefined,
+    };
+  }
+
   private async act(
     tab: Tab,
     params: Record<string, unknown>,
     deadlineMs: number,
+    bound?: { readonly target?: ElementHandle; readonly dropTarget?: ElementHandle },
   ): Promise<string | undefined> {
     const action = optString(params, "action");
-    const target = targetOf(params);
+    const target: Target = { ...targetOf(params), handle: bound?.target };
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1487,7 +1670,7 @@ export class BrowserService {
         return `Selected: ${selected.join(", ")}`;
       }
       case "drag": {
-        const dropTarget: Target = { ref: optString(params, "targetRef") };
+        const dropTarget: Target = { ...dropTargetOf(params), handle: bound?.dropTarget };
         if (!hasTarget(target) || !hasTarget(dropTarget))
           throw invalid("drag needs ref or selector, and targetRef.");
         await BrowserPage.drag(tab.page, { source: target, target: dropTarget, timeoutMs }, pointer);
@@ -1537,10 +1720,8 @@ export class BrowserService {
           this.send(viewer, { type: "pointer", phase: next, x, y, sequence });
       };
       show("move");
-      await sleepUntil(Date.now() + AGENT_CURSOR_MOVE_MS);
       if (phase !== "click") return;
       show("click");
-      await sleepUntil(Date.now() + AGENT_CURSOR_CLICK_LEAD_MS);
     };
   }
 

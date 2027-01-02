@@ -38,6 +38,9 @@ type BadgeProps = {
   /** Height on the Tailwind scale. Default: `4`. */
   size?: BadgeSize;
 
+  /** `"filled"` (default) paints the status tint; `"ghost"` leaves the background transparent at rest. */
+  variant?: "filled" | "ghost";
+
   /**
    * A tooltip on every hover. It replaces the full-title tooltip, so a cut
    * title shows only this. Use it instead of wrapping the badge in a
@@ -57,13 +60,17 @@ function Badge({
   color = "default",
   titleColor,
   size = 4,
+  variant = "filled",
   tooltip,
   ...rest
 }: BadgeProps) {
   const badge = (
     <div
       {...rest}
-      className={cn("opal-badge", BADGE_COLORS[color].bg)}
+      className={cn(
+        "opal-badge",
+        variant === "filled" && BADGE_COLORS[color].bg
+      )}
       data-size={size}
     >
       <Content

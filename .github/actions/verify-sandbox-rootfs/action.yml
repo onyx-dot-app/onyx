@@ -1,0 +1,79 @@
+name: Verify sandbox rootfs
+description: Verify the staged root drive install and Firecracker KVM boot by digest.
+inputs:
+  digest:
+    description: Digest of the staged rootfs image.
+    required: true
+  template-tag:
+    description: >-
+      Expected SANDBOX_FC_TEMPLATE selector tag (or source image ref ending in
+      :<tag>). The KVM delivery test verifies that SANDBOX_FC_TEMPLATE selects
+      the template built from this root drive.
+    required: true
+  test-run:
+    description: Pull the staged rootfs digest from the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install root drive test tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3 xfsprogs
+
+    - name: Verify root drive installation by digest
+      env:
+        DIGEST: ${{ inputs.digest }}
+        TEST_RUN: ${{ inputs.test-run }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::Missing or invalid staged rootfs digest."
+          exit 1
+        fi
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        docker pull --platform linux/amd64 "${repo}@${DIGEST}"
+        bash deployment/craft-fc/rootfs/check-image.sh --image "${repo}@${DIGEST}"
+
+    - name: Boot the verified drive with the host agent
+      env:
+        DIGEST: ${{ inputs.digest }}
+        TEST_RUN: ${{ inputs.test-run }}
+        TEMPLATE_TAG: ${{ inputs.template-tag }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        selector="${TEMPLATE_TAG##*:}"
+        if [ -z "${selector}" ]; then
+          echo "::error::Missing template selector tag."
+          exit 1
+        fi
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
+        cid="$(docker create --platform linux/amd64 "onyxdotapp/craft-fc-artifacts:${tag:?}" /none)"
+        trap 'docker rm "${cid}" >/dev/null' EXIT
+        mkdir -p "${RUNNER_TEMP}/artifacts"
+        docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
+        sudo modprobe kvm_intel
+        sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY:-}" \
+          "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_RD_TEMPLATE_TAG=${selector:?}" \
+          bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${repo}@${DIGEST}"
+
+    # The boot check runs docker build as root, which leaves a root-owned
+    # buildx folder in the Docker config. Subsequent steps run buildx as the
+    # runner user.
+    - name: Give the Docker config back to the runner user
+      if: always()
+      shell: bash
+      run: |
+        dir="${DOCKER_CONFIG:-$HOME/.docker}"
+        if [ -e "${dir}" ]; then sudo chown -R "$(id -u):$(id -g)" "${dir}"; fi

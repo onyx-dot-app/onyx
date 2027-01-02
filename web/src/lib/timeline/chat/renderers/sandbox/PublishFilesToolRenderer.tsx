@@ -1,9 +1,9 @@
 import { type ComponentProps, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Tag, Text } from "@opal/components";
+import { Button, Tag, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
-import { SvgFiles } from "@opal/icons";
+import { SvgExternalLink, SvgFiles } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import {
@@ -22,6 +22,7 @@ import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
 import { getFileIcon } from "@/lib/utils";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
+import { hostedPagePath } from "@/lib/hostedPages/svc";
 
 type PublishFilesToolRendererProps = ComponentProps<
   MessageRenderer<PublishFilesToolPacket, {}>
@@ -88,20 +89,34 @@ export function PublishFilesToolRenderer({
     (end === null || error !== null || end.files.length > 0)
       ? rows
       : [];
+  // A publish of a hosted page made a version of it. An editor's publish
+  // has no file, because the file is in the owner's chat.
+  const page = error === null ? (end?.page ?? null) : null;
   const status = stopped
     ? t("sandbox.stopped.status")
-    : onlyRow
+    : page
       ? markdown(
-          t("sandbox.publish.named.status", {
-            phase: !isComplete ? "running" : error !== null ? "failed" : "done",
-            name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+          t("sandbox.publish.page.status", {
+            version: page.version_number,
+            name: escapeMarkdown(publishedFileLabel(page)),
           })
         )
-      : error !== null
-        ? t("sandbox.publish.failed.status")
-        : end !== null
-          ? t("sandbox.publish.published.status", { count: end.files.length })
-          : t("header.publishingFiles.label");
+      : onlyRow
+        ? markdown(
+            t("sandbox.publish.named.status", {
+              phase: !isComplete
+                ? "running"
+                : error !== null
+                  ? "failed"
+                  : "done",
+              name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+            })
+          )
+        : error !== null
+          ? t("sandbox.publish.failed.status")
+          : end !== null
+            ? t("sandbox.publish.published.status", { count: end.files.length })
+            : t("header.publishingFiles.label");
 
   const panel = useContext(PublishedFilesPanelContext);
 
@@ -139,6 +154,19 @@ export function PublishFilesToolRenderer({
             })}
           </Section>
         )}
+        {page && (
+          <Section flexDirection="row" justifyContent="start" height="fit">
+            <Button
+              href={hostedPagePath(page.page_id)}
+              target="_blank"
+              icon={SvgExternalLink}
+              prominence="secondary"
+              size="sm"
+            >
+              {t("sandbox.publish.page.openButton.label")}
+            </Button>
+          </Section>
+        )}
         {!isComplete && <LineLoader width="2/3" />}
         {error !== null && <SandboxCallError error={error} />}
       </Section>
@@ -152,7 +180,7 @@ export function PublishFilesToolRenderer({
       supportsCollapsible: true,
       // Nothing to open until a description, a file or an error arrives.
       content:
-        start?.description || rows.length > 0 || error !== null
+        start?.description || rows.length > 0 || page || error !== null
           ? content
           : null,
     },

@@ -13,7 +13,7 @@ This module provides a citation processor that can:
 import dataclasses
 import re
 from bisect import bisect_right
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from typing import TypeAlias
 
 from onyx.chat.models import CitationMode
@@ -37,6 +37,11 @@ def cited_documents(
         for number, document_id in citation_mapping.items()
         if document_id in documents
     }
+
+
+# An inline code span: a backtick run, then text, then a run of the same
+# length (CommonMark). It can cross a line break but not a blank line.
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
 
 
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
@@ -184,6 +189,23 @@ class CodeFenceTracker:
         self._transitions.append(self._line_start)
 
 
+def markdown_code_at(text: str) -> Callable[[int], bool]:
+    """Whether an offset of `text` is in code: a fenced block, found as the
+    stream finds it (`CodeFenceTracker`), or an inline code span."""
+    fences = CodeFenceTracker()
+    fences.feed(text)
+    fences.flush()
+    spans = [
+        span.span()
+        for span in _CODE_SPAN.finditer(text)
+        if not fences.in_code_block_at(span.start())
+    ]
+    return lambda offset: (
+        fences.in_code_block_at(offset)
+        or any(begin <= offset < end for begin, end in spans)
+    )
+
+
 class DynamicCitationProcessor:
     """
     A citation processor that accepts dynamic citation mappings.
@@ -297,8 +319,6 @@ class DynamicCitationProcessor:
 
         self.cited_documents_in_order: list[SearchDoc] = []
         self.cited_document_ids: set[str] = set()
-        self.recent_cited_documents: set[str] = set()
-        self.non_citation_count = 0
         self.last_citation_end = -1
 
         # Citation patterns
@@ -449,7 +469,6 @@ class DynamicCitationProcessor:
 
                 # Get text before/between citations
                 intermatch_str = self.curr_segment[match_idx : match_span[0]]
-                self.non_citation_count += len(intermatch_str)
                 match_idx = match_span[1]
 
                 # A citation needs no added space after whitespace or right
@@ -459,9 +478,6 @@ class DynamicCitationProcessor:
                     start > 0 and self.llm_out[start - 1].isspace()
                 )
                 self.last_citation_end = segment_offset + match_span[1]
-
-                if self.non_citation_count > 5:
-                    self.recent_cited_documents.clear()
 
                 # Process the citation (returns formatted citation text and CitationInfo objects)
                 # Always tracks seen citations regardless of citation_mode
@@ -502,16 +518,12 @@ class DynamicCitationProcessor:
                         if intermatch_str:
                             yield intermatch_str
 
-                self.non_citation_count = 0
-
             # Leftover text could be part of next citation
             self.curr_segment = self.curr_segment[match_idx:]
-            self.non_citation_count = len(self.curr_segment)
 
         # Hold onto the current segment if potential citations found, otherwise stream it
         if not possible_citation_found:
             result += self.curr_segment
-            self.non_citation_count += len(self.curr_segment)
             self.curr_segment = ""
 
         if result:
@@ -544,8 +556,7 @@ class DynamicCitationProcessor:
 
         When citation_mode is HYPERLINK:
         4. Creates formatted citation text as [[n]](url)
-        5. Creates CitationInfo objects for new citations
-        6. Handles deduplication of recently cited documents
+        5. Creates a CitationInfo object the first time a document is cited
 
         When citation_mode is REMOVE or KEEP_MARKERS:
         4. Returns empty string and empty list (caller handles output based on mode)
@@ -603,10 +614,6 @@ class DynamicCitationProcessor:
                 continue
 
             formatted_citation_parts.append(f"[[{num}]]({link})")
-
-            if doc_id in self.recent_cited_documents:
-                continue
-            self.recent_cited_documents.add(doc_id)
 
             # Track cited documents and create CitationInfo only for new citations
             if doc_id not in self.cited_document_ids:
@@ -692,23 +699,6 @@ class DynamicCitationProcessor:
         """
         return len(self.cited_document_ids)
 
-    def reset_recent_citations(self) -> None:
-        """
-        Reset the recent citations tracker.
-
-        The processor tracks "recently cited" documents to avoid emitting duplicate
-        CitationInfo objects for the same document when it's cited multiple times
-        in close succession. This method clears that tracker.
-
-        This is primarily useful when `citation_mode=HYPERLINK` to allow
-        previously cited documents to emit CitationInfo objects again. Has no
-        effect when using REMOVE or KEEP_MARKERS mode.
-
-        The recent citation tracker is also automatically cleared when more than
-        5 non-citation characters are processed between citations.
-        """
-        self.recent_cited_documents.clear()
-
     def get_next_citation_number(self) -> int:
         """
         Get the next available citation number for adding new documents to the mapping.
@@ -733,3 +723,13 @@ class DynamicCitationProcessor:
         if not self.citation_to_doc:
             return 1
         return max(self.citation_to_doc.keys()) + 1
+
+
+def text_without_citations(text: str) -> str:
+    """`text` as the live answer shows it, without its citations: the
+    stream's processor in `CitationMode.REMOVE`, so code and spacing follow
+    the live rules. For text that keeps no citation map, such as a named
+    agent's answer in its root's saved text."""
+    processor = DynamicCitationProcessor(citation_mode=CitationMode.REMOVE)
+    parts = [*processor.process_token(text), *processor.process_token(None)]
+    return "".join(part for part in parts if isinstance(part, str))

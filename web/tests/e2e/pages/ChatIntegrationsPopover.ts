@@ -1,8 +1,8 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
 
-/** The Integrations menu of the chat tools popover: the agent's
- * integrations. */
+/** The Integrations view of the chat tools menu: the agent's
+ * integrations. It takes the place of the menu's first list. */
 export class ChatIntegrationsPopover {
   readonly page: Page;
   readonly toggle: Locator;
@@ -12,13 +12,13 @@ export class ChatIntegrationsPopover {
   constructor(page: Page) {
     this.page = page;
     this.actions = new ToolsPopover(page);
-    this.toggle = page.getByRole("button", {
+    this.toggle = page.getByRole("menuitem", {
       name: "Integrations",
       exact: true,
     });
-    this.popover = page.getByRole("dialog").filter({
-      has: page.getByRole("searchbox", {
-        name: "Search integrations",
+    this.popover = this.actions.popover.filter({
+      has: page.getByRole("menuitem", {
+        name: "Browse integrations",
         exact: true,
       }),
     });
@@ -39,9 +39,9 @@ export class ChatIntegrationsPopover {
     await this.actions.close();
   }
 
-  /** A row is a button that mentions the integration in the message. */
+  /** A row mentions the integration in the message. */
   integrationRow(name: string): Locator {
-    return this.popover.getByRole("button", { name, exact: true });
+    return this.popover.getByRole("menuitem", { name, exact: true });
   }
 
   async expectIntegrationVisible(name: string): Promise<void> {

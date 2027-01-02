@@ -4,44 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import type { ExtraProps } from "react-markdown";
 import { DISPLAY_MATH_TAG } from "@/lib/answerText/rehypePlugins";
 import { useTranslations } from "next-intl";
-import { Button, CopyButton, Modal, useCreateModal } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import {
+  Button,
+  CopyButton,
+  Modal,
+  useCreateModal,
+  Hoverable,
+} from "@opal/components";
 import { useOverflow } from "@opal/hooks";
 import { SvgMaximize2 } from "@opal/icons";
-import { cn } from "@opal/utils";
+import { cn, horizontalScrollProps } from "@opal/utils";
 import {
   type CitationResolver,
   tableToCopyContent,
 } from "@/lib/timeline/chat/message/tableCopyUtils";
-
-function scrollWithArrowKeys(event: React.KeyboardEvent<HTMLElement>) {
-  const element = event.currentTarget;
-  if (
-    event.target !== element ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    element.scrollWidth <= element.clientWidth
-  )
-    return;
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    event.preventDefault();
-    element.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
-  }
-}
-
-/** A keyboard stop only when the reader can pan the content. */
-export function horizontalScrollProps(overflows: boolean, label: string) {
-  return overflows
-    ? {
-        role: "group",
-        "aria-label": label,
-        tabIndex: 0,
-        onKeyDown: scrollWithArrowKeys,
-      }
-    : {};
-}
 
 function DisplayMath({
   node,

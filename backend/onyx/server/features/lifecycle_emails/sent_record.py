@@ -1,15 +1,19 @@
-"""The record of the lifecycle emails sent to one person, in the workspace's
-key-value store."""
+"""The record of the lifecycle emails sent to one person, and whether they
+unsubscribed, in the workspace's key-value store."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from onyx.cache.locks import cache_shared_lock
-from onyx.configs.constants import KV_LIFECYCLE_EMAILS_KEY
+from onyx.configs.constants import (
+    KV_LIFECYCLE_EMAILS_KEY,
+    KV_LIFECYCLE_EMAILS_OPT_OUT_KEY,
+)
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
-from onyx.server.features.lifecycle_emails.models import SentRecord
+from onyx.server.features.lifecycle_emails.models import OptOut, SentRecord
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -22,6 +26,10 @@ def _key(user_id: UUID) -> str:
     return KV_LIFECYCLE_EMAILS_KEY.format(user_id)
 
 
+def _opt_out_key(user_id: UUID) -> str:
+    return KV_LIFECYCLE_EMAILS_OPT_OUT_KEY.format(user_id)
+
+
 def load_sent_record(user_id: UUID, refresh_cache: bool = False) -> SentRecord:
     try:
         stored = get_kv_store().load(_key(user_id), refresh_cache=refresh_cache)
@@ -30,16 +38,31 @@ def load_sent_record(user_id: UUID, refresh_cache: bool = False) -> SentRecord:
     return SentRecord.model_validate(stored)
 
 
-def _change(user_id: UUID, change: Callable[[SentRecord], SentRecord]) -> SentRecord:
-    """Applies ``change`` under the person's lock and stores the result when it
-    differs. Writers read Postgres, not the cache, so a stale cached record
-    never overwrites a newer one."""
+def load_opt_out(user_id: UUID, refresh_cache: bool = False) -> datetime | None:
+    """When the person unsubscribed from the optional emails, or None."""
+    try:
+        stored = get_kv_store().load(_opt_out_key(user_id), refresh_cache=refresh_cache)
+    except KvKeyNotFoundError:
+        return None
+    return OptOut.model_validate(stored).at
+
+
+@contextmanager
+def _locked(user_id: UUID) -> Iterator[None]:
     with cache_shared_lock(
         lock_name=f"lifecycle_emails:{get_current_tenant_id()}:{user_id}",
         max_time_lock_held_s=_LOCK_TIMEOUT_S,
         wait_for_lock_s=_LOCK_TIMEOUT_S,
         logger=logger,
     ):
+        yield
+
+
+def _change(user_id: UUID, change: Callable[[SentRecord], SentRecord]) -> SentRecord:
+    """Applies ``change`` under the person's lock and stores the result when it
+    differs. Writers read Postgres, not the cache, so a stale cached record
+    never overwrites a newer one."""
+    with _locked(user_id):
         record = load_sent_record(user_id, refresh_cache=True)
         changed = change(record)
         if changed != record:
@@ -47,17 +70,30 @@ def _change(user_id: UUID, change: Callable[[SentRecord], SentRecord]) -> SentRe
         return changed
 
 
-def claim(user_id: UUID, key: str, now: datetime, min_gap: timedelta) -> bool:
+def claim(
+    user_id: UUID,
+    key: str,
+    now: datetime,
+    min_gap: timedelta,
+    *,
+    optional: bool = False,
+) -> bool:
     """Records ``key`` as sent at ``now`` before the send, so it goes once.
-    Refuses when it was sent already, or when any email went out less than
-    ``min_gap`` ago."""
+    Refuses when it was sent already, when any email went out less than
+    ``min_gap`` ago, or when ``optional`` and the person has unsubscribed,
+    all read under the person's lock."""
 
     claimed = False
 
     def take(record: SentRecord) -> SentRecord:
         nonlocal claimed
         last = record.last_sent_at()
-        if key in record.sent or (last is not None and now - last < min_gap):
+        opted_out = optional and load_opt_out(user_id, refresh_cache=True) is not None
+        if (
+            key in record.sent
+            or opted_out
+            or (last is not None and now - last < min_gap)
+        ):
             return record
         claimed = True
         return record.model_copy(update={"sent": {**record.sent, key: [now]}})
@@ -101,3 +137,13 @@ def store_next_check(
         )
 
     _change(user_id, update)
+
+
+def opt_out(user_id: UUID, now: datetime) -> None:
+    """Stops the person's optional emails. A second opt-out keeps the first
+    time."""
+    with _locked(user_id):
+        if load_opt_out(user_id, refresh_cache=True) is None:
+            get_kv_store().store(
+                _opt_out_key(user_id), OptOut(at=now).model_dump(mode="json")
+            )

@@ -1,0 +1,49 @@
+name: "Test Run Alert"
+description: >-
+  Posts the result of a scheduled run, or of a push to main, to Slack. Compares
+  it with earlier runs of the same event. Posts the first failure, a new failed
+  job or step, a reminder on every third failed run in a row, and the first
+  success after a failure. Run it in a job that needs the test jobs, so that
+  their results are final, with the condition !cancelled(). Needs a checkout
+  and the actions: read permission.
+inputs:
+  github-token:
+    description: "Token that can read this repository's workflow runs"
+    required: true
+  webhook-url:
+    description: "Slack webhook URL"
+    required: true
+  needs:
+    description: "toJSON(needs). The alert job must need every job that can fail the run"
+    required: true
+  name:
+    description: "Name of the tests in the message title, for example 'Nightly load test harness tests'"
+    required: true
+  details:
+    description: "Text to add below the list of failed jobs, such as the command to reproduce"
+    required: false
+runs:
+  using: "composite"
+  steps:
+    - name: Compare with the previous runs
+      id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        BRANCH: ${{ github.ref_name }}
+        EVENT: ${{ github.event_name }}
+        NEEDS: ${{ inputs.needs }}
+        NAME: ${{ inputs.name }}
+        DETAILS: ${{ inputs.details }}
+      run: bash "$GITHUB_ACTION_PATH/compare.sh"
+
+    - name: Send Slack notification
+      if: steps.compare.outputs.title != ''
+      uses: ./.github/actions/slack-notify
+      with:
+        webhook-url: ${{ inputs.webhook-url }}
+        title: ${{ steps.compare.outputs.title }}
+        details: ${{ steps.compare.outputs.details }}
+        ref-name: ${{ github.ref_name }}

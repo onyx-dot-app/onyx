@@ -44,7 +44,10 @@ import {
 } from "@/lib/chat/settleChatSession";
 import { useTranslations } from "next-intl";
 import { subscribeUrl } from "@opal/navigation";
-import { useChatSessionQueue } from "@/lib/chat/hooks";
+import {
+  useChatSessionQueue,
+  useCompactionCheckOnReturn,
+} from "@/lib/chat/hooks";
 import { appPositionOf } from "@/lib/navigation/hooks";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
 import { prefetchChatPage, takeChatPagePrefetch } from "@/lib/chat/prefetch";
@@ -129,11 +132,10 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
+  const savesChats = !incognitoEnabled && !user?.is_anonymous_user;
   // A saved message moves its chat to the top of the sidebar.
-  const queue = useChatSessionQueue(
-    !incognitoEnabled && !user?.is_anonymous_user,
-    refreshChatSessions
-  );
+  const queue = useChatSessionQueue(savesChats, refreshChatSessions);
+  useCompactionCheckOnReturn(savesChats);
 
   // A chat that is already loaded shows in the render that follows the click;
   // the effect below would show it one render later. For another chat, the

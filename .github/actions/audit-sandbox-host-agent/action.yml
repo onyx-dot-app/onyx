@@ -4,6 +4,10 @@ inputs:
   digest:
     description: Digest of the staged image.
     required: true
+  test-run:
+    description: Pull the staged digest from the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -17,6 +21,7 @@ runs:
     - name: Audit the pushed image, the guest kernel and Firecracker
       env:
         DIGEST: ${{ inputs.digest }}
+        TEST_RUN: ${{ inputs.test-run }}
         GH_TOKEN: ${{ github.token }}
       shell: bash
       run: |
@@ -25,8 +30,12 @@ runs:
           echo "::error::Expected a staged image digest."
           exit 1
         fi
-        docker pull --platform linux/amd64 "onyxdotapp/craft-fc-host-agent@${DIGEST}"
+        repo="onyxdotapp/craft-fc-host-agent"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        docker pull --platform linux/amd64 "${repo}@${DIGEST}"
         status=0
-        "${RUNNER_TEMP}/ods-audit" image "onyxdotapp/craft-fc-host-agent@${DIGEST}" --fail-on=critical --strict || status=1
+        "${RUNNER_TEMP}/ods-audit" image "${repo}@${DIGEST}" --fail-on=critical --strict || status=1
         "${RUNNER_TEMP}/ods-audit" craft-fc --fail-on=high || status=1
         exit "${status}"

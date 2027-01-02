@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Conectar ao Onyx",
-      "request": "Permitir que {clientName} pesquise no Onyx?",
+      "request": "Permitir que o aplicativo não verificado {clientName} pesquise no Onyx?",
+      "unverifiedTitle": "O Onyx não verificou este aplicativo",
+      "unverifiedDescription": "Permita apenas se você mesmo iniciou esta conexão.",
+      "sendsAccessTo": "Envia o acesso para: {host}",
+      "nameFromApp": "O aplicativo escolheu este nome sozinho.",
+      "nameFromHost": "O nome do aplicativo vem de {host}.",
       "account": "Conectado como {email}",
       "workspace": "Espaço de trabalho: {workspaceName}",
-      "appAddress": "Endereço do aplicativo: {origin}",
       "access": "Ler resultados de documentos aos quais você tem acesso. Usar a pesquisa na web e abrir páginas da web. Ler seu histórico de conversas. Executar suas habilidades em novas conversas.",
       "allow": "Permitir acesso",
       "deny": "Negar",
@@ -120,6 +124,7 @@
       "empty": "Nenhum aplicativo conectado.",
       "loading": "Carregando aplicativos conectados...",
       "expires": "Expira em {date}",
+      "sendsAccessTo": "Envia o acesso para: {host}",
       "disconnect": "Desconectar",
       "disconnectAriaLabel": "Desconectar {clientName}",
       "pending": "Desconectando...",
@@ -170,54 +175,17 @@
     "settings": {
       "label": "Configurações"
     },
+    "sharedPages": {
+      "label": "Artefatos compartilhados"
+    },
     "signOut": {
       "label": "Sair"
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "Configurar autenticação para {serverName}",
-        "label": "Configurar autenticação"
-      },
-      "deleteButton": {
-        "ariaLabel": "Excluir o servidor {serverName}",
-        "tooltip": "Excluir servidor"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Desconectar o servidor {serverName}",
-        "tooltip": "Desconectar servidor"
-      },
-      "fetchingTools": {
-        "label": "Buscando ferramentas..."
-      },
-      "manageButton": {
-        "ariaLabel": "Gerenciar o servidor {serverName}",
-        "tooltip": "Gerenciar servidor"
-      },
-      "reconnectButton": {
-        "ariaLabel": "Reconectar a {serverName}",
-        "label": "Reconectar"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "Ver as ferramentas de {serverName}",
-        "label": "{count, plural, one {Ver # ferramenta} other {Ver # ferramentas}}"
-      }
-    },
-    "actionCard": {
-      "card": {
-        "ariaLabel": "Cartão de ação {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "Adicionar conectores"
-      },
-      "configure": {
-        "tooltip": "Configurar"
-      },
-      "configureConnectors": {
-        "label": "Configurar conectores"
       },
       "disable": {
         "label": "Desativar"
@@ -236,33 +204,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(Desconectado)"
-      },
-      "notAuthenticated": {
-        "label": "(Não autenticado)"
-      },
       "renameButton": {
-        "ariaLabel": "Renomear {title}",
         "tooltip": "Renomear"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "Carregando o cartão de ação"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "Tem certeza de que deseja continuar?",
         "description": "Todas as ferramentas conectadas a {name} vão parar de funcionar. Você pode reconectar a este servidor mais tarde, se precisar."
       },
       "cancelButton": {
         "label": "Cancelar"
       },
       "confirmButton": {
-        "label": "Desconectar",
-        "pendingLabel": "Desconectando..."
+        "label": "Desconectar"
       },
       "deleteButton": {
         "label": "Desconectar e excluir"
@@ -283,14 +237,6 @@
       "deny": {
         "label": "Bloqueada",
         "description": "Bloqueado: o Onyx nunca executa a ação."
-      }
-    },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Voltar"
-      },
-      "toggle": {
-        "ariaLabel": "Alternar {name}"
       }
     },
     "toolItem": {
@@ -336,34 +282,16 @@
       "disableAllSources": {
         "label": "Desativar todas as fontes"
       },
-      "disableAllTools": {
-        "label": "Desativar todas as ferramentas"
-      },
       "enableAllSources": {
         "label": "Ativar todas as fontes"
       },
-      "enableAllTools": {
-        "label": "Ativar todas as ferramentas"
-      },
       "manageActions": {
         "tooltip": "Gerenciar ações"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "Pesquisar ferramentas de {server}"
-      },
-      "moreActions": {
-        "label": "Mais ações"
-      },
-      "reauthenticate": {
-        "label": "Autenticar novamente"
       },
       "search": {
         "placeholder": "Pesquisar ações..."
       },
       "selectionSaveFailed": "Não foi possível salvar a seleção de ferramentas deste chat.",
-      "serverFallback": {
-        "label": "servidor"
-      },
       "sourceFilters": {
         "searchPlaceholder": "Pesquisar filtros"
       },
@@ -389,30 +317,12 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "Recolher"
-      },
       "search": {
-        "ariaLabel": "Pesquisar ferramentas",
         "placeholder": "Pesquisar ferramentas…"
       }
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "Contactando o servidor",
-      "detectingAuthentication": "Detectando a autenticação",
-      "stageWaiting": "Aguardando",
-      "progress": "Progresso da configuração",
-      "serverStep": "Servidor",
-      "connectionStep": "Conexão",
-      "detectedTransport": "Transporte: {transport}",
-      "authenticationUndetected": "Escolha o método de autenticação na próxima página.",
-      "details": "Detalhes",
-      "serverDetails": "Detalhes do servidor",
-      "authentication": "Autenticação",
-      "back": "Voltar"
     }
   },
   "admin": {
@@ -653,6 +563,9 @@
         "youtrack": {
           "description": "Rastreador de issues e gestão de projetos"
         },
+        "dealcloud": {
+          "description": "Negócios, empresas e contatos"
+        },
         "canvas": {
           "description": "Cursos, páginas e avisos"
         },
@@ -683,9 +596,6 @@
       },
       "totalUniqueUsers": {
         "label": "Total de usuários únicos"
-      },
-      "unknownError": {
-        "message": "Ocorreu um erro desconhecido"
       }
     },
     "agents": {
@@ -697,52 +607,11 @@
           "ariaLabel": "Expandir seção"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Tem certeza de que deseja excluir <emphasis>{name}</emphasis>? Esta ação não pode ser desfeita."
-        },
-        "header": {
-          "title": "Excluir agente"
-        },
-        "submitButton": {
-          "label": "Excluir"
-        }
-      },
       "emptyState": {
         "description": "Nenhum agente corresponde à pesquisa atual.",
-        "title": "Nenhum agente encontrado"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Os agentes em destaque aparecem no topo da lista de explorar agentes e são fixados automaticamente na barra lateral para novos usuários com acesso. Use isso para destacar agentes recomendados em toda a sua organização."
-        },
-        "addHeader": {
-          "title": "Destacar {name}"
-        },
-        "featureButton": {
-          "label": "Destacar"
-        },
-        "removeBody": {
-          "description": "Isso remove {name} da seção de destaque no topo da lista de explorar agentes. Novos usuários não verão mais o agente fixado na barra lateral, mas as fixações existentes não são afetadas."
-        },
-        "removeHeader": {
-          "title": "Remover {name} do destaque"
-        },
-        "unfeatureButton": {
-          "label": "Remover destaque"
-        }
-      },
-      "header": {
-        "description": "Personalize o comportamento e o conhecimento da IA com agentes. Gerencie os agentes da sua organização.",
-        "title": "Agentes"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "Isso não altera quem pode acessar este agente."
-        }
-      },
-      "newAgentButton": {
-        "label": "Novo agente"
+        "title": "Nenhum agente encontrado",
+        "filterDescription": "Nenhum agente corresponde a estes filtros. Tente outro filtro ou outra pesquisa.",
+        "noAgents": "Crie um agente para adicioná-lo à sua organização."
       },
       "reorderError": {
         "message": "Falha ao atualizar a ordem dos agentes"
@@ -754,86 +623,50 @@
         "editAgentButton": {
           "label": "Editar agente"
         },
-        "genericError": {
-          "message": "Ocorreu um erro"
-        },
-        "listItem": {
-          "title": "Listar agente"
-        },
-        "menuButton": {
-          "ariaLabel": "Ações do agente"
-        },
-        "relistAgentButton": {
-          "label": "Listar agente novamente"
-        },
-        "removeFeaturedButton": {
-          "label": "Remover destaque"
-        },
-        "setFeaturedButton": {
-          "label": "Definir como destaque"
-        },
         "shareItem": {
           "title": "Compartilhar"
-        },
-        "statsItem": {
-          "title": "Estatísticas"
-        },
-        "unlistItem": {
-          "title": "Remover agente da lista"
-        },
-        "updateSuccess": {
-          "message": "{name} atualizado com sucesso."
         }
       },
       "search": {
         "placeholder": "Pesquisar agentes..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "Destaque"
-          },
-          "private": {
-            "label": "Privado"
-          },
-          "public": {
-            "label": "Organização"
-          },
-          "shared": {
-            "label": "Compartilhado"
-          },
-          "unlisted": {
-            "label": "Não listado"
-          }
-        },
-        "accessColumn": {
-          "header": "Acesso"
-        },
-        "createdBy": {
-          "system": {
-            "label": "Sistema"
-          }
-        },
         "createdByColumn": {
           "header": "Criado por"
         },
-        "descriptionColumn": {
-          "header": "Descrição"
-        },
         "nameColumn": {
           "header": "Nome"
+        },
+        "selectReason": {
+          "noEditAccess": "Você só pode selecionar agentes que pode compartilhar ou excluir."
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "Os agentes não listados não aparecem na lista de explorar agentes, mas continuam acessíveis por link direto e para usuários que já os usaram ou fixaram."
-        },
-        "header": {
-          "title": "Remover *{name}* da lista"
-        },
-        "submitButton": {
-          "label": "Remover da lista"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {# agente atualizado} other {# agentes atualizados}}",
+        "failed": "Não foi possível atualizar os agentes. Tente novamente.",
+        "partialFailure": "{count, plural, one {Não foi possível atualizar # agente} other {Não foi possível atualizar # agentes}}",
+        "deleted": "{count, plural, one {# agente excluído} other {# agentes excluídos}}",
+        "deleteFailure": "{count, plural, one {Não foi possível excluir # agente} other {Não foi possível excluir # agentes}}",
+        "deleteTitle": "{count, plural, one {Excluir # agente?} other {Excluir # agentes?}}",
+        "deleteDescription": "{count, plural, one {Isso remove o agente selecionado para todas as pessoas com acesso. Não é possível desfazer.} other {Isso remove todos os # agentes selecionados para todas as pessoas com acesso. Não é possível desfazer.}}",
+        "deleteOneTitle": "Excluir {name}?",
+        "deleteOneDescription": "Isso remove o agente para todas as pessoas com acesso. Não é possível desfazer.",
+        "shareTitle": "{count, plural, one {Atualizar acesso de # agente} other {Atualizar acesso de # agentes}}",
+        "shareDescription": "Aplique estas alterações a cada agente selecionado. As configurações sem alteração mantêm os valores atuais.",
+        "availabilityDescription": "Escolha como os membros recebem os agentes selecionados. Isso se aplica quando todos na organização podem acessar um agente.",
+        "addAccessDescription": "Adicione estas pessoas e grupos a cada agente selecionado. As pessoas e os grupos listados recebem a permissão escolhida. Os demais mantêm o acesso atual.",
+        "apply": "{count, plural, one {Aplicar a # agente} other {Aplicar a # agentes}}"
+      },
+      "ownerFilter": {
+        "label": "Filtrar por proprietário",
+        "all": "Todos os proprietários",
+        "groups": "Grupos",
+        "people": "Pessoas",
+        "none": "Sem proprietário"
+      },
+      "accessFilter": {
+        "label": "Filtrar por acesso",
+        "all": "Todo o acesso"
       }
     },
     "analytics": {
@@ -875,32 +708,13 @@
         },
         "title": "Feedback"
       },
-      "page": {
-        "description": "Entenda como seu espaço de trabalho usa o {appName} em consultas, feedback e agentes."
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "Escolha o fim do período"
-          },
-          "pickStart": {
-            "label": "Escolha o início do período"
-          }
-        },
-        "description": "Exporte o uso por usuário como um ZIP de arquivos CSV. Os relatórios são gerados em segundo plano e ficam disponíveis aqui.",
         "empty": {
           "description": "Ainda não há relatórios. Escolha um período e gere o primeiro."
         },
         "generateButton": {
           "label": "Gerar relatório",
-          "pendingLabel": "Gerando…"
-        },
-        "listError": {
-          "title": "Falha ao carregar os relatórios de uso."
-        },
-        "pendingRow": {
-          "slowDescription": "Ainda em processamento. Você pode sair desta página; o relatório vai aparecer aqui.",
-          "title": "Preparando relatório…"
+          "pendingTooltip": "Um relatório está sendo gerado. Aguarde até que esteja pronto."
         },
         "period": {
           "allTime": {
@@ -930,17 +744,47 @@
           },
           "systemRequestor": {
             "label": "sistema"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "Excluir relatório",
+            "ariaLabel": "Excluir o relatório de {label}"
+          },
+          "arrivedStatus": "Seu relatório está pronto."
         },
-        "title": "Relatórios de uso",
         "toasts": {
-          "ready": "Relatório de uso pronto.",
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",
-          "unknownError": "erro desconhecido"
+          "unknownError": "erro desconhecido",
+          "renameFailed": "Não foi possível renomear o relatório.",
+          "deleteFailed": "Não foi possível excluir o relatório.",
+          "cancelFailed": "Não foi possível cancelar o relatório."
         },
         "failedRow": {
           "title": "Falha ao gerar o relatório",
           "description": "Solicitado em {time}. Gere um novo relatório para tentar novamente."
+        },
+        "search": {
+          "item": "relatórios"
+        },
+        "delete": {
+          "confirm": {
+            "title": "Excluir relatório",
+            "description": "{name} e o arquivo ZIP serão excluídos. Não é possível desfazer.",
+            "submit": "Excluir",
+            "submitting": "Excluindo…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Escolha o fim do período"
+          },
+          "pickStart": {
+            "label": "Escolha o início do período"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "Cancelar a geração do relatório"
+          }
         }
       },
       "slackChannelChart": {
@@ -1005,17 +849,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Ajustar plano"
-        },
         "annual": {
           "label": "Anual"
         },
-        "annualBadge": {
-          "label": "Economize 20%"
-        },
         "billingCycle": {
-          "description": "após sua avaliação gratuita de 1 mês",
           "title": "Ciclo de cobrança"
         },
         "continueToPayment": {
@@ -1030,21 +867,15 @@
         "monthly": {
           "label": "Mensal"
         },
-        "perSeatMonth": {
-          "label": "por assento/mês"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Renovar o plano Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {Mínimo de # assento necessário para seus usuários atuais e contas do Slack.} other {Mínimo de # assentos necessários para seus usuários atuais e contas do Slack.}}",
           "title": "Assentos"
         },
-        "trialBilling": {
-          "text": "Você será cobrado em <value>{date}</value> após o fim da sua avaliação gratuita de 1 mês."
+        "cancel": {
+          "label": "Cancelar"
         }
       },
       "downgrade": {
@@ -1063,7 +894,7 @@
             "loading": "Fazendo downgrade..."
           },
           "deleted": {
-            "text": "**Excluídos:** grupos de usuários, chaves de API de contas de serviço, limites de taxa de tokens e hooks;"
+            "text": "**Excluídos:** grupos de usuários, compartilhamentos de artefatos com grupos de usuários, chaves de API de contas de serviço, limites de taxa de tokens e hooks;"
           },
           "description": "Remove sua licença e todos os recursos pagos.",
           "disabled": {
@@ -1107,6 +938,9 @@
         },
         "viewPlans": {
           "title": "Ver planos"
+        },
+        "renewPlan": {
+          "title": "Renovar plano"
         }
       },
       "info": {
@@ -1221,24 +1055,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Obter o plano Business"
-          },
-          "description": "por assento/mês com cobrança anual\nou US$ 25 por assento com cobrança mensal",
-          "features": {
-            "apiKeys": "Chaves de API para contas de serviço",
-            "documentPermissions": "Herança das permissões dos documentos",
-            "encryption": "Criptografia de segredos",
-            "queryHistory": "Histórico de consultas e painel de uso",
-            "rbac": "Controle de acesso por função (RBAC)",
-            "selfHosting": "Hospedagem própria (opcional)",
-            "theming": "Temas personalizados"
-          },
-          "featuresPrefix": "Faça mais com IA para a sua equipe.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Cartão do plano {plan}"
         },
@@ -1258,13 +1074,17 @@
             "scim": "SCIM / sincronização de grupos",
             "support": "SLAs Enterprise e suporte prioritário",
             "usageLimits": "Limites de uso configuráveis",
-            "whiteLabeling": "White-label completo"
+            "whiteLabeling": "White-label completo",
+            "apiKeys": "Chaves de API para contas de serviço",
+            "documentPermissions": "Herança das permissões dos documentos",
+            "encryption": "Criptografia de segredos",
+            "queryHistory": "Histórico de consultas e painel de uso",
+            "rbac": "Controle de acesso por função (RBAC)",
+            "selfHosting": "Hospedagem própria (opcional)",
+            "theming": "Temas personalizados"
           },
-          "featuresPrefix": "Tudo do plano Business, mais:",
+          "featuresPrefix": "Faça mais com IA para a sua equipe.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Incluído no seu plano"
         }
       },
       "seats": {
@@ -1311,9 +1131,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Plano Business"
-        },
         "connectToStripe": {
           "label": "Conectar ao Stripe"
         },
@@ -1341,6 +1158,9 @@
         "syncing": {
           "label": "Sincronizando..."
         },
+        "trial": {
+          "subtitle": "Avaliação gratuita"
+        },
         "trialDays": {
           "subtitle": "A avaliação termina em {days} dias. Pagamento necessário em {date}"
         },
@@ -1350,23 +1170,22 @@
         "trialTomorrow": {
           "subtitle": "A avaliação termina amanhã. Pagamento necessário em {date}"
         },
-        "upgradeNow": {
-          "label": "Fazer upgrade agora"
-        },
-        "upgrading": {
-          "label": "Fazendo upgrade..."
-        },
         "validUntil": {
           "subtitle": "Válida até {date}"
         },
         "viewPlanDetails": {
           "label": "Ver detalhes do plano"
+        },
+        "renewPlan": {
+          "label": "Renovar plano"
+        },
+        "trialEnds": {
+          "subtitle": "A avaliação termina em {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Falha ao encerrar a avaliação",
         "licenseSyncFailed": "Falha na sincronização da licença",
-        "paymentMethodRequired": "Adicione uma forma de pagamento primeiro e tente fazer o upgrade novamente.",
+        "portalFailed": "Não foi possível abrir o portal de cobrança",
         "syncLicenseFailed": "Falha ao sincronizar a licença"
       }
     },
@@ -1425,7 +1244,7 @@
         "title": "Idioma padrão"
       },
       "disableDefaultChat": {
-        "description": "Isso remove o chat padrão. Os usuários sempre começarão em um agente, e novos chats serão criados no último agente ativo. Defina [agentes em destaque](/admin/agents) para ajudar novos usuários a começar.",
+        "description": "Isso remove o chat padrão. Os usuários sempre começarão em um agente, e novos chats serão criados no último agente ativo. Defina [agentes](/admin/agents) como Ativado por padrão para ajudar novos usuários a começar.",
         "title": "Sempre começar com um agente"
       },
       "fileLimits": {
@@ -1454,12 +1273,8 @@
         "description": "Configurações e padrões de chat de toda a organização. Os usuários podem substituir alguns deles nas configurações pessoais."
       },
       "mcpServer": {
-        "authTooltip": "Autentique este servidor MCP antes de ativar as ferramentas dele.",
         "expandButton": {
           "label": "Expandir"
-        },
-        "foldButton": {
-          "label": "Recolher"
         },
         "search": {
           "placeholder": "Pesquisar ferramentas..."
@@ -1491,7 +1306,8 @@
             "citationNote": "Incluído somente quando as ferramentas de pesquisa são usadas.",
             "currentDatetime": "`{token}` - Data atual e dia da semana em formato legível.",
             "intro": "Você pode usar os seguintes espaços reservados no seu prompt:",
-            "reminderTag": "`{token}` - Instruções sobre como interpretar os lembretes do sistema nas mensagens dos usuários."
+            "reminderTag": "`{token}` - Instruções sobre como interpretar os lembretes do sistema nas mensagens dos usuários.",
+            "diagramGuidance": "`{token}` - Que o app web mostra blocos de código Mermaid como diagramas. Vazio no Slack e em outros apps."
           },
           "restoreTooltip": "Restaurar padrão",
           "saveButton": {
@@ -1525,7 +1341,6 @@
         "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de memória"
       },
       "tools": {
-        "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
         "pluginsNote": "Gerencie servidores MCP e aplicativos OpenAPI em [Integrações]({url}).",
         "imageGeneration": {
           "description": "Gera e manipula imagens com ferramentas de IA.",
@@ -1558,15 +1373,130 @@
         "title": "Memória",
         "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Uma vez por dia, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
       },
+      "hostedPages": {
+        "title": "Artefatos",
+        "description": "Permite que os usuários publiquem um arquivo HTML de um chat como um artefato com link próprio. Um artefato executa seus scripts. Só o proprietário e as pessoas com quem ele o compartilha podem abri-lo.",
+        "retention": {
+          "title": "Manter artefatos não usados por",
+          "description": "O Onyx exclui um artefato publicado, com o arquivo, quando ninguém o abre durante esse tempo. O proprietário recebe uma notificação uma semana antes.",
+          "days": "{days, plural, one {# dia} other {# dias}}"
+        },
+        "dataRequests": {
+          "title": "Solicitações de dados",
+          "description": "Permite que um artefato publicado leia dados pelas integrações do proprietário, para todos que podem abrir o artefato. Enquanto estiver desativado, os artefatos e seus dados salvos continuam funcionando, e nenhuma solicitação de dados é executada."
+        },
+        "manage": {
+          "title": "Todos os artefatos",
+          "description": "Veja todos os artefatos publicados do espaço de trabalho e com quem são compartilhados. Remova um compartilhamento ou exclua um artefato."
+        }
+      },
       "memoryDreamingModel": {
         "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno, como Claude Haiku ou GPT-6 Luna. Um modelo de ponta custa de 40 a 80 vezes mais.",
         "title": "Modelo de memória"
       }
     },
+    "hostedPages": {
+      "page": {
+        "description": "Todos os artefatos publicados do espaço de trabalho. Um administrador não pode abrir o artefato de outro usuário.",
+        "error": {
+          "description": "Não foi possível carregar os artefatos."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Pesquisar artefatos ou proprietários..."
+        },
+        "empty": {
+          "description": "Ainda não há artefatos. Um artefato aparece aqui depois que um usuário publica um arquivo HTML de um chat."
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "Artefato"
+          },
+          "owner": {
+            "header": "Proprietário"
+          },
+          "sharedWith": {
+            "header": "Compartilhado com"
+          },
+          "reads": {
+            "header": "Lê"
+          },
+          "published": {
+            "header": "Última publicação"
+          },
+          "lastOpened": {
+            "header": "Última abertura"
+          }
+        },
+        "neverOpened": "Nunca",
+        "notShared": "Não compartilhado",
+        "readsNothing": "Nada",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "Compartilhamentos de {name}",
+            "title": "Remover acesso"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "Transferir artefato",
+          "label": "Transferir {name}"
+        },
+        "deleteButton": {
+          "tooltip": "Excluir artefato",
+          "label": "Excluir {name}"
+        },
+        "noMatch": {
+          "title": "Nenhum artefato encontrado",
+          "description": "Nenhum artefato ou proprietário corresponde à sua pesquisa."
+        }
+      },
+      "deleteModal": {
+        "title": "Excluir artefato",
+        "description": "Excluir <strong>{name}</strong> de <strong>{owner}</strong>? O arquivo é excluído com todas as versões, e o proprietário não pode restaurá-lo.",
+        "submit": {
+          "label": "Excluir"
+        }
+      },
+      "handOverModal": {
+        "title": "Transferir artefato",
+        "description": "Transfira <strong>{name}</strong> de <strong>{owner}</strong> para um novo proprietário. O proprietário atual perde o artefato. O artefato passa para o novo proprietário com o link, as versões, os compartilhamentos e os dados salvos. As solicitações de dados ficam desativadas até que o novo proprietário as ative. As automações do proprietário atual para este artefato são pausadas.",
+        "newOwner": {
+          "label": "Novo proprietário",
+          "placeholder": "Selecione um usuário",
+          "currentOwner": "Proprietário atual",
+          "loadError": "Não foi possível carregar os usuários."
+        },
+        "submit": {
+          "label": "Transferir"
+        }
+      },
+      "removeShareModal": {
+        "title": "Remover compartilhamento",
+        "description": {
+          "user": "Parar de compartilhar <strong>{name}</strong> de <strong>{owner}</strong> com <strong>{sharedWith}</strong>? O proprietário pode compartilhar o artefato novamente.",
+          "group": "Parar de compartilhar <strong>{name}</strong> de <strong>{owner}</strong> com o grupo <strong>{sharedWith}</strong>? O proprietário pode compartilhar o artefato novamente."
+        },
+        "submit": {
+          "label": "Remover"
+        }
+      },
+      "toasts": {
+        "deleted": "{name} foi excluído.",
+        "deleteFailed": "Não foi possível excluir o artefato.",
+        "shareRemoved": "Compartilhamento removido.",
+        "shareRemovedDetail": "{name} não é mais compartilhado com {sharedWith}.",
+        "shareRemoveFailed": "Não foi possível remover o compartilhamento.",
+        "handedOver": "{name} foi transferido para {owner}.",
+        "handOverFailed": "Não foi possível transferir o artefato."
+      }
+    },
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# dia} other {# dias}}",
           "hours": "{count, plural, one {# hora} other {# horas}}",
           "minutes": "{count, plural, one {# minuto} other {# minutos}}"
         }
@@ -1582,10 +1512,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Erro: {detail}",
-        "successToast": "Sucesso!",
         "updateButton": {
-          "ariaLabel": "Atualizar credenciais",
           "label": "Atualizar"
         }
       },
@@ -1596,11 +1523,6 @@
       "deletionError": {
         "description": "Este erro ocorreu durante a tentativa de exclusão do conector. Você pode tentar excluir novamente clicando no botão \"Excluir\".",
         "title": "Erro de exclusão"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "Confira <link>nossa documentação</link> para mais informações sobre como configurar este conector."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1656,14 +1578,6 @@
         },
         "units": "{count, plural, one {arquivo} other {arquivos}}"
       },
-      "fileUpload": {
-        "dropzone": {
-          "message": "Arraste e solte {multiple, select, true {arquivos} other {um arquivo}} aqui, ou clique para selecionar {multiple, select, true {arquivos} other {um arquivo}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Arquivos selecionados} other {Arquivo selecionado}}"
-        }
-      },
       "groupRestriction": {
         "empty": {
           "description": "A restrição precisa de um grupo. Desative a restrição para manter o acesso sincronizado da origem.",
@@ -1702,8 +1616,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "Não é possível reindexar enquanto uma indexação está em andamento",
-            "invalid": "Corrija a configuração do conector antes de reindexar",
-            "paused": "Retome o conector antes de reindexar"
+            "invalid": "Corrija a configuração do conector antes de reindexar"
           }
         },
         "toggleStatus": {
@@ -1782,91 +1695,6 @@
           "postProcessing": {
             "label": "Pós-processamento"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Carga do lote"
-          },
-          "batchTotal": {
-            "label": "Total do lote"
-          },
-          "batchUnaccounted": {
-            "label": "Não contabilizado"
-          },
-          "checkpointLoad": {
-            "label": "Carga do checkpoint"
-          },
-          "chunking": {
-            "label": "Divisão em chunks"
-          },
-          "connectorFetch": {
-            "label": "Busca do conector"
-          },
-          "connectorValidation": {
-            "label": "Validação do conector"
-          },
-          "contextualRag": {
-            "label": "RAG contextual"
-          },
-          "coordLockAcquireWait": {
-            "label": "Espera pelo bloqueio de coordenação"
-          },
-          "coordinationUpdate": {
-            "label": "Atualização da coordenação"
-          },
-          "docBatchEnqueue": {
-            "label": "Enfileiramento do lote de documentos"
-          },
-          "docBatchStore": {
-            "label": "Armazenamento do lote de documentos"
-          },
-          "docDbPrepare": {
-            "label": "Preparação do banco de documentos"
-          },
-          "docLockAcquireWait": {
-            "label": "Espera pelo bloqueio de documento"
-          },
-          "docprocessingSetup": {
-            "label": "Configuração do docprocessing"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Preparação do enriquecimento"
-          },
-          "finalization": {
-            "label": "Finalização"
-          },
-          "gcCollect": {
-            "label": "Coleta de lixo"
-          },
-          "hierarchyUpsert": {
-            "label": "Upsert da hierarquia"
-          },
-          "imageProcessing": {
-            "label": "Processamento de imagens"
-          },
-          "permissionValidation": {
-            "label": "Validação de permissões"
-          },
-          "postIndexDbUpdate": {
-            "label": "Atualização do banco após a indexação"
-          },
-          "queueWait": {
-            "label": "Espera na fila"
-          },
-          "vectorDbWrite": {
-            "label": "Gravação no banco vetorial"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Espera pelo limite de embedding",
-            "description": "Tempo que as requisições de embedding esperaram pelo limite definido nas Configurações de índice. Parte de Embedding, somado entre as threads de embedding."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Espera por limitação do provedor",
-            "description": "Tempo que as requisições de embedding esperaram depois que o provedor de embedding as limitou. Parte de Embedding, somado entre as threads de embedding."
-          }
         }
       },
       "statusCard": {
@@ -1891,8 +1719,6 @@
         },
         "hold": {
           "checks_running": "Executando verificações pré-indexação",
-          "checks_failed_to_run": "Em espera: as verificações não foram executadas",
-          "required_checks_failed": "Em espera: verificações obrigatórias falharam",
           "start": "Iniciar indexação",
           "released": "Indexação iniciada",
           "releaseFailed": "Não foi possível iniciar a indexação",
@@ -1904,9 +1730,18 @@
           "last": "Última sincronização {when}",
           "never": "Ainda não sincronizado",
           "neverTooltip": "Os documentos indexados não serão pesquisáveis até que suas permissões sejam sincronizadas.",
-          "waitingForFirstIndex": "Aguardando a primeira indexação",
+          "waitingForFirstIndex": "Após primeira indexação",
           "docsLabel": "Documentos com permissões sincronizadas",
-          "groupsLabel": "Associações a grupos"
+          "groupsLabel": "Associações a grupos",
+          "syncingDocs": "Sincronizando docs",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "lastSyncFailed": "Última sinc. falhou",
+          "lastSyncCanceled": "Última sinc. cancelada",
+          "syncQueued": "Sincronização na fila",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "actions": {
           "showActivities": "Mostrar atividades",
@@ -2093,9 +1928,7 @@
           "indexed": "indexados",
           "synced": "sincronizados",
           "removed": "removidos",
-          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}",
-          "memberships": "associações",
-          "checks": "verificações executadas"
+          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# documento novo no índice nesta execução} other {# documentos novos no índice nesta execução}}",
@@ -2138,7 +1971,6 @@
           "pastRuns": "{count, plural, one {# execução anterior} other {# execuções anteriores}}",
           "description": "As execuções são agendadas em segundo plano e podem demorar um pouco para aparecer."
         },
-        "units": "{count, plural, one {execução} other {execuções}}",
         "errorModal": {
           "indexing": "Erro na execução de indexação",
           "doc_permission_sync": "Erro na sincronização de permissões de documentos",
@@ -2314,8 +2146,7 @@
         },
         "trace": {
           "header": "Rastreamento de pilha • ID da execução: {id}",
-          "copy": "Copiar o rastreamento de pilha",
-          "runId": "ID da execução: {id}"
+          "copy": "Copiar o rastreamento de pilha"
         },
         "actions": {
           "resolve": "Resolver",
@@ -2430,12 +2261,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "Criar nova"
-        },
-        "credentialModal": {
-          "title": "Criar uma credencial do {source}"
-        },
         "credentialsLoadFailed": {
           "description": "Não é possível configurar credenciais agora. Recarregue a página ou tente novamente mais tarde.",
           "title": "Não foi possível carregar suas credenciais"
@@ -2465,14 +2290,8 @@
         "newAccountButton": {
           "label": "Nova conta do {source}"
         },
-        "oauthRedirectFailed": {
-          "message": "Não foi possível redirecionar você para entrar com {source}. Tente novamente."
-        },
         "oauthStartFailed": {
           "toast": "Não foi possível iniciar o OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "Falha ao buscar a URL do OAuth"
         },
         "retryButton": {
           "label": "Tentar novamente"
@@ -2982,6 +2801,19 @@
             "projects": {
               "label": "Projetos",
               "description": "Nomes curtos dos projetos a indexar (por ex. ABC). Deixe vazio para indexar todos os projetos que o token pode ler."
+            }
+          }
+        },
+        "dealcloud": {
+          "description": "Configurar o conector do DealCloud",
+          "fields": {
+            "base_url": {
+              "label": "URL do site do DealCloud",
+              "description": "O endereço do seu site do DealCloud, por ex. https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "Objetos",
+              "description": "Nomes de API dos objetos a indexar (por ex. Company, Deal). Deixe vazio para indexar todos os objetos que o usuário de API pode ler, exceto Attachment."
             }
           }
         },
@@ -3698,6 +3530,10 @@
             "grant_end_users": {
               "label": "Conceder acesso a usuários finais",
               "description": "Com a sincronização de permissões, também concede aos usuários finais (solicitantes, pessoas em CC e membros de organizações que compartilham tickets) acesso aos seus tickets sem notas internas. Isso lê os comentários de cada um desses tickets em toda sincronização, o que deixa a sincronização muito mais lenta em contas grandes. Quando desativado, apenas agentes e administradores têm acesso aos tickets."
+            },
+            "permission_email_domains": {
+              "label": "Domínios de e-mail para permissões",
+              "description": "Com a sincronização de permissões, apenas os usuários do Zendesk cujo e-mail pertence a um destes domínios, como `acme.com`, recebem acesso. Use quando sua conta do Zendesk tiver muito mais usuários (por exemplo, clientes) do que pessoas que usam o Onyx. Deixe vazio para dar acesso a todos os usuários."
             }
           }
         },
@@ -4111,8 +3947,7 @@
         },
         "model": {
           "description": "Aplique uma substituição de custo a este modelo escolhido.",
-          "label": "Modelo",
-          "placeholder": "Selecione um modelo"
+          "label": "Modelo"
         },
         "outputRate": {
           "label": "Taxa de saída"
@@ -4153,14 +3988,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Criada em <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Criada em <i>{date}</i> por <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Use o e-mail da conta dona do token de API."
@@ -4221,6 +4048,7 @@
         "secretAccessKey": "Chave de acesso secreta de {source}",
         "accountId": "ID da conta do {source}",
         "apiToken": "Token de API",
+        "apiKey": "Chave de API do {source}",
         "clientId": "ID do cliente do {source}",
         "clientSecret": "Segredo do cliente do {source}",
         "clientToken": "Token do cliente do {source}",
@@ -4280,6 +4108,7 @@
         "jiraUserEmail": "Obrigatório para o Jira Cloud.",
         "lumappsServiceUser": "O usuário em nome do qual indexar.",
         "youtrackToken": "Um token permanente de um usuário do YouTrack que pode ler todos os projetos a indexar. Crie-o no seu perfil do YouTrack, em Segurança da conta.",
+        "dealcloudApiKey": "A chave de API de um usuário do DealCloud que pode ler todos os objetos a indexar. Ative-a e copie-a no perfil do DealCloud do usuário, em API Key. O grupo do usuário precisa da capacidade API.",
         "azureDatalakeAccountKey": "No portal do Azure, abra a conta de armazenamento, depois Segurança + rede, depois Chaves de acesso.",
         "smbDomain": "Opcional. O nome NetBIOS ou DNS do domínio do Active Directory. Deixe vazio para uma conta local do servidor de arquivos.",
         "smbKerberosRealm": "O nome DNS do domínio do Active Directory em maiúsculas, por exemplo CORP.EXAMPLE.COM.",
@@ -4677,9 +4506,6 @@
       "feedback": {
         "loadError": {
           "message": "Erro ao carregar os documentos - {detail}"
-        },
-        "loading": {
-          "label": "Carregando"
         },
         "mostDisliked": {
           "title": "Documentos com mais avaliações negativas"
@@ -6044,7 +5870,6 @@
         "modelNameRequired": "O nome do modelo é obrigatório",
         "reducedDimensionTooLarge": "Deve ser menor que a dimensão do modelo",
         "serviceAccountJsonInvalid": "Deve ser um arquivo JSON de conta de serviço do Google válido",
-        "serviceAccountJsonRequired": "O JSON da conta de serviço é obrigatório",
         "targetUrlRequired": "A URL de destino é obrigatória",
         "urlInvalid": "Deve ser uma URL válida",
         "googleProjectRequired": "O ID do projeto GCP é obrigatório"
@@ -6153,16 +5978,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "Todos os status",
-          "running": "Em andamento"
+          "all": "Todos os status"
         },
         "counts": {
           "indexed": "{count, plural, one {# conector indexado} other {# conectores indexados}}",
-          "running": "{indexing, plural, other {# indexando}}, {syncing, plural, other {# sincronizando}}",
           "failed": "{count, plural, one {# conector com falha} other {# conectores com falha}}",
           "paused": "{count, plural, one {# conector pausado} other {# conectores pausados}}",
           "scheduled": "{count, plural, one {# conector agendado} other {# conectores agendados}}",
-          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}"
+          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}",
+          "indexing": "{count, plural, one {# conector indexando} other {# conectores indexando}}"
         },
         "access": {
           "public": "Público para sua organização",
@@ -6174,7 +5998,28 @@
         "detail": {
           "queued": "{position, selectordinal, other {#º}} na fila",
           "lastIndexed": "Última indexação {when}",
-          "neverIndexed": "Ainda não indexado"
+          "neverIndexed": "Ainda não indexado",
+          "deleting": "Excluindo conector",
+          "checkCredentials": "Verificar credenciais",
+          "checksFailedHeld": "Verificações falharam",
+          "checksRunning": "Executando verificações",
+          "repeatedFailures": "Falhas repetidas",
+          "initialIndexFailed": "Indexação inicial falhou",
+          "lastIndexCanceled": "Última indexação cancelada",
+          "lastRefreshFailed": "Última atualização falhou",
+          "lastRefreshCanceled": "Atualização cancelada",
+          "nextRefreshQueued": "Próxima at. #{position}",
+          "retrying": "Tentando novamente",
+          "retryingRate": "Repetindo · {rate} docs/min",
+          "backfilling": "Preenchendo histórico",
+          "backfillingRate": "Preenchendo · {rate} docs/min",
+          "syncingPermissions": "Sincronizando permissões",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "permissionSyncFailed": "Falha ao sinc. permissões",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "docs": {
           "label": "docs",
@@ -6225,7 +6070,6 @@
         "title": "Modelo de chat"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Não é possível excluir o provedor padrão. Selecione outro provedor como padrão antes de excluir este.",
         "description": "Todos os modelos de LLM do provedor **{provider}** serão removidos e ficarão indisponíveis para chats futuros. O histórico de chats será preservado.",
         "lastProviderNote": "Conecte outro provedor para continuar usando os chats.",
         "submit": {
@@ -6674,8 +6518,6 @@
         "toasts": {
           "providerEnableFailed": "Falha ao ativar o provedor: {message}",
           "providerUpdateFailed": "Falha ao atualizar o provedor: {message}",
-          "testApiKeyFailed": "Ocorreu um erro ao testar a chave de API.",
-          "testCustomProviderFailed": "Ocorreu um erro ao testar o provedor personalizado.",
           "testProviderFailed": "Ocorreu um erro ao testar o provedor."
         },
         "validation": {
@@ -7003,30 +6845,41 @@
           "label": "Não atribuído"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Todos os modelos"
-        },
-        "allProviders": {
-          "label": "Todos os provedores"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · O uso do sistema é a atividade de LLM que o {appName} executa em segundo plano, e não para um usuário específico. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
-        "emptyDescription": "O uso do sistema é a atividade de LLM que o {appName} executa em segundo plano, e não para um usuário específico. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
-        "error": {
-          "title": "Falha ao carregar o uso do sistema neste período."
-        },
-        "title": "Uso do sistema"
+        "description": "Atividade de LLM que o {appName} executa em segundo plano. Alguns exemplos são resumos de imagens e processamento RAG contextual.",
+        "title": "Sistema"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "Maior gasto em um dia",
+          "label": "Dia de maior uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens lidos do cache",
+          "label": "Leituras de cache"
+        },
+        "cacheWrites": {
+          "detail": "Tokens gravados no cache",
+          "label": "Gravações de cache"
+        },
         "spend": {
+          "detail": "Atividade de LLM em segundo plano",
           "label": "Gastos do sistema"
         },
         "tokens": {
-          "label": "Total de tokens"
+          "detail": "Entrada (incluindo leituras de cache) e saída",
+          "label": "Tokens do sistema"
+        },
+        "topCategory": {
+          "detail": "Maior gasto por categoria",
+          "label": "Categoria principal"
+        },
+        "topModel": {
+          "detail": "Maior gasto por modelo",
+          "label": "Modelo principal"
         },
         "unattributed": {
+          "detail": "Uso sem recurso registrado",
           "label": "Gastos não atribuídos"
         }
       },
@@ -7034,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "Categoria"
-          },
-          "input": {
-            "header": "Entrada"
-          },
-          "output": {
-            "header": "Saída"
-          },
-          "spend": {
-            "header": "Gastos"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
-        },
-        "empty": {
-          "description": "Nenhum uso do sistema corresponde aos filtros atuais."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · Os custos são calculados a partir do uso registrado do modelo.",
-        "emptyDescription": "Gastos por usuário e uso de tokens no período selecionado.",
-        "error": {
-          "title": "Falha ao carregar o uso deste período."
-        },
-        "title": "Visão geral de uso"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} usuários com registros",
+          "detail": "Usuários com uso registrado",
           "label": "Usuários ativos"
         },
+        "busiestDay": {
+          "detail": "Maior gasto em um dia",
+          "label": "Dia de maior uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens lidos do cache",
+          "label": "Leituras de cache"
+        },
+        "cacheWrites": {
+          "detail": "Tokens gravados no cache",
+          "label": "Gravações de cache"
+        },
+        "topModel": {
+          "detail": "Maior gasto por modelo",
+          "label": "Modelo principal"
+        },
         "topSpender": {
-          "label": "Quem mais gastou",
-          "noSpend": "Nenhum gasto registrado"
+          "detail": "Maior gasto neste período",
+          "label": "Quem mais gastou"
         },
         "totalTokens": {
           "detail": "Entrada (incluindo leituras de cache) e saída",
-          "label": "Total de tokens"
+          "label": "Tokens dos usuários"
         },
         "workspaceSpend": {
           "detail": "Em todos os usuários listados",
-          "label": "Gastos do espaço de trabalho"
+          "label": "Gasto dos usuários"
         }
       },
       "users": {
-        "description": "Os gastos são ordenados do maior para o menor. Filtre a lista e selecione um usuário para ver o detalhamento completo.",
-        "empty": {
-          "description": "Nenhum uso registrado neste período."
-        },
+        "description": "Atividade de LLM iniciada pelos usuários. Alguns exemplos são mensagens de chat e execuções de agentes.",
         "title": "Usuários"
       }
     },
@@ -7213,6 +7056,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "Copiar URL base do SCIM"
+          },
+          "description": "Insira esta URL nas configurações de SCIM do seu provedor de identidade.",
+          "title": "URL base do SCIM"
+        },
         "connected": {
           "label": "Conectado"
         },
@@ -7346,7 +7196,8 @@
           "usageOnly": {
             "description": "Nenhum conteúdo de mensagem é armazenado. O uso de tokens continua sendo registrado, e esses chats não aparecem no histórico de consultas.",
             "label": "Somente uso"
-          }
+          },
+          "offTooltip": "Os chats anônimos estão desativados, então esta configuração não tem efeito. Ative os chats anônimos para alterá-la."
         },
         "maskCredentials": {
           "description": "Formato de exibição das chaves de API e credenciais salvas para administradores.",
@@ -7421,16 +7272,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
-          "title": "Domínios de e-mail permitidos"
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar com senha. Cada provedor de SSO tem sua própria lista nas configurações.",
+          "title": "Domínios de e-mail permitidos",
+          "invalid": "Insira um domínio de e-mail válido, como onyx.app",
+          "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
         },
         "anonymousUsers": {
           "description": "Permite que qualquer pessoa inicie chats **sem fazer login**. Ela não vê outros chats e não pode criar agentes nem alterar configurações.",
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite os registros de novos usuários a domínios de e-mail específicos.",
-          "title": "Restringir domínios de e-mail"
+          "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
+          "title": "Restringir domínios de e-mail",
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",
@@ -7442,7 +7296,10 @@
         },
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
-          "title": "Desativar login e cadastro por senha"
+          "title": "Desativar login e cadastro por senha",
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado.",
+          "selfLockoutTooltip": "Você entra com senha. Entre primeiro por um [provedor de SSO](/admin/sso-providers); caso contrário, desativar o login por senha bloqueará você."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -7480,7 +7337,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que configurações personalizadas de provedores de LLM definam temporariamente variáveis de ambiente do processo durante as chamadas. Desative para exigir que todas as configurações do provedor tenham um parâmetro equivalente no LiteLLM.",
-          "multiTenantDescription": "Configurações personalizadas de provedores de LLM nunca podem definir variáveis de ambiente do processo em implantações multi-tenant.",
           "title": "Injeção de variáveis de ambiente do LLM"
         },
         "section": {
@@ -7539,11 +7395,14 @@
         "section": {
           "description": "Requisitos para todas as novas senhas. Aplica-se somente à autenticação básica.",
           "title": "Política de senhas"
-        }
+        },
+        "offTooltip": "O login por senha está desativado, portanto a política de senhas não tem efeito. Ative o login por senha para alterá-la.",
+        "pinnedOffTooltip": "O login por senha está desativado por uma variável de ambiente, então a política de senha não tem efeito."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",
-        "settingsUpdateFailed": "Falha ao atualizar as configurações"
+        "settingsUpdateFailed": "Falha ao atualizar as configurações",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7567,8 +7426,8 @@
             "description": "O fluxo de auditoria requer uma licença Enterprise."
           },
           "logFormat": {
-            "title": "Use logs em JSON",
-            "description": "O formato de log é {logFormat}. Defina LOG_FORMAT=json para que seu coletor de logs consiga analisar cada registro."
+            "title": "Os logs não estão em formato JSON",
+            "description": "O formato de log é `{logFormat}`. Defina `LOG_FORMAT=json` para que seu coletor de logs consiga analisar cada registro."
           },
           "noEvents": "Nenhum evento ainda",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} nas últimas 24 horas. Último evento {lastEvent}.",
@@ -7630,7 +7489,20 @@
         },
         "queryText": {
           "title": "Incluir o texto da consulta",
-          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal."
+          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal.",
+          "offTooltip": "As categorias Mensagens de chat e Pesquisas estão desativadas, então nenhum evento inclui o texto da consulta. Ative uma para alterar isto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desativar o login por senha",
+          "submit": {
+            "label": "Desativar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuário entra com senha} other {# usuários entram com senha}}",
+            "description": "Cada um ainda pode entrar por SSO com o mesmo e-mail. Um usuário que seu provedor de identidade não conhece não poderá entrar até que você ative o login por senha novamente."
+          }
         }
       }
     },
@@ -7824,10 +7696,6 @@
         "deleteFailedWithDetail": "Falha ao excluir a chave de API: {detail}",
         "regenerateFailed": "Falha ao regenerar a chave de API.",
         "regenerateFailedWithDetail": "Falha ao regenerar a chave de API: {detail}"
-      },
-      "trialNotice": {
-        "description": "As contas de avaliação não incluem acesso a chaves de API — assine um plano pago para desbloquear este recurso.",
-        "title": "Faça upgrade para um plano pago para criar chaves de API."
       }
     },
     "shared": {
@@ -8063,6 +7931,10 @@
         "removedDocumentSets": {
           "toast": "Removemos um ou mais conjuntos de documentos da sua seleção porque eles não são mais válidos. Revise e atualize sua configuração."
         },
+        "requireTagInThreads": {
+          "label": "Exigir @OnyxBot em threads",
+          "tooltip": "Se ativado, respostas em uma thread que o OnyxBot respondeu precisam mencioná-lo. Caso contrário, o OnyxBot lê cada resposta em suas threads e responde às que são para ele. Respostas a respostas privadas sempre precisam mencioná-lo."
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "Desativado enquanto 'Responder ao usuário em uma mensagem privada (efêmera)' estiver ativo — as respostas efêmeras vão para um único usuário."
@@ -8256,33 +8128,29 @@
         "button": {
           "label": "Adicionar provedor"
         },
-        "gatedTooltip": "Vários provedores de SSO ativados estão disponíveis nos planos Business ou Enterprise."
+        "gatedTooltip": "Vários provedores de SSO ativados estão disponíveis no plano Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "Copiar URI de redirecionamento"
       },
       "deleteProvider": {
-        "tooltip": "Excluir"
+        "tooltip": "Excluir",
+        "enabledTooltip": "Desative este provedor antes de excluí-lo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML.",
-        "title": "Ainda não há provedores de SSO"
+        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Não foi possível carregar os provedores de SSO.",
-        "title": "Falha ao carregar os provedores de SSO"
+        "description": "Não foi possível carregar os provedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Excluir {name}",
-          "description": "Os usuários que entraram com {name} mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta. Adicione o provedor substituto antes de excluir este.",
-          "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
-          "countsLoading": "Carregando quem entrou com este provedor…",
-          "linkedUsers": "{count, plural, =0 {Nenhum usuário entrou com {name}.} one {# usuário entrou com {name}.} other {# usuários entraram com {name}.}}",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado e precisa da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.} other {# deles foram renomeados e precisam da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.}}",
+          "title": "Excluir *{name}*",
+          "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security-and-hardening). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8314,9 +8182,6 @@
           },
           "title": "Verificação de domínio",
           "verifiedDescription": "Este domínio autentica os usuários dele automaticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar domínio",
             "unclaimedTooltip": "Primeiro salve o provedor com este domínio."
@@ -8325,9 +8190,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Opcional)"
           },
           "displayNameField": {
             "description": "Rótulo exibido no botão de entrada.",
@@ -8338,24 +8200,27 @@
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
             "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
-            "recommendedTitle": "Domínios de e-mail permitidos (recomendado)",
-            "title": "Domínios de e-mail permitidos"
+            "title": "Domínios de e-mail permitidos",
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Insira um domínio de e-mail válido, como onyx.app"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",
             "createTitle": "Adicionar provedor de SSO",
             "editDescription": "Atualize como este provedor autentica os usuários.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Slug único em minúsculas usado na URL de login. Não pode ser alterado depois.",
             "title": "Nome",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "Não é possível alterar o nome de um provedor salvo."
           },
           "providerTypeField": {
             "description": "O protocolo que este provedor usa para autenticar.",
             "placeholder": "Selecione um tipo de provedor",
-            "title": "Tipo de provedor"
+            "title": "Tipo de provedor",
+            "lockedTooltip": "Não é possível alterar o tipo de um provedor salvo."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de resposta)",
@@ -8365,11 +8230,9 @@
           },
           "submitButton": {
             "createLabel": "Criar",
-            "updateLabel": "Atualizar"
-          },
-          "toasts": {
-            "created": "Provedor de SSO criado",
-            "updated": "Provedor de SSO atualizado"
+            "updateLabel": "Atualizar",
+            "noChangesTooltip": "Não há alterações para salvar.",
+            "invalidTooltip": "Preencha primeiro os campos obrigatórios."
           },
           "validation": {
             "displayNameRequired": "O nome de exibição é obrigatório",
@@ -8379,24 +8242,38 @@
             "nameRequired": "O nome é obrigatório",
             "providerTypeRequired": "O tipo de provedor é obrigatório"
           }
+        },
+        "disableProvider": {
+          "title": "Desativar *{name}*",
+          "submit": {
+            "label": "Desativar"
+          },
+          "noneStranded": "Nenhum usuário ficará bloqueado. Cada usuário deste provedor tem outra forma de entrar.",
+          "stranded": {
+            "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
+            "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
+            "show": "Mostrar usuários",
+            "hide": "Ocultar usuários"
+          }
         }
       },
       "page": {
         "description": "Permita que os usuários entrem pelo seu provedor de identidade."
       },
       "toasts": {
-        "providerDeleted": "{name} excluído",
-        "unexpectedError": "Ocorreu um erro inesperado."
+        "unexpectedError": "Ocorreu um erro inesperado.",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente.",
+        "popupBlocked": "O navegador bloqueou a janela de início de sessão. Permita pop-ups para este site e tente novamente."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar o Google como provedor de identidade."
+          "description": "Usar o Google como provedor de identidade"
         },
         "oidc": {
-          "description": "Conectar um provedor genérico de OpenID Connect."
+          "description": "Conectar um provedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar um provedor de identidade SAML."
+          "description": "Conectar um provedor de identidade SAML"
         }
       },
       "configFields": {
@@ -8463,7 +8340,17 @@
           "description": "Atributo SAML que contém o e-mail do usuário. Usa chaves comuns por padrão.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "provedores"
+      },
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Testar login",
+        "disabledTooltip": "Ative este provedor para testar o login."
+      },
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores.",
+      "selfLockoutTooltip": "Você entra por este provedor e não tem outra forma de entrar. Desativá-lo bloquearia você."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8637,8 +8524,6 @@
         "initialIndexing": "Indexação inicial",
         "interrupted": "Interrompido",
         "invalid": "Inválido",
-        "invalidConnectorTooltip": "O conector está em um estado inválido. Atualize as credenciais ou crie um novo conector.",
-        "notStarted": "Não iniciado",
         "paused": "Pausado",
         "scheduled": "Agendado",
         "synced": "Sincronizado",
@@ -8648,8 +8533,8 @@
         "checking": "Verificando",
         "passed": "Concluído",
         "failedToRun": "Não executado",
-        "completedWithErrors": "Concluído com erros",
-        "error": "Erro"
+        "refreshing": "Atualizando",
+        "waiting": "Aguardando"
       }
     },
     "systemInfo": {
@@ -8740,10 +8625,7 @@
         "label": "Subtítulo da página de login"
       },
       "logo": {
-        "label": "Logotipo do aplicativo",
-        "updateButton": {
-          "label": "Atualizar"
-        }
+        "label": "Logotipo do aplicativo"
       },
       "logoStyle": {
         "both": {
@@ -8972,7 +8854,7 @@
         }
       },
       "page": {
-        "description": "Monitore os gastos do workspace e revise o uso por usuário."
+        "description": "Monitore os gastos, a atividade e os relatórios de uso do workspace."
       },
       "spendByUser": {
         "columns": {
@@ -8992,31 +8874,24 @@
             "header": "Usuário"
           }
         },
-        "empty": {
-          "description": "Nenhum uso corresponde aos filtros atuais."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Todos os fluxos"
-          },
-          "allModels": {
-            "label": "Todos os modelos"
-          }
-        },
         "row": {
           "ariaLabel": "Ver detalhes de uso de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# usuário} other {# usuários}}"
-        },
-        "search": {
-          "ariaLabel": "Pesquisar usuários por e-mail",
-          "placeholder": "Pesquisar usuários por e-mail…"
         }
       },
       "playgroundNote": {
         "title": "A Onyx paga os modelos do playground",
         "description": "Os gastos mostram quanto custaria a utilização da sua equipa com estes modelos. No seu próprio Onyx, define orçamentos por pessoa e grupo."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Uso"
+        },
+        "analytics": {
+          "title": "Análises"
+        },
+        "reports": {
+          "title": "Relatórios"
+        }
       }
     },
     "users": {
@@ -9451,6 +9326,10 @@
           "title": "Conecte um mecanismo de busca para configurar a pesquisa na web."
         },
         "description": "API de mecanismo de busca externo usada para URLs, trechos e metadados dos resultados da pesquisa na web.",
+        "googlePseShutdown": {
+          "description": "O Google vai encerrar a API usada pelo Google PSE. Conecte outro mecanismo de pesquisa e defina-o como padrão. O Serper também retorna resultados do Google.",
+          "title": "O Google PSE deixa de funcionar em 1º de janeiro de 2027"
+        },
         "selectPrompt": {
           "title": "Selecione um mecanismo de busca para ativar a pesquisa na web."
         },
@@ -9531,7 +9410,7 @@
           "description": "Quando desativado, todos os endpoints do gateway rejeitam solicitações, os tokens existentes param de funcionar e o escopo do gateway fica oculto no seletor de tokens."
         }
       },
-      "tierTooltip": "O LLM Gateway requer o plano Business ou Enterprise.",
+      "tierTooltip": "O LLM Gateway requer o plano Enterprise.",
       "scopeNote": {
         "title": "Cada usuário configura seu próprio token e os dados de conexão em Configurações → Acesso de terceiros → LLM Gateway."
       },
@@ -9591,9 +9470,7 @@
       "failedToRun": "Não foi possível executar as verificações. Tente novamente.",
       "requiredFailed": "{count, plural, one {# verificação obrigatória falhou} other {# verificações obrigatórias falharam}}",
       "state": {
-        "inProgress": "Verificações em andamento...",
-        "completed": "Verificações concluídas.",
-        "waiting": "Aguardando as configurações do conector..."
+        "inProgress": "Verificações em andamento..."
       },
       "advisory": {
         "title": "Parte do conteúdo não será indexada.",
@@ -9722,9 +9599,7 @@
           },
           "error": {
             "title": "As configurações não são válidas"
-          },
-          "blocks": "As novas configurações falharam na validação. Corrija-as antes de aplicar.",
-          "warns": "Algumas verificações opcionais falharam. Você ainda pode aplicar."
+          }
         },
         "warnings": {
           "title": "Avisos"
@@ -10506,7 +10381,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {Excluir # integração?} other {Excluir # integrações?}}",
         "deleted": "{count, plural, one {# integração excluída} other {# integrações excluídas}}",
-        "deleteFailure": "{count, plural, one {Não foi possível excluir # integração} other {Não foi possível excluir # integrações}}"
+        "deleteFailure": "{count, plural, one {Não foi possível excluir # integração} other {Não foi possível excluir # integrações}}",
+        "accessSaved": "{count, plural, one {Acesso de # integração alterado} other {Acesso de # integrações alterado}}",
+        "accessFailure": "{count, plural, one {Não foi possível alterar o acesso de # integração} other {Não foi possível alterar o acesso de # integrações}}"
       },
       "select": "Selecionar {name}",
       "selectReason": {
@@ -10518,26 +10395,19 @@
         "title": "Acesso",
         "description": "Quem na organização pode conectar esta integração.",
         "select": "Acesso de {name}",
+        "everyoneLevel": "Para todos",
         "saved": "Acesso de {name} salvo.",
         "saveFailed": "Não foi possível salvar o acesso.",
         "off": "Somente os grupos e usuários que você adicionar podem conectá-lo.",
         "available": "Os membros podem conectá-la.",
         "required": "Cada membro deve conectá-la antes de usar o chat.",
         "needsSetup": "Conclua a configuração primeiro.",
-        "everyone": "Acesso",
+        "add": "Adicionar usuários e grupos",
         "groups": {
-          "title": "Grupos",
-          "description": "Cada grupo segue a configuração de Acesso acima. Dê a um grupo sua própria configuração para deixar a integração mais ou menos disponível para os membros dele.",
-          "empty": "Nenhuma configuração de grupo.",
-          "add": "Adicionar grupos",
-          "item": "{name} · {setting}",
           "select": "Configuração de {name}"
         },
         "users": {
-          "title": "Usuários",
-          "description": "Os usuários que você adicionar aqui sempre podem conectá-la.",
-          "empty": "Nenhum usuário.",
-          "add": "Adicionar usuários"
+          "select": "Configuração de {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # configuração de grupo} other { · # configurações de grupo}}{users, plural, =0 {} one { · # usuário} other { · # usuários}}",
         "edit": "Editar acesso",
@@ -10736,46 +10606,56 @@
         "runningCount": "{running} de {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} recebidas, não iniciadas"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "Mostra onde as ferramentas de sandbox do chat são executadas e por que os chats não as recebem.",
+      },
+      "sandbox": {
+        "title": "Sandbox do chat",
         "loadFailed": "Não foi possível carregar o status do sandbox.",
         "refreshFailed": "Não foi possível atualizar o status do sandbox",
-        "refreshFailedDescription": "A página mostra o último status lido. Ela tenta novamente a cada 20 segundos."
-      },
-      "summary": {
-        "toolsOffered": "As ferramentas de sandbox do chat estão ativadas",
-        "toolsOff": "As ferramentas de sandbox do chat estão desativadas",
-        "toolsOfferedDescription": "Pelo menos um nó de sandbox está ativo e tem o modelo do sandbox.",
-        "runtime": "Ambiente: {runtime}",
-        "template": "Modelo: {template}",
-        "noTemplate": "Modelo: não definido",
-        "toolsOfferedAlwaysDescription": "O ambiente é firecracker, então os chats sempre recebem as ferramentas. Um sandbox não inicia quando nenhum nó o atende."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "O ambiente do sandbox não é Firecracker. Defina o ambiente como auto ou firecracker em um cluster com nós KVM.",
-        "templateNotConfigured": "Nenhum modelo de sandbox está definido (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "Nenhum nó de sandbox está registrado. Adicione nós KVM com o rótulo onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "Nenhum nó de sandbox ativo tem o modelo do sandbox. Verifique os pods do agente de host e seus relatórios.",
-        "nodeStateUnreadable": "Não foi possível ler o estado dos nós de sandbox."
-      },
-      "nodes": {
-        "title": "Nós",
-        "empty": "Nenhum nó de sandbox está registrado.",
-        "live": "Ativo",
-        "stale": "Sem relatórios",
-        "draining": "Esvaziando",
-        "hasTemplate": "Modelo pronto",
-        "noTemplate": "Sem modelo",
-        "neverReported": "Ainda sem relatório",
-        "lastReport": "Último relatório há {seconds, plural, one {# segundo} other {# segundos}}",
-        "agentVersion": "Versão do agente: {version}",
-        "vms": "{count, plural, one {# VM} other {# VMs}}",
-        "vmsOfCap": "{count, plural, one {# VM} other {# VMs}} de {cap}",
-        "templates": "Modelos: {templates}",
-        "noTemplates": "Sem modelos"
+        "refreshFailedDescription": "A página mostra o último status lido. Ela tenta novamente a cada 20 segundos.",
+        "summary": {
+          "status": "Status do sandbox",
+          "toolsOn": "Ferramentas disponíveis",
+          "toolsOff": "Ferramentas desativadas",
+          "firecrackerDescription": "Pelo menos um nó de sandbox está ativo e tem o modelo do sandbox.",
+          "firecrackerAlwaysDescription": "O ambiente é firecracker, então os chats sempre recebem as ferramentas. Um sandbox não inicia quando nenhum nó o atende.",
+          "containerDescription": "Novos sandboxes são executados como contêineres no cluster.",
+          "template": "Modelo: {template}",
+          "noTemplate": "Modelo: não definido",
+          "runtime": "Ambiente",
+          "backend": "Backend do sandbox",
+          "backendFirecracker": "VMs do Firecracker",
+          "backendContainer": "Contêineres",
+          "backendNone": "Nenhum",
+          "liveNodes": "Nós ativos",
+          "ofTotal": "de {total}",
+          "vms": "VMs nos nós ativos",
+          "vmsUnreported": "{count, plural, one {# nó sem relatório} other {# nós sem relatório}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "O ambiente do sandbox não é Firecracker. Defina o ambiente como auto ou firecracker em um cluster com nós KVM.",
+          "templateNotConfigured": "Nenhum modelo de sandbox está definido (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "Nenhum nó de sandbox está registrado. Adicione nós KVM com o rótulo onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "Nenhum nó de sandbox ativo tem o modelo do sandbox. Verifique os pods do agente de host e seus relatórios.",
+          "nodeStateUnreadable": "Não foi possível ler o estado dos nós de sandbox.",
+          "nodesDraining": "Todos os nós de sandbox ativos com o modelo estão sendo esvaziados. Um nó em esvaziamento não aceita novos sandboxes."
+        },
+        "nodes": {
+          "title": "Nós do sandbox",
+          "empty": "Nenhum nó de sandbox está registrado.",
+          "vms": "VMs",
+          "lastReport": "Último relatório",
+          "copyName": "Copiar o nome do nó ({name})",
+          "live": "Ativo",
+          "stale": "Sem relatórios",
+          "draining": "Esvaziando",
+          "hasTemplate": "Modelo pronto",
+          "noTemplate": "Sem modelo",
+          "neverReported": "Ainda sem relatório",
+          "agentVersion": "Versão do agente: {version}",
+          "ofCap": "de {cap}",
+          "templates": "Modelos: {templates}",
+          "noTemplates": "Sem modelos"
+        }
       }
     },
     "skillPublishing": {
@@ -10837,18 +10717,14 @@
         "message": "Não foi possível atualizar a fixação. Tente novamente."
       },
       "share": {
-        "tooltip": "Compartilhar agente"
+        "tooltip": "Compartilhar"
       },
       "unpin": {
         "tooltip": "Desafixar da barra lateral"
-      },
-      "viewStats": {
-        "tooltip": "Ver estatísticas do agente"
       }
     },
     "editor": {
       "actions": {
-        "description": "Ferramentas e capacidades disponíveis para este agente usar.",
         "imageGeneration": {
           "description": "Gere e manipule imagens usando ferramentas com tecnologia de IA.",
           "title": "Geração de imagens",
@@ -10858,16 +10734,25 @@
         },
         "openUrl": {
           "description": "Busque e leia conteúdo de URLs da web.",
-          "title": "Abrir URL"
+          "title": "Abrir URL",
+          "unavailable": {
+            "tooltip": "Um administrador desativou esta ferramenta para sua organização."
+          }
         },
-        "title": "Ações",
         "webSearch": {
           "description": "Pesquise na web informações em tempo real e resultados atualizados.",
-          "title": "Pesquisa na web"
-        }
+          "title": "Pesquisa na web",
+          "unavailable": {
+            "tooltip": "A pesquisa na web precisa de um mecanismo de pesquisa conectado. Se você tiver acesso, conecte um em Painel de administração > Pesquisa na web, ou peça a um administrador."
+          }
+        },
+        "loadFailed": "A lista de ferramentas não carregou. Recarregue a página para tentar de novo."
       },
       "advanced": {
-        "description": "Ajuste os prompts e o conhecimento do agente.",
+        "allowDelegation": {
+          "description": "{appName} lê a descrição para decidir quando chamar este agente. Esta configuração precisa de uma descrição.",
+          "title": "Permitir que {appName} chame este agente"
+        },
         "overwritePrompt": {
           "suffix": "(Não recomendado)",
           "title": "Substituir o prompt do sistema"
@@ -10876,8 +10761,7 @@
           "description": "Anexe um breve lembrete às mensagens do prompt. Use isto para lembrar o agente se você perceber que ele tende a esquecer certas instruções conforme o chat avança. Deve ser breve e não interferir nas mensagens do usuário.",
           "placeholder": "Lembre-se, quero que você sempre formate sua resposta como uma lista numerada.",
           "title": "Lembretes"
-        },
-        "title": "Opções avançadas"
+        }
       },
       "argumentOverrides": {
         "title": "Substituições de argumentos de ferramentas",
@@ -10916,14 +10800,15 @@
         },
         "uploadImage": {
           "label": "Enviar imagem"
+        },
+        "default": {
+          "label": "Avatar padrão"
         }
       },
       "delete": {
         "button": {
           "label": "Excluir agente"
-        },
-        "description": "Qualquer pessoa que use este agente não poderá mais acessá-lo.",
-        "title": "Excluir este agente"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10932,15 +10817,7 @@
         },
         "title": "Excluir agente"
       },
-      "filesModal": {
-        "description": "Todos os arquivos selecionados para este agente",
-        "placeholderName": "Arquivo {id}",
-        "title": "Arquivos do usuário"
-      },
       "general": {
-        "avatar": {
-          "title": "Avatar do agente"
-        },
         "descriptionField": {
           "placeholder": "O que este agente faz?",
           "title": "Descrição"
@@ -10954,11 +10831,7 @@
         "create": {
           "label": "Criar"
         },
-        "createTitle": "Criar agente",
-        "editTitle": "Editar agente",
-        "save": {
-          "label": "Salvar"
-        }
+        "createTitle": "Criar agente"
       },
       "page": {
         "ariaLabel": "Página do editor de agentes"
@@ -10974,35 +10847,11 @@
           "title": "Iniciadores de conversa"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "Corrija os erros do formulário antes de salvar.",
-        "noChanges": "Nenhuma alteração foi feita.",
-        "saving": "Salvando as alterações...",
-        "uploading": "Aguarde os arquivos terminarem de ser enviados."
-      },
       "share": {
-        "feature": {
-          "description": "Mostre este agente no topo da lista de exploração de agentes e fixe-o automaticamente na barra lateral para novos usuários com acesso.",
-          "privateNotice": {
-            "title": "Este agente é privado e será destacado apenas para você."
-          },
-          "title": "Destacar este agente",
-          "unlistedWarning": {
-            "title": "Este agente não está listado e não será mostrado na lista de destaques."
-          }
-        },
         "labels": {
           "description": "Adicione rótulos e categorias para ajudar as pessoas a descobrir melhor este agente.",
           "placeholder": "Adicionar rótulos..."
-        },
-        "share": {
-          "button": {
-            "label": "Compartilhar"
-          },
-          "description": "com outros usuários, grupos ou todos na sua organização.",
-          "title": "Compartilhar este agente"
-        },
-        "title": "Compartilhar agente"
+        }
       },
       "starters": {
         "examples": {
@@ -11022,35 +10871,15 @@
         "deleteFailed": "Falha ao excluir o agente: {error}",
         "deleted": "Agente excluído com sucesso",
         "genericError": "Ocorreu um erro: {error}",
-        "noResponse": "nenhuma resposta recebida",
         "sharingFailed": "Agente criado, mas o compartilhamento falhou: {error}",
-        "toggleListedFailed": "Falha ao alternar a visibilidade",
         "unknownDetail": "erro desconhecido",
-        "unknownError": "Erro desconhecido",
-        "updateFailed": "Falha ao atualizar o agente - {detail}",
-        "updated": "Agente \"{name}\" atualizado com sucesso"
+        "unknownError": "Erro desconhecido"
       },
       "validation": {
         "cutoffInFuture": "A data de corte de conhecimento deve ser hoje ou anterior.",
         "descriptionMax": "A descrição deve ter no máximo {max} caracteres",
         "nameRequired": "O nome do agente é obrigatório.",
         "starterMax": "O iniciador de conversa deve ter no máximo {max} caracteres"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Reincluir na lista"
-          },
-          "description": "Agentes reincluídos aparecem novamente na lista de exploração de agentes.",
-          "title": "Reincluir este agente na lista"
-        },
-        "unlist": {
-          "button": {
-            "label": "Remover da lista"
-          },
-          "description": "Agentes não listados não aparecem na lista de exploração de agentes, mas continuam acessíveis.",
-          "title": "Remover este agente da lista"
-        }
       },
       "warnings": {
         "openUrl": "A pesquisa na web sem a capacidade de abrir URLs pode levar a resultados da web significativamente piores."
@@ -11065,8 +10894,7 @@
           "agentDefault": "Usar o padrão do agente"
         },
         "default": {
-          "description": "Aplica-se a cada ação sem configuração própria, também às ações que a integração adicionar depois.",
-          "title": "Padrão para Outras Ações"
+          "unset": "Não definido. Cada ação usa a configuração da integração."
         },
         "description": "Dê integrações ao agente. Cada ação usa a configuração da integração, a menos que você escolha outra.",
         "effective": "{policy, select, allow {Permite} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
@@ -11074,14 +10902,15 @@
         "loadFailed": "Não foi possível carregar as integrações.",
         "lock": {
           "adminBlocked": "Permitir não está disponível: um administrador bloqueou esta ação.",
-          "alwaysAsks": "Permitir não está disponível: o Onyx pede aprovação para cada uma dessas solicitações.",
           "adminFinal": "Permitir não está disponível: a configuração do administrador desta integração é definitiva."
         },
         "noActions": "Esta integração ainda não tem ações.",
         "notVisible": "Você não pode ver as ações desta integração. As configurações continuam iguais.",
         "title": "Integrações",
         "add": {
-          "placeholder": "Adicione uma integração"
+          "placeholder": "Pesquisar integrações",
+          "title": "Adicionar integração",
+          "description": "Dê ao agente as ações de uma integração conectada."
         },
         "remove": {
           "ariaLabel": "Remover {integration}"
@@ -11097,43 +10926,14 @@
         },
         "openIntegration": {
           "label": "Abrir ações de {integration}"
+        },
+        "actionCount": "{count, plural, one {# ação} other {# ações}}",
+        "columns": {
+          "result": "Resultado"
+        },
+        "followSetting": {
+          "label": "Outras configurações para {action}"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Todas as ações"
-        },
-        "multiple": {
-          "label": "{count} selecionadas"
-        },
-        "search": {
-          "placeholder": "Filtrar ações..."
-        },
-        "title": "Ações"
-      },
-      "creator": {
-        "all": {
-          "label": "Todos"
-        },
-        "me": {
-          "description": "Eu"
-        },
-        "multiple": {
-          "label": "{count} pessoas"
-        },
-        "search": {
-          "placeholder": "Criado por..."
-        },
-        "single": {
-          "label": "Por {email}"
-        },
-        "title": "Criado por"
-      },
-      "label": "Filtrar",
-      "search": {
-        "placeholder": "Pesquisar pessoas e ações"
       }
     },
     "modals": {
@@ -11203,9 +11003,6 @@
             "label": "Proprietário"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Alterar a permissão da organização"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Atualizar o acesso de {name}"
@@ -11226,6 +11023,7 @@
         "toasts": {
           "accessRemoved": "Acesso removido.",
           "ownershipTransferred": "Propriedade transferida.",
+          "policyNotSaved": "Compartilhamento atualizado, mas a disponibilidade não foi salva: {error}",
           "sharingUpdated": "Compartilhamento atualizado."
         },
         "transfer": {
@@ -11237,16 +11035,23 @@
         },
         "ownerOption": {
           "disabledTooltip": "Não é possível remover o compartilhamento do proprietário."
+        },
+        "scopeDescription": {
+          "private": "Somente as pessoas com acesso podem usá-lo.",
+          "public": "Todos na organização podem usar este agente."
+        },
+        "organizationAccess": {
+          "title": "Todos na organização"
+        },
+        "policy": {
+          "title": "Disponibilidade",
+          "description": "Escolha como os membros recebem este agente.",
+          "groupSection": "Disponibilidade para {name}",
+          "sameAsEveryone": "Igual para todos",
+          "groupSummary": "Disponibilidade: {setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "Nenhuma ação"
-          },
-          "title": "Ações e ferramentas",
-          "noAccess": "Você não pode usar esta integração. Um chat com este agente funciona sem ela."
-        },
         "conversationStarters": {
           "title": "Iniciadores de conversa"
         },
@@ -11254,85 +11059,77 @@
           "description": "Este modelo será usado pelo {appName} por padrão nos seus chats.",
           "title": "Modelo padrão"
         },
-        "featured": {
-          "label": "Destaque"
-        },
-        "instructions": {
-          "title": "Instruções"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "Nenhum conhecimento"
-          },
-          "title": "Conhecimento"
-        },
         "knowledgeCutoff": {
           "description": "Documentos com data da última atualização anterior a esta serão ignorados.",
           "title": "Data de corte do conhecimento"
         },
-        "moreInfo": {
-          "title": "Mais informações"
-        },
         "overwritePrompts": {
-          "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas.",
-          "title": "Substituir os prompts de sistema"
+          "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas."
         },
-        "promptReminders": {
-          "title": "Lembretes de prompt"
-        },
-        "public": {
-          "label": "Disponível para a sua organização"
+        "links": {
+          "chat": "Chat",
+          "copyAgentId": "Copiar ID do agente"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Os agentes que você cria e os compartilhados com você aparecem aqui.",
-        "filteredDescription": "Nenhum agente corresponde aos filtros selecionados.",
-        "item": "agentes"
-      },
-      "header": {
-        "title": "Agentes"
-      },
       "newAgent": {
-        "label": "Novo",
-        "noPermission": {
-          "tooltip": "Você não tem permissão para criar agentes. Entre em contato com seu administrador para solicitar acesso."
-        }
-      },
-      "page": {
-        "ariaLabel": "Página de agentes"
-      },
-      "sections": {
-        "featured": {
-          "title": "Destaques"
-        },
-        "mine": {
-          "title": "Criados por você"
-        },
-        "others": {
-          "title": "Criados por outros"
-        }
-      },
-      "search": {
-        "placeholder": "Pesquisar agentes"
+        "label": "Adicionar"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Inserir variável de usuário"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "por você",
-        "owner": "por {email}",
-        "group": "por {group}",
-        "onyx": "pela Onyx"
+    "page": {
+      "loadFailed": "Não foi possível carregar este agente.",
+      "files": "{count, plural, one {# arquivo enviado} other {# arquivos enviados}}",
+      "unusable": {
+        "label": "Indisponível para você",
+        "value": "{names}. Um chat com este agente funciona sem elas."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "Mais opções para {name}",
-      "viewDetails": "Ver detalhes"
+      "agentId": "ID do agente",
+      "avatar": {
+        "change": "Alterar avatar",
+        "saveFailed": "Não foi possível salvar o avatar. Tente novamente."
+      },
+      "tabs": {
+        "activity": "Atividade",
+        "overview": "Visão geral",
+        "instructions": "Instruções",
+        "knowledge": "Conhecimento",
+        "knowledgeCount": "Conhecimento · {count}",
+        "tools": "Ferramentas",
+        "toolsCount": "Ferramentas · {count}",
+        "settings": "Configurações"
+      },
+      "edit": {
+        "save": "Salvar",
+        "saved": "Agente salvo.",
+        "failed": "Não foi possível salvar o agente: {detail}",
+        "uploading": "Aguarde o envio dos arquivos terminar.",
+        "reloadFailed": "A página não foi recarregada. Recarregue-a para ver as alterações salvas.",
+        "unsaved": "Alterações não salvas",
+        "invalid": "Corrija os campos marcados e salve.",
+        "cancel": "Cancelar"
+      },
+      "on": "Ativado",
+      "knowledge": {
+        "documentSets": "Conjuntos de documentos",
+        "sources": "Pastas e espaços",
+        "documents": "Documentos",
+        "files": "Arquivos"
+      },
+      "settings": {
+        "labels": "Rótulos",
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
+        "modelLoading": "Carregando…",
+        "modelUnavailable": "Um modelo que não está disponível",
+        "modelLoadFailed": "O modelo não foi carregado",
+        "globalDefaultModel": "Padrão global ({model})"
+      },
+      "nothingSet": "Nada está definido nesta aba.",
+      "create": {
+        "description": "Dê ao agente um nome e instruções. Depois, a página dele define o conhecimento, as ferramentas e as configurações.",
+        "overridesLeftOut": "Algumas substituições de argumentos de ferramentas do rascunho não eram válidas, então o agente foi criado sem elas. Defina-as novamente na guia Configurações:",
+        "retryShare": "Compartilhar novamente"
+      }
     }
   },
   "auth": {
@@ -11421,6 +11218,9 @@
       },
       "tooManyRequests": {
         "error": "Muitas solicitações. Tente novamente mais tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Seu domínio de e-mail não é permitido neste workspace. Fale com seu administrador."
       }
     },
     "error": {
@@ -11698,7 +11498,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business ou Enterprise, fale conosco",
+          "description": "Enterprise, fale conosco",
           "title": "Onyx para sua empresa"
         },
         "compare": {
@@ -11861,8 +11661,23 @@
       "getNewEmailLink": {
         "label": "Receber um novo e-mail de verificação"
       },
+      "heading": {
+        "title": "Verifique seu e-mail"
+      },
       "missingToken": {
         "error": "Token de verificação ausente. Solicite um novo e-mail de verificação."
+      },
+      "passwordField": {
+        "label": "Senha"
+      },
+      "prompt": {
+        "text": "Insira a senha que você usou no cadastro para concluir."
+      },
+      "resetPasswordLink": {
+        "label": "Redefinir senha"
+      },
+      "submitButton": {
+        "label": "Verificar e-mail"
       },
       "unknownError": {
         "text": "erro desconhecido"
@@ -11870,8 +11685,8 @@
       "verificationFailed": {
         "error": "Não foi possível verificar seu e-mail: {errorDetail}. Solicite um novo e-mail de verificação."
       },
-      "verifying": {
-        "text": "Verificando seu e-mail..."
+      "wrongPassword": {
+        "error": "Esta senha não está correta. Se você não criou esta conta, redefina a senha antes de verificar o e-mail."
       }
     },
     "waitingOnVerification": {
@@ -11886,6 +11701,24 @@
       },
       "sendFailed": {
         "toast": "Não foi possível enviar um novo e-mail de verificação: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "O login com {provider} funciona",
+        "description": "O provedor retornou {email}. O teste não criou nem alterou nenhuma conta."
+      },
+      "failure": {
+        "title": "O login com {provider} falhou",
+        "denied": "O provedor recusou o login, ou o login foi cancelado.",
+        "invalid": "O teste não foi concluído. Feche esta janela e inicie o teste novamente.",
+        "provider": "O provedor está desativado ou não existe mais. Ative-o e inicie o teste novamente.",
+        "exchange": "O provedor recusou a troca do código. Verifique o segredo do cliente e o URI de redirecionamento.",
+        "identity": "O login funcionou, mas o provedor não retornou um e-mail verificado.",
+        "providerAnswer": "O provedor respondeu: {answer}"
+      },
+      "closeButton": {
+        "label": "Fechar"
       }
     }
   },
@@ -11964,7 +11797,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "Iniciar chat anônimo",
-        "lockedTooltip": "O modo anônimo só pode ser definido antes do início do chat",
         "tooltip": "Chat anônimo"
       },
       "mode": {
@@ -11996,6 +11828,11 @@
             "message": "Não foi possível copiar o link."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agente",
+        "newChat": "Novo chat com {agent}",
+        "stop": "Parar de usar {agent}"
       }
     },
     "banners": {
@@ -12098,14 +11935,6 @@
         "viewFullImage": {
           "label": "Ver a imagem completa"
         }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "pré-visualização"
-        },
-        "viewFullImage": {
-          "label": "Ver a imagem completa"
-        }
       }
     },
     "input": {
@@ -12126,7 +11955,8 @@
           "queuedPlaceholder": "Pressione a seta para cima para editar as mensagens na fila",
           "searchPlaceholder": "Pesquisar nas fontes conectadas",
           "speakingPlaceholder": "O {appName} está falando...",
-          "readOnlyPlaceholder": "Só de leitura"
+          "readOnlyPlaceholder": "Só de leitura",
+          "agentPlaceholder": "Pergunte o que quiser, ou use @ para escolher um agente"
         },
         "sendButton": {
           "processingFilesTooltip": "Aguardando o processamento dos arquivos anexados",
@@ -12143,17 +11973,20 @@
           "chooseResponseHint": "Escolha uma resposta antes de colocar uma mensagem na fila.",
           "incognitoHint": "Aguarde a resposta terminar no chat anônimo.",
           "sendHint": "Enviar na próxima etapa desta resposta",
+          "queueHint": "Enviar quando esta resposta terminar",
           "interruptHint": "Interromper o trabalho atual e enviar esta mensagem",
           "interruptLabel": "Interromper",
           "waitHint": "Aguarde a resposta terminar."
         },
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
+        "questionAgentsHint": "As respostas às perguntas do agente não podem mencionar agentes. Remova os agentes para responder.",
         "readOnly": {
           "tooltip": "O playground é só de leitura: a avaliação terminou."
         },
         "setUpProvider": {
           "label": "Configurar provedor de IA"
-        }
+        },
+        "agentsNeedOneModelHint": "Uma mensagem que nomeia agentes é executada com um modelo. Remova os outros modelos para enviá-la."
       },
       "baseInputBar": {
         "input": {
@@ -12185,6 +12018,12 @@
         },
         "manageSkills": {
           "label": "Gerenciar habilidades"
+        },
+        "agentsGroup": {
+          "label": "Agentes"
+        },
+        "placeholdersGroup": {
+          "label": "Marcadores"
         }
       },
       "microphoneButton": {
@@ -12224,7 +12063,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Remover {name}"
-          }
+          },
+          "missingSkill": "Você não tem esta habilidade. Remova-a ou peça acesso a um administrador.",
+          "skillNotForEveryone": "Algumas pessoas não têm esta habilidade. Para elas, este texto não faz nada."
         },
         "pasteTile": {
           "ariaLabel": "Texto colado: {preview}, {meta}",
@@ -12234,6 +12075,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tarefa: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Você não tem um valor para isto agora. O Onyx deixa vazio.",
+          "guidanceTooltip": "O Onyx coloca aqui as próprias orientações.",
+          "unknownTooltip": "Marcador inválido. Ele fica como texto."
         }
       },
       "queuedMessageBar": {
@@ -12289,6 +12135,12 @@
             "description": "Você aprova cada ação que pede aprovação."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Data e dia da semana de hoje",
+        "reminderTag": "Como ler os lembretes do sistema",
+        "diagramGuidance": "Que o app web mostra diagramas Mermaid",
+        "withValue": "{description}: {value}"
       }
     },
     "messages": {
@@ -12301,6 +12153,9 @@
         },
         "approvalExpired": {
           "text": "A execução agendada parou porque ninguém respondeu à solicitação de aprovação a tempo."
+        },
+        "contextCompacted": {
+          "text": "Contexto compactado"
         }
       },
       "callout": {
@@ -12567,7 +12422,8 @@
           "stopped": "Interrompido",
           "failed": "Não foi possível desenhar este visual",
           "unavailable": "Não foi possível mostrar este visual",
-          "runtimeError": "Este visual tem um erro"
+          "runtimeError": "Este visual tem um erro",
+          "pageRuntimeError": "Este artefato tem um erro"
         },
         "sendFailed": "Não foi possível enviar a mensagem do visual",
         "retry": "Tentar novamente",
@@ -12575,6 +12431,13 @@
           "title": "Abrir este link?",
           "open": "Abrir link",
           "cancel": "Cancelar"
+        },
+        "pageStopped": {
+          "title": "Este artefato parou de funcionar",
+          "description": "Recarregue o artefato para abri-lo novamente."
+        },
+        "pageReloadButton": {
+          "label": "Recarregar artefato"
         }
       },
       "messageSwitcher": {
@@ -12932,17 +12795,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "Erro:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {# arquivo gerado} other {# arquivos gerados}}"
           },
           "noOutput": {
             "text": "Sem saída"
-          },
-          "output": {
-            "label": "Saída:"
           },
           "running": {
             "status": "Executando Python..."
@@ -13007,9 +12864,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "Trabalhou"
-        },
-        "toggleRow": {
-          "ariaLabel": "Alternar a linha do tempo"
         },
         "webSearch": {
           "searching": {
@@ -13114,9 +12968,18 @@
             "named": {
               "status": "{phase, select, running {Publicando **{name}**...} failed {Não foi possível publicar **{name}**} other {**{name}** publicado}}"
             },
+            "page": {
+              "status": "Versão {version} de **{name}** publicada",
+              "openButton": {
+                "label": "Abrir artefato"
+              }
+            },
             "failed": {
               "status": "Não foi possível publicar os arquivos"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {Publicando o artefato...} failed {Não foi possível publicar o artefato} other {**{name}** publicado como artefato}}"
           },
           "browser": {
             "open": {
@@ -13378,6 +13241,12 @@
         "stopButton": {
           "tooltip": "Parar reprodução"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "Agente",
+        "regenerateTurn": "Executar a mensagem inteira novamente",
+        "open": "Abrir o trabalho de {name}",
+        "failed": "{name} não conseguiu terminar a resposta."
       }
     },
     "modals": {
@@ -13433,14 +13302,8 @@
           "groupSuggestion": {
             "description": "Grupo"
           },
-          "permissionMenu": {
-            "ariaLabel": "Selecionar a permissão proposta"
-          },
           "searchInput": {
             "placeholder": "Adicione usuários, grupos e contas"
-          },
-          "sharedTag": {
-            "label": "Compartilhado"
           }
         },
         "cancelButton": {
@@ -13513,6 +13376,9 @@
           "trailingButton": {
             "tooltip": "Transferir propriedade"
           }
+        },
+        "generalAccess": {
+          "title": "Acesso geral"
         }
       },
       "unsavedChanges": {
@@ -14028,6 +13894,307 @@
         "description": "Ele foi excluído ou você não tem acesso a ele."
       }
     },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "Abrir como artefato publicado",
+        "error": "Não foi possível abrir o artefato. Tente novamente."
+      },
+      "stopButton": {
+        "label": "Excluir",
+        "error": "Não foi possível excluir o artefato. Tente novamente."
+      },
+      "stopModal": {
+        "title": "Excluir artefato",
+        "description": "O link do artefato para de funcionar para todos, os compartilhamentos, os comentários, os dados salvos e as fixações dele são excluídos, e o arquivo dele continua no seu chat."
+      },
+      "unavailable": {
+        "title": "Este artefato não está disponível",
+        "description": "Ele não está publicado ou você não tem acesso a ele."
+      },
+      "homeButton": {
+        "tooltip": "Início"
+      },
+      "optionsMenu": {
+        "label": "Opções do artefato"
+      },
+      "copyLinkItem": {
+        "title": "Copiar link",
+        "copied": "Link copiado",
+        "error": "Não foi possível copiar o link."
+      },
+      "pinItem": {
+        "title": "Fixar",
+        "error": "Não foi possível fixar"
+      },
+      "unpinItem": {
+        "title": "Desafixar",
+        "error": "Não foi possível desafixar"
+      },
+      "versionHistory": {
+        "title": "Histórico de versões",
+        "loading": "Carregando versões...",
+        "loadError": "Não foi possível carregar a versão.",
+        "version": "Versão {number}",
+        "current": "Atual",
+        "restoreButton": {
+          "label": "Restaurar",
+          "error": "Não foi possível restaurar"
+        },
+        "backButton": {
+          "label": "Voltar à atual"
+        }
+      },
+      "duplicateItem": {
+        "title": "Duplicar",
+        "error": "Não foi possível duplicar"
+      },
+      "editDetailsItem": {
+        "title": "Editar detalhes"
+      },
+      "editDetailsModal": {
+        "title": "Editar detalhes",
+        "titleField": {
+          "label": "Título"
+        },
+        "saveButton": {
+          "label": "Salvar"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "error": "Não foi possível salvar os detalhes"
+      },
+      "exportItem": {
+        "title": "Exportar"
+      },
+      "openChatButton": {
+        "label": "Abrir chat"
+      },
+      "editButton": {
+        "label": "Editar em um novo chat",
+        "prompt": "Edite o artefato publicado com o ID {id}. Copie o artefato e depois faça esta alteração: "
+      },
+      "shareButton": {
+        "label": "Compartilhar",
+        "sharedLabel": "Compartilhado"
+      },
+      "updated": {
+        "label": "Atualizado {time}"
+      },
+      "refreshButton": {
+        "tooltip": "Atualizar"
+      },
+      "sharedBy": {
+        "label": "Compartilhado por {owner} · {role}"
+      },
+      "updatedOn": {
+        "label": "Atualizado em {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "Leitor"
+        },
+        "commenter": {
+          "label": "Comentarista"
+        },
+        "editor": {
+          "label": "Editor"
+        },
+        "owner": {
+          "label": "Proprietário"
+        }
+      },
+      "shareModal": {
+        "title": "Compartilhar {name}",
+        "loading": "Carregando os detalhes de compartilhamento...",
+        "loadError": "Não foi possível carregar os compartilhamentos do artefato.",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {Adicione usuários e grupos} other {Adicione usuários}}",
+          "loadError": "Não foi possível carregar as pessoas com quem compartilhar."
+        },
+        "people": {
+          "label": "Pessoas com acesso"
+        },
+        "ownerRow": {
+          "title": "{email} (você)"
+        },
+        "accessMenu": {
+          "label": "Acesso de {name}"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "Abre o artefato e lê os comentários"
+          },
+          "commenter": {
+            "description": "Também escreve e resolve comentários"
+          },
+          "editor": {
+            "description": "Também publica novas versões do artefato"
+          }
+        },
+        "saveError": "Não foi possível atualizar o compartilhamento. Tente novamente.",
+        "saveFailedFor": "Não foi salvo para {names}."
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "Este artefato não tem nenhuma solicitação de dados com esse nome.",
+          "invalid": "Este artefato pediu uma solicitação de dados com um nome que não é válido.",
+          "staleVersion": "Este artefato tem uma versão mais recente. Recarregue-o para obter os dados.",
+          "failed": "Os dados não foram carregados. Tente novamente em um minuto.",
+          "tooLarge": "Os dados são grandes demais para um artefato carregar.",
+          "busy": "Os dados ainda estão sendo carregados. Tente novamente em instantes.",
+          "tooMany": "Este artefato pediu os dados vezes demais ao mesmo tempo.",
+          "unavailable": "Os dados não estão disponíveis agora.",
+          "stopped": {
+            "other": "Estes dados estão interrompidos. O proprietário do artefato pode publicar as solicitações de dados novamente.",
+            "ownerInactive": "Estes dados estão interrompidos porque o proprietário do artefato não é um usuário ativo.",
+            "actionUnavailable": "Estes dados estão interrompidos porque a ação deles não está mais disponível.",
+            "notARead": "Estes dados estão interrompidos porque a ação deles não é mais uma ação de leitura.",
+            "noAccess": "Estes dados estão interrompidos porque o proprietário do artefato não tem mais acesso ao aplicativo.",
+            "policy": "Estes dados estão interrompidos porque uma regra agora bloqueia a ação deles ou exige aprovação para ela.",
+            "notConnected": "Estes dados estão interrompidos porque o proprietário do artefato precisa fazer login no aplicativo novamente.",
+            "definitionChanged": "Estes dados estão interrompidos porque a ação deles mudou. O proprietário do artefato precisa publicar as solicitações de dados novamente.",
+            "connectionChanged": "Estes dados estão interrompidos porque a conexão do proprietário do artefato com o aplicativo mudou. O proprietário do artefato precisa publicar as solicitações de dados novamente.",
+            "turnedOff": "Estes dados estão interrompidos porque um administrador desativou as solicitações de dados dos artefatos publicados.",
+            "ownerChanged": "Estes dados estão interrompidos porque o artefato tem um novo proprietário. O novo proprietário precisa revisar as solicitações de dados e ativá-las."
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "Publicar solicitações de dados",
+        "title": "{requester} quer publicar solicitações de dados para {page}",
+        "description": "Cada solicitação lê dados com o login do proprietário do artefato, para todos que podem abrir o artefato.",
+        "removeAll": "O artefato não terá solicitações de dados.",
+        "approve": {
+          "button": "Publicar",
+          "ariaLabel": "Publicar estas solicitações de dados"
+        },
+        "list": {
+          "label": "Solicitações de dados"
+        }
+      },
+      "ownerNotice": {
+        "title": "As solicitações de dados estão desativadas",
+        "description": "As solicitações de dados só leem dados com o seu login depois que você as ativar.",
+        "reviewButton": {
+          "label": "Revisar"
+        }
+      },
+      "reviewModal": {
+        "title": "Revisar solicitações de dados",
+        "description": "Depois de ativadas, cada solicitação lê dados com o seu login, para todos que podem abrir o artefato.",
+        "loading": "Carregando a revisão...",
+        "loadError": "Não foi possível carregar a revisão.",
+        "shares": {
+          "label": "Compartilhada com",
+          "none": "Este artefato não está compartilhado com ninguém."
+        },
+        "requests": {
+          "label": "Solicitações de dados"
+        },
+        "cancelButton": {
+          "label": "Cancelar"
+        },
+        "turnOnButton": {
+          "label": "Ativar solicitações de dados"
+        },
+        "turnedOn": "As solicitações de dados estão ativadas.",
+        "turnOnError": "Não foi possível ativar as solicitações de dados. Tente novamente.",
+        "notTurnedOn": {
+          "title": "As solicitações de dados continuam desativadas",
+          "description": "Uma solicitação não pode ser executada com o seu login agora. A lista informa o motivo."
+        }
+      },
+      "comments": {
+        "title": "Comentários",
+        "heading": "Comentários ({count})",
+        "closeButton": {
+          "label": "Fechar comentários"
+        },
+        "loadError": "Não foi possível carregar os comentários.",
+        "retryButton": {
+          "label": "Tentar novamente"
+        },
+        "empty": {
+          "writerTitle": "Ainda não há comentários. Adicione o primeiro.",
+          "viewerTitle": "Ainda não há comentários."
+        },
+        "deletedAuthor": {
+          "label": "Usuário excluído"
+        },
+        "resolved": {
+          "label": "Resolvido",
+          "byTooltip": "Resolvido por {email}"
+        },
+        "showMoreButton": {
+          "label": "Mostrar mais"
+        },
+        "showLessButton": {
+          "label": "Mostrar menos"
+        },
+        "resolveButton": {
+          "label": "Resolver"
+        },
+        "reopenButton": {
+          "label": "Reabrir"
+        },
+        "deleteButton": {
+          "label": "Excluir"
+        },
+        "deleteModal": {
+          "title": "Excluir comentário",
+          "description": "O comentário é excluído para todos que podem abrir o artefato."
+        },
+        "input": {
+          "label": "Novo comentário",
+          "placeholder": "Adicione um comentário"
+        },
+        "addButton": {
+          "label": "Comentar"
+        },
+        "addError": "Não foi possível adicionar o comentário. Tente novamente.",
+        "changeError": "Não foi possível alterar o comentário. Tente novamente.",
+        "deleteError": "Não foi possível excluir o comentário. Tente novamente.",
+        "showResolvedButton": {
+          "label": "Mostrar resolvidos ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "Ocultar resolvidos"
+        }
+      },
+      "sharedList": {
+        "title": "Artefatos compartilhados",
+        "description": "Artefatos publicados que outros usuários compartilharam com você.",
+        "columns": {
+          "page": {
+            "header": "Artefato"
+          },
+          "owner": {
+            "header": "Proprietário"
+          },
+          "role": {
+            "header": "Função"
+          },
+          "updated": {
+            "header": "Última atualização"
+          }
+        },
+        "openRow": {
+          "label": "Abrir {name}"
+        },
+        "empty": {
+          "title": "Ainda não há artefatos compartilhados",
+          "description": "Um artefato aparece aqui depois que o proprietário o compartilha com você."
+        },
+        "off": {
+          "title": "Os artefatos publicados estão desativados",
+          "description": "O administrador desativou os artefatos publicados neste espaço de trabalho."
+        },
+        "error": {
+          "description": "Não foi possível carregar os artefatos compartilhados."
+        }
+      }
+    },
     "rightPanel": {
       "filesTab": {
         "label": "Arquivos",
@@ -14340,6 +14507,12 @@
       "questionName": "Uma pergunta",
       "previous": "Solicitação anterior ({position} de {count})",
       "next": "Próxima solicitação ({position} de {count})"
+    },
+    "agentMention": {
+      "noAccess": "Você não pode usar um agente que esta mensagem nomeia. Peça ao proprietário que o compartilhe com você.",
+      "projectChat": "Um chat de projeto não pode executar outros agentes.",
+      "incognitoChat": "Um chat anônimo não pode executar outros agentes.",
+      "tooManyAgents": "Uma mensagem pode nomear no máximo 5 agentes."
     }
   },
   "common": {
@@ -14354,9 +14527,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Atualizar informações de cobrança"
+          "label": "Ver planos e cobrança"
         },
-        "text": "**Aviso:** Seu período de avaliação termina em menos de 5 dias e nenhum método de pagamento foi adicionado."
+        "text": "**Aviso:** Seu período de avaliação termina em menos de 5 dias. Fale com a equipe de vendas para manter seu espaço de trabalho."
       }
     },
     "agentAvatar": {
@@ -14439,14 +14612,6 @@
         "placeholder": "Pesquisar conectores..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "Selecionar data"
-      },
-      "todayButton": {
-        "label": "Hoje"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "Qualquer data..."
@@ -14464,28 +14629,11 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# documento de contexto} other {# documentos de contexto}}"
-      },
       "openDocument": {
         "ariaLabel": "Abrir documento: {title}"
       },
-      "question": {
-        "title": "Pergunta"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# subconsulta} other {# subconsultas}}"
-      },
       "updated": {
         "text": "Atualizado em {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "Padrão"
-      },
-      "selectOption": {
-        "placeholder": "Selecione uma opção..."
       }
     },
     "editable": {
@@ -14505,7 +14653,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Se você é o administrador, acesse a página de <billingLink>Faturamento do administrador</billingLink> para {hadLicense, select, true {renovar} other {ativar}} sua licença, cadastre-se pelo Stripe ou escreva para <supportLink>support@onyx.app</supportLink> para obter ajuda com o faturamento."
+          "text": "Se você é o administrador, acesse a página de <billingLink>Faturamento do administrador</billingLink> para {hadLicense, select, true {renovar} other {ativar}} sua licença, fale com a equipe de vendas para obter uma licença ou escreva para <supportLink>support@onyx.app</supportLink> para obter ajuda com o faturamento."
         },
         "downgradeButton": {
           "label": "Mudar para Community"
@@ -14552,6 +14700,15 @@
         },
         "updatePayment": {
           "description": "Para restabelecer seu acesso e continuar aproveitando os recursos avançados do {appName}, atualize suas informações de pagamento."
+        },
+        "contactSalesButton": {
+          "label": "Falar com vendas"
+        },
+        "contactAdmin": {
+          "description": "Peça ao administrador do seu workspace para restabelecer o acesso ao {appName}."
+        },
+        "contactSales": {
+          "description": "Para continuar usando o {appName}, entre em contato com nossa equipe de vendas para configurar uma assinatura."
         }
       },
       "configError": {
@@ -14650,9 +14807,7 @@
       "fileValidation": {
         "noTypeDefinition": "Nenhuma definição de tipo de arquivo encontrada para o campo: {name}",
         "selectionError": "Erro na seleção do arquivo",
-        "unknownError": "Erro desconhecido",
-        "validating": "Validando o arquivo...",
-        "validationError": "Erro de validação"
+        "unknownError": "Erro desconhecido"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -14854,10 +15009,6 @@
       "free": {
         "title": "Plano gratuito"
       },
-      "business": {
-        "title": "Plano Business",
-        "tooltip": "Este recurso está disponível apenas na [versão Business ou Enterprise do Onyx](/admin/billing)."
-      },
       "enterprise": {
         "title": "Plano Enterprise",
         "tooltip": "Este recurso está disponível apenas na [versão Enterprise do Onyx](/admin/billing)."
@@ -14989,7 +15140,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://seu-recurso.services.ai.azure.com",
-        "imageGenerationsUrl": "https://seu-recurso.cognitiveservices.azure.com/openai/deployments/nome-da-implantacao/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://nome_do_seu_recurso.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://regiao_do_seu_recurso.tts.speech.microsoft.com/"
       },
@@ -15005,8 +15155,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "meu-projeto-vertex",
-        "location": "global"
+        "projectId": "meu-projeto-vertex"
       }
     },
     "languageSelect": {
@@ -15018,6 +15167,11 @@
       "slogan": "Plataforma de IA de código aberto"
     },
     "states": {
+      "loadFailed": {
+        "description": "Atualize a página para tentar novamente.",
+        "itemTitle": "Não foi possível carregar: {item}",
+        "title": "Não foi possível carregar esta lista"
+      },
       "noItems": {
         "itemTitle": "Não há {item}",
         "title": "Nenhum item"
@@ -15351,9 +15505,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "Ver no painel de administração"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# modelo conectado} other {# modelos conectados}}"
       },
       "description": "O {appName} é compatível com modelos auto-hospedados e com provedores populares.",
       "edit": {
@@ -15702,11 +15853,25 @@
       "select": "Selecionar arquivo"
     },
     "inputImage": {
-      "alt": "Imagem",
-      "dropRejected": "Arquivo rejeitado",
+      "upload": "Enviar imagem",
       "edit": "Editar imagem",
+      "editButton": "Editar",
+      "replace": "Substituir imagem",
       "remove": "Remover imagem",
-      "upload": "Enviar imagem"
+      "options": "Opções da imagem",
+      "invalidType": "Escolha uma imagem PNG, JPEG ou WebP.",
+      "tooLarge": "Escolha uma imagem de até 10 MB.",
+      "loadFailed": "Não foi possível abrir a imagem. Tente novamente.",
+      "saveFailed": "Não foi possível salvar a imagem. Tente novamente.",
+      "cropTitle": "Recortar imagem",
+      "cropDescription": "Arraste ou use as teclas de seta para reposicionar. Use o controle deslizante ou a rolagem para ampliar.",
+      "cropArea": "Área de recorte",
+      "zoom": "Zoom",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Reduzir",
+      "reset": "Redefinir",
+      "cancel": "Cancelar",
+      "save": "Salvar"
     },
     "keyValue": {
       "addLine": "Adicionar linha",
@@ -15734,6 +15899,9 @@
       "emptySet": "Nenhum item encontrado",
       "invalidOption": "Selecione uma opção válida da lista",
       "searchPlaceholder": "Pesquisar"
+    },
+    "confirmationModal": {
+      "cancel": "Cancelar"
     },
     "settingsHeader": {
       "cancel": "Cancelar"
@@ -15785,14 +15953,17 @@
     },
     "inputColor": {
       "pick": "Escolher uma cor"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caracteres)",
+      "limitReached": "O limite de {limit} caracteres foi atingido.",
+      "over": "O texto ultrapassa o limite de {limit} caracteres."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Alterar senha",
-        "description": "Atualize a senha da sua conta.",
-        "title": "Senha"
+        "changeTooltip": "Alterar senha"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -15893,10 +16064,6 @@
         "copyButton": "Copiar token",
         "description": "Salve este token antes de continuar. Ele não será exibido novamente.",
         "title": "Token de acesso"
-      },
-      "upsell": {
-        "description": "Tokens de acesso exigem uma assinatura paga ativa.",
-        "upgradeButton": "Fazer upgrade do plano"
       }
     },
     "appearance": {
@@ -16164,8 +16331,7 @@
       },
       "title": "Memória",
       "toasts": {
-        "saveFailed": "Falha ao salvar as preferências",
-        "saved": "Preferências salvas"
+        "saveFailed": "Falha ao salvar as preferências"
       },
       "updateMemories": {
         "description": "Permita que o {appName} salve e atualize memórias enquanto você conversa.",
@@ -16206,10 +16372,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Escolha uma imagem de até 10 MB.",
-          "invalidType": "Escolha uma imagem PNG, JPEG ou WebP."
-        },
         "description": "PNG, JPEG ou WebP, até 10 MB.",
         "toasts": {
           "updateFailed": "Não foi possível atualizar sua foto do perfil. Tente novamente."
@@ -16220,40 +16382,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Enviar uma foto do perfil"
-        },
-        "menu": {
-          "label": "Opções da foto do perfil",
-          "replace": {
-            "label": "Substituir foto"
-          },
-          "remove": {
-            "label": "Remover"
-          }
-        },
-        "cropModal": {
-          "title": "Recortar foto",
-          "description": "Arraste ou use as teclas de seta para reposicionar. Use o controle deslizante ou a rolagem para ampliar.",
-          "area": {
-            "ariaLabel": "Área de recorte"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Ampliar"
-          },
-          "zoomOut": {
-            "ariaLabel": "Reduzir"
-          },
-          "reset": {
-            "label": "Redefinir"
-          },
-          "cancel": {
-            "label": "Cancelar"
-          },
-          "save": {
-            "label": "Salvar"
-          }
         }
       },
       "preferredName": {
@@ -16265,7 +16393,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Nenhum orçamento definido",
+        "none": "Nenhum orçamento definido.",
         "remaining": "{amount} restante",
         "resetsOn": "Redefine em {date}",
         "title": "Orçamento"
@@ -16358,6 +16486,47 @@
         "title": "ID do locatário"
       },
       "title": "Organização"
+    },
+    "signInMethods": {
+      "title": "Métodos de login",
+      "description": "As formas que podem fazer login na sua conta.",
+      "loading": "Carregando métodos de login...",
+      "loadFailed": "Não foi possível carregar seus métodos de login.",
+      "empty": "Nenhum método de login foi registrado ainda. Um método aparece aqui depois que você faz login com ele.",
+      "kinds": {
+        "password": "Senha",
+        "emailLink": "Link por e-mail",
+        "jwt": "JWT do workspace",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso em {lastUsed}",
+        "added": "Adicionado em {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remover {name}",
+        "blocked": {
+          "lastWayIn": "Esta é a sua única forma de fazer login. Não pode ser removida.",
+          "workspaceSetting": "Seu workspace ativa isto para todos os usuários. Um administrador controla."
+        },
+        "confirm": {
+          "title": "Remover método de login",
+          "description": "{name} não poderá mais fazer login na sua conta.",
+          "consequence": "Você será desconectado em todos os dispositivos, incluindo este, e seus tokens de acesso pessoal serão revogados.",
+          "ssoNote": "Se você fizer login com {name} novamente, o método será adicionado de novo.",
+          "submit": "Remover",
+          "submitting": "Removendo..."
+        },
+        "toasts": {
+          "failed": "Não foi possível remover o método de login"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desativado por um administrador",
+          "tooltip": "Um administrador desativou este método. Você não pode fazer login com ele até que um administrador o ative."
+        }
+      }
     }
   },
   "sidebar": {
@@ -16388,9 +16557,6 @@
         },
         "agents": {
           "label": "Agentes"
-        },
-        "analytics": {
-          "label": "Análises"
         },
         "appearanceAndTheming": {
           "label": "Aparência e temas"
@@ -16450,7 +16616,7 @@
           "label": "Fazer upgrade do plano"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Uso e análises"
         },
         "users": {
           "label": "Usuários"
@@ -16479,11 +16645,11 @@
         "serviceStatus": {
           "label": "Status do serviço"
         },
-        "sandboxStatus": {
-          "label": "Status do sandbox"
-        },
         "aiProviders": {
           "label": "Provedores de IA"
+        },
+        "artifacts": {
+          "label": "Artefatos"
         }
       },
       "sections": {
@@ -16497,13 +16663,16 @@
           "label": "Permissões"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Monitoramento"
         },
         "agentsAndPlugins": {
           "label": "Agentes e plugins"
         },
         "channels": {
           "label": "Canais"
+        },
+        "appsAndArtifacts": {
+          "label": "Aplicativos e artefatos"
         }
       }
     },
@@ -16513,9 +16682,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agentes"
-      },
       "chat": {
         "label": "Conversas"
       },
@@ -16527,12 +16693,6 @@
       "adminPanel": {
         "label": "Painel de administração"
       },
-      "agents": {
-        "title": "Agentes"
-      },
-      "exploreAgents": {
-        "label": "Explorar agentes"
-      },
       "moveChatError": {
         "message": "Falha ao mover o chat. Tente novamente."
       },
@@ -16543,12 +16703,21 @@
       "newSession": {
         "label": "Nova sessão"
       },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "Mostrar menos"
+        },
+        "showMore": {
+          "label": "Mostrar mais"
+        },
+        "title": "Agentes fixados"
+      },
       "projects": {
         "title": "Projetos"
       },
       "recents": {
         "empty": {
-          "text": "Experimente enviar uma mensagem! Seu histórico de chats aparecerá aqui."
+          "text": "Inicie sua primeira sessão, o histórico recente aparecerá aqui"
         },
         "title": "Recentes"
       },
@@ -16597,6 +16766,15 @@
       "options": {
         "label": "Opções do chat"
       },
+      "pin": {
+        "label": "Fixar"
+      },
+      "pinned": {
+        "label": "Fixados"
+      },
+      "pinError": {
+        "message": "Não foi possível fixar"
+      },
       "projectSearchInput": {
         "placeholder": "Pesquisar projetos"
       },
@@ -16632,11 +16810,20 @@
       "share": {
         "label": "Compartilhar"
       },
+      "unpin": {
+        "label": "Desafixar"
+      },
+      "unpinError": {
+        "message": "Não foi possível desafixar"
+      },
       "updatedNow": {
         "label": "agora"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "Artefatos"
+      },
       "footer": {
         "openAction": {
           "label": "Abrir"
@@ -16663,6 +16850,9 @@
       },
       "newSession": {
         "label": "Nova sessão"
+      },
+      "recentArtifactsFilter": {
+        "label": "Artefatos recentes"
       },
       "recentFilter": {
         "label": "Recente"
@@ -16861,9 +17051,9 @@
         },
         "header": {
           "transferTitle": "Transferir *{name}*",
-          "title": "Compartilhar {name}",
-          "moveTitle": "Mover {name} para sua organização",
-          "requestTitle": "Solicitar {name} para sua organização"
+          "title": "Compartilhar *{name}*",
+          "moveTitle": "Mover *{name}* para sua organização",
+          "requestTitle": "Solicitar *{name}* para sua organização"
         },
         "loading": {
           "message": "Carregando os detalhes de compartilhamento..."
@@ -16908,7 +17098,6 @@
         "accessTitle": "Quem pode acessar",
         "peopleTitle": "Pessoas com acesso",
         "published": {
-          "title": "Organização",
           "description": "Publicada. Todos na organização podem usar esta habilidade.",
           "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar.",
           "draftDescription": "Todos na organização podem usar esta habilidade depois que você a publicar."
@@ -16940,12 +17129,10 @@
           "remove": "Remover {name}",
           "settingOnly": "Somente configuração do grupo",
           "section": "Instalação para {name}",
-          "sameAsEveryone": "Igual para todos"
+          "sameAsEveryone": "Igual para todos",
+          "installSummary": "Instalação: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Escolha como este plugin é instalado para todos com acesso."
-          },
           "published": {
             "description": "Publicado. Todos na organização podem usar este plugin.",
             "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar.",
@@ -16960,13 +17147,15 @@
           },
           "publishOff": {
             "description": "Um administrador desativou a publicação na organização. Peça a um administrador para publicar este plugin."
+          },
+          "installation": {
+            "description": "Escolha como este plugin é instalado para todos com acesso."
           }
         },
         "groupsLoadFailed": "O Onyx não conseguiu carregar seus grupos, então os compartilhamentos de grupo não podem mudar.",
         "retry": "Tentar novamente",
         "publishActionLoadFailed": "O Onyx não conseguiu verificar o que uma publicação faz, então esta habilidade ainda não pode ser publicada.",
         "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
-        "generalAccessTitle": "Acesso geral",
         "privateDescription": "Somente as pessoas com acesso podem usá-lo.",
         "pendingReview": {
           "title": "Aguardando revisão do administrador",
@@ -17142,7 +17331,9 @@
       "shareTitle": "{count, plural, one {Atualizar acesso para # habilidade} other {Atualizar acesso para # habilidades}}",
       "shareDescription": "Aplique estas alterações a cada habilidade selecionada. As configurações não alteradas mantêm os valores atuais.",
       "unchanged": "Manter sem alterações",
+      "keepDescription": "Cada um mantém o acesso atual.",
       "everyone": "Todos na organização",
+      "everyoneDescription": "Todos podem usá-los depois de aplicar.",
       "addAccessDescription": "Adicione estas pessoas e grupos a cada habilidade selecionada. As pessoas e grupos indicados recebem a permissão escolhida. Os demais mantêm o acesso atual.",
       "apply": "{count, plural, one {Aplicar a # habilidade} other {Aplicar a # habilidades}}",
       "moreActions": "Mais ações",
@@ -17839,7 +18030,8 @@
     "tabs": {
       "skills": "Habilidades",
       "integrations": "Integrações",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agentes"
     },
     "skills": {
       "loadFailed": "Não foi possível carregar suas habilidades.",
@@ -17927,14 +18119,14 @@
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "notFound": "Indisponível",
-      "notFoundMessage": "{kind, select, skill {Esta habilidade não está disponível} plugin {Este plugin não está disponível} integration {Esta integração não está disponível} other {Este item não está disponível}} para você, ou foi removido.",
+      "notFoundMessage": "{kind, select, skill {Esta habilidade não está disponível} plugin {Este plugin não está disponível} integration {Esta integração não está disponível} agent {Este agente não está disponível} other {Este item não está disponível}} para você, ou foi removido.",
       "source": {
         "label": "Origem",
         "status": "Status"
       },
       "header": {
-        "edit": "Editar {kind, select, skill {habilidade} integration {integração} automation {automação} other {item}}",
-        "delete": "Excluir {kind, select, skill {habilidade} plugin {plugin} integration {integração} marketplace {marketplace} automation {automação} other {item}}",
+        "edit": "Editar {kind, select, skill {habilidade} integration {integração} automation {automação} agent {agente} other {item}}",
+        "delete": "Excluir {kind, select, skill {habilidade} plugin {plugin} integration {integração} marketplace {marketplace} automation {automação} agent {agente} other {item}}",
         "manageInAdmin": "Gerenciar no Admin",
         "tryInChat": "Experimentar no chat",
         "moreActions": "Mais ações"
@@ -18028,7 +18220,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} other {Seus plugins}}",
+          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} agents {Seus agentes} other {Seus plugins}}",
           "organization": "Da sua organização",
           "marketplaces": "Dos seus marketplaces",
           "onyx": "Do Onyx"
@@ -18071,7 +18263,7 @@
           "managePlugin": "Gerenciar plugin",
           "viewPlugin": "Ver plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Sua organização exige este skill.} plugin {Sua organização exige este plugin.} other {Sua organização exige esta integração.}}"
+        "requiredByOrganization": "{kind, select, skill {Sua organização exige este skill.} plugin {Sua organização exige este plugin.} agent {Sua organização exige este agente.} other {Sua organização exige esta integração.}}"
       }
     },
     "adminSource": {
@@ -18086,7 +18278,24 @@
       "builtinDescription": "Skills e plugins que a Onyx fornece."
     },
     "builtinNames": {
-      "pptx": "Apresentações"
+      "pptx": "Apresentações",
+      "hostedPage": "Artefatos publicados"
+    },
+    "agents": {
+      "description": "Assistentes com instruções, conhecimento e ferramentas próprios.",
+      "search": "Pesquisar agentes",
+      "item": "agentes",
+      "loadFailed": "Não foi possível carregar os agentes.",
+      "empty": {
+        "title": "Nenhum agente ainda",
+        "description": "Os agentes que você cria e os compartilhados com você aparecem aqui."
+      },
+      "noMatches": {
+        "title": "Nenhum agente correspondente",
+        "description": "Tente outra pesquisa.",
+        "clear": "Limpar pesquisa"
+      },
+      "adminSettings": "Gerenciar agentes da sua organização"
     }
   },
   "scheduledTasks": {
@@ -18096,7 +18305,10 @@
     "runStoppedEarlyTooltip": "A execução usou todas as etapas antes de terminar. Abra o chat para ver o resultado e continuar.",
     "runDropped": "Descartada",
     "runDroppedTooltip": "Um problema no worker parou esta execução. Uma execução descartada não conta como falha da automação.",
+    "runPageUpdated": "Artefato atualizado",
     "taskStatus": "{status, select, ACTIVE {Ativa} COMPLETED {Concluída} other {Pausada}}",
+    "taskPageGone": "Pausada: o artefato não existe mais",
+    "taskPageGoneTooltip": "Esta automação não pode ser executada enquanto o artefato dela não existir. Edite-a para escolher outro artefato ou nenhum e depois retome-a.",
     "schedule": {
       "everyMinutes": "{count, plural, one {A cada minuto} other {A cada # minutos}}",
       "everyHours": "{count, plural, one {A cada hora} other {A cada # horas}}",
@@ -18158,7 +18370,7 @@
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Agendada}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu enquanto ela aguardava aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas. Para pular a aprovação, defina a ação como Permitir em Configurações de aprovação. Se Permitir não estiver disponível, responda à próxima aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação. Revise as configurações de aprovação e execute a automação novamente.} agent_exception {{hasChat, select, true {Falhou: a execução encontrou um erro. Abra o chat para ver o que aconteceu ou use Executar uma vez para tentar novamente.} other {Falhou: a execução encontrou um erro. Use Executar uma vez para tentar novamente.}}} stuck {Descartada: um problema no worker parou esta execução. Use “Executar uma vez” para tentar novamente.} no_worker {Descartada: nenhum worker iniciou esta execução. Peça ao seu admin para verificar os workers de automação.} worker_stopped {Descartada: a execução não recebeu resposta em 15 minutos. Use “Executar uma vez” para tentar novamente.} timeout {Falhou: a execução atingiu o limite de tempo de um turno de chat. Divida o prompt em automações menores.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar. Peça acesso ao chat a um administrador e retome a automação se ela estiver pausada.} rate_limited {Falhou: o limite de uso foi atingido. Use Executar uma vez depois que o limite for redefinido.} provider_unavailable {Falhou: o provedor do modelo de IA não estava disponível. Mais tarde, use Executar uma vez para tentar novamente.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada. Corrija a integração em Personalizar e retome a automação.} needs_integration {{hasChat, select, true {Falha: uma integração exige login. Abra o chat para conectá-la.} other {Falha: uma integração exige login. Conecte-a em Personalizar e use Executar uma vez.}}} step_limit {Interrompida antes do fim: a execução usou todas as etapas antes de terminar.} other {{hasChat, select, true {A execução não terminou. Abra o chat para ver o que aconteceu.} other {A execução não terminou. Use Executar uma vez para tentar novamente.}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu enquanto ela aguardava aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas. Para pular a aprovação, defina a ação como Permitir em Configurações de aprovação. Se Permitir não estiver disponível, responda à próxima aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação. Revise as configurações de aprovação e execute a automação novamente.} agent_exception {{hasChat, select, true {Falhou: a execução encontrou um erro. Abra o chat para ver o que aconteceu ou use Executar uma vez para tentar novamente.} other {Falhou: a execução encontrou um erro. Use Executar uma vez para tentar novamente.}}} stuck {Descartada: um problema no worker parou esta execução. Use “Executar uma vez” para tentar novamente.} no_worker {Descartada: nenhum worker iniciou esta execução. Peça ao seu admin para verificar os workers de automação.} worker_stopped {Descartada: a execução não recebeu resposta em 15 minutos. Use “Executar uma vez” para tentar novamente.} timeout {Falhou: a execução atingiu o limite de tempo de um turno de chat. Divida o prompt em automações menores.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar. Peça acesso ao chat a um administrador e retome a automação se ela estiver pausada.} rate_limited {Falhou: o limite de uso foi atingido. Use Executar uma vez depois que o limite for redefinido.} provider_unavailable {Falhou: o provedor do modelo de IA não estava disponível. Mais tarde, use Executar uma vez para tentar novamente.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada. Corrija a integração em Personalizar e retome a automação.} needs_integration {{hasChat, select, true {Falha: uma integração exige login. Abra o chat para conectá-la.} other {Falha: uma integração exige login. Conecte-a em Personalizar e use Executar uma vez.}}} step_limit {Interrompida antes do fim: a execução usou todas as etapas antes de terminar.} page_not_updated {{hasChat, select, true {Falhou: a execução terminou sem atualizar o artefato. Abra o chat para ver o motivo.} other {Falhou: a execução terminou sem atualizar o artefato. Use Executar uma vez para tentar novamente.}}} page_gone {Cancelada: o artefato desta automação não existe mais. Edite a automação para escolher outro artefato ou nenhum e depois retome-a.} other {{hasChat, select, true {A execução não terminou. Abra o chat para ver o que aconteceu.} other {A execução não terminou. Use Executar uma vez para tentar novamente.}}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguardava o login de uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento. Para compensar esta execução, use “Executar uma vez” depois que a execução anterior terminar.} other {Ignorada: a execução não começou. Use “Executar uma vez” para tentar novamente.}}",
       "retiredDetail": "Esta execução é de antes de as automações irem para o chat, então não pode ser aberta.",
       "errorDetail": "{hasChat, select, true {Falhou: {detail}. Abra o chat para ver o que aconteceu ou use Executar uma vez para tentar novamente.} other {Falhou: {detail}. Use Executar uma vez para tentar novamente.}}",
@@ -18198,7 +18410,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "Não agendada",
         "lastRun": "Última execução",
-        "never": "Nunca"
+        "never": "Nunca",
+        "page": "Artefato",
+        "pageGone": "Não está mais disponível"
       },
       "menu": "Mais ações",
       "notFound": "Esta automação foi excluída ou pertence a outro usuário."
@@ -18245,6 +18459,17 @@
           "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
           "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
+        },
+        "page": {
+          "label": "Artefato",
+          "description": "Cada execução publica uma nova versão deste artefato. Uma execução só é concluída com sucesso se atualizar o artefato.",
+          "placeholder": "Escolha um artefato",
+          "none": "Nenhum",
+          "sharedBy": "Compartilhado por {owner}",
+          "empty": "Você ainda não tem artefatos publicados. Crie um artefato em um chat, publique-o e depois escolha-o aqui.",
+          "gone": "Este artefato não existe mais. Escolha outro artefato ou Nenhum e depois salve.",
+          "loadFailed": "Não foi possível carregar seus artefatos publicados.",
+          "off": "Os artefatos publicados estão desativados, então as execuções não podem atualizar este artefato."
         }
       },
       "detailsTitle": "Detalhes"

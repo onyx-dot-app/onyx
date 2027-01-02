@@ -31,8 +31,6 @@ from tests.integration.connector_job_tests.slack.conftest import (
 from tests.integration.connector_job_tests.slack.slack_api_utils import SlackManager
 
 
-# NOTE(rkuo): it isn't yet clear if the reason these were previously xfail'd
-# still exists. May need to xfail again if flaky (DAN-789)
 @pytest.mark.skipif(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="Permission tests are enterprise only",
@@ -167,6 +165,8 @@ def test_slack_permission_sync(
     assert public_message in user_1_docs
     assert private_message in user_1_docs
 
+    # Taken before the change. A sync that still runs can apply the removal, and
+    # the next sync then changes nothing, so the doc keeps that earlier stamp.
     before = datetime.now(timezone.utc)
     desired_channel_members = [admin_user]
     SlackManager.set_channel_members(
@@ -198,8 +198,6 @@ def test_slack_permission_sync(
     assert private_message not in user_1_docs
 
 
-# NOTE(rkuo): it isn't yet clear if the reason these were previously xfail'd
-# still exists. May need to xfail again if flaky (DAN-789)
 @pytest.mark.skipif(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="Permission tests are enterprise only",

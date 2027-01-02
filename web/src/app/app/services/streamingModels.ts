@@ -12,6 +12,7 @@ import type {
   ChangedSkill,
   ChatHeartbeat,
   CitationInfo,
+  ContextCompaction,
   CustomToolErrorInfo,
   CustomToolStart,
   DeepResearchPlanDelta,
@@ -25,8 +26,10 @@ import type {
   MemoryToolNoAccess,
   OpenUrlStart,
   OpenUrlUrls,
+  PublishedPageVersion,
   PythonToolDelta,
   PythonToolStart,
+  QuietEnd,
   ReasoningDelta,
   ReasoningDone,
   ReasoningStart,
@@ -54,8 +57,12 @@ export enum PacketType {
   MESSAGE_END = "message_end",
 
   STOP = "stop",
+  QUIET_END = "quiet_end",
   SECTION_END = "section_end",
   ERROR = "error",
+  // The response summarized the chat's older messages to stay within the
+  // model's input budget. Later turns continue from the summary.
+  CONTEXT_COMPACTION = "context_compaction",
 
   // Specific tool packets
   SEARCH_TOOL_START = "search_tool_start",
@@ -534,8 +541,11 @@ export interface PublishedFile {
 
 export interface PublishFilesEnd extends BaseObj {
   type: "publish_files_end";
-  // In the order of the start's files; empty when the call failed
+  // In the order of the start's files. Empty when the call failed, and for
+  // an editor's publish of another user's page
   files: PublishedFile[];
+  // The page's new version, for a publish of a hosted page
+  page?: PublishedPageVersion | null;
   error: string | null;
 }
 
@@ -807,6 +817,8 @@ export type ObjTypes =
   | NewToolObj
   | ReasoningObj
   | StopObj
+  | QuietEnd
+  | ContextCompaction
   | ChatHeartbeatObj
   | ReplayEnd
   | SectionEndObj
@@ -836,16 +848,6 @@ export interface Packet {
 export interface ChatPacket {
   placement: Placement;
   obj: ChatObj;
-}
-
-export interface StopPacket {
-  placement: Placement;
-  obj: StopObj;
-}
-
-export interface CitationPacket {
-  placement: Placement;
-  obj: CitationObj;
 }
 
 // New specific tool packet types
@@ -906,11 +908,6 @@ export interface PostgresToolPacket {
 export interface ReasoningPacket {
   placement: Placement;
   obj: ReasoningObj;
-}
-
-export interface SectionEndPacket {
-  placement: Placement;
-  obj: SectionEndObj;
 }
 
 export interface DeepResearchPlanPacket {

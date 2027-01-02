@@ -7,7 +7,9 @@
 #     --daemon-bin guest-daemon --relay-bin egress-relay [--daemon-cmd "<argv>"] \
 #     [--registry PREFIX] [--out DIR] [--audit-image TAG]
 #
-#   --image       Sandbox image tag or digest. The build pins it to its digest.
+#   --image       Sandbox image with a tag (repo:tag or repo:tag@sha256:...).
+#                 The host agent names each template from that tag, and the
+#                 build pins the pulled image to its digest.
 #   --audit-image TAG  Convert a locally built image and tag its guest filesystem
 #                 for scanning. Skip the registry pull, ext4 export and manifest.
 #                 This mode does not require root.
@@ -61,6 +63,14 @@ done
   echo "usage: build-rootfs.sh --image IMAGE [--ca CA.pem] --daemon-bin F (--relay-bin F | --python-relay) [--daemon-cmd CMD] [--registry PREFIX] [--out DIR] [--audit-image TAG]" >&2
   exit 2
 }
+# The host agent names each template "<image tag>-<hash>" from source_image.ref.
+# Reject untagged or digest-only refs so a drive never falls back to "img-<hash>".
+image_without_digest="${image%%@*}"
+image_last_segment="${image_without_digest##*/}"
+if [[ "${image_last_segment}" != *:* ]] || ! [[ "${image_last_segment#*:}" =~ [A-Za-z0-9] ]]; then
+  echo "--image must include a tag (repo:tag or repo:tag@sha256:...): ${image}" >&2
+  exit 2
+fi
 tools=(docker file)
 if [ -z "${audit_image}" ]; then
   [ "$(id -u)" = 0 ] || {

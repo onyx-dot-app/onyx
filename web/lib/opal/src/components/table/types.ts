@@ -295,7 +295,7 @@ export interface DataTableProps<TData> {
   /**
    * The rows' surface: `"primary"` rests on `background-tint-00` (white),
    * `"secondary"` on `background-tint-01` (grey). Every row is an
-   * `Interactive.Stateful` surface with hover and selected states.
+   * `Surface` surface with hover and selected states.
    *
    * @default "primary"
    */

@@ -2,9 +2,8 @@
 
 import { useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SelectCard, Text } from "@opal/components";
+import { Button, SelectCard, Text, Hoverable } from "@opal/components";
 import type { RichStr } from "@opal/types";
-import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
 import { SvgDownloadCloud } from "@opal/icons";
 import UnseenMarker from "@/refresh-components/UnseenMarker";

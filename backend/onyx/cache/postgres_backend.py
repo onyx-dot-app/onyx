@@ -15,7 +15,18 @@ from datetime import datetime, timedelta, timezone
 from itertools import batched
 from typing import cast
 
-from sqlalchemy import BigInteger, String, case, delete, func, or_, select, update
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    String,
+    and_,
+    case,
+    delete,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy import cast as cast_sql
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -30,6 +41,7 @@ from onyx.db.models import CacheStore
 
 _LIST_KEY_PREFIX = "_q:"
 _SET_KEY_PREFIX = "_s:"
+_EXPIRING_SET_KEY_PREFIX = "_x:"
 # ASCII: ':' (0x3A) < ';' (0x3B). Upper bound for range queries so [prefix+, prefix;)
 # captures all list-item keys (e.g. _q:mylist:123:uuid) without including other
 # lists whose names share a prefix (e.g. _q:mylist2:...).
@@ -50,6 +62,18 @@ def _list_item_key(key: str) -> str:
 def _set_key_prefix(key: str) -> str:
     # A fixed-width digest prevents one set's name from matching another set's prefix.
     return f"{_SET_KEY_PREFIX}{hashlib.sha256(key.encode()).hexdigest()}:"
+
+
+def _expiring_set_key_prefix(key: str) -> str:
+    return f"{_EXPIRING_SET_KEY_PREFIX}{hashlib.sha256(key.encode()).hexdigest()}:"
+
+
+def _collection_range(prefix: str) -> ColumnElement[bool]:
+    """The member rows of one set: keys in [prefix, prefix-without-colon + ';')."""
+    return and_(
+        CacheStore.key >= prefix,
+        CacheStore.key < prefix[:-1] + _COLLECTION_KEY_RANGE_TERMINATOR,
+    )
 
 
 def _to_bytes(value: str | bytes | int | float) -> bytes:
@@ -516,6 +540,86 @@ class PostgresCacheBackend(CacheBackend):
             _set_statement_timeout(session, self._statement_timeout_ms)
             # Set entries always contain bytes; other cache rows may have NULL values.
             return [cast(bytes, value) for value in session.scalars(stmt)]
+
+    # -- expiring sets -----------------------------------------------------
+    # One row per member, with the member's own expires_at.
+
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        if ttl_s < 1 or cap < 1:
+            raise ValueError("Expiring set TTL and cap must be positive")
+        prefix = _expiring_set_key_prefix(key)
+        value = member.encode()
+        now = func.clock_timestamp()
+        expires_at = now + timedelta(seconds=ttl_s)
+        in_set = _collection_range(prefix)
+        upsert = (
+            pg_insert(CacheStore)
+            .values(
+                key=prefix + hashlib.sha256(value).hexdigest(),
+                value=value,
+                expires_at=expires_at,
+            )
+            .on_conflict_do_update(
+                index_elements=[CacheStore.key],
+                set_={"value": value, "expires_at": expires_at},
+            )
+        )
+        over_cap = (
+            select(CacheStore.key)
+            .where(in_set, CacheStore.expires_at > now)
+            .order_by(CacheStore.expires_at.desc(), CacheStore.key)
+            .offset(cap)
+        )
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            # Two adds must not both read the count before either trims.
+            session.execute(
+                select(func.pg_advisory_xact_lock(self._lock_id_for(prefix)))
+            )
+            session.execute(
+                delete(CacheStore).where(in_set, CacheStore.expires_at <= now)
+            )
+            session.execute(upsert)
+            session.execute(
+                delete(CacheStore).where(in_set, CacheStore.key.in_(over_cap))
+            )
+            session.commit()
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        if limit < 1:
+            raise ValueError("Expiring set member limit must be positive")
+        stmt = (
+            select(CacheStore.value)
+            .where(
+                _collection_range(_expiring_set_key_prefix(key)),
+                CacheStore.expires_at > func.now(),
+            )
+            .order_by(CacheStore.expires_at.desc(), CacheStore.key)
+            .limit(limit)
+        )
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            # Expiring set entries always contain bytes.
+            return [cast(bytes, value).decode() for value in session.scalars(stmt)]
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        if not members:
+            return
+        prefix = _expiring_set_key_prefix(key)
+        member_keys = [
+            prefix + hashlib.sha256(member.encode()).hexdigest() for member in members
+        ]
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            for batch in batched(member_keys, _EXISTS_BATCH_SIZE, strict=False):
+                session.execute(delete(CacheStore).where(CacheStore.key.in_(batch)))
+            session.commit()
 
     # -- TTL ---------------------------------------------------------------
 

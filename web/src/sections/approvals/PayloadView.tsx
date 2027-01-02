@@ -9,6 +9,8 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 interface PayloadViewProps {
   payload: Record<string, unknown>;
+  /** Shows a key whose value is null, for a payload that is sent as it is. */
+  showNull?: boolean;
 }
 
 const STRING_TRUNCATE_AT = 300;
@@ -114,6 +116,13 @@ function StructuredValue({ value }: { value: unknown }) {
   if (typeof value === "object" && value !== null) {
     return <NestedJsonValue value={value} />;
   }
+  if (value === null) {
+    return (
+      <Text as="p" font="secondary-mono" color="text-04">
+        null
+      </Text>
+    );
+  }
   return null;
 }
 
@@ -123,10 +132,13 @@ function StructuredValue({ value }: { value: unknown }) {
  * objects render as pretty-printed JSON. Keys and values show without bidi
  * controls: a tool or the model chooses them.
  */
-export default function PayloadView({ payload }: PayloadViewProps) {
+export default function PayloadView({
+  payload,
+  showNull = false,
+}: PayloadViewProps) {
   const t = useTranslations("common.payloadView");
   const entries = Object.entries(payload).filter(
-    ([, v]) => v !== null && v !== undefined
+    ([, v]) => v !== undefined && (showNull || v !== null)
   );
   if (entries.length === 0) {
     return (

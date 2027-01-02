@@ -21,6 +21,16 @@
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it
   looked live: reasoning, tool steps, sources, the answer and its citations.
+- **A user pins a chat** that they own (`ChatSession.pinned_at`,
+  `db/chat.py:set_chat_session_pinned`). Only a chat that the pinned list
+  shows can be pinned (`db/chat.py:_pinnable_chat`): a root chat that is not
+  deleted, not incognito, not an OnyxBot chat and not a scheduled task run.
+  Any other chat is not found. A second pin keeps
+  the time of the first, and a delete of the chat removes the pin. The first
+  page of the chat list without a `project_id` carries the pinned chats,
+  newest pin first, in a project or not (`db/chat.py:get_pinned_chat_sessions`,
+  `ChatSessionsResponse.pinned_sessions`), so a pinned chat past the first
+  page of history still shows.
 - **A user who edits a sent message** gets a new branch, not an overwrite. The
   conversation continues from the edit. A branch switcher moves between the
   original and each edit, and the rest of the conversation follows the chosen
@@ -110,6 +120,10 @@ ChatResponsePersistence.save               chat/persistence.py; for USAGE_ONLY i
                                            response's published files in
                                            ChatMessage.files
 GET /chat/get-chat-session/{id}
+  read_snapshot                            db/engine/sql_engine.py: every read below
+                                           sees one snapshot, because a running
+                                           turn can save between two statements;
+                                           the subagent history route does the same
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
                                            the latest page reaches back to each
@@ -177,7 +191,11 @@ regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:get
 **Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
-copies the root's user, agent, Slack flag and record mode. A child session has
+copies the root's user, Slack flag and record mode, and its agent: the agent
+that an `agent:<id>` or `mention:<id>` child names; else the parent session's
+called agent; else the root session's agent
+(`backend/onyx/db/chat_response.py:reserve_child_response__no_commit`,
+`backend/onyx/skills/naming.py:called_persona_id`). A child session has
 no `SYSTEM` root: its first question has no parent, and
 `invoking_tool_call_id` links it to the parent's `ToolCall`, which
 `ChatRunStore.reserve_run_id` saves first. A later call to the same sub-agent
@@ -704,6 +722,16 @@ Community downgrade clears it ([[billing]]).
     run closes a cell that its saved observation reports running as
     interrupted: the heading says that calls after the saved output are not
     known, and the record lists the calls that the saved observations hold.
+17. `answer-agent` **An answer's agent is its chat session's agent**
+    (`ChatSession.persona_id`), which `ChatMessageDetail` fills in with the
+    agent's name and avatar. A
+    question that names agents with `@` keeps a `RecordedAgentMention` for
+    each; their answers are saved in subagent chats (`mention:<id>`) and in
+    the root answer's text under their names. The chat keeps the
+    argument headers of these agents too (Argument headers in
+    [[mcp-and-custom-tools]]). A named agent's child adds that agent's files
+    to its own file list, not to the chat's files
+    (`backend/onyx/chat/delegation.py:delegated_child_setup`).
 
 ---
 

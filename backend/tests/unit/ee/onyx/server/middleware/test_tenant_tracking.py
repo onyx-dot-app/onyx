@@ -19,12 +19,13 @@ import pytest
 from anyio import fail_after, to_thread
 from starlette.requests import Request
 from starlette.testclient import TestClient
-from starlette.types import Message, Scope
+from starlette.types import Message, Receive, Scope, Send
 
 from ee.onyx.auth import workspace_tokens
 from ee.onyx.auth.users import generate_anonymous_user_jwt_token
 from ee.onyx.server.middleware import tenant_tracking
 from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.middleware import api_prefix
 
@@ -565,3 +566,28 @@ async def test_legacy_key_hash_is_offloaded(header: str, prefix: str) -> None:
     ):
         await workspace_tokens.require_live_workspace("tenant_dev", request)
         lookup.assert_called_once_with("test", "tenant_dev", ("api_key", "digest"))
+
+
+def test_the_unsubscribe_link_ignores_the_browser_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its signed token says whose emails stop, so a session that cannot be
+    read, or a lapsed or read-only workspace in it, must not block it."""
+
+    async def resolve(*_args: object) -> str:
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "redis down")
+
+    async def handler(_scope: Scope, _receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"unsubscribed"})
+
+    monkeypatch.setattr(tenant_tracking, "MULTI_TENANT", True)
+    monkeypatch.setattr(tenant_tracking, "_get_tenant_id_from_request", resolve)
+    client = TestClient(tenant_tracking.tenant_id_middleware(handler, MagicMock()))
+
+    response = client.post(
+        "/api/email/unsubscribe?token=signed",
+        cookies={"fastapiusersauth": "stale-session"},
+    )
+
+    assert response.status_code == 200

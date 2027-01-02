@@ -29,8 +29,11 @@ const (
 	fixBranchPrefix      = "fix/"
 	refactorBranchPrefix = "refactor/"
 
-	cherryPickOptionText = "Please cherry-pick this PR to the latest release version."
-	cherryPickOption     = "- [ ] [Optional] " + cherryPickOptionText
+	cherryPickOption = `- [ ] Cherry-pick to the latest release
+- [ ] Cherry-pick to the second-latest release
+- [ ] Cherry-pick to the third-latest release
+
+*Release versions are determined at merge time.*`
 
 	gitRefComponentMaxBytes = 255
 	githubPRTitleMaxRunes   = 256
@@ -46,8 +49,7 @@ var editableBranchPrefixes = [...]string{
 }
 
 var cherryPickOptionPattern = regexp.MustCompile(
-	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[[^\r\n]*\][ \t]*)?` +
-		regexp.QuoteMeta(cherryPickOptionText) + `[ \t]*$`,
+	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[Optional\][ \t]*)?(?:Please cherry-pick this PR to the latest release version\.|Cherry-pick to the (?:second-|third-)?latest release)[ \t]*\r?$`,
 )
 
 // NewRunCICommand creates a new run-ci command

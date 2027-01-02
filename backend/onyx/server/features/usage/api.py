@@ -64,7 +64,11 @@ from onyx.db.user_usage import (
     reset_user_usage,
     sum_limit_cost_micros,
 )
-from onyx.db.users import fetch_user_by_id, get_user_by_email
+from onyx.db.users import (
+    fetch_user_by_id,
+    get_user_by_email,
+    get_user_identities_by_email,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cost import ModelPrice, get_model_price_per_million
@@ -85,6 +89,7 @@ from onyx.server.features.usage.models import (
     UsageExportUser,
     UserUsageResponse,
 )
+from onyx.server.models import MinimalUserSnapshot
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
@@ -419,9 +424,16 @@ def export_usage(
             UsageExportRecord.model_validate(row.model_dump(exclude={"email"}))
         )
 
+    identities = get_user_identities_by_email(db_session, records_by_email.keys())
+
     users = [
         UsageExportUser(
             email=email,
+            user=(
+                MinimalUserSnapshot.model_validate(identities[email].model_dump())
+                if email in identities
+                else None
+            ),
             totals=UsageExportTotals(
                 input_tokens=sum(r.input_tokens for r in records),
                 output_tokens=sum(r.output_tokens for r in records),

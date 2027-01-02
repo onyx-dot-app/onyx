@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 from onyx.cache.factory import get_cache_backend
@@ -22,6 +22,7 @@ from onyx.server.playground import (
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB,
+    DERIVED_SETTINGS_FIELDS,
     Settings,
 )
 from onyx.utils.logger import setup_logger
@@ -59,6 +60,13 @@ def load_settings(raise_on_error: bool = False) -> Settings:
     kv_store = get_kv_store()
     try:
         stored_settings = kv_store.load(KV_SETTINGS_KEY)
+        if isinstance(stored_settings, Mapping):
+            # A derived field that an older version stored is never read.
+            stored_settings = {
+                field: value
+                for field, value in stored_settings.items()
+                if field not in DERIVED_SETTINGS_FIELDS
+            }
         settings = (
             Settings.model_validate(stored_settings) if stored_settings else Settings()
         )
@@ -158,6 +166,29 @@ def load_memory_enabled() -> bool:
         return False
 
 
+def load_hosted_pages_enabled() -> bool:
+    """The `hosted_pages_enabled` setting. False when the settings cannot be
+    read, so a read error never turns on pages that an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).hosted_pages_enabled
+    except Exception:
+        logger.exception("Could not load the hosted pages setting; pages are off")
+        return False
+
+
+def load_page_data_requests_enabled() -> bool:
+    """The `hosted_page_data_requests_enabled` setting. False when the
+    settings cannot be read, so a read error never runs a data request that
+    an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).hosted_page_data_requests_enabled
+    except Exception:
+        logger.exception(
+            "Could not load the page data requests setting. Data requests are off."
+        )
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""
@@ -178,4 +209,6 @@ def store_settings(settings: Settings) -> None:
             ex=SETTINGS_TTL,
         )
 
-    get_kv_store().store(KV_SETTINGS_KEY, settings.model_dump())
+    get_kv_store().store(
+        KV_SETTINGS_KEY, settings.model_dump(exclude=DERIVED_SETTINGS_FIELDS)
+    )

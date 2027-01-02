@@ -41,7 +41,7 @@ from onyx.db.connector_credential_pair import (
     get_connector_credential_pair_from_id,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
+from onyx.db.enums import AccessType, CCPairRole, ConnectorCredentialPairStatus
 from onyx.db.hierarchy import persist_hierarchy_nodes_for_cc_pair
 from onyx.db.models import ConnectorCredentialPair
 from onyx.redis.redis_hierarchy import (
@@ -308,6 +308,7 @@ def _run_hierarchy_extraction(
             credential_id=cc_pair.credential_id,
             new_parent_backfill=new_parent_backfill,
             is_connector_public=is_connector_public,
+            claim_only=cc_pair.role == CCPairRole.USER,
         )
 
         # Cache in Redis for fast ancestor resolution

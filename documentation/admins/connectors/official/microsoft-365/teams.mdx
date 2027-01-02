@@ -90,7 +90,7 @@ Only **Include Meeting Transcripts** needs this section. The three Graph permiss
     - **Specific Groups** limits the connector to selected Onyx user groups.
     - **Sync with Teams** mirrors who can read each item in Teams. See [Auto Sync Permissions](#auto-sync-permissions).
 
-    **Specific Groups** and **Sync with Teams** are paid features: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
+    **Specific Groups** and **Sync with Teams** are available on Onyx Cloud and Enterprise Edition.
   </Step>
   <Step title="Set an indexing start date">
     Under **Schedule**, set **Index Documents After** unless you need every thread ever posted. Without one, the first indexing attempt reads every channel from the team's creation, and a tenant with years of channel history takes days to become searchable. With a start date, Onyx indexes the threads last changed after it, so an old thread that gains a reply is indexed whole. Meeting transcripts and chats reach back at most six months, or only to the start date when that is later. See [Schedule](/admins/connectors/overview#schedule).

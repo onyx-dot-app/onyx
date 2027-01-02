@@ -1,7 +1,8 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING, Any
 
 import requests
 from google.auth.exceptions import RefreshError, TransportError
@@ -25,7 +26,23 @@ from onyx.connectors.google_utils.shared_constants import (
 )
 from onyx.utils.logger import setup_logger
 
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
+
 logger = setup_logger()
+
+# A token of the token source with no expiry is read again after this long.
+_TOKEN_SOURCE_DEFAULT_LIFETIME = timedelta(minutes=5)
+# How long a token near its expiry is used before it is read again. The
+# token source refreshes a token that has less than 2 minutes left, so this
+# must be shorter.
+_TOKEN_SOURCE_MIN_USE = timedelta(seconds=30)
+# At least google-auth's refresh threshold (3 min 45 s in google-auth
+# 2.x, in a private module). google-auth refuses a refresh_handler expiry
+# inside its threshold; a unit test fails if an upgrade raises it.
+GOOGLE_REFRESH_THRESHOLD = timedelta(minutes=5)
 
 _TOKEN_CONNECTION_ERRORS: tuple[type[Exception], ...] = (
     TransportError,
@@ -110,6 +127,45 @@ def get_google_oauth_creds(
             return None
 
     return None
+
+
+def _google_expiry(expires_at: datetime | None) -> datetime:
+    """The expiry that google-auth gets for a token of the token source: naive
+    UTC, as google-auth compares it. google-auth refuses a token that expires
+    within its refresh threshold, but the token source passes on a token
+    that has at least 2 minutes left. Such a token is reported valid for a
+    short time past the threshold, so it is used for that time and then read
+    again."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if expires_at is None:
+        return now + _TOKEN_SOURCE_DEFAULT_LIFETIME
+    expiry = expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+    return max(expiry, now + GOOGLE_REFRESH_THRESHOLD + _TOKEN_SOURCE_MIN_USE)
+
+
+def get_integration_token_creds(
+    token_source: "IntegrationTokenSource",
+) -> OAuthCredentials:
+    """OAuth credentials that read the user's access token from a personal
+    index token source. They hold no refresh token and no client secret:
+    when the token is near its expiry, or Google refuses it with a 401,
+    google-auth calls the refresh handler, which reads the token source
+    again. The source refreshes under the one lock per connection, so
+    indexing, the re-check and plugin calls do not race on a rotating
+    refresh token. An OAuth credential always acts as the user who granted
+    it: it cannot impersonate another user.
+
+    The handler raises CredentialExpiredError when the connection is gone or
+    needs a reconnect."""
+
+    def refresh_handler(
+        request: Request,  # noqa: ARG001
+        scopes: Sequence[str] | None = None,  # noqa: ARG001
+    ) -> tuple[str, datetime]:
+        token = token_source.get_access_token()
+        return token.access_token, _google_expiry(token.expires_at)
+
+    return OAuthCredentials(token=None, refresh_handler=refresh_handler)
 
 
 def get_google_creds(

@@ -48,7 +48,14 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ApprovalDecision
+from onyx.db.enums import (
+    ApprovalDecidedVia,
+    ApprovalDecision,
+    ScheduledTaskRunStatus,
+    ScheduledTaskTriggerSource,
+)
+from onyx.db.hosted_page import host_own_chat_artifact__no_commit, is_hosted_page
+from onyx.db.hosted_page_request import list_page_requests
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -56,9 +63,16 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    ScheduledTaskRun,
     User,
 )
 from onyx.db.sandbox import get_or_create_sandbox
+from onyx.db.scheduled_task import (
+    create_scheduled_task,
+    insert_run,
+    mark_run_status,
+    sync_chat_run__no_commit,
+)
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
@@ -66,6 +80,7 @@ from onyx.file_processing import extract_file_text
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.integrations import chat_tools as integration_chat_tools
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -112,6 +127,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
 from onyx.tools.tool_implementations.sandbox import (
     artifact_operations,
     file_copies,
+    page_tools,
 )
 from onyx.tools.tool_implementations.sandbox.file_copies import TurnFileCopies
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -146,6 +162,14 @@ from onyx.tools.tool_implementations.sandbox.models import (
     VmChatFile,
     artifact_url,
 )
+from onyx.tools.tool_implementations.sandbox.page_data_tools import (
+    ReadPageDataTool,
+    WritePageDataTool,
+)
+from onyx.tools.tool_implementations.sandbox.page_tools import (
+    HostPageTool,
+    PublishPageTool,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     LibraryCreateLibraryFileTool,
@@ -170,6 +194,11 @@ from tests.external_dependency_unit.code_mode_helpers import (
     tool_step,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    give_access,
+    make_mcp_integration,
+)
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,
@@ -1554,6 +1583,275 @@ def test_only_the_chats_owner_gets_the_sandbox_tools(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == ownerless))
         db_session.commit()
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+@pytest.mark.parametrize("hosted_pages", [True, False])
+def test_a_chat_gets_the_page_tools_only_while_hosted_pages_are_on(
+    db_session: Session,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    hosted_pages: bool,
+) -> None:
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_hosted_pages_enabled", lambda: hosted_pages
+    )
+    llm = ChatLLM([Delta(content="Done.")])
+    SandboxChat(
+        user=user,
+        chat_session_id=_chat(db_session, user, "Mine"),
+        monkeypatch=monkeypatch,
+    ).send(llm)
+    offered = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
+    page_tools = {HostPageTool.NAME, ReadPageDataTool.NAME, WritePageDataTool.NAME}
+    assert offered & page_tools == (page_tools if hosted_pages else set())
+
+
+@pytest.mark.usefixtures("node")
+def test_the_run_of_an_automation_with_a_page_publishes_the_pages_next_version(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    """The chat of a run that started with a page gets the page publish tool
+    in place of the tool that hosts a page. Its call shows the publish card,
+    adds the page's version 2 and makes the run a success. A run that started
+    without a page, also when its automation names one now, and a chat that
+    is no run, get the tool that hosts a page and not the publish tool."""
+    for module in (
+        "onyx.chat.process_message",
+        "onyx.db.hosted_page",
+        "onyx.tools.tool_implementations.sandbox.page_tools",
+    ):
+        monkeypatch.setattr(f"{module}.load_hosted_pages_enabled", lambda: True)
+    owning_chat = _chat(db_session, user, "Pages")
+    page_id = _artifact_id(_publish(owning_chat, "report.html", b"<h1>v1</h1>"))
+    host_own_chat_artifact__no_commit(db_session, page_id, user.id, chat_id=None)
+    db_session.commit()
+
+    def run_chat(
+        page: UUID | None, *, named_at_start: bool = True
+    ) -> tuple[SandboxChat, ScheduledTaskRun]:
+        task = create_scheduled_task(
+            db_session=db_session,
+            user_id=user.id,
+            name="Refresh the report",
+            prompt="Refresh the report",
+            rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+            timezone="UTC",
+            editor_mode="advanced",
+            page_id=page,
+        )
+        chat = _sandbox_chat(db_session, user, monkeypatch, "Run")
+        run = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.RUNNING,
+            chat_session_id=chat.chat_session_id,
+        ).page_id = page if named_at_start else None
+        db_session.commit()
+        return chat, run
+
+    data_tools = {ReadPageDataTool.NAME, WritePageDataTool.NAME}
+
+    def offered(llm: ChatLLM) -> set[str]:
+        """Which of the page tools the turn's model got."""
+        names = {tool["function"]["name"] for tool in llm.requests[0]["tools"]}
+        return names & ({PublishPageTool.NAME, HostPageTool.NAME} | data_tools)
+
+    chat, run = run_chat(page_id)
+    sandbox.write_file(chat.ref(db_session), "report.html", b"<h1>v2</h1>")
+    llm = ChatLLM(
+        [
+            tool_step(
+                PublishPageTool.NAME,
+                "publish",
+                {"file": "report.html", "expected_current_version": 1},
+            ),
+            Delta(content="The report has today's data."),
+        ]
+    )
+    parts = chat.send(llm)
+
+    assert offered(llm) == {PublishPageTool.NAME} | data_tools
+    start, end, section_end = _publish_packets(parts)
+    assert start == packets.PublishFilesStart(
+        files=[PublishFileArgument(path="report.html")]
+    )
+    assert isinstance(end, packets.PublishFilesEnd) and end.error is None
+    [published] = end.files
+    assert (published.artifact_id, published.version, published.chat_id) == (
+        page_id,
+        2,
+        owning_chat,
+    )
+    assert section_end == packets.SectionEnd()
+    assert (
+        get_default_file_store().read_file(published.file_id).read() == b"<h1>v2</h1>"
+    )
+    assert chat_turn_work.wait_idle(timeout=30)
+    db_session.expire_all()
+    assert run.published_page_version == 2
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    assert run.status == ScheduledTaskRunStatus.SUCCEEDED
+
+    for other_chat in (
+        run_chat(None)[0],
+        run_chat(page_id, named_at_start=False)[0],
+        _sandbox_chat(db_session, user, monkeypatch, "Mine"),
+    ):
+        llm = ChatLLM([Delta(content="Done.")])
+        other_chat.send(llm)
+        assert offered(llm) == {HostPageTool.NAME} | data_tools
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_the_agent_publishes_a_pages_data_requests_only_after_the_users_approval(
+    db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The response stops at the card, which a choice for the whole chat
+    approves only once, and then the page is hosted with the list."""
+    monkeypatch.setattr(process_message, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
+    # The chat's refresh of the tool list would call the example server.
+    monkeypatch.setattr(
+        integration_chat_tools, "refresh_mcp_actions_in_background", lambda _id: None
+    )
+    chat = _sandbox_chat(db_session, user, monkeypatch, "Dashboard")
+    page_id = save_chat_artifact(
+        b"<h1>Issues</h1>",
+        name="issues.html",
+        mime_type="text/html",
+        target=ArtifactAtPath(
+            chat_session_id=chat.chat_session_id,
+            path=f"{session_workspace(chat.chat_session_id)}/issues.html",
+        ),
+        title="Issues",
+        thumbnail=None,
+        preview_pdf=None,
+    ).artifact_id
+    assert page_id is not None
+    integration, _ = make_mcp_integration(
+        db_session, tools=("list_issues",), read_only={"list_issues": True}
+    )
+    try:
+        give_access(db_session, [integration], turned_on_for=[user.id])
+        llm = ChatLLM(
+            [
+                tool_step(
+                    HostPageTool.NAME,
+                    "host",
+                    {
+                        "library_file_id": str(page_id),
+                        "data_requests": [
+                            {
+                                "name": "open_issues",
+                                "integration": f"integration:{integration.id}",
+                                "action": "list_issues",
+                                "arguments": {"state": "open"},
+                            }
+                        ],
+                    },
+                ),
+                Delta(content="Done."),
+            ]
+        )
+        # The resumed response runs after the send returns.
+        monkeypatch.setattr(
+            "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+        )
+        assert _stops(chat.send(llm)) == [packets.AWAITING_USER]
+        [request] = _requests(db_session, chat.chat_session_id)
+        assert request.builtin_action == "onyx:pages.data_requests"
+        assert not is_hosted_page(db_session, page_id)
+
+        decided = _decide(db_session, chat, ApprovalChoice.APPROVE_SESSION)
+        db_session.refresh(decided)
+        assert decided.decided_via == ApprovalDecidedVia.USER
+        assert "Its data requests: open_issues." in last_tool_text(llm, "host")
+        assert is_hosted_page(db_session, page_id)
+        [stored] = list_page_requests(db_session, page_id, 1)
+        assert (stored.name, stored.arguments) == ("open_issues", {"state": "open"})
+    finally:
+        delete_integrations(db_session, [integration.id])
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_a_turn_that_runs_without_asking_hosts_a_page_and_publishes_no_list(
+    db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(process_message, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(page_tools, "load_hosted_pages_enabled", lambda: True)
+    monkeypatch.setattr(
+        integration_chat_tools, "refresh_mcp_actions_in_background", lambda _id: None
+    )
+    chat_session_id = _chat(db_session, user, "Eval")
+    page_id = save_chat_artifact(
+        b"<h1>Issues</h1>",
+        name="issues.html",
+        mime_type="text/html",
+        target=ArtifactAtPath(
+            chat_session_id=chat_session_id,
+            path=f"{session_workspace(chat_session_id)}/issues.html",
+        ),
+        title="Issues",
+        thumbnail=None,
+        preview_pdf=None,
+    ).artifact_id
+    assert page_id is not None
+    integration, _ = make_mcp_integration(
+        db_session, tools=("list_issues",), read_only={"list_issues": True}
+    )
+    try:
+        give_access(db_session, [integration], turned_on_for=[user.id])
+        llm = ChatLLM(
+            [
+                tool_step(
+                    HostPageTool.NAME,
+                    "host",
+                    {
+                        "library_file_id": str(page_id),
+                        "data_requests": [
+                            {
+                                "name": "open_issues",
+                                "integration": f"integration:{integration.id}",
+                                "action": "list_issues",
+                                "arguments": {"state": "open"},
+                            }
+                        ],
+                    },
+                ),
+                Delta(content="Done."),
+            ]
+        )
+        monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+        monkeypatch.setattr(
+            "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+        )
+        parts = list(
+            handle_stream_message_objects(
+                new_msg_req=SendMessageRequest(
+                    message="Host it.", chat_session_id=chat_session_id, stream=True
+                ),
+                user=user,
+                approval_mode=ApprovalMode.RUN_WITHOUT_ASKING,
+            )
+        )
+
+        assert _stops(parts) != [packets.AWAITING_USER]
+        assert page_tools.UNASKED_REQUESTS_NOTE in last_tool_text(llm, "host")
+        assert _requests(db_session, chat_session_id) == []
+        assert is_hosted_page(db_session, page_id)
+        assert list_page_requests(db_session, page_id, 1) == []
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 # Both tool families, the library tools and the artifact tool of Claude

@@ -1,0 +1,310 @@
+---
+title: "Artifacts"
+description: "Publish a web page from a chat as an artifact with its own link, share it, and keep its data up to date"
+icon: "globe"
+---
+
+A published artifact is an HTML file from a chat, such as a dashboard or a small app, that runs with its scripts at a link of its own. The link always shows the newest version of the artifact. You share the artifact with other users, each as a viewer, a commenter, or an editor. An artifact can keep saved data, load live data from an app that you connected, and get new data from an automation.
+
+<Note>
+  Published artifacts are on unless your admin turns off **Artifacts** on the [Artifacts](/admins/managing_features/artifacts) page of the Admin Panel. Onyx builds and changes an artifact in a chat sandbox. If your deployment does not run a sandbox backend, Onyx cannot build an artifact. An artifact that exists still opens.
+</Note>
+
+## Publish an artifact
+
+Ask for the artifact in plain language, for example "Make a dashboard page for our pipeline that I can keep open" or "Build me a loan calculator page". Onyx builds the artifact in the Onyx look, for light and dark mode, with all of its data inside the file. Onyx then publishes the file as an artifact: open its file in the Output Panel and the artifact runs.
+
+To refresh an artifact's data or change the artifact, ask in the same chat. Onyx saves a new version of the same file, and the link shows it after a reload.
+
+You can also publish an HTML [artifact](/overview/core_features/code_and_files) that shows as a static preview:
+
+<Steps>
+  <Step title="Open the HTML file">
+    Open the HTML file in the Output Panel of your chat.
+  </Step>
+  <Step title="Publish the file">
+    Select **Open as published artifact** in the panel toolbar. Onyx publishes the file and opens the artifact in a new tab, without the Onyx sidebar.
+  </Step>
+</Steps>
+
+In the chat that created the file, the Output Panel also runs the newest version of a published artifact. An older version stays a static preview. So does the file in another chat or in a shared chat.
+
+## Use the artifact view
+
+The link of an artifact opens the artifact in Onyx, after you sign in. Only you and the people that you [share the artifact with](#share-an-artifact) can open it. A user without a share who opens the link sees **This artifact is not available**.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/hosted_page_view.webp"
+  alt="A published artifact at its link, with the bar of Onyx above the artifact"
+/>
+
+Onyx shows a bar above the artifact, outside the artifact's own frame:
+
+| Part of the bar | What it does |
+| --- | --- |
+| The artifact's name | Shows which artifact you see. The artifact's own code cannot change it. |
+| **Artifact options**, beside the name | Opens the [menu of the artifact](#use-the-artifact-options-menu). |
+| **Refresh** | Loads the newest version of the artifact and starts the artifact again. |
+| **Updated**, with a time | Shows when the artifact changed last. |
+| **Comments** | Opens the [comments](#comment-on-an-artifact) beside the artifact. |
+| **Share** | Opens the share dialog. Only the owner has it. It shows **Shared** after you share the artifact. |
+
+The bar shows more in these cases:
+
+- On an artifact of another user, the row under the name says **Shared by** with the owner's email and your role.
+
+### Use the Artifact options menu
+
+The top of **Artifact options** shows **Updated** with the date of the version. The menu has these items, from top to bottom:
+
+| Item | What it does |
+| --- | --- |
+| **Open chat** | Goes to the chat that created the file. Only the owner has it. |
+| **Edit in a new chat** | Starts a chat of your own that changes the artifact. Only an editor has it. See [Edit an artifact that is shared with you](#edit-an-artifact-that-is-shared-with-you). |
+| **Pin** or **Unpin** | Adds the artifact to the top of **Recents** in the sidebar, or removes it. |
+| **Edit details** | Opens the **Edit Details** dialog, where you change the title of the artifact and select **Save** or **Cancel**. Only the owner has it. |
+| **Duplicate** | Makes a published copy of the artifact that you own, in a new chat. Each person who can open the artifact has it. The name of the copy ends with "(copy)". The copy has no shares, comments, pins, or saved data. A data request that you did not approve as the owner stays off in the copy until you review the requests and turn them on. |
+| **Copy link** | Copies the link of the artifact. |
+| **Version history** | Opens a dialog that lists the versions of the artifact, each with its publisher and its time, and marks the **Current** version. Select a version to see it, and select **Back to current** to go back. Select **Restore** to publish an older version as a new version. An older version on screen runs no data requests, and **Export** downloads the version on screen. Only the owner has it, because an older version can hold text that the owner removed before a share. |
+| **Export** | Downloads the HTML file of the artifact. |
+| **Delete** | Deletes the artifact. Only the owner has it. See [Delete an artifact](#delete-an-artifact). |
+
+An artifact runs as follows:
+
+- The link shows the newest version of the file. Select **Refresh** or reload the page to see a version that Onyx saved after you opened it. The artifact also loads a newer version when you come back to its browser tab.
+- The artifact runs in a sandboxed frame. It cannot read your Onyx session or cookies, and it cannot use browser storage. Its content security policy blocks requests to other sites.
+- An artifact that loads Chart.js or D3 from cdnjs, jsDelivr, or unpkg gets the copy that Onyx bundles, whatever version the artifact names. Other external files do not load.
+- A link in the artifact opens only after you confirm its address.
+- If the artifact stops, Onyx shows **This artifact stopped working**. Select **Reload artifact** to start the same version again.
+
+Onyx Mobile has no view for a published artifact. See [Onyx Mobile](/overview/onyx_anywhere/mobile_app#artifacts).
+
+## Find an artifact
+
+**Search Chats** in the sidebar also finds published artifacts. It finds the artifacts that you own and the artifacts that other users shared with you.
+
+<Steps>
+  <Step title="Open the search">
+    Select **Search Chats** in the sidebar, or press **Ctrl+K** (**Cmd+K** on macOS). Under **Recent Artifacts**, the menu shows the artifacts with the latest changes.
+  </Step>
+  <Step title="Type a part of the name">
+    Type a part of the title or of the file name of the artifact. The matches show under **Artifacts**, with the latest change first.
+  </Step>
+  <Step title="Open the artifact">
+    Select the artifact. Onyx opens it at its link.
+  </Step>
+</Steps>
+
+The search works as follows:
+
+- With search text, the menu shows the first 20 artifacts that match. To see more, clear the text and select **Recent Artifacts**. Then type the text again.
+- The search does not read the content of an artifact.
+- **Shared Artifacts** lists only the artifacts of other users. To see the artifacts that you own, use **Search Chats**.
+- The menu shows artifacts while your admin has **Artifacts** on.
+
+## Share an artifact
+
+A published artifact starts private. You can share your artifact with other users of your workspace. On Enterprise plans, you can also share it with user groups. You give each user and each group one of three roles:
+
+| Role | Open the artifact and read its comments | Write and resolve comments | Publish new versions of the artifact and change its saved data |
+| --- | --- | --- | --- |
+| **Viewer** | Yes | No | No |
+| **Commenter** | Yes | Yes | No |
+| **Editor** | Yes | Yes | Yes |
+
+Only you, the owner, can share the artifact, delete it, and delete its file. When a user has more than one share, for example their own and one of a group, the highest role applies.
+
+<Warning>
+  Each person that you share the artifact with sees all the data on the artifact. The artifact gets its data on your login, so a person who cannot read the source in Onyx still sees that data. Share an artifact only with people who may see everything on it.
+</Warning>
+
+<Warning>
+  A version that an editor publishes goes live at once. You do not review it first. An editor can also change the artifact's data requests, which run on your login. The change takes effect at once, and Onyx sends you a notification. Make a person an editor only if you trust them with what your login can read.
+</Warning>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/hosted_page_share.webp"
+  alt="The share dialog of an artifact with the owner, an editor, and a viewer"
+/>
+
+<Steps>
+  <Step title="Open the share dialog">
+    Open your artifact at its link and select **Share** in the bar above the artifact.
+  </Step>
+  <Step title="Add people">
+    In the field under the artifact's name, type a name and select the user or user group. Onyx shares the artifact at once, and the user or group shows in the list as **Viewer**. The dialog has no step to save.
+  </Step>
+  <Step title="Choose a role">
+    To give a person or a group another role, open the menu in its row and select **Viewer**, **Commenter**, or **Editor**. The role applies at once. If Onyx cannot make a change, the message names the user or group, and the list shows the shares as they are.
+  </Step>
+  <Step title="Send the link">
+    Select **Copy link** at the top of the dialog and send the link to the people. Onyx does not notify a person about a new share.
+  </Step>
+</Steps>
+
+Sharing works as follows:
+
+- To change a role later, open the share dialog, open the menu of the user or group, and select the new role. The new role applies from the person's next action. An artifact that the person has open shows the new role when the person comes back to its browser tab.
+- To remove a share, open the share dialog, open the menu of the user or group, and select **Remove Access**. The artifact then does not open for that user or group. A user who is also in a group that you share the artifact with keeps the access.
+- The dialog lists a group by its name and does not list its members.
+- You can share with a user group that you are a member of. An admin can share with every user group. Onyx does not offer the default groups.
+- A share of an artifact does not share its chat or its file. A share of the chat does not share the artifact.
+- In a chat of a person that you share the artifact with, Onyx can find and read the newest version of the artifact. See [Open the artifacts shared with you](#open-the-artifacts-shared-with-you).
+- A person that you share the artifact with has **Comments** and **Copy link**, and does not have **Open chat**, **Share**, or **Delete**.
+- If your deployment moves from Enterprise to Community Edition, Onyx removes the shares with user groups. The shares with users stay. No artifact becomes public.
+
+### Open the artifacts shared with you
+
+To see the artifacts that other users shared with you, open your account menu at the bottom of the rail and select **Shared Artifacts**. The entry shows while your admin has **Artifacts** on.
+
+The list shows each artifact with its owner, your role, and its last update, with the latest update first. Select an artifact to open it. An artifact leaves the list when its owner removes your share or deletes the artifact.
+
+You can also find a shared artifact with **Search Chats**. See [Find an artifact](#find-an-artifact).
+
+In a chat with a [sandbox](/overview/core_features/code_and_files#availability-and-limits), Onyx can search and read the artifacts that other users shared with you, with each role:
+
+- Onyx reads only the newest version of a shared artifact, and gets the email of its owner.
+- A search or a read does not change the artifact. To change an artifact as an editor, see [Edit an artifact that is shared with you](#edit-an-artifact-that-is-shared-with-you).
+- Onyx checks your share for each search and each read. After the owner removes your share, Onyx does not find the artifact.
+- Internal search in a chat finds a published artifact only for its owner.
+
+## Comment on an artifact
+
+Each published artifact has comments. A comment is on the artifact as a whole, and it stays when the artifact gets a new version. Onyx shows the comments beside the artifact, outside the artifact's frame, so the artifact's own code cannot read or change them.
+
+To open the comments, select **Comments** in the row under the artifact's name. On a narrow window, such as a phone, the comments show over the artifact until you close them.
+
+| Action | Who can do it |
+| --- | --- |
+| Read the comments | Each person who can open the artifact |
+| Add a comment | A commenter, an editor, and the owner |
+| **Resolve** a comment, or **Reopen** it | A commenter, an editor, and the owner |
+| **Delete** a comment | The author of the comment, and the owner of the artifact |
+
+Comments work as follows:
+
+- The comments panel shows only the open comments at first. The newest comment is first, and the list shows 25 comments at a time.
+- When the artifact has a resolved comment, the panel has **Show resolved** with the number of resolved comments. Select it to see the resolved comments in the list too. Select **Hide resolved** to see only the open comments again.
+- Each comment shows the email of its author and when the author wrote it. A resolved comment shows **Resolved**.
+- A comment that you resolve leaves the list of open comments. To reopen it, select **Show resolved**, then select **Reopen** on the comment.
+- A comment is plain text of at most 2000 characters. Onyx does not format it, and a link in it is not a link that you can select. A long comment shows its first lines. Select **Show more** to read the rest.
+- You cannot edit a comment or reply to one. Onyx sends no notification for a new comment.
+- An artifact holds at most 5000 comments. To add one more, delete a comment first.
+- A person who is a viewer now can still delete a comment that they wrote before.
+- When the account of an author is deleted, the comment stays and shows **Deleted user**.
+- Onyx deletes the comments of an artifact when the artifact is deleted.
+
+## Edit an artifact that is shared with you
+
+As an editor of an artifact of another user, you change the artifact in a chat of your own. You do not get the owner's chat or the artifact's file.
+
+<Steps>
+  <Step title="Start the edit">
+    Open the artifact at its link, open **Artifact options** beside the artifact's name, and select **Edit in a new chat**. Onyx opens a new chat with a message that names the artifact by its ID. Onyx does not send the message.
+  </Step>
+  <Step title="Say what to change">
+    Complete the message with the change that you want, and send it. Onyx copies the newest version of the artifact into the chat's sandbox, changes it, and publishes it as the next version of the artifact.
+  </Step>
+  <Step title="Check the artifact">
+    The chat shows **Published version** with the number and the name of the artifact. Select **Open artifact** to see the new version at the artifact's link, in a new tab.
+  </Step>
+</Steps>
+
+Editing works as follows:
+
+- Your version goes live at once for everyone who can open the artifact. The owner does not review it first.
+- You can ask Onyx to change the artifact's data requests with your version. Onyx shows the new list on a card, and you select **Publish**. The new requests run on the login of the artifact's owner at once, and Onyx tells the owner.
+- **Version history**, which only the owner has, shows your email on your version.
+- A publish names the version that Onyx copied. If the artifact got a newer version in the meantime, Onyx refuses the publish and publishes nothing. Ask Onyx in the same chat to copy the artifact again and to make the change again.
+- The published version stays on the artifact after you delete your chat, and after the owner removes your share.
+- You cannot share the artifact or delete it. You can select the artifact in an [automation](/overview/core_features/automations#refresh-an-artifact) of your own.
+- A chat needs a sandbox to edit an artifact. See [Availability and limits](/overview/core_features/code_and_files#availability-and-limits).
+
+## Keep saved data in an artifact
+
+An artifact can keep saved data, such as a task list that you add to in the artifact. Ask for it in plain language, for example "Make a task list page that saves my tasks".
+
+Saved data works as follows:
+
+- An artifact's saved data is in Onyx, not in your browser, so the artifact shows the same data on each of your devices.
+- A person that you shared the artifact with sees the saved data. Only you and the editors of the artifact can change it.
+- The artifact saves only after you click or press a key in it, and not in the background.
+- If the saved data changed after the artifact read it, for example in another tab or through Onyx in a chat, Onyx refuses the artifact's save. The artifact gets the newer data and can save again.
+- The saved data stays when Onyx saves a new version of the artifact.
+- Onyx can read and change an artifact's saved data when you ask in a chat, for example to refresh the numbers of a dashboard.
+- An artifact's saved data holds at most 100 MiB and 1000 named values. One value holds at most 5 MiB.
+
+## Load live data with data requests
+
+An artifact can load live data from an app that you connected, such as the open issues of a repository. Ask for it in plain language, for example "Make a page that shows our open issues, with live data".
+
+A data request is one read action of an app that you connected, with fixed inputs. Onyx sets the data requests of an artifact when it publishes the artifact. The artifact asks for a request by its name. It cannot change the action or its inputs.
+
+<Steps>
+  <Step title="Ask for an artifact with live data">
+    In a chat, ask Onyx for the artifact and name the data that it shows.
+  </Step>
+  <Step title="Read the approval card">
+    Before an artifact gets its data requests, Onyx shows a card in the chat with the name of the artifact and the list of requests: the app, the action, and the inputs of each.
+  </Step>
+  <Step title="Approve or reject the list">
+    Select **Publish** to approve the list for this artifact, or **Reject**. The artifact gets no request that you did not approve.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/hosted_page_data_requests_card.webp"
+  alt="The approval card in a chat, with the data request of an artifact and the Reject and Publish buttons"
+/>
+
+Data requests work as follows:
+
+- Each request runs on your login, for everyone who can open the artifact. A viewer cannot use your login for anything else.
+- A request can be listed only if the app marks the action as a read action, and no rule of your admin or of your own blocks the action or requires approval for it.
+- Onyx keeps each result for 15 minutes and gives it to everyone who opens the artifact in that time. A result can have at most 1 MiB.
+- A new version of the artifact keeps its data requests. To change them, ask Onyx in the chat, and approve the new list.
+- An editor of your artifact can publish a version with other data requests. They run on your login at once, and Onyx sends you a notification.
+- An [automation](/overview/core_features/automations#refresh-an-artifact) cannot set or change the data requests of an artifact. Set them in a chat that you start yourself.
+- If Onyx saved a newer version while an artifact was open at its link, the open artifact loads the newer version when it next asks for data. An artifact that is open in the Output Panel of a chat does not. It shows a message that tells you to reload.
+
+### When a data request stops
+
+A request runs only while it could still be listed. When a request stops, the artifact shows a message in place of the data.
+
+| Cause | What to do |
+| --- | --- |
+| The action changed, or you removed or renewed your connection to the app | Ask Onyx in the chat to publish the data requests again, and approve the list. |
+| You lost access to the app, or a rule now blocks the action or requires approval for it | The request runs again when the cause ends. |
+| Your admin has **Data Requests** off on the [Artifacts](/admins/managing_features/artifacts#settings) page of the Admin Panel | The request runs again when your admin turns the setting on. |
+| Your account is not active | The request runs again when your account is active. |
+| An admin handed the artifact to you, or you duplicated an artifact of another user | Onyx shows **Data requests are off** above the artifact. Select **Review** to see who the artifact is shared with and what it reads, then select **Turn On Data Requests**. The requests then run on your login. See [Hand an artifact to a new owner](/admins/managing_features/artifacts#hand-an-artifact-to-a-new-owner). |
+
+## Refresh an artifact with an automation
+
+An [automation](/overview/core_features/automations#refresh-an-artifact) can refresh an artifact on a schedule. Each run publishes a new version of the artifact, or saves new values in the artifact's saved data without a new version. The link of the artifact stays the same.
+
+The automation pauses when its artifact is gone: when the owner deletes the artifact or its file. An automation for an artifact that another user shared with you also pauses when you are no longer an editor of the artifact. A refresh by an automation is not an open of the artifact, so open the artifact from time to time to keep it.
+
+## Versions, limits, and retention
+
+| Item | Limit or rule |
+| --- | --- |
+| Size of an artifact | A file larger than 5 MiB cannot be an artifact. If a newer version is larger, the link shows **This artifact is not available**. |
+| Versions | Onyx keeps the newest 20 versions of an artifact and deletes the older ones. To restore a version that Onyx keeps, the owner selects **Restore** in **Version history**, or asks Onyx in the chat. |
+| Saved data | At most 100 MiB and 1000 named values for an artifact, and 5 MiB for one value. |
+| Result of a data request | At most 1 MiB. Onyx keeps a result for 15 minutes. |
+| Comments | At most 5000 comments for an artifact, and 2000 characters for a comment. |
+| Unused artifacts | Onyx deletes an artifact, with its file and its saved data, when nobody has opened it for 90 days, or for the period that your admin sets. |
+
+An open by a person that you shared the artifact with counts as an open. You get a notification a week before Onyx deletes an artifact. Open the artifact to keep it.
+
+## Delete an artifact
+
+To delete your artifact, open **Artifact options**, select **Delete**, and confirm in the **Delete Artifact** dialog. The link then shows **This artifact is not available** to everyone. The file stays in your chat. The link shows the same message after you delete the file or its chat.
+
+<Warning>
+  **Delete** deletes the artifact's shares, comments, saved data, and pins. You cannot restore them.
+</Warning>

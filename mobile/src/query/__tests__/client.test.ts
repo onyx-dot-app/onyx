@@ -49,6 +49,10 @@ describe("dehydrateOptions PII exclusion", () => {
     expect(wouldPersist(["chat-history", url, "abc"])).toBe(false);
   });
 
+  it("never persists the user's agent choices (agent states)", () => {
+    expect(wouldPersist(QUERY_KEYS.agentStates(url))).toBe(false);
+  });
+
   it("never persists workspace-scoped config (agents, settings)", () => {
     expect(wouldPersist(QUERY_KEYS.agents(url))).toBe(false);
     expect(wouldPersist(QUERY_KEYS.workspaceSettings(url))).toBe(false);

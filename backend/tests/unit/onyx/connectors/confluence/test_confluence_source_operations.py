@@ -7,6 +7,7 @@ from unittest import mock
 import pytest
 import requests
 from atlassian.errors import ApiError
+from urllib3.exceptions import ProtocolError
 
 from onyx.connectors.confluence import source_operations
 from onyx.connectors.confluence import utils as confluence_utils
@@ -191,7 +192,7 @@ def test_connector_probes_the_site_once(scoped_token: bool) -> None:
             return_value=iter([{"key": "KEY"}]),
         ),
         mock.patch.object(
-            _OnyxConfluence, "get_space", create=True, return_value={"key": "KEY"}
+            _OnyxConfluence, "get_cloud_space", return_value={"key": "KEY"}
         ),
     ):
         connector.set_credentials_provider(_provider())
@@ -386,23 +387,6 @@ def test_uncached_userkey_email_lookup_skips_the_cache() -> None:
     assert client.get_user_details_by_userkey.call_count == 3
 
 
-def test_cloud_space_permissions_translate_the_sdk_errors() -> None:
-    client = mock.Mock(spec=_OnyxConfluence)
-    client.get_space = mock.Mock(side_effect=ApiError("no such space"))
-    gateway = gateway_with_client(client, is_cloud=True)
-
-    with pytest.raises(ConfluenceSpaceNotFoundError):
-        gateway.get_space_permissions(
-            variant=ConfluenceSpacePermissionsVariant.CLOUD, space_key="X"
-        )
-    # The retry wrapper returns None after repeated 403 or 429 responses.
-    client.get_space = mock.Mock(return_value=None)
-    with pytest.raises(RuntimeError):
-        gateway.get_space_permissions(
-            variant=ConfluenceSpacePermissionsVariant.CLOUD, space_key="X"
-        )
-
-
 def test_listed_user_email_uses_the_username_lookup() -> None:
     source_operations._USERNAME_TO_EMAIL_CACHE.clear()
     client = mock.Mock(spec=_OnyxConfluence)
@@ -415,3 +399,28 @@ def test_listed_user_email_uses_the_username_lookup() -> None:
 
     assert email == "alice@example.com"
     client.get_mobile_parameters.assert_called_once_with("alice")
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_a_dropped_connection_is_retried() -> None:
+    dropped = requests.ConnectionError(
+        ProtocolError("Connection aborted.", ConnectionResetError(104, "reset"))
+    )
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = [dropped, _response(200, b"file bytes")]
+    gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
+
+    content = gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+
+    assert content == b"file bytes"
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_an_unreachable_site_is_not_retried() -> None:
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = requests.ConnectionError("unknown host")
+    gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
+
+    with pytest.raises(requests.ConnectionError):
+        gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+    assert sdk.session.get.call_count == 1

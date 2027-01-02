@@ -93,7 +93,7 @@ With **Sync with Azure Data Lake Storage**, an Onyx user finds a file in search 
 A deny assignment removes access from both roles and ACLs. An Entra user principal name, or the mail address of a guest, must match the user's email in Onyx.
 
 <Note>
-  Permission sync is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted. It needs an app registration account.
+  Permission sync is available on Onyx Cloud and Enterprise Edition. It needs an app registration account.
 </Note>
 
 The document sync runs every hour. The group sync runs every 30 minutes. Self-hosted deployments can change the intervals with `AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY` and `AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY`, in seconds. A new file stays private until the next document sync. A file that "everyone except" some users or groups can read appears for those users after the next group sync.

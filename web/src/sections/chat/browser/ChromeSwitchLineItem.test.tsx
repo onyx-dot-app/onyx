@@ -16,7 +16,9 @@ import {
   useNewChatChrome,
 } from "@/lib/chat/browser/chromeChoice";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
-import ChromeSwitchLineItem from "@/sections/chat/browser/ChromeSwitchLineItem";
+import ChromeSwitchLineItem, {
+  useChromeSwitchAvailable,
+} from "@/sections/chat/browser/ChromeSwitchLineItem";
 
 jest.mock("@/lib/settings/hooks", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
@@ -39,6 +41,26 @@ jest.mock("@/providers/UserProvider", () => ({
 jest.mock("@/providers/IncognitoProvider", () => ({
   useIncognito: () => ({ incognitoEnabled: false }),
 }));
+let mockSearchParams = new URLSearchParams();
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => "/app",
+  useSearchParams: () => mockSearchParams,
+}));
+// The run lookup of the chat: undefined while it loads, null for a chat
+// that is not a run's.
+let mockRun: { task_id: string } | null | undefined = null;
+jest.mock("@/lib/scheduledTasks/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/scheduledTasks/hooks")>(
+    "@/lib/scheduledTasks/hooks"
+  ),
+  useScheduledRunOfChat: () => ({
+    data: mockRun,
+    isLoading: mockRun === undefined,
+  }),
+}));
 
 const GRANT = { tabs: [], current: null, expires_at: 0 };
 let state: {
@@ -52,6 +74,8 @@ let installationsServed: boolean;
 
 beforeEach(() => {
   mockDefaultBrowser = "SANDBOX";
+  mockRun = null;
+  mockSearchParams = new URLSearchParams();
   state = { installations: [{}], grant: null, use_chrome: null };
   puts = [];
   failPut = false;
@@ -210,4 +234,26 @@ test("without a connected Chrome, a switch that is on can still turn off", async
   expect(
     await screen.findByRole("link", { name: "Get the Chrome extension" })
   ).toBeVisible();
+});
+
+function SwitchAvailable() {
+  return <p>{useChromeSwitchAvailable() ? "available" : "hidden"}</p>;
+}
+
+it("hides the switch in an automation run's chat", () => {
+  const { rerender } = render(<SwitchAvailable />);
+  expect(screen.getByText("available")).toBeInTheDocument();
+  mockRun = { task_id: "task" };
+  rerender(<SwitchAvailable />);
+  expect(screen.getByText("hidden")).toBeInTheDocument();
+});
+
+it("keeps the switch hidden while the chat's run lookup loads", () => {
+  mockSearchParams = new URLSearchParams("chatId=chat-1");
+  mockRun = undefined;
+  const { rerender } = render(<SwitchAvailable />);
+  expect(screen.getByText("hidden")).toBeInTheDocument();
+  mockRun = null;
+  rerender(<SwitchAvailable />);
+  expect(screen.getByText("available")).toBeInTheDocument();
 });

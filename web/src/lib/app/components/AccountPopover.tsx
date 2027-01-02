@@ -6,12 +6,11 @@ import { LOGOUT_DISABLED } from "@/lib/constants";
 import { preload } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
-  buildUserProfileImageUrl,
   checkUserIsNoAuthUser,
-  getUserAddressedName,
   getUserDisplayName,
   getUserEmail,
   logout,
+  userIdentity,
 } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import { loginPath } from "@/lib/auth/paths";
@@ -29,6 +28,7 @@ import {
   SvgBell,
   SvgChevronLeft,
   SvgExternalLink,
+  SvgFiles,
   SvgHelpCircle,
   SvgInfo,
   SvgLogOut,
@@ -40,7 +40,8 @@ import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
 import { useRailLink, useSidebarWindow } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
-import UserAvatar from "@/refresh-components/avatars/UserAvatar";
+import { SHARED_PAGES_PATH } from "@/lib/hostedPages/svc";
+import { UserAvatar } from "@/lib/users/components";
 import { useNotificationSummary } from "@/hooks/useNotifications";
 import { SidebarLoader } from "@opal/loaders";
 import { useTranslations } from "next-intl";
@@ -159,6 +160,18 @@ function useSettingsItems({
             />
           ),
         },
+        // The pages need a sign-in, so only a signed-in user has any.
+        ...(settings.hosted_pages_enabled && user && !isAnonymousUser
+          ? [
+              {
+                kind: "action" as const,
+                id: "shared-pages",
+                icon: SvgFiles,
+                title: t("sharedPages.label"),
+                href: SHARED_PAGES_PATH,
+              },
+            ]
+          : []),
         {
           kind: "action",
           id: "help-faq",
@@ -296,7 +309,7 @@ export default function AccountPopover() {
   const userDisplayName =
     userResolution === "unavailable"
       ? t("accountFallback.label")
-      : getUserDisplayName(user);
+      : getUserDisplayName(userIdentity(user));
 
   const handlePopoverOpen = (state: boolean) => {
     if (state) {
@@ -353,13 +366,7 @@ export default function AccountPopover() {
           <SidebarTab
             icon={(props) => (
               <Section width={1} height="auto" className="relative">
-                <UserAvatar
-                  {...props}
-                  name={getUserAddressedName(user)}
-                  email={getUserEmail(user)}
-                  imageUrl={buildUserProfileImageUrl(user)}
-                  size={props.size}
-                />
+                <UserAvatar user={userIdentity(user)} size={props.size} />
                 {folded && undismissedCount > 0 && (
                   <Section
                     width="auto"

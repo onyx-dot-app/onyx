@@ -19,7 +19,6 @@ from ee.onyx.server.gateway.anthropic_passthrough import (
     _build_upstream_headers,
     _build_upstream_request,
     _non_streaming_error_response,
-    _streaming_error_event,
     _usage_from_anthropic_wire,
     handle_anthropic_count_tokens_passthrough,
     handle_anthropic_passthrough,
@@ -394,28 +393,6 @@ def test_non_streaming_error_response_wraps_non_json_forwardable_body() -> None:
     assert "not json at all" in payload["error"]["message"]
 
 
-def test_streaming_error_event_carries_upstream_type_and_message() -> None:
-    body = json.dumps(
-        {"error": {"type": "invalid_request_error", "message": "bad request"}}
-    ).encode()
-
-    event = _streaming_error_event(400, body)
-
-    assert event.error.type == "invalid_request_error"
-    assert event.error.message == "bad request"
-
-
-def test_streaming_error_event_sanitizes_credential_errors() -> None:
-    body = json.dumps(
-        {"error": {"type": "authentication_error", "message": "leaked-key"}}
-    ).encode()
-
-    event = _streaming_error_event(401, body)
-
-    assert event.error.type == "api_error"
-    assert "leaked-key" not in event.error.message
-
-
 _SSE_FRAMES: list[tuple[str, dict[str, Any]]] = [
     (
         "message_start",
@@ -622,6 +599,23 @@ def test_passthrough_stream_upstream_error_emits_single_error_frame() -> None:
     data = json.loads(frames[0].split("data: ", 1)[1])
     assert data["error"]["type"] == "invalid_request_error"
     assert data["error"]["message"] == "bad request"
+
+
+@pytest.mark.parametrize("status_code", [401, 403, 500])
+def test_passthrough_stream_sanitizes_non_forwardable_statuses(
+    status_code: int,
+) -> None:
+    error_body = json.dumps(
+        {"error": {"type": "authentication_error", "message": "leaked key xyz"}}
+    ).encode()
+    response = _FakeStreamResponse(status_code, [], content=error_body)
+
+    frames, _ = _run_passthrough_stream(response)
+
+    assert len(frames) == 1
+    data = json.loads(frames[0].split("data: ", 1)[1])
+    message, error_type = anthropic_passthrough._SANITIZED_ERROR
+    assert data["error"] == {"type": error_type, "message": message}
 
 
 def test_passthrough_stream_closes_exitstack_resources() -> None:

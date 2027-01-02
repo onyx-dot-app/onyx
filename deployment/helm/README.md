@@ -5,8 +5,40 @@
 ```bash
 helm repo add onyx https://onyx-dot-app.github.io/onyx
 helm repo update
-helm install onyx onyx/onyx -n onyx --create-namespace
+helm install onyx onyx/onyx -n onyx --create-namespace -f values.yaml
 ```
+
+A first install needs these credentials in `values.yaml`. The chart has no
+defaults for them:
+
+```yaml
+auth:
+  userauth:
+    enabled: true
+    values:
+      user_auth_secret: "<random value>"   # openssl rand -hex 32
+  objectstorage:
+    values:
+      s3_aws_access_key_id: "<access key>"
+      s3_aws_secret_access_key: "<secret key>"
+      rootUser: "<access key>"          # same as s3_aws_access_key_id
+      rootPassword: "<secret key>"      # same as s3_aws_secret_access_key
+  opensearch:
+    values:
+      # At least 8 characters: uppercase, lowercase, digit and special character.
+      opensearch_admin_password: "<password>"
+```
+
+You can use `auth.<section>.existingSecret` instead of inline values.
+
+The bundled Redis, OpenSearch and MinIO do not read that value. If your Secret for
+one of them does not have the default name, also set its name for the service:
+
+| Section | Default name | Also set | Keys that the service reads |
+| --- | --- | --- | --- |
+| `auth.redis` | `onyx-redis` | `redis.redisStandalone.redisSecret.secretName` | `redis_password` |
+| `auth.objectstorage` | `onyx-objectstorage` | `minio.existingSecret` | `rootUser`, `rootPassword` |
+| `auth.opensearch` | `onyx-opensearch` | the Secret name in `opensearch.extraEnvs` | `opensearch_admin_password` |
 
 Chart tarballs are attached to GitHub releases named `helm/onyx-<version>`, and
 `index.yaml` on the `gh-pages` branch points at them. This is an implementation
@@ -19,7 +51,7 @@ The same chart is published to GHCR:
 
 ```bash
 helm install onyx oci://ghcr.io/onyx-dot-app/charts/onyx \
-  --version 0.8.16 -n onyx --create-namespace
+  --version 0.16.0 -n onyx --create-namespace -f values.yaml
 ```
 
 `helm repo add` does not accept `oci://` URLs, so an OCI install needs an
@@ -35,15 +67,19 @@ helm search repo onyx/onyx --versions   # needs `helm repo add` from above
 To inspect one version before installing it:
 
 ```bash
-helm show chart oci://ghcr.io/onyx-dot-app/charts/onyx --version 0.8.16
+helm show chart oci://ghcr.io/onyx-dot-app/charts/onyx --version 0.16.0
 ```
 
 Both channels ship identical bytes from the same build. Use the Helm repository
 unless you specifically need OCI.
 
-# Recent chart changes (0.5.0)
+# Upgrades
 
-If you are upgrading from an earlier 0.4.x release, **read [MIGRATION.md](./MIGRATION.md) first.** The 0.5.0 release dropped the bundled Vespa subchart. Onyx no longer uses Vespa.
+Before you upgrade, read [MIGRATION.md](./MIGRATION.md).
+
+## Upgrades from 0.4.x
+
+The 0.5.0 release dropped the bundled Vespa subchart. Onyx no longer uses Vespa.
 
 Other 0.5.0 changes:
 
@@ -59,8 +95,9 @@ Other 0.5.0 changes:
   service name. If you previously overrode `REDIS_HOST` or had clients that
   hard-coded the `-master` suffix, update them to point at the
   redis-operator standalone service.
-* **CNPG CRDs** — copied into `crds/cnpg-crds.yaml` so Helm pre-installs
-  them before templates. The subchart's own CRD template is disabled
+* **CNPG CRDs** — copied into the `onyx-cnpg-crds` subchart
+  (`charts/onyx-cnpg-crds/crds/cnpg-crds.yaml`) so Helm pre-installs them
+  before templates. The subchart's own CRD template is disabled
   (`postgresql.crds.create: false`). Run `scripts/check-cnpg-crds.sh` after
   bumping the CNPG subchart version to verify the copy is in sync.
 * **Pre-delete hook** — a cleanup Job (`templates/pre-delete-cleanup.yaml`)
@@ -155,16 +192,11 @@ disabling lockdown in Docker entrypoint mode.
 
 ### Check your nodes for Firecracker
 
-Onyx runs chat sandboxes as Firecracker microVMs on KVM sandbox nodes. Before you
-use that runtime, run the preflight check.
+Onyx runs chat sandboxes as Firecracker microVMs on KVM sandbox nodes. The preflight
+check (`craft.firecrackerPreflight.enabled`, on by default) shows which nodes
+can run them.
 
-```yaml
-craft:
-  firecrackerPreflight:
-    enabled: true
-```
-
-The chart then adds a DaemonSet, `<release>-craft-fc-preflight`, in the
+The chart adds a DaemonSet, `<release>-craft-fc-preflight`, in the
 release namespace. It puts one pod on each node that matches
 `sandboxPod.nodeSelector` and `sandboxPod.tolerations`. It does not use
 `sandboxPod.runtimeClassName`, because gVisor and Kata hide `/dev/kvm`.
@@ -203,7 +235,6 @@ a KVM device plugin, set its resource name to run the pod without privilege:
 ```yaml
 craft:
   firecrackerPreflight:
-    enabled: true
     kvmDeviceResource: devices.kubevirt.io/kvm
 ```
 
@@ -276,7 +307,7 @@ With `firecracker`, the chart:
 
 The agent image and the root drive follow the Onyx release tag:
 `global.version`, without a `-dev` suffix. Set `global.version` to a release
-tag, for example `v5.2.0`. The chart refuses `latest`, `edge` and `beta`,
+tag from v6.0.0 on, for example `v6.0.0`. The chart refuses `latest`, `edge` and `beta`,
 because no root drive is published for a floating tag.
 
 | Value | Default |
@@ -340,7 +371,7 @@ that an agent certificate from the same CA cannot call the other agents.
 
 ```yaml
 global:
-  version: "v5.2.0"
+  version: "v6.0.0"
 craft:
   sandboxRuntime: firecracker
 auth:
@@ -541,13 +572,20 @@ missing keys in the upstream blob).
 If you need pods to be `Ready` before traffic is routed, rely on the existing
 readiness probes — they will not pass until the env vars are present.
 
-### Model-server pods
+### Web server and model server pods
 
-`indexing-model-deployment` and `inference-model-deployment` deliberately do
-**not** consume `extraEnvFromSecret`. Model servers only need model-config
-env vars (already in the chart's `configMap`), so injecting application-level
-secrets like `POSTGRES_PASSWORD` would needlessly widen their secret-exposure
-surface.
+The web server and the model servers do not get the credentials that only the
+backend uses: Postgres, Redis, object storage, OpenSearch, SMTP, `auth.oauth`
+and `auth.userauth`. Other entries that you add under `auth` still become env
+vars on these pods.
+
+`indexing-model-deployment` and `inference-model-deployment` also do **not**
+consume `extraEnvFromSecret`. The web server does, so the Secret that you name
+there reaches it.
+
+If a custom image needs one of these values, set it in the `extraEnv` of the
+component (`webserver`, `inferenceCapability` or `indexCapability`) with a
+`secretKeyRef`.
 
 # Values that come from docker-compose (do not copy them)
 
@@ -595,18 +633,17 @@ Other docker-compose-style values you should set deliberately:
 
 ## Output template to file and inspect
 * cd charts/onyx
-* helm template test-output . --set auth.opensearch.values.opensearch_admin_password='StrongPassword123!' > test-output.yaml
+* helm template test-output . -f ci/ct-values.yaml > test-output.yaml
 
 ## Test the entire cluster manually
 * cd charts/onyx
-* helm install onyx . -n onyx --set postgresql.primary.persistence.enabled=false --set auth.opensearch.values.opensearch_admin_password='StrongPassword123!'
-  * the postgres flag is to keep the storage ephemeral for testing. You probably don't want to set that in prod.
-  * the OpenSearch admin password must be set on first install unless you are supplying `auth.opensearch.existingSecret`.
+* helm install onyx . -n onyx --create-namespace -f ci/ct-values.yaml --set auth.userauth.enabled=true
+  * `ci/ct-values.yaml` has test credentials and runs the `edge` images. Do not use it in production.
 * kubectl -n onyx port-forward service/onyx-nginx 8080:80
   * this will forward the local port 8080 to the installed chart for you to run tests, etc.
 * When you are finished
   * helm uninstall onyx -n onyx
-  * If you didn't disable Postgres persistence earlier, you may want to delete that PVC too.
+  * The object store PVC stays after the uninstall. Delete it if you do not need the files.
 
 ## Run as non-root user
 By default, some onyx containers run as root. If you'd like to explicitly run the onyx containers as a non-root user, update the values.yaml file for the following components:

@@ -151,6 +151,27 @@ test("a read-only search does not report typing", async () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test("Enter in the search does not submit the form around the table", async () => {
+  const onSubmit = jest.fn((event: React.FormEvent) => event.preventDefault());
+  render(
+    <form onSubmit={onSubmit}>
+      <SearchableTable
+        items={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
+      />
+      <button type="submit">Save</button>
+    </form>
+  );
+
+  await setupUser().type(
+    screen.getByRole("searchbox", { name: "Search rows" }),
+    "b{Enter}"
+  );
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
 test("with no search, filters, summary or actions the table has no bar and no divider", () => {
   const { container } = render(
     <SearchableTable

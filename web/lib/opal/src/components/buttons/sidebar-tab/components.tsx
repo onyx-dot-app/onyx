@@ -6,9 +6,10 @@ import { flushSync } from "react-dom";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
 import {
-  Interactive,
-  type InteractiveStatefulInteraction,
-  type InteractiveStatefulVariant,
+  Surface,
+  Container,
+  type SurfaceInteraction,
+  type SurfaceSelectVariant,
 } from "@opal/core";
 import {
   SidebarLabelTooltipOffContext,
@@ -37,10 +38,7 @@ interface SidebarTabProps {
    * Sidebar color variant.
    * @default "sidebar-heavy"
    */
-  variant?: Extract<
-    InteractiveStatefulVariant,
-    "sidebar-light" | "sidebar-heavy"
-  >;
+  variant?: Extract<SurfaceSelectVariant, "sidebar-light" | "sidebar-heavy">;
 
   /** Renders an empty spacer in place of the icon for nested items. */
   nested?: boolean;
@@ -55,7 +53,7 @@ interface SidebarTabProps {
    * Forces a visual state, e.g. `"hover"` while the tab's label is edited in
    * place, so it keeps its hover look. @default "rest"
    */
-  interaction?: InteractiveStatefulInteraction;
+  interaction?: SurfaceInteraction;
 
   onClick?: React.MouseEventHandler<HTMLElement>;
   href?: string;
@@ -140,7 +138,7 @@ function LabelTooltip({
 }
 
 /**
- * Sidebar navigation tab built on `Interactive.Stateful` > `Interactive.Container`.
+ * Sidebar navigation tab built on `Surface` > `Container`.
  *
  * Uses `sidebar-heavy` (default) or `sidebar-light` (via `variant`) variants
  * for color styling. The click target is an overlay control — a `NavLink` when
@@ -286,7 +284,7 @@ function SidebarTab({
       }}
       onBlur={() => setFocusVisible(false)}
     >
-      <Interactive.Stateful
+      <Surface
         variant={variant}
         state={selected ? "selected" : "empty"}
         interaction={interaction ?? (focusVisible ? "hover" : undefined)}
@@ -294,7 +292,7 @@ function SidebarTab({
         type="button"
         group="group/SidebarTab"
       >
-        <Interactive.Container rounding={2} size="lg" width="full">
+        <Container rounding={2} size="lg" width="full">
           {trigger}
 
           {label !== undefined ? (
@@ -348,8 +346,8 @@ function SidebarTab({
               {truncationSpacer}
             </div>
           )}
-        </Interactive.Container>
-      </Interactive.Stateful>
+        </Container>
+      </Surface>
     </div>
   );
 }

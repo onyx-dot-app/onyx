@@ -96,9 +96,12 @@ def build_empty_llm_response_error(
 
     # OpenAI quota exhaustion has reached us as a streamed "stop" with zero content.
     # When the stream is completely empty and there is no reasoning/tool output, surface
-    # the likely account-level cause instead of a generic tool-calling error.
+    # the likely account-level cause instead of a generic tool-calling error. A
+    # reply that used output tokens (such as hidden reasoning) was billed, so its
+    # empty stop is the model's own choice, not a quota stop.
     if (
         not message.thinking
+        and (message.usage is None or message.usage.completion_tokens == 0)
         and provider == LlmProviderNames.OPENAI
         and is_true_openai_model(provider, model)
     ):

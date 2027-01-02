@@ -3,11 +3,10 @@
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
+import { Button, Text, Hoverable } from "@opal/components";
 import { SvgDownload, SvgTextLines } from "@opal/icons";
 import { Modal } from "@opal/components";
 import { CopyButton } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { useHookExecutionLogs } from "@/ee/hooks/useHookExecutionLogs";
 import { formatDateTimeLog } from "@/lib/dateUtils";
 import { downloadFile } from "@/lib/download";

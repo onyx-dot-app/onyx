@@ -99,6 +99,9 @@ A thin column of window tabs, passed to `Root` as `rail`. Its top corner is
 the fold button while the sidebar is open. Folded, the corner shows the `logo`
 mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place.
 A touch device has no hover, so there the corner is always the open button.
+The corner is as tall as the brand row of the sidebar's `Header`, which
+publishes its height, so a name or a second line under it moves the rail's
+tabs down with the sidebar's.
 With no `logo` (for example, a whitelabel `name_only` style), the folded corner
 is always the open button too. On a small screen with a `Root` that peeks,
 the sidebar cannot stay open beside the page, so the button closes and opens
@@ -160,6 +163,17 @@ that the action opens in place.
 | `header`   | `ReactNode`            | —       | Replaces the header's title, tag and action                                                                                                                                                                                                                                                                                                   |
 | `disabled` | `boolean`              | —       | Dims the section header to indicate it is unavailable                                                                                                                                                                                                                                                                                         |
 | `children` | `ReactNode`            | —       |                                                                                                                                                                                                                                                                                                                                               |
+
+### `SidebarLayouts.Empty`
+
+The body of a section that has no rows: a transparent card with a dashed border, an icon and a
+message in `text-01`. Use it for each empty list in a sidebar, so they look the same.
+
+| Prop       | Type                | Default        | Description                                          |
+| ---------- | ------------------- | -------------- | ---------------------------------------------------- |
+| `icon`     | `IconFunctionComponent` | **(required)** | The icon of what the section lists                |
+| `message`  | `string \| RichStr` | **(required)** | How to add the first row, and what shows here then. It can wrap |
+| `children` | `ReactNode`         | —              | Optional control below the card, e.g. a retry button |
 
 ### `SidebarLayouts.Divider`
 

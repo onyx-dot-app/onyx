@@ -377,7 +377,12 @@ voice row holds the Scribe model.
 4. `retry-before-first-chunk` **Retry only before the first chunk.**
    `llm/multi_llm.py:LitellmLLM.stream_raw` retries the transient LiteLLM errors while
    `yielded_any` is false, up to `1 + LLM_FIRST_CHUNK_MAX_RETRIES` attempts. A
-   retry after content would duplicate output. The boundary is the first
+   rate limit (HTTP 429, raw or mapped to `LLMRateLimitError` by `_completion`)
+   retries too, after the provider's Retry-After (seconds or a date) or a
+   doubling backoff (`_rate_limit_backoff_s`, at most 30 s). A cancel or the
+   generation deadline ends the wait. A 429 for an exhausted quota does not
+   retry. A retry after content would duplicate output, and the tool calls of
+   a step come only in its chunks. The boundary is the first
    chunk, even a role-only one.
 5. `context-limit-error-type` **A context overflow must raise
    `LLMContextLimitError`.** `llm/multi_llm.py:_provider_scope` maps LiteLLM's
@@ -513,6 +518,12 @@ voice row holds the Scribe model.
     that it has not validated: JSON that does not parse, or that a token
     limit cuts off, ends as a call with `argument_error`, and the model gets an
     error result.
+19. `preload-litellm-before-threads` **A process that calls an LLM loads LiteLLM
+    before it serves work.** Code imports LiteLLM lazily from many submodules.
+    Two threads that make the first import together can deadlock, and then
+    each LiteLLM import in that process fails. The API lifespan and the
+    `worker_init` of each Celery worker that makes LLM calls call
+    `llm/litellm_preload.py:preload_litellm`; a new such worker must too.
 
 ---
 

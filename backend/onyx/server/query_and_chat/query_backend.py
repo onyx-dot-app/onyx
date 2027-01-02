@@ -23,6 +23,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -70,6 +71,11 @@ def admin_search(
             include_hidden=True,
         )
 
+    matching_chunks = fetch_ee_implementation_or_noop(
+        "onyx.personal_index.recheck.filters",
+        "recheck_admin_search_chunks",
+        matching_chunks,
+    )(db_session, matching_chunks, user)
     documents = SearchDoc.from_chunks_or_sections(matching_chunks)
 
     deduplicated_documents: list[SearchDoc] = []

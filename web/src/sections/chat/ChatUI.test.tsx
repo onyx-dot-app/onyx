@@ -43,9 +43,8 @@ const props: ChatUIProps = {
     starter_messages: null,
     document_sets: [],
     is_public: true,
-    is_listed: true,
     display_priority: null,
-    is_featured: false,
+    installation_policy: "AVAILABLE",
     builtin_persona: false,
     owner: null,
     owner_group: null,
@@ -1165,7 +1164,7 @@ test.each(["wait_agent", "wait_agents"])(
     expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
     working = false;
     await act(async () => {
-      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, 2]);
+      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, false, 2]);
     });
     expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
     expect(screen.getByText("Waited for subagents")).toBeVisible();
@@ -1524,3 +1523,75 @@ test("live DevChatTools still hides the latest footer while queued follow-up wor
     expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
   });
 });
+
+/** Seeds the chat with one question and Budget's saved answer; with
+ * `multiModel`, a second model's answer too. */
+function seedBudgetAnswer(agent: Message["agent"], multiModel = false) {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [
+        1,
+        {
+          ...question,
+          childrenNodeIds: multiModel ? [2, 3] : [2],
+          latestChildNodeId: 2,
+        },
+      ],
+      [
+        2,
+        { ...savedAnswer(2, "Budget answer", "Test model", multiModel), agent },
+      ],
+      ...(multiModel
+        ? ([
+            [
+              3,
+              { ...savedAnswer(3, "Other answer", "Other model", true), agent },
+            ],
+          ] as [number, Message][])
+        : []),
+    ]),
+  });
+}
+
+const budget = { id: 9, name: "Budget Agent" };
+
+test("an answer by the chat's own agent has no label: the title names the agent", async () => {
+  seedBudgetAnswer(budget);
+  render(
+    <ChatUI
+      {...props}
+      activeAgent={{ ...props.activeAgent, ...budget }}
+      agentInTitle
+    />
+  );
+  await act(async () => {});
+
+  expect(screen.getByText("Budget answer")).toBeVisible();
+  expect(screen.queryByTestId("answer-agent")).not.toBeInTheDocument();
+});
+
+test("a page with no agent title (a shared chat, the extension) labels its answers", async () => {
+  seedBudgetAnswer(budget);
+  render(
+    <SharedChatContext.Provider value={true}>
+      <ChatUI {...props} activeAgent={{ ...props.activeAgent, ...budget }} />
+    </SharedChatContext.Provider>
+  );
+  await act(async () => {});
+
+  expect(screen.getByTestId("answer-agent")).toHaveTextContent("Budget Agent");
+});
+
+test.each([false, true])(
+  "an answer shows its saved agent when the viewer cannot load it (multi-model: %s)",
+  async (multiModel) => {
+    seedBudgetAnswer({ ...budget, uploaded_image_id: "gone" }, multiModel);
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+
+    const label = screen.getByTestId("answer-agent");
+    expect(label).toHaveTextContent("Budget Agent");
+    // Its image cannot load either, so the label shows the initial.
+    expect(label.querySelector("img")).toBeNull();
+  }
+);

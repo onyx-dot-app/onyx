@@ -29,6 +29,7 @@ _FUNCTION_CALLS_OPEN_RE = re.compile(
 _FUNCTION_CALLS_CLOSE_RE = re.compile(r"</function_calls>", re.IGNORECASE | re.ASCII)
 _SPACES = " \t"
 
+_CODE_FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$", re.MULTILINE)
 _NAMED_TOOL_CALL_RE = re.compile(
     r"^[ \t]*\[Tool Call\][ \t]+name=(?P<name>\S+)(?:[ \t]+id=\S+)?[ \t]+args=\s*",
     re.IGNORECASE | re.MULTILINE,
@@ -139,9 +140,31 @@ def looks_like_xml_tool_call_payload(text: str | None) -> bool:
     return "<function_calls" in lowered and "<invoke" in lowered
 
 
+def _without_fenced_named_calls(text: str) -> str:
+    """Keep examples out of both named recovery and argument inference."""
+    if "```" not in text and "~~~" not in text:
+        return text
+
+    parts: list[str] = []
+    pos = 0
+    fences = _CODE_FENCE_RE.finditer(text)
+    for opening in fences:
+        marker = opening.group(1)
+        end = len(text)
+        for closing in fences:
+            if closing.group(1).startswith(marker) and not closing.group(2).strip():
+                end = closing.end()
+                break
+        if _NAMED_TOOL_CALL_RE.search(text, opening.start(), end):
+            parts.append(text[pos : opening.start()])
+            pos = end
+    parts.append(text[pos:])
+    return "\n".join(parts)
+
+
 def looks_like_named_tool_call_payload(text: str | None) -> bool:
     """Detect a textual tool call in the format Onyx writes into prompts."""
-    return bool(text and _NAMED_TOOL_CALL_RE.search(text))
+    return bool(text and _NAMED_TOOL_CALL_RE.search(_without_fenced_named_calls(text)))
 
 
 def extract_tool_calls_from_response_text(
@@ -173,17 +196,23 @@ def extract_tool_calls_from_response_text(
     calls: list[ToolCall] = []
     pos = 0
     decoder = json.JSONDecoder()
-    for match in _NAMED_TOOL_CALL_RE.finditer(response_text):
-        if match.start() < pos:
-            continue
+    response_text = _without_fenced_named_calls(response_text)
+    matches = list(_NAMED_TOOL_CALL_RE.finditer(response_text))
+    for index, match in enumerate(matches):
         if match.start() > pos:
             calls.extend(
                 _extract_json_or_xml_calls(
                     response_text[pos : match.start()], tool_name_to_def, ()
                 )
             )
+        end = (
+            matches[index + 1].start()
+            if index + 1 < len(matches)
+            else len(response_text)
+        )
         try:
-            arguments, pos = decoder.raw_decode(response_text, match.end())
+            arguments, consumed = decoder.raw_decode(response_text[match.end() : end])
+            pos = match.end() + consumed
         except (ValueError, RecursionError):
             newline = response_text.find("\n", match.start())
             pos = len(response_text) if newline == -1 else newline + 1

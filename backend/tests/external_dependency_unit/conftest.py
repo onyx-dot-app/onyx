@@ -361,6 +361,7 @@ class MakeTestUser(Protocol):
         email_prefix: str,
         account_type: AccountType = AccountType.STANDARD,
         is_admin: bool = False,
+        assign_default_group: bool = True,
     ) -> User: ...
 
 
@@ -450,8 +451,11 @@ def make_test_user(db_session: Session) -> Generator[MakeTestUser, None, None]:
         email_prefix: str,
         account_type: AccountType = AccountType.STANDARD,
         is_admin: bool = False,
+        assign_default_group: bool = True,
     ) -> User:
-        user = create_test_user(db_session, email_prefix, account_type, is_admin)
+        user = create_test_user(
+            db_session, email_prefix, account_type, is_admin, assign_default_group
+        )
         created.append((user.id, user.email))
         return user
 

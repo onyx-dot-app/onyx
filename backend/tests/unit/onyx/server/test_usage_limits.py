@@ -43,13 +43,14 @@ from onyx.server.usage_limits import (
 _TENANT = "tenant_test"
 
 
-# Cloud limits these. Image generations are limited on the playground only.
-_CLOUD_TYPES = {
-    UsageType.LLM_COST,
+# Cloud limits LLM cost only. Chunks, API calls and image generations are not
+# limited on cloud.
+_CLOUD_TYPES = {UsageType.LLM_COST}
+_UNLIMITED_ON_CLOUD = (
     UsageType.CHUNKS_INDEXED,
     UsageType.API_CALLS,
     UsageType.NON_STREAMING_API_CALLS,
-}
+)
 
 
 class TestPolicies:
@@ -66,6 +67,16 @@ class TestPolicies:
             assert allowance.measure == LimitMeasure.COUNTER
             assert allowance.window == CALENDAR_WEEK
             assert allowance.override_field is not None
+
+    @pytest.mark.parametrize("is_trial", [True, False])
+    @pytest.mark.parametrize("usage_type", _UNLIMITED_ON_CLOUD)
+    def test_cloud_does_not_limit_chunks_or_api_calls(
+        self, usage_type: UsageType, is_trial: bool
+    ) -> None:
+        # An override the control plane still holds for the tenant must not
+        # bring the limit back.
+        with patch.object(usage_limits, "_get_tenant_override", return_value=0):
+            assert get_limit_for_usage_type(usage_type, is_trial, _TENANT) == NO_LIMIT
 
     def test_override_fields_name_the_plan(self) -> None:
         for usage_type in _CLOUD_TYPES:
@@ -126,8 +137,7 @@ class TestGetLimitForUsageType:
     def test_override_can_lift_the_limit(self) -> None:
         with patch.object(usage_limits, "_get_tenant_override", return_value=NO_LIMIT):
             assert (
-                get_limit_for_usage_type(UsageType.CHUNKS_INDEXED, True, _TENANT)
-                == NO_LIMIT
+                get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT) == NO_LIMIT
             )
 
     def test_type_without_allowance_is_unlimited(self) -> None:
@@ -143,7 +153,7 @@ class TestGetLimitForUsageType:
 
     def test_no_tenant_means_policy_amount_without_lookup(self) -> None:
         with patch.object(usage_limits, "_get_tenant_override") as lookup:
-            get_limit_for_usage_type(UsageType.API_CALLS, True, None)
+            get_limit_for_usage_type(UsageType.LLM_COST, True, None)
             lookup.assert_not_called()
 
     def test_failed_override_lookup_falls_back_to_policy(self) -> None:
@@ -153,8 +163,8 @@ class TestGetLimitForUsageType:
             side_effect=RuntimeError("control plane down"),
         ):
             assert (
-                get_limit_for_usage_type(UsageType.API_CALLS, False, _TENANT)
-                == CLOUD_PAID.allowances[UsageType.API_CALLS].limit
+                get_limit_for_usage_type(UsageType.LLM_COST, False, _TENANT)
+                == CLOUD_PAID.allowances[UsageType.LLM_COST].limit
             )
 
 
@@ -218,11 +228,11 @@ class TestCheckUsageAndRaise:
             patch.object(usage_limits, "check_usage_limit") as read,
         ):
             check_usage_and_raise(
-                session, UsageType.API_CALLS, _TENANT, pending_amount=1
+                session, UsageType.LLM_COST, _TENANT, pending_amount=1
             )
             read.assert_called_once_with(
                 db_session=session,
-                usage_type=UsageType.API_CALLS,
+                usage_type=UsageType.LLM_COST,
                 limit=10,
                 pending_amount=1,
                 period=ANY,
@@ -237,42 +247,17 @@ class TestCheckUsageAndRaise:
                 3250.0,
                 3200.0,
                 "LLM usage limit exceeded for trial account. Current cost: $32.50, "
-                "Limit: $32.00 per week. Please use your own LLM API key, upgrade "
-                "your plan, or wait for the next billing period (1 week).",
+                "Limit: $32.00 per week. Please use your own LLM API key or wait "
+                "for the next billing period (1 week).",
             ),
             (
-                UsageType.CHUNKS_INDEXED,
+                UsageType.LLM_COST,
                 False,
-                4_000_001.0,
-                4_000_000.0,
-                "Document indexing limit exceeded for paid account. Indexed: 4000001 "
-                "chunks, Limit: 4000000 per week. Please upgrade your plan or wait "
-                "for the next billing period.",
-            ),
-            (
-                UsageType.API_CALLS,
-                True,
-                1.0,
-                0.0,
-                "API access is not available on trial accounts. Please upgrade to a "
-                "paid plan to use the API and chat widget.",
-            ),
-            (
-                UsageType.API_CALLS,
-                False,
-                40001.0,
-                40000.0,
-                "API call limit exceeded for paid account. Calls: 40001, Limit: 40000 "
-                "per week. Please upgrade your plan or wait for the next billing period.",
-            ),
-            (
-                UsageType.NON_STREAMING_API_CALLS,
-                False,
-                161.0,
-                160.0,
-                "Non-streaming API call limit exceeded for paid account. Calls: 161, "
-                "Limit: 160 per week. Please upgrade your plan or wait for the next "
-                "billing period.",
+                6450.0,
+                6400.0,
+                "LLM usage limit exceeded for paid account. Current cost: $64.50, "
+                "Limit: $64.00 per week. Please use your own LLM API key or wait "
+                "for the next billing period (1 week).",
             ),
         ],
     )

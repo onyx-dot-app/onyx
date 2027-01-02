@@ -1,5 +1,7 @@
 """Unit tests for the invite + remove-invited rate limits."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -12,6 +14,7 @@ from onyx.server.manage import invite_rate_limit
 from onyx.server.manage.invite_rate_limit import (
     enforce_invite_rate_limit,
     enforce_remove_invited_rate_limit,
+    refund_invite_rate_limit,
 )
 from tests.unit.fakes import FakeCache
 
@@ -57,9 +60,11 @@ def test_invite_allows_under_all_tiers() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 5),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 50),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 50
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             500,
         ),
     ):
@@ -80,9 +85,11 @@ def test_invite_minute_bucket_blocks_request_flood() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 5),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 500),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 500
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             5000,
         ),
     ):
@@ -106,9 +113,11 @@ def test_invite_bulk_call_does_not_trip_minute_bucket() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 5),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 50),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 50
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             500,
         ),
     ):
@@ -129,9 +138,11 @@ def test_invite_admin_daily_cap_enforced() -> None:
             "onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN",
             1000,
         ),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 50),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 50
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             5000,
         ),
     ):
@@ -154,10 +165,12 @@ def test_invite_tenant_daily_cap_enforced_across_admins() -> None:
             1000,
         ),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY",
             1000,
         ),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 10),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY", 10
+        ),
     ):
         enforce_invite_rate_limit(
             redis_client, uuid4(), num_invites=6, tenant_id="tenant_a"
@@ -178,8 +191,12 @@ def test_invite_rejected_request_does_not_consume_budget() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 5),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 50),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 10),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 50
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY", 10
+        ),
     ):
         enforce_invite_rate_limit(
             redis_client, user_id, num_invites=10, tenant_id="tenant_a"
@@ -202,9 +219,11 @@ def test_invite_zero_new_invites_still_ticks_minute_bucket() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 2),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 500),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 500
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             5000,
         ),
     ):
@@ -230,8 +249,12 @@ def test_invite_limit_zero_disables_tier() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 0),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 0),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 0),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 0
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY", 0
+        ),
     ):
         for _ in range(100):
             enforce_invite_rate_limit(
@@ -248,8 +271,12 @@ def test_invite_tenant_bucket_is_isolated_across_tenants() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 1000),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 1000),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 10),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 1000
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY", 10
+        ),
     ):
         # Tenant A exhausts its own cap.
         enforce_invite_rate_limit(
@@ -278,8 +305,12 @@ def test_invite_fails_open_when_redis_unavailable() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 1),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 1),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 1),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 1
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY", 1
+        ),
     ):
         enforce_invite_rate_limit(
             redis_client, user_id, num_invites=1_000_000, tenant_id="tenant_a"
@@ -334,9 +365,11 @@ def test_ttls_set_on_first_increment_and_not_reset() -> None:
 
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 100),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 500),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 500
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             5000,
         ),
     ):
@@ -352,9 +385,11 @@ def test_ttls_set_on_first_increment_and_not_reset() -> None:
     stub.ttls[f"ratelimit:invite_put:admin:{user_id}:min"] = 999
     with (
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_MIN", 100),
-        patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 500),
         patch(
-            "onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY",
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_ADMIN_PER_DAY", 500
+        ),
+        patch(
+            "onyx.server.manage.invite_rate_limit.TRIAL_INVITES_PER_TENANT_PER_DAY",
             5000,
         ),
     ):
@@ -456,3 +491,169 @@ def test_a_counter_changed_after_the_read_is_not_overwritten() -> None:
         enforce_remove_invited_rate_limit(redis_client, user_id)
 
     assert redis_client.counts[day_key] == 3
+
+
+@contextmanager
+def _day_limits(admin: int, tenant: int) -> Iterator[None]:
+    module = "onyx.server.manage.invite_rate_limit"
+    with (
+        patch(f"{module}._INVITE_ADMIN_PER_MIN", 100),
+        patch(f"{module}.TRIAL_INVITES_PER_ADMIN_PER_DAY", admin),
+        patch(f"{module}.TRIAL_INVITES_PER_TENANT_PER_DAY", tenant),
+    ):
+        yield
+
+
+def test_refund_takes_back_only_what_the_request_added() -> None:
+    cache = _stub()
+    user_id, other_admin = uuid4(), uuid4()
+    tenant_key = "ratelimit:invite_put:tenant:tenant_a:day"
+    admin_key = f"ratelimit:invite_put:admin:{user_id}:day"
+    minute_key = f"ratelimit:invite_put:admin:{user_id}:min"
+
+    with _day_limits(admin=50, tenant=500):
+        enforce_invite_rate_limit(cache, other_admin, 4, tenant_id="tenant_a")
+        receipt = enforce_invite_rate_limit(cache, user_id, 10, tenant_id="tenant_a")
+        assert cache.counts[tenant_key] == 14
+        window = cache.ttls[tenant_key]
+
+        refund_invite_rate_limit(cache, receipt)
+
+    assert cache.counts[tenant_key] == 4
+    # A counter with nothing left is gone, so the next request starts a full window.
+    assert admin_key not in cache.counts
+    assert minute_key not in cache.counts
+    # The window is kept, so a refund does not give the tenant a longer day.
+    assert cache.ttls[tenant_key] == window
+    # The lock is free again.
+    assert cache.lock(invite_rate_limit._LOCK_KEY).acquire(blocking=False)
+
+
+def test_refund_leaves_a_newer_window_alone() -> None:
+    """A request that fails after its minute window ended must not take back
+    the count of the request that started the next window."""
+    cache = _stub()
+    user_id = uuid4()
+    minute_key = f"ratelimit:invite_put:admin:{user_id}:min"
+    module = "onyx.server.manage.invite_rate_limit"
+
+    with _day_limits(admin=50, tenant=500), patch(f"{module}.time") as clock:
+        clock.monotonic.return_value = 1000.0
+        receipt = enforce_invite_rate_limit(cache, user_id, 10, tenant_id="tenant_a")
+        assert cache.ttls[minute_key] == 60
+
+        # 70 seconds later another request has started the next minute window.
+        clock.monotonic.return_value = 1070.0
+        cache.store[minute_key] = b"1"
+        cache.expiries[minute_key] = 50
+        for key in cache.expiries:
+            if key.endswith(":day"):
+                cache.expiries[key] = 86400 - 70
+
+        refund_invite_rate_limit(cache, receipt)
+
+    assert cache.counts[minute_key] == 1
+    # The day windows are still the ones the request was added to.
+    assert f"ratelimit:invite_put:admin:{user_id}:day" not in cache.counts
+
+
+def test_refund_never_raises_and_never_counts_low() -> None:
+    cache = _stub()
+    user_id = uuid4()
+    tenant_key = "ratelimit:invite_put:tenant:tenant_a:day"
+
+    with _day_limits(admin=50, tenant=500):
+        receipt = enforce_invite_rate_limit(cache, user_id, 10, tenant_id="tenant_a")
+        cache.fail = RedisConnectionError("cache down")
+        refund_invite_rate_limit(cache, receipt)
+        cache.fail = None
+
+        # A request the limiter let through unrecorded has nothing to refund.
+        assert cache.lock(invite_rate_limit._LOCK_KEY).acquire()
+        unrecorded = enforce_invite_rate_limit(cache, user_id, 5, tenant_id="tenant_a")
+        refund_invite_rate_limit(cache, unrecorded)
+
+    assert unrecorded.recorded == ()
+    assert cache.counts[tenant_key] == 10
+
+
+def test_counter_written_before_a_cache_failure_can_be_refunded() -> None:
+    """The check fails open when a later write fails. The request must still
+    know about the counter it did write, or a failed batch keeps that count."""
+    cache = _stub()
+    user_id = uuid4()
+    tenant_key = "ratelimit:invite_put:tenant:tenant_a:day"
+    writes = 0
+    real_set_if_absent = cache.set_if_absent
+
+    def fail_second_write(
+        key: str, value: str | bytes | int | float, ex: int | None = None
+    ) -> bool:
+        nonlocal writes
+        writes += 1
+        if writes == 2:
+            raise RedisConnectionError("timeout")
+        return real_set_if_absent(key, value, ex)
+
+    with _day_limits(admin=400, tenant=400):
+        with patch.object(cache, "set_if_absent", side_effect=fail_second_write):
+            receipt = enforce_invite_rate_limit(
+                cache, user_id, 400, tenant_id="tenant_a"
+            )
+        assert cache.counts == {tenant_key: 400}
+        assert [entry.bucket.key for entry in receipt.recorded] == [tenant_key]
+
+        refund_invite_rate_limit(cache, receipt)
+
+    assert cache.counts == {}
+
+
+def test_failed_lock_release_keeps_the_rejection() -> None:
+    cache = _stub()
+    user_id = uuid4()
+    lock = cache.lock(invite_rate_limit._LOCK_KEY)
+
+    with (
+        _day_limits(admin=5, tenant=500),
+        patch.object(cache, "lock", return_value=lock),
+        patch.object(lock, "release", side_effect=RedisConnectionError("timeout")),
+    ):
+        with pytest.raises(OnyxError) as exc_info:
+            enforce_invite_rate_limit(cache, user_id, 6, tenant_id="tenant_a")
+
+    assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+
+
+def test_one_counter_that_cannot_be_refunded_does_not_keep_the_others() -> None:
+    cache = _stub()
+    user_id = uuid4()
+    tenant_key = "ratelimit:invite_put:tenant:tenant_a:day"
+
+    with _day_limits(admin=50, tenant=500):
+        receipt = enforce_invite_rate_limit(cache, user_id, 10, tenant_id="tenant_a")
+        cache.store[tenant_key] = b"not a number"
+
+        refund_invite_rate_limit(cache, receipt)
+
+    assert set(cache.store) == {tenant_key}
+
+
+def test_refund_waits_longer_than_the_lock_lease() -> None:
+    """When the request's own lock release failed, the lock frees only when
+    its lease ends. The refund must still be able to take it then."""
+    cache = _stub()
+    user_id = uuid4()
+    lock = cache.lock(invite_rate_limit._LOCK_KEY)
+
+    with _day_limits(admin=50, tenant=500):
+        receipt = enforce_invite_rate_limit(cache, user_id, 10, tenant_id="tenant_a")
+        with (
+            patch.object(cache, "lock", return_value=lock),
+            patch.object(lock, "acquire", wraps=lock.acquire) as acquire,
+        ):
+            refund_invite_rate_limit(cache, receipt)
+
+    assert acquire.call_args.kwargs["blocking_timeout"] > (
+        invite_rate_limit._LOCK_LEASE_SECONDS
+    )
+    assert cache.counts == {}

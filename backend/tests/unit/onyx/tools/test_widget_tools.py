@@ -447,6 +447,7 @@ def test_a_restored_subagent_does_not_get_the_widget_tools() -> None:
     setup.extracted_context_files = _context_files()
     setup.persona = None
     setup.base_system_prompt = ""
+    setup.files_section = None
     setup.user_memory_context = None
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []

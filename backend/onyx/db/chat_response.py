@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import (
     Integer,
+    case,
     column,
     delete,
     exists,
@@ -87,6 +88,7 @@ from onyx.db.models import (
     ChatSession,
     Integration,
     IntegrationAction,
+    Persona,
     QuestionRequest,
     StoredToolResult,
     ToolCall,
@@ -107,6 +109,7 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
     tool_output_chat_file_type,
 )
+from onyx.skills.naming import MENTIONED_AGENT_PREFIX, called_persona_id
 from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
@@ -866,20 +869,35 @@ def reserve_child_response__no_commit(
     if child_session is None:
         if agent.parent_id != str(parent.chat_session_id):
             raise ValueError("Child agent belongs to another parent")
+        agent_type = (
+            sanitize_string(agent.restoration_config.agent_type or "") or None
+            if isinstance(agent.restoration_config, ChatConfiguration)
+            else None
+        )
         child_session = ChatSession(
             id=UUID(agent.id),
             spawned_by_message_id=parent.id,
             user_id=root.chat_session.user_id,
-            persona_id=root.chat_session.persona_id,
+            # A delegated agent and its children run that agent. Any other
+            # child runs the chat's agent.
+            persona_id=next(
+                (
+                    # Onyx's own ID is 0, so a test for None.
+                    persona_id
+                    for persona_id in (
+                        called_persona_id(agent_type),
+                        called_persona_id(parent.chat_session.agent_type),
+                    )
+                    if persona_id is not None
+                ),
+                root.chat_session.persona_id,
+            ),
             onyxbot_flow=root.chat_session.onyxbot_flow,
             incognito_record_mode=root.chat_session.incognito_record_mode,
             agent_name=sanitize_string(agent.path.rsplit("/", 1)[-1]),
             description=sanitize_string(agent.description),
             restoration_config=agent.restoration_config,
-            agent_type=sanitize_string(agent.restoration_config.agent_type or "")
-            or None
-            if isinstance(agent.restoration_config, ChatConfiguration)
-            else None,
+            agent_type=agent_type,
         )
         session.add(child_session)
         session.flush()
@@ -1677,10 +1695,19 @@ def load_chat_approvals(
             started.c.response_id,
             started.c.root_id,
             started.c.anchor_call_id,
-            ChatSession.agent_name,
+            # An agent that the user named shows under its name, not its
+            # chat's internal name.
+            case(
+                (
+                    ChatSession.agent_type.startswith(MENTIONED_AGENT_PREFIX),
+                    Persona.name,
+                ),
+                else_=ChatSession.agent_name,
+            ),
         )
         .join(ChatMessage, ChatMessage.id == started.c.response_id)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .outerjoin(Persona, Persona.id == ChatSession.persona_id)
     ).all()
     run_ids = {*response_ids, *(run.response_id for run in started_runs)}
     question_rows = (

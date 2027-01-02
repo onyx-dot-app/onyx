@@ -1,6 +1,5 @@
 "use client";
 
-import type { RichStr } from "@opal/types";
 import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 import { Badge, Card, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -8,7 +7,7 @@ import { SvgAlertCircle, SvgAlertTriangle, SvgCheckCircle } from "@opal/icons";
 import type { ClusterHealth, ClusterStatus } from "@/lib/service-status/types";
 import { useClusterStatus } from "@/lib/service-status/hooks";
 import { compactParts, toSize } from "@/views/admin/ServiceStatusPage/format";
-import ValueWithUnit from "@/views/admin/ServiceStatusPage/ValueWithUnit";
+import Stat from "@/views/admin/ServiceStatusPage/Stat";
 
 const HEALTH_ICONS = {
   green: SvgCheckCircle,
@@ -27,23 +26,6 @@ const HEALTH_COLORS = {
   yellow: "warning",
   red: "error",
 } as const;
-
-interface StatProps {
-  label: string | RichStr;
-  value: string;
-  unit?: string;
-}
-
-function Stat({ label, value, unit }: StatProps) {
-  return (
-    <Section gap={0.25} alignItems="start" width="full">
-      <Text as="p" font="secondary-body" color="text-03">
-        {label}
-      </Text>
-      <ValueWithUnit value={value} unit={unit} size="headline" />
-    </Section>
-  );
-}
 
 interface ClusterSummaryProps {
   status: ClusterStatus;

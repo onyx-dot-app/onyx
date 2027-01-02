@@ -10,7 +10,7 @@ The parts the lines are built from:
 | ------------- | ------------------------------------------------------------------------------------------------- |
 | `LineRoot`    | The frame: rounding, the status colour of the icon, the heavy tint over the row and the body, and a card's (`Line`'s) padding and fill |
 | `LineRow`     | The row, 1.75rem tall plus `padding`: the icon, the content and `rightChildren`                   |
-| `LineSurface` | A `tertiary` `Interactive.Stateless` surface over the row and the body; only a click on the row (not a link, not ending a selection) calls `onClick` |
+| `LineSurface` | A `tertiary` `Surface` surface over the row and the body; only a click on the row (not a link, not ending a selection) calls `onClick` |
 
 `LogLine` wraps `LineRow` and its body in `LineSurface`: one hover surface,
 toggled only from the row. `Line` uses only `LineRoot`. Both lines open and

@@ -1,5 +1,6 @@
 """The attempt row says why docfetching ended: a pre-run 5xx fails it with that
-error, a requested stop cancels it, and a stale stop fence still fails it."""
+error, a requested stop cancels it, and a stale stop fence still fails it. A
+second delivery of the task leaves the attempt as it is."""
 
 import contextlib
 import threading
@@ -11,6 +12,7 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.tasks.docfetching import tasks as docfetching_tasks
 from onyx.background.celery.tasks.docfetching.tasks import docfetching_proxy_task
 from onyx.background.indexing.run_docfetching import mark_attempt_failed_unless_terminal
 from onyx.configs.constants import DocumentSource
@@ -188,3 +190,45 @@ def test_a_terminal_status_is_kept_under_the_row_lock(
     mark_attempt_failed_unless_terminal(attempt.id, RuntimeError("late failure"))
 
     assert _reload(db_session, attempt.id).status == IndexingStatus.INTERRUPTED
+
+
+@pytest.mark.parametrize("status", [IndexingStatus.IN_PROGRESS, IndexingStatus.SUCCESS])
+def test_a_duplicate_delivery_spawns_nothing_and_keeps_the_attempt(
+    db_session: Session,
+    web_cc_pair: ConnectorCredentialPair,
+    monkeypatch: pytest.MonkeyPatch,
+    status: IndexingStatus,
+) -> None:
+    attempt = _add_attempt(db_session, web_cc_pair, cancellation_requested=False)
+    attempt.status = status
+    db_session.commit()
+
+    def _no_spawn() -> None:
+        raise AssertionError("A duplicate delivery must not spawn a process")
+
+    monkeypatch.setattr(docfetching_tasks, "SimpleJobClient", _no_spawn)
+    _run_watchdog(attempt)
+
+    kept = _reload(db_session, attempt.id)
+    assert kept.status == status
+    assert kept.error_msg is None
+
+
+def test_a_delivery_that_loses_the_start_race_keeps_the_attempt(
+    db_session: Session,
+    web_cc_pair: ConnectorCredentialPair,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempt = _add_attempt(db_session, web_cc_pair, cancellation_requested=False)
+    attempt.status = IndexingStatus.IN_PROGRESS
+    db_session.commit()
+    # The other delivery starts the attempt after this one's first check.
+    monkeypatch.setattr(
+        docfetching_tasks, "_is_duplicate_delivery", lambda _attempt_id: False
+    )
+
+    _run_watchdog(attempt)
+
+    kept = _reload(db_session, attempt.id)
+    assert kept.status == IndexingStatus.IN_PROGRESS
+    assert kept.error_msg is None

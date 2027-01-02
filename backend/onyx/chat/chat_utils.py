@@ -9,12 +9,14 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.execution_records import messages_for_model
 from onyx.agents.models import CompactionCheckpoint, messages_from_steps
+from onyx.chat.agent_mentions import expand_mention_answers, other_agent_label
 from onyx.chat.files import build_file_context
 from onyx.chat.incognito import (
     incognito_allowed_for_user,
     resolve_incognito_record_mode,
 )
 from onyx.chat.incognito_context import incognito_context_available
+from onyx.chat.mention_models import RecordedAgentMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     ChatHistoryResult,
@@ -70,6 +72,8 @@ def create_chat_session_from_request(
     chat_session_request: ChatSessionCreationRequest,
     user: User,
     db_session: Session,
+    onyxbot_flow: bool = False,
+    slack_thread_id: str | None = None,
 ) -> ChatSession:
     """Create a chat session from a ChatSessionCreationRequest.
 
@@ -82,6 +86,9 @@ def create_chat_session_from_request(
             handle that case. A real User is required so the persona access check
             always runs — do not introduce a None-tolerant caller.
         db_session: The database session
+        onyxbot_flow: Set by the Slack bot. Keeps the session out of the
+            web chat history.
+        slack_thread_id: The Slack thread that the session continues.
 
     Returns:
         The newly created ChatSession
@@ -140,6 +147,8 @@ def create_chat_session_from_request(
         user_id=user.id,
         persona_id=chat_session_request.persona_id,
         project_id=chat_session_request.project_id,
+        onyxbot_flow=onyxbot_flow,
+        slack_thread_id=slack_thread_id,
         incognito_record_mode=incognito_mode,
         session_id=(
             chat_session_request.incognito_session_id if incognito_mode else None
@@ -289,21 +298,29 @@ def capture_chat_history(
     tool_names: dict[int, str],
     token_counter: Callable[[str], int],
     checkpoint: CompactionCheckpoint | None = None,
+    turn_agent_id: int | None = None,
 ) -> list[ChatHistoryMessage]:
     """Copy replay data while ORM relationships are available; the caller owns the session.
 
     A question's saved skill messages are read here; `load_message_branch`
-    loads them with the branch."""
+    loads them with the branch. An answer that another agent than
+    `turn_agent_id` wrote gets a label with that agent's name before it."""
     history: list[ChatHistoryMessage] = []
     for message in messages:
         response_messages: list[Message] = []
+        step_messages: list[Message] = []
+        quiet_ids: set[str] = set()
         if message.message_type == MessageType.ASSISTANT:
             if message.response_status is not None and record_mode_persists_content(
                 message.chat_session.incognito_record_mode
             ):
-                response_messages = messages_for_model(
-                    messages_from_steps(read_response_steps(message))
-                )
+                step_messages = messages_from_steps(read_response_steps(message))
+                response_messages = messages_for_model(step_messages)
+                renderings = {
+                    item.id: read_message_rendering(item.rendering)
+                    for item in message.response_items
+                    if item.rendering is not None
+                }
                 restore_response_sources(
                     response_messages,
                     {
@@ -312,12 +329,13 @@ def capture_chat_history(
                         )
                         for document in message.search_docs
                     },
-                    {
-                        item.id: read_message_rendering(item.rendering)
-                        for item in message.response_items
-                        if item.rendering is not None
-                    },
+                    renderings,
                 )
+                quiet_ids = {
+                    item_id
+                    for item_id, rendering in renderings.items()
+                    if rendering.ends_quietly
+                }
             else:
                 response_messages = _legacy_tool_messages(
                     message, tool_names, token_counter
@@ -329,6 +347,33 @@ def capture_chat_history(
                         metadata=PromptMetadata(token_count=message.token_count),
                     )
                 )
+            question = message.parent_message
+            answers, response_messages = expand_mention_answers(
+                response_messages,
+                stopped_calls=step_messages,
+                quiet_ids=quiet_ids,
+                response_id=message.id,
+                turn_agent_id=turn_agent_id,
+                names={
+                    mention.persona_id: mention.name
+                    for mention in (question.mentions if question else [])
+                    if isinstance(mention, RecordedAgentMention)
+                },
+                token_counter=token_counter,
+            )
+            agent = message.chat_session.persona
+            if (
+                turn_agent_id is not None
+                and agent.id != turn_agent_id
+                and response_messages
+            ):
+                response_messages.insert(
+                    0,
+                    other_agent_label(
+                        f"chat:{message.id}:agent", agent.name, token_counter
+                    ),
+                )
+            response_messages = [*answers, *response_messages]
         history.append(
             ChatHistoryMessage(
                 id=message.id,

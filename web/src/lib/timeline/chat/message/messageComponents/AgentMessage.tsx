@@ -13,6 +13,7 @@ import React, {
   useState,
 } from "react";
 import { cn } from "@opal/utils";
+import type { CitationMap } from "@/app/app/types";
 import {
   Packet,
   PacketType,
@@ -57,16 +58,17 @@ import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponent
 import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
+import { useRefreshHostedPages } from "@/lib/hostedPages/hooks";
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { Hoverable } from "@opal/core";
-import { MessageCard, Text } from "@opal/components";
-import { SvgClock, SvgHourglass } from "@opal/icons";
+import { Button, MessageCard, Text, Hoverable } from "@opal/components";
+import { SvgClock, SvgHourglass, SvgRefreshCw } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
+import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
 import {
   Response,
@@ -79,6 +81,15 @@ import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
 import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
+import MentionAnswerBlock, {
+  groupCitations,
+} from "@/lib/timeline/chat/renderers/agent/MentionAnswerBlock";
+import {
+  mentionAnswerText,
+  mentionedAgent,
+  readMentionAnswer,
+} from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
+import AnswerAgentLabel from "@/sections/chat/AnswerAgentLabel";
 
 export type RegenerationFactory = (regenerationRequest: {
   messageId: number;
@@ -112,6 +123,9 @@ export interface AgentMessageProps {
   followedByNotice?: boolean;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
+  /** The saved response says that the chat summarized its older messages
+   * under it. A live response says so with its packet. */
+  contextCompacted?: boolean;
 }
 
 interface ResponseSection {
@@ -121,6 +135,8 @@ interface ResponseSection {
   /** Text that a later step of this section follows. */
   interimGroups: GroupedPacket[];
   displayGroups: GroupedPacket[];
+  /** The answers of the agents that the question named. */
+  mentionGroups: GroupedPacket[];
   outputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
   authErrors: AuthError[];
@@ -160,7 +176,8 @@ function arePropsEqual(
     prev.hideFooter === next.hideFooter &&
     prev.followedByNotice === next.followedByNotice &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
-    prev.disableTTS === next.disableTTS
+    prev.disableTTS === next.disableTTS &&
+    prev.contextCompacted === next.contextCompacted
   );
 }
 
@@ -184,6 +201,7 @@ const AgentMessage = React.memo(function AgentMessage({
   followedByNotice = false,
   alwaysShowFooter,
   disableTTS,
+  contextCompacted: savedContextCompacted = false,
 }: AgentMessageProps) {
   const { isReplay } = chatState;
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
@@ -208,19 +226,25 @@ const AgentMessage = React.memo(function AgentMessage({
     codeModeWorking,
     displayGroups,
     interimDisplayGroups,
+    mentionGroups,
     stopPacketSeen,
     stopReason,
     placedOutputs,
     publishedFiles,
     savedSkillIds,
+    hostedPageIds,
     isComplete,
     onRenderComplete,
     finalAnswerComing,
     toolProcessingDuration,
     acceptedPacketCount,
+    contextCompacted: streamedContextCompacted,
   } = usePacketProcessor(rawPackets, nodeId);
+  const contextCompacted = savedContextCompacted || streamedContextCompacted;
   // A saved skill shows in the skill lists, the `@` menu and its page.
   useRefreshSavedSkills(isReplay ? [] : savedSkillIds);
+  // A page that the agent hosted runs in its file tab.
+  useRefreshHostedPages(isReplay ? [] : hostedPageIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
@@ -275,6 +299,7 @@ const AgentMessage = React.memo(function AgentMessage({
         toolGroups: [],
         interimGroups: [],
         displayGroups: [],
+        mentionGroups: [],
         outputs: [],
         publishedFiles: [],
         authErrors: [],
@@ -290,6 +315,7 @@ const AgentMessage = React.memo(function AgentMessage({
           toolGroups: [],
           interimGroups: [],
           displayGroups: [],
+          mentionGroups: [],
           outputs: [],
           publishedFiles: [],
           authErrors: [],
@@ -327,6 +353,7 @@ const AgentMessage = React.memo(function AgentMessage({
         displayGroups: before.displayGroups.filter(
           (group) => group.turn_index > turnIndex
         ),
+        mentionGroups: [],
         outputs: [],
         publishedFiles: [],
         authErrors: [],
@@ -352,6 +379,11 @@ const AgentMessage = React.memo(function AgentMessage({
         .findLast((section) => section.turnIndex < group.turn_index)!
         .interimGroups.push(group);
     }
+    for (const group of mentionGroups) {
+      sections
+        .findLast((section) => section.turnIndex < group.turn_index)!
+        .mentionGroups.push(group);
+    }
     for (const output of placedOutputs) {
       sections
         .findLast((section) => section.turnIndex < output.turnIndex)!
@@ -372,6 +404,7 @@ const AgentMessage = React.memo(function AgentMessage({
     pacedDisplayGroups,
     pacedTurnGroups,
     interimDisplayGroups,
+    mentionGroups,
     placedOutputs,
     publishedFiles,
     authErrors,
@@ -604,6 +637,16 @@ const AgentMessage = React.memo(function AgentMessage({
     return lines;
   };
 
+  // The server says that the chat's agent ended quietly after the named
+  // agents' answers: its steps only read.
+  const quietEnd = rawPackets.some(
+    (packet) => packet.obj.type === PacketType.QUIET_END
+  );
+  // A quiet end hides the chat agent's segments after the last named answer,
+  // in its section and in each section after it.
+  const firstQuietSection = sections.findLastIndex(
+    (section) => section.mentionGroups.length > 0
+  );
   const renderedSections = useMemo(
     () =>
       sections.map((section, index) => ({
@@ -611,19 +654,61 @@ const AgentMessage = React.memo(function AgentMessage({
         segments: buildSectionSegments(
           section,
           toolTurnGroups,
-          index < sections.length - 1 || isComplete
+          index < sections.length - 1 || isComplete,
+          quietEnd && firstQuietSection !== -1 && index >= firstQuietSection,
+          sections
+            .slice(0, index)
+            .some((earlier) => earlier.mentionGroups.length > 0)
         ),
       })),
-    [sections, toolTurnGroups, isComplete]
+    [sections, toolTurnGroups, isComplete, quietEnd, firstQuietSection]
   );
-  function getAnswerBlocks() {
-    return renderedSections.flatMap(({ segments }) =>
-      segments.flatMap((segment) =>
-        segment.kind === "text"
-          ? [removeThinkingTokens(getTextContent(segment.group.packets))]
-          : []
+  // A quiet end hides the chat agent's last text, which then never renders
+  // to report its end; the turn still ends, live and on reload.
+  const lastAnswerHidden =
+    lastAnswerGroup !== undefined &&
+    !renderedSections.some(({ segments }) =>
+      segments.some(
+        (segment) =>
+          segment.kind === "text" && segment.group === lastAnswerGroup
       )
     );
+  useEffect(() => {
+    if (stopPacketSeen && lastAnswerHidden) onRenderComplete();
+  }, [stopPacketSeen, lastAnswerHidden, onRenderComplete]);
+  /** The turn's answer texts in order; a named agent's answer carries its
+   * own citations, which its run numbered. */
+  function getAnswerParts(): { text: string; citations?: CitationMap }[] {
+    return renderedSections.flatMap(({ segments }) =>
+      segments.flatMap((segment) => {
+        if (segment.kind === "text")
+          return [
+            {
+              text: removeThinkingTokens(getTextContent(segment.group.packets)),
+            },
+          ];
+        if (segment.kind !== "mention") return [];
+        // Each named agent's answer under its name, as the saved message
+        // holds it.
+        const answer = readMentionAnswer(segment.group);
+        const text = mentionAnswerText(answer);
+        const name =
+          mentionedAgent(answer.agentId, parentMessage?.mentions, [])?.name ||
+          t("mentionAnswer.unknownAgent");
+        return text
+          ? [
+              {
+                text: `${name}:\n${text}`,
+                citations: groupCitations(segment.group),
+              },
+            ]
+          : [];
+      })
+    );
+  }
+
+  function getAnswerBlocks() {
+    return getAnswerParts().map((part) => part.text);
   }
 
   // A step runs while its row still streams. Answer text that streams takes
@@ -652,56 +737,109 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason === StopReason.USER_CANCELLED &&
     sections.every(
       (section) =>
-        section.displayGroups.length === 0 && section.interimGroups.length === 0
+        section.displayGroups.length === 0 &&
+        section.interimGroups.length === 0 &&
+        section.mentionGroups.length === 0
     );
-  const showToolbar = hasActions && (!stoppedEmpty || includeMessageSwitcher);
+  // Named agents answered and the chat's agent wrote nothing of its own: each
+  // answer has its own toolbar, and the turn's keeps only its controls.
+  const rootSilent =
+    sections.some((section) => section.mentionGroups.length > 0) &&
+    renderedSections.every(({ segments }) =>
+      segments.every(
+        (segment) =>
+          segment.kind === "mention" ||
+          (segment.kind === "run" && segment.turnGroups.length === 0)
+      )
+    );
+  // With a silent chat agent, Regenerate joins the last named answer's
+  // toolbar, so the turn has one row of controls. Input that the user sends
+  // during the turn can start a later section with no named answer.
+  const lastMentionSection = renderedSections.findLastIndex(({ segments }) =>
+    segments.some((segment) => segment.kind === "mention")
+  );
+  const canRegenerate =
+    !!onRegenerate &&
+    messageId !== undefined &&
+    !!parentMessage &&
+    parentMessage.type !== "agent_results" &&
+    !shared &&
+    llmManager !== null;
+  // As on the turn's own toolbar: once the turn ends, where a toolbar shows.
+  const turnRegenerate = rootSilent &&
+    canRegenerate &&
+    isComplete &&
+    !hideFooter && (
+      <Button
+        prominence="tertiary"
+        icon={SvgRefreshCw}
+        size="md"
+        tooltip={t("mentionAnswer.regenerateTurn")}
+        aria-label={t("mentionAnswer.regenerateTurn")}
+        onClick={() => onRegenerate({ messageId, parentMessage })()}
+        data-testid="AgentMessage/regenerate"
+      />
+    );
+  const showToolbar =
+    hasActions &&
+    (rootSilent
+      ? includeMessageSwitcher
+      : !stoppedEmpty || includeMessageSwitcher);
 
   // The toolbar band, right under the answer's items.
-  const footer = isComplete && (!hideFooter || timeSent) && (
-    <MessageFooter
-      data-testid="AgentMessage/footer"
-      id={actionsId}
-      timeSent={timeSent}
-      alwaysShow={alwaysShowFooter}
-      trailing={
-        !hideFooter &&
-        !stoppedEmpty && (
-          <SourcesButton
+  // A silent chat agent's controls are in the last named answer's toolbar.
+  const footer = isComplete &&
+    !(rootSilent && !includeMessageSwitcher) &&
+    (!hideFooter || timeSent) && (
+      <MessageFooter
+        data-testid="AgentMessage/footer"
+        id={actionsId}
+        timeSent={timeSent}
+        alwaysShow={alwaysShowFooter}
+        trailing={
+          !hideFooter &&
+          !stoppedEmpty && (
+            <SourcesButton
+              nodeId={nodeId}
+              citations={citations}
+              documentMap={documentMap}
+            />
+          )
+        }
+      >
+        {showToolbar && (
+          <MessageToolbar
             nodeId={nodeId}
-            citations={citations}
-            documentMap={documentMap}
+            messageId={messageId}
+            includeMessageSwitcher={includeMessageSwitcher}
+            currentMessageInd={currentMessageInd}
+            otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+            getPreviousMessage={getPreviousMessage}
+            getNextMessage={getNextMessage}
+            onMessageSelection={onMessageSelection}
+            getCopyContent={() =>
+              answerToClipboard(
+                getAnswerBlocks(),
+                createCitationResolver(mergedDocs, mergedCitations),
+                getAnswerParts().map((part) =>
+                  part.citations
+                    ? createCitationResolver(mergedDocs, part.citations)
+                    : undefined
+                )
+              )
+            }
+            getSpokenText={() => getAnswerBlocks().join("\n\n")}
+            navigationOnly={stoppedEmpty || rootSilent}
+            currentFeedback={currentFeedback}
+            onRegenerate={onRegenerate}
+            parentMessage={parentMessage}
+            llmManager={llmManager}
+            currentModelName={chatState.overriddenModel}
+            currentModelProvider={chatState.overriddenModelProvider}
           />
-        )
-      }
-    >
-      {showToolbar && (
-        <MessageToolbar
-          nodeId={nodeId}
-          messageId={messageId}
-          includeMessageSwitcher={includeMessageSwitcher}
-          currentMessageInd={currentMessageInd}
-          otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-          getPreviousMessage={getPreviousMessage}
-          getNextMessage={getNextMessage}
-          onMessageSelection={onMessageSelection}
-          getCopyContent={() =>
-            answerToClipboard(
-              getAnswerBlocks(),
-              createCitationResolver(mergedDocs, mergedCitations)
-            )
-          }
-          getSpokenText={() => getAnswerBlocks().join("\n\n")}
-          navigationOnly={stoppedEmpty}
-          currentFeedback={currentFeedback}
-          onRegenerate={onRegenerate}
-          parentMessage={parentMessage}
-          llmManager={llmManager}
-          currentModelName={chatState.overriddenModel}
-          currentModelProvider={chatState.overriddenModelProvider}
-        />
-      )}
-    </MessageFooter>
-  );
+        )}
+      </MessageFooter>
+    );
 
   return (
     <Hoverable.Root group="message">
@@ -819,6 +957,50 @@ const AgentMessage = React.memo(function AgentMessage({
                               ),
                             };
                           }
+                          case "mention":
+                            return {
+                              kind: "text",
+                              key: `mention-${segment.key}`,
+                              node: (
+                                <div className={cn(index > 0 && ANSWER_GAP)}>
+                                  <MentionAnswerBlock
+                                    group={segment.group}
+                                    mentions={parentMessage?.mentions}
+                                    responseId={messageId}
+                                    chatState={effectiveChatState}
+                                    nodeId={nodeId}
+                                    animate={!stopPacketSeen && isLastSection}
+                                    stopPacketSeen={stopPacketSeen}
+                                    stopReason={stopReason}
+                                    llmManager={llmManager}
+                                    alwaysShowFooter={alwaysShowFooter}
+                                    hideFooter={hideFooter}
+                                    turnControls={
+                                      rootSilent &&
+                                      sectionIndex === lastMentionSection &&
+                                      index === lastMentionIndex(segments)
+                                        ? turnRegenerate
+                                        : undefined
+                                    }
+                                  />
+                                </div>
+                              ),
+                            };
+                          case "label":
+                            // The chat's agent continues after the named
+                            // agents' answers, under its own name.
+                            return {
+                              kind: "text",
+                              key: "answer-label",
+                              node: (
+                                <div className={ANSWER_GAP}>
+                                  <AnswerAgentLabel
+                                    agent={effectiveChatState.agent}
+                                    showDefault
+                                  />
+                                </div>
+                              ),
+                            };
                           case "outputs": {
                             const images = segment.outputs.filter(
                               (output) => output.kind === "image"
@@ -908,7 +1090,10 @@ const AgentMessage = React.memo(function AgentMessage({
                               const working =
                                 isLastSection &&
                                 !stopPacketSeen &&
-                                !segments.some((s) => s.kind === "text") &&
+                                !segments.some(
+                                  (s) =>
+                                    s.kind === "text" || s.kind === "mention"
+                                ) &&
                                 !endsWithRun(segments);
                               return working ? responseCursorItem() : null;
                             }
@@ -1019,6 +1204,9 @@ const AgentMessage = React.memo(function AgentMessage({
               (!followedByNotice && (!hideFooter || timeSent) && (
                 <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
               ))}
+            {/* At the end of the response, live and after a reload: the
+                next message continues from the summary. */}
+            {contextCompacted && <ContextCompactedDivider />}
           </Section>
         </ResponseCursorScope>
       </div>
@@ -1072,12 +1260,40 @@ function endsWithRun(segments: SectionSegment[]): boolean {
 type SectionSegment =
   | { kind: "run"; key: string; turnGroups: TurnGroup[] }
   | { kind: "text"; key: string; group: GroupedPacket }
+  /** A named agent's answer, which the server runs at the first step. */
+  | { kind: "mention"; key: string; group: GroupedPacket }
+  /** The chat agent's name, before its own output after the answers. */
+  | { kind: "label" }
   /** The images and visuals that one step made, right after it. */
   | { kind: "outputs"; key: string; outputs: PlacedOutput[] }
   /** Auth cards, which lead the section's answer. */
   | { kind: "extras" }
   /** Files from every publishing call, after the ended section's answer. */
   | { kind: "files" };
+
+/** Above an answer under an agent's name that follows other items: with the
+ * column's 0.5rem gap, the 2rem that separates one answer from the next
+ * message. */
+const ANSWER_GAP = "mbs-6";
+
+/** The index of a section's last named answer, or -1. */
+function lastMentionIndex(segments: SectionSegment[]): number {
+  return segments.findLastIndex((segment) => segment.kind === "mention");
+}
+
+/** A turn whose steps only think: no tool call, no text. */
+const REASONING_PACKET_TYPES: ReadonlySet<string> = new Set([
+  PacketType.REASONING_START,
+  PacketType.REASONING_DELTA,
+  PacketType.REASONING_DONE,
+  PacketType.SECTION_END,
+]);
+
+function isReasoningOnly(group: TurnGroup): boolean {
+  return group.steps.every((step) =>
+    step.packets.every((packet) => REASONING_PACKET_TYPES.has(packet.obj.type))
+  );
+}
 
 /** The packet turn of a timeline turn; code mode renumbers timeline turns. */
 function packetTurn(group: TurnGroup): number {
@@ -1104,7 +1320,10 @@ function callStepKey(call: ToolCallPlacement): string {
 function buildSectionSegments(
   section: ResponseSection,
   allTurnGroups: TurnGroup[],
-  ended: boolean
+  ended: boolean,
+  quietEnd = false,
+  // An earlier section of the turn holds a named agent's answer.
+  afterMentions = false
 ): SectionSegment[] {
   const revealed = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
@@ -1144,10 +1363,16 @@ function buildSectionSegments(
   // At one turn, the steps come first, each before its outputs, then the
   // turn's other outputs and its text.
   type Item =
+    | { turn: number; rank: 0; mention: GroupedPacket }
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; outputs: PlacedOutput[] }
     | { turn: number; rank: 2; text: GroupedPacket };
   const items: Item[] = [
+    ...section.mentionGroups.map((mention) => ({
+      turn: mention.turn_index,
+      rank: 0 as const,
+      mention,
+    })),
     ...section.toolGroups.map((group) => ({
       turn: packetTurn(group),
       rank: 0 as const,
@@ -1167,7 +1392,13 @@ function buildSectionSegments(
 
   const segments: SectionSegment[] = [];
   for (const item of items) {
-    if ("text" in item) {
+    if ("mention" in item) {
+      segments.push({
+        kind: "mention",
+        key: getToolKey(item.mention.turn_index, item.mention.tab_index),
+        group: item.mention,
+      });
+    } else if ("text" in item) {
       segments.push({
         kind: "text",
         key: getToolKey(item.text.turn_index, item.text.tab_index),
@@ -1206,6 +1437,49 @@ function buildSectionSegments(
       }
       if (steps.length > 0) pushRun({ ...item.group, steps });
     }
+  }
+
+  const lastMention = segments.findLastIndex((s) => s.kind === "mention");
+  // A named agent's outputs, such as its images, are not the chat agent's.
+  const mentionCalls = new Set(
+    section.mentionGroups.map((group) =>
+      getToolKey(group.turn_index, group.tab_index)
+    )
+  );
+  const ownOutputs = (outputs: PlacedOutput[]) =>
+    outputs.some(
+      (output) =>
+        !mentionCalls.has(getToolKey(output.turnIndex, output.tabIndex))
+    );
+  // The chat agent's own output: its text, outputs and steps.
+  const isOwn = (s: SectionSegment) =>
+    s.kind === "text" ||
+    (s.kind === "outputs" && ownOutputs(s.outputs)) ||
+    (s.kind === "run" && s.turnGroups.length > 0);
+  // After the named answers, and after input that the user sent below them,
+  // the chat agent's own output shows under its name.
+  if (lastMention !== -1 || afterMentions) {
+    if (lastMention !== -1 || quietEnd) {
+      // The chat agent's thinking shows only when its own step or text
+      // follows: a root that adds nothing shows nothing, while it streams
+      // and on reload. A turn that the server ends quietly (`QuietEnd`)
+      // hides its own steps, which only read, and the text of the step that
+      // ended it (a root that calls end_turn), once it ends.
+      const lastOwn = segments.findLastIndex(
+        (s, i) =>
+          i > lastMention &&
+          isOwn(s) &&
+          !(s.kind === "run" && s.turnGroups.every(isReasoningOnly))
+      );
+      const keepAfter = quietEnd ? lastMention : Math.max(lastMention, lastOwn);
+      for (let i = segments.length - 1; i > keepAfter; i--) {
+        const kind = segments[i]?.kind;
+        if (kind === "run" || (quietEnd && kind === "text"))
+          segments.splice(i, 1);
+      }
+    }
+    const own = segments.findIndex((s, i) => i > lastMention && isOwn(s));
+    if (own !== -1) segments.splice(own, 0, { kind: "label" });
   }
 
   if (section.authErrors.length > 0) {

@@ -43,12 +43,6 @@ export function resendFiles(
   ];
 }
 
-export function projectFilesToFileDescriptors(
-  files: ProjectFile[]
-): FileDescriptor[] {
-  return files.map(projectsFileToFileDescriptor);
-}
-
 /** True while a file is uploading or still being processed for use in chat. */
 export function isFilePending(status: UserFileStatus): boolean {
   return (

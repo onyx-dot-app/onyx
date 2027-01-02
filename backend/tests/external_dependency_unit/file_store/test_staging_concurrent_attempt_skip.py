@@ -21,7 +21,7 @@ from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.file_store.staging import reap_prior_attempt_staged_files, stage_raw_file
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
 )
 
@@ -35,11 +35,7 @@ def cc_pair(
     try:
         yield pair
     finally:
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _make_attempt(

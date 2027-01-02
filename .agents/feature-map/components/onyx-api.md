@@ -16,7 +16,7 @@ EE routers also carry the tag.
   token or an API key as a Bearer token. It calls the same `/api/...` routes that
   the web app calls, with the same request and response shapes. The token's
   permissions and scopes apply as they do for any route ([[authorization]]).
-  Creating API keys needs the Business tier.
+  Creating API keys needs the Enterprise tier.
 - **The caller reads the API reference** at docs.onyx.app. It lists only the
   routes tagged `public`, with Bearer auth and no internal parameters.
 - **A caller that pushes documents** posts them to `/onyx-api/ingestion`. They

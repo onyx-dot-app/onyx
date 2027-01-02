@@ -156,6 +156,7 @@ def test_source_type_lands_on_insert_and_on_an_existing_row_only_after_the_write
                     source_size_bytes=size_bytes,
                 )
             ],
+            keep_existing_parent=False,
         )
         return read()
 

@@ -316,6 +316,11 @@ class Tool(abc.ABC):
     # True for tools that only the root agent of a chat gets; subagents drop
     # them (chat/agent.py:ChatFeature).
     root_agent_only: ClassVar[bool] = False
+    # True for a tool whose calls only read: they change nothing for the user
+    # or in a service. An integration action takes its read-only hint
+    # (integrations/chat_tools.py). The chat hides a turn's steps that only
+    # read when they end with no answer (chat/renderer.py).
+    read_only: bool = False
 
     def credentials_changed(self) -> None:
         """The user signed in to this tool's integration again while the run
@@ -426,10 +431,11 @@ class Tool(abc.ABC):
         """What the approval card of a call of this gated tool shows, or None
         when the call needs no approval. `arguments` are the ones the call
         runs with, and `run_id` and `call_id` are the `ToolInvocation.run_id`
-        and `ToolInvocation.call_id` that it runs with. Called before the call runs, with no database session open,
-        so it must not raise: arguments that it cannot read return None, and
-        the call reports its own error. The default shows the call's
-        arguments."""
+        and `ToolInvocation.call_id` that it runs with. Called before the call runs, with no database session open:
+        a tool that reads for its card opens a short session of its own. It
+        must not raise: arguments that it cannot read and a read that fails
+        return None, and the call reports its own error. The default shows
+        the call's arguments."""
         return ToolApprovalDetails(display_name=self.display_name)
 
     @final

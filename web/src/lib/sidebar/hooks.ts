@@ -9,11 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import useSWRInfinite from "swr/infinite";
+import type { PinnedHostedPage } from "@onyx-ai/shared/api";
+import { usePinnedHostedPages } from "@/lib/hostedPages/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useProjects } from "@/lib/projects/hooks";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { ChatSearchResponse } from "@/app/app/types";
+import { ChatSearchResponse, type ChatSession } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { Route } from "next";
@@ -28,6 +30,7 @@ import {
 import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
+import { useAgentsOnlyCustomize } from "@/lib/customize/hooks";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
@@ -43,12 +46,8 @@ import {
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
 
-/**
- * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
- * before its first message) is that agent's page in the Agents window; once
- * the first message makes a chat, the chat is in Chats. A scheduled run's
- * chat is in the Scheduled window.
- */
+/** The rail window shown now. A scheduled run's chat is in the Scheduled
+ * window. */
 export function useSidebarWindow(): SidebarWindow {
   const urlWindow = useUrl(windowOfUrl);
   // The run that a chat belongs to is data, which comes after the URL.
@@ -59,7 +58,6 @@ export function useSidebarWindow(): SidebarWindow {
 function windowOfUrl(url: string): SidebarWindow {
   const [pathname = "", query = ""] = url.split("?");
   const position = appPositionOf(pathname, new URLSearchParams(query));
-  if (pathname === "/app" && position.location === "agent") return "agents";
   if (
     pathname === "/app" &&
     position.location === "chat" &&
@@ -100,14 +98,14 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   const navigation = useNavigation();
   const newSessionLink = useNewSessionLink();
   const { adminCapabilities } = useUser();
+  const agentsOnly = useAgentsOnlyCustomize();
   const page = (path: Route) => navigation.linkTo(path, { scroll: false });
   return {
     chat: newSessionLink(),
-    agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
     // The first page of each, not the index route that redirects to it: the
     // sidebar selects the tab of the URL that the click wrote.
-    customize: page(customizeTabHref("skills")),
+    customize: page(customizeTabHref(agentsOnly ? "agents" : "skills")),
     settings: page("/app/settings/account"),
     admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
   };
@@ -404,6 +402,7 @@ export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
   const navigation = useNavigation();
   const activeWindow = useSidebarWindow();
   const homes = useWindowHomes();
+  const agentsOnly = useAgentsOnlyCustomize();
   const places = useSyncExternalStore(
     subscribeWindowPlaces,
     getWindowPlaces,
@@ -411,8 +410,43 @@ export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
   );
   return (windowName) => {
     const place = places[windowName];
-    return activeWindow === windowName || !place || !isAppRoute(place)
+    // A saved signed-in Customize page would send a guest to sign in.
+    const blocked =
+      windowName === "customize" &&
+      agentsOnly &&
+      !place?.startsWith(customizeTabHref("agents"));
+    return activeWindow === windowName ||
+      !place ||
+      !isAppRoute(place) ||
+      blocked
       ? homes[windowName]
       : navigation.linkTo(place, { scroll: false });
   };
+}
+
+export type Pin = { time: number } & (
+  | { kind: "chat"; chatSession: ChatSession }
+  | { kind: "page"; page: PinnedHostedPage }
+);
+
+function pinTime(pinnedAt: string | null | undefined): number {
+  return pinnedAt ? Date.parse(pinnedAt) : 0;
+}
+
+/** The chats and hosted pages that the user pinned, newest pin first. */
+export function usePins(): Pin[] {
+  const { data: pages } = usePinnedHostedPages();
+  const { pinnedChatSessions } = useChatSessions();
+  return [
+    ...(pages ?? []).map(
+      (page): Pin => ({ kind: "page", time: pinTime(page.pinned_at), page })
+    ),
+    ...pinnedChatSessions.map(
+      (chatSession): Pin => ({
+        kind: "chat",
+        time: pinTime(chatSession.pinned_at),
+        chatSession,
+      })
+    ),
+  ].sort((a, b) => b.time - a.time);
 }

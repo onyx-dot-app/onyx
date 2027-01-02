@@ -28,14 +28,13 @@ import {
   type PickerSession,
 } from "@/lib/skills/pickerSession";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { sharedValue } from "@/lib/utils";
 import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
 import {
-  useCreateModal,
   type DropdownMenuItem,
   type DropdownView,
-  type ModalCreationInterface,
   type SelectOption,
 } from "@opal/components";
 import {
@@ -53,6 +52,7 @@ import { toast, useErrorToast } from "@opal/layouts";
 import type { BadgeProps } from "@opal/components";
 import { copyText } from "@opal/utils";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
+import { useBulkSelection, type BulkSelection } from "@/hooks/useBulkSelection";
 import { pluginHref, skillHref } from "@/lib/customize/paths";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import {
@@ -137,6 +137,8 @@ export interface ChatSkillEntries {
    * fetch started within `CHAT_SKILLS_FOCUS_THROTTLE_MS`. Its identity is
    * stable. */
   onInputFocus: () => void;
+  /** The skills arrived. Before, `entries` is empty. */
+  loaded: boolean;
 }
 
 /** The skills that the user's chat agents get (`GET /api/plugins/chat-skills`).
@@ -182,13 +184,14 @@ export function useChatSkills({
             path: skill.path,
             pluginId: skill.plugin_id,
             builtInSkillId: skill.built_in_skill_id,
+            forEveryone: skill.for_everyone,
           })
         ),
       integrations: [],
     }),
     [data, builtIns]
   );
-  return { entries, onInputFocus };
+  return { entries, onInputFocus, loaded: data !== undefined };
 }
 
 /** The name that picks a plugin's skill in chat, as `@name`, or null when
@@ -840,43 +843,10 @@ export function usePluginDelete({
   };
 }
 
-export type BulkPluginAction = "share" | "delete";
-
-export interface PluginBulkFailure {
-  name: string;
-  detail: string;
-}
-
 interface PluginBulkSelectionOptions {
   items: readonly CustomSkill[];
   enablement: Pick<PluginEnablement, "isPending" | "enabledOf">;
   noun: PluginNoun;
-}
-
-export interface PluginBulkSelection {
-  selectedIds: ReadonlySet<string>;
-  select: (ids: ReadonlySet<string>) => void;
-  /** The selected skills, with the enabled state to show. */
-  selectedItems: CustomSkill[];
-  /** The skills the delete confirm lists. */
-  deleteTargets: CustomSkill[];
-  canShareSelected: boolean;
-  busy: boolean;
-  /** A bulk action or a row toggle of the selection is in flight. */
-  locked: boolean;
-  /** A bulk action or a row toggle of the delete targets is in flight. */
-  deleteLocked: boolean;
-  failures: PluginBulkFailure[];
-  failuresTitle: string;
-  sharingOpen: boolean;
-  setSharingOpen: (open: boolean) => void;
-  deleteModal: ModalCreationInterface;
-  /** Opens the delete confirm for exactly these skills. */
-  confirmDelete: (items: CustomSkill[]) => void;
-  run: (
-    action: BulkPluginAction,
-    sharing?: PluginShareUpdatePayload
-  ) => Promise<void>;
 }
 
 /** Selection plus bulk share and delete requests for an
@@ -885,74 +855,34 @@ export function usePluginBulkSelection({
   items,
   enablement,
   noun,
-}: PluginBulkSelectionOptions): PluginBulkSelection {
+}: PluginBulkSelectionOptions): BulkSelection<
+  CustomSkill,
+  PluginShareUpdatePayload
+> {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const listCopy = useTranslations("skills");
   const { mutate, cache } = useSWRConfig();
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
-    new Set()
-  );
-  const [busy, setBusy] = useState(false);
-  const [sharingOpen, setSharingOpen] = useState(false);
-  const deleteModal = useCreateModal();
-  const [failures, setFailures] = useState<PluginBulkFailure[]>([]);
-  const [failedAction, setFailedAction] = useState<BulkPluginAction>("share");
-
-  const selectedItems = items
-    .filter((item) => selectedIds.has(item.id))
-    .map((item) => ({ ...item, enabled: enablement.enabledOf(item) }));
-  // A skill deleted elsewhere leaves the list but may stay in the selection.
-  const listedSelectedIds = useMemo(
-    () =>
-      new Set(
-        items.filter((item) => selectedIds.has(item.id)).map((item) => item.id)
-      ),
-    [items, selectedIds]
-  );
-  // A search or filter keeps the selected rows that stay listed and drops
-  // the others, so they do not come back selected.
-  useEffect(() => {
-    if (listedSelectedIds.size !== selectedIds.size)
-      setSelectedIds(listedSelectedIds);
-  }, [listedSelectedIds, selectedIds]);
-  // Snapshotted on open: the selection clears when the delete lands, while
-  // the card still fades out.
-  const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
-  const canShareSelected =
-    selectedItems.length > 0 && selectedItems.every(canShareSkill);
-  // A row toggle still in flight must settle before a bulk action may race it.
-  const locked =
-    busy || selectedItems.some((item) => enablement.isPending(item.id));
-  // Delete races only a toggle of the skills it deletes, not of the selection.
-  const deleteLocked =
-    busy || deleteTargets.some((item) => enablement.isPending(item.id));
-
-  async function run(
-    action: BulkPluginAction,
-    sharing?: PluginShareUpdatePayload
-  ) {
-    // Delete acts on exactly the skills its confirm listed.
-    const targets = action === "delete" ? deleteTargets : selectedItems;
-    if (action === "delete" ? deleteLocked : locked) return;
-    if (targets.length === 0) return;
-    setBusy(true);
-    setFailures([]);
-    try {
-      const skill_ids = targets.map((item) => item.id);
-      const result = await bulkUpdateSkills(
-        action === "share"
-          ? { action, skill_ids, sharing: sharing ?? {} }
-          : { action, skill_ids }
-      );
-      if (action === "delete") {
-        // A row delete may target a skill outside the selection.
-        const deleted = new Set(result.succeeded);
-        setSelectedIds(
-          (current) => new Set([...current].filter((id) => !deleted.has(id)))
+  const selection = useBulkSelection<CustomSkill, PluginShareUpdatePayload>({
+    items,
+    adapter: {
+      async send(action, targets, sharing) {
+        const skill_ids = targets.map((item) => item.id);
+        const result = await bulkUpdateSkills(
+          action === "share"
+            ? { action, skill_ids, sharing: sharing ?? {} }
+            : { action, skill_ids }
         );
-        // Drop the deleted skills now, so a failed refresh does not show them.
+        return {
+          succeeded: result.succeeded,
+          failed: result.failed.map((failure) => ({
+            id: failure.skill_id,
+            detail: failure.detail,
+          })),
+        };
+      },
+      async dropDeleted(deleted) {
         await mutate<SkillsList>(
           SWR_KEYS.userSkills,
           (current) =>
@@ -964,70 +894,102 @@ export function usePluginBulkSelection({
             },
           { revalidate: false }
         );
-      } else {
-        setSelectedIds(
-          new Set(result.failed.map((failure) => failure.skill_id))
-        );
-      }
-      // Names come from the request targets: a skill deleted elsewhere in the
-      // meantime is gone from the refreshed list but must still be reported.
-      setFailedAction(action);
-      setFailures(
-        result.failed.map((failure) => ({
-          name:
-            targets.find((item) => item.id === failure.skill_id)?.name ??
-            failure.skill_id,
-          detail: failure.detail,
-        }))
-      );
-      if (result.succeeded.length)
-        toast.success(
-          nounCopy(action === "delete" ? "deleted" : "updated", {
-            count: result.succeeded.length,
-          })
-        );
-      if (result.failed.length)
-        toast.error(
+      },
+      refresh: () => refreshSkillListsChecked(mutate, cache),
+      canShare: canShareSkill,
+      isPending: enablement.isPending,
+      copy: {
+        done: (action, count) =>
+          nounCopy(action === "delete" ? "deleted" : "updated", { count }),
+        failure: (action, count) =>
           nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {
-            count: result.failed.length,
-          })
-        );
-      // Another action's dialog may have opened while this one ran.
-      if (action === "share") setSharingOpen(false);
-      if (action === "delete") deleteModal.toggle(false);
-      if (!(await refreshSkillListsChecked(mutate, cache)))
-        toast.error(listCopy("page.toasts.listRefreshFailed"));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : nounCopy("failed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirmDelete(targets: CustomSkill[]) {
-    setDeleteTargets(targets);
-    deleteModal.toggle(true);
-  }
-
+            count,
+          }),
+        failed: nounCopy("failed"),
+        refreshFailed: listCopy("page.toasts.listRefreshFailed"),
+      },
+    },
+  });
   return {
-    selectedIds: listedSelectedIds,
-    select: setSelectedIds,
-    selectedItems,
-    deleteTargets,
-    canShareSelected,
-    busy,
-    locked,
-    deleteLocked,
-    failures,
-    failuresTitle: nounCopy(
-      failedAction === "delete" ? "deleteFailure" : "partialFailure",
-      { count: failures.length }
-    ),
-    sharingOpen,
-    setSharingOpen,
-    deleteModal,
-    confirmDelete,
-    run,
+    ...selection,
+    // The selected skills, with the enabled state to show.
+    selectedItems: selection.selectedItems.map((item) => ({
+      ...item,
+      enabled: enablement.enabledOf(item),
+    })),
+  };
+}
+
+interface InstallationMenuItemOptions {
+  disabled?: boolean;
+  onSelect: (policy: SkillInstallationPolicy | null) => void;
+}
+
+/** The Install setting item of an admin menu, with its submenu of levels,
+ * for one skill or a selection of skills. A level that every skill has shows
+ * a check. */
+export function useInstallationMenuItem(): (
+  skills: readonly CustomSkill[],
+  options: InstallationMenuItemOptions
+) => DropdownMenuItem {
+  const shareCopy = useTranslations("skills.modals.share");
+  const policyCopy = useInstallationPolicyCopy();
+  return (skills, { disabled, onSelect }) => {
+    const current = sharedValue(
+      skills.map((skill) => skill.installation_policy)
+    );
+    const inherit = {
+      scope: "skill" as const,
+      policy:
+        sharedValue(skills.map((skill) => skill.default_installation_policy)) ??
+        null,
+    };
+    const effective = sharedValue(
+      skills.map(
+        (skill) =>
+          skill.installation_policy ?? skill.default_installation_policy
+      )
+    );
+    const choices: (SkillInstallationPolicy | null)[] = [
+      null,
+      ...companyPolicyLevels(
+        skills.some((skill) => skill.public_permission !== null),
+        current ?? null
+      ),
+    ];
+    const view: DropdownView = {
+      items: [
+        {
+          kind: "action",
+          id: "back",
+          icon: SvgChevronLeft,
+          title: shareCopy("installation.title"),
+          onSelect: (views) => views.pop(),
+        },
+        ...choices.map(
+          (policy): DropdownMenuItem => ({
+            kind: "action",
+            id: `installation-${policy ?? "inherit"}`,
+            icon: policy === current ? SvgCheck : undefined,
+            title: policyCopy.label(policy, inherit),
+            description: policyCopy.description(policy),
+            onSelect: () => onSelect(policy),
+          })
+        ),
+      ],
+    };
+    return {
+      kind: "action",
+      id: "installation",
+      icon: SvgUsers,
+      title: shareCopy("installation.title"),
+      description:
+        effective === undefined || effective === null
+          ? undefined
+          : policyCopy.label(effective),
+      disabled,
+      onSelect: (views) => views.push(view),
+    };
   };
 }
 
@@ -1055,8 +1017,7 @@ export function useAdminRowMenu({
   onOpenVersions,
 }: AdminRowMenuOptions): (skill: Skill) => DropdownMenuItem[] {
   const t = useTranslations("skills.adminTable");
-  const shareCopy = useTranslations("skills.modals.share");
-  const policyCopy = useInstallationPolicyCopy();
+  const installationItem = useInstallationMenuItem();
   const listCopy = useTranslations("skills");
   const { describeError } = useSkillLimitCopy();
   const { mutate, cache } = useSWRConfig();
@@ -1091,41 +1052,6 @@ export function useAdminRowMenu({
     }
   }
 
-  function installationView(skill: CustomSkill): DropdownView {
-    const inherit = {
-      scope: "skill" as const,
-      policy: skill.default_installation_policy,
-    };
-    const choices: (SkillInstallationPolicy | null)[] = [
-      null,
-      ...companyPolicyLevels(
-        skill.public_permission !== null,
-        skill.installation_policy
-      ),
-    ];
-    return {
-      items: [
-        {
-          kind: "action",
-          id: "back",
-          icon: SvgChevronLeft,
-          title: shareCopy("installation.title"),
-          onSelect: (views) => views.pop(),
-        },
-        ...choices.map(
-          (policy): DropdownMenuItem => ({
-            kind: "action",
-            id: `installation-${policy ?? "inherit"}`,
-            icon: policy === skill.installation_policy ? SvgCheck : undefined,
-            title: policyCopy.label(policy, inherit),
-            description: policyCopy.description(policy),
-            onSelect: () => void setInstallation(skill, policy),
-          })
-        ),
-      ],
-    };
-  }
-
   async function copyLink(skill: Skill): Promise<void> {
     const href = noun === "plugin" ? pluginHref(skill.id) : skillHref(skill.id);
     try {
@@ -1149,8 +1075,6 @@ export function useAdminRowMenu({
     if (!isCustomSkill(skill) || pluginOf(skill) !== null) return [open];
     const manages = canManageSkill(skill);
     const shares = canShareSkill(skill);
-    const effective =
-      skill.installation_policy ?? skill.default_installation_policy;
     const items: DropdownMenuItem[] = [open];
     // A synced plugin gets its versions from its repository.
     if (onUploadVersion && manages && !skill.content_locked)
@@ -1171,16 +1095,12 @@ export function useAdminRowMenu({
       });
     // The server takes no install setting for a personal marketplace's plugin.
     if (isOrganizationManager && shares)
-      items.push({
-        kind: "action",
-        id: "installation",
-        icon: SvgUsers,
-        title: shareCopy("installation.title"),
-        description:
-          effective === null ? undefined : policyCopy.label(effective),
-        disabled: saving.has(skill.id),
-        onSelect: (views) => views.push(installationView(skill)),
-      });
+      items.push(
+        installationItem([skill], {
+          disabled: saving.has(skill.id),
+          onSelect: (policy) => void setInstallation(skill, policy),
+        })
+      );
     if (shares)
       items.push({
         kind: "action",
