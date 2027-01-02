@@ -199,6 +199,7 @@ from onyx.server.query_and_chat.chrome_browser import (
 from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
+from onyx.server.route_threads import validate_responses_in_handler_thread
 from onyx.server.saml_multi import router as saml_multi_router
 from onyx.server.security.api import admin_router as security_admin_router
 from onyx.server.security.store import seed_jwt_settings_from_env
@@ -372,7 +373,9 @@ def include_router_with_global_prefix_prepended(
         "prefix": final_prefix,
     }
 
-    application.include_router(router, **final_kwargs)
+    application.include_router(
+        validate_responses_in_handler_thread(router), **final_kwargs
+    )
 
 
 def include_auth_router_with_prefix(
