@@ -94,10 +94,14 @@ export const MESSAGE_TOOLBAR_LEAD = 2;
  *
  * Text in a row of controls adds the difference, 0.25rem. Each inset is
  * padding, in logical classes. A bordered card sits at the edge.
+ *
+ * The rail is at the start of a message. A row of controls at the end, the
+ * toolbar of the user's message, has no inset: its last button ends at the
+ * message's edge.
  */
 export const MESSAGE_INSET = {
   text: "px-3",
-  control: { start: "w-fit ps-2", end: "w-fit pe-2" },
+  control: { start: "w-fit ps-2", end: "w-fit" },
   textInControl: "px-1",
 } as const;
 
