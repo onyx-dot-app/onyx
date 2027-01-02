@@ -70,8 +70,8 @@ class MessageOrigin(str, Enum):
 
 # Turns of a chat that another surface shows: the website widget, the Slack and
 # Discord bots, the desktop launcher's quick answers and API callers. They get
-# no rich answers (Mermaid diagrams and visuals). Every other turn belongs to
-# an Onyx chat session, which the web app, the extension and the desktop app
+# no rich answers (Mermaid diagrams and ```dil answer cards). Every other turn
+# belongs to an Onyx chat session, which the web app, the extension and the desktop app
 # render, so a user who moves between phone and web gets the same answers.
 OTHER_SURFACE_ORIGINS = frozenset(
     {

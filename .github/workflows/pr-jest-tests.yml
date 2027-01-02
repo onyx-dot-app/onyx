@@ -49,6 +49,7 @@ jobs:
             web:
               - 'web/**'
               - 'backend/tests/unit/onyx/tools/sandbox/artifact_links.json'
+              - 'backend/onyx/prompts/answer_cards.md'
               - 'backend/onyx/integrations/page_requests.py'
               - 'backend/onyx/skills/builtin/artifact/**'
               - '.github/workflows/pr-jest-tests.yml'

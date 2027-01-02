@@ -252,6 +252,26 @@ Onyx can render interactive visuals directly inside an answer: charts, diagrams,
 
 Visuals and Mermaid diagrams work in the web, desktop, and mobile apps and in the Chrome extension. On mobile, tap **Expand** to view full screen and pinch to zoom, or tap **Code** and **Copy** on Mermaid diagrams. Answers in Slack, Discord, the website widget, and the API do not include inline visuals.
 
+### Interactive cards
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/interactive_card.webp"
+  alt="An interactive card in an answer, with a slider, a selector, a metric, and a chart"
+/>
+
+A visual in an answer can be an interactive card. A card can have tabs, sliders, selectors, a timeline, metrics, tables, charts, and drawings. Chart types include line, column, stacked, histogram, scatter, waterfall, heatmap, Gantt, funnel, and donut charts. Ask for the controls you want, for example "Show the monthly cost of 40 seats at \$18 each. Let me change the seat count and price."
+
+- A card draws while the answer streams, matches your Onyx theme (including dark mode), and persists when you reload the chat. The mobile app shows **Drawing** until the card is complete.
+- Move a slider or select an option to update the card. Your changes stay in the current view. They do not send a message. Reloading the chat resets them.
+- A card can be a form with text, number, and date fields, switches, sliders, and selectors. Select the button of the form to send your answers as your next chat message. Forms are disabled in shared chats.
+- On a chart with axes, such as a line or column chart, point to a period to see its values. Drag across the chart to zoom, and select **Reset zoom** to see the full range. Select **View data** to see a table, and **Download CSV** to export the visible data. Heatmap, Gantt, funnel, and donut charts do not have these controls.
+- A calculation in a card runs on your device, in a sandbox with no network access.
+- Select **Reset values** to restore the starting values. Select **Show formulas** to see the source of the card.
+- An older version of the mobile app shows the source of a card. Update the app to see the card.
+- If the dollar amounts of a chart look 1,000 times too small for your question, a warning replaces the card. Ask again with full amounts, such as \$72,000.
+- If Onyx cannot show a card, a notice appears in its place. Select **Show formulas** in the notice to see the source. The mobile app shows the source below the notice.
+
 ## Approvals and connect cards
 
 When an action requires your confirmation, an approvals dock appears above the input bar. The dock shows one request at a time. Use the left and right arrows to move between requests.
