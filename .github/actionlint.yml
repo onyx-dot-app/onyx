@@ -4,6 +4,7 @@ self-hosted-runner:
     - extras=s3-cache
     - family=m8i.2xlarge
     - nested-virt=true
+    - ram=16
     - ram=32
     - runs-on
     - runner=1cpu-linux-arm64

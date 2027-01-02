@@ -184,10 +184,13 @@ jobs:
       # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
       pull-requests: read
     # See https://runs-on.com/runners/linux/
+    # The 8 test workers wait on third-party APIs for most of the run, so they
+    # need memory, not a CPU each.
     runs-on:
       [
         runs-on,
-        runner=8cpu-linux-x64,
+        runner=4cpu-linux-x64,
+        ram=16,
         "run-id=${{ github.run_id }}-connectors-check",
         "extras=ecr-cache",
         "volume=100gb",
