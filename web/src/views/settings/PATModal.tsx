@@ -15,6 +15,7 @@ import {
   Button,
   Code,
   CopyButton,
+  Fold,
   InputCheckbox,
   InputSingleSelect,
   InputTypeIn,
@@ -316,43 +317,51 @@ export function PATModal({
             ]}
           />
         </InputVertical>
-        <InputVertical
-          title={t("apiKeys.createModal.permissions.title")}
-          subDescription={
-            accessMode === "full"
-              ? t("apiKeys.createModal.permissions.fullAccessNote")
-              : t("apiKeys.createModal.permissions.limitedAccessNote")
-          }
-          withLabel
-        >
-          <InputSingleSelect
-            value={accessMode}
-            // SAFETY: the options are the two AccessMode values.
-            onValueChange={(value) => setAccessMode(value as AccessMode)}
-            disabled={isCreating}
-            defaultOption={defaultAccessMode}
-            placeholder={t("apiKeys.createModal.permissions.placeholder")}
-            options={[
-              {
-                value: "full",
-                title: t("apiKeys.createModal.permissions.fullAccessOption"),
-              },
-              {
-                value: "limited",
-                title: t("apiKeys.createModal.permissions.limitedAccessOption"),
-              },
-            ]}
-          />
-        </InputVertical>
-        {accessMode === "limited" && (
-          <ScopeSelector
-            scopeOptions={scopeOptions}
-            selectedScopes={selectedScopes}
-            toggleScope={toggleScope}
-            scopesError={scopesError}
-            disabled={isCreating}
-          />
-        )}
+        {/* One item of the form: the closed fold adds no gap under the
+            select. */}
+        <Section gap={0} alignItems="stretch" height="fit">
+          <InputVertical
+            title={t("apiKeys.createModal.permissions.title")}
+            subDescription={
+              accessMode === "full"
+                ? t("apiKeys.createModal.permissions.fullAccessNote")
+                : t("apiKeys.createModal.permissions.limitedAccessNote")
+            }
+            withLabel
+          >
+            <InputSingleSelect
+              value={accessMode}
+              // SAFETY: the options are the two AccessMode values.
+              onValueChange={(value) => setAccessMode(value as AccessMode)}
+              disabled={isCreating}
+              defaultOption={defaultAccessMode}
+              placeholder={t("apiKeys.createModal.permissions.placeholder")}
+              options={[
+                {
+                  value: "full",
+                  title: t("apiKeys.createModal.permissions.fullAccessOption"),
+                },
+                {
+                  value: "limited",
+                  title: t(
+                    "apiKeys.createModal.permissions.limitedAccessOption"
+                  ),
+                },
+              ]}
+            />
+          </InputVertical>
+          <Fold open={accessMode === "limited"}>
+            <Section padding={[4, 0, 0, 0]} alignItems="stretch" height="fit">
+              <ScopeSelector
+                scopeOptions={scopeOptions}
+                selectedScopes={selectedScopes}
+                toggleScope={toggleScope}
+                scopesError={scopesError}
+                disabled={isCreating}
+              />
+            </Section>
+          </Fold>
+        </Section>
       </Section>
     </ConfirmationModalLayout>
   );
