@@ -6,6 +6,7 @@ from time import sleep
 
 import psutil
 from celery import Celery, Task, shared_task
+from sqlalchemy.exc import OperationalError
 
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.memory_monitoring import (
@@ -33,6 +34,7 @@ from onyx.background.indexing.job_client import (
     SimpleJobException,
 )
 from onyx.background.indexing.run_docfetching import (
+    fail_attempt_unless_terminal,
     mark_attempt_failed_unless_terminal,
     run_docfetching_entrypoint,
 )
@@ -602,6 +604,17 @@ def docfetching_proxy_task(
                     result = process_job_result(
                         job, result.connector_source, index_attempt_id, log_builder
                     )
+                except OperationalError as e:
+                    # Without the result nobody fails the attempt, so look again
+                    # until the database is back or the worker shuts down.
+                    task_logger.warning(
+                        log_builder.build(
+                            "Indexing watchdog - database error, trying again to "
+                            "read the result of the spawned task",
+                            error=str(e.orig),
+                        )
+                    )
+                    continue
                 except Exception:
                     task_logger.exception(
                         log_builder.build(
@@ -762,28 +775,12 @@ def docfetching_proxy_task(
 
     elapsed = time.monotonic() - start
     if result.exception_str is not None:
-        try:
-            with get_session_with_current_tenant() as db_session:
-                attempt = get_index_attempt(db_session, ctx.index_attempt_id)
-
-                # only mark failures if not already terminal,
-                # otherwise we're overwriting potential real stack traces
-                if attempt and not attempt.status.is_terminal():
-                    failure_reason = (
-                        f"Spawned task exceptioned: exit_code={result.exit_code}"
-                    )
-                    mark_attempt_failed(
-                        ctx.index_attempt_id,
-                        db_session,
-                        failure_reason=failure_reason,
-                        full_exception_trace=result.exception_str,
-                    )
-        except Exception:
-            task_logger.exception(
-                log_builder.build(
-                    "Indexing watchdog - transient exception marking index attempt as failed"
-                )
-            )
+        # Keeps a terminal status, so a real stack trace is not overwritten.
+        fail_attempt_unless_terminal(
+            ctx.index_attempt_id,
+            failure_reason=f"Spawned task exceptioned: exit_code={result.exit_code}",
+            full_exception_trace=result.exception_str,
+        )
 
         normalized_exception_str = "None"
         if result.exception_str:
@@ -875,23 +872,11 @@ def docfetching_proxy_task(
         # in-loop mark_attempt_failed hit a transient DB error — otherwise the
         # attempt lingers in_progress until the heartbeat watchdog fails it with
         # the opaque "No heartbeat received" message this status exists to replace.
-        try:
-            with get_session_with_current_tenant() as db_session:
-                attempt = get_index_attempt(db_session, index_attempt_id)
-                if attempt and not attempt.status.is_terminal():
-                    mark_attempt_failed(
-                        index_attempt_id,
-                        db_session,
-                        memory_limit_failure_reason
-                        or "Indexing worker exceeded the memory limit",
-                    )
-        except Exception:
-            task_logger.exception(
-                log_builder.build(
-                    "Indexing watchdog - transient exception marking index attempt "
-                    "as failed after memory limit"
-                )
-            )
+        fail_attempt_unless_terminal(
+            index_attempt_id,
+            failure_reason=memory_limit_failure_reason
+            or "Indexing worker exceeded the memory limit",
+        )
     else:
         pass
 

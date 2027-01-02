@@ -7,6 +7,8 @@ from typing import Any, TypeVar, cast
 
 import sentry_sdk
 from celery import Celery
+from celery.worker import state as worker_state
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from onyx.access.access import (
@@ -168,6 +170,8 @@ from shared_configs.contextvars import (
 )
 
 logger = setup_logger(propagate=False)
+
+_DATABASE_RETRY_SECONDS = 5
 
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
@@ -875,23 +879,53 @@ def _check_failure_threshold(
         )
 
 
+def fail_attempt_unless_terminal(
+    index_attempt_id: int,
+    failure_reason: str,
+    full_exception_trace: str | None = None,
+) -> None:
+    """Fail the attempt unless it is already terminal. While the database is away this
+    waits for it: an attempt that nobody fails stays active until the heartbeat limit,
+    and its connector does not sync. A shutdown of the worker ends the wait."""
+    while True:
+        try:
+            with get_session_with_current_tenant() as db_session:
+                mark_attempt_failed(
+                    index_attempt_id,
+                    db_session,
+                    failure_reason=failure_reason,
+                    full_exception_trace=full_exception_trace,
+                    unless_terminal=True,
+                )
+            return
+        except OperationalError as e:
+            if worker_state.should_stop is not None:
+                logger.exception(
+                    "Failed to mark attempt %s as failed", index_attempt_id
+                )
+                return
+            logger.warning(
+                "Database error, trying again to mark attempt %s as failed: %s",
+                index_attempt_id,
+                e.orig,
+            )
+            time.sleep(_DATABASE_RETRY_SECONDS)
+        except Exception:
+            logger.exception("Failed to mark attempt %s as failed", index_attempt_id)
+            return
+
+
 def mark_attempt_failed_unless_terminal(
     index_attempt_id: int, error: Exception
 ) -> None:
     """Fail the attempt with ``error`` unless it is already terminal. The
     watchdog's reason names only the exit code, so the real message is recorded
-    here. Best effort: the watchdog still fails the attempt if this write misses."""
-    try:
-        with get_session_with_current_tenant() as db_session:
-            mark_attempt_failed(
-                index_attempt_id,
-                db_session,
-                failure_reason=str(error) or type(error).__name__,
-                full_exception_trace="".join(traceback.format_exception(error)),
-                unless_terminal=True,
-            )
-    except Exception:
-        logger.exception("Failed to mark attempt %s as failed", index_attempt_id)
+    here."""
+    fail_attempt_unless_terminal(
+        index_attempt_id,
+        failure_reason=str(error) or type(error).__name__,
+        full_exception_trace="".join(traceback.format_exception(error)),
+    )
 
 
 def run_docfetching_entrypoint(

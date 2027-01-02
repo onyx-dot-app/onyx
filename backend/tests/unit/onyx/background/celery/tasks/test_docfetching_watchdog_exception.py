@@ -28,6 +28,7 @@ def test_a_watchdog_exception_terminates_the_spawned_process(
     monkeypatch.setattr(tasks, "get_session_with_current_tenant", _session)
     # The attempt is gone, as after a database reset.
     monkeypatch.setattr(tasks, "get_index_attempt", lambda *_, **__: None)
+    monkeypatch.setattr(tasks, "fail_attempt_unless_terminal", MagicMock())
 
     with pytest.raises(RuntimeError, match="Index attempt not found"):
         tasks.docfetching_proxy_task.run(
