@@ -81,11 +81,24 @@ export const MESSAGE_TOOLBAR_SLOT = "h-9 shrink-0";
 /** The gap of the column that holds a message's body and its toolbar. */
 export const MESSAGE_TOOLBAR_LEAD = 2;
 
-/** The toolbar's inset from the message's edge, as padding in logical
- * classes, by side: a reply or a notice (start), the user's message (end). */
-export const MESSAGE_TOOLBAR_BAND = {
-  start: "w-fit ps-2",
-  end: "w-fit pe-2",
+/**
+ * The content rail. The first thing a message draws on a line, a letter or
+ * the glyph of an icon, is 0.875rem from the message's edge. That is where
+ * the first icon of the composer is.
+ *
+ * A component keeps room around what it draws, so each kind of item has its
+ * own inset to land on the rail:
+ *
+ *   text     0.75rem   `Text` keeps 0.125rem around its letters
+ *   control  0.5rem    an md button keeps 0.375rem around its icon
+ *
+ * Text in a row of controls adds the difference, 0.25rem. Each inset is
+ * padding, in logical classes. A bordered card sits at the edge.
+ */
+export const MESSAGE_INSET = {
+  text: "px-3",
+  control: { start: "w-fit ps-2", end: "w-fit pe-2" },
+  textInControl: "px-1",
 } as const;
 
 /** Both message toolbars: a row of Opal's md controls, as tall as they are.

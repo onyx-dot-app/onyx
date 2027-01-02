@@ -9,6 +9,8 @@ const InTimelineRootContext = createContext(false);
 export interface TimelineRootProps {
   children: React.ReactNode;
   tokens?: Partial<TimelineTokens>;
+  /** No inset of its own: the caller sets the inset of its content. */
+  flush?: boolean;
   ref?: React.Ref<HTMLDivElement>;
 }
 
@@ -18,13 +20,18 @@ export interface TimelineRootProps {
  * and padding stay consistent across the timeline. Only the outermost root
  * applies the agent message inset, so a nested root does not move its content.
  */
-export function TimelineRoot({ children, tokens, ref }: TimelineRootProps) {
+export function TimelineRoot({
+  children,
+  tokens,
+  flush = false,
+  ref,
+}: TimelineRootProps) {
   const nested = useContext(InTimelineRootContext);
   return (
     <div
       ref={ref}
       className={
-        nested
+        nested || flush
           ? "flex flex-col"
           : "flex flex-col px-(--timeline-agent-message-padding-left)"
       }

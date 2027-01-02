@@ -948,7 +948,12 @@
   toolbar is in the flow, with padding and no margin or translate, and keeps
   its room whether it shows or not; a response that the agents' results
   continue has no toolbar and keeps `MESSAGE_TOOLBAR_SLOT`. The agents'
-  answers inside a turn do not follow this rule yet. In a multi-model turn, only the failed panel shows the error. In a
+  answers inside a turn do not follow this rule yet. The first thing
+  a message draws on a line, a letter or an icon's glyph, is 0.875rem from
+  the message's edge, where the composer's first icon is (`MESSAGE_INSET` in
+  `lib/chat/layout.ts`: 0.75rem for text, 0.5rem for a row of controls).
+  `ResponseInset`, the stopped line, the toolbar and the message time use it.
+  A bordered card sits at the edge, and its icon is not on the rail. In a multi-model turn, only the failed panel shows the error. In a
   single-model send, a usage limit shows a banner with the reset time and no
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
