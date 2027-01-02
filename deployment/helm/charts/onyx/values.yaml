@@ -208,6 +208,9 @@ autoscaling:
   # Set to 'keda' to render KEDA ScaledObjects for components that have autoscaling enabled.
   # When using KEDA you must install and manage the KEDA operator separately; it is not bundled with this chart.
   engine: hpa
+  # Components have no default memory target (targetMemoryUtilizationPercentage).
+  # Several idle components use most of their memory request, and a new replica
+  # does not lower that, so a memory target can hold a component at maxReplicas.
 
 inferenceCapability:
   extraEnv: []
@@ -577,7 +580,7 @@ webserver:
     minReplicas: 1
     maxReplicas: 100
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -729,7 +732,7 @@ api:
     minReplicas: 1
     maxReplicas: 100
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -874,7 +877,7 @@ celery_worker_heavy:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -917,7 +920,7 @@ celery_worker_docprocessing:
     minReplicas: 1
     maxReplicas: 20
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -972,7 +975,7 @@ celery_worker_docconversion:
     minReplicas: 1
     maxReplicas: 20
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1013,7 +1016,7 @@ celery_worker_light:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1054,7 +1057,7 @@ celery_worker_monitoring:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1095,7 +1098,7 @@ celery_worker_primary:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1136,7 +1139,7 @@ celery_worker_user_file_processing:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1187,7 +1190,7 @@ celery_worker_scheduled_tasks:
     minReplicas: 1
     maxReplicas: 10
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1409,7 +1412,7 @@ celery_worker_docfetching:
     minReplicas: 1
     maxReplicas: 20
     targetCPUUtilizationPercentage: 80
-    targetMemoryUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
     # KEDA specific configurations (only used when autoscaling.engine is set to 'keda')
     pollingInterval: 30  # seconds
     cooldownPeriod: 300  # seconds
@@ -1556,6 +1559,14 @@ minio:
   existingSecret: onyx-objectstorage
   buckets:
     - name: onyx-file-store-bucket
+  # The subchart default is a request of 16Gi.
+  resources:
+    requests:
+      memory: 1Gi
+  # The volume is ReadWriteOnce: a new pod on another node cannot start while the
+  # old pod holds it.
+  deploymentUpdate:
+    type: Recreate
   persistence:
     enabled: true
     size: 30Gi

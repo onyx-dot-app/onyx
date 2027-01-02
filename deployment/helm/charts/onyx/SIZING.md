@@ -34,9 +34,9 @@ Rough tiers, matching the `size` input of the terraform module in
   server without `resources.limits.cpu`. Keep `numThreads` at or below the
   physical cores of the node. With a CPU limit, the thread count is the
   smaller of the floored CPU limit and the physical cores.
-- **Scale the api-server out, not up.** Use the HPA with a CPU target only —
-  idle api-server RSS (~1.1Gi) sits near the memory request, so a memory
-  target pins the HPA at max.
+- **Scale the api-server out, not up.** Use the HPA with a CPU target only (the
+  default) — idle api-server RSS (~1.1Gi) sits near the memory request, so a
+  memory target pins the HPA at max. The same is true for several workers.
 - **OpenSearch memory pressure is off-heap** (k-NN native memory + Lucene
   page cache). Raise the container memory as the index grows, but keep the
   Java heap at ~4g until you have heap-usage evidence — do not scale heap
@@ -105,7 +105,6 @@ api:
     minReplicas: 2
     maxReplicas: 6
     targetCPUUtilizationPercentage: 70
-    targetMemoryUtilizationPercentage: null  # see Principles
 
 # 2 replicas so concurrent connector backfills don't starve each other and
 # one bad fetch doesn't take out all ingestion.
@@ -147,7 +146,6 @@ api:
     minReplicas: 4
     maxReplicas: 12
     targetCPUUtilizationPercentage: 70
-    targetMemoryUtilizationPercentage: null
 
 # Two embedders with 4 guaranteed cores each. Each batch uses numThreads
 # cores: the physical cores of the node (8 on m7i.4xlarge) — see Principles on
