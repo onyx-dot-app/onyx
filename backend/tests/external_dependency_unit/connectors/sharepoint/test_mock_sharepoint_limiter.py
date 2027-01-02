@@ -13,7 +13,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.load_all import load_all_from_connector
 from onyx.connectors.microsoft_utils.request_pacer import MICROSOFT_USER_AGENT
-from onyx.connectors.models import ConnectorStopSignal
+from onyx.connectors.models import ConnectorStopSignal, SlimDocument
 from onyx.connectors.sharepoint.connector import SharepointConnector
 from onyx.connectors.source_api_limiter import build_source_api_limiter
 from onyx.redis.redis_pool import get_redis_client
@@ -21,6 +21,7 @@ from onyx.redis.redis_rate_window import RedisRateWindows
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.connectors.sharepoint.conftest import (
     MockSharepoint,
+    list_stubs,
 )
 
 _RETRY_AFTER_SECONDS = 2
@@ -190,3 +191,32 @@ def test_a_stop_during_a_limiter_wait_ends_the_slim_walk(
     with pytest.raises(ConnectorStopSignal):
         for _ in connector.retrieve_all_slim_docs_perm_sync(0, time.time()):
             pass
+
+
+def test_every_site_loads_with_the_limiter_when_the_site_list_has_pages(
+    own_mock_sharepoint: MockSharepoint,
+) -> None:
+    """The site list, the listing for the index, the slim walk and the full
+    run each read every page of the site list."""
+    own_mock_sharepoint.patch_config({"paging": {"sites_page_size": 1}})
+
+    def connector() -> SharepointConnector:
+        built = own_mock_sharepoint.build_connector()
+        built.set_source_api_limiter(StopAfterLimiter(100_000))
+        return built
+
+    own_mock_sharepoint.reset_stats()
+    site_urls = connector().ops.list_site_urls().site_urls
+    assert own_mock_sharepoint.op_count("graph.sites.list") >= 2
+    assert set(site_urls) >= set(own_mock_sharepoint.site_urls())
+
+    expected = own_mock_sharepoint.document_ids()
+    assert {stub.id for stub in list_stubs(connector()).stubs} >= expected
+    assert {
+        doc.id
+        for batch in connector().retrieve_all_slim_docs()
+        for doc in batch
+        if isinstance(doc, SlimDocument)
+    } >= expected
+    documents = load_all_from_connector(connector(), 0, time.time()).documents
+    assert {doc.id for doc in documents} >= expected

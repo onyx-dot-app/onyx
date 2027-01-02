@@ -148,13 +148,21 @@ _PACER_SOURCES: weakref.WeakKeyDictionary[ClientRuntimeContext, PacerSource] = (
 )
 
 
-def _send_with_timeout(
-    sender: ClientRequest, request: RequestOptions
+def _send_paced(
+    sender: ClientRequest,
+    get_pacer: PacerSource,
+    call: MicrosoftCall | None,
+    request: RequestOptions,
 ) -> requests.Response:
-    """``ClientRequest.execute_request_direct`` of office365 2.6.2, with a
-    timeout. The SDK sends with no timeout, so a connection that stops
-    answering holds the calling thread until its process exits."""
+    """``ClientRequest.execute_request_direct`` of office365 2.6.2, with the
+    pacer and a timeout. The SDK sends with no timeout, so a connection that
+    stops answering holds the calling thread until its process exits."""
     sender.beforeExecute.notify(request)
+    pacer = get_pacer()
+    if pacer is not None:
+        # A hook of the query can set the URL, as the SDK does for the next
+        # page of a listing. So read the URL only after all hooks.
+        pacer.acquire(call or graph_call_type(request.url))
     common: dict[str, Any] = {
         "url": request.url,
         "headers": request.headers,
@@ -193,13 +201,10 @@ def prepare_sdk_client[C: ClientRuntimeContext](
 
     def before_request(request: RequestOptions) -> None:
         request.headers[USER_AGENT_HEADER] = MICROSOFT_USER_AGENT
-        pacer = get_pacer()
-        if pacer is not None:
-            pacer.acquire(call or graph_call_type(request.url))
 
     client.before_execute(before_request, once=False)
     sender = client.pending_request()
-    sender.execute_request_direct = partial(_send_with_timeout, sender)
+    sender.execute_request_direct = partial(_send_paced, sender, get_pacer, call)
     _PACER_SOURCES[client] = get_pacer
     return client
 
